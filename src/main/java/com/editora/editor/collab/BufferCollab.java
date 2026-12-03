@@ -185,6 +185,26 @@ public final class BufferCollab implements DocumentPort {
         return closed;
     }
 
+    private java.util.function.@Nullable BiConsumer<String, GuestEndpoint.Positions> onLanguage;
+
+    /** A guest's: what the host's language server says about the document, handed to {@code r} (FX thread). */
+    public void onLanguage(java.util.function.BiConsumer<String, GuestEndpoint.Positions> r) {
+        onLanguage = r;
+    }
+
+    @Override
+    public void language(String state, GuestEndpoint.Positions positions) {
+        var l = onLanguage;
+        if (l != null) {
+            l.accept(state, positions);
+        }
+    }
+
+    /** The text area whose text is the shared document. */
+    public CodeArea area() {
+        return area;
+    }
+
     /** Runs {@code r} once when the session ends for this buffer, however it ends. */
     public void onEnded(Runnable r) {
         onEnded.add(r);
@@ -423,6 +443,21 @@ public final class BufferCollab implements DocumentPort {
             buffer.setLoading(false);
         }
         repaint();
+        List<Runnable> started = List.copyOf(onStarted);
+        onStarted.clear();
+        started.forEach(Runnable::run);
+    }
+
+    private final List<Runnable> onStarted = new ArrayList<>();
+
+    /** A guest's: runs {@code r} once the host's text is here — now if it is, else when it arrives. */
+    public void whenStarted(Runnable r) {
+        GuestEndpoint g = guestEnd;
+        if (g != null && g.hasDocument()) {
+            r.run();
+        } else {
+            onStarted.add(r);
+        }
     }
 
     @Override

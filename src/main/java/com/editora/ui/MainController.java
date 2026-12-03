@@ -1852,6 +1852,9 @@ public class MainController implements McpBridge {
 
     /** Opens {@code file} (if needed) and moves the caret to a 0-based LSP line/column. */
     void openAndGoto(@Nullable Path file, int line0, int col0) {
+        if (file != null && collab.openShared(file, line0, col0)) {
+            return; // a guest's copy of a shared file: the host sends it
+        }
         NavigationHistory.Location origin = navigation.navigating ? null : navigation.captureCurrent();
         fileWorkflows.openPath(file, true); // a jump says no "Already open"
         Platform.runLater(() -> navigation.landJump(origin, file, line0, col0));

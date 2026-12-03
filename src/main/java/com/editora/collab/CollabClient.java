@@ -161,4 +161,24 @@ public final class CollabClient {
         }
         return s;
     }
+
+    /**
+     * Where position {@code pos} of the host's document at revision {@code at} is in the local document, past every
+     * local edit the host has not seen; -1 when {@code at} is not the revision this client is at, or {@code pos} does
+     * not fit it. A host message arrives after every edit up to its revision, so one about the document (an answer
+     * from its language server, the problems it found) is always at this client's revision when it arrives.
+     */
+    public int toLocal(int at, int pos, boolean stickAfter) {
+        if (at != revision || pos < 0) {
+            return -1;
+        }
+        return past(buffer, past(outstanding, pos, stickAfter), stickAfter);
+    }
+
+    private static int past(@Nullable TextOp op, int pos, boolean stickAfter) {
+        if (op == null || pos < 0) {
+            return pos;
+        }
+        return pos > op.baseLength() ? -1 : op.transformPosition(pos, stickAfter);
+    }
 }

@@ -1,5 +1,10 @@
 package com.editora.collab;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,6 +45,25 @@ public final class GuestEndpoint implements Resumable {
     private boolean disconnected;
     /** This document as it was when it fell out of step with edits not yet acknowledged; offered back after. */
     private @Nullable String unsent;
+
+    /**
+     * Carries a position of the host's document, as one of its messages has it, into this document: past the edits
+     * made here that the host has not seen. -1 when it does not fit. Good only while that message is handled.
+     */
+    @FunctionalInterface
+    public interface Positions {
+        int local(int hostPosition, boolean stickAfter);
+    }
+
+    /** An answer from the host's language server, and how to carry its positions into this document. */
+    public record Answered(String result, Positions positions) {}
+
+    /** A question waiting for this guest's edits to be acknowledged; {@code at} moves with the edits made meanwhile. */
+    private record Waiting(String what, int[] at, String args, Consumer<@Nullable Answered> answer) {}
+
+    private final List<Waiting> waiting = new ArrayList<>();
+    private final Map<Integer, Consumer<@Nullable Answered>> asked = new HashMap<>();
+    private int nextAsk;
 
     /** Joins {@code doc} as {@code self} over {@code link}; the document arrives with the host's first snapshot. */
     public GuestEndpoint(String doc, String self, DocumentPort port, CollabLink link) {
@@ -94,6 +118,7 @@ public final class GuestEndpoint implements Resumable {
         }
         CollabClient.Submit s = c.applyLocal(op, after); // kept while disconnected; sent on resume
         peers.transform(op);
+        carryQuestions(op);
         if (s != null && !disconnected) {
             send(new CollabMessage.Submit(doc, s.revision(), s.seq(), s.op(), s.selection()));
         }
@@ -106,6 +131,54 @@ public final class GuestEndpoint implements Resumable {
         if (c != null && !ended && !disconnected && c.presence(selection)) {
             send(new CollabMessage.Presence(doc, c.revision(), self, selection));
         }
+    }
+
+    /**
+     * Asks the host's language server {@code what} at positions {@code at} of this document, with {@code args}. The
+     * question goes once the host has every edit made here (so the positions mean the same there); until then it
+     * waits, its positions moving with the edits. {@code answer} gets the reply, or null when there is none — the
+     * document was replaced, the connection dropped, or the session ended.
+     */
+    public void ask(String what, int[] at, String args, Consumer<@Nullable Answered> answer) {
+        if (ended || disconnected || client == null || at.length > CollabMessage.MAX_AT) {
+            answer.accept(null);
+            return;
+        }
+        waiting.add(new Waiting(what, at.clone(), args, answer));
+        flushQuestions();
+    }
+
+    /** Sends the waiting questions once nothing is in flight. */
+    private void flushQuestions() {
+        CollabClient c = client;
+        if (c == null || !c.isSynchronized() || disconnected || ended || waiting.isEmpty()) {
+            return;
+        }
+        for (Waiting w : List.copyOf(waiting)) {
+            int id = nextAsk++;
+            asked.put(id, w.answer());
+            send(new CollabMessage.Ask(doc, id, c.revision(), w.what(), w.at(), w.args()));
+        }
+        waiting.clear();
+    }
+
+    /** Moves the waiting questions' positions past an edit to this document. */
+    private void carryQuestions(TextOp op) {
+        for (Waiting w : waiting) {
+            int[] at = w.at();
+            for (int k = 0; k < at.length; k++) {
+                at[k] = op.transformPosition(Math.min(at[k], op.baseLength()), true);
+            }
+        }
+    }
+
+    /** No answer will come to what was asked or waits to be: the document was replaced or the link is gone. */
+    private void dropQuestions() {
+        List<Consumer<@Nullable Answered>> all = new ArrayList<>(asked.values());
+        waiting.forEach(w -> all.add(w.answer()));
+        asked.clear();
+        waiting.clear();
+        all.forEach(a -> a.accept(null));
     }
 
     /** Takes up the session again over {@code newLink} after the connection dropped (the host welcomed us back). */
@@ -161,6 +234,7 @@ public final class GuestEndpoint implements Resumable {
             return;
         }
         disconnected = true;
+        dropQuestions();
         peers.clear();
         port.peers(peers.view());
         port.disconnected();
@@ -180,6 +254,7 @@ public final class GuestEndpoint implements Resumable {
                 unsent = null;
                 boolean wasDown = disconnected;
                 disconnected = false;
+                dropQuestions(); // their positions were on the document this replaces
                 port.reset(s.text());
                 client = new CollabClient(s.revision());
                 peers.clear();
@@ -214,12 +289,14 @@ public final class GuestEndpoint implements Resumable {
                         if (pending != null) {
                             send(new CollabMessage.Presence(doc, c.revision(), self, pending));
                         }
+                        flushQuestions();
                     }
                 }
                 case CollabMessage.Edit e -> {
                     TextOp local = c.applyRemote(e.op());
                     port.applyRemote(local, e.peer());
                     peers.transform(local);
+                    carryQuestions(local);
                     if (e.selection() != null) {
                         peers.put(e.peer(), c.toLocal(e.selection()));
                     }
@@ -243,6 +320,20 @@ public final class GuestEndpoint implements Resumable {
                     if (wasDown) {
                         port.reconnected();
                     }
+                    flushQuestions();
+                }
+                case CollabMessage.Answer a -> {
+                    Consumer<@Nullable Answered> answer = asked.remove(a.id());
+                    if (answer != null) {
+                        String result = a.result();
+                        int at = a.revision();
+                        heard(() -> answer.accept(
+                                result == null ? null : new Answered(result, (p, after) -> c.toLocal(at, p, after))));
+                    }
+                }
+                case CollabMessage.Language l -> {
+                    int at = l.revision();
+                    heard(() -> port.language(l.state(), (p, after) -> c.toLocal(at, p, after)));
                 }
                 default ->
                     throw new IllegalArgumentException(
@@ -254,8 +345,21 @@ public final class GuestEndpoint implements Resumable {
                 unsent = unacknowledged();
             }
             client = null;
+            dropQuestions();
             port.outOfStep();
             send(new CollabMessage.Resync(doc));
+        }
+    }
+
+    /**
+     * Hands the editor what the language server said. A fault there (a malformed answer, a bug) is the editor's
+     * and is logged: it says nothing about this document being out of step.
+     */
+    private static void heard(Runnable r) {
+        try {
+            r.run();
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "An answer from the host's language server could not be used", e);
         }
     }
 
@@ -271,6 +375,7 @@ public final class GuestEndpoint implements Resumable {
         }
         ended = true;
         disconnected = false;
+        dropQuestions();
         peers.clear();
         port.peers(peers.view());
         port.ended();

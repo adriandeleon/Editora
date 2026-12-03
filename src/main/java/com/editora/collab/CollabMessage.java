@@ -64,4 +64,31 @@ public sealed interface CollabMessage {
 
     /** Host → guests: the host stopped sharing; the session is over (a dropped connection is not). */
     record Ended(String doc) implements CollabMessage {}
+
+    /** The most positions one {@link Ask} carries. */
+    int MAX_AT = 16;
+
+    /** The longest {@link Ask#what()} accepted. */
+    int MAX_WHAT = 32;
+
+    /**
+     * Guest → host: a question for the host's language server about this document ({@code what}: hover, completion,
+     * …), asked on the host's document at {@code revision} — a guest asks only while it has no edit in flight, so
+     * {@code at}, its positions, are exactly where it means. {@code args} is the rest, as JSON; {@code id} pairs it
+     * with the {@link Answer}.
+     */
+    record Ask(String doc, int id, int revision, String what, int[] at, String args) implements CollabMessage {}
+
+    /**
+     * Host → the guest that asked: the answer to {@link Ask} {@code id}, as JSON whose positions are on the host's
+     * document at {@code revision}; null when there is none (no server, refused, or the question came too late).
+     */
+    record Answer(
+            String doc, int id, int revision, @Nullable String result) implements CollabMessage {}
+
+    /**
+     * Host → guests: what its language server says about the document now — the features it answers and the
+     * problems it found, as JSON whose positions are on the host's document at {@code revision}.
+     */
+    record Language(String doc, int revision, String state) implements CollabMessage {}
 }

@@ -92,6 +92,16 @@ final class CollabShareRules {
     }
 
     /**
+     * The document id of {@code file} if guests may open it — {@link #idOf} and {@link #resolve} both pass: shared by
+     * name, not ignored, a regular file still under the root once links are followed — else null. Blocking.
+     */
+    @Nullable
+    String sharedIdOf(Path file) {
+        String id = idOf(file);
+        return id != null && resolve(id, false) != null ? id : null;
+    }
+
+    /**
      * The file or folder {@code rel} names, if guests may have it: it passes the name checks, Git does not ignore
      * it, it exists and is what was asked for (a folder or a regular file), and it is still under the root once
      * links are followed. Blocking.

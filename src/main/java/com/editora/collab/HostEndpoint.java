@@ -35,6 +35,8 @@ public final class HostEndpoint {
         final CollabLink link;
         final boolean viewer;
         boolean rejoining;
+        /** Its questions the language server has not answered yet. */
+        int asking;
 
         Guest(CollabLink link, boolean viewer, boolean rejoining) {
             this.link = link;
@@ -62,6 +64,8 @@ public final class HostEndpoint {
     private final PeerSelections peers = new PeerSelections();
     private @Nullable Selection own;
     private boolean closed;
+    private @Nullable Language language;
+
     /** What happens to a guest that breaks the protocol; by default its link is closed. */
     private java.util.function.@Nullable Consumer<String> misbehaving;
 
@@ -104,6 +108,94 @@ public final class HostEndpoint {
      */
     public void onMisbehaving(java.util.function.Consumer<String> r) {
         misbehaving = r;
+    }
+
+    /**
+     * The host's language server, as the guests reach it: what it says about the document, and its answers to their
+     * questions. Owner thread.
+     */
+    public interface Language {
+
+        /**
+         * The features the server answers here and the problems it found, as JSON whose positions are on the document
+         * as it is now; null while there is nothing to say.
+         */
+        @Nullable
+        String state();
+
+        /**
+         * Answers {@code peer}'s question {@code what} at {@code at} (positions on the document as it is now) with
+         * {@code args}. {@code reply} takes the answer, on the owner thread, with its positions on the document as it
+         * is then — or null for none. Called once.
+         */
+        void ask(String peer, String what, int[] at, String args, java.util.function.Consumer<@Nullable String> reply);
+    }
+
+    /** The most questions one guest may have waiting; more are answered with nothing. */
+    static final int MAX_ASKING = 32;
+
+    /** Lets the guests ask the host's language server about this document; null takes that away. */
+    public void setLanguage(@Nullable Language l) {
+        language = l;
+        languageChanged();
+    }
+
+    /** What the language server says about the document changed (its features, its problems): tells the guests. */
+    public void languageChanged() {
+        if (closed) {
+            return;
+        }
+        for (Guest g : guests.values()) {
+            if (!g.rejoining) {
+                sendLanguage(g.link());
+            }
+        }
+    }
+
+    private void sendLanguage(CollabLink link) {
+        Language l = language;
+        String state = null;
+        try {
+            state = l == null ? null : l.state();
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "What the language server says about " + doc + " could not be read", e);
+        }
+        if (state != null) {
+            send(link, new CollabMessage.Language(doc, host.revision(), state));
+        }
+    }
+
+    private void asked(String peer, Guest g, CollabMessage.Ask a) throws StaleRevisionException {
+        Language l = language;
+        int[] at = new int[a.at().length];
+        boolean fits = l != null && g.asking < MAX_ASKING;
+        for (int k = 0; fits && k < at.length; k++) {
+            at[k] = host.position(a.revision(), a.at()[k], true);
+            fits = at[k] >= 0;
+        }
+        if (!fits || l == null) {
+            send(g.link(), new CollabMessage.Answer(doc, a.id(), host.revision(), null));
+            return;
+        }
+        g.asking++;
+        boolean[] once = new boolean[1];
+        java.util.function.Consumer<@Nullable String> reply = result -> {
+            if (once[0]) {
+                return;
+            }
+            once[0] = true;
+            g.asking--;
+            if (!closed && guests.get(peer) == g) {
+                send(g.link(), new CollabMessage.Answer(doc, a.id(), host.revision(), result));
+            }
+        };
+        try {
+            l.ask(peer, a.what(), at, a.args(), reply);
+        } catch (RuntimeException e) {
+            // The host's own fault, not the guest's: it gets no answer, and keeps its connection.
+            LOG.log(Level.WARNING, "A question from " + peer + " about " + doc + " failed", e);
+            reply.accept(null);
+        }
     }
 
     /** Lets {@code peer} in as an editor over {@code link}: it gets the document, then everyone's carets. */
@@ -231,6 +323,16 @@ public final class HostEndpoint {
                     g.rejoining = false;
                     resync(peer, link);
                 }
+                case CollabMessage.Ask a -> {
+                    if (g.rejoining) {
+                        throw new IllegalArgumentException("a question before the rejoin");
+                    }
+                    try {
+                        asked(peer, g, a);
+                    } catch (StaleRevisionException tooOld) {
+                        send(link, new CollabMessage.Answer(doc, a.id(), host.revision(), null)); // no resync for it
+                    }
+                }
                 default ->
                     throw new IllegalArgumentException(
                             "a guest does not send " + m.getClass().getSimpleName());
@@ -282,6 +384,7 @@ public final class HostEndpoint {
         }
         sendCarets(link);
         send(link, new CollabMessage.Resumed(doc, host.revision()));
+        sendLanguage(link);
     }
 
     /** Sends {@code peer} the whole document; its edits start again from 1 (a fresh client numbers them). */
@@ -289,6 +392,7 @@ public final class HostEndpoint {
         lastSeq.remove(peer);
         send(link, new CollabMessage.Snapshot(doc, host.revision(), port.text()));
         sendCarets(link);
+        sendLanguage(link);
     }
 
     private void left(String peer, CollabLink link) {

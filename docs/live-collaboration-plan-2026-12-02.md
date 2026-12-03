@@ -521,13 +521,50 @@ not merged.
        focus never went out; the host's tab got no dot when the guest's focus arrived before the host had opened
        the file; a stream reader handing a frame to an owner thread already shut down threw.
 
-   - **3c. Language features for guests.** Diagnostics broadcast; the read-only LSP allow-list answered by
-     the host (hover, completion and resolve, signature help, definition/declaration/type
-     definition/implementation, references, highlights, symbols, folding, semantic tokens, inlay hints),
-     positions carried back past the guest's unacknowledged edits and answers forward (a `CollabClient`
-     position map, pure and fuzz-tested like the rest); files outside the share opened read-only from the
-     host's text; the guest's buffer fed through the editor's existing LSP hooks so completion, hover and the
-     rest look as they do locally.
+   - **3c. Language features for guests — done 2026-12-03.** About 1 700 lines of code, 1 100 of new tests.
+     - *Questions and answers on the document's channel* (`CollabMessage.Ask`, `Answer`, `Language`): a guest asks
+       the host's server (`what`: a feature, plus resolving a completion item and reading a library's text) at
+       offsets of the shared document, with the rest as JSON. **A question waits until the host has every edit
+       the guest made** (`GuestEndpoint.ask`; its positions move with the edits made meanwhile), so its offsets
+       mean the same on the host's document at the revision it names, and the host carries them past newer edits
+       (`CollabHost.position`). The host answers on its document as it is when the server replies, and that
+       answer arrives after every edit up to that revision — so on arrival the guest is at exactly that
+       revision, and carrying the answer's positions needs no history: only the guest's own unacknowledged edits
+       (`CollabClient.toLocal`). Pure, and fuzz-tested (300 seeds, every character unique, each answer checked
+       to land before the character it was asked about). A host's own fault answers with nothing and never
+       disconnects the guest; at most 32 questions per guest wait at once; a server that does not answer within
+       20 s answers with nothing.
+     - *What the host's server says about a document* (`Language`, sent with the document, after a rejoin's
+       replay, and whenever its problems or what it answers change): the features the host's server answers
+       there, its trigger characters and its problems, with offsets.
+     - *The guest's editor asks as for its own file* (`lsp/RemoteDocument`): a guest's copy is served under a
+       made-up path (`LspManager.serveRemotely`, `LspCoordinator.serveCollabCopy`), and `LspManager` hands the
+       read-only questions about that path to the remote document — hover, completion and resolve, signature
+       help, definition/declaration/type definition/implementation, references, highlights, symbols, folding,
+       semantic tokens, inlay hints, the problems — and answers everything else as for a file no server holds,
+       so formatting, code actions and rename stay off for guests. The completion items are the server's own
+       (lsp4j JSON with each position an offset, the server's `data` untouched), mapped on the guest exactly as
+       a local server's are (`LspAssists.completionItems` is the shared half).
+     - *Targets*: one in the same file lands there; one in another shared file opens the guest's copy of it at
+       that line (`MainController.openAndGoto` hands made-up paths to the session); one outside the shared files
+       is sent as text, read-only, only if it is a library's — under `node_modules`, `.m2`, `.gradle`,
+       `site-packages` and the like, or the JDK, or ignored under the project — never under `.ssh`, `.gnupg`,
+       `.git`, `.aws`, `.kube`, `.docker`, never a `.env` or a secret by name, never a link, at most 4 MB, and
+       only a file the host's server itself pointed the guest at (`CollabLanguage.Libraries`). jdtls's
+       `jdt://` class files come through the host's jdtls. A library tab takes its language from its name.
+     - *Bugs the tests found on the way:* a file a guest opened was a background tab on the host, whose server
+       sync waits for the tab to be shown, so guests got nothing until the host clicked it (now synced at once,
+       `LspCoordinator.syncShared`); a definition in an ignored file counted as shared because only names were
+       checked (now `CollabShareRules.sharedIdOf`, off the FX thread).
+     - *Departures from the sketch above:* no position history on the guest (see above); files outside the
+       share are libraries only, not any file; inlay hints arrive without their go-to target.
+     - *Tests:* `LanguageQuestionsTest` (a question waiting for the guest's edit and its answer carried past a
+       newer one, a dropped connection answering with nothing, the state with the document and after a rejoin,
+       the per-guest limit, positions that do not fit, the messages round-tripping and malformed ones refused,
+       and the fuzz); `CollabLanguageTest` (offsets out and back, `data` left alone, which libraries a guest
+       reads); `CollabLanguageFxTest` (a window sharing and joining over TLS with a scripted server: hover,
+       completion with its range, a problem at the right place, nothing that changes files offered, definition
+       into another shared file opening there, into a library's text, and never into `~/.ssh`).
    - **3d. The SSH relay.** `editora --collab-relay` (headless, pairs streams by session id, copies bytes), the
      relay form of the invite, TLS end to end through it; tested against the in-repo SSH test server.
    - **3e. Finishing.** Settings page (name, key, port, bind address, flag and wash timing), all eight message

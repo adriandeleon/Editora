@@ -95,6 +95,14 @@ class EndpointsTest {
         public void unsentEditsLost(String yours) {
             lost = yours;
         }
+
+        /** What the host's language server said about the document, in order. */
+        final List<String> language = new ArrayList<>();
+
+        @Override
+        public void language(String state, GuestEndpoint.Positions positions) {
+            language.add(state);
+        }
     }
 
     /** A delivery queue for one link: the test decides when each frame arrives. */

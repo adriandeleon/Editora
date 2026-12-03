@@ -76,6 +76,22 @@ public final class CollabCodec {
             case CollabMessage.Resumed m ->
                 o.put("t", "resumed").put("d", m.doc()).put("r", m.revision());
             case CollabMessage.Ended m -> o.put("t", "ended").put("d", m.doc());
+            case CollabMessage.Ask m -> {
+                o.put("t", "ask").put("d", m.doc()).put("r", m.revision()).put("i", m.id());
+                o.put("w", m.what()).put("a", m.args());
+                ArrayNode at = o.putArray("at");
+                for (int p : m.at()) {
+                    at.add(p);
+                }
+            }
+            case CollabMessage.Answer m -> {
+                o.put("t", "answer").put("d", m.doc()).put("r", m.revision()).put("i", m.id());
+                if (m.result() != null) {
+                    o.put("a", m.result());
+                }
+            }
+            case CollabMessage.Language m ->
+                o.put("t", "language").put("d", m.doc()).put("r", m.revision()).put("a", m.state());
         }
         try {
             return MAPPER.writeValueAsString(o);
@@ -109,8 +125,47 @@ public final class CollabCodec {
             case "rejoin" -> new CollabMessage.Rejoin(doc, revision(o));
             case "resumed" -> new CollabMessage.Resumed(doc, revision(o));
             case "ended" -> new CollabMessage.Ended(doc);
+            case "ask" ->
+                new CollabMessage.Ask(
+                        doc,
+                        askId(o),
+                        revision(o),
+                        text(o, "w", CollabMessage.MAX_WHAT),
+                        positions(o),
+                        text(o, "a", MAX_LANGUAGE));
+            case "answer" ->
+                new CollabMessage.Answer(
+                        doc, askId(o), revision(o), o.hasNonNull("a") ? text(o, "a", MAX_LANGUAGE) : null);
+            case "language" -> new CollabMessage.Language(doc, revision(o), text(o, "a", MAX_LANGUAGE));
             default -> throw new MalformedMessageException("unknown message type " + type);
         };
+    }
+
+    /** The longest language payload (a question's arguments, an answer, a document's problems) accepted. */
+    public static final int MAX_LANGUAGE = 16 * 1024 * 1024;
+
+    private static int askId(JsonNode o) throws MalformedMessageException {
+        JsonNode i = o.get("i");
+        if (i == null || !i.isInt() || i.intValue() < 0) {
+            throw new MalformedMessageException("i is not a question's id");
+        }
+        return i.intValue();
+    }
+
+    private static int[] positions(JsonNode o) throws MalformedMessageException {
+        JsonNode at = o.get("at");
+        if (at == null || !at.isArray() || at.size() > CollabMessage.MAX_AT) {
+            throw new MalformedMessageException("at is not an array of up to " + CollabMessage.MAX_AT + " positions");
+        }
+        int[] out = new int[at.size()];
+        for (int k = 0; k < out.length; k++) {
+            JsonNode p = at.get(k);
+            if (!p.isInt() || p.intValue() < 0) {
+                throw new MalformedMessageException("at holds something that is not a position");
+            }
+            out[k] = p.intValue();
+        }
+        return out;
     }
 
     // ---- the session's messages ----------------------------------------------------------------------------------

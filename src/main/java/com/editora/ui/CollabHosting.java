@@ -62,6 +62,8 @@ final class CollabHosting {
     private final Map<WatchKey, String> watched = new ConcurrentHashMap<>();
     private final Set<String> pendingChanges = new LinkedHashSet<>();
     private final PauseTransition settle = new PauseTransition(Duration.millis(300));
+    /** The library files the host's server pointed guests at, which they may read. */
+    private final CollabLanguage.Libraries libraries;
 
     private CollabHosting(
             MainController mc,
@@ -77,6 +79,7 @@ final class CollabHosting {
         this.hostName = hostName;
         this.rules = rules;
         this.singleDoc = singleDoc;
+        this.libraries = new CollabLanguage.Libraries(rules == null ? null : rules.root());
         this.changed = owner::changed;
         this.share = new HostShare(hostName, rules == null ? null : what, new Files());
         this.session = new HostSession(
@@ -256,6 +259,14 @@ final class CollabHosting {
         if (endpoint != null) {
             share.shared(doc, endpoint);
             share.dirty(doc, b.isDirty());
+            // The guests ask this window's language server about it, and hear its problems (phase 3c) — at once,
+            // though a file a guest opened is a background tab here, which would otherwise wait to be shown.
+            mc.lspCoordinator.syncShared(b);
+            Path lspPath = mc.lspCoordinator.lspPath(b);
+            if (lspPath != null) {
+                endpoint.setLanguage(new CollabLanguage.Host(mc.lspManager, lspPath, side.area(), rules, libraries));
+                side.onEnded(mc.lspManager.watchDiagnostics(lspPath, d -> endpoint.languageChanged()));
+            }
         }
         Platform.runLater(changed); // its tab's dots: who asked for it may be in it already
         return endpoint;

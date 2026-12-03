@@ -2150,6 +2150,16 @@ final class LspCoordinator {
         }
     }
 
+    /**
+     * Opens {@code buffer} on its language server now, shown or not: a shared file a guest opened is a background tab
+     * here, and the guest asks this window's server about it straight away. Does nothing when it is not held back.
+     */
+    void syncShared(EditorBuffer buffer) {
+        if (deferredLsp.remove(buffer)) {
+            syncBuffer(buffer);
+        }
+    }
+
     /** Called when a tab becomes visible: starts the server we deferred at wire time, if any. */
     void onBufferShown(EditorBuffer buffer) {
         if (buffer == null) {
@@ -3240,6 +3250,11 @@ final class LspCoordinator {
 
     /** Opens+activates an eligible buffer on its language's server, or deactivates+closes it otherwise. */
     void syncBuffer(EditorBuffer buffer) {
+        Path collabCopy = collabLspPaths.isEmpty() ? null : collabLspPaths.get(buffer);
+        if (collabCopy != null) {
+            syncCollabCopy(buffer, collabCopy);
+            return;
+        }
         if (ops.lspFeatureEnabled() && overridesReapplied()) {
             return;
         }
@@ -3384,6 +3399,7 @@ final class LspCoordinator {
             }
         }
         xmlTrust.afterSync(buffer); // an untrusted pom says why it is not Maven-aware (E1)
+        CollabCoordinator.languageChanged(buffer); // a shared buffer's guests hear what its server answers now
         if (buffer == host.activeBuffer()) {
             // The "LSP: <server>" segment and the Problems stripe follow whether the active file is managed,
             // which only changes here. Every other refresh (a tab switch, a server detected) runs before a
@@ -3749,7 +3765,73 @@ final class LspCoordinator {
             return null;
         }
         Path real = buffer.getPath();
-        return real != null ? real : untitledLspPaths.get(buffer);
+        if (real != null) {
+            return real;
+        }
+        Path copy = collabLspPaths.isEmpty() ? null : collabLspPaths.get(buffer);
+        return copy != null ? copy : untitledLspPaths.get(buffer);
+    }
+
+    /**
+     * A guest's copies of files shared with it → the made-up path each is known by to the language features; their
+     * questions go to the host's server (phase 3c of live collaboration). The path names nothing on disk.
+     */
+    private final Map<EditorBuffer, Path> collabLspPaths = new WeakHashMap<>();
+
+    /**
+     * Serves {@code buffer}, a guest's copy of a shared file, under the made-up {@code path} through {@code document}:
+     * completion, hover, navigation, problems and the rest come from the host's server. Returns what stops it.
+     */
+    Runnable serveCollabCopy(EditorBuffer buffer, Path path, com.editora.lsp.RemoteDocument document) {
+        collabLspPaths.put(buffer, path);
+        Runnable unserve = lspManager.serveRemotely(path, document);
+        syncBuffer(buffer);
+        return () -> {
+            unserve.run();
+            if (collabLspPaths.remove(buffer, path)) {
+                clearDiagnostics(path);
+                syncBuffer(buffer); // as a path-less buffer: every feature off
+            }
+        };
+    }
+
+    /** {@link #syncBuffer} for a guest's copy: what the host's server answers, switched on. */
+    private void syncCollabCopy(EditorBuffer buffer, Path path) {
+        com.editora.lsp.RemoteDocument r = lspManager.remote(path);
+        boolean on = ops.lspFeatureEnabled()
+                && r != null
+                && r.supports(com.editora.lsp.RemoteDocument.Feature.COMPLETION)
+                && !buffer.isLargeFile();
+        buffer.setLspActive(on);
+        buffer.setLspTriggerChars(on ? lspManager.triggerCharacters(path) : Set.of());
+        buffer.setLspSignatureTriggerChars(on ? lspManager.signatureTriggerCharacters(path) : Set.of());
+        buffer.setLspImplementationAvailable(on && lspManager.supportsImplementation(path));
+        buffer.setLspTypeDefinitionAvailable(on && lspManager.supportsTypeDefinition(path));
+        // What a guest may not ask: they would change files (formatting, code actions, rename).
+        buffer.setLspFormatAvailable(false);
+        buffer.setLspRangeFormatAvailable(false);
+        buffer.setLspOnTypeTriggers(Set.of());
+        buffer.setLspCodeActionsAvailable(false);
+        buffer.setLspRenameAvailable(false);
+        buffer.setInlineCompletionAvailable(false);
+        boolean semantic = on && host.settings().isSemanticHighlight() && lspManager.supportsSemanticTokens(path);
+        buffer.setSemanticActive(semantic);
+        if (semantic) {
+            requestSemanticTokens(buffer);
+        }
+        buffer.setInlayHintsActive(on && lineAnnotationsOn());
+        if (on && r != null) {
+            requestInlayHints(buffer);
+            requestFoldingRanges(buffer);
+            lspManager.remoteDiagnostics(path, r.diagnostics());
+        } else {
+            buffer.setLspFoldingRegions(List.of());
+            buffer.setInlayHints(null);
+            clearDiagnostics(path);
+        }
+        if (buffer == host.activeBuffer()) {
+            updateStatusBar();
+        }
     }
 
     /** Whether {@code path} is an untitled buffer's made-up document path. */
@@ -3765,6 +3847,13 @@ final class LspCoordinator {
 
     /** The buffer a server's path means: an untitled buffer's made-up path, else the open file. */
     private @Nullable EditorBuffer bufferForLspPath(@Nullable Path path) {
+        if (path != null && !collabLspPaths.isEmpty()) {
+            for (var e : collabLspPaths.entrySet()) {
+                if (e.getValue().equals(path)) {
+                    return e.getKey();
+                }
+            }
+        }
         if (path != null && !untitledLspPaths.isEmpty()) {
             for (var e : untitledLspPaths.entrySet()) {
                 if (e.getValue().equals(path)) {

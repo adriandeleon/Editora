@@ -117,6 +117,24 @@ public final class CollabHost {
     }
 
     /**
+     * Where position {@code pos} of the document at {@code base} is in the current document; -1 if it does not fit.
+     *
+     * @throws StaleRevisionException if the log does not reach back to {@code base}
+     */
+    public int position(int base, int pos, boolean stickAfter) throws StaleRevisionException {
+        Iterator<TextOp> since = ops(base);
+        int p = pos;
+        while (since.hasNext()) {
+            TextOp edit = since.next();
+            if (p < 0 || p > edit.baseLength()) {
+                return -1;
+            }
+            p = edit.transformPosition(p, stickAfter);
+        }
+        return p >= 0 && p <= length ? p : -1;
+    }
+
+    /**
      * The logged edits after {@code base}, oldest first: what a guest that has the document at {@code base} missed.
      *
      * @throws StaleRevisionException if the log does not reach back to {@code base}

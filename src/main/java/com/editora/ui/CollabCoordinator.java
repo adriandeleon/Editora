@@ -35,6 +35,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.collab.Handshake;
+import com.editora.collab.HostEndpoint;
 import com.editora.collab.Invite;
 import com.editora.collab.Selection;
 import com.editora.collab.SessionMessage;
@@ -88,6 +89,33 @@ final class CollabCoordinator implements CollabPanel.Actions {
 
     static void hosted(EditorBuffer b, CollabHosting h) {
         HOSTED.put(b, h);
+    }
+
+    /** {@code b}'s language server changed what it answers: if it is shared, its guests hear. FX thread. */
+    static void languageChanged(EditorBuffer b) {
+        if (HOSTED.isEmpty() || !HOSTED.containsKey(b)) {
+            return;
+        }
+        BufferCollab side = BufferCollab.of(b);
+        HostEndpoint e = side == null ? null : side.hostEndpoint();
+        if (e != null) {
+            e.languageChanged();
+        }
+    }
+
+    /**
+     * Opens the shared file {@code path} names — a guest's copy, known to the language features by a made-up path —
+     * at a 0-based line and column; false when it names none of this window's.
+     */
+    boolean openShared(Path path, int line, int column) {
+        for (CollabJoined j : joins) {
+            String doc = j.docOfLspPath(path);
+            if (doc != null && !j.isEnded()) {
+                j.openAt(doc, line, column);
+                return true;
+            }
+        }
+        return false;
     }
 
     static void unhosted(EditorBuffer b) {

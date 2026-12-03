@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
 
+import com.editora.collab.CollabCodec;
 import com.editora.collab.CollabLink;
 import com.editora.collab.GuestEndpoint;
 import com.editora.collab.GuestShare;
@@ -42,6 +44,16 @@ final class CollabJoined implements GuestShare.Listener {
     private final Map<String, List<SessionMessage.Entry>> folders = new LinkedHashMap<>();
 
     private @Nullable Consumer<String> folderChanged;
+
+    /**
+     * Where this session's copies are known to the language features: a made-up folder that names nothing on disk,
+     * each copy under it at its id ({@code src/Main.java}).
+     */
+    private final Path lspBase;
+
+    /** Where to put the caret in a copy once its text arrives, by document id: a jump to a file not open yet. */
+    private final Map<String, int[]> landing = new LinkedHashMap<>();
+
     private @Nullable String status;
 
     CollabJoined(MainController mc, GuestSession session, CollabConnector.Joined joined, CollabCoordinator owner) {
@@ -52,6 +64,8 @@ final class CollabJoined implements GuestShare.Listener {
         this.changed = owner::changed;
         Handshake.Welcome w = joined.welcome();
         this.what = w.doc();
+        this.lspBase = Path.of(System.getProperty("java.io.tmpdir"), "editora-collab-" + java.util.UUID.randomUUID())
+                .resolve(CollabCodec.isName(w.doc()) ? w.doc() : "shared");
         this.share = new GuestShare(
                 w.peer(),
                 Handshake.VIEWER.equals(w.role()),
@@ -127,6 +141,36 @@ final class CollabJoined implements GuestShare.Listener {
         return copies.containsValue(buffer);
     }
 
+    /** The made-up path {@code doc}'s copy is known by to the language features, open or not. */
+    Path lspPathOf(String doc) {
+        return lspBase.resolve(doc);
+    }
+
+    /** The shared file {@code path} names ({@link #lspPathOf}), or null when it is not one of this session's. */
+    @Nullable
+    String docOfLspPath(Path path) {
+        if (!path.startsWith(lspBase) || path.equals(lspBase)) {
+            return null;
+        }
+        StringBuilder doc = new StringBuilder();
+        for (Path segment : lspBase.relativize(path)) {
+            doc.append(doc.isEmpty() ? "" : "/").append(segment);
+        }
+        return doc.toString();
+    }
+
+    /** Opens {@code doc} with the caret at a 0-based line and column, once its text is here: a jump into it. */
+    void openAt(String doc, int line, int column) {
+        open(doc, true);
+        EditorBuffer copy = copies.get(doc);
+        BufferCollab side = copy == null ? null : BufferCollab.of(copy);
+        if (copy != null && side != null) {
+            side.whenStarted(() -> LspNavigation.gotoInBuffer(copy, line, column));
+        } else {
+            landing.put(doc, new int[] {line, column});
+        }
+    }
+
     /** Opens {@code doc} here (or brings its tab forward); {@code select} puts it in front. */
     void open(String doc, boolean select) {
         EditorBuffer have = copies.get(doc);
@@ -169,7 +213,27 @@ final class CollabJoined implements GuestShare.Listener {
         });
         side.onPeers(sel -> owner.peersMoved(copy, sel));
         side.onUnsentEditsLost((now, yours) -> CollabMirror.showUnsent(mc, name, now, yours));
+        // Its language features are the host's server's: completion, hover, navigation, problems (phase 3c).
+        Path lspPath = lspPathOf(doc);
+        CollabLanguage.Guest language =
+                new CollabLanguage.Guest(side.area(), side::guestEndpoint, this::lspPathOf, lspPath, answersChanged -> {
+                    if (answersChanged) {
+                        mc.lspCoordinator.syncBuffer(copy);
+                    } else {
+                        var served = mc.lspManager.remote(lspPath);
+                        if (served != null) {
+                            mc.lspManager.remoteDiagnostics(lspPath, served.diagnostics()); // only the problems
+                        }
+                    }
+                });
+        side.onLanguage(language::language);
+        Runnable unserve = mc.lspCoordinator.serveCollabCopy(copy, lspPath, language);
+        int[] land = landing.remove(doc);
+        if (land != null) {
+            side.whenStarted(() -> LspNavigation.gotoInBuffer(copy, land[0], land[1]));
+        }
         side.onEnded(() -> {
+            unserve.run();
             copies.remove(doc, copy);
             share.close(doc);
             if (!copy.isDisposed()) {

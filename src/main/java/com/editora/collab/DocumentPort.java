@@ -40,4 +40,10 @@ public interface DocumentPort {
 
     /** A guest is back in step after a dropped connection. */
     default void reconnected() {}
+
+    /**
+     * What the host's language server says about this document now ({@link CollabMessage.Language}): JSON whose
+     * positions {@code positions} carries into this document while this runs.
+     */
+    default void language(String state, GuestEndpoint.Positions positions) {}
 }

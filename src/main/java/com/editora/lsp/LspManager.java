@@ -1534,6 +1534,9 @@ public final class LspManager {
      * {@link LspServerRegistry#protocolLanguageId} (so a {@code maven-pom} route opens as {@code xml}).
      */
     public void openDocument(Path file, @Nullable Path root, String routeLanguageId, String text) {
+        if (remote(file) != null) {
+            return; // its text reaches the server where it runs through the shared session
+        }
         if (closed || !enabled || file == null || root == null || !LspServerRegistry.isSupported(routeLanguageId)) {
             return;
         }
@@ -1675,6 +1678,9 @@ public final class LspManager {
      * a publish that will not come.
      */
     public boolean changeDocument(Path file, String text) {
+        if (remote(file) != null) {
+            return false;
+        }
         return changeDocument(file, text, () -> {});
     }
 
@@ -1684,6 +1690,9 @@ public final class LspManager {
      * so it can be learned only later (PERF-01, Pauta 6.2.0). It does not run when this returns false.
      */
     public boolean changeDocument(Path file, String text, Runnable onUnchanged) {
+        if (remote(file) != null) {
+            return false;
+        }
         String key = uri(file);
         if (scriptOpens.computeIfPresent(key, (k, before) -> text == null ? "" : text) != null) {
             return true; // not opened yet (its stand-in is being written): it opens with this text
@@ -1693,6 +1702,9 @@ public final class LspManager {
     }
 
     public void saveDocument(Path file, @Nullable String savedText) {
+        if (remote(file) != null) {
+            return;
+        }
         LanguageServerSession s = sessionFor(file);
         if (s != null) {
             String uri = uri(file);
@@ -1707,6 +1719,9 @@ public final class LspManager {
     }
 
     public void closeDocument(Path file) {
+        if (remote(file) != null) {
+            return;
+        }
         if (file == null) {
             return;
         }
@@ -1896,6 +1911,10 @@ public final class LspManager {
      * the editor shows them; empty for any other file, or before its server has said. FX thread.
      */
     public List<LspDiagnostic> diagnosticsOf(Path file) {
+        RemoteDocument r = file == null ? null : remote(file);
+        if (r != null) {
+            return r.diagnostics();
+        }
         return file == null ? List.of() : diagnostics.shownDiagnostics.getOrDefault(uri(file), List.of());
     }
 
@@ -1923,6 +1942,9 @@ public final class LspManager {
 
     /** Whether a language server that serves {@code file} runs in this window (or has it open); starts nothing. */
     public boolean runsFor(@Nullable Path file) {
+        if (file != null && remote(file) != null) {
+            return true;
+        }
         return file != null && servable(file) && (sessionFor(file) != null || runningSessionFor(file) != null);
     }
 
@@ -1943,6 +1965,10 @@ public final class LspManager {
 
     /** See {@link LspNavigationRequests#supportsReferences}. */
     public boolean supportsReferences(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.REFERENCES);
+        }
         return navigation.supportsReferences(file);
     }
 
@@ -2220,6 +2246,9 @@ public final class LspManager {
     }
 
     public boolean isManaged(@Nullable Path file) {
+        if (file != null && remote(file) != null) {
+            return true;
+        }
         // A remote (SFTP) file is never LSP-managed; bail before uri(), whose toUri() throws for such paths.
         return file != null && servable(file) && sessionByDocUri.containsKey(uri(file));
     }
@@ -2232,6 +2261,9 @@ public final class LspManager {
 
     /** Whether {@code file}'s server has answered {@code initialize} (its "ready" status line has been said). */
     public boolean isReady(@Nullable Path file) {
+        if (file != null && remote(file) != null) {
+            return true;
+        }
         LanguageServerSession s = file == null || !isManaged(file) ? null : sessionFor(file);
         return s != null && s.isInitialized();
     }
@@ -2263,6 +2295,10 @@ public final class LspManager {
     /** The server id currently managing {@code file}, or null if it is not open on any server. Lets the
      *  coordinator detect a server change (e.g. a pom.xml moving to lemminx-maven) and close+reopen. */
     public @Nullable String managedServerId(Path file) {
+        RemoteDocument r = file == null ? null : remote(file);
+        if (r != null) {
+            return r.serverId();
+        }
         if (file == null || !servable(file)) {
             return null;
         }
@@ -3072,10 +3108,58 @@ public final class LspManager {
         }
     }
 
+    // --- Documents served elsewhere (a guest's copy of a shared file) ---------------------------------
+
+    /** Made-up path → the document a server in another Editora answers for. FX thread. */
+    private final Map<Path, RemoteDocument> remotes = new ConcurrentHashMap<>();
+
+    /**
+     * Serves {@code file} — a made-up path that names nothing on disk — through {@code document}: the questions it
+     * answers go to it, and every other one is answered as for a file no server holds. Returns what stops it.
+     */
+    public Runnable serveRemotely(Path file, RemoteDocument document) {
+        remotes.put(file, document);
+        return () -> remotes.remove(file, document);
+    }
+
+    /** The document {@code file} is served through elsewhere, or null for a file of this machine. */
+    public @Nullable RemoteDocument remote(@Nullable Path file) {
+        return file == null || remotes.isEmpty() ? null : remotes.get(file);
+    }
+
+    /**
+     * Tells the window {@code diagnostics} were found in {@code file}, a document served elsewhere, as a server here
+     * says it of a file of its own. FX thread.
+     */
+    public void remoteDiagnostics(Path file, List<LspDiagnostic> diagnostics) {
+        if (remote(file) != null) {
+            onDiagnostics.accept(file, diagnostics);
+        }
+    }
+
+    private static void remoteTargets(
+            RemoteDocument r,
+            @Nullable String documentUri,
+            RemoteDocument.Feature kind,
+            int line,
+            int character,
+            Consumer<List<Target>> cb) {
+        if (documentUri == null) {
+            r.targets(kind, line, character, cb);
+        } else {
+            Platform.runLater(() -> cb.accept(List.of())); // inside a library text sent from elsewhere: not asked
+        }
+    }
+
     // --- Requests (results marshaled to the FX thread) -----------------------------------------
 
     /** See {@link LspAssists#completion}. */
     public void completion(Path file, int line, int character, Consumer<List<CompletionItem>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.completion(line, character, 1, null, (items, incomplete) -> cb.accept(items));
+            return;
+        }
         assists.completion(file, line, character, cb);
     }
 
@@ -3088,16 +3172,53 @@ public final class LspManager {
             @Nullable String triggerCharacter,
             Function<CompletionItem, @Nullable Runnable> onAccept,
             Consumer<CompletionResult> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.completion(
+                    line,
+                    character,
+                    triggerKind,
+                    triggerCharacter,
+                    (items, incomplete) -> cb.accept(new CompletionResult(
+                            com.editora.completion.CompletionEngine.sortLspByRelevance(
+                                    CompletionMapper.map(items, onAccept)),
+                            incomplete)));
+        }
         return assists.completion(file, line, character, triggerKind, triggerCharacter, onAccept, cb);
+    }
+
+    /** See {@link LspAssists#completionItems}. */
+    public Runnable completionItems(
+            Path file,
+            int line,
+            int character,
+            int triggerKind,
+            @Nullable String triggerCharacter,
+            BiConsumer<List<CompletionItem>, Boolean> cb) {
+        return assists.completionItems(file, line, character, triggerKind, triggerCharacter, cb);
     }
 
     /** See {@link LspAssists#resolveCompletion}. */
     public void resolveCompletion(Path file, CompletionItem item, Consumer<List<LspTextEdit>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.resolveCompletion(item, cb);
+            return;
+        }
         assists.resolveCompletion(file, item, cb);
     }
 
     /** See {@link LspAssists#resolveCompletionDoc}. */
     public void resolveCompletionDoc(Path file, Object token, Consumer<String> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            if (token instanceof CompletionItem item) {
+                r.resolveCompletionDoc(item, cb::accept);
+            } else {
+                Platform.runLater(() -> cb.accept(null));
+            }
+            return;
+        }
         assists.resolveCompletionDoc(file, token, cb);
     }
 
@@ -3108,6 +3229,10 @@ public final class LspManager {
 
     /** See {@link LspAssists#supportsSignatureHelp}. */
     public boolean supportsSignatureHelp(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.SIGNATURE_HELP);
+        }
         return assists.supportsSignatureHelp(file);
     }
 
@@ -3140,12 +3265,21 @@ public final class LspManager {
 
     /** See {@link LspAssists#signatureTriggerCharacters}. */
     public Set<Character> signatureTriggerCharacters(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.signatureTriggerCharacters();
+        }
         return assists.signatureTriggerCharacters(file);
     }
 
     /** See {@link LspAssists#signatureHelp}. */
     public void signatureHelp(
             Path file, int line, int character, String triggerChar, boolean retrigger, Consumer<SignatureHelp> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.signatureHelp(line, character, triggerChar, retrigger, null, cb::accept);
+            return;
+        }
         assists.signatureHelp(file, line, character, triggerChar, retrigger, cb);
     }
 
@@ -3158,6 +3292,11 @@ public final class LspManager {
             boolean retrigger,
             org.eclipse.lsp4j.@Nullable SignatureHelp activeHelp,
             Consumer<SignatureHelp> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.signatureHelp(line, character, triggerChar, retrigger, activeHelp, cb::accept);
+            return;
+        }
         assists.signatureHelp(file, line, character, triggerChar, retrigger, activeHelp, cb);
     }
 
@@ -3180,11 +3319,20 @@ public final class LspManager {
 
     /** See {@link LspAssists#supportsDocumentHighlight}. */
     public boolean supportsDocumentHighlight(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.HIGHLIGHTS);
+        }
         return assists.supportsDocumentHighlight(file);
     }
 
     /** See {@link LspAssists#documentHighlights}. */
     public void documentHighlights(Path file, int line, int character, Consumer<List<OccurrenceSpan>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.highlights(line, character, cb);
+            return;
+        }
         assists.documentHighlights(file, line, character, cb);
     }
 
@@ -3332,6 +3480,10 @@ public final class LspManager {
 
     /** See {@link LspInlineHints#supportsInlayHints}. */
     public boolean supportsInlayHints(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.INLAY_HINTS);
+        }
         return inlineHints.supportsInlayHints(file);
     }
 
@@ -3343,6 +3495,11 @@ public final class LspManager {
             int lineCount,
             int lastLineLength,
             Consumer<List<InlayHintSpan>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.inlayHints(startLine, endLine, cb);
+            return;
+        }
         inlineHints.requestInlayHints(file, startLine, endLine, lineCount, lastLineLength, cb);
     }
 
@@ -3590,11 +3747,20 @@ public final class LspManager {
 
     /** See {@link LspDocumentSymbols#supportsDocumentSymbols}. */
     public boolean supportsDocumentSymbols(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.SYMBOLS);
+        }
         return outline.supportsDocumentSymbols(file);
     }
 
     /** See {@link LspDocumentSymbols#documentSymbols}. */
     public void documentSymbols(Path file, Consumer<List<SymbolNode>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.symbols(cb);
+            return;
+        }
         outline.documentSymbols(file, cb);
     }
 
@@ -3621,6 +3787,11 @@ public final class LspManager {
 
     /** See {@link LspDocumentSymbols#latestDocumentSymbols}. */
     public void latestDocumentSymbols(Path file, Consumer<List<SymbolNode>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.symbols(cb);
+            return;
+        }
         outline.latestDocumentSymbols(file, cb);
     }
 
@@ -3638,6 +3809,10 @@ public final class LspManager {
 
     /** See {@link LspDocumentSymbols#supportsFoldingRanges}. */
     public boolean supportsFoldingRanges(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.FOLDING);
+        }
         return outline.supportsFoldingRanges(file);
     }
 
@@ -3648,6 +3823,11 @@ public final class LspManager {
 
     /** See {@link LspDocumentSymbols#foldingRanges}. */
     public void foldingRanges(Path file, Consumer<List<FoldRegions.Region>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.folding(cb);
+            return;
+        }
         outline.foldingRanges(file, cb);
     }
 
@@ -3787,6 +3967,10 @@ public final class LspManager {
 
     /** See {@link SemanticTokenRequests#supportsSemanticTokens}. */
     public boolean supportsSemanticTokens(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.SEMANTIC_TOKENS);
+        }
         return semanticTokens.supportsSemanticTokens(file);
     }
 
@@ -3802,6 +3986,9 @@ public final class LspManager {
 
     /** See {@link SemanticTokenRequests#wholeDocumentTokensCurrent}. */
     public boolean wholeDocumentTokensCurrent(Path file) {
+        if (remote(file) != null) {
+            return false; // asked again over each range: nothing is cached for the whole document
+        }
         return semanticTokens.wholeDocumentTokensCurrent(file);
     }
 
@@ -3813,16 +4000,31 @@ public final class LspManager {
             int lineCount,
             int lastLineLength,
             Consumer<List<SemanticToken>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.semanticTokens(startLine, endLine, cb);
+            return;
+        }
         semanticTokens.requestSemanticTokens(file, startLine, endLine, lineCount, lastLineLength, cb);
     }
 
     /** See {@link LspAssists#hover}. */
     public void hover(Path file, int line, int character, Consumer<String> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.hover(line, character, cb, failure -> cb.accept(""));
+            return;
+        }
         assists.hover(file, line, character, cb);
     }
 
     /** See {@link LspAssists#hover}. */
     public void hover(Path file, int line, int character, Consumer<String> cb, Consumer<String> onFailure) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.hover(line, character, cb, onFailure);
+            return;
+        }
         assists.hover(file, line, character, cb, onFailure);
     }
 
@@ -3834,22 +4036,46 @@ public final class LspManager {
             int character,
             Consumer<String> cb,
             Consumer<String> onFailure) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            if (documentUri == null) {
+                r.hover(line, character, cb, onFailure);
+            } else {
+                Platform.runLater(() -> cb.accept(""));
+            }
+            return;
+        }
         assists.hoverAt(anchor, documentUri, line, character, cb, onFailure);
     }
 
     /** See {@link LspNavigationRequests#definition}. */
     public void definition(Path file, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.DEFINITION, line, character, cb);
+            return;
+        }
         navigation.definition(file, line, character, cb);
     }
 
     /** See {@link LspNavigationRequests#definition}. */
     public void definition(
             Path file, int line, int character, Consumer<List<Target>> cb, @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.DEFINITION, line, character, cb);
+            return;
+        }
         navigation.definition(file, line, character, cb, onError);
     }
 
     /** See {@link LspNavigationRequests#definitionProbe}. */
     public void definitionProbe(Path file, int line, int character, Consumer<Boolean> found) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.DEFINITION, line, character, t -> found.accept(!t.isEmpty()));
+            return;
+        }
         navigation.definitionProbe(file, line, character, found);
     }
 
@@ -3861,12 +4087,22 @@ public final class LspManager {
 
     /** See {@link LspNavigationRequests#implementation}. */
     public void implementation(Path file, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.IMPLEMENTATION, line, character, cb);
+            return;
+        }
         navigation.implementation(file, line, character, cb);
     }
 
     /** See {@link LspNavigationRequests#implementationAt}. */
     public void implementationAt(
             Path anchor, @Nullable String documentUri, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.IMPLEMENTATION, line, character, cb);
+            return;
+        }
         navigation.implementationAt(anchor, documentUri, line, character, cb);
     }
 
@@ -3878,17 +4114,32 @@ public final class LspManager {
             int character,
             Consumer<List<Target>> cb,
             @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.IMPLEMENTATION, line, character, cb);
+            return;
+        }
         navigation.implementationAt(anchor, documentUri, line, character, cb, onError);
     }
 
     /** See {@link LspNavigationRequests#typeDefinition}. */
     public void typeDefinition(Path file, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.TYPE_DEFINITION, line, character, cb);
+            return;
+        }
         navigation.typeDefinition(file, line, character, cb);
     }
 
     /** See {@link LspNavigationRequests#typeDefinitionAt}. */
     public void typeDefinitionAt(
             Path anchor, @Nullable String documentUri, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.TYPE_DEFINITION, line, character, cb);
+            return;
+        }
         navigation.typeDefinitionAt(anchor, documentUri, line, character, cb);
     }
 
@@ -3900,6 +4151,11 @@ public final class LspManager {
             int character,
             Consumer<List<Target>> cb,
             @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.TYPE_DEFINITION, line, character, cb);
+            return;
+        }
         navigation.typeDefinitionAt(anchor, documentUri, line, character, cb, onError);
     }
 
@@ -3921,12 +4177,22 @@ public final class LspManager {
 
     /** See {@link LspNavigationRequests#declaration}. */
     public void declaration(Path file, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.DECLARATION, line, character, cb);
+            return;
+        }
         navigation.declaration(file, line, character, cb);
     }
 
     /** See {@link LspNavigationRequests#declarationAt}. */
     public void declarationAt(
             Path anchor, @Nullable String documentUri, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.DECLARATION, line, character, cb);
+            return;
+        }
         navigation.declarationAt(anchor, documentUri, line, character, cb);
     }
 
@@ -3938,21 +4204,38 @@ public final class LspManager {
             int character,
             Consumer<List<Target>> cb,
             @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.DECLARATION, line, character, cb);
+            return;
+        }
         navigation.declarationAt(anchor, documentUri, line, character, cb, onError);
     }
 
     /** See {@link LspNavigationRequests#supportsImplementation}. */
     public boolean supportsImplementation(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.IMPLEMENTATION);
+        }
         return navigation.supportsImplementation(file);
     }
 
     /** See {@link LspNavigationRequests#supportsTypeDefinition}. */
     public boolean supportsTypeDefinition(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.TYPE_DEFINITION);
+        }
         return navigation.supportsTypeDefinition(file);
     }
 
     /** See {@link LspNavigationRequests#supportsDeclaration}. */
     public boolean supportsDeclaration(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.supports(RemoteDocument.Feature.DECLARATION);
+        }
         return navigation.supportsDeclaration(file);
     }
 
@@ -4092,12 +4375,22 @@ public final class LspManager {
 
     /** See {@link LspNavigationRequests#references}. */
     public void references(Path file, int line, int character, Consumer<List<Target>> cb) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.REFERENCES, line, character, cb);
+            return;
+        }
         navigation.references(file, line, character, cb);
     }
 
     /** See {@link LspNavigationRequests#references}. */
     public void references(
             Path file, int line, int character, Consumer<List<Target>> cb, @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            r.targets(RemoteDocument.Feature.REFERENCES, line, character, cb);
+            return;
+        }
         navigation.references(file, line, character, cb, onError);
     }
 
@@ -4109,11 +4402,20 @@ public final class LspManager {
             int character,
             Consumer<List<Target>> cb,
             @Nullable Consumer<String> onError) {
+        RemoteDocument r = remote(anchor);
+        if (r != null) {
+            remoteTargets(r, documentUri, RemoteDocument.Feature.REFERENCES, line, character, cb);
+            return;
+        }
         navigation.referencesAt(anchor, documentUri, line, character, cb, onError);
     }
 
     /** See {@link LspAssists#triggerCharacters}. */
     public Set<Character> triggerCharacters(Path file) {
+        RemoteDocument r = remote(file);
+        if (r != null) {
+            return r.triggerCharacters();
+        }
         return assists.triggerCharacters(file);
     }
 
@@ -4237,6 +4539,9 @@ public final class LspManager {
 
     /** See {@link LspDiagnostics#pullDiagnostics}. */
     public void pullDiagnostics(Path file) {
+        if (remote(file) != null) {
+            return;
+        }
         diagnostics.pullDiagnostics(file);
     }
 
@@ -4872,7 +5177,23 @@ public final class LspManager {
 
     /** See {@link JdtlsCommands#classFileContents}. */
     public void classFileContents(Path anchorFile, @Nullable String jdtUri, Consumer<String> cb) {
+        RemoteDocument r = remote(anchorFile);
+        if (r != null) {
+            if (jdtUri == null) {
+                Platform.runLater(() -> cb.accept(null));
+            } else {
+                r.libraryText(jdtUri, cb::accept);
+            }
+            return;
+        }
         jdtls.classFileContents(anchorFile, jdtUri, cb);
+    }
+
+    /** The language of a library text by its URI: Java for jdtls's {@code jdt://}, else by its name. */
+    public static String classFileLanguage(@Nullable String uri) {
+        return uri == null || uri.startsWith(JDT_SCHEME)
+                ? "java"
+                : com.editora.text.LanguageRegistry.forFileName(classFileTitle(uri));
     }
 
     /**
