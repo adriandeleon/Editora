@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -390,6 +391,10 @@ class McpStdioTest {
         java.util.concurrent.CountDownLatch getting = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CompletableFuture<Map<String, String>> streamHeaders =
                 new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicReference<@org.jspecify.annotations.Nullable Thread> knownWhenGetting =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<@org.jspecify.annotations.Nullable McpStdio> stdio =
+                new java.util.concurrent.atomic.AtomicReference<>();
         McpStdio.Transport transport = new McpStdio.Transport() {
             @Override
             public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers) {
@@ -401,6 +406,8 @@ class McpStdioTest {
             @Override
             public McpStdio.Reply get(McpStdio.Endpoint endpoint, Map<String, String> headers)
                     throws InterruptedException {
+                McpStdio s = stdio.get();
+                knownWhenGetting.set(s == null ? null : s.legacyThreadForTest());
                 streamHeaders.complete(headers);
                 getting.countDown();
                 new java.util.concurrent.CountDownLatch(1).await(); // the editor never answers
@@ -408,9 +415,16 @@ class McpStdioTest {
             }
         };
         Relay relay = new Relay(transport);
+        stdio.set(relay.stdio);
         relay.call(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
         assertTrue(getting.await(30, TimeUnit.SECONDS));
+        // Flaked under load (2026-12-03): the thread was stored only once started, so a GET already under way could
+        // be unknown to close(), which then interrupted nothing.
+        assertSame(
+                relay.stdio.legacyThreadForTest(),
+                knownWhenGetting.get(),
+                "the stream's thread is known to close() before its GET starts");
         assertEquals(
                 relay.stdio.sessionId,
                 streamHeaders.get(10, TimeUnit.SECONDS).get("Mcp-Session-Id"),

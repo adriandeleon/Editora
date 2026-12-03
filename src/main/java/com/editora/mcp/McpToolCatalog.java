@@ -77,45 +77,47 @@ final class McpToolCatalog {
                 prompts,
                 "review_changes",
                 "Review Changes",
-                "Review the uncommitted changes of the window's Git repository and record each finding as a review"
-                        + " comment on its lines.",
+                "Review the uncommitted changes of a Git repository (the one at root, else the window's) and record"
+                        + " each finding as a review comment on its lines.",
                 "focus",
-                "What to look at most, e.g. security, error handling, tests.");
+                "What to look at most, e.g. security, error handling, tests.",
+                "root",
+                ROOT_PROMPT);
         prompt(
                 prompts,
                 "fix_open_comments",
                 "Fix Open Review Comments",
-                "Do what the open review comments of the window's repository ask, and resolve each with a note.",
+                "Do what the open review comments of a repository (the one at root, else the window's) ask, and"
+                        + " resolve each with a note.",
                 "path",
-                "Only the comments on this file (an absolute path).");
-        prompt(
-                prompts,
-                "explain_selection",
-                "Explain Selection",
-                "Explain the code selected in the editor.",
-                null,
-                null);
+                "Only the comments on this file (an absolute path).",
+                "root",
+                ROOT_PROMPT);
+        prompt(prompts, "explain_selection", "Explain Selection", "Explain the code selected in the editor.");
         ObjectNode r = m.createObjectNode();
         r.set("prompts", prompts);
         return r;
     }
 
-    private void prompt(
-            ArrayNode into,
-            String name,
-            String title,
-            String description,
-            @org.jspecify.annotations.Nullable String argument,
-            @org.jspecify.annotations.Nullable String argumentDescription) {
+    /** A prompt's {@code root} argument: the repository it is about. */
+    private static final String ROOT_PROMPT =
+            "Absolute path of the repository (or a folder in it) you are working in; omit for the window's own.";
+
+    /** A tool's {@code root} argument: the repository it is about. */
+    static final String ROOT_TOOL = "Absolute path of the repository (or a folder in it) you are working in, e.g. your"
+            + " checkout or worktree; its window answers, opened when no window has it. Omit for the window's own.";
+
+    /** A prompt with optional arguments, given as name, description pairs. */
+    private void prompt(ArrayNode into, String name, String title, String description, String... arguments) {
         ObjectNode p = into.addObject();
         p.put("name", name);
         p.put("title", title);
         p.put("description", description);
         ArrayNode args = p.putArray("arguments");
-        if (argument != null) {
+        for (int i = 0; i + 1 < arguments.length; i += 2) {
             ObjectNode a = args.addObject();
-            a.put("name", argument);
-            a.put("description", argumentDescription);
+            a.put("name", arguments[i]);
+            a.put("description", arguments[i + 1]);
             a.put("required", false);
         }
     }
@@ -138,9 +140,10 @@ final class McpToolCatalog {
         findProps.set("caseSensitive", boolProp("Match case (default false)."));
         findProps.set("regex", boolProp("Treat the query as a regular expression (default false)."));
         findProps.set("wholeWord", boolProp("Match whole words only (default false)."));
+        findProps.set("root", strProp("Search only this folder: " + ROOT_TOOL));
         tools.add(toolReq(
                 "find_in_files",
-                "Search the active project (and open buffers' unsaved text) for a query.",
+                "Search the active project, or the folder at root (and open buffers' unsaved text), for a query.",
                 findProps,
                 "query"));
         tools.add(tool("list_commands", "List every command that execute_command can run.", obj()));
@@ -155,15 +158,17 @@ final class McpToolCatalog {
         ObjectNode openProps = obj();
         openProps.set(
                 "path",
-                strProp("Absolute path of the file to open: inside the window's project folder, or already"
-                        + " open in the editor."));
+                strProp("Absolute path of the file to open: a file of a Git repository, of a project open in"
+                        + " Editora, or already open in the editor."));
         openProps.set("line", intProp("Optional 1-based line to move the caret to."));
         openProps.set("col", intProp("Optional 1-based column (used only with 'line')."));
         tools.add(toolReq(
                 "open_file",
-                "Open a file of the window's project in the editor (or select one that is already open),"
-                        + " optionally moving the caret to a line/column. A file outside the project folder is"
-                        + " refused; the user has to open it.",
+                "Open a file in the editor (or select it where it is already open), optionally moving the"
+                        + " caret to a line/column. It opens in the window whose project holds it; a file of a Git"
+                        + " repository no window has opens with that repository as a project, in a window of its"
+                        + " own. A file in no Git repository and no open project is refused; the user has to open"
+                        + " it.",
                 openProps,
                 "path"));
         ObjectNode editProps = obj();
@@ -208,7 +213,8 @@ final class McpToolCatalog {
                 obj().set("path", strProp("Absolute path of an open file; omit for the active buffer."))));
         tools.add(tool(
                 "get_selection",
-                "Get the active buffer's caret position and current selection (1-based lines/columns).",
+                "Get the caret position and current selection (1-based lines/columns) of the active buffer in the"
+                        + " Editora window the user was in last.",
                 obj()));
         tools.add(tool(
                 "document_symbols",
@@ -272,8 +278,9 @@ final class McpToolCatalog {
                 obj()));
         tools.add(tool(
                 "git_status",
-                "Get the Git status for the editor's context: branch, upstream, ahead/behind, changed files.",
-                obj()));
+                "Get the Git status of the repository at root (else the editor's context): branch, upstream,"
+                        + " ahead/behind, changed files.",
+                obj().set("root", strProp(ROOT_TOOL))));
         tools.add(tool(
                 "list_tabs",
                 "List every open tab, including non-editor tabs (Welcome, image, hex, diff), with each tab's"
@@ -281,20 +288,23 @@ final class McpToolCatalog {
                 obj()));
         tools.add(tool(
                 "todo_scan",
-                "Scan the active project (and open buffers' unsaved text) for TODO/FIXME-style highlight"
-                        + " patterns; returns each match's file, line/col, keyword, tag, priority, and line text.",
-                obj()));
+                "Scan the active project, or the folder at root (and open buffers' unsaved text), for"
+                        + " TODO/FIXME-style highlight patterns; returns each match's file, line/col, keyword, tag,"
+                        + " priority, and line text.",
+                obj().set("root", strProp("Scan only this folder: " + ROOT_TOOL))));
         ObjectNode listReviews = obj();
         listReviews.set("path", strProp("Absolute path of a file: only its threads. Omit for the whole repository."));
         listReviews.set("state", strProp("\"open\" (default) or \"all\" (resolved and dismissed too)."));
+        listReviews.set("root", strProp("When path is omitted, the threads of this repository: " + ROOT_TOOL));
         tools.add(tool(
                 "list_review_comments",
-                "List the review threads of the window's Git repository: each thread's file, its lines where they are"
+                "List the review threads of a Git repository (path's, else root's, else the window's): each thread's file, its lines where they are"
                         + " now (1-based; outdated when they changed since), its state, an agent finding's severity"
                         + " and category, and its comments. Open threads only unless state is \"all\".",
                 listReviews));
         ObjectNode addReview = obj();
-        addReview.set("path", strProp("Absolute path of a file of the window's repository and project."));
+        addReview.set(
+                "path", strProp("Absolute path of a file of a Git repository; opened first when no window has it."));
         addReview.set("start_line", intProp("First line the comment is on (1-based)."));
         addReview.set("end_line", intProp("Last line (1-based, inclusive); omit for start_line alone."));
         addReview.set("body", strProp("The comment, in Markdown."));

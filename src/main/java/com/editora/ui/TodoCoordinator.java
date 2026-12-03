@@ -419,6 +419,11 @@ final class TodoCoordinator {
      *  raw {@link TodoService.Outcome} to {@code cb} (no panel/status side-effects). Empty when the feature
      *  is off. An encrypted buffer is left out. FX-thread call; {@code cb} fires on the FX thread. */
     void scanForMcp(Consumer<TodoService.Outcome> cb) {
+        scanForMcp(null, cb);
+    }
+
+    /** {@link #scanForMcp(Consumer)} of {@code folder} (one of the project's) instead of the project, when given. */
+    void scanForMcp(@Nullable Path folder, Consumer<TodoService.Outcome> cb) {
         Settings s = host.settings();
         if (!s.isTodoHighlight()) {
             cb.accept(new TodoService.Outcome(List.of(), 0, 0, false));
@@ -435,7 +440,7 @@ final class TodoCoordinator {
             }
         });
         service.setRespectGitignore(s.isSearchRespectGitignore());
-        service.scan(compiled, ops.projectRoot(), open, cb);
+        service.scan(compiled, folder != null ? folder : ops.projectRoot(), open, cb);
     }
 
     /** Pushes the current TODO scan scope to the panel's label: this window's project tree (when one is

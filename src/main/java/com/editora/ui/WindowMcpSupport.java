@@ -56,7 +56,7 @@ final class WindowMcpSupport {
         if (on && MainController.mcpServer == null) {
             // The loopback socket is bound and the server started off the FX thread (PERF-01, Pauta 6.2.0); the
             // status bar says it runs once it does.
-            McpServer s = new McpServer(mc, mc.config.getConfigDir());
+            McpServer s = new McpServer(router(mc), mc.config.getConfigDir());
             MainController.mcpServer = s;
             MainController.mcpOwner = mc;
             Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -97,6 +97,14 @@ final class WindowMcpSupport {
         }
         mc.statusBar.setMcpRunning(MainController.mcpServer != null && MainController.mcpServer.isRunning());
         applyClaudeIde();
+    }
+
+    /**
+     * What the MCP server talks to: every window, each call sent to the one it is about ({@link McpWindowRouter}),
+     * with {@code home} taking the calls that name no file.
+     */
+    static McpWindowRouter router(MainController home) {
+        return new McpWindowRouter(new McpWindowRouter.LiveWindows(home));
     }
 
     /** This window's Claude Code IDE trial server, while its setting and MCP are on. */
@@ -304,7 +312,7 @@ final class WindowMcpSupport {
         MainController survivor = mc.windowManager != null ? mc.windowManager.otherLiveController(mc) : null;
         if (survivor != null) {
             MainController.mcpServer.rebind(
-                    survivor); // move ownership; keep the server running for the surviving window
+                    router(survivor)); // move ownership; keep the server running for the surviving window
             MainController.mcpOwner = survivor;
             survivor.statusBar.setMcpRunning(MainController.mcpServer.isRunning());
         } else {
