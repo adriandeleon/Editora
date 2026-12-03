@@ -15,7 +15,8 @@ user sees each finding where it applies and can act on it there.
 
 1. Find what to review: `git status` and `git diff` (`git diff --cached` for staged
    changes), or the files the user named. `git_status` gives Editora's view.
-2. Call `list_review_comments` with `state: "all"` first. A thread that is
+2. Call `list_review_comments` with `state: "all"` first (with a `path` of the
+   repository you review, when it may not be the one Editora has open). A thread that is
    **dismissed** says the user does not want that finding: do not raise it again
    (Editora refuses a finding on lines where the user dismissed one).
 3. Read each changed file as the editor has it with `read_buffer` when it is open
@@ -29,6 +30,10 @@ user sees each finding where it applies and can act on it there.
      The user applies it with one click, so it must be complete and compile.
 5. Do not edit files while reviewing. End with a short summary in the chat: how
    many findings, the most serious first.
+
+Any file of a Git repository works, also one Editora has not opened (another
+worktree or checkout, say): Editora opens it in a window of its own when you
+comment on it or call `open_file`. Do not ask the user to open it first.
 
 Prefer a few findings that matter over many nits. Put each on the narrowest lines
 that show the problem.

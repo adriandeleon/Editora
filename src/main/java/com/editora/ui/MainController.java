@@ -562,7 +562,7 @@ public class MainController implements McpBridge {
     }
 
     @Override
-    public String openFile(String path, int line, int col) {
+    public @Nullable String openFile(String path, int line, int col) {
         return mcpBridge.openFile(path, line, col);
     }
 

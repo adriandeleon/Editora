@@ -442,7 +442,7 @@ final class WindowMcpBridge implements McpBridge {
     }
 
     @Override
-    public String openFile(String path, int line, int col) {
+    public @Nullable String openFile(String path, int line, int col) {
         Path file = Path.of(path);
         // What the window has, read on the FX thread; the containment check itself resolves links on disk
         // and stays here, on the MCP worker.
@@ -455,6 +455,15 @@ final class WindowMcpBridge implements McpBridge {
         if (!Files.exists(file)) {
             return "No such file: " + path;
         }
+        return openUnconfined(file, line, col);
+    }
+
+    /**
+     * Opens {@code file} with no project rule: for {@link McpWindowRouter}, once {@link McpAccess#onDemand} allowed
+     * it (Projects switched off, so there is no project to open it in). Null, or why not.
+     */
+    @Nullable
+    String openUnconfined(Path file, int line, int col) {
         return mcpOnFx(() -> {
             host.fileWorkflows().openPath(file);
             // Navigate only for text buffers — an image/hex/binary tab has no caret to move.
@@ -1446,6 +1455,10 @@ final class WindowMcpBridge implements McpBridge {
     }
 
     /** Whether a tab of this window — an editor or a viewer — shows {@code file}. FX thread. */
+    boolean shows(Path file) {
+        return tabShowing(file);
+    }
+
     private boolean tabShowing(Path file) {
         Path key = host.canonicalPath(file);
         for (Tab tab : host.editorArea().tabs()) {
@@ -1476,18 +1489,27 @@ final class WindowMcpBridge implements McpBridge {
     // The window's repository is the one its Git follows (the active file's, or the project's). Paths are made
     // canonical, and files read, here on the MCP worker; only the threads and the open buffers are read on FX.
 
-    /** The window's repository as a review place for {@code file} (its path in it), or for the repository alone. */
+    /**
+     * The review place of {@code file}: its path in the Git repository that holds it, whichever repository the
+     * window's Git follows. For no file, the window's repository alone.
+     */
     private ReviewCoordinator.Place reviewPlace(@Nullable Path file) {
-        Path root = mcpOnFx(() -> host.git().isEnabled() ? host.git().repoRoot() : null);
+        record Git(boolean on, @Nullable Path root) {}
+        Git git = mcpOnFx(() -> new Git(host.git().isEnabled(), host.git().repoRoot()));
+        // A local file's own repository; else (a remote file, or none found) the one the window's Git follows.
+        Path own = git.on() && file != null ? repositoryOf(file) : null;
+        Path root = own != null ? own : git.on() ? git.root() : null;
         if (root == null) {
             throw new IllegalStateException(
-                    "The window has no Git repository: review comments are kept per repository.");
+                    file == null
+                            ? "The window has no Git repository: review comments are kept per repository."
+                            : "Not a file of a Git repository: review comments are kept per repository: " + file);
         }
         String rel = "";
         if (file != null) {
             String r = ReviewKeys.relativePath(root, file);
             if (r == null) {
-                throw new IllegalStateException("Not a file of the window's repository (" + root + "): " + file);
+                throw new IllegalStateException("Not a file of the repository " + root + ": " + file);
             }
             rel = r;
         }
@@ -1501,6 +1523,19 @@ final class WindowMcpBridge implements McpBridge {
             });
         }
         return place;
+    }
+
+    /** The Git repository that holds {@code file}, links resolved (MCP worker: reads the disk); null for none. */
+    private static @Nullable Path repositoryOf(Path file) {
+        if (!com.editora.vfs.Vfs.isLocal(file)) {
+            return null;
+        }
+        try {
+            return McpAccess.nearestRepository(com.editora.io.PathContainment.realOrNearest(
+                    file.toAbsolutePath().normalize()));
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** {@code file}'s text as the editor has it (an open buffer, unsaved changes included), else as on disk. */

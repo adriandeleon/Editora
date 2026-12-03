@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -91,6 +92,47 @@ class McpAccessTest {
 
         assertNull(McpAccess.openRefusal(null, dir.resolve("secret.txt"), true));
         assertNull(McpAccess.openRefusal(project, dir.resolve("secret.txt"), true), "the user opened it themselves");
+    }
+
+    // --- opened on demand (no window has the file) ---------------------------------------------------
+
+    @Test
+    void aFileOfAGitRepositoryMayBeOpenedOnDemandWithItsRepositoryAsTheProject() throws IOException {
+        Files.createDirectories(project.resolve(".git"));
+        McpAccess.OnDemand d = McpAccess.onDemand(project.resolve("src/Main.java"), config, dir.resolve("home"));
+        assertNull(d.refusal(), d.refusal());
+        assertEquals(project.toRealPath(), d.repo());
+        Files.writeString(dir.resolve("project2/.git"), "gitdir: elsewhere\n"); // a worktree's .git is a file
+        assertEquals(
+                dir.resolve("project2").toRealPath(),
+                McpAccess.onDemand(dir.resolve("project2/other.txt"), config, null)
+                        .repo());
+    }
+
+    @Test
+    void aFileInNoRepositoryOrInAHomeRepositoryOrItsMetadataOrTheConfigIsNotOpenedOnDemand() throws IOException {
+        assertTrue(
+                McpAccess.onDemand(dir.resolve("secret.txt"), config, null)
+                        .refusal()
+                        .contains("no Git repository"),
+                "in no repository");
+        Files.createDirectories(dir.resolve(".git")); // dir holds the "home folder": a dotfiles repository
+        Path home = Files.createDirectories(dir.resolve("home"));
+        Files.writeString(home.resolve(".bashrc"), "x\n");
+        String refusal = McpAccess.onDemand(home.resolve(".bashrc"), null, home).refusal();
+        assertNotNull(refusal);
+        assertTrue(refusal.contains("holds the home folder"), refusal);
+
+        Files.createDirectories(project.resolve(".git"));
+        Files.writeString(project.resolve(".git/config"), "[core]\n");
+        assertNotNull(
+                McpAccess.onDemand(project.resolve(".git/config"), null, home).refusal(), "metadata");
+        Files.createDirectories(config.resolve(".git"));
+        Files.writeString(config.resolve("settings.json"), "{}\n");
+        assertNotNull(
+                McpAccess.onDemand(config.resolve("settings.json"), config, home)
+                        .refusal(),
+                "the config");
     }
 
     // --- edit_buffer / save_buffer ------------------------------------------------------------------

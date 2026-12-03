@@ -309,7 +309,8 @@ public interface McpBridge {
 
     /**
      * Starts a review thread on lines {@code startLine..endLine} (1-based) of {@code path}, written by {@code agent}.
-     * Refused (an {@code error}) for a file outside the window's repository or project, or lines the file has not.
+     * Refused (an {@code error}) for a file in no Git repository, one this client may not open, or lines the file
+     * has not.
      */
     default ReviewAdded addReview(
             String path,
@@ -389,7 +390,8 @@ public interface McpBridge {
     /**
      * Opens {@code path} in the editor and, when {@code line > 0}, moves the caret to the 1-based
      * {@code line}/{@code col}. Returns null when the file is open, else a human-readable error: the file
-     * does not exist, or it is one this client may not bring into the editor (outside the window's project).
+     * does not exist, or it is one this client may not bring into the editor (in no Git repository and no
+     * window's project).
      */
     @Nullable
     String openFile(String path, int line, int col);

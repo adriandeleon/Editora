@@ -155,15 +155,17 @@ final class McpToolCatalog {
         ObjectNode openProps = obj();
         openProps.set(
                 "path",
-                strProp("Absolute path of the file to open: inside the window's project folder, or already"
-                        + " open in the editor."));
+                strProp("Absolute path of the file to open: a file of a Git repository, of a project open in"
+                        + " Editora, or already open in the editor."));
         openProps.set("line", intProp("Optional 1-based line to move the caret to."));
         openProps.set("col", intProp("Optional 1-based column (used only with 'line')."));
         tools.add(toolReq(
                 "open_file",
-                "Open a file of the window's project in the editor (or select one that is already open),"
-                        + " optionally moving the caret to a line/column. A file outside the project folder is"
-                        + " refused; the user has to open it.",
+                "Open a file in the editor (or select it where it is already open), optionally moving the"
+                        + " caret to a line/column. It opens in the window whose project holds it; a file of a Git"
+                        + " repository no window has opens with that repository as a project, in a window of its"
+                        + " own. A file in no Git repository and no open project is refused; the user has to open"
+                        + " it.",
                 openProps,
                 "path"));
         ObjectNode editProps = obj();
@@ -294,7 +296,8 @@ final class McpToolCatalog {
                         + " and category, and its comments. Open threads only unless state is \"all\".",
                 listReviews));
         ObjectNode addReview = obj();
-        addReview.set("path", strProp("Absolute path of a file of the window's repository and project."));
+        addReview.set(
+                "path", strProp("Absolute path of a file of a Git repository; opened first when no window has it."));
         addReview.set("start_line", intProp("First line the comment is on (1-based)."));
         addReview.set("end_line", intProp("Last line (1-based, inclusive); omit for start_line alone."));
         addReview.set("body", strProp("The comment, in Markdown."));

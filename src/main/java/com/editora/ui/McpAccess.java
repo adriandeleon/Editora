@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Set;
@@ -22,7 +25,9 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>{@code open_file} opens a file that is canonically inside the window's project folder
  *       ({@link PathContainment}: a link in the project that leads out of it is outside), or selects one that
- *       is already open in the window. A window with no project opens nothing new.
+ *       is already open in the window. A window with no project opens nothing new by this rule; for a file no
+ *       window has, {@link McpWindowRouter} asks {@link #onDemand}: a file of a Git repository opens with that
+ *       repository as a project, in a window the user sees.
  *   <li>No write tool ({@code edit_buffer}, {@code save_buffer}) touches a buffer whose file is in the
  *       editor's configuration directory or in version-control metadata, wherever that file is and whoever
  *       opened it: settings, keymaps, plugins and Git hooks can make the editor or Git run commands.
@@ -50,6 +55,65 @@ final class McpAccess {
         if (!PathContainment.isWithin(root, file)) {
             return "Refused: " + file + " is outside the project folder " + root + ". open_file opens the"
                     + " project's files; a file elsewhere has to be opened by the user.";
+        }
+        return null;
+    }
+
+    /**
+     * What a client may have opened for it when no window has {@code file} open or in its project: the Git repository
+     * that holds it ({@code repo}, opened as a project in a window of its own), or why not ({@code refusal}).
+     */
+    record OnDemand(@Nullable Path repo, @Nullable String refusal) {}
+
+    /**
+     * Whether {@code open_file} or {@code add_review_comment} may open {@code file} although no window has it: only a
+     * local file of a Git repository, opened with that repository as its project, in a window the user sees. That is
+     * what a client reviewing a checkout or worktree needs, while {@code ~/.ssh/id_rsa} or {@code ~/.bashrc} stay
+     * out of its reach (see the class comment): a file in no repository, in a repository that holds the home folder
+     * (a dotfiles repository would hold all of it), in version-control metadata or in the editor's configuration
+     * directory is refused. Resolves links on disk: ask it off the FX thread.
+     */
+    static OnDemand onDemand(Path file, @Nullable Path configDir, @Nullable Path userHome) {
+        if (!Vfs.isLocal(file)) {
+            return refused("Refused: " + file + " is not a local file, and no window has it open. Ask the user to"
+                    + " open it.");
+        }
+        Path real;
+        try {
+            real = PathContainment.realOrNearest(file.toAbsolutePath().normalize());
+        } catch (IOException | RuntimeException e) {
+            return refused("Refused: " + file + " cannot be read.");
+        }
+        Path repo = nearestRepository(real);
+        if (repo == null) {
+            return refused("Refused: " + file + " is in no window's project and in no Git repository. open_file"
+                    + " opens a file of a Git repository by itself; a file elsewhere has to be opened by the user.");
+        }
+        if (userHome != null && PathContainment.isWithin(repo, userHome)) {
+            return refused("Refused: the Git repository " + repo + " holds the home folder, so it is not opened on"
+                    + " an MCP client's behalf. Ask the user to open " + file + ".");
+        }
+        if (configDir != null && PathContainment.isWithin(configDir, real)) {
+            return refused("Refused: " + file + " is inside the editor's configuration directory, which is not"
+                    + " opened on an MCP client's behalf.");
+        }
+        if (AcpFsGuard.isVcsMetadata(real)) {
+            return refused("Refused: " + file + " is version-control metadata, which is not opened on an MCP"
+                    + " client's behalf.");
+        }
+        return new OnDemand(repo, null);
+    }
+
+    private static OnDemand refused(String why) {
+        return new OnDemand(null, why);
+    }
+
+    /** The nearest folder at or above {@code path} that holds a {@code .git} (a folder, or a worktree's file). */
+    static @Nullable Path nearestRepository(Path path) {
+        for (Path dir = path; dir != null; dir = dir.getParent()) {
+            if (Files.exists(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+                return dir;
+            }
         }
         return null;
     }

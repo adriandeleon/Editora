@@ -21,8 +21,9 @@ overwritten when the user saves.
 - Files that are not open can be edited on disk as usual.
 - `get_diagnostics` gives the language server's problems for an open file, and
   `document_symbols` its outline: use them to check an edit.
-- `open_file` shows a file of the project to the user at a line, for example to
-  point at what you changed.
+- `open_file` shows a file to the user at a line, for example to point at what
+  you changed. A file of a Git repository Editora has not opened opens in a
+  window of its own; you need not ask the user to open it.
 - `execute_command` runs any Editora command (`list_commands` lists them). Use it
   only for what the user asked for.
 - If a tool says Editora is not running, ask the user to start Editora and turn

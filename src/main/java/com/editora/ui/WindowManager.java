@@ -1483,6 +1483,25 @@ public class WindowManager {
         return null;
     }
 
+    /** Every live window's controller, in the order the windows were built. FX thread. */
+    List<MainController> liveControllers() {
+        List<MainController> out = new ArrayList<>();
+        for (Holder h : windows) {
+            if (h.controller() != null) {
+                out.add(h.controller());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * {@link #openOrFocus(Project, Consumer)} for a caller outside this class: {@code then} hears the window's
+     * controller once it is built and shown (or brought forward), or {@code null} when it could not be built.
+     */
+    void openProjectWindow(Project project, Consumer<@Nullable MainController> then) {
+        openOrFocus(project, holder -> then.accept(holder == null ? null : holder.controller()));
+    }
+
     /** All open document owners at or below a resource path, across every live window. */
     List<EditorBuffer> buffersAtOrUnder(Path path) {
         List<EditorBuffer> out = new ArrayList<>();
