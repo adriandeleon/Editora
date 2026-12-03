@@ -190,7 +190,12 @@ Method, Find Usages, Call Hierarchy and Type Hierarchy.
   definition to its card, and [Back and Forward](/docs/project-map#finding-your-way) step
   between the cards you followed.
 - **Quick Documentation** (`lsp.hover`) shows the language server's hover over
-  a card.
+  a card. **Keep as Card**, under the documentation, keeps it on the map as a
+  Documentation card beside the code, so it stays in sight while you read on;
+  the card menu's **Keep Documentation as Card**
+  (`projectMap.keepDocumentation`) does the same in one step. One
+  Documentation card is open at a time: keeping another name's documentation
+  fills it. Escape or its × closes it.
 - **Who answers.** A language server that is already running for the language
   answers, even for files with no editor tab, and the editor stays where it
   is. Without one, Go to Definition finds the declarations of that name.

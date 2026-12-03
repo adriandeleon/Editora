@@ -270,6 +270,8 @@ final class MapCards {
 
     /** The Symbol Graph card, when open: one at a time, not counted against the limit. */
     private @Nullable ProjectMapSymbolGraphCard symbolGraphCard;
+    /** The Documentation card (Map gaps round 4, item 3), or null. */
+    private @Nullable ProjectMapDocCard docCard;
     /** The Code Metrics card, when open (gap 15): one at a time, not counted against the limit. */
     private @Nullable ProjectMapMetricsCard metricsCard;
     /** The working tree's changes, when open. */
@@ -535,12 +537,7 @@ final class MapCards {
             }
             String markdown = answer.markdown();
             if (markdown != null) {
-                ProjectMapPreview.FollowActions actions = followActions;
-                card.showHover(markdown, url -> {
-                    if (actions != null) {
-                        actions.openUrl(url);
-                    }
-                });
+                card.showHover(markdown, this::openUrl, () -> keepDocumentation(card, line, markdown, answer.name()));
             } else {
                 String name = answer.name();
                 String none = name == null || name.isBlank()
@@ -605,6 +602,12 @@ final class MapCards {
         }
 
         @Override
+        public void keepDocumentation(
+                ProjectMapPreview card, int line, int column, @Nullable String markdown, @Nullable String name) {
+            MapCards.this.keepDocumentation(card, line, column, markdown, name);
+        }
+
+        @Override
         public @Nullable Runnable watchProblems(
                 ProjectMapPreview card, Path file, String text, Consumer<List<LspDiagnostic>> problems) {
             MapCardLinks.Source source = links.source();
@@ -616,6 +619,103 @@ final class MapCards {
             host.status(message);
         }
     };
+
+    /** Opens {@code url} as a link in the documentation does: through the Map's follow actions, when it has them. */
+    private void openUrl(String url) {
+        ProjectMapPreview.FollowActions actions = followActions;
+        if (actions != null) {
+            actions.openUrl(url);
+        }
+    }
+
+    /**
+     * Keeps the server's documentation from {@code card} at the file's 0-based {@code line} and {@code column} on the
+     * Map as the Documentation card, beside {@code card}: {@code markdown} when it is known, of {@code name}; else it
+     * is asked for first, and the status line says when there is none (Map gaps round 4, item 3).
+     */
+    void keepDocumentation(
+            ProjectMapPreview card, int line, int column, @Nullable String markdown, @Nullable String name) {
+        if (markdown != null) {
+            keepDocumentation(card, line, markdown, name);
+            return;
+        }
+        MapCardLinks.Request request = linksRequest(card, MapCardLinks.Kind.DEFINITION, line, column, true);
+        MapCardLinks.Source source = links.source();
+        Path root = host.root();
+        if (request == null || source == null || root == null) {
+            return;
+        }
+        touchCard(card, true);
+        source.hover(root, request, answer -> {
+            if (disposed || !cardTouches.containsKey(card)) {
+                return;
+            }
+            String asked = answer.markdown();
+            if (asked != null) {
+                keepDocumentation(card, line, asked, answer.name());
+            } else {
+                String unnamed = answer.name();
+                String none = unnamed == null || unnamed.isBlank()
+                        ? tr("project.map.links.hover.noneUnnamed")
+                        : tr("project.map.links.hover.none", unnamed);
+                String note = answer.note();
+                host.status(note == null ? none : note);
+            }
+        });
+    }
+
+    private void keepDocumentation(ProjectMapPreview card, int line, String markdown, @Nullable String name) {
+        Path file = card.path();
+        if (disposed || file == null || !cardTouches.containsKey(card)) {
+            return;
+        }
+        openDocCard(card, file, line, name, markdown);
+    }
+
+    /**
+     * Opens the Documentation card on {@code markdown} — the documentation of {@code name} asked at the file's 0-based
+     * {@code line} of {@code file} — beside {@code beside} when given, or fills the open one and moves it there; it is
+     * brought up, and the keyboard stays where it was: reading goes on in the code.
+     */
+    ProjectMapDocCard openDocCard(
+            @Nullable Region beside, Path file, int line, @Nullable String name, String markdown) {
+        ProjectMapDocCard card = docCard;
+        boolean created = card == null;
+        if (card == null) {
+            ProjectMapDocCard made = new ProjectMapDocCard();
+            docCard = made;
+            adoptSoloCard(made, this::closeDocCard);
+            card = made;
+        }
+        card.show(file, line, name, markdown, this::openUrl);
+        if (created || beside != null) {
+            card.place(besidePlacement(
+                    card,
+                    beside,
+                    file,
+                    ProjectMapDocCard.DEFAULT_WIDTH,
+                    ProjectMapDocCard.DEFAULT_HEIGHT,
+                    ProjectMapDocCard.MIN_WIDTH,
+                    ProjectMapDocCard.MIN_HEIGHT));
+        }
+        touchCard(card, true);
+        if (created) {
+            repaintPreviewConnectors();
+        }
+        return card;
+    }
+
+    /** The open Documentation card, or null. */
+    @Nullable
+    ProjectMapDocCard docCard() {
+        return docCard;
+    }
+
+    private void closeDocCard() {
+        ProjectMapDocCard card = docCard;
+        docCard = null;
+        dropSoloCard(card);
+    }
 
     /**
      * The server's documentation from {@code card} at the file's 0-based {@code line} and {@code column}, for the
@@ -1154,6 +1254,9 @@ final class MapCards {
         if (symbolGraphCard != null) {
             solo.add(symbolGraphCard);
         }
+        if (docCard != null) {
+            solo.add(docCard);
+        }
         return solo;
     }
 
@@ -1676,6 +1779,11 @@ final class MapCards {
         if (graph != null && graphSubject != null) {
             open.add(new OpenCard(graphSubject.file(), graph, graph.title(), false));
         }
+        ProjectMapDocCard doc = docCard;
+        Path docFile = doc == null ? null : doc.file();
+        if (doc != null && docFile != null) {
+            open.add(new OpenCard(docFile, doc, doc.title(), false));
+        }
         open.sort(Comparator.comparingLong((OpenCard card) -> cardTouches.getOrDefault(card.node(), 0L))
                 .reversed());
         return open;
@@ -1905,6 +2013,8 @@ final class MapCards {
             closeChangesCard();
         } else if (card == symbolGraphCard) {
             closeSymbolGraphCard();
+        } else if (card == docCard) {
+            closeDocCard();
         }
     }
 
@@ -3404,6 +3514,7 @@ final class MapCards {
         closeMetricsCard();
         closeChangesCard();
         closeSymbolGraphCard();
+        closeDocCard();
         List<ProjectMapNotePreview> openNotes = List.copyOf(notePreviews.values());
         notePreviews.clear();
         for (ProjectMapNotePreview preview : openNotes) {

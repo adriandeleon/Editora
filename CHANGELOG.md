@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the head pipeline's jobs in the status bar, read failed jobs' logs, retry, run again and cancel pipelines, and open a
   file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
   Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
+- **Keep Quick Documentation on the Project Map.** The documentation popup on a Map card (asked with
+  `lsp.hover` or by resting the mouse on a name) has **Keep as Card**: the documentation stays on the map as a card
+  beside the code, rendered as the popup renders it, which moves, resizes, zooms and scrolls like the other cards and
+  closes on Escape. The card menu's **Keep Documentation as Card** (`projectMap.keepDocumentation`) does the same from
+  the place right-clicked. One Documentation card is open at a time; keeping another's documentation fills it.
 - **Project Map cards keep out of each other's way.** A code card that opens, or that you drag, resize or move by
   key, pushes the cards it covers aside across the map's flow, and they push on the cards they then cover (⋯ **Push
   cards aside**, on by default and remembered per workspace). ⋯ → **Tidy Cards** moves the cards that cover one

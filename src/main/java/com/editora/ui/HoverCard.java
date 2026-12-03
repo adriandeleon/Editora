@@ -155,6 +155,20 @@ final class HoverCard {
      */
     static Popup show(
             CodeArea area, Node content, String markdown, Runnable onHidden, javafx.geometry.@Nullable Point2D mouse) {
+        return show(area, content, markdown, onHidden, mouse, null);
+    }
+
+    /**
+     * As {@link #show(CodeArea, Node, String, Runnable, javafx.geometry.Point2D)}, with {@code footer} — when given —
+     * under the scrolled content, always in sight (a Project Map card's Keep as Card).
+     */
+    static Popup show(
+            CodeArea area,
+            Node content,
+            String markdown,
+            Runnable onHidden,
+            javafx.geometry.@Nullable Point2D mouse,
+            @Nullable Node footer) {
         // In a scroll pane no taller than part of the window: a command's hover from bash-language-server is
         // its whole man page (8 KB for `ls`), which made a popup thousands of pixels tall with most of it
         // off screen and out of reach.
@@ -170,6 +184,9 @@ final class HoverCard {
         // `def helper(` block scrolled sideways under its own language tag.
         scroll.setMinWidth(codeWidth(markdown));
         VBox box = new VBox(scroll);
+        if (footer != null) {
+            box.getChildren().add(footer);
+        }
         box.getStyleClass().add("lsp-hover-popup");
         box.setMaxWidth(maxWidth(markdown));
         box.getStylesheets()

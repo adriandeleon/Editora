@@ -1055,6 +1055,11 @@ final class Icons {
                 "M6 6.5h4v3H6zM1 7h2.5v2H1zM12.5 7H15v2h-2.5zM7 1h2v2H7zM7 13h2v2H7zM3.5 8H6M10 8h2.5M8 3v3.5M8 9.5V13");
     }
 
+    /** A page with a folded corner and lines of text — the Map's Documentation card. */
+    static Node documentation() {
+        return line("M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3M5.5 7.5h5M5.5 9.5h5M5.5 11.5h3");
+    }
+
     /** One box joined to two on its right — the Map's Dependencies card. */
     static Node dependencies() {
         return line("M1.5 6.5h4v3h-4zM10.5 2.5h4v3h-4zM10.5 10.5h4v3h-4zM5.5 8c2.5 0 2.5-4 5-4M5.5 8c2.5 0 2.5 4 5 4");

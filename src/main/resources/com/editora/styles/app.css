@@ -5426,6 +5426,12 @@
 .lsp-hover-popup .markdown-preview,
 .completion-doc-popup .markdown-preview-wrap,
 .completion-doc-popup .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
+/* The Project Map's Documentation card shows a hover's Markdown as the popup does, inside the card's own frame; the
+   popup's Keep as Card sits under the scrolled text. */
+.project-map-doc-card .md-code-lang { visibility: hidden; }
+.project-map-doc-card .markdown-preview-wrap,
+.project-map-doc-card .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
+.project-map-doc-keep-bar { -fx-padding: 6 0 0 0; }
 /* The problems at the caret lead the card, whole (XML review C6): a severity bar, the message as plain text. */
 .lsp-hover-problem {
     -fx-text-fill: -color-fg-default;
