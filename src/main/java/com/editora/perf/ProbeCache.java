@@ -72,22 +72,27 @@ public final class ProbeCache<K, V> {
         }
         V cold = coldAnswer;
         if (cold != null && onFx()) {
-            probeBehind(key);
-            V landed = known.get(key); // a test that runs OffFx in place has it already
-            return landed != null ? landed : cold;
+            // Only a probe run in place (a test that runs OffFx so) is answered at once: a probe on its own thread
+            // that happened to land before this read made the FX answer the probe's or the cold one by a race.
+            return probeBehind(key) ? Objects.requireNonNull(known.get(key), name) : cold;
         }
         return prepare(key);
     }
 
-    private void probeBehind(K key) {
+    /** Probes {@code key} behind the FX answer; true when the probe ran in place and its answer is kept now. */
+    private boolean probeBehind(K key) {
         if (!probing.add(key)) {
-            return;
+            return false;
         }
+        Thread asker = Thread.currentThread();
+        boolean[] inPlace = {false};
         OffFx.then(
                 name + "-look",
                 () -> {
                     try {
-                        return prepare(key);
+                        V value = prepare(key);
+                        inPlace[0] = Thread.currentThread() == asker;
+                        return value;
                     } finally {
                         probing.remove(key);
                     }
@@ -98,6 +103,7 @@ public final class ProbeCache<K, V> {
                         l.accept(key);
                     }
                 });
+        return inPlace[0];
     }
 
     private static boolean onFx() {
