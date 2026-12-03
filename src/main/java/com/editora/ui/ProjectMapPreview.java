@@ -421,6 +421,14 @@ final class ProjectMapPreview extends StackPane {
             return null;
         }
 
+        /**
+         * Keeps the server's documentation at the file's 0-based {@code line} and {@code column} on the Map as a card
+         * beside this one: {@code markdown} when the popup already shows it — of {@code name}, when known — else
+         * asked for first.
+         */
+        default void keepDocumentation(
+                ProjectMapPreview card, int line, int column, @Nullable String markdown, @Nullable String name) {}
+
         /** Says {@code message} in the Map's status line. */
         default void say(String message) {}
     }
@@ -1207,11 +1215,53 @@ final class ProjectMapPreview extends StackPane {
      * openUrl}.
      */
     void showHover(String markdown, Consumer<String> openUrl) {
+        showHover(markdown, openUrl, null);
+    }
+
+    /**
+     * As {@link #showHover(String, Consumer)}, with a Keep as Card button under the documentation when {@code keep}
+     * is given: it closes the popup and runs {@code keep}.
+     */
+    void showHover(String markdown, Consumer<String> openUrl, @Nullable Runnable keep) {
         hideHover();
         if (disposed || getScene() == null) {
             return;
         }
-        showPopup(rendered(markdown, openUrl), markdown, null);
+        showPopup(rendered(markdown, openUrl), markdown, null, keep);
+    }
+
+    /**
+     * The popup's Keep as Card button: closes the popup, then runs {@code keep}. Its command, Project Map: Keep
+     * Documentation as Card, does the same from the card's caret (KBD-01).
+     */
+    private Node keepButton(Runnable keep) {
+        Button button = new Button(tr("project.map.doc.keep"), Icons.pin());
+        button.getStyleClass().addAll("flat", "project-map-doc-keep");
+        button.setMnemonicParsing(false);
+        button.setFocusTraversable(false);
+        ControlNames.tip(button, tr("project.map.doc.keepTip"));
+        button.setOnAction(event -> {
+            hideHover();
+            keep.run();
+        });
+        HBox bar = new HBox(button);
+        bar.setAlignment(Pos.CENTER_RIGHT);
+        bar.getStyleClass().add("project-map-doc-keep-bar");
+        return bar;
+    }
+
+    /** Presses the documentation popup's Keep as Card button; false when the popup shows none. For tests. */
+    boolean pressKeepForTest() {
+        Popup popup = hoverPopup;
+        if (popup == null || !popup.isShowing()) {
+            return false;
+        }
+        Node found = popup.getContent().get(0).lookup(".project-map-doc-keep");
+        if (found instanceof Button button) {
+            button.fire();
+            return true;
+        }
+        return false;
     }
 
     /** {@code markdown} as the editor's documentation popup shows it; links open through {@code openUrl}. */
@@ -1224,7 +1274,8 @@ final class ProjectMapPreview extends StackPane {
      * Shows {@code content} in the documentation popup, sized for {@code text}: at the caret, or under the mouse's
      * screen point {@code mouse} — then it is the mouse's, and goes when the mouse moves off.
      */
-    private void showPopup(Node content, String text, javafx.geometry.@Nullable Point2D mouse) {
+    private void showPopup(
+            Node content, String text, javafx.geometry.@Nullable Point2D mouse, @Nullable Runnable keep) {
         Popup[] shown = new Popup[1];
         shown[0] = HoverCard.show(
                 editor,
@@ -1236,7 +1287,8 @@ final class ProjectMapPreview extends StackPane {
                         hoverFromMouse = false;
                     }
                 },
-                mouse);
+                mouse,
+                keep == null ? null : keepButton(keep));
         hoverPopup = shown[0];
         hoverFromMouse = mouse != null;
         if (mouse != null) {
@@ -1462,7 +1514,7 @@ final class ProjectMapPreview extends StackPane {
         List<LspDiagnostic> here = problemMarks.at(paragraph, column);
         Point2D screen = event.getScreenPosition();
         if (!here.isEmpty()) {
-            showMouseHover(here, null, screen);
+            showMouseHover(here, null, screen, null);
         } else if (hoverFromMouse) {
             hideHover();
         }
@@ -1472,7 +1524,9 @@ final class ProjectMapPreview extends StackPane {
         }
         links.documentation(this, fileLine(paragraph), column, docs -> {
             if (docs != null && rest == mouseRest && (hoverFromMouse || !hoverShown())) {
-                showMouseHover(here, docs, screen);
+                String name = lineText.substring(word[0], word[1]);
+                int fileLine = fileLine(paragraph);
+                showMouseHover(here, docs, screen, () -> links.keepDocumentation(this, fileLine, column, docs, name));
             }
         });
     }
@@ -1526,7 +1580,8 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** {@code here}'s problems, then {@code docs} rendered, in the popup under the mouse's {@code screen} point. */
-    private void showMouseHover(List<LspDiagnostic> here, @Nullable String docs, Point2D screen) {
+    private void showMouseHover(
+            List<LspDiagnostic> here, @Nullable String docs, Point2D screen, @Nullable Runnable keep) {
         VBox content = UiZoom.spacing(new VBox(), 6);
         content.getStyleClass().add("project-map-hover");
         StringBuilder sizing = new StringBuilder();
@@ -1558,7 +1613,7 @@ final class ProjectMapPreview extends StackPane {
             sizing.append(docs);
         }
         hideHover();
-        showPopup(content, sizing.toString(), screen);
+        showPopup(content, sizing.toString(), screen, docs == null ? null : keep);
         mouseHoverText = sizing.toString();
     }
 
@@ -3670,6 +3725,11 @@ final class ProjectMapPreview extends StackPane {
             moveCaretTo(at[0], at[1]); // the popup stands at the caret: where the menu was opened
             actions.hover(this, line, column);
         });
+        // The documentation kept on the Map as a card beside this one (Map gaps round 4, item 3).
+        MenuItem keepDoc = MapButtonCommands.row(
+                new MenuItem(tr("project.map.doc.menu"), Icons.documentation()), "projectMap.keepDocumentation");
+        RowReasons.because(keepDoc, answerReason(text, text && actions.documents(file)));
+        keepDoc.setOnAction(ignored -> actions.keepDocumentation(this, line, column, null, null));
 
         List<MenuItem> items = new ArrayList<>();
         items.add(asCards.get(MapCardLinks.Kind.DEFINITION));
@@ -3690,6 +3750,7 @@ final class ProjectMapPreview extends StackPane {
         items.add(submenu(tr("project.map.preview.menu.navigate"), navigate));
         items.add(submenu(tr("project.map.preview.menu.hierarchy"), hierarchy));
         items.add(hover);
+        items.add(keepDoc);
         return items;
     }
 

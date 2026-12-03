@@ -447,6 +447,18 @@ by a caret move, a scroll, a click elsewhere or Escape — the first Escape clos
 links open through the window's link choke point, `FileActions.openExternalUrl`). Without a server the status line
 says it needs one.
 
+**The Documentation card** (Map gaps round 4, item 3). The card's documentation popup — Quick Documentation's and the
+mouse's — has a **Keep as Card** footer (`HoverCard.show`'s `footer`, out of the scrolled text so it is always in
+sight; the editor's popup has none). It closes the popup and calls `LinkActions.keepDocumentation` with the Markdown
+already shown and the name (the server's, or the word the mouse rests on), so nothing is asked again. The card menu's
+**Keep Documentation as Card** (`projectMap.keepDocumentation`, tagged for `MapMenuCommands`) passes no Markdown, and
+`MapCards.keepDocumentation` asks the server's hover first; with none the status line says so and no card changes.
+`MapCards.openDocCard` opens `ProjectMapDocCard` — a `MapFloatingCard` there is one of at a time, like the Symbol
+Graph card — beside the asking card (`besidePlacement`), or fills and moves the open one; the keyboard stays in the code card (Ctrl+Shift+arrows or the switcher reach it). It
+renders as the popup does (`MarkdownRenderer.renderPopup`) in a scroll pane, lists in the card switcher with its own
+icon, and closes with Escape, its ×, Close All Cards or a root change. It is not saved with the workspace: a server's
+answer goes stale.
+
 **The editor's reading aids in cards** (Map code browser round 2). A code card reads as the editor does, as the
 editor's settings say (`MapCardAids`, from `Settings`, followed again when they change: `ProjectPanel.applyMapCardAids`):
 **semantic highlighting** — the language server's semantic tokens of the card's file, which the card lends it (gap 8),

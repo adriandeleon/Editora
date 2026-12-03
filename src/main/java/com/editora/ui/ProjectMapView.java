@@ -3665,6 +3665,9 @@ final class ProjectMapView extends VBox {
         if (node instanceof ProjectMapSymbolGraphCard) {
             return Icons.symbolGraph();
         }
+        if (node instanceof ProjectMapDocCard) {
+            return Icons.documentation();
+        }
         Path file = node instanceof ProjectMapPreview code && code.path() != null ? code.path() : card.key();
         Path name = file.getFileName();
         return FileIcons.forFileName(name == null ? file.toString() : name.toString());
