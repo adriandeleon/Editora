@@ -82,8 +82,7 @@ class McpCommandApprovalFxTest {
 
     /** What execute_command does: asks, then runs unless denied. Returns the denial, null when it ran. */
     private String execute() throws Exception {
-        String denied = CompletableFuture.supplyAsync(() -> mcp.commandDenial(ID, "Claude Code"))
-                .get(30, TimeUnit.SECONDS);
+        String denied = onOwnThread(() -> mcp.commandDenial(ID, "Claude Code")).get(30, TimeUnit.SECONDS);
         if (denied == null) {
             mcp.executeCommand(ID);
         }
@@ -164,7 +163,7 @@ class McpCommandApprovalFxTest {
     @Test
     void aCommandThatDoesNotExistIsNotAskedAbout() throws Exception {
         answer(tr("dialog.mcpCommand.decline"));
-        assertNull(CompletableFuture.supplyAsync(() -> mcp.commandDenial("no.such.command", "Claude Code"))
+        assertNull(onOwnThread(() -> mcp.commandDenial("no.such.command", "Claude Code"))
                 .get(30, TimeUnit.SECONDS));
         assertEquals(List.of(), asked, "the run reports the unknown command instead");
     }
@@ -187,5 +186,21 @@ class McpCommandApprovalFxTest {
         }
         assertTrue(FxTestSupport.callOnFx(settings::isMcpEditsNeedApproval), "edits are still proposed first");
         assertNull(mcp.commandRefusal("mcp.forgetAllowedCommands"), "the one that only makes it stricter may run");
+    }
+
+    /**
+     * Runs {@code call} on a virtual thread of its own: it blocks until the user answers, and on the common pool such
+     * waits could hold every worker another test needs.
+     */
+    private static <T> CompletableFuture<T> onOwnThread(java.util.function.Supplier<T> call) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Thread.ofVirtual().name("mcp-test-call").start(() -> {
+            try {
+                result.complete(call.get());
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
+        return result;
     }
 }

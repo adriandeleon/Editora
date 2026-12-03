@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -316,7 +315,7 @@ class LspCoordinatorSyncFxTest {
 
         assertTrue(manager.isManaged(f), "the loaded buffer is opened");
         // the didOpen queues behind initialize
-        Await.holdsWithin(() -> fakes.stream().anyMatch(s -> !s.opened.isEmpty()), Duration.ofSeconds(5));
+        Await.until(() -> fakes.stream().anyMatch(s -> !s.opened.isEmpty()), "the didOpen");
         var opened = fakes.stream()
                 .flatMap(s -> s.opened.stream())
                 .map(p -> p.getTextDocument().getText())
@@ -645,9 +644,7 @@ class LspCoordinatorSyncFxTest {
         assertFalse(manager.isManaged(b.getPath()));
 
         FxTestSupport.runOnFx(() -> b.getArea().replaceText("#!/bin/bash\necho $1\n"));
-        OnFx.holdsWithin(() -> "shell".equals(b.getLanguage()), Duration.ofSeconds(5)); // read once the edit settles
-
-        assertEquals("shell", FxTestSupport.callOnFx(b::getLanguage));
+        OnFx.until(() -> "shell".equals(b.getLanguage()), "the shebang read once the edit settles");
         assertTrue(manager.isManaged(b.getPath()), "the shebang made it shell, so it is on the Bash server");
     }
 }

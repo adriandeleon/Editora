@@ -1,7 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
-
 import javafx.scene.Scene;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.StackPane;
@@ -80,9 +78,9 @@ class MinimapDeferredRenderFxTest {
         return FxTestSupport.callOnFx(() -> FxTestSupport.field(minimap, "contentImage"));
     }
 
-    /** Polls for the cached snapshot to appear, for up to ~5 s. */
+    /** Waits for the cached snapshot to appear: the deferred first render has run. */
     private static WritableImage waitForCachedImage(EditorBuffer buffer) throws Exception {
-        Await.holdsWithin(OnFx.checked(() -> cachedImage(buffer) != null), Duration.ofSeconds(5));
+        Await.until(OnFx.checked(() -> cachedImage(buffer) != null), "the minimap's deferred first render");
         return cachedImage(buffer);
     }
 }
