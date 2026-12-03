@@ -427,8 +427,9 @@ focused on what you're editing, and the whole-project selector above lifts that
 when you want it. Java can [organize imports and format on
 save](/docs/java#java-only-assists), JavaScript and TypeScript have their own
 [actions on save](/docs/javascript-typescript#actions-on-save), and Python can
-[format on save](/docs/python#formatting-python) with Ruff or Black; other languages cannot
-yet.
+[format on save](/docs/python#formatting-python) with Ruff or Black; every other
+language whose server formats can
+[format on save with the language server](/docs/lsp-editing#format-on-save).
 
 The protocol library is **LSP 3.18 / DAP 1.70**. Two fields it widened affect
 Editora. A diagnostic's message may be markup rather than plain text;

@@ -598,6 +598,26 @@ final class LspCoordinator {
         };
         this.pythonFormat = new PythonFormatCoordinator(formatHost, host::settings, ops::saveThen);
         this.xmlFormat = new XmlFormatCoordinator(formatHost); // XML without a formatting server (C8)
+        this.formatOnSave = new LspFormatOnSave(
+                lspManager,
+                host::settings,
+                new LspFormatOnSave.Host() {
+                    @Override
+                    public @Nullable Path lspPath(EditorBuffer buffer) {
+                        return LspCoordinator.this.lspPath(buffer);
+                    }
+
+                    @Override
+                    public FormattingIndent indent(EditorBuffer buffer) {
+                        return formatRequestIndent(buffer);
+                    }
+
+                    @Override
+                    public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
+                        ops.saveThen(buffer, then);
+                    }
+                },
+                LspFormatOnSave.syncing(lspManager));
         WorkspaceFileOperations files = Objects.requireNonNull(workspaceFiles, "workspaceFiles");
         this.workspaceExecutor = Objects.requireNonNull(workspaceExecutor, "workspaceExecutor");
         this.workspaceEdits = new LspWorkspaceEdits(
@@ -3757,6 +3777,9 @@ final class LspCoordinator {
 
     private final XmlFormatCoordinator xmlFormat;
 
+    /** Format on save with the language server, for the languages without a setting of their own. */
+    final LspFormatOnSave formatOnSave;
+
     /**
      * {@code lsp.formatDocument} without a formatting server: Ruff/Black (Python), the built-in XML formatter, or
      * Prettier/Biome (JS/TS). True when this took the command — then it works with the language server off too.
@@ -4463,6 +4486,7 @@ final class LspCoordinator {
     void afterUserSave(EditorBuffer buffer) {
         jsFormat.afterUserSave(buffer); // JS/TS: organize imports, ESLint's fixes, format
         pythonFormat.afterUserSave(buffer); // Python: Ruff/Black when Settings ask
+        formatOnSave.afterUserSave(buffer); // every other language whose server formats, when Settings ask
         boolean cleanup = host.settings().isJavaCleanupOnSave();
         boolean organize = host.settings().isJavaOrganizeImportsOnSave();
         boolean format = host.settings().isJavaFormatOnSave();
@@ -5489,6 +5513,35 @@ final class LspCoordinator {
                 buffer.getLanguage());
         return LspDocumentFacts.indent(buffer)
                 .withSaveRules(rules.trimTrailingWhitespace(), rules.insertFinalNewline());
+    }
+
+    /**
+     * {@code lsp.toggleFormatOnSaveForLanguage}: format on save with the server, off or on again for the active file's
+     * language, and says which (and that the setting itself is off, when it is).
+     */
+    void toggleFormatOnSaveForLanguage() {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null) {
+            return;
+        }
+        String language = buffer.getLanguage();
+        String name = com.editora.text.LanguageNames.display(language);
+        Path path = lspPath(buffer);
+        String serverId = path == null ? null : lspManager.managedServerId(path);
+        if (serverId != null && LspFormatOnSave.OWN_SETTING.contains(serverId)) {
+            host.setStatus(tr("status.lsp.formatOnSaveOwnSetting", name)); // Java, JS/TS and Python: Settings → LSP
+            return;
+        }
+        boolean on = LspFormatOnSave.toggleLanguage(host.settings(), language);
+        host.requestSave();
+        host.syncSettingsWindow();
+        host.setStatus(tr(
+                !on
+                        ? "status.lsp.formatOnSaveLanguageOff"
+                        : host.settings().isLspFormatOnSave()
+                                ? "status.lsp.formatOnSaveLanguageOn"
+                                : "status.lsp.formatOnSaveLanguageOnSettingOff",
+                name));
     }
 
     /** Reformats the whole active file via its language server ({@code textDocument/formatting}), if the

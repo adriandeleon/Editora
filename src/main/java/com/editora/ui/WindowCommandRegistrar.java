@@ -2920,6 +2920,10 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of("lsp.restartServers", () -> host.ifLsp(host.lspCoordinator()::restartServers)));
         host.registry()
+                .register(Command.of(
+                        "lsp.toggleFormatOnSaveForLanguage",
+                        () -> host.ifLsp(host.lspCoordinator()::toggleFormatOnSaveForLanguage)));
+        host.registry()
                 .register(Command.of("lsp.buildWorkspace", () -> host.ifLsp(host.lspCoordinator()::buildWorkspace)));
         host.registry()
                 .register(Command.of("lsp.organizeImports", () -> host.ifLsp(host.lspCoordinator()::organizeImports)));
