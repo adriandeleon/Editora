@@ -198,7 +198,7 @@ The **options (⋯) menu** holds, in three groups:
   files**, **Compact folder chains**, **Compact rows**, **Hide ignored and
   generated**, **Show recent changes**, **Show dependencies of the selection**,
   **Follow the debugger**, **Show callers as cards**, **Push cards aside**, **Hide all open Personal
-  Notes**, **Always select opened file** and **Flow ▸**;
+  Notes**, **Always select opened file**, **Flow ▸** and **Most Open Cards ▸**;
 - **Reveal Active File**, **Project overview**, **Project Dependencies**,
   **Project Code Metrics**, **Review Changes**, **Open cards**, **Tidy Cards**,
   **Gather Cards**, **Collapse All**, **Working sets ▸** and **Trails ▸**;
@@ -322,16 +322,22 @@ the edge of the window and pan back to it later.
 - A text or image card's own **−** and **+** buttons size its content on top of
   the map's zoom, so a card can stay readable when the map is zoomed out.
 
-At most **eight cards** are open at once, previews and notes together; opening
-a ninth replaces the one used least recently that is not pinned. The Overview,
-Changes, History, Dependencies, Code Metrics and Symbol Graph cards are one of
-each and do not count toward the eight.
+At most **eight cards** are open at once by default, previews and notes
+together; opening one more replaces the one used least recently that is not
+pinned. ⋯ → **Most Open Cards ▸** picks another bound (6, 8, 12, 16 or 24),
+remembered per workspace; **Project Map: More Open Cards** and **Fewer Open
+Cards** step through them. Lowering it closes the least recently used unpinned
+cards over the new bound. A question answered as cards (Find Usages, callers…)
+opens two fewer than the bound, six by default. Each open code card is a live
+editor of its own, about 2.3 MB of memory, so a higher bound costs memory, not
+speed. The Overview, Changes, History, Dependencies, Code Metrics, Symbol Graph
+and Documentation cards are one of each and do not count toward the bound.
 
 - **Pin** a card from its title bar, or with **Card** ▸ **Pin Card** in its menu, to keep
   it open until you close it with its own **×**: it is never closed to make
   room, and closing its folder, **Collapse All**, **Close Other Branches**,
-  `Escape` on the map or a trail moving on all leave it open. When all eight are
-  pinned, a new card is refused, and the status line asks you to unpin one.
+  `Escape` on the map or a trail moving on all leave it open. When every card
+  is pinned, a new card is refused, and the status line asks you to unpin one.
 - **Find in a card** with `Ctrl+F` (`⌘F` on macOS, `C-s` in Emacs) while the
   card has the keyboard, or **Find in Card…** in its menu. A find bar opens
   under the title bar with *k of N*, previous and next, and **Aa** for match

@@ -70,9 +70,11 @@ public final class ShardTests {
      * keystroke, and JavaFX's headless window copies its pixels per frame through {@code ByteBuffer.asIntBuffer()},
      * one view object per pixel. The JIT removes those objects only while {@code HeapByteBuffer.asIntBuffer}'s
      * byte-order branch has seen one order; a test before it that used the other (AWT, JDI) leaves 34 MB a frame,
-     * 41 MB a key against a 2.7 MB budget.
+     * 41 MB a key against a 2.7 MB budget. {@code MapCardCostFxTest} measures live heap per Project Map card, which
+     * what other classes left in the heap would blur.
      */
-    static final List<String> ALONE = List.of("com/editora/ui/PerfBudgetFxTest.java");
+    static final List<String> ALONE =
+            List.of("com/editora/ui/PerfBudgetFxTest.java", "com/editora/ui/MapCardCostFxTest.java");
 
     /** {@code classes} without the ones that run alone. */
     static List<String> withoutAlone(List<String> classes) {

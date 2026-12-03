@@ -46,6 +46,8 @@ final class MapMenuCommands {
             "projectMap.flowRightToLeft",
             "projectMap.flowTopToBottom",
             "projectMap.flowBottomToTop",
+            "projectMap.moreCards",
+            "projectMap.fewerCards",
             "projectMap.overview",
             "projectMap.projectDependencies",
             "projectMap.projectMetrics",

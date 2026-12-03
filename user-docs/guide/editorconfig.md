@@ -16,6 +16,11 @@ When you open a file, Editora finds the nearest `.editorconfig` by walking up th
 directory tree until it hits a file with `root = true`. Closer directories win,
 so a nested config overrides a parent.
 
+A file on a [remote host](/docs/remote) follows the `.editorconfig` files above
+it on that host. Each folder costs a round trip or two, so what was read there is
+kept for a minute: a config changed on the host by something else reaches the
+open files within the minute, and one you save in Editora reaches them at once.
+
 ## Supported keys
 
 | Key | Effect |

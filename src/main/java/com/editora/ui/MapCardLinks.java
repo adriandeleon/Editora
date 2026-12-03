@@ -57,7 +57,10 @@ import static com.editora.i18n.Messages.tr;
  */
 final class MapCardLinks {
 
-    /** Result cards opened per question; the rest are listed by the "+N more" chip. */
+    /**
+     * Result cards opened per question by default; the rest are listed by the "+N more" chip. Under another ⋯ → Most
+     * Open Cards bound, {@link Cards#answerCards} (two fewer than the bound).
+     */
     static final int MAX_CARDS = 6;
     /** Files whose outline is read to group their places by declaration; places in later files group per file. */
     static final int MAX_OUTLINED_FILES = 12;
@@ -403,6 +406,11 @@ final class MapCardLinks {
 
     /** What the links need of the cards ({@link MapCards} implements it). */
     interface Cards {
+        /** Result cards opened per question: {@link #MAX_CARDS}, or two fewer than ⋯ → Most Open Cards' bound. */
+        default int answerCards() {
+            return MAX_CARDS;
+        }
+
         @Nullable
         Path root();
 
@@ -713,7 +721,7 @@ final class MapCardLinks {
         // A Go to from a preview opens its result where the preview stands, and closes the preview (gap 6).
         boolean replacing = kind.goesTo() && reusable(from);
         for (Group group : groups) {
-            if (opened < MAX_CARDS && !refused) {
+            if (opened < cards.answerCards() && !refused) {
                 if (replacing && opened == 0 && cards.card(group.key()) == null) {
                     takePlace.put(group.key(), MapCards.drawnBounds(from));
                 }

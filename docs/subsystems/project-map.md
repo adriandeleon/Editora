@@ -220,8 +220,15 @@ after a card was placed only widens it where it stands, by at most 120 columns a
 (a card already partly out of view is never narrowed);
 a card the user moved keeps its position and one the user resized keeps its size.
 
-Up to eight cards remain open, code and note cards together; a ninth replaces the least recently used
-one that is not pinned. A code card's **pin** (in its title bar, and **Pin Card** / **Unpin Card** in its menu)
+Up to eight cards remain open by default, code and note cards together; one more replaces the least recently used
+one that is not pinned. ⋯ → **Most Open Cards ▸** (Map gaps round 4, item 4) picks the bound from
+`MapCards.CARD_LIMITS` (6, 8, 12, 16, 24; `MapCards.setMaxCards`, which snaps to an offered bound and, lowered, runs
+`makeRoom` with no room wanted so the least recently used unpinned cards close); `projectMap.moreCards` and
+`projectMap.fewerCards` step it, and the workspace keeps it (`projectMapCardLimit`, v42; 0 = the default). Linked
+answers open `MapCards.answerCards(bound)` result cards (`MapCardLinks.Cards.answerCards`: the bound less two, so six
+by default, as `MapCardLinks.MAX_CARDS` was). The cost is linear and measured by `MapCardCostFxTest`: about 2.3 MB of
+live heap and 275 scene nodes per code card of a 20–60 KB source, no layout pass while the map is idle with 24 open,
+and nothing reachable after they close; 24 is the top bound so the worst case stays near 55 MB. A code card's **pin** (in its title bar, and **Pin Card** / **Unpin Card** in its menu)
 means keep (Map review 4, position 3): a pinned card survives every automatic close — eviction, its folder's
 column closing, Collapse All and Close Other Branches, the orphan check, Escape on the map, a trail leaving its stop,
 the card it was found from closing, and a declaration card stepping onto its declaration (the keyboard goes to the

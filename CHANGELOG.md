@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
   and elements are tab stops. A plain word is left alone; **Emmet: Expand Abbreviation** expands any abbreviation, and
   Settings → Snippets turns the Tab expansion off.
+- **`.editorconfig` on remote hosts.** A file opened over SFTP follows the `.editorconfig` files above it on the host
+  (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
+  local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
+  nothing; an `.editorconfig` saved in Editora applies at once.
 - **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
   the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
   fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
@@ -51,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the head pipeline's jobs in the status bar, read failed jobs' logs, retry, run again and cancel pipelines, and open a
   file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
   Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
+- **Choose how many cards the Project Map keeps open.** ⋯ → **Most Open Cards** offers 6, 8 (the default), 12, 16
+  or 24 cards, remembered per workspace; **Project Map: More / Fewer Open Cards** step through them, and lowering it
+  closes the least recently used unpinned cards over the new bound. Answers shown as cards (Find Usages, callers…) open
+  two fewer than the bound. Each code card costs about 2.3 MB of memory and nothing while idle; a new test,
+  `MapCardCostFxTest`, holds that budget.
 - **Keep Quick Documentation on the Project Map.** The documentation popup on a Map card (asked with
   `lsp.hover` or by resting the mouse on a name) has **Keep as Card**: the documentation stays on the map as a card
   beside the code, rendered as the popup renders it, which moves, resizes, zooms and scrolls like the other cards and
