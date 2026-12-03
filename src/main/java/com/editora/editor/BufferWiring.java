@@ -62,6 +62,7 @@ final class BufferWiring {
         // to the note set repaints the overlay, never the gutter (the overlay follows edits on its own).
         b.notes.setOnSpansChanged(b.noteOverlay::refresh);
         b.gitLines.attach(b.folds); // change bars: slot reserved only while tracking is on; hunk text on hover
+        b.coverage.attach(b.folds); // coverage marks: slot reserved only while a report speaks of the file
         // Gutter Run glyph: reserved for a runnable file — one entry line for a script, or one per
         // request for a .http file.
         b.folds.setRunHooks(

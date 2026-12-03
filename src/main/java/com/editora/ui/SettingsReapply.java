@@ -109,6 +109,7 @@ final class SettingsReapply {
         w.lspCoordinator.reloadProjectSettings(); // first: the buffers below take a just-edited project file's values
         w.editorSettings.applyViewSettingsToAllBuffers(settings);
         w.updateBufferToolWindows(); // a feature toggle (Markdown lint, external tools, …) may re-gate a window
+        w.coverage.settingsChanged(); // coverage shown or hidden
         // A build tool may have just been switched back on in Settings. Its cached detection was cleared the
         // last time refresh() ran while it was off, and every other apply path only re-derives the stripe from
         // that cache — so without a real re-detect the tool stays "not detected" (no stripe, no tasks tree)

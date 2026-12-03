@@ -165,6 +165,8 @@ public final class StatusBar extends HBox {
     private final Label language = segment("buffer.setLanguage", tr("statusbar.tip.setLanguage"));
     /** The Python interpreter of the active Python file; click to pick another ({@code python.selectInterpreter}). */
     private final Label pythonInterpreter = segment("python.selectInterpreter", "");
+    /** The active file's line coverage ("Coverage 82%"); click goes to the next missed or partly covered line. */
+    private final Label coverage = segment("coverage.nextUncoveredLine", "");
     /** Lock + "Encrypted · 2" on an encrypted file; opens the encryption details card. */
     private final Label encryption = segment(EncryptionCoordinator.SHOW_INFO, "");
     /** The dictionary the active buffer is spell-checked with ({@code en-US}); clickable → the language
@@ -295,6 +297,9 @@ public final class StatusBar extends HBox {
         httpEnv.setManaged(false);
 
         pythonInterpreter.getStyleClass().add("status-python");
+        coverage.getStyleClass().add("status-coverage");
+        coverage.setVisible(false); // shown only for a file a coverage report speaks of
+        coverage.setManaged(false);
         encryption.getStyleClass().add("status-encryption");
         encryption.setVisible(false); // shown only on an encrypted file
         encryption.setManaged(false);
@@ -367,6 +372,7 @@ public final class StatusBar extends HBox {
                         githubChecks,
                         lsp,
                         markdownLint,
+                        coverage,
                         httpEnv,
                         mcp,
                         readOnly,
@@ -942,6 +948,16 @@ public final class StatusBar extends HBox {
     /** The encryption item, which the encryption details card is anchored to. */
     Node encryptionNode() {
         return encryption;
+    }
+
+    /** Shows the coverage item ({@code text}, hover {@code tooltip}); {@code null} hides it. */
+    public void setCoverage(@Nullable String text, @Nullable String tooltip) {
+        boolean show = text != null && !text.isBlank() && !simpleMode;
+        coverage.setText(show ? text : "");
+        coverage.setAccessibleHelp(show ? tooltip : null);
+        ControlNames.tip(coverage, show && tooltip != null ? tooltip : null);
+        coverage.setVisible(show);
+        coverage.setManaged(show);
     }
 
     /** Shows the Python interpreter item ({@code text}, hover {@code tooltip}); {@code null} hides it. */

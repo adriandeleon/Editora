@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
+  Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
+  and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
+  ran, red where it never ran. The status bar shows the file's percentage, and clicking it (**Coverage: Go to Next
+  Uncovered Line**) goes to the next gap. The reports are read again after a test run, when the window comes back and
+  on **Coverage: Reload**; the marks follow your edits and fade once the file is newer than the report. Settings →
+  Build Tools → **Show code coverage** (on), or **Coverage: Toggle Coverage**.
 - **Emmet in HTML.** Tab after an abbreviation such as `ul>li.item$*3`, `nav>a{Home}+a{About}` or `.card>h2+p` expands
   it in HTML files and HTML templates where no snippet matches: elements, `#id`, `.class`, `[attributes]`, `{text}`,
   `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
