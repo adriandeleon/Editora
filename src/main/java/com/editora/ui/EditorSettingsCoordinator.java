@@ -49,7 +49,6 @@ import com.editora.perf.OffFx;
 import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.ShellScripts;
-import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -1332,7 +1331,7 @@ final class EditorSettingsCoordinator {
      */
     void applyEditorConfig(EditorBuffer buffer) {
         Path path = buffer.getPath();
-        if (!editorConfigEnabled() || path == null || !Vfs.isLocal(path)) {
+        if (!editorConfigEnabled() || path == null) {
             applyResolvedEditorConfig(buffer, EditorConfigProperties.EMPTY);
             return; // the file keeps its own line ending; tab size already comes from global settings
         }
@@ -1351,7 +1350,7 @@ final class EditorSettingsCoordinator {
      */
     boolean refreshEditorConfig(EditorBuffer buffer) {
         Path path = buffer.getPath();
-        boolean applies = editorConfigEnabled() && path != null && Vfs.isLocal(path);
+        boolean applies = editorConfigEnabled() && path != null; // a remote file's too: EditorConfig reads over SFTP
         // On the FX thread this is the answer a look off the thread last gave (PERF-01, Pauta 6.2.0); the look
         // made again behind it brings a changed .editorconfig to the buffer when it lands.
         EditorConfigProperties now = !applies ? EditorConfigProperties.EMPTY : EditorConfig.resolveFor(path);
@@ -1367,7 +1366,7 @@ final class EditorSettingsCoordinator {
      */
     void refreshEditorConfigThen(EditorBuffer buffer, Runnable then) {
         Path path = buffer.getPath();
-        if (!editorConfigEnabled() || path == null || !Vfs.isLocal(path)) {
+        if (!editorConfigEnabled() || path == null) {
             applyRefreshedEditorConfig(buffer, EditorConfigProperties.EMPTY);
             then.run();
             return;
@@ -1482,7 +1481,7 @@ final class EditorSettingsCoordinator {
     void openActiveEditorConfig() {
         EditorBuffer buffer = host.activeBuffer();
         Path path = buffer == null ? null : buffer.getPath();
-        if (path == null || !Vfs.isLocal(path)) {
+        if (path == null) {
             host.setStatus(tr("status.editorConfig.none"));
             return;
         }
@@ -1521,7 +1520,7 @@ final class EditorSettingsCoordinator {
             if (buffer == null) {
                 continue;
             }
-            if (path == null || !Vfs.isLocal(path)) {
+            if (path == null) {
                 applyEditorConfig(buffer);
             } else {
                 open.put(buffer, path);

@@ -3,6 +3,7 @@ package com.editora.editorconfig;
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ public final class EditorConfig {
         CACHE.clear();
         RESOLVED.clear();
         FOLDERS.clear();
+        REMOTE_FOLDER_SEEN.clear();
     }
 
     /** The merged EditorConfig properties for {@code file}, or {@link EditorConfigProperties#EMPTY}. */
@@ -74,7 +76,7 @@ public final class EditorConfig {
             return rawNow(abs);
         }
         Kept kept = RESOLVED.get(abs);
-        if (kept == null || System.nanoTime() - kept.at() > FRESH_NANOS) {
+        if (kept == null || System.nanoTime() - kept.at() > freshFor(abs)) {
             lookBehind(abs);
         }
         if (kept != null) {
@@ -110,6 +112,26 @@ public final class EditorConfig {
         }
     }
 
+    /**
+     * Forgets what was read for the folder of {@code editorConfigFile} and the files under it, after that file was
+     * saved: a remote folder's rules are otherwise kept for {@link #REMOTE_FRESH_NANOS}.
+     */
+    public static void forget(Path editorConfigFile) {
+        Path dir;
+        try {
+            dir = editorConfigFile.toAbsolutePath().normalize().getParent();
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (dir == null) {
+            return;
+        }
+        CACHE.remove(dir.resolve(FILENAME));
+        FOLDERS.remove(dir);
+        REMOTE_FOLDER_SEEN.remove(dir);
+        RESOLVED.keySet().removeIf(p -> p.getFileSystem() == dir.getFileSystem() && p.startsWith(dir));
+    }
+
     /** Whether a look has answered for {@code file} (the FX thread then answers it from memory). */
     public static boolean knows(Path file) {
         try {
@@ -133,6 +155,23 @@ public final class EditorConfig {
 
     /** How old an answer the FX thread takes before it looks again behind it. */
     private static final long FRESH_NANOS = 3_000_000_000L;
+
+    /**
+     * The same for a file on a remote host (SFTP), where every folder up the tree costs a round trip or two: a look
+     * answers from what was seen there within this long, and the FX thread looks again behind an answer this old.
+     */
+    static final long REMOTE_FRESH_NANOS = 60_000_000_000L;
+
+    /** When each remote folder was last looked at ({@link #FOLDERS} says what was found). */
+    private static final ConcurrentMap<Path, Long> REMOTE_FOLDER_SEEN = new ConcurrentHashMap<>();
+
+    private static boolean remote(Path path) {
+        return path.getFileSystem() != FileSystems.getDefault();
+    }
+
+    private static long freshFor(Path abs) {
+        return remote(abs) ? REMOTE_FRESH_NANOS : FRESH_NANOS;
+    }
 
     private static final int MAX_KEPT = 4_096;
 
@@ -178,9 +217,16 @@ public final class EditorConfig {
     /** The look itself: stats, reads and parses every config up the tree, and keeps what it found. */
     private static Map<String, String> rawNow(Path abs) {
         BlockingSites.enter("EditorConfig.rawFor");
+        boolean remote = remote(abs);
+        if (remote) {
+            Kept kept = RESOLVED.get(abs);
+            if (kept != null && System.nanoTime() - kept.at() <= REMOTE_FRESH_NANOS) {
+                return kept.raw(); // a remote file's rules, looked at within the minute
+            }
+        }
         List<List<Map<String, String>>> nearestFirst = new ArrayList<>();
         for (Path dir = abs.getParent(); dir != null; dir = dir.getParent()) {
-            EditorConfigParser.Parsed parsed = readParsed(dir.resolve(FILENAME));
+            EditorConfigParser.Parsed parsed = remote ? remoteParsed(dir) : readParsed(dir.resolve(FILENAME));
             FOLDERS.put(dir, parsed != null);
             if (parsed == null) {
                 continue;
@@ -196,6 +242,7 @@ public final class EditorConfig {
         }
         if (FOLDERS.size() >= MAX_KEPT) {
             FOLDERS.clear();
+            REMOTE_FOLDER_SEEN.clear();
         }
         RESOLVED.put(abs, new Kept(Map.copyOf(merged), System.nanoTime()));
         return merged;
@@ -274,6 +321,24 @@ public final class EditorConfig {
             }
         }
         return null;
+    }
+
+    /**
+     * {@code dir}'s config on a remote host: as last read when the folder was looked at within {@link
+     * #REMOTE_FRESH_NANOS} (a second file of the same project asks nothing of the host), else read now.
+     */
+    private static EditorConfigParser.@Nullable Parsed remoteParsed(Path dir) {
+        Long seen = REMOTE_FOLDER_SEEN.get(dir);
+        Boolean present = FOLDERS.get(dir);
+        if (seen != null && present != null && System.nanoTime() - seen <= REMOTE_FRESH_NANOS) {
+            Cached cached = present ? CACHE.get(dir.resolve(FILENAME)) : null;
+            if (!present || cached != null) {
+                return cached == null ? null : cached.parsed();
+            }
+        }
+        EditorConfigParser.Parsed parsed = readParsed(dir.resolve(FILENAME));
+        REMOTE_FOLDER_SEEN.put(dir, System.nanoTime());
+        return parsed;
     }
 
     private static EditorConfigParser.@Nullable Parsed readParsed(Path ecFile) {

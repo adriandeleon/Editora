@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`.editorconfig` on remote hosts.** A file opened over SFTP follows the `.editorconfig` files above it on the host
+  (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
+  local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
+  nothing; an `.editorconfig` saved in Editora applies at once.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
