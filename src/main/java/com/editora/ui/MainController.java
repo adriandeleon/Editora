@@ -269,6 +269,10 @@ public class MainController implements McpBridge {
     CommandPalette palette;
     FindReplaceBar findBar;
     StatusBar statusBar;
+
+    /** Live collaboration over the network for this window: Share, Join, the Admit prompt, the status item. */
+    final CollabCoordinator collab = new CollabCoordinator(this);
+
     FileBreadcrumb breadcrumb;
     SettingsWindow settingsWindow;
     final DebugLogWindow debugLogWindow = new DebugLogWindow();

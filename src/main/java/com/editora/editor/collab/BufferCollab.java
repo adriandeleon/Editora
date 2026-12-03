@@ -92,11 +92,20 @@ public final class BufferCollab implements DocumentPort {
      */
     public static BufferCollab guest(
             EditorBuffer buffer, String doc, String self, CollabLink link, LongSupplier clock) {
+        return guest(buffer, doc, self, link, clock, false);
+    }
+
+    /**
+     * As above; a {@code resumable} guest (one on the network) keeps its copy and unsent edits through a dropped
+     * connection, read-only, until the session layer {@linkplain GuestEndpoint#resume resumes} or abandons it.
+     */
+    public static BufferCollab guest(
+            EditorBuffer buffer, String doc, String self, CollabLink link, LongSupplier clock, boolean resumable) {
         BufferCollab c = new BufferCollab(buffer, clock);
         buffer.setLoading(true); // not editable, no banner, until the document arrives
         buffer.setSessionCopy(true); // the host saves it: never unsaved here while the session lasts
         c.start();
-        c.guestEnd = new GuestEndpoint(doc, self, c, link);
+        c.guestEnd = new GuestEndpoint(doc, self, c, link, resumable);
         return c;
     }
 
@@ -116,6 +125,8 @@ public final class BufferCollab implements DocumentPort {
     private List<PresenceOverlay.Wash> authored = new ArrayList<>();
 
     private final List<Runnable> onEnded = new ArrayList<>();
+    private final List<Runnable> onDisconnected = new ArrayList<>();
+    private final List<Runnable> onReconnected = new ArrayList<>();
     private final List<java.util.function.BiConsumer<String, String>> onUnsentLost = new ArrayList<>();
     private boolean applying;
     private boolean presencePending;
@@ -178,6 +189,16 @@ public final class BufferCollab implements DocumentPort {
      */
     public void onUnsentEditsLost(java.util.function.BiConsumer<String, String> r) {
         onUnsentLost.add(r);
+    }
+
+    /** Runs {@code r} each time a guest's connection drops (the session layer then tries to reconnect). */
+    public void onDisconnected(Runnable r) {
+        onDisconnected.add(r);
+    }
+
+    /** Runs {@code r} each time a guest is back in step after a drop. */
+    public void onReconnected(Runnable r) {
+        onReconnected.add(r);
     }
 
     /** Leaves the session (a host stops sharing: every guest is ended). */
@@ -388,6 +409,23 @@ public final class BufferCollab implements DocumentPort {
         String now = area.getText();
         for (var r : List.copyOf(onUnsentLost)) {
             r.accept(now, yours);
+        }
+    }
+
+    @Override
+    public void disconnected() {
+        buffer.setLoading(true); // nothing typed while the connection is down: it could not be ordered
+        repaint();
+        for (Runnable r : List.copyOf(onDisconnected)) {
+            r.run();
+        }
+    }
+
+    @Override
+    public void reconnected() {
+        buffer.setLoading(false);
+        for (Runnable r : List.copyOf(onReconnected)) {
+            r.run();
         }
     }
 

@@ -34,4 +34,10 @@ public interface DocumentPort {
      * in the document. {@code yours} is this document as it was just before, so they can be shown and taken back.
      */
     default void unsentEditsLost(String yours) {}
+
+    /** A guest's connection dropped; it waits to be taken back. Hold edits until {@link #reconnected}. */
+    default void disconnected() {}
+
+    /** A guest is back in step after a dropped connection. */
+    default void reconnected() {}
 }

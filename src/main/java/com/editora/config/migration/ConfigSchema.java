@@ -7,6 +7,7 @@ import com.editora.config.AbbrevStore;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.BookmarkStore;
 import com.editora.config.BreakpointStore;
+import com.editora.config.CollabKeyStore;
 import com.editora.config.ConnectionStore;
 import com.editora.config.HistoryStore;
 import com.editora.config.HttpResponseHistory;
@@ -686,6 +687,8 @@ public enum ConfigSchema {
     ABBREVIATIONS(AbbrevStore.SCHEMA_VERSION, 1, Map.of()),
     /** Trusted workspace roots. Failing open to defaults (= nothing trusted) is the safe direction here. */
     TRUST(TrustStore.SCHEMA_VERSION, 1, Map.of()),
+    /** Live collaboration: guest SSH keys let in. Failing open to defaults (= none known, none remembered) is safe. */
+    COLLAB_KEYS(CollabKeyStore.SCHEMA_VERSION, 1, Map.of()),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

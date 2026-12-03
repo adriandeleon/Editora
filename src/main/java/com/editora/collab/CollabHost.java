@@ -22,8 +22,11 @@ public final class CollabHost {
     public record Integrated(
             int revision, TextOp op, @Nullable Selection selection) {}
 
+    /** One logged edit: the revision it made, the edit, and who made it ({@code seq} their numbering; host: 0). */
+    public record Entry(int revision, TextOp op, String origin, long seq) {}
+
     private final int logLimit;
-    private final ArrayDeque<TextOp> log = new ArrayDeque<>();
+    private final ArrayDeque<Entry> log = new ArrayDeque<>();
     private int length;
     private int revision;
 
@@ -58,7 +61,13 @@ public final class CollabHost {
      *     guest broke the protocol
      */
     public Integrated receive(int base, TextOp op, @Nullable Selection selection) throws StaleRevisionException {
-        Iterator<TextOp> since = since(base);
+        return receive(base, op, selection, "", 0);
+    }
+
+    /** As {@link #receive(int, TextOp, Selection)}, logging the edit as {@code origin}'s {@code seq}-th. */
+    public Integrated receive(int base, TextOp op, @Nullable Selection selection, String origin, long seq)
+            throws StaleRevisionException {
+        Iterator<TextOp> since = ops(base);
         TextOp edit = op;
         // A selection outside the document is dropped, not trusted.
         Selection sel = selection != null && selection.fits(op.targetLength()) ? selection : null;
@@ -74,7 +83,7 @@ public final class CollabHost {
         }
         length = edit.targetLength();
         revision++;
-        log.addLast(edit);
+        log.addLast(new Entry(revision, edit, origin, seq));
         if (log.size() > logLimit) {
             log.removeFirst();
         }
@@ -82,9 +91,9 @@ public final class CollabHost {
     }
 
     /** Integrates an edit made in the host's own editor (always on the current revision). */
-    public Integrated applyLocal(TextOp op) {
+    public Integrated applyLocal(TextOp op, String self) {
         try {
-            return receive(revision, op, null);
+            return receive(revision, op, null, self, 0);
         } catch (StaleRevisionException e) {
             throw new IllegalStateException("the current revision cannot be stale", e);
         }
@@ -95,7 +104,7 @@ public final class CollabHost {
      * does not fit.
      */
     public @Nullable Selection presence(int base, Selection selection) throws StaleRevisionException {
-        Iterator<TextOp> since = since(base);
+        Iterator<TextOp> since = ops(base);
         Selection sel = selection;
         while (since.hasNext()) {
             TextOp edit = since.next();
@@ -107,14 +116,43 @@ public final class CollabHost {
         return sel.fits(length) ? sel : null;
     }
 
-    private Iterator<TextOp> since(int base) throws StaleRevisionException {
+    /**
+     * The logged edits after {@code base}, oldest first: what a guest that has the document at {@code base} missed.
+     *
+     * @throws StaleRevisionException if the log does not reach back to {@code base}
+     */
+    public java.util.List<Entry> entriesSince(int base) throws StaleRevisionException {
+        java.util.List<Entry> out = new java.util.ArrayList<>();
+        Iterator<Entry> it = since(base);
+        while (it.hasNext()) {
+            out.add(it.next());
+        }
+        return out;
+    }
+
+    private Iterator<TextOp> ops(int base) throws StaleRevisionException {
+        Iterator<Entry> entries = since(base);
+        return new Iterator<>() {
+            @Override
+            public boolean hasNext() {
+                return entries.hasNext();
+            }
+
+            @Override
+            public TextOp next() {
+                return entries.next().op();
+            }
+        };
+    }
+
+    private Iterator<Entry> since(int base) throws StaleRevisionException {
         if (base > revision || base < 0) {
             throw new IllegalArgumentException("revision " + base + " is not in 0.." + revision);
         }
         if (base < oldestRevision()) {
             throw new StaleRevisionException(base, oldestRevision());
         }
-        Iterator<TextOp> it = log.iterator();
+        Iterator<Entry> it = log.iterator();
         for (int skip = base - oldestRevision(); skip > 0; skip--) {
             it.next();
         }

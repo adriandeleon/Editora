@@ -1,5 +1,6 @@
 package com.editora.collab;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +15,14 @@ import org.jspecify.annotations.Nullable;
  * in over their links, are put in order, applied to the host's editor through the {@link DocumentPort}, and sent
  * on to every other guest.
  *
- * <p>A guest that breaks the protocol (a malformed frame, an edit that does not fit the document, an ack it
- * should not get) is disconnected; one that has fallen behind the log is sent a fresh snapshot.
+ * <p>A guest joins fresh ({@link #join}: it is sent the document) or comes back after a dropped connection
+ * ({@link #rejoin}: it says which revision it has, and is sent what it missed — an ack for each of its own edits
+ * the host has, the others' edits — then {@link CollabMessage.Resumed}). Each guest's edits are numbered
+ * ({@link CollabMessage.Submit#seq()}); one the host has already applied, sent again because its ack was lost, is
+ * dropped, so a reconnect never applies an edit twice.
+ *
+ * <p>A guest that breaks the protocol (a malformed frame, an edit that does not fit the document, an edit from a
+ * viewer, an edit out of sequence) is disconnected; one that has fallen behind the log is sent a fresh snapshot.
  *
  * <p>Single-threaded: driven from the thread the links deliver on.
  */
@@ -23,11 +30,35 @@ public final class HostEndpoint {
 
     private static final Logger LOG = Logger.getLogger(HostEndpoint.class.getName());
 
+    /** A connected guest. {@code rejoining}: back after a drop, sent nothing live until its replay has run. */
+    private static final class Guest {
+        final CollabLink link;
+        final boolean viewer;
+        boolean rejoining;
+
+        Guest(CollabLink link, boolean viewer, boolean rejoining) {
+            this.link = link;
+            this.viewer = viewer;
+            this.rejoining = rejoining;
+        }
+
+        CollabLink link() {
+            return link;
+        }
+
+        boolean viewer() {
+            return viewer;
+        }
+    }
+
     private final String doc;
     private final String self;
     private final DocumentPort port;
     private final CollabHost host;
-    private final Map<String, CollabLink> guests = new LinkedHashMap<>();
+    private final Map<String, Guest> guests = new LinkedHashMap<>();
+    /** The last edit number applied from each guest, kept after it leaves so a rejoin is recognised. */
+    private final Map<String, Long> lastSeq = new HashMap<>();
+
     private final PeerSelections peers = new PeerSelections();
     private @Nullable Selection own;
     private boolean closed;
@@ -61,15 +92,44 @@ public final class HostEndpoint {
         return List.copyOf(guests.keySet());
     }
 
-    /** Lets {@code peer} in over {@code link}: it gets the document, then everyone's carets. */
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /** Lets {@code peer} in as an editor over {@code link}: it gets the document, then everyone's carets. */
     public void join(String peer, CollabLink link) {
+        join(peer, link, false);
+    }
+
+    /** Lets {@code peer} in over {@code link}; a {@code viewer} only watches (an edit from it disconnects it). */
+    public void join(String peer, CollabLink link, boolean viewer) {
+        admit(peer, link, viewer, false);
+        resync(peer, link);
+    }
+
+    /**
+     * Takes {@code peer} back over a new {@code link} after its connection dropped: it says which revision it has
+     * ({@link CollabMessage.Rejoin}) and is replayed what it missed.
+     */
+    public void rejoin(String peer, CollabLink link, boolean viewer) {
+        Guest old = guests.remove(peer);
+        if (old != null) {
+            old.link().close(); // a half-open connection the guest has given up on; its close is ignored now
+        }
+        // Nothing live until its Rejoin has been replayed: an edit sent now would come again in the replay.
+        admit(peer, link, viewer, true);
+    }
+
+    private void admit(String peer, CollabLink link, boolean viewer, boolean rejoining) {
         if (closed || guests.containsKey(peer) || peer.equals(self)) {
             throw new IllegalArgumentException("cannot join " + peer);
         }
-        guests.put(peer, link);
-        link.onReceive(frame -> receive(peer, frame));
-        link.onClose(() -> left(peer));
-        send(link, new CollabMessage.Snapshot(doc, host.revision(), port.text()));
+        guests.put(peer, new Guest(link, viewer, rejoining));
+        link.onReceive(frame -> receive(peer, link, frame));
+        link.onClose(() -> left(peer, link));
+    }
+
+    private void sendCarets(CollabLink link) {
         if (own != null) {
             send(link, new CollabMessage.Presence(doc, host.revision(), self, own));
         }
@@ -81,11 +141,13 @@ public final class HostEndpoint {
         if (closed) {
             return;
         }
-        CollabHost.Integrated in = host.applyLocal(op);
+        CollabHost.Integrated in = host.applyLocal(op, self);
         peers.transform(op);
         own = after;
-        for (CollabLink link : guests.values()) {
-            send(link, new CollabMessage.Edit(doc, in.revision(), self, op, after));
+        for (Guest g : guests.values()) {
+            if (!g.rejoining) {
+                send(g.link(), new CollabMessage.Edit(doc, in.revision(), self, op, after));
+            }
         }
         port.peers(peers.view());
     }
@@ -96,29 +158,39 @@ public final class HostEndpoint {
             return;
         }
         own = selection;
-        for (CollabLink link : guests.values()) {
-            send(link, new CollabMessage.Presence(doc, host.revision(), self, selection));
+        for (Guest g : guests.values()) {
+            if (!g.rejoining) {
+                send(g.link(), new CollabMessage.Presence(doc, host.revision(), self, selection));
+            }
         }
     }
 
-    /** Stops sharing: every guest is told, then disconnected. */
+    /** Stops sharing: every guest is told the session is over, then disconnected. */
     public void close() {
         if (closed) {
             return;
         }
         closed = true;
-        for (CollabLink link : List.copyOf(guests.values())) {
-            send(link, new CollabMessage.Gone(doc, self));
-            link.close();
+        for (Guest g : List.copyOf(guests.values())) {
+            send(g.link(), new CollabMessage.Ended(doc));
+            g.link().close();
         }
         guests.clear();
         peers.clear();
         port.peers(peers.view());
     }
 
-    private void receive(String peer, String frame) {
-        CollabLink link = guests.get(peer);
-        if (closed || link == null) {
+    /** Disconnects {@code peer} (the host removed them, or the session layer found them misbehaving). */
+    public void disconnect(String peer) {
+        Guest g = guests.get(peer);
+        if (g != null) {
+            g.link().close();
+        }
+    }
+
+    private void receive(String peer, CollabLink link, String frame) {
+        Guest g = guests.get(peer);
+        if (closed || g == null || g.link() != link) {
             return;
         }
         try {
@@ -127,7 +199,12 @@ public final class HostEndpoint {
                 throw new IllegalArgumentException("message for another document");
             }
             switch (m) {
-                case CollabMessage.Submit s -> submitted(peer, link, s);
+                case CollabMessage.Submit s -> {
+                    if (g.viewer()) {
+                        throw new IllegalArgumentException("a viewer sent an edit");
+                    }
+                    submitted(peer, link, s);
+                }
                 case CollabMessage.Presence p -> {
                     Selection now = host.presence(p.revision(), p.selection());
                     if (now != null) {
@@ -136,13 +213,20 @@ public final class HostEndpoint {
                         port.peers(peers.view());
                     }
                 }
-                case CollabMessage.Resync ignored -> resync(link);
+                case CollabMessage.Rejoin r -> {
+                    g.rejoining = false;
+                    replay(peer, link, r.revision());
+                }
+                case CollabMessage.Resync ignored -> {
+                    g.rejoining = false;
+                    resync(peer, link);
+                }
                 default ->
                     throw new IllegalArgumentException(
                             "a guest does not send " + m.getClass().getSimpleName());
             }
         } catch (StaleRevisionException e) {
-            resync(link);
+            resync(peer, link);
         } catch (CollabCodec.MalformedMessageException | RuntimeException e) {
             LOG.log(Level.WARNING, "Disconnecting " + peer + ": " + e.getMessage());
             link.close();
@@ -150,7 +234,15 @@ public final class HostEndpoint {
     }
 
     private void submitted(String peer, CollabLink link, CollabMessage.Submit s) throws StaleRevisionException {
-        CollabHost.Integrated in = host.receive(s.revision(), s.op(), s.selection());
+        long last = lastSeq.getOrDefault(peer, 0L);
+        if (s.seq() <= last) {
+            return; // already applied: sent again after a reconnect whose replay acked it
+        }
+        if (s.seq() != last + 1) {
+            throw new IllegalArgumentException("edit " + s.seq() + " after " + last);
+        }
+        CollabHost.Integrated in = host.receive(s.revision(), s.op(), s.selection(), peer, s.seq());
+        lastSeq.put(peer, s.seq());
         port.applyRemote(in.op(), peer);
         peers.transform(in.op());
         if (in.selection() != null) {
@@ -161,25 +253,48 @@ public final class HostEndpoint {
         port.peers(peers.view());
     }
 
-    private void resync(CollabLink link) {
-        send(link, new CollabMessage.Snapshot(doc, host.revision(), port.text()));
+    /** What {@code peer} missed since {@code revision}, then {@link CollabMessage.Resumed}; or the whole document. */
+    private void replay(String peer, CollabLink link, int revision) throws StaleRevisionException {
+        if (revision > host.revision()) {
+            throw new IllegalArgumentException("rejoin at a revision the host never had");
+        }
+        for (CollabHost.Entry e : host.entriesSince(revision)) { // stale → caught: a snapshot instead
+            send(
+                    link,
+                    e.origin().equals(peer)
+                            ? new CollabMessage.Ack(doc, e.revision())
+                            : new CollabMessage.Edit(doc, e.revision(), e.origin(), e.op(), null));
+        }
+        sendCarets(link);
+        send(link, new CollabMessage.Resumed(doc, host.revision()));
     }
 
-    private void left(String peer) {
-        if (closed || guests.remove(peer) == null) {
+    /** Sends {@code peer} the whole document; its edits start again from 1 (a fresh client numbers them). */
+    private void resync(String peer, CollabLink link) {
+        lastSeq.remove(peer);
+        send(link, new CollabMessage.Snapshot(doc, host.revision(), port.text()));
+        sendCarets(link);
+    }
+
+    private void left(String peer, CollabLink link) {
+        Guest g = guests.get(peer);
+        if (closed || g == null || g.link() != link) {
             return;
         }
+        guests.remove(peer);
         peers.remove(peer);
-        for (CollabLink link : guests.values()) {
-            send(link, new CollabMessage.Gone(doc, peer));
+        for (Guest other : guests.values()) {
+            if (!other.rejoining) {
+                send(other.link(), new CollabMessage.Gone(doc, peer));
+            }
         }
         port.peers(peers.view());
     }
 
     private void forward(String from, CollabMessage m) {
-        guests.forEach((peer, link) -> {
-            if (!peer.equals(from)) {
-                send(link, m);
+        guests.forEach((peer, g) -> {
+            if (!peer.equals(from) && !g.rejoining) {
+                send(g.link(), m);
             }
         });
     }

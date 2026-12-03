@@ -89,7 +89,7 @@ class CollabConvergenceTest {
             edits++;
             CollabClient.Submit s = g.client.applyLocal(op, g.caret);
             if (s != null) {
-                send(g, new CollabMessage.Submit("doc", s.revision(), s.op(), s.selection()));
+                send(g, new CollabMessage.Submit("doc", s.revision(), s.seq(), s.op(), s.selection()));
             }
         }
 
@@ -104,7 +104,7 @@ class CollabConvergenceTest {
             TextOp op = OpFuzz.randomOp(r, hostDoc);
             hostDoc = op.apply(hostDoc);
             edits++;
-            broadcast(null, host.applyLocal(op));
+            broadcast(null, host.applyLocal(op, "host"));
         }
 
         /** The host reads the next message from {@code g}. */
@@ -141,7 +141,10 @@ class CollabConvergenceTest {
                     CollabClient.Submit next = g.client.ack();
                     assertEquals(a.revision(), g.client.revision(), "the ack's revision is the client's");
                     if (next != null) {
-                        send(g, new CollabMessage.Submit("doc", next.revision(), next.op(), next.selection()));
+                        send(
+                                g,
+                                new CollabMessage.Submit(
+                                        "doc", next.revision(), next.seq(), next.op(), next.selection()));
                     } else {
                         Selection pending = g.client.takePendingPresence();
                         if (pending != null) {
@@ -248,7 +251,7 @@ class CollabConvergenceTest {
         for (int i = 0; i < 5; i++) {
             TextOp op = TextOp.builder().retain(doc.length()).insert("x").build();
             doc = op.apply(doc);
-            host.applyLocal(op);
+            host.applyLocal(op, "host");
         }
         assertEquals(2, host.oldestRevision());
         StaleRevisionException e = assertThrows(

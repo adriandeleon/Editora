@@ -14,9 +14,17 @@ public sealed interface CollabMessage {
 
     String doc();
 
-    /** Guest → host: an edit made on the host's document at {@code revision}, with the guest's selection after it. */
+    /**
+     * Guest → host: an edit made on the host's document at {@code revision}, with the guest's selection after it.
+     * {@code seq} numbers the guest's edits from 1: an edit sent again after a dropped connection (its ack lost) is
+     * recognised by it and not applied twice.
+     */
     record Submit(
-            String doc, int revision, TextOp op, @Nullable Selection selection) implements CollabMessage {}
+            String doc,
+            int revision,
+            long seq,
+            TextOp op,
+            @Nullable Selection selection) implements CollabMessage {}
 
     /** Host → the guest that sent it: its edit became {@code revision}. */
     record Ack(String doc, int revision) implements CollabMessage {}
@@ -43,4 +51,17 @@ public sealed interface CollabMessage {
 
     /** Host → guests: {@code peer} left; take their carets away. */
     record Gone(String doc, String peer) implements CollabMessage {}
+
+    /**
+     * Guest → host, first after a reconnect's welcome: I have the document at {@code revision}. The host replays
+     * what came after (an ack for each of the guest's own edits it has, the others' edits), then {@link Resumed} —
+     * or sends a {@link Snapshot} if its log does not reach back that far.
+     */
+    record Rejoin(String doc, int revision) implements CollabMessage {}
+
+    /** Host → guest: the replay after a {@link Rejoin} is done; send again what is still unacknowledged. */
+    record Resumed(String doc, int revision) implements CollabMessage {}
+
+    /** Host → guests: the host stopped sharing; the session is over (a dropped connection is not). */
+    record Ended(String doc) implements CollabMessage {}
 }

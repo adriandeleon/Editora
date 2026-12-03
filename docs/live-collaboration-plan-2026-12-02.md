@@ -411,14 +411,62 @@ not merged.
    - Still to do before the pull request: the user guide page and the changelog entry.
 3. **Over the network** — reshaped by decisions 2–5 (2026-12-03). Still one branch and one pull request;
    these are the steps it is built and committed in, each usable on its own through the mirror and tests:
-   - **3a. Network, identity, one file.** A byte-stream `CollabLink` with TLS WebSocket server and client
-     (the `WebSocketServer` framing, TLS, a chosen bind address); the session handshake (protocol version,
-     name, SSH public key and its signature over the host's nonce, single-use invite token); invites
-     (`Collaborate: Share…` copies the link, `Collaborate: Join…` and opening the link through single-instance
-     IPC); the Admit dialog with key fingerprints and remembered keys (a new store, settings schema bump and
-     migration); roles (a viewer's edits are refused by the host, its buffer read-only); disconnect and
-     reconnect with unsent edits kept; the status bar item. `.github/risk-paths.txt` gains the network and
-     session packages.
+   - **3a. Network, identity, one file — done 2026-12-03.** About 2 500 lines, 930 of tests.
+     - *Transport:* length-prefixed JSON frames over TLS 1.3 (`collab/Frames`, `collab/net/StreamLink`), not
+       WebSocket: no browser ever connects, and the relay (3d) needs a plain byte stream. A link reads and
+       writes on virtual threads, delivers on the FX thread, never blocks the sender (a peer that stops reading
+       with 64 MB queued is dropped), sends a heartbeat every 10 s and drops a connection silent for 35 s, and
+       on close lets queued frames out first (the host's "session ended" must arrive).
+     - *The host's certificate* (`collab/net/TlsIdentity`): a P-256 key and a self-signed X.509 certificate
+       made in memory per session — DER written by hand, ~60 lines, because the JDK has no public builder and
+       BouncyCastle's is in a jar Editora does not ship; the JDK parses it and checks its signature. Never on
+       disk. Guests trust exactly the certificate whose SHA-256 the invitation names (constant-time compare).
+     - *Handshake* (`collab/Handshake`, `collab/net/CollabServer`, `CollabConnector`): hello (protocol, name,
+       OpenSSH public key, token or resume secret) → challenge (32 random bytes) → proof (the SSH key's
+       signature over a length-prefixed domain label, nonce, certificate fingerprint, name and key) → the
+       host's decision → welcome (peer id, role, document, resume secret) or a refusal with a reason. At most 8
+       handshakes at once, 16 KB per handshake frame, 15 s per step, 3 minutes for the host to decide.
+     - *SSH keys* (`vfs/SshIdentities`, a public face for what the SSH login layer already had): keys from the
+       agent first, then `~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`; a key file asks its passphrase only when it
+       signs. Only Ed25519, ECDSA and RSA with SHA-2 are accepted; fingerprints as `ssh-keygen -l` prints them.
+     - *Invitations* (`collab/Invite`, `InviteBook`): `editora://collab/join?h=…&p=…&fp=…&t=…&n=…`, read
+       strictly; tokens of 128 bits, good once, for 10 minutes, spent even when refused.
+     - *Sessions* (`collab/net/HostSession`, `GuestSession`): the host's participants with unique names
+       ("Ana (2)"), roles and resume secrets; a guest that drops comes back with its secret and the same key,
+       is let straight back in under the same name, and reconnects after 1, 2, 4, 8, then every 15 s, for up
+       to 2 minutes.
+     - *Reconnecting without double edits:* each guest edit is numbered (`Submit.seq`); the host logs each
+       edit's origin; a rejoining guest says which revision it has, is sent nothing live until the host has
+       replayed what it missed (an ack for each of its own edits the host has, the others' edits), then sends
+       again whatever is still unacknowledged — an edit the host already has is recognised by its number and
+       dropped. A guest without a document asks for one. `CollabMessage` gained `Rejoin`, `Resumed`, `Ended`
+       (the host stopping, which ends a guest; a dropped connection does not).
+     - *In the window* (`ui/CollabCoordinator`): **Collaborate: Share** (shares the active file and copies an
+       invitation), **Join** (a link, a name and one of the person's SSH keys), **Copy Invitation**, **Stop**;
+       the Admit prompt (name, key fingerprint, whether the key was let in before, "Let in / Let in to watch /
+       Refuse", "Let this key in without asking next time"); a viewer's copy in View mode with the reason; the
+       status bar item ("Shared · 2", "Joined", "Reconnecting…"; the host's is a button for another
+       invitation). Remembered keys in a new store, `collab-keys.json` (`CollabKeyStore`,
+       `ConfigSchema.COLLAB_KEYS` v1, shape pinned). All eight catalogs.
+     - *Risk review:* `.github/risk-paths.txt` has a new group for the collaboration packages, the coordinator
+       and the key store; `vfs/SshIdentities` and `vfs/AgentConnection` were already under remote logins.
+     - *Tests:* `NetworkSessionTest` (real TLS on loopback: join and edit both ways, unique names, the host's
+       refusal, a spent and a forged token, a proof by another key, a host with another certificate, a viewer's
+       edit dropping it, a dropped connection coming back with edits from both sides, a resume secret needing
+       the same key, stopping ending every guest, garbage instead of a hello); `TlsIdentityTest`;
+       `SshIdentitiesTest` (Ed25519, ECDSA and RSA key files in OpenSSH format, one encrypted; SHA-1 and
+       malformed input refused); `HandshakeAndInviteTest`; in `EndpointsTest` an edit whose ack was lost
+       applied once, an edit lost before arriving sent again, and 300 random sessions with connections dropping
+       and resuming at any point, ending in step with no fallback to a reload and nothing lost;
+       `CollabNetworkFxTest` (Share and Join through a window over TLS with a real SSH key, edits both ways, the
+       status item, Stop; the real Admit prompt, and a remembered key let in again without it).
+     - *Not in 3a:* the settings page (bind address and invitation address are `-Deditora.collab.bind` /
+       `-Deditora.collab.address` until 3e; the address is otherwise the first site-local IPv4); opening an
+       `editora://` link from the browser (paste it into Join until 3e registers the scheme); key files other
+       than the default three; managing remembered keys in Settings; removing a guest from the UI (the
+       Participants panel is 3b). Bugs the tests found and fixed on the way: a rejoining guest was sent live
+       edits before its replay and then the same edits again in it; a guest that dropped before its first
+       document waited for one forever; closing a link threw away the "session ended" still queued.
    - **3b. The whole project.** Several documents per session (the id is the path under the project root);
      list, open, close and save requests, and file created/deleted/renamed notices; the share rules (ignored,
      `.env*`, secrets, encrypted, links leaving the root); the guest's "Shared: <project>" tree; save through

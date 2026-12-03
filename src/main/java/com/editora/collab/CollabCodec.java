@@ -45,7 +45,7 @@ public final class CollabCodec {
         ObjectNode o = MAPPER.createObjectNode();
         switch (message) {
             case CollabMessage.Submit m -> {
-                o.put("t", "submit").put("d", m.doc()).put("r", m.revision());
+                o.put("t", "submit").put("d", m.doc()).put("r", m.revision()).put("s", m.seq());
                 o.set("op", op(m.op()));
                 if (m.selection() != null) {
                     o.set("sel", selection(m.selection()));
@@ -67,6 +67,11 @@ public final class CollabCodec {
                 o.put("t", "snapshot").put("d", m.doc()).put("r", m.revision()).put("text", m.text());
             case CollabMessage.Resync m -> o.put("t", "resync").put("d", m.doc());
             case CollabMessage.Gone m -> o.put("t", "gone").put("d", m.doc()).put("p", m.peer());
+            case CollabMessage.Rejoin m ->
+                o.put("t", "rejoin").put("d", m.doc()).put("r", m.revision());
+            case CollabMessage.Resumed m ->
+                o.put("t", "resumed").put("d", m.doc()).put("r", m.revision());
+            case CollabMessage.Ended m -> o.put("t", "ended").put("d", m.doc());
         }
         try {
             return MAPPER.writeValueAsString(o);
@@ -88,7 +93,8 @@ public final class CollabCodec {
         String type = text(o, "t", 32);
         String doc = id(o, "d");
         return switch (type) {
-            case "submit" -> new CollabMessage.Submit(doc, revision(o), readOp(o.get("op")), optionalSelection(o));
+            case "submit" ->
+                new CollabMessage.Submit(doc, revision(o), seq(o), readOp(o.get("op")), optionalSelection(o));
             case "ack" -> new CollabMessage.Ack(doc, revision(o));
             case "edit" ->
                 new CollabMessage.Edit(doc, revision(o), id(o, "p"), readOp(o.get("op")), optionalSelection(o));
@@ -96,6 +102,9 @@ public final class CollabCodec {
             case "snapshot" -> new CollabMessage.Snapshot(doc, revision(o), text(o, "text", Integer.MAX_VALUE));
             case "resync" -> new CollabMessage.Resync(doc);
             case "gone" -> new CollabMessage.Gone(doc, id(o, "p"));
+            case "rejoin" -> new CollabMessage.Rejoin(doc, revision(o));
+            case "resumed" -> new CollabMessage.Resumed(doc, revision(o));
+            case "ended" -> new CollabMessage.Ended(doc);
             default -> throw new MalformedMessageException("unknown message type " + type);
         };
     }
@@ -196,6 +205,14 @@ public final class CollabCodec {
             ranges.add(new Selection.Range(anchor, head));
         }
         return new Selection(ranges);
+    }
+
+    private static long seq(JsonNode o) throws MalformedMessageException {
+        JsonNode s = o.get("s");
+        if (s == null || !s.canConvertToLong() || !s.isIntegralNumber() || s.longValue() < 1) {
+            throw new MalformedMessageException("s is not a sequence number");
+        }
+        return s.longValue();
     }
 
     private static int revision(JsonNode o) throws MalformedMessageException {

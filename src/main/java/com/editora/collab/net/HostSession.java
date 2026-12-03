@@ -1,0 +1,231 @@
+package com.editora.collab.net;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.LongSupplier;
+
+import com.editora.collab.Handshake;
+import com.editora.collab.HostEndpoint;
+import com.editora.collab.Invite;
+import com.editora.collab.InviteBook;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Sharing a document over the network: the listening {@link CollabServer}, the invitations ({@link InviteBook}),
+ * who has been let in, and the {@link HostEndpoint} they join.
+ *
+ * <ul>
+ *   <li>A first join needs a fresh invitation token and the host's yes ({@link Admitter}; the application asks the
+ *       host, or answers at once for a key the host chose to remember).
+ *   <li>A guest whose connection dropped comes back with the resume secret its welcome gave it, signed with the
+ *       same key: it is let straight back in, with the same name and role, and replayed what it missed.
+ *   <li>Names are made unique ("Ana", "Ana (2)") so two people never share a colour and a caret.
+ * </ul>
+ *
+ * <p>Everything but the constructor's listening runs on the owner thread (the FX thread).
+ */
+public final class HostSession {
+
+    /** A guest let in, for the Participants list and for a rejoin. */
+    public record Participant(String peer, String fingerprint, boolean viewer, String resume, boolean connected) {}
+
+    /** What the host decided about a guest knocking. */
+    public enum Answer {
+        EDITOR,
+        VIEWER,
+        REFUSE
+    }
+
+    /** A guest asking to come in, as the host is shown it. */
+    public record Request(String name, String fingerprint, String publicKey) {}
+
+    /** Decides about a guest: asks the host, or answers from the keys the host remembered. */
+    @FunctionalInterface
+    public interface Admitter {
+        CompletableFuture<Answer> ask(Request request);
+    }
+
+    private final HostEndpoint endpoint;
+    private final String hostName;
+    private final Executor owner;
+    private final KeyVerifier verifier;
+    private final Admitter admitter;
+    private final InviteBook invites;
+    private final SecureRandom random = new SecureRandom();
+    private final Map<String, Participant> participants = new LinkedHashMap<>();
+    /** Each participant's current connection: a stale one closing must not mark them gone. */
+    private final Map<String, StreamLink> links = new LinkedHashMap<>();
+
+    private final List<Runnable> onChange = new ArrayList<>();
+    private @Nullable CollabServer server;
+    private @Nullable TlsIdentity identity;
+    private boolean stopped;
+
+    public HostSession(
+            HostEndpoint endpoint,
+            String hostName,
+            Executor owner,
+            KeyVerifier verifier,
+            Admitter admitter,
+            LongSupplier clock) {
+        this.endpoint = endpoint;
+        this.hostName = hostName;
+        this.owner = owner;
+        this.verifier = verifier;
+        this.admitter = admitter;
+        this.invites = new InviteBook(clock);
+    }
+
+    /** Starts listening on {@code bind}:{@code port} (0: any free port). */
+    public void listen(InetAddress bind, int port) throws IOException, GeneralSecurityException {
+        if (server != null) {
+            return;
+        }
+        identity = TlsIdentity.generate();
+        server = new CollabServer(identity, bind, port, hostName, endpoint.doc(), owner, new Gate(), verifier);
+    }
+
+    /** The port listened on. */
+    public int port() {
+        return server == null ? 0 : server.port();
+    }
+
+    public HostEndpoint endpoint() {
+        return endpoint;
+    }
+
+    /** A fresh invitation for one guest, to {@code address} (how guests reach this machine). */
+    public Invite invite(String address) {
+        if (server == null || identity == null || stopped) {
+            throw new IllegalStateException("not listening");
+        }
+        return new Invite(address, server.port(), identity.fingerprint(), invites.issue(), hostName);
+    }
+
+    /** Everyone let in, connected now or not. */
+    public List<Participant> participants() {
+        return List.copyOf(participants.values());
+    }
+
+    /** Runs {@code r} whenever someone comes, goes or comes back. */
+    public void onChange(Runnable r) {
+        onChange.add(r);
+    }
+
+    public boolean isStopped() {
+        return stopped;
+    }
+
+    /** Stops sharing: no more joins, every guest told and disconnected. */
+    public void stop() {
+        if (stopped) {
+            return;
+        }
+        stopped = true;
+        invites.revokeAll();
+        if (server != null) {
+            server.close();
+        }
+        endpoint.close();
+        changed();
+    }
+
+    private void changed() {
+        for (Runnable r : List.copyOf(onChange)) {
+            r.run();
+        }
+    }
+
+    private String uniqueName(String wanted) {
+        String base = wanted.strip().isEmpty() ? "Guest" : wanted.strip();
+        if (base.equals(hostName)) {
+            base = base + " (guest)";
+        }
+        String name = base;
+        for (int n = 2; participants.containsKey(name); n++) {
+            name = base + " (" + n + ")";
+        }
+        return name;
+    }
+
+    private String secret() {
+        byte[] b = new byte[24];
+        random.nextBytes(b);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    private final class Gate implements CollabServer.Gate {
+
+        @Override
+        public CompletableFuture<CollabServer.Decision> arrived(CollabServer.Arrival a) {
+            if (stopped) {
+                return CompletableFuture.completedFuture(CollabServer.Decision.refuse(Handshake.REFUSED_ENDED));
+            }
+            if (a.resume() != null) {
+                for (Participant p : participants.values()) {
+                    if (p.resume().equals(a.resume()) && p.fingerprint().equals(a.fingerprint())) {
+                        String role = p.viewer() ? Handshake.VIEWER : Handshake.EDITOR;
+                        return CompletableFuture.completedFuture(
+                                CollabServer.Decision.admit(p.peer(), role, p.resume(), true));
+                    }
+                }
+                return CompletableFuture.completedFuture(CollabServer.Decision.refuse(Handshake.REFUSED_TOKEN));
+            }
+            if (a.token() == null || !invites.redeem(a.token())) {
+                return CompletableFuture.completedFuture(CollabServer.Decision.refuse(Handshake.REFUSED_TOKEN));
+            }
+            return admitter.ask(new Request(a.name(), a.fingerprint(), a.publicKey()))
+                    .thenApplyAsync(
+                            answer -> {
+                                if (stopped || answer == Answer.REFUSE) {
+                                    return CollabServer.Decision.refuse(
+                                            stopped ? Handshake.REFUSED_ENDED : Handshake.REFUSED_BY_HOST);
+                                }
+                                String peer = uniqueName(a.name());
+                                boolean viewer = answer == Answer.VIEWER;
+                                participants.put(peer, new Participant(peer, a.fingerprint(), viewer, secret(), false));
+                                return CollabServer.Decision.admit(
+                                        peer,
+                                        viewer ? Handshake.VIEWER : Handshake.EDITOR,
+                                        participants.get(peer).resume(),
+                                        false);
+                            },
+                            owner);
+        }
+
+        @Override
+        public void admitted(CollabServer.Decision d, CollabServer.Arrival a, StreamLink link) {
+            Participant p = participants.get(d.peer());
+            if (stopped || p == null) {
+                link.close();
+                return;
+            }
+            participants.put(p.peer(), new Participant(p.peer(), p.fingerprint(), p.viewer(), p.resume(), true));
+            links.put(p.peer(), link);
+            link.onClose(() -> {
+                Participant now = participants.get(p.peer());
+                if (now != null && links.get(p.peer()) == link) {
+                    participants.put(
+                            p.peer(),
+                            new Participant(now.peer(), now.fingerprint(), now.viewer(), now.resume(), false));
+                    changed();
+                }
+            });
+            if (d.resumed()) {
+                endpoint.rejoin(p.peer(), link, p.viewer());
+            } else {
+                endpoint.join(p.peer(), link, p.viewer());
+            }
+            changed();
+        }
+    }
+}

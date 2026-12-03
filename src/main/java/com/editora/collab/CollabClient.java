@@ -15,10 +15,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CollabClient {
 
-    /** An edit to send to the host: made on the host's document at {@code revision}. */
-    public record Submit(int revision, TextOp op, @Nullable Selection selection) {}
+    /** An edit to send to the host: made on the host's document at {@code revision}; the guest's {@code seq}-th. */
+    public record Submit(
+            int revision, long seq, TextOp op, @Nullable Selection selection) {}
 
     private int revision;
+    private long nextSeq = 1;
+    private long outstandingSeq;
     private @Nullable TextOp outstanding;
     private @Nullable TextOp buffer;
     private @Nullable Selection bufferSelection;
@@ -50,7 +53,8 @@ public final class CollabClient {
         pendingPresence = null; // the edit carries the newer selection
         if (outstanding == null) {
             outstanding = op;
-            return new Submit(revision, op, after);
+            outstandingSeq = nextSeq++;
+            return new Submit(revision, outstandingSeq, op, after);
         }
         buffer = buffer == null ? op : buffer.compose(op);
         bufferSelection = after;
@@ -99,7 +103,8 @@ public final class CollabClient {
             return null;
         }
         outstanding = buffer;
-        Submit next = new Submit(revision, buffer, bufferSelection);
+        outstandingSeq = nextSeq++;
+        Submit next = new Submit(revision, outstandingSeq, buffer, bufferSelection);
         buffer = null;
         bufferSelection = null;
         return next;
@@ -131,6 +136,15 @@ public final class CollabClient {
         Selection s = pendingPresence;
         pendingPresence = null;
         return s;
+    }
+
+    /**
+     * The edit in flight, to send again after a reconnect's replay (its ack never came): the same sequence number,
+     * so the host recognises it if it did arrive; made on the host's document as this client has it now. Null when
+     * nothing is in flight.
+     */
+    public @Nullable Submit unacknowledged() {
+        return outstanding == null ? null : new Submit(revision, outstandingSeq, outstanding, null);
     }
 
     /**

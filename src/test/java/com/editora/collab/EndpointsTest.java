@@ -46,14 +46,18 @@ class EndpointsTest {
             return text;
         }
 
+        final List<String> events = new ArrayList<>();
+
         @Override
         public void applyRemote(TextOp op, String peer) {
             text = op.apply(text);
             remoteEdits++;
+            events.add("remote " + peer + " " + op);
         }
 
         @Override
         public void reset(String text) {
+            events.add("RESET to " + text.length() + " chars");
             this.text = text;
             outOfStep = false;
         }
@@ -74,6 +78,17 @@ class EndpointsTest {
         @Override
         public void outOfStep() {
             outOfStep = true;
+            events.add("OUT OF STEP");
+        }
+
+        @Override
+        public void disconnected() {
+            events.add("disconnected");
+        }
+
+        @Override
+        public void reconnected() {
+            events.add("reconnected");
         }
 
         @Override
@@ -112,16 +127,41 @@ class EndpointsTest {
             host = new HostEndpoint("doc", "host", hostPort, logLimit);
         }
 
+        final Map<String, InMemoryLink.Pair> links = new LinkedHashMap<>();
+        boolean resumable;
+
         GuestEndpoint join(String name) {
             Queue q = new Queue();
             InMemoryLink.Pair link = InMemoryLink.pair(q);
             StringPort port = new StringPort("");
-            GuestEndpoint g = new GuestEndpoint("doc", name, port, link.b());
+            GuestEndpoint g = new GuestEndpoint("doc", name, port, link.b(), resumable);
             host.join(name, link.a());
             ports.put(name, port);
             guests.put(name, g);
             queues.put(name, q);
+            links.put(name, link);
             return g;
+        }
+
+        /** The connection drops: whatever was on its way is lost, and both ends see it close. */
+        void drop(String name) {
+            Queue q = queues.get(name);
+            q.tasks.clear();
+            InMemoryLink.Pair link = links.get(name);
+            link.a().close();
+            link.b().close();
+            while (q.step()) {
+                // the closes
+            }
+        }
+
+        /** The guest is let back in over a new connection. */
+        void resume(String name) {
+            Queue q = queues.get(name);
+            InMemoryLink.Pair link = InMemoryLink.pair(q);
+            links.put(name, link);
+            host.rejoin(name, link.a(), false);
+            guests.get(name).resume(link.b());
         }
 
         void drain() {
@@ -264,6 +304,133 @@ class EndpointsTest {
         assertEquals("hhhhh", s.hostPort.text, "ana's edit, too old for the log, was refused; she starts again");
         assertTrue(ana.started());
         assertTrue(anaPort.lost != null && anaPort.lost.contains("A"), "her edit is offered back: " + anaPort.lost);
+    }
+
+    /** The spike-era worry: an edit whose ack is lost with the connection must not be applied twice. */
+    @Test
+    void anEditWhoseAckWasLostIsAppliedOnceAfterTheReconnect() {
+        Session s = new Session("abc", 100);
+        s.resumable = true;
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        StringPort anaPort = s.ports.get("ana");
+        TextOp mine = TextOp.builder().retain(3).insert("X").build();
+        anaPort.text = mine.apply(anaPort.text);
+        ana.localEdit(mine, null);
+        s.queues.get("ana").step(); // the host gets it and applies it ...
+        assertEquals("abcX", s.hostPort.text);
+        s.drop("ana"); // ... and the ack is lost with the connection
+        assertTrue(ana.isDisconnected());
+        assertFalse(ana.isEnded(), "a dropped connection is not the end");
+        assertTrue(anaPort.outOfStep == false && !anaPort.ended);
+
+        TextOp hostOp = TextOp.builder().insert(">").retain(4).build();
+        s.hostPort.text = hostOp.apply(s.hostPort.text);
+        s.host.localEdit(hostOp, null); // the host goes on meanwhile
+        s.resume("ana");
+        s.drain();
+        assertEquals(">abcX", s.hostPort.text, "X once, not twice");
+        s.assertInStep();
+        assertTrue(ana.started() && ana.isSynchronized());
+    }
+
+    @Test
+    void anEditThatNeverArrivedIsSentAgainAfterTheReconnect() {
+        Session s = new Session("abc", 100);
+        s.resumable = true;
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        StringPort anaPort = s.ports.get("ana");
+        TextOp mine = TextOp.builder().insert("Y").retain(3).build();
+        anaPort.text = mine.apply(anaPort.text);
+        ana.localEdit(mine, null);
+        s.drop("ana"); // lost before the host saw it
+        assertEquals("abc", s.hostPort.text);
+        s.resume("ana");
+        s.drain();
+        assertEquals("Yabc", s.hostPort.text);
+        s.assertInStep();
+    }
+
+    @Test
+    void theHostEndingTheSessionEndsAResumableGuest() {
+        Session s = new Session("abc", 100);
+        s.resumable = true;
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        s.host.close();
+        s.drain();
+        assertTrue(ana.isEnded(), "Ended is the end, not a dropped connection");
+        assertTrue(s.ports.get("ana").ended);
+    }
+
+    /** Random edits with connections dropping at random, and coming back: every document ends the same. */
+    @Test
+    void randomSessionsWithDroppedConnectionsEndInStep() {
+        for (long seed = 0; seed < 300; seed++) {
+            Random r = new Random(seed);
+            Session s = new Session(OpFuzz.randomDoc(r), 10_000);
+            s.resumable = true;
+            List<String> names = List.of("ana", "ben", "cy");
+            List<String> trace = new ArrayList<>();
+            for (String n : names) {
+                s.join(n);
+            }
+            for (int step = 0; step < 300; step++) {
+                String n = names.get(r.nextInt(names.size()));
+                GuestEndpoint g = s.guests.get(n);
+                int pick = r.nextInt(12);
+                if (pick == 0) {
+                    TextOp op = s.hostPort.edit(r);
+                    s.host.localEdit(op, null);
+                    trace.add("host edits " + op);
+                } else if (pick <= 3) {
+                    if (g.started()) {
+                        StringPort p = s.ports.get(n);
+                        TextOp op = p.edit(r);
+                        g.localEdit(op, null);
+                        trace.add(n + " edits " + op);
+                    }
+                } else if (pick == 4) {
+                    if (!g.isDisconnected()) {
+                        trace.add(n + " DROPS (" + s.queues.get(n).tasks.size() + " frames lost)");
+                        s.drop(n);
+                    }
+                } else if (pick == 5) {
+                    if (g.isDisconnected()) {
+                        trace.add(n + " RESUMES");
+                        s.resume(n);
+                    }
+                } else if (!s.queues.get(n).tasks.isEmpty()) {
+                    s.queues.get(n).step();
+                    trace.add(n + " link delivers one");
+                }
+            }
+            for (String n : names) {
+                if (s.guests.get(n).isDisconnected()) {
+                    trace.add(n + " RESUMES (end)");
+                    s.resume(n);
+                }
+            }
+            s.drain();
+            long sd = seed;
+            try {
+                s.assertInStep();
+                for (String n : names) {
+                    assertTrue(s.guests.get(n).isSynchronized(), n + " synchronized");
+                    assertFalse(s.guests.get(n).isEnded(), n + " not ended");
+                    // A reconnect replays: it never needs the fallback of reloading the document, nor loses edits.
+                    assertFalse(s.ports.get(n).outOfStep, n + " never out of step");
+                    assertEquals(null, s.ports.get(n).lost, n + " lost nothing");
+                }
+            } catch (AssertionError e) {
+                StringBuilder ports = new StringBuilder();
+                s.ports.forEach(
+                        (n, p) -> ports.append("\n== ").append(n).append(": ").append(String.join(" | ", p.events)));
+                throw new AssertionError(
+                        "seed " + sd + ": " + e.getMessage() + "\n" + String.join("\n", trace) + ports, e);
+            }
+        }
     }
 
     /** Random edits and carets from the host and three guests, delivered in a random order across links. */
