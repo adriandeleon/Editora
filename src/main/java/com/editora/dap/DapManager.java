@@ -2776,15 +2776,17 @@ public final class DapManager {
      * within {@link #ADAPTER_EXIT_GRACE_MILLIS}, the write failed because it died: its exit ends the session with
      * "the debugger exited" and what it wrote to stderr ({@link SessionEvents#onTransportClosed}), which waits a
      * moment for those lines. Failing at once raced it and won: "Could not connect: ClosedChannelException", and
-     * the stderr that says why was lost. Otherwise fails with {@code message}, built then.
+     * the stderr that says why was lost. Otherwise fails with {@code message}, built then. Completes once it has
+     * decided (and posted the failure, if any).
      */
-    void failConnect(long epoch, Process adapter, Supplier<String> message) {
-        adapter.onExit()
+    CompletableFuture<Void> failConnect(long epoch, Process adapter, Supplier<String> message) {
+        return adapter.onExit()
                 .orTimeout(ADAPTER_EXIT_GRACE_MILLIS, TimeUnit.MILLISECONDS)
-                .whenComplete((exited, timedOut) -> {
+                .handle((exited, timedOut) -> {
                     if (timedOut != null) {
                         fail(epoch, message.get());
                     }
+                    return null;
                 });
     }
 

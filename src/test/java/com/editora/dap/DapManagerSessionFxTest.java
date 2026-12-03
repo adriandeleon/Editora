@@ -1456,13 +1456,14 @@ class DapManagerSessionFxTest {
         Process exited = new ProcessBuilder("true").start();
         assertTrue(exited.waitFor(10, TimeUnit.SECONDS));
         long[] epoch = new long[1];
+        List<CompletableFuture<Void>> decided = new ArrayList<>();
         onFx(() -> {
             epoch[0] = dap.beginSession();
             dap.setState(DapManager.State.STARTING);
-            dap.failConnect(epoch[0], exited, () -> "connect failed");
+            decided.add(dap.failConnect(epoch[0], exited, () -> "connect failed"));
         });
-        Thread.sleep(DapManager.ADAPTER_EXIT_GRACE_MILLIS + 500);
-        onFx(() -> {});
+        decided.get(0).get(10, TimeUnit.SECONDS);
+        onFx(() -> {}); // a failure it posted has run
         assertEquals(List.of(), errors, "its exit says why the session ended, with its stderr");
 
         Process running = new ProcessBuilder("sleep", "60").start();
