@@ -132,11 +132,12 @@ class DiffCodeIntelRevisionFxTest {
         Await.until(() -> onFx(() -> FxTestSupport.field(pane, "leftArea") != null), "the sides are built");
         CodeArea left = onFx(() -> FxTestSupport.field(pane, "leftArea"));
         int row = rowOf(pane, line);
-        FxTestSupport.runOnFx(() -> {
-            left.requestFocus();
+        FocusProbe focus = FxTestSupport.callOnFx(() -> {
+            FocusProbe asked = FocusProbe.request(left);
             left.moveTo(row, column);
+            return asked;
         });
-        Await.until(() -> onFx(left::isFocused), "the revision side has the keyboard");
+        focus.await(left::isFocused, "the revision side has the keyboard");
         return pane;
     }
 
@@ -330,11 +331,12 @@ class DiffCodeIntelRevisionFxTest {
             if (rows.get(r).leftLine() == 2) lineTwo = r;
         }
         int rem = removed;
-        FxTestSupport.runOnFx(() -> {
-            unified.requestFocus();
+        FocusProbe focus = FxTestSupport.callOnFx(() -> {
+            FocusProbe asked = FocusProbe.request(unified);
             unified.moveTo(rem, 22);
+            return asked;
         });
-        Await.until(() -> onFx(unified::isFocused), "the unified view has the keyboard");
+        focus.await(unified::isFocused, "the unified view has the keyboard");
         int[] caret = onFx(pane::revisionCaret);
         assertEquals(List.of(2, 22), List.of(caret[0], caret[1]), "the removed line is the revision's line 3");
         assertTrue(onFx(() -> fx.controller.diffIntel.definition(() -> {})));

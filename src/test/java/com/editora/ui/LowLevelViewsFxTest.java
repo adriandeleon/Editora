@@ -26,6 +26,7 @@ import org.eclipse.lsp4j.debug.InstructionBreakpoint;
 import org.eclipse.lsp4j.debug.SteppingGranularity;
 import org.eclipse.lsp4j.debug.WriteMemoryArguments;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,19 @@ class LowLevelViewsFxTest {
             debug.applySupport();
         });
         await("C/C++ debugging available", () -> call(() -> debug.debugEffectiveFor("cpp")));
+    }
+
+    /**
+     * Each test starts from no session and empty views. A test that failed mid-session left its session running,
+     * and every later test's Start then attached to nothing new ("the client never opened another connection"); one
+     * that ended on a Memory page left its rows and address, read again at the next session's stop, so a later
+     * test's "the memory rows" was met by the old rows before its own reads had happened.
+     */
+    @AfterEach
+    void endLeftoverSession() throws Exception {
+        if (manager != null) {
+            endSession();
+        }
     }
 
     @AfterAll
@@ -272,12 +286,22 @@ class LowLevelViewsFxTest {
             view.list().getSelectionModel().clearAndSelect(ipRow + 1);
             return view.toggleSelected();
         }));
-        await("set", () -> call(() -> view.hasBreakpoint(next)));
-        assertEquals(List.of(next), lastSet(session));
+        // The view marks the row at once and the request reaches the adapter after: wait for both.
+        await(
+                "set",
+                () -> call(() -> view.hasBreakpoint(next))
+                        && !session.instructionBreakpointSets.isEmpty()
+                        && lastSet(session).equals(List.of(next)));
         assertEquals(List.of(next), call(manager::instructionBreakpoints));
-        assertTrue(call(view::toggleSelected));
-        await("taken off", () -> !call(() -> view.hasBreakpoint(next)));
-        assertEquals(List.of(), lastSet(session));
+        // Selected again in the same call: the stop's frame reads the instructions a second time, and that read
+        // selects the instruction pointer's row, so the row selected above may be gone by now.
+        assertTrue(call(() -> {
+            view.list().getSelectionModel().clearAndSelect(ipRow + 1);
+            return view.toggleSelected();
+        }));
+        await(
+                "taken off",
+                () -> !call(() -> view.hasBreakpoint(next)) && lastSet(session).isEmpty());
 
         // F9 with the keyboard in the view puts one on the selected instruction, the one the program is at.
         String ip = call(() -> view.list().getItems().get(ipRow).address());
@@ -287,8 +311,9 @@ class LowLevelViewsFxTest {
         });
         await("the view has the keyboard", () -> call(view::hasFocus));
         run("debug.toggleBreakpoint");
-        await("F9's", () -> call(() -> view.hasBreakpoint(ip)));
-        assertEquals(List.of(ip), lastSet(session));
+        await(
+                "F9's",
+                () -> call(() -> view.hasBreakpoint(ip)) && lastSet(session).equals(List.of(ip)));
 
         // One the adapter cannot set: marked hollow, and the status line says why.
         String refused = call(() -> view.list().getItems().get(ipRow + 2).address());
@@ -533,7 +558,9 @@ class LowLevelViewsFxTest {
      * them from the start of a stop expect: a listing or page left from this session would be read as the next one's.
      */
     private void endSession() throws Exception {
-        FxTestSupport.runOnFx(manager::stop);
+        if (call(manager::isActive)) {
+            FxTestSupport.runOnFx(manager::stop);
+        }
         await("stopped", () -> !call(manager::isActive));
         run("debug.showDisassembly");
         FxTestSupport.runOnFx(() -> {

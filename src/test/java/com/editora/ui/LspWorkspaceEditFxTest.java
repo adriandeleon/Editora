@@ -1604,6 +1604,18 @@ class LspWorkspaceEditFxTest {
         assertTrue(accepted.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(folder));
         assertEquals(LspWorkspaceEdits.MAX_CAPTURED_PER_EDIT, ops.captured.size());
+        // The folder was moved aside before the edit answered; its hidden stage is deleted after, off the FX thread.
+        // The test ended first and JUnit's own delete of the temp folder met that one on Windows ("Failed to close
+        // extension context": AccessDenied on a file of the stage already being deleted).
+        Await.until(
+                () -> {
+                    try (var entries = Files.list(root)) {
+                        return entries.noneMatch(p -> p.getFileName().toString().startsWith(".editora-lsp-"));
+                    } catch (java.io.IOException e) {
+                        return false;
+                    }
+                },
+                "the folder's stage deleted");
     }
 
     /** R16. A folder within the cap is copied whole and not asked about a second time. */

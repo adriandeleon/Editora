@@ -373,6 +373,13 @@ class LspCompletionFlowFxTest {
     private String commit(String text, Completion item, String typed) throws Exception {
         EditorBuffer b = lspBuffer(text, List.of(item));
         open(b);
+        // The popup can be showing before the item is: the "waiting for the server" list (the buffer's own words) comes
+        // up when the answer is filtered late, and a character typed at that list has no selected item to commit.
+        await("the item selected", () -> {
+            CompletionPopup popup = EditorFx.field(completion(b), "completionPopup");
+            Completion selected = popup == null ? null : popup.selected();
+            return selected != null && selected.label().equals(item.label()) && selected.protocol() != null;
+        });
         EditorFx.onFx(() -> b.getArea().fireEvent(EditorFx.typed(typed)));
         await("the commit character to accept", () -> !completion(b).completionPopupShowing());
         return EditorFx.callFx(() -> b.getArea().getText());
