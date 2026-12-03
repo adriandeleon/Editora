@@ -102,7 +102,7 @@ class DebugHoverFxTest {
             holder[0].getArea().fireEvent(moveTo(holder[0], SOURCE.indexOf("depth") + 1)); // rests here
             assertEquals(List.of(), asked, "nothing evaluated while the mouse is moving");
         });
-        Await.holdsWithin(() -> !asked.isEmpty(), java.time.Duration.ofSeconds(5));
+        Await.until(() -> !asked.isEmpty(), "the word the mouse rested on is evaluated");
         // and nothing else arrives after the one it rested on: the one rest timer has run out, no other is armed
         assertEquals(
                 Animation.Status.STOPPED,

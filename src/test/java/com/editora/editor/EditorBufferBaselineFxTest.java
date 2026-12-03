@@ -62,7 +62,12 @@ class EditorBufferBaselineFxTest {
         OffFx.runnerForTest(null); // as the app runs it
         List<String> onFx = new CopyOnWriteArrayList<>();
         List<String> offFx = new CopyOnWriteArrayList<>();
-        BlockingSites.listenForTest((site, thread) -> (Platform.isFxApplicationThread() ? onFx : offFx).add(site));
+        // The hash only: a window or buffer an earlier test left behind may enter sites of its own meanwhile.
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.equals(EditorBuffer.DIRTY_HASH_SITE)) {
+                (Platform.isFxApplicationThread() ? onFx : offFx).add(site);
+            }
+        });
         String loaded = "0123456789abcdef\n".repeat(200_000); // 3.4 MB
         EditorBuffer[] holder = new EditorBuffer[1];
         runOnFx(() -> {

@@ -37,6 +37,8 @@ public final class ProbeCache<K, V> {
     private final @Nullable V coldAnswer;
     private final Set<K> probing = ConcurrentHashMap.newKeySet();
     private volatile @Nullable Consumer<K> learned;
+    /** TEST SEAM: the thread of the last {@link #refresh}, so a test can wait for that refresh to end. */
+    private volatile @Nullable Thread lastRefresh;
 
     public ProbeCache(String name, Function<K, V> probe) {
         this.name = name;
@@ -128,7 +130,7 @@ public final class ProbeCache<K, V> {
         if (keys.isEmpty()) {
             return;
         }
-        Thread.ofVirtual().name(name + "-refresh").start(() -> {
+        lastRefresh = Thread.ofVirtual().name(name + "-refresh").start(() -> {
             boolean changed = false;
             for (K key : keys) {
                 V before = known.get(key);
@@ -147,6 +149,14 @@ public final class ProbeCache<K, V> {
                 onChange.run();
             }
         });
+    }
+
+    /** TEST SEAM: waits for the last {@link #refresh} to end (at once when none ran). */
+    void awaitRefreshForTest() throws InterruptedException {
+        Thread t = lastRefresh;
+        if (t != null) {
+            t.join();
+        }
     }
 
     /**
