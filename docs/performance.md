@@ -858,6 +858,16 @@ diagnostics, …) follows one discipline:
   (`StripeFrame`), which is most keystrokes.
   `FrameWatch` (tests) checks every shown frame rather than where a paint settles; `AfterLayoutPaintFxTest`
   pins one look per pulse and no pulses asked for after a paint
+- **no layout pass above what changed size**: `requestLayout()` marks every ancestor up to the nearest layout root
+  (an unmanaged node or the scene root) for a layout pass, size change or not, and JavaFX's `Label.setText` always
+  calls it (its skin re-sets its children). Typing lays out the editor once per key, Navigator to tab content: the
+  edited line's cell is replaced, so that pass is needed, and it stops at the `TabPane`'s content region, which is
+  unmanaged. The RichTextFX and Flowless forks' own `requestLayout()` calls all stay inside it. Above it, the window
+  root is laid out 0 times a key: a label whose text changes per key goes in a `SteadyLabelBox`, which keeps the
+  label unmanaged (a layout root of its own) and sizes itself to the text with every digit made the widest one, so
+  it asks its parent for a layout only when the text gains or loses a character. The caret position did lay out the
+  window on every key until December 2026 (and Inter's proportional digits moved every segment to its right).
+  `PerfBudgetFxTest` budgets the root's layout passes per key.
 - **no gutter work for what the gutter does not show**: `recreateParagraphGraphic` builds a cell even for a
   line far off screen, so a model that follows edits (Personal Notes, which are painted inline) must not ask
   for gutter repaints per keystroke — notes did, two per note per moved line
@@ -1027,6 +1037,7 @@ as `typing.rendered_frames_per_key` and `idle.rendered_frames_per_10s`:
 | --- | --- |
 | frames with a scene change per keystroke (2,000-line Java file, paced typing) | a listener that dirties the scene again, chained frames |
 | KB the FX thread allocates per keystroke | per-key work: a rescan, a copy of the text, a new overlay |
+| layout passes of the window's root per keystroke | a `Label.setText` or other per-key change that lays out the whole window |
 | frames with a scene change an idle, focused editor draws in 10 s | a timer or animation that repaints with nothing happening |
 | live heap and scene nodes per open tab | per-tab memory and scene-graph growth |
 | `EditorBuffer`s reachable, and pulse receivers registered, after closing every tab | leaks: a listener, a static cache, an `AnimationTimer` left running |

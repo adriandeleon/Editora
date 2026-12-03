@@ -157,6 +157,8 @@ public final class StatusBar extends HBox {
     private final Label remote = segment("remote.manageConnections", tr("statusbar.tip.remote"));
 
     private final Label position = segment("nav.goToLine", tr("statusbar.tip.goToLine"));
+    /** What the bar lays out for {@link #position}: its text changes on every keystroke ({@link SteadyLabelBox}). */
+    private final SteadyLabelBox positionBox = new SteadyLabelBox(position);
     /** CSV/TSV column indicator ("Field N of M"); clickable → copy the file as a Markdown table. */
     private final Label csvField = segment("csv.copyAsMarkdownTable", tr("statusbar.tip.csvField"));
 
@@ -369,7 +371,7 @@ public final class StatusBar extends HBox {
                         mcp,
                         readOnly,
                         zoomGroup(),
-                        position,
+                        positionBox,
                         csvField,
                         pythonInterpreter,
                         encryption,
@@ -1148,8 +1150,8 @@ public final class StatusBar extends HBox {
         remote.setVisible(isRemote);
         remote.setManaged(isRemote);
         ControlNames.tip(remote, isRemote && path != null ? Vfs.displayLabel(path) : null);
-        position.setVisible(hasBuffer);
-        position.setManaged(hasBuffer);
+        positionBox.setVisible(hasBuffer);
+        positionBox.setManaged(hasBuffer); // the box: the label inside stays unmanaged
         // Narrowing is a property of the buffer, not of the window: re-derive the chip on every tab switch, or
         // it stays lit on tabs that are not narrowed (and after the narrowed tab is closed).
         setNarrowed(hasBuffer && buffer.isNarrowed());

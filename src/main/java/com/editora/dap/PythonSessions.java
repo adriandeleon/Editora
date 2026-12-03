@@ -411,7 +411,10 @@ final class PythonSessions {
         }
         c.connectStdio(proc, spec.adapterId()).whenComplete((caps, e) -> {
             if (e != null) {
-                dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)) + AdapterStderr.suffix(stderr));
+                dap.failConnect(
+                        epoch,
+                        proc,
+                        () -> tr("debug.error.debugpyConnect", DapManager.msg(e)) + AdapterStderr.suffix(stderr));
                 return;
             }
             if (!dap.isCurrent(epoch)) {
