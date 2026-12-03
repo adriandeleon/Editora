@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -154,5 +155,53 @@ class McpWindowRouterFxTest {
                 .error());
         assertEquals(count, windows().size());
         assertTrue(!onFx(() -> fx.controller.mcpBridge.shows(loose)));
+    }
+
+    /**
+     * The rest of the review flow, against the repository the agent names: before, git_status and
+     * list_review_comments answered for the server's window, whatever worktree the agent was reviewing.
+     */
+    @Test
+    void anAgentGetsTheGitStatusAndReviewsOfTheRepositoryItNamesWithNoUserStep() throws Exception {
+        McpBridge mcp = WindowMcpSupport.router(fx.controller);
+        String root = repo.toString();
+
+        McpBridge.GitState g = mcp.gitStatus(root);
+        assertTrue(g.repo());
+        assertEquals(root, g.root(), "the named repository's status");
+        assertTrue(g.files().stream().anyMatch(f -> f.path().startsWith("src")), "its untracked file: " + g.files());
+        MainController opened = windowOf(repo);
+        assertNotNull(opened, "its window opened, as open_file would open it");
+        assertNotEquals(root, mcp.gitStatus().root(), "without a root: the server's window, as before");
+
+        int count = windows().size();
+        McpBridge.ReviewAdded added = mcp.addReview(file.toString(), 1, 1, "Name it.", null, null, null, "A");
+        assertNull(added.error(), added.error());
+        assertEquals(
+                List.of(added.id()),
+                mcp.listReviews(null, false, root).stream()
+                        .map(McpBridge.ReviewThreadInfo::id)
+                        .toList());
+        assertEquals(
+                List.of(file.toString()),
+                mcp.findInFiles("int b", false, false, false, root).stream()
+                        .map(McpBridge.SearchMatch::file)
+                        .toList());
+        assertEquals(count, windows().size(), "asked again: the same window");
+    }
+
+    /** A worktree inside the checkout a window has open (Claude Code's .claude/worktrees/): that window, its repo. */
+    @Test
+    void aRepositoryInsideAnOpenProjectIsAnsweredForThereWithoutANewWindow() throws Exception {
+        McpBridge mcp = WindowMcpSupport.router(fx.controller);
+        var project = fx.shared.projects().createOrGet("work", work);
+        FxTestSupport.runOnFx(() -> fx.windowManager.openOrFocus(project));
+        Await.until(() -> windowOf(work) != null, "the outer project's window built");
+        int count = windows().size();
+
+        McpBridge.GitState g = mcp.gitStatus(repo.toString());
+        assertEquals(repo.toString(), g.root(), "the inner repository's status, not the window's context");
+        assertEquals(count, windows().size(), "no window opened: the outer project holds it");
+        assertNull(windowOf(repo));
     }
 }

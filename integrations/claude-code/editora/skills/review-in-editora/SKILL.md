@@ -14,9 +14,11 @@ user sees each finding where it applies and can act on it there.
 ## Reviewing a change
 
 1. Find what to review: `git status` and `git diff` (`git diff --cached` for staged
-   changes), or the files the user named. `git_status` gives Editora's view.
-2. Call `list_review_comments` with `state: "all"` first (with a `path` of the
-   repository you review, when it may not be the one Editora has open). A thread that is
+   changes), or the files the user named. `git_status` with `root` set to the
+   repository you review (the absolute path of your checkout or worktree) gives
+   Editora's view of it.
+2. Call `list_review_comments` with `state: "all"` and the same `root` first. A
+   thread that is
    **dismissed** says the user does not want that finding: do not raise it again
    (Editora refuses a finding on lines where the user dismissed one).
 3. Read each changed file as the editor has it with `read_buffer` when it is open
@@ -40,7 +42,8 @@ that show the problem.
 
 ## Working through review comments
 
-1. `list_review_comments` (open ones) gives each thread's id, lines (where they
+1. `list_review_comments` (open ones, with `root` set to the repository you work
+   in) gives each thread's id, lines (where they
    are now), comments and any suggestion. A thread marked `outdated` is on lines
    that changed since: read the file before acting on it.
 2. For each thread, make the change it asks for. If you disagree, change nothing

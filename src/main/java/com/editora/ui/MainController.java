@@ -670,6 +670,11 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public GitState gitStatus(@Nullable String root) {
+        return mcpBridge.gitStatus(root);
+    }
+
+    @Override
     public List<TabInfo> listTabs() {
         return mcpBridge.listTabs();
     }
@@ -687,6 +692,11 @@ public class MainController implements McpBridge {
     @Override
     public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
         return mcpBridge.listReviews(path, all);
+    }
+
+    @Override
+    public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all, @Nullable String root) {
+        return mcpBridge.listReviews(path, all, root);
     }
 
     @Override
@@ -765,6 +775,9 @@ public class MainController implements McpBridge {
         // Detect files changed by another program: re-check open files whenever the window regains focus.
         stage.focusedProperty().addListener((obs, was, now) -> {
             if (Boolean.TRUE.equals(now)) {
+                if (windowManager != null) {
+                    windowManager.windowFocused(this); // get_selection reads the window the user was in last
+                }
                 lifecycle.onWindowFocusGained();
             }
         });

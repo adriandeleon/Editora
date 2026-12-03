@@ -330,6 +330,14 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public List<SearchMatch> findInFiles(String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
+        return findInFiles(query, caseSensitive, regex, wholeWord, null);
+    }
+
+    /** Searches {@code root}, a folder of this window's project, instead of the whole project when given. */
+    @Override
+    public List<SearchMatch> findInFiles(
+            String query, boolean caseSensitive, boolean regex, boolean wholeWord, @Nullable String root) {
+        Path folder = folderOfProject(root);
         SearchQuery q = new SearchQuery(query, caseSensitive, regex, wholeWord);
         CompletableFuture<SearchService.Outcome> fut = new CompletableFuture<>();
         Platform.runLater(() -> {
@@ -342,10 +350,10 @@ final class WindowMcpBridge implements McpBridge {
             }
             // This window's project, as its todo_scan and its own Find in Files use: the ProjectManager's
             // "active" project is whichever window was focused last.
-            Path root = host.projectRoot();
+            Path scope = folder != null ? folder : host.projectRoot();
             // Detached: an MCP call must neither drop the user's own search nor be dropped by it (or by a
             // second, parallel MCP call) and then wait out the timeout for an answer nobody will send.
-            host.searchCoordinator().service().searchDetached(q, root, open, fut::complete, () -> fut.cancel(false));
+            host.searchCoordinator().service().searchDetached(q, scope, open, fut::complete, () -> fut.cancel(false));
         });
         SearchService.Outcome outcome;
         try {
@@ -1350,9 +1358,17 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public GitState gitStatus() {
+        return gitStatus(null);
+    }
+
+    /** The status of the repository that holds {@code root}, else of the window's context (its active file's). */
+    @Override
+    public GitState gitStatus(@Nullable String root) {
         CompletableFuture<GitService.RepoState> fut = new CompletableFuture<>();
         Platform.runLater(() -> {
-            Path context = host.git().isEnabled() ? host.git().contextPath() : null;
+            Path context = !host.git().isEnabled()
+                    ? null
+                    : root != null ? Path.of(root) : host.git().contextPath();
             if (context == null) {
                 fut.complete(GitService.RepoState.NONE);
                 return;
@@ -1365,8 +1381,8 @@ final class WindowMcpBridge implements McpBridge {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        Path root = state.root(); // set for a repo
-        if (!state.isRepo() || root == null) {
+        Path repo = state.root(); // set for a repo
+        if (!state.isRepo() || repo == null) {
             return new GitState(false, null, null, null, 0, 0, List.of());
         }
         GitStatus st = state.status();
@@ -1375,7 +1391,7 @@ final class WindowMcpBridge implements McpBridge {
             files.add(
                     new GitFileState(f.path(), String.valueOf(f.index()), String.valueOf(f.worktree()), f.origPath()));
         }
-        return new GitState(true, root.toString(), st.branch(), st.upstream(), st.ahead(), st.behind(), files);
+        return new GitState(true, repo.toString(), st.branch(), st.upstream(), st.ahead(), st.behind(), files);
     }
 
     @Override
@@ -1397,8 +1413,15 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public List<TodoItem> todoScan() {
+        return todoScan(null);
+    }
+
+    /** Scans {@code root}, a folder of this window's project, instead of the whole project when given. */
+    @Override
+    public List<TodoItem> todoScan(@Nullable String root) {
+        Path folder = folderOfProject(root);
         CompletableFuture<TodoService.Outcome> fut = new CompletableFuture<>();
-        Platform.runLater(() -> host.todoCoordinator().scanForMcp(fut::complete));
+        Platform.runLater(() -> host.todoCoordinator().scanForMcp(folder, fut::complete));
         TodoService.Outcome outcome;
         try {
             outcome = fut.get(30, TimeUnit.SECONDS);
@@ -1505,6 +1528,21 @@ final class WindowMcpBridge implements McpBridge {
                             ? "The window has no Git repository: review comments are kept per repository."
                             : "Not a file of a Git repository: review comments are kept per repository: " + file);
         }
+        return loadedPlace(root, file);
+    }
+
+    /** The whole repository that holds {@code folder} (a folder or file in it), for its threads; loaded if need be. */
+    private ReviewCoordinator.Place repositoryPlace(Path folder) {
+        Path root = mcpOnFx(() -> host.git().isEnabled()) ? repositoryOf(folder) : null;
+        if (root == null) {
+            throw new IllegalStateException(
+                    "Not in a Git repository: review comments are kept per repository: " + folder);
+        }
+        return loadedPlace(root, null);
+    }
+
+    /** {@code root}'s place ({@code file}'s within it when given), its threads read from disk the first time. */
+    private ReviewCoordinator.Place loadedPlace(Path root, @Nullable Path file) {
         String rel = "";
         if (file != null) {
             String r = ReviewKeys.relativePath(root, file);
@@ -1523,6 +1561,27 @@ final class WindowMcpBridge implements McpBridge {
             });
         }
         return place;
+    }
+
+    /**
+     * {@code root} as a folder to search or scan: null when not given; refused unless it is this window's project
+     * folder or inside it, so a client's root never widens what the window would search anyway. A file names its
+     * folder. MCP worker: reads the disk.
+     */
+    private @Nullable Path folderOfProject(@Nullable String root) {
+        if (root == null) {
+            return null;
+        }
+        Path folder = Path.of(root).toAbsolutePath().normalize();
+        if (!Files.isDirectory(folder) && folder.getParent() != null) {
+            folder = folder.getParent();
+        }
+        Path project = mcpOnFx(host::projectRoot);
+        if (!com.editora.io.PathContainment.isWithin(project, folder)) {
+            throw new IllegalStateException("Refused: " + root + " is not in this window's project"
+                    + (project == null ? "." : " " + project + "."));
+        }
+        return folder;
     }
 
     /** The Git repository that holds {@code file}, links resolved (MCP worker: reads the disk); null for none. */
@@ -1567,8 +1626,15 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
+        return listReviews(path, all, null);
+    }
+
+    /** A file's threads, else those of the repository that holds {@code root}, else of the window's repository. */
+    @Override
+    public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all, @Nullable String root) {
         Path file = path == null ? null : Path.of(path);
-        ReviewCoordinator.Place place = reviewPlace(file);
+        ReviewCoordinator.Place place =
+                file != null || root == null ? reviewPlace(file) : repositoryPlace(Path.of(root));
         String only = file == null ? null : place.path();
         List<ReviewThread> threads = mcpOnFx(() -> host.reviewCoordinator().threadsOf(place.repoKey()));
         Map<String, String> texts = new HashMap<>();

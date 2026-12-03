@@ -15,7 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window has open it: the repository becomes a project in a window of its own, which comes forward, as Open Folder
   would make it. An agent reviewing another worktree no longer needs you to open the folder and close a window first.
   Opening it trusts nothing; a file in no repository and no open project, in a repository that holds the home folder,
-  in `.git/` or in the config folder is still refused.
+  in `.git/` or in the config folder is still refused. `git_status`, `find_in_files`, `todo_scan`,
+  `list_review_comments` and the `review_changes` / `fix_open_comments` prompts take a `root`, the repository the agent
+  works in, and answer for it (opening its window when none has it) instead of for the server's window;
+  `get_selection` reads the window you were in last.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,

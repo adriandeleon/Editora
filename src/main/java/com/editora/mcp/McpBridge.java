@@ -1,8 +1,13 @@
 package com.editora.mcp;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
@@ -439,4 +444,69 @@ public interface McpBridge {
     /** Scans the window's project tree (plus open buffers' unsaved text) for the configured TODO/highlight
      *  patterns; empty when TODO highlighting is off. */
     List<TodoItem> todoScan();
+
+    // --- calls about a repository a client names ({@code root}) ------------------------------------------------------
+
+    /*
+     * The calls that name no file take an optional root: an absolute path of the repository (or of a folder or file
+     * in it) the client is working in, so an agent reviewing a worktree gets that worktree's answer whichever window
+     * the server belongs to. Null means "the window's own", as before. The defaults suit a bridge of one window,
+     * which has one repository; the app's router sends each to the window of that repository.
+     */
+
+    /** {@link #gitStatus()} of the repository that holds {@code root}; of the window's context when null. */
+    default GitState gitStatus(@Nullable String root) {
+        return gitStatus();
+    }
+
+    /**
+     * {@link #listReviews(String, boolean)} of the repository that holds {@code root} (when {@code path} is null; a
+     * path names its own repository).
+     */
+    default List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all, @Nullable String root) {
+        return listReviews(path, all);
+    }
+
+    /** {@link #findInFiles(String, boolean, boolean, boolean)}, only the matches under {@code root} when given. */
+    default List<SearchMatch> findInFiles(
+            String query, boolean caseSensitive, boolean regex, boolean wholeWord, @Nullable String root) {
+        Predicate<String> under = under(root);
+        return findInFiles(query, caseSensitive, regex, wholeWord).stream()
+                .filter(h -> under.test(h.file()))
+                .toList();
+    }
+
+    /** {@link #todoScan()}, only the matches under {@code root} when given. */
+    default List<TodoItem> todoScan(@Nullable String root) {
+        Predicate<String> under = under(root);
+        return todoScan().stream().filter(t -> under.test(t.file())).toList();
+    }
+
+    /**
+     * Whether a file is {@code root} or below it (every file when root is null): by its path, against root as given
+     * and with its links resolved, so a match under a linked project folder is kept.
+     */
+    static Predicate<String> under(@Nullable String root) {
+        if (root == null) {
+            return f -> true;
+        }
+        List<Path> roots = new ArrayList<>();
+        try {
+            Path given = Path.of(root).toAbsolutePath().normalize();
+            roots.add(given);
+            if (Files.exists(given)) {
+                roots.add(given.toRealPath());
+            }
+        } catch (IOException | RuntimeException e) {
+            // an unreadable root keeps the form it was given in
+        }
+        return f -> {
+            try {
+                Path p = Path.of(f).toAbsolutePath().normalize();
+                return roots.stream().anyMatch(p::startsWith);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        };
+    }
 }

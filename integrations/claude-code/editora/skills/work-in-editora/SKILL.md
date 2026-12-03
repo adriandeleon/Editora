@@ -24,6 +24,9 @@ overwritten when the user saves.
 - `open_file` shows a file to the user at a line, for example to point at what
   you changed. A file of a Git repository Editora has not opened opens in a
   window of its own; you need not ask the user to open it.
+- `git_status`, `find_in_files` and `todo_scan` answer for the window Editora's
+  server started in unless you pass `root`: the absolute path of the repository
+  you work in (your checkout or worktree). Pass it whenever you know it.
 - `execute_command` runs any Editora command (`list_commands` lists them). Use it
   only for what the user asked for.
 - If a tool says Editora is not running, ask the user to start Editora and turn

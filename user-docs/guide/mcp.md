@@ -177,7 +177,8 @@ An agent can take part in [code review](/docs/code-review) on any file of a Git
 repository, with nothing for you to open first (see
 [Which files an agent can reach](#which-files-an-agent-can-reach)):
 
-- `list_review_comments` lists the threads (of one file, with `path`), each
+- `list_review_comments` lists the threads (of one file, with `path`; of the
+  repository at `root`, see below), each
   with its lines where they are now, its state, and its comments.
 - `add_review_comment` starts a thread on lines of a file, with an optional
   `suggestion`, and for a finding a `severity` (`blocker`, `important`,
@@ -202,8 +203,8 @@ moment:
 
 | Prompt | What it asks the agent |
 | --- | --- |
-| `review_changes` | Review the repository's uncommitted changes (the changed files are listed; the agent reads the diff with `git`) and record each finding with `add_review_comment`. Optional `focus`, e.g. `security`. |
-| `fix_open_comments` | Do what each open review comment asks and resolve it with a note, or reply when it disagrees. Optional `path`: one file's comments. |
+| `review_changes` | Review the repository's uncommitted changes (the changed files are listed; the agent reads the diff with `git`) and record each finding with `add_review_comment`. Optional `focus`, e.g. `security`, and `root`: the repository to review. |
+| `fix_open_comments` | Do what each open review comment asks and resolve it with a note, or reply when it disagrees. Optional `path`: one file's comments; `root`: the repository's. |
 | `explain_selection` | Explain the code selected in the editor, or the caret's line. |
 
 ### Which files an agent can reach
@@ -215,7 +216,23 @@ every window's files, whichever window started the server or has the focus, and
 file acts on the window the MCP server belongs to (the first one that turned it
 on): `find_in_files` and `todo_scan` search that window's project, together
 with the unsaved text of its open buffers, and `todo_scan` gives each marker's
-file, line and column. Nothing of an [encrypted file](/docs/encrypted-files)
+file, line and column. `get_selection` is the exception: it reads the window you
+were in last, where you selected the text.
+
+An agent working in another checkout or worktree names it with **`root`**, the
+absolute path of the repository (or a folder in it): `git_status`,
+`find_in_files`, `todo_scan`, `list_review_comments` and the `review_changes` and
+`fix_open_comments` prompts then answer for that repository, from the window
+whose project holds it, whichever window started the server. When no window has
+it, its repository opens as a project in a window of its own, as for
+`open_file` below. A `root` that cannot be reached (in no Git repository, say) is
+refused, never answered with another repository's status. Without `root`, these
+answer for the server's window, as before; the `git-status` and `reviews`
+resources always do.
+
+Editora does not guess the repository from what the agent opened last: one
+server serves every connected client, so a CLI session reviewing one worktree
+and a desktop session in another would steer each other's answers. Nothing of an [encrypted file](/docs/encrypted-files)
 reaches an agent: `read_buffer` refuses it, `find_in_files` and `todo_scan`
 leave it out, and `get_selection` gives no selected text in it.
 

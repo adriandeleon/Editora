@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -114,6 +115,7 @@ class McpWindowRouterTest {
 
         @Override
         public @Nullable Selection getSelection() {
+            calls.add("selection");
             return null;
         }
 
@@ -124,7 +126,32 @@ class McpWindowRouterTest {
 
         @Override
         public GitState gitStatus() {
+            calls.add("git");
             return new GitState(false, null, null, null, 0, 0, List.of());
+        }
+
+        @Override
+        public GitState gitStatus(@Nullable String root) {
+            calls.add("git " + root);
+            return new GitState(false, null, null, null, 0, 0, List.of());
+        }
+
+        @Override
+        public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all, @Nullable String root) {
+            calls.add("reviews " + path + " " + root);
+            return List.of();
+        }
+
+        @Override
+        public List<SearchMatch> findInFiles(String q, boolean cs, boolean rx, boolean ww, @Nullable String root) {
+            calls.add("find " + root);
+            return List.of();
+        }
+
+        @Override
+        public List<TodoItem> todoScan(@Nullable String root) {
+            calls.add("todo " + root);
+            return List.of();
         }
 
         @Override
@@ -134,6 +161,13 @@ class McpWindowRouterTest {
 
         @Override
         public List<TodoItem> todoScan() {
+            calls.add("todo");
+            return List.of();
+        }
+
+        @Override
+        public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
+            calls.add("reviews " + path);
             return List.of();
         }
 
@@ -167,6 +201,9 @@ class McpWindowRouterTest {
         final List<Path> looseOpened = new ArrayList<>();
         boolean projectsOn = true;
 
+        @Nullable
+        Window focused;
+
         Window add(String name, @Nullable Path root, Path... shows) {
             Window w = new Window(name);
             live.add(new Live(w, root, List.of(shows)));
@@ -176,6 +213,11 @@ class McpWindowRouterTest {
         @Override
         public McpBridge home() {
             return live.get(0).window();
+        }
+
+        @Override
+        public McpBridge focused() {
+            return focused == null ? home() : focused;
         }
 
         @Override
@@ -320,5 +362,100 @@ class McpWindowRouterTest {
 
         other.replyAnswer = "No review thread t in this repository.";
         assertSame(home.replyAnswer, router.replyReview("t", "ok", null, "A"), "none has it: home's answer");
+    }
+
+    // --- calls about a repository the client names (root) ---------------------------------------------------------
+
+    /** The reported case: an agent reviewing a worktree got the home window's Git status and review list. */
+    @Test
+    void aCallWithARootGoesToTheWindowWhoseProjectHoldsItNotHome() {
+        Window home = windows.add("home", null);
+        Window other = windows.add("other", repo);
+        String root = repo.toString();
+        router.gitStatus(root);
+        router.listReviews(null, true, root);
+        router.findInFiles("q", false, false, false, root);
+        router.todoScan(root);
+        assertEquals(
+                List.of("git " + root, "reviews null " + root, "find " + root, "todo " + root),
+                other.calls,
+                "each told the root, so it answers for that repository");
+        assertTrue(home.calls.isEmpty());
+        assertTrue(windows.projectsOpened.isEmpty());
+    }
+
+    /** A worktree inside the main checkout (Claude Code's .claude/worktrees/): the checkout's window, told the root. */
+    @Test
+    void aRootInsideAnotherProjectGoesToThatWindowWithTheRootPassedOn() {
+        Window home = windows.add("home", null);
+        Window outer = windows.add("outer", dir);
+        String sub = repo.resolve("src").toString();
+        router.gitStatus(sub);
+        assertEquals(List.of("git " + sub), outer.calls);
+        assertTrue(home.calls.isEmpty() && windows.projectsOpened.isEmpty());
+    }
+
+    @Test
+    void aRootNoWindowHasOpensItsRepositoryOnceAndTheCallGoesThere() {
+        Window home = windows.add("home", null);
+        String root = repo.resolve("src").toString();
+        router.gitStatus(root);
+        assertEquals(List.of(repo), windows.projectsOpened, "its repository, opened as a project");
+        Window opened = windows.live.get(1).window();
+        assertEquals(List.of("git " + root), opened.calls);
+
+        router.listReviews(null, false, repo.toString());
+        assertEquals(1, windows.projectsOpened.size(), "the window it opened has it now");
+        assertEquals(List.of("git " + root, "reviews null " + repo), opened.calls);
+        assertTrue(home.calls.isEmpty());
+    }
+
+    @Test
+    void aRootThatCannotBeReachedIsRefusedNeverAnsweredByHome() {
+        Window home = windows.add("home", null);
+        IllegalStateException noRepo =
+                assertThrows(IllegalStateException.class, () -> router.gitStatus(dir.toString()));
+        assertTrue(noRepo.getMessage().contains("no Git repository"), noRepo.getMessage());
+        IllegalStateException relative = assertThrows(IllegalStateException.class, () -> router.todoScan("worktree"));
+        assertTrue(relative.getMessage().contains("absolute"), relative.getMessage());
+        assertThrows(
+                IllegalStateException.class,
+                () -> router.listReviews(null, false, dir.resolve("gone").toString()));
+        windows.projectsOn = false;
+        IllegalStateException off = assertThrows(IllegalStateException.class, () -> router.gitStatus(repo.toString()));
+        assertTrue(off.getMessage().contains("Projects are switched off"), off.getMessage());
+        assertTrue(home.calls.isEmpty(), "home never answers for a root it does not hold");
+        assertTrue(windows.projectsOpened.isEmpty());
+    }
+
+    @Test
+    void withoutARootTheCallsStillGoHomeAndAPathWinsOverARoot() {
+        Window home = windows.add("home", null);
+        Window other = windows.add("other", repo);
+        router.gitStatus(null);
+        router.todoScan(null);
+        router.listReviews(null, false, null);
+        assertEquals(List.of("git", "todo", "reviews null"), home.calls, "the window's own, as before");
+        router.listReviews(inRepo.toString(), false, dir.toString());
+        assertEquals(List.of("reviews " + inRepo), other.calls, "the file's window, by its path");
+    }
+
+    @Test
+    void theSelectionIsReadInTheWindowTheUserWasInLast() {
+        Window home = windows.add("home", null);
+        Window other = windows.add("other", repo);
+        windows.focused = other;
+        router.getSelection();
+        assertEquals(List.of("selection"), other.calls);
+        assertTrue(home.calls.isEmpty());
+    }
+
+    @Test
+    void aBridgeOfOneWindowKeepsOnlyTheMatchesUnderTheRoot() {
+        java.util.function.Predicate<String> under = McpBridge.under(repo.toString());
+        assertTrue(under.test(inRepo.toString()));
+        assertTrue(!under.test(loose.toString()));
+        assertTrue(!under.test(dir.resolve("worktree-other/a").toString()), "a sibling with the same prefix");
+        assertTrue(McpBridge.under(null).test(loose.toString()));
     }
 }

@@ -27,7 +27,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The server is one per app, and its {@code home} is the window that started it (another one once that closes).
  * A call that names a file goes to the window that shows it, else to the window whose project folder holds it (the
- * deepest). A call that names none goes {@code home}, as every call did before. When no window has the file,
+ * deepest). A call about a repository the client names ({@code root}: {@code git_status}, {@code find_in_files},
+ * {@code todo_scan}, {@code list_review_comments} and the review prompts) goes to the window whose project holds that
+ * folder, else to its repository's window, opened as below. A call that names neither goes {@code home}, as every call
+ * did before, but {@code get_selection}, which goes to the window the user was in last. When no window has the file,
  * {@code open_file} and {@code add_review_comment} open it: the Git repository that holds it becomes a project, in a
  * window of its own that the user sees, as Open Folder or {@code editora DIR} would make it; with Projects switched
  * off, the file opens in the {@code home} window. {@link McpAccess#onDemand} decides what may be opened so: a file of
@@ -45,6 +48,11 @@ final class McpWindowRouter implements McpBridge {
     interface Windows {
         /** Where the calls that name no file go. */
         McpBridge home();
+
+        /** The window the user was in last (where they select text); {@code home} when that is unknown. */
+        default McpBridge focused() {
+            return home();
+        }
 
         /** Every live window, {@code home} first, with whether it shows {@code file} (false for all when null). */
         List<Route> routes(@Nullable Path file);
@@ -110,6 +118,46 @@ final class McpWindowRouter implements McpBridge {
         Path file = Path.of(path);
         Route r = pick(windows.routes(file), file);
         return r == null ? windows.home() : r.bridge();
+    }
+
+    /**
+     * The window a call about the repository at {@code root} goes to (a folder or file of it, an absolute path):
+     * {@code home} when null; else the window whose project folder holds it (the deepest, as for a file), else the
+     * window of its Git repository, opened as {@code open_file} would open it. Never {@code home} in place of a root it
+     * does not hold: that answer would be about another repository. Throws {@link IllegalStateException} with the
+     * reason when no window can have it. Not on the FX thread.
+     */
+    McpBridge forRoot(@Nullable String root) {
+        if (root == null || root.isBlank()) {
+            return windows.home();
+        }
+        Path dir;
+        try {
+            dir = Path.of(root);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Not a path: " + root);
+        }
+        if (!dir.isAbsolute()) {
+            throw new IllegalStateException("root must be an absolute path: " + root);
+        }
+        Route r = pick(windows.routes(dir), dir);
+        if (r != null) {
+            return r.bridge();
+        }
+        if (!Files.exists(dir)) {
+            throw new IllegalStateException("No such folder: " + root);
+        }
+        McpAccess.OnDemand allowed =
+                McpAccess.onDemand(dir, windows.configDirectory(), Path.of(System.getProperty("user.home")));
+        if (allowed.refusal() != null || allowed.repo() == null) {
+            throw new IllegalStateException(allowed.refusal() == null ? "Refused: " + root : allowed.refusal());
+        }
+        McpBridge window = windows.openProject(allowed.repo()); // its IllegalStateException says why not
+        if (window == null) {
+            throw new IllegalStateException("No window has " + root + " in its project, and Projects are switched"
+                    + " off, so it cannot be opened in one. Ask the user to open it.");
+        }
+        return window;
     }
 
     /**
@@ -188,6 +236,14 @@ final class McpWindowRouter implements McpBridge {
     @Override
     public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
         return forPath(path).listReviews(path, all);
+    }
+
+    /** A file's threads in its window; else those of the repository at {@code root}, in that repository's window. */
+    @Override
+    public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all, @Nullable String root) {
+        return path != null || root == null
+                ? listReviews(path, all)
+                : forRoot(root).listReviews(null, all, root);
     }
 
     @Override
@@ -344,6 +400,14 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public List<SearchMatch> findInFiles(
+            String query, boolean caseSensitive, boolean regex, boolean wholeWord, @Nullable String root) {
+        return root == null
+                ? findInFiles(query, caseSensitive, regex, wholeWord)
+                : forRoot(root).findInFiles(query, caseSensitive, regex, wholeWord, root);
+    }
+
+    @Override
     public List<CommandInfo> listCommands() {
         return windows.home().listCommands();
     }
@@ -388,14 +452,20 @@ final class McpWindowRouter implements McpBridge {
         windows.home().agentHookEvent(event, session, path);
     }
 
+    /** The selection is the user's: in the window they were in last, which need not be the server's. */
     @Override
     public @Nullable Selection getSelection() {
-        return windows.home().getSelection();
+        return windows.focused().getSelection();
     }
 
     @Override
     public GitState gitStatus() {
         return windows.home().gitStatus();
+    }
+
+    @Override
+    public GitState gitStatus(@Nullable String root) {
+        return root == null ? gitStatus() : forRoot(root).gitStatus(root);
     }
 
     @Override
@@ -406,6 +476,11 @@ final class McpWindowRouter implements McpBridge {
     @Override
     public List<TodoItem> todoScan() {
         return windows.home().todoScan();
+    }
+
+    @Override
+    public List<TodoItem> todoScan(@Nullable String root) {
+        return root == null ? todoScan() : forRoot(root).todoScan(root);
     }
 
     // --- the app's windows ----------------------------------------------------------------------------
@@ -425,6 +500,13 @@ final class McpWindowRouter implements McpBridge {
         @Override
         public McpBridge home() {
             return home;
+        }
+
+        @Override
+        public McpBridge focused() {
+            MainController last = WindowMcpBridge.mcpOnFx(
+                    () -> home.windowManager == null ? null : home.windowManager.lastFocusedController());
+            return last == null ? home : last;
         }
 
         @Override
