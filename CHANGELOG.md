@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
+  Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
+  and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
+  ran, red where it never ran. The status bar shows the file's percentage, and clicking it (**Coverage: Go to Next
+  Uncovered Line**) goes to the next gap. The reports are read again after a test run, when the window comes back and
+  on **Coverage: Reload**; the marks follow your edits and fade once the file is newer than the report. Settings →
+  Build Tools → **Show code coverage** (on), or **Coverage: Toggle Coverage**.
 - **Emmet in HTML.** Tab after an abbreviation such as `ul>li.item$*3`, `nav>a{Home}+a{About}` or `.card>h2+p` expands
   it in HTML files and HTML templates where no snippet matches: elements, `#id`, `.class`, `[attributes]`, `{text}`,
   `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
@@ -99,6 +106,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
   it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
   message for a moment and took it away. The card still closes when the editor really scrolls.
+- **Clojure Run and Debug work with Debian's `clojure` package.** Its `clojure` is a plain `clojure.main` launcher,
+  not the Clojure CLI, and `clojure -M -m my-app.core` failed with "FileNotFoundException … -M". Such a file now runs
+  on `java` with the package's Clojure jar and `clojure.main`; a `deps.edn` project that needs libraries says to
+  install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an

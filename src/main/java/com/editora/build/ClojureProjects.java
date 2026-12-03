@@ -90,10 +90,79 @@ public final class ClojureProjects {
         return m.find() ? m.group(1) : null;
     }
 
+    /**
+     * The folders a {@code deps.edn}'s top-level {@code :paths} puts on the classpath ({@code ["src" "resources"]}),
+     * in order; {@code ["src"]}, the Clojure CLI's default, when it has none. A path given by an alias keyword
+     * ({@code :my-paths}) is left out: only the CLI resolves those.
+     */
+    public static List<String> paths(String depsEdn) {
+        String value = topLevelValue(depsEdn, ":paths");
+        if (value == null) {
+            return List.of("src");
+        }
+        List<String> out = new ArrayList<>();
+        int at = skipSpace(value, 0);
+        if (at >= value.length() || value.charAt(at) != '[') {
+            return List.of("src");
+        }
+        try {
+            int i = skipSpace(value, at + 1);
+            while (i < value.length() && value.charAt(i) != ']') {
+                int end = skipForm(value, i);
+                String form = value.substring(i, end);
+                if (form.length() >= 2 && form.startsWith("\"") && form.endsWith("\"")) {
+                    out.add(form.substring(1, form.length() - 1)
+                            .replace("\\\"", "\"")
+                            .replace("\\\\", "\\"));
+                }
+                i = skipSpace(value, end);
+            }
+        } catch (IndexOutOfBoundsException malformed) {
+            return List.of("src");
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * The libraries a {@code deps.edn}'s top-level {@code :deps} asks for ({@code metosin/malli}), in file order,
+     * Clojure itself ({@code org.clojure/clojure}) left out: what only the Clojure CLI can fetch.
+     */
+    public static List<String> libraries(String depsEdn) {
+        List<String> out = new ArrayList<>();
+        for (Entry dep : entriesOf(depsEdn, ":deps")) {
+            String lib = dep.key();
+            if (!lib.equals("org.clojure/clojure") && !lib.isEmpty()) {
+                out.add(lib);
+            }
+        }
+        return List.copyOf(out);
+    }
+
     // --- the EDN walk ------------------------------------------------------------------------------
 
     /** A map entry: the key's text and the value's. */
     record Entry(String key, String value) {}
+
+    /** The text of the value under {@code key} in {@code text}'s top-level map, or null. */
+    private static @Nullable String topLevelValue(String text, String key) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            int top = skipSpace(text, 0);
+            if (top >= text.length() || text.charAt(top) != '{') {
+                return null;
+            }
+            for (Entry e : entries(text, top)) {
+                if (e.key().equals(key)) {
+                    return e.value();
+                }
+            }
+        } catch (IndexOutOfBoundsException malformed) {
+            return null;
+        }
+        return null;
+    }
 
     /** The entries of the map under {@code key} in {@code text}'s top-level map; empty when there is none. */
     static List<Entry> entriesOf(String text, String key) {

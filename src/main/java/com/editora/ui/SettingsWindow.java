@@ -3234,6 +3234,14 @@ public class SettingsWindow {
                 testRunnerCheck,
                 tr("settings.testRunner.hint"),
                 "test results runner junit surefire tree pass fail rerun intellij");
+        switchRow(
+                testCard,
+                Category.BUILD_TOOLS,
+                "coverage",
+                true,
+                Settings::isCoverage,
+                Settings::setCoverage,
+                "code coverage lcov cobertura jacoco go cover profile gutter covered uncovered lines percent report");
         Card javaCard = card(p, "Java");
         cardRow(
                 javaCard,

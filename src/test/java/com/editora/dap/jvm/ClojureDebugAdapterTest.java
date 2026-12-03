@@ -48,7 +48,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code clojure -J-agentlib… -J-Dclojure.compiler.disable-locals-clearing=true -M -m my-app.core}). Clojure
  * compiles {@code src/my_app/core.clj} to classes such as {@code my_app.core$greet} whose source is
  * {@code my_app/core.clj}, so a breakpoint in the file binds by source name, the frame reads as the function, and
- * its locals show. Skipped where the Clojure CLI is not installed (its first run downloads Clojure itself).
+ * its locals show. Where {@code clojure} is a plain launcher (Debian's), the program runs on {@code java … clojure.main}
+ * instead. Skipped where the Clojure CLI is not installed (its first run downloads Clojure itself).
  */
 class ClojureDebugAdapterTest {
 
@@ -144,13 +145,19 @@ class ClojureDebugAdapterTest {
         env.put("JAVA_HOME", System.getProperty("java.home"));
         JvmScriptRun.Launch how = JvmScriptRun.launch(
                 "clojure", "clojure", clojure, file, file.toString(), args, "", true, env, System.getenv());
-        assertTrue(how.argv().contains("-J-Dclojure.compiler.disable-locals-clearing=true"), how.argv()::toString);
+        // The CLI takes the option as -J…; under a plain launcher (Debian's) the file runs on java itself.
+        String keepLocals = (how.javaFirst() ? "" : "-J") + "-Dclojure.compiler.disable-locals-clearing=true";
+        assertTrue(how.argv().contains(keepLocals), how.argv()::toString);
         Map<String, Object> launch = new LinkedHashMap<>();
         launch.put("argv", how.argv());
         launch.put("cwd", how.directory().toString());
         launch.put("env", how.env());
         launch.put("language", "clojure");
-        launch.put("jvmOptionPrefix", JvmScriptRun.jvmOptionPrefix("clojure"));
+        if (how.javaFirst()) {
+            launch.put("jvmOptionsInArgv", true);
+        } else {
+            launch.put("jvmOptionPrefix", JvmScriptRun.jvmOptionPrefix("clojure"));
+        }
         launch.put("sourceRoots", List.of(how.directory().toString()));
         return launch;
     }

@@ -536,6 +536,7 @@ final class SettingCommands {
         items.add(new Flag(key("settings.emmet"), Settings::isEmmet, Settings::setEmmet));
         items.add(
                 new Flag(key("settings.lsp.formatOnSave"), Settings::isLspFormatOnSave, Settings::setLspFormatOnSave));
+        items.add(new Flag(key("settings.coverage"), Settings::isCoverage, Settings::setCoverage));
         items.add(list(
                 key("settings.lsp.formatOnSaveOff"),
                 Settings::getLspFormatOnSaveOff,

@@ -1054,6 +1054,9 @@ final class RunCoordinator {
                     if (how == null) {
                         return; // not reached: a tool that is there has its launch
                     }
+                    if (!noticed(how)) {
+                        return;
+                    }
                     Path dir = cfg.workingDir().isBlank() && how.directory() != null ? how.directory() : cwd;
                     pendingTrustGate = plan.gate();
                     streamRun(cfg.name(), dir, how.argv(), how.env(), script);
@@ -3411,7 +3414,8 @@ final class RunCoordinator {
                 missing,
                 scala,
                 toolName,
-                JvmScriptRun.clojurePlan(language, path),
+                // A plain `clojure` launcher (Debian's) has no -M: such a file runs on java and clojure.main.
+                JvmScriptRun.clojurePlan(language, path, ExecTargets.runsHere(path) ? tool : null),
                 "python".equals(language) // a web app's file: its development server (manage.py runserver, flask)
                         ? PythonWebApps.serve(
                                 path, content, List.of(), d -> Files.isRegularFile(d.resolve("__init__.py")))
@@ -3728,6 +3732,9 @@ final class RunCoordinator {
                     env,
                     ExecTargets.runsHere(path) ? System.getenv() : Map.of(),
                     plan.clojure());
+            if (!noticed(how)) {
+                return;
+            }
             Path where = how.directory() != null ? how.directory() : path.getParent();
             pendingTrustGate = plan.gate();
             streamRun(path.getFileName().toString(), where, how.argv(), how.env(), path);
@@ -3890,6 +3897,19 @@ final class RunCoordinator {
         String head = area.getText(0, Math.min(area.getLength(), 512));
         int nl = head.indexOf('\n');
         return nl >= 0 ? head.substring(0, nl) : head;
+    }
+
+    /**
+     * Says {@code how}'s notice in the status bar (a plain {@code clojure} launcher's file run on {@code java}, or why
+     * it cannot run); false when the launch is refused.
+     */
+    private boolean noticed(JvmScriptRun.Launch how) {
+        JvmScriptRun.Notice notice = how.notice();
+        if (notice == null) {
+            return true;
+        }
+        host.setStatus(tr(notice.key(), notice.argArray()));
+        return !notice.fatal();
     }
 
     /**

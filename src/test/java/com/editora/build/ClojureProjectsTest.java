@@ -27,6 +27,25 @@ class ClojureProjectsTest {
             """;
 
     @Test
+    void pathsAreTheTopLevelOnesElseSrc() {
+        assertEquals(List.of("src", "resources"), ClojureProjects.paths(DEPS), "not the :test alias's extra path");
+        assertEquals(List.of("src"), ClojureProjects.paths("{}"), "the CLI's default");
+        assertEquals(List.of("src"), ClojureProjects.paths("{:deps {}}"));
+        assertEquals(List.of("scripts"), ClojureProjects.paths("{:paths [\"scripts\" :more-paths]}"));
+        assertEquals(List.of("src"), ClojureProjects.paths("{:paths [\"x\""), "mid-edit");
+    }
+
+    @Test
+    void librariesLeaveOutClojureItself() {
+        assertEquals(List.of(), ClojureProjects.libraries(DEPS), "the :build alias's deps are not the project's");
+        assertEquals(
+                List.of("metosin/malli", "io.github.x/y"),
+                ClojureProjects.libraries(
+                        "{:deps {metosin/malli {:mvn/version \"0.16\"} org.clojure/clojure {} io.github.x/y {}}}"));
+        assertEquals(List.of(), ClojureProjects.libraries("{:paths [\"src\"]}"));
+    }
+
+    @Test
     void aliasesThatRunSomethingAreListedWithTheirFlag() {
         assertEquals(
                 List.of(

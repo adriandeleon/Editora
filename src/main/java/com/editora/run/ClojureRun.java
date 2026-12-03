@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.build.ClojureProjects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,6 +30,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The CLI writes an uncaught exception's stack trace to a temporary file and prints only a summary (since
  * Clojure 1.10.1) unless {@code clojure.main.report=stderr}; Run sets it, so the trace is in the console where
  * its links work.
+ *
+ * <p>Where {@code clojure} is a plain launcher rather than the CLI (Debian's {@code clojure} package, see
+ * {@link ClojureLauncher}), a file the CLI would run starts on {@code java} with the launcher's Clojure jar and
+ * {@code clojure.main} instead ({@link Direct}); a project whose {@code deps.edn} lists libraries cannot.
  *
  * <p>Pure: the disk is reached only through the predicate a caller passes.
  */
@@ -74,13 +79,113 @@ public final class ClojureRun {
      * @param inProject whether {@code directory} holds the tool's project file (else a standalone file)
      * @param extraPath for the Clojure CLI in a project, the namespace's classpath root relative to the project
      *     when it is not the default {@code src} ({@code scripts}); null otherwise
+     * @param direct for the Clojure CLI, how the file runs instead when {@code clojure} is a plain launcher
+     *     ({@link ClojureLauncher}); null when it is the CLI, or not yet looked at
      */
     public record Plan(
             Tool tool,
             @Nullable Path directory,
             @Nullable String mainNamespace,
             boolean inProject,
-            @Nullable String extraPath) {}
+            @Nullable String extraPath,
+            @Nullable Direct direct) {
+
+        /** A plan whose {@code clojure} has not been looked at. */
+        public Plan(
+                Tool tool,
+                @Nullable Path directory,
+                @Nullable String mainNamespace,
+                boolean inProject,
+                @Nullable String extraPath) {
+            this(tool, directory, mainNamespace, inProject, extraPath, null);
+        }
+
+        /** This plan run by {@code tool}; {@link #direct} kept only for the Clojure CLI. */
+        public Plan withTool(Tool tool) {
+            return new Plan(tool, directory, mainNamespace, inProject, extraPath, tool == Tool.CLI ? direct : null);
+        }
+
+        /** This plan with {@code direct}. */
+        public Plan withDirect(@Nullable Direct direct) {
+            return new Plan(tool, directory, mainNamespace, inProject, extraPath, direct);
+        }
+    }
+
+    /**
+     * How a file the Clojure CLI would run starts when {@code clojure} is a plain launcher without the CLI's
+     * {@code -M} ({@link ClojureLauncher}): {@code java -cp <jar>:<classpath> clojure.main -m <ns>} (or the file as
+     * a script) in the same folder. Libraries a {@code deps.edn} lists are not fetched: such a project cannot run
+     * this way.
+     *
+     * @param launcher the plain launcher found ({@code /usr/bin/clojure})
+     * @param jar the Clojure jar it runs, or null when none was found
+     * @param classpath the folders after the jar, relative to the run folder: a project's {@code :paths} and the
+     *     namespace's own root, else {@code .}
+     * @param libraries the {@code deps.edn} libraries besides Clojure, which only the CLI fetches
+     */
+    public record Direct(String launcher, @Nullable String jar, List<String> classpath, List<String> libraries) {
+
+        public Direct {
+            classpath = List.copyOf(classpath);
+            libraries = List.copyOf(libraries);
+        }
+    }
+
+    /**
+     * The {@link Direct} way for {@code plan} with plain {@code launcher} running {@code jar}; {@code depsEdn} is the
+     * project's {@code deps.edn} text ("" for a file in no project). Pure.
+     */
+    public static Direct direct(Plan plan, String launcher, @Nullable String jar, String depsEdn) {
+        List<String> classpath = new ArrayList<>();
+        List<String> libraries = List.of();
+        if (plan.inProject()) {
+            classpath.addAll(ClojureProjects.paths(depsEdn));
+            libraries = ClojureProjects.libraries(depsEdn);
+            if (plan.extraPath() != null && !classpath.contains(plan.extraPath())) {
+                classpath.add(plan.extraPath());
+            }
+        } else {
+            classpath.add("."); // the run folder: the namespace's classpath root, else the script's folder
+        }
+        return new Direct(launcher, jar, classpath, libraries);
+    }
+
+    /**
+     * The {@link Direct} command line: {@code java <jvmOptions> -cp <jar><sep><classpath…> clojure.main -m <ns>
+     * args…} ({@code <file> args…} for a script); {@code separator} is the platform's path separator. Pure.
+     */
+    public static List<String> directArgv(
+            Plan plan,
+            Direct direct,
+            String java,
+            String separator,
+            String fileArg,
+            List<String> jvmOptions,
+            List<String> args) {
+        List<String> argv = new ArrayList<>();
+        argv.add(java);
+        if (jvmOptions != null) {
+            argv.addAll(jvmOptions);
+        }
+        List<String> classpath = new ArrayList<>();
+        if (direct.jar() != null) {
+            classpath.add(direct.jar());
+        }
+        classpath.addAll(direct.classpath());
+        argv.add("-cp");
+        argv.add(String.join(separator, classpath));
+        argv.add("clojure.main");
+        if (plan.mainNamespace() != null) {
+            argv.add("-m");
+            argv.add(plan.mainNamespace());
+        } else {
+            argv.add(fileArg);
+        }
+        if (args != null) {
+            argv.addAll(args);
+        }
+        return List.copyOf(argv);
+    }
 
     /** The alias Run adds to a {@code deps.edn} project to put a namespace's folder on the classpath. */
     public static final String EXTRA_PATH_ALIAS = ":editora/run";

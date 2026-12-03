@@ -470,6 +470,24 @@ jobs:
       # jdtls's own Maven (m2e) builds the probes' plugin-less poms with its default plugin versions, which the
       # Maven cache lacks: fetched mid-probe, a throttled Maven Central (HTTP 429) stalls the import past the
       # probes' waits. Fetched here, with the wrapper's retries, before any probe starts.
+      #
+      # setup-java's Maven cache is one key for every job (the poms' hash), saved by whichever job saves it first,
+      # and no other job fetches these plugins: this one downloaded them from Central on every run, and a throttled
+      # Central failed the fetch itself (#1992, 2026-12-03). They get a cache of their own, keyed by the Maven m2e
+      # embeds, restored over setup-java's: a run downloads them only when jdtls brings a new Maven.
+      - name: Name the Maven jdtls embeds
+        id: m2e
+        run: |
+          runtime="$(compgen -G "$HOME/.editora/plugins/lsp/java/plugins/org.eclipse.m2e.maven.runtime_*.jar" | head -1)"
+          test -n "$runtime"
+          echo "runtime=$(basename "$runtime" .jar)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Maven plugins jdtls's import resolves
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: jdtls-maven-plugins-${{ steps.m2e.outputs.runtime }}
+
       - name: Fetch the Maven plugins jdtls's import resolves
         run: scripts/fetch-jdtls-maven-plugins.sh
 

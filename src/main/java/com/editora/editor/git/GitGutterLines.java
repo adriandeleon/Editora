@@ -60,6 +60,8 @@ public final class GitGutterLines implements LineMarks.Carrier {
     private int hiddenAbove;
     /** True while narrowing/widening swaps the area's text: that replacement is not an edit. */
     private boolean swapping;
+    /** Another gutter column looked up through {@link #diskLineAt} is shown: an edit repaints it too. */
+    private java.util.function.BooleanSupplier alsoFollowed = () -> false;
 
     private final ReadOnlyBooleanProperty dirty;
     private final Runnable repaintGutter;
@@ -297,6 +299,11 @@ public final class GitGutterLines implements LineMarks.Carrier {
         return blame;
     }
 
+    /** Another column reads lines through {@link #diskLineAt} (coverage): while it is shown, edits repaint it. */
+    public void setAlsoFollowed(java.util.function.BooleanSupplier shown) {
+        alsoFollowed = shown;
+    }
+
     /**
      * The on-disk line (the index into the blame list) that area line {@code line} shows, or -1 when it has
      * none (a line typed since the blame ran, or the mapping was lost) — what {@link #blameAt} reads.
@@ -414,7 +421,7 @@ public final class GitGutterLines implements LineMarks.Carrier {
         if (firstMoved >= 0) {
             marksChanged();
         }
-        if (firstMoved >= 0 && (bars != null || blame != null)) {
+        if (firstMoved >= 0 && (bars != null || blame != null || alsoFollowed.getAsBoolean())) {
             repaintFrom(firstMoved, area, repaintLine);
             if (split != null) {
                 repaintFrom(firstMoved, split, repaintLine);

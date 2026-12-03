@@ -1019,6 +1019,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public CoverageCoordinator coverage() {
+        return mc.coverage;
+    }
+
+    @Override
     public void openPautaDocs() {
         mc.openExternalUrl(AppInfo.pautaDocsUrl());
     }

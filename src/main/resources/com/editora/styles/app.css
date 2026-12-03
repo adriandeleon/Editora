@@ -290,6 +290,26 @@
     -fx-fill: -color-fg-default;
 }
 
+/* Coverage marks: a 4px stripe before the change bar, muted green where the line ran (quieter than a Git
+   "added" bar), amber where it ran in part, red where it never ran. Faded while the report is older than
+   the file. */
+.editor-area .fold-gutter .coverage-mark {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0 1 0 0;
+}
+.editor-area .fold-gutter .coverage-mark.coverage-covered {
+    -fx-background-color: -state-green-hover;
+}
+.editor-area .fold-gutter .coverage-mark.coverage-partial {
+    -fx-background-color: -state-amber-emphasis;
+}
+.editor-area .fold-gutter .coverage-mark.coverage-missed {
+    -fx-background-color: -state-red-emphasis;
+}
+.editor-area .fold-gutter .coverage-mark.coverage-stale {
+    -fx-opacity: 0.4;
+}
+
 /* The card a change bar opens (GitHunkPopup): the old lines over the new ones, each in a read-only text
    area so they can be selected, washed like the diff viewer's removed/added rows. */
 .git-hunk-popup {
