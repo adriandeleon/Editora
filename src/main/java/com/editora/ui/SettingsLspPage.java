@@ -159,6 +159,14 @@ final class SettingsLspPage {
                 w.lspInstallPromptsCheck,
                 null,
                 "lsp install banner prompt offer language support");
+        w.switchRow(
+                master,
+                Category.LSP,
+                "lsp.formatOnSave",
+                true,
+                Settings::isLspFormatOnSave,
+                Settings::setLspFormatOnSave,
+                "lsp format formatter formatting on save actions gofmt rustfmt clang-format shfmt");
         // One card per server (UI Kit v1). Twenty-one servers × four controls was a ~84-row flat wall in
         // which it took real effort to see which status line belonged to which enable box. The card is
         // deliberately untitled: the server's own enable checkbox already names it in every locale, and a
