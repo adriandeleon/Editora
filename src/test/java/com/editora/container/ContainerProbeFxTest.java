@@ -208,10 +208,11 @@ class ContainerProbeFxTest {
             shell.resize(120, 40);
             // The engine applies a resize on its own time: an stty right after it can still see 30 100.
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-            while (System.nanoTime() < deadline && !seen.toString().contains("40 120")) {
+            boolean resized = false;
+            while (!resized && System.nanoTime() < deadline) {
                 type(shell, "stty size\n");
                 // each try waits up to half a second for the new size, then asks again
-                Await.holdsWithin(() -> seen.toString().contains("40 120"), Duration.ofMillis(500));
+                resized = Await.holdsWithin(() -> seen.toString().contains("40 120"), Duration.ofMillis(500));
             }
             awaitOutput(seen, "40 120");
 
@@ -230,14 +231,13 @@ class ContainerProbeFxTest {
     }
 
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(30));
         assertTrue(
-                seen.toString().contains(needle), () -> "\"" + needle + "\" in the terminal's output: [" + seen + "]");
+                Await.holdsWithin(() -> seen.toString().contains(needle), Await.DEFAULT_TIMEOUT),
+                () -> "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
 
     private static void awaitTrue(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.holdsWithin(condition, Duration.ofSeconds(30));
-        assertTrue(condition.getAsBoolean(), "timed out: " + what);
+        Await.until(condition, what);
     }
 
     @Test
@@ -314,7 +314,7 @@ class ContainerProbeFxTest {
         assertTrue(processes().stream().anyMatch(a -> a.startsWith("sleep 30")));
 
         assertTrue(ContainerExecTarget.reapOrphan(fields));
-        Await.holdsWithin(() -> processes().stream().noneMatch(a -> a.startsWith("sleep 30")), Duration.ofSeconds(10));
+        Await.until(() -> processes().stream().noneMatch(a -> a.startsWith("sleep 30")), "the orphan's group stopped");
         List<String> left = processes();
         assertFalse(left.stream().anyMatch(a -> a.startsWith("sleep 30")), "stopped with its group: " + left);
         assertFalse(ContainerExecTarget.reapOrphan(fields), "gone: nothing left to stop");
@@ -424,7 +424,7 @@ class ContainerProbeFxTest {
             // The loose file's classes were compiled into the container's cache: gone with the session.
             onFx(dap::shutdown);
             String[] counted = {"?"};
-            Await.holdsWithin(
+            Await.until(
                     () -> (counted[0] = engine(
                                             "exec",
                                             name,
@@ -435,7 +435,7 @@ class ContainerProbeFxTest {
                                     .out()
                                     .strip())
                             .equals("0"),
-                    Duration.ofSeconds(20));
+                    "the debug classes removed in the container");
             String count = counted[0];
             assertEquals("0", count, "the debug classes are removed in the container");
             System.out.println("CONTAINER JAVA DEBUG: " + String.join(" | ", report));
@@ -464,13 +464,19 @@ class ContainerProbeFxTest {
                         ExecSpec.Locale.PARSE_STABLE)
                 .withLongLived(true));
         assertTrue(p instanceof RemoteProcess);
-        Await.holdsWithin(() -> processes().contains("sleep 301"), Duration.ofSeconds(10));
+        // the background sleep 300 may come up after sleep 301: wait for both
+        Await.until(
+                () -> {
+                    List<String> up = processes();
+                    return up.contains("sleep 300") && up.contains("sleep 301");
+                },
+                "both sleeps up in the container");
         assertTrue(processes().contains("sleep 300"), processes().toString());
 
         ProcessRegistry.killTree(p);
 
         assertTrue(p.waitFor(20, TimeUnit.SECONDS), "the program did not end");
-        Await.holdsWithin(() -> processes().stream().noneMatch(l -> l.startsWith("sleep 30")), Duration.ofSeconds(10));
+        Await.until(() -> processes().stream().noneMatch(l -> l.startsWith("sleep 30")), "both sleeps stopped");
         assertFalse(processes().stream().anyMatch(l -> l.startsWith("sleep 30")), "left running: " + processes());
     }
 
@@ -503,7 +509,7 @@ class ContainerProbeFxTest {
         };
         onFx(() -> run.runInDir(
                 folder, List.of("sh", "-c", "read name; echo \"hello $name\"; exit 3"), Map.of(), listener));
-        Await.holdsWithin(() -> run.pid() > 0, Duration.ofSeconds(5));
+        Await.until(() -> run.pid() > 0, "the program's pid");
         onFx(() -> run.sendInput("Ñandú"));
 
         assertTrue(done.await(60, TimeUnit.SECONDS));

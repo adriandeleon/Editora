@@ -67,8 +67,12 @@ class JdwpAttachRetryTest {
         int port = JdwpAttachRetry.freeLoopbackPort();
         assertTrue(port > 0 && port <= 65535);
         assertEquals(Probe.REFUSED, JdwpAttachRetry.probe("127.0.0.1", port, 200), "released: nothing listens");
-        try (ServerSocket listener = new ServerSocket(port, 1, InetAddress.getLoopbackAddress())) {
-            assertEquals(Probe.ACCEPTING, JdwpAttachRetry.probe("127.0.0.1", port, 200));
+        // A listener on a port of its own: binding the number above again races any outgoing connection that the
+        // system hands that ephemeral port to meanwhile.
+        int listening;
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            listening = listener.getLocalPort();
+            assertEquals(Probe.ACCEPTING, JdwpAttachRetry.probe("127.0.0.1", listening, 200));
             // The probe connects and closes without sending anything: a JDWP agent that completed the handshake
             // and then lost the debugger would resume the suspended JVM.
             try (var accepted = listener.accept()) {
@@ -76,7 +80,7 @@ class JdwpAttachRetryTest {
                 assertEquals(-1, accepted.getInputStream().read(), "closed again at once, no bytes sent");
             }
         }
-        assertEquals(Probe.REFUSED, JdwpAttachRetry.probe("127.0.0.1", port, 200), "closed again");
+        assertEquals(Probe.REFUSED, JdwpAttachRetry.probe("127.0.0.1", listening, 200), "closed again");
         assertNotEquals(Probe.ACCEPTING, JdwpAttachRetry.probe("no-such-host.invalid", port, 200));
     }
 }

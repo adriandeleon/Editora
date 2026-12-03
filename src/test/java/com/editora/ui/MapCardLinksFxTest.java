@@ -651,7 +651,7 @@ class MapCardLinksFxTest {
         String text = Files.readString(file);
         FxTestSupport.runOnFx(
                 () -> search.find(root, new MapCardLinks.Request(kind, file, line, column, null, text), answers::add));
-        Await.holdsWithin(() -> !answers.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !answers.isEmpty(), "the link search to answer");
         FxTestSupport.drainFx();
         assertEquals(1, answers.size(), "one answer");
         return answers.getFirst();

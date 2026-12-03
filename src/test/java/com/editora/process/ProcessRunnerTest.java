@@ -5,11 +5,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Unit tests for {@link ProcessRunner}'s pure helpers (the login-shell PATH marker parse). */
 class ProcessRunnerTest {
@@ -109,5 +114,45 @@ class ProcessRunnerTest {
                 List.of("C:\\envs\\ml\\Scripts", "C:\\envs\\ml"),
                 ProcessRunner.activatedEnvironmentBins(Map.of("CONDA_PREFIX", "C:\\envs\\ml"), true));
         assertEquals(List.of(), ProcessRunner.activatedEnvironmentBins(Map.of("VIRTUAL_ENV", " "), false));
+    }
+
+    /**
+     * A test's PATH stands whatever a build already under way caches when it ends. The seam used to write the cache
+     * itself, so a warm-up a previous test had started, finishing after the test set its PATH, replaced it with this
+     * machine's own (a real jdtls or JDK where the test had put none).
+     */
+    @Test
+    void aTestsPathIsNotOverwrittenByABuildThatEndsAfterIt() throws Exception {
+        ProcessRunner.forgetAugmentedPathForTest();
+        CountDownLatch building = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread[] builder = new Thread[1];
+        BlockingSites.listenForTest((site, thread) -> {
+            if (thread == builder[0] && site.equals("ProcessRunner.augmentedPath")) {
+                building.countDown();
+                try {
+                    release.await(); // the build is under way, held here until the test has set its PATH
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            builder[0] = Thread.ofVirtual().unstarted(ProcessRunner::augmentedPath);
+            builder[0].start();
+            assertTrue(building.await(30, TimeUnit.SECONDS), "the build started");
+
+            ProcessRunner.useAugmentedPathForTest("/the/test/path");
+            release.countDown();
+            builder[0].join();
+
+            assertEquals("/the/test/path", ProcessRunner.augmentedPath());
+            assertTrue(ProcessRunner.augmentedPathReady());
+        } finally {
+            release.countDown();
+            BlockingSites.listenForTest(null);
+            ProcessRunner.useAugmentedPathForTest(null);
+        }
+        assertNotEquals("/the/test/path", ProcessRunner.augmentedPath(), "the built PATH again once the test's ends");
     }
 }

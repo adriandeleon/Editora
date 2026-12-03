@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -141,7 +140,7 @@ class ThreeWayMergeIntegrationFxTest {
     private static EditorBuffer awaitActiveBuffer(MainController controller, String expectedText) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         EditorBuffer[] found = new EditorBuffer[1];
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     Object data = onFx(() -> {
                         Tab selected = area.selectedTab();
@@ -153,14 +152,14 @@ class ThreeWayMergeIntegrationFxTest {
                                     : null)
                             != null;
                 },
-                Duration.ofSeconds(6));
+                "the merged file's tab");
         return found[0];
     }
 
     private static MergeViewerPane awaitMergePane(MainController controller) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         MergeViewerPane[] found = new MergeViewerPane[1];
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     Object data = onFx(() -> {
                         Tab selected = area.selectedTab();
@@ -168,7 +167,7 @@ class ThreeWayMergeIntegrationFxTest {
                     });
                     return (found[0] = data instanceof MergeViewerPane pane ? pane : null) != null;
                 },
-                Duration.ofSeconds(6));
+                "the merge viewer tab");
         return found[0];
     }
 

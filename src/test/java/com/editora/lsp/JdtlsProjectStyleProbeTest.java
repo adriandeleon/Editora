@@ -169,7 +169,7 @@ class JdtlsProjectStyleProbeTest {
         s.setJavaCleanups(List.of("addOverride"));
         try {
             assertTrue(s.start());
-            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
+            Await.until(() -> s.isInitialized(), "real handshake", Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String app = src.resolve("App.java").toUri().toString();
@@ -186,7 +186,7 @@ class JdtlsProjectStyleProbeTest {
             // Chain search walks jdtls's type index, which is still being built just after the import: ask again.
             List<String> chains = new ArrayList<>();
             int[] counts = new int[2]; // [items in the last answer, answers]
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             var completion = get(s.completion(chain, new Position(line, col)));
@@ -210,7 +210,7 @@ class JdtlsProjectStyleProbeTest {
                         }
                         return !chains.isEmpty();
                     },
-                    Duration.ofSeconds(20));
+                    "chain completion offers Collectors.*");
             int total = counts[0];
             System.out.println("PROBE completion items = " + total);
             System.out.println("PROBE chain items = " + chains);
@@ -237,7 +237,7 @@ class JdtlsProjectStyleProbeTest {
             s.refreshProjectSettings();
             String[] lastFormat = {""};
             int[] tries = {0};
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         tries[0]++;
                         try {
@@ -247,7 +247,7 @@ class JdtlsProjectStyleProbeTest {
                         }
                         return lastFormat[0].contains("long go() {");
                     },
-                    Duration.ofSeconds(6));
+                    "the edited profile's end-of-line brace");
             String reformatted = lastFormat[0];
             int attempts = tries[0];
             System.out.println("PROBE reformatted = " + reformatted.replace("\n", "\\n"));

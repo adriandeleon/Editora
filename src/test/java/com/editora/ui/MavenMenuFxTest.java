@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.control.ContextMenu;
@@ -50,7 +49,7 @@ class MavenMenuFxTest {
         FxTestSupport.callOnFx(() -> menuFor(c, context));
         DiskFacts<Path, ?> looked = FxTestSupport.field(c, "pomAbove");
         if (!MavenProjectCoordinator.isPomFile(context)) {
-            OnFx.holdsWithin(() -> looked.knows(context), Duration.ofSeconds(3));
+            OnFx.until(() -> looked.knows(context), "the look for the pom above " + context);
         }
         return FxTestSupport.callOnFx(() -> menuFor(c, context));
     }
@@ -187,8 +186,7 @@ class MavenMenuFxTest {
         try {
             Menu early = FxTestSupport.callOnFx(() -> menuFor(coordinator(fx), dir));
             assertNotNull(early, "nothing known yet: offered");
-            OnFx.holdsWithin(() -> !early.isVisible(), Duration.ofSeconds(10));
-            assertFalse(FxTestSupport.callOnFx(early::isVisible), "hidden once the look found no pom");
+            OnFx.until(() -> !early.isVisible(), "hidden once the look found no pom");
         } finally {
             fx.dispose();
             Files.deleteIfExists(dir);

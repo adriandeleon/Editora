@@ -205,6 +205,12 @@ in this order:
    package-local wrappers (`FxTestSupport.awaitFxCondition`, `OnFx`, `PulseChecks`, `EventuallyFx`, `FxPulses`)
    read the condition on the FX thread or count pulses on top of it.
 
+- **Never throw away a bounded wait's answer.** `Await.holdsWithin(cond, 2 s);` followed by an assert of `cond`
+  is a sleep in disguise: under load the wait gives up quietly and the assert fails. Use `until` (it waits the
+  default 30 s and names what never came) for what must happen, and `assertFalse(holdsWithin(...))` or a witness
+  for what must not. `NoDiscardedWaitInTestsTest` (guard) fails on a statement that starts with a `holds…Within`
+  call.
+
 - **"Nothing happened" needs a witness**, not a pause: wait for something that proves it would have happened by
   now (the worker drained, the debounce's timer stopped, a later request answered in order), and add a small
   documented `…ForTest` seam when none exists.
@@ -862,7 +868,16 @@ Each item below caused flakes that were fixed in this repository.
 
 - **Wait for the event, not for time.** The rules are in [Waiting: tests do not sleep](#waiting-tests-do-not-sleep).
   A long deadline on a wait is the same guess as a sleep: if the test can only pass by waiting for it to run
-  out, wait for something else.
+  out, wait for something else. A bounded wait whose answer is thrown away is a sleep too (guarded).
+- **Use a test clock for time-dependent code.** "Today", throttles, "settled for 2 s" and deadlines measured on
+  the wall clock break when a test is slow or runs at midnight; inject the clock (`ListingService`'s clocks,
+  `FileHistoryPanel`'s clock, `ProjectPanel.externalThrottleClockForTest`).
+- **A port that must refuse** comes from `ServerPorts.free()`, not a closed `ServerSocket(0)`: another fork can
+  bind the released ephemeral number.
+- **Count only your own events.** A `BlockingSites` listener, a thread scan or an `OffFx.runnerForTest` sees
+  every test's leftover background work; filter by site name, by your own thread, or by your own executor.
+- **Do not hand blocking work to the common pool.** A fake or test that parks there starves every later test in
+  the fork; use a virtual thread or an executor the test closes.
 - **Read JavaFX state after layout.** A Scene that is not in a shown Stage gets no layout pulses, so cell bounds
   read there are a race; show a Stage. Caret and character bounds are cached and can be empty or stale until
   the next layout. Click and read in one FX turn.

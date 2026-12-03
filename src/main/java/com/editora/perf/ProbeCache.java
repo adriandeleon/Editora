@@ -37,6 +37,8 @@ public final class ProbeCache<K, V> {
     private final @Nullable V coldAnswer;
     private final Set<K> probing = ConcurrentHashMap.newKeySet();
     private volatile @Nullable Consumer<K> learned;
+    /** TEST SEAM: the thread of the last {@link #refresh}, so a test can wait for that refresh to end. */
+    private volatile @Nullable Thread lastRefresh;
 
     public ProbeCache(String name, Function<K, V> probe) {
         this.name = name;
@@ -70,22 +72,27 @@ public final class ProbeCache<K, V> {
         }
         V cold = coldAnswer;
         if (cold != null && onFx()) {
-            probeBehind(key);
-            V landed = known.get(key); // a test that runs OffFx in place has it already
-            return landed != null ? landed : cold;
+            // Only a probe run in place (a test that runs OffFx so) is answered at once: a probe on its own thread
+            // that happened to land before this read made the FX answer the probe's or the cold one by a race.
+            return probeBehind(key) ? Objects.requireNonNull(known.get(key), name) : cold;
         }
         return prepare(key);
     }
 
-    private void probeBehind(K key) {
+    /** Probes {@code key} behind the FX answer; true when the probe ran in place and its answer is kept now. */
+    private boolean probeBehind(K key) {
         if (!probing.add(key)) {
-            return;
+            return false;
         }
+        Thread asker = Thread.currentThread();
+        boolean[] inPlace = {false};
         OffFx.then(
                 name + "-look",
                 () -> {
                     try {
-                        return prepare(key);
+                        V value = prepare(key);
+                        inPlace[0] = Thread.currentThread() == asker;
+                        return value;
                     } finally {
                         probing.remove(key);
                     }
@@ -96,6 +103,7 @@ public final class ProbeCache<K, V> {
                         l.accept(key);
                     }
                 });
+        return inPlace[0];
     }
 
     private static boolean onFx() {
@@ -128,7 +136,7 @@ public final class ProbeCache<K, V> {
         if (keys.isEmpty()) {
             return;
         }
-        Thread.ofVirtual().name(name + "-refresh").start(() -> {
+        lastRefresh = Thread.ofVirtual().name(name + "-refresh").start(() -> {
             boolean changed = false;
             for (K key : keys) {
                 V before = known.get(key);
@@ -147,6 +155,14 @@ public final class ProbeCache<K, V> {
                 onChange.run();
             }
         });
+    }
+
+    /** TEST SEAM: waits for the last {@link #refresh} to end (at once when none ran). */
+    void awaitRefreshForTest() throws InterruptedException {
+        Thread t = lastRefresh;
+        if (t != null) {
+            t.join();
+        }
     }
 
     /**

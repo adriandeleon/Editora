@@ -66,8 +66,15 @@ class AppFallbackBootstrapFxTest {
     @Test
     void theFallbackTakesTheLockFirstOffTheFxThread(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("settings.json"), "{\"uiLanguage\":\"en\"}");
-        BlockingSites.listenForTest((site, thread) ->
-                heard.add((Platform.isFxApplicationThread() ? "FX " : "") + site + " @" + thread.getName()));
+        // Thread ids only grow: every thread the fallback starts has a larger id than this probe's. A thread an earlier
+        // test left running (a config writer finishing its last save, say) is older, and its sites are not this load's.
+        long firstId = Thread.ofVirtual().unstarted(() -> {}).threadId();
+        BlockingSites.listenForTest((site, thread) -> {
+            boolean fx = Platform.isFxApplicationThread();
+            if (fx || thread.threadId() > firstId) {
+                heard.add((fx ? "FX " : "") + site + " @" + thread.getName());
+            }
+        });
         App.Bootstrap boot = fallback(dir);
         BlockingSites.listenForTest(null);
         try {

@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -393,19 +392,16 @@ class DiffViewerUnifiedAndNavigationFxTest {
             FxTestSupport.runOnFx(
                     () -> pane.setGitHunkActions(EnumSet.of(DiffViewerPane.GitHunkAction.STAGE), requests::add));
             // The sides are built again: wait until the new right side shows its lines.
-            CodeArea rebuilt = EventuallyFx.holdsWithin(Duration.ofSeconds(4), () -> {
-                        CodeArea now = FxTestSupport.field(pane, "rightArea");
-                        return FxTestSupport.callOnFx(() -> {
-                            stage.getScene().getRoot().applyCss();
-                            stage.getScene().getRoot().layout();
-                            return now.getScene() != null
-                                    && now.getParagraphBoundsOnScreen(1).isPresent();
-                        });
-                    })
-                    ? FxTestSupport.field(pane, "rightArea")
-                    : null;
-            assertNotNull(rebuilt, "the rebuilt side is laid out");
-            CodeArea side = rebuilt;
+            EventuallyFx.until("the rebuilt side is laid out", () -> {
+                CodeArea now = FxTestSupport.field(pane, "rightArea");
+                return FxTestSupport.callOnFx(() -> {
+                    stage.getScene().getRoot().applyCss();
+                    stage.getScene().getRoot().layout();
+                    return now.getScene() != null
+                            && now.getParagraphBoundsOnScreen(1).isPresent();
+                });
+            });
+            CodeArea side = FxTestSupport.field(pane, "rightArea");
             FxTestSupport.runOnFx(side::requestFocus);
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {

@@ -108,7 +108,16 @@ jobs:
           Set-Content (Join-Path $www 'user.json') '{"name": "Ada"}'
           $server = Start-Process python -ArgumentList '-m', 'http.server', '18765', '--bind', '127.0.0.1' `
             -WorkingDirectory $www -PassThru -NoNewWindow
-          Start-Sleep -Seconds 2
+          # Wait until the server accepts, not a guessed 2 s: a slow runner's Python came up after it once
+          # ("Connection refused"). Give up if the server died or after a minute.
+          $deadline = (Get-Date).AddSeconds(60)
+          while ($true) {
+            $client = New-Object System.Net.Sockets.TcpClient
+            try { $client.Connect('127.0.0.1', 18765); break } catch { } finally { $client.Dispose() }
+            if ($server.HasExited) { throw "the test server exited ($($server.ExitCode)) before it listened" }
+            if ((Get-Date) -gt $deadline) { throw "the test server did not listen on 127.0.0.1:18765 within 60 s" }
+            Start-Sleep -Milliseconds 200
+          }
           $http = Join-Path $env:RUNNER_TEMP 'check.http'
           Set-Content $http "# @assert status == 200`n# @assert `$.name == `"Ada`"`nGET http://127.0.0.1:18765/user.json`n"
           & $cli http --no-scripts $http

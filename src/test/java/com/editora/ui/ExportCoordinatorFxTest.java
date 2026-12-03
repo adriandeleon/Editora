@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -702,7 +701,7 @@ class ExportCoordinatorFxTest {
                 exports[0].exportPreviewHtml();
                 assertEquals(List.of(), asked, "not asked before the look has landed");
             });
-            Await.holdsWithin(() -> !asked.isEmpty(), Duration.ofSeconds(5));
+            Await.until(() -> !asked.isEmpty(), "the replace question once the look has landed");
             assertEquals(List.of(existing.toFile()), asked);
             assertEquals("kept", Files.readString(existing));
             assertEquals(List.of(), onFx, "nothing looked at on the FX thread");

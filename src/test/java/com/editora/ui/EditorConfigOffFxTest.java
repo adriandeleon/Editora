@@ -54,6 +54,7 @@ class EditorConfigOffFxTest {
     @AfterEach
     void stop() {
         BlockingSites.listenForTest(null);
+        EditorConfig.lookerForTest(null);
         EditorConfig.clearCache();
     }
 
@@ -90,6 +91,33 @@ class EditorConfigOffFxTest {
         // Folders nobody looked at: no rules for now (never a read on FX), the look behind tells the listener.
         assertEquals(Map.of(), FxTestSupport.callOnFx(() -> EditorConfig.rawFor(cold)));
         waitUntil(() -> told.contains(cold.toAbsolutePath().normalize()), "the look behind lands");
+        assertEquals(
+                "3", FxTestSupport.callOnFx(() -> EditorConfig.rawFor(cold)).get("indent_size"));
+        assertEquals(List.of(), heardOnFx);
+    }
+
+    /**
+     * Regression: the look behind a cold file's answer was started before the answer was worked out from memory, and
+     * when it landed first the FX thread answered with the look's rules — {@code {indent_size=3}}, not "none for
+     * now" — depending on which thread won (CI flake). Here the look always lands first.
+     */
+    @Test
+    void aColdFilesAnswerIsWhatMemoryHeldBeforeItsLookStarted(@TempDir Path dir) throws Exception {
+        listen();
+        EditorConfig.lookerForTest(r -> {
+            Thread look = Thread.ofVirtual().name("editorconfig-look").start(r);
+            try {
+                look.join(); // the look lands before the ask goes on
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        Files.writeString(dir.resolve(".editorconfig"), "root = true\n[*.md]\nindent_size = 3\n");
+        Path cold =
+                Files.writeString(Files.createDirectories(dir.resolve("deeper")).resolve("c.md"), "z\n");
+
+        assertEquals(Map.of(), FxTestSupport.callOnFx(() -> EditorConfig.rawFor(cold)), "none for now");
+        waitUntil(() -> told.contains(cold.toAbsolutePath().normalize()), "the look behind is told");
         assertEquals(
                 "3", FxTestSupport.callOnFx(() -> EditorConfig.rawFor(cold)).get("indent_size"));
         assertEquals(List.of(), heardOnFx);

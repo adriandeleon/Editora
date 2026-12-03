@@ -89,7 +89,7 @@ class TerminalToolWindowFxTest {
                 Files.writeString(source, "one\ntwo\nthree words here\n");
                 FxTestSupport.runOnFx(() -> terminals.panel().linkActions().openFile(source, 3, 7));
                 int[][] seen = new int[1][];
-                Await.holdsWithin(
+                Await.until(
                         () -> {
                             try {
                                 seen[0] = FxTestSupport.callOnFx(() -> {
@@ -106,7 +106,7 @@ class TerminalToolWindowFxTest {
                             }
                             return seen[0] != null && seen[0][0] == 2;
                         },
-                        Duration.ofSeconds(10));
+                        "the file opened at line 3");
                 int[] at = seen[0];
                 assertTrue(at != null, "the file opened");
                 assertEquals(2, at[0], "line 3");

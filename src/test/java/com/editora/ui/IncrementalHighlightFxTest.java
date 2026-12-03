@@ -296,7 +296,7 @@ class IncrementalHighlightFxTest {
             return b;
         });
         // The caret's line is not laid out here (no scene), so the pair is looked for off the FX thread (PERF-01).
-        Await.holdsWithin(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), Duration.ofSeconds(20));
+        Await.until(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), "the brace pair matched");
         assertEquals(List.of(0, 10), braceMatched(buffer), "the pair spans three lines");
 
         // Typed right after the "(": the new character takes on its neighbour's style, the ")" moves one
@@ -317,7 +317,7 @@ class IncrementalHighlightFxTest {
         int close = FxTestSupport.callOnFx(() -> buffer.getArea().getText().lastIndexOf('}'));
         FxTestSupport.runOnFx(() -> buffer.getArea().moveTo(open + 1));
         // Past the near window the partner is looked for off the FX thread (PERF-01): it lands a moment later.
-        Await.holdsWithin(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), Duration.ofSeconds(20));
+        Await.until(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), "the brace pair matched");
         assertEquals(List.of(open, close), braceMatched(buffer), "the class braces, four hundred lines apart");
 
         // The pass for this edit restyles one line at the top; the closing brace at the bottom has moved.

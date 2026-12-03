@@ -5,7 +5,6 @@ import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -92,6 +91,7 @@ class TypingLatencyBenchmarkTest {
             EditorBuffer b = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class[] {}));
             assertNotNull(b, "the file opened into a buffer");
+            awaitLoaded(b, file);
             FxTestSupport.runOnFx(() -> b.getFocusedArea().requestFocus());
             FxPulses.await(8); // the deferred passes run on pulses: let that many go by
             int before = pulseReceiverCount();
@@ -133,6 +133,7 @@ class TypingLatencyBenchmarkTest {
             EditorBuffer b = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class[] {}));
             assertNotNull(b, "the file opened into a buffer");
+            awaitLoaded(b, file);
             FxTestSupport.runOnFx(() -> {
                 b.getFocusedArea().requestFocus();
                 b.getFocusedArea().moveTo(10);
@@ -187,39 +188,42 @@ class TypingLatencyBenchmarkTest {
             EditorBuffer b = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class[] {}));
             assertNotNull(b, "the file opened into a buffer");
+            awaitLoaded(b, file);
             FxTestSupport.runOnFx(() -> {
                 CodeArea a = b.getFocusedArea();
                 a.requestFocus();
+                a.moveTo(a.getLength()); // the caret at the end too: a later follow of the caret keeps it on screen
                 a.showParagraphAtBottom(a.getParagraphs().size() - 1);
             });
-            // Wait for the scroll to land rather than for a fixed time: on a loaded machine the file's
-            // deferred work (highlighting, Git gutter, minimap) can outlast any sleep chosen here.
+            // Wait for the scroll to land rather than for a fixed time: on a loaded machine the file's deferred work
+            // (highlighting, Git gutter, minimap) can lay the view out again after any wait chosen here. So the end
+            // being on screen and the labels AceJump gives are read in one FX turn, and tried again until both hold.
             FxPulses.await(8);
-            Await.holdsWithin(
+            Object[] aceJump = new Object[1]; // made by the first start
+            Await.until(
                     () -> {
                         try {
                             return FxTestSupport.callOnFx(() -> {
                                 CodeArea a = b.getFocusedArea();
                                 int last = a.getParagraphs().size() - 1;
-                                if (a.getVisibleParagraphs().isEmpty() || a.lastVisibleParToAllParIndex() < last) {
-                                    a.showParagraphAtBottom(last);
-                                    return false;
+                                if (!a.getVisibleParagraphs().isEmpty() && a.lastVisibleParToAllParIndex() >= last) {
+                                    b.startAceJumpLine();
+                                    aceJump[0] = FxTestSupport.field(b, "aceJump");
+                                    Map<String, Integer> targets = FxTestSupport.field(aceJump[0], "labelToOffset");
+                                    if (targets.containsValue(a.getLength())) {
+                                        return true;
+                                    }
+                                    FxTestSupport.invoke(aceJump[0], "exit");
                                 }
-                                return true;
+                                a.showParagraphAtBottom(last);
+                                return false;
                             });
                         } catch (Exception e) {
                             throw new IllegalStateException(e);
                         }
                     },
-                    Duration.ofSeconds(3));
-            FxTestSupport.runOnFx(b::startAceJumpLine);
-            FxTestSupport.runOnFx(() -> {});
-            Object overlay = FxTestSupport.callOnFx(() -> FxTestSupport.field(b, "aceJump"));
-            Map<String, Integer> targets = FxTestSupport.callOnFx(() -> FxTestSupport.field(overlay, "labelToOffset"));
-            int length = FxTestSupport.callOnFx(() -> b.getFocusedArea().getLength());
-            assertTrue(
-                    FxTestSupport.callOnFx(() -> targets.containsValue(length)),
-                    "the empty last line is on screen and is a jump target");
+                    "the empty last line on screen as an AceJump target");
+            Object overlay = aceJump[0];
 
             int before = pulseReceiverCount();
             assertTrue(before >= 0, "pulse-receiver introspection works on this JDK");
@@ -236,6 +240,24 @@ class TypingLatencyBenchmarkTest {
         } finally {
             Files.deleteIfExists(file);
         }
+    }
+
+    /**
+     * Waits for {@code b} to hold {@code file}'s text: a text open shows an empty buffer first and reads the file off
+     * the FX thread, so the first paragraphs, their layout and the document's end are only the file's after that.
+     */
+    private static void awaitLoaded(EditorBuffer b, Path file) throws Exception {
+        String text = Files.readString(file);
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(
+                                () -> !b.isLoading() && b.getContent().equals(text));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                "the file's text in its buffer");
     }
 
     /**

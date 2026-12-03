@@ -39,7 +39,9 @@ class PtyHandleProcessPtyTest {
             Await.until(
                     () -> common.getQueuedSubmissionCount() == 0 && common.getQueuedTaskCount() == 0,
                     "the common pool took what was submitted");
-            Await.holdsWithin(PtyHandleProcessPtyTest::everyCommonPoolWorkerIsIdleOrInAPty, Await.DEFAULT_TIMEOUT);
+            Await.until(
+                    PtyHandleProcessPtyTest::everyCommonPoolWorkerIsIdleOrInAPty,
+                    "each common-pool worker idle or inside pty4j");
 
             assertFalse(aCommonPoolThreadWaitsOnAPty(), "a common-pool thread waits for the pty process");
 

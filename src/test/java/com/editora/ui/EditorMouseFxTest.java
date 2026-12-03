@@ -253,33 +253,29 @@ class EditorMouseFxTest {
             b.setBreakpointsEnabled(true);
             area.requestFocus();
         });
-        Node chevron = null;
-        for (int i = 0; i < 100 && chevron == null; i++) {
+        boolean chevronShown = false;
+        for (int i = 0; i < 100 && !chevronShown; i++) {
             settle();
-            chevron = FxTestSupport.callOnFx(() -> gutterNodes(area, ".fold-chevron").stream()
-                    .filter(n -> n instanceof Label l && !l.getText().isBlank())
-                    .findFirst()
-                    .orElse(null));
+            chevronShown = FxTestSupport.callOnFx(() -> !chevrons(area).isEmpty());
         }
-        assertNotNull(chevron, "the function on line 1 has a fold chevron");
+        assertTrue(chevronShown, "the function on line 1 has a fold chevron");
         int tail = js.indexOf("tail");
         int more = js.indexOf("more");
         FxTestSupport.runOnFx(() -> {
             area.selectRange(tail, tail + 4);
             carets(b).addCaretAt(more);
         });
-        Node target = chevron;
-        FxTestSupport.runOnFx(() -> robotClick(target));
+        // Look the chevron up again in the clicking turn: an asynchronous fold or Git-bar refresh can rebuild the
+        // gutter row after the wait above saw it, and a rebuilt row's old node has no screen bounds.
+        settle();
+        FxTestSupport.runOnFx(() -> robotClick(firstChevron(area)));
         settle();
         assertTrue(FxTestSupport.callOnFx(() -> area.isFolded(1)), "the chevron still folds");
         assertEquals("tail", FxTestSupport.callOnFx(area::getSelectedText), "the selection survives a fold click");
         assertTrue(FxTestSupport.callOnFx(b::hasMultipleCarets), "so do the extra carets");
 
         // The fold rebuilt the header's gutter row, so this is a new chevron node.
-        FxTestSupport.runOnFx(() -> robotClick(gutterNodes(area, ".fold-chevron").stream()
-                .filter(n -> n instanceof Label l && !l.getText().isBlank())
-                .findFirst()
-                .orElseThrow()));
+        FxTestSupport.runOnFx(() -> robotClick(firstChevron(area)));
         settle();
         assertFalse(FxTestSupport.callOnFx(() -> area.isFolded(1)), "and unfolds");
         assertEquals("tail", FxTestSupport.callOnFx(area::getSelectedText), "the selection survives an unfold click");
@@ -594,6 +590,17 @@ class EditorMouseFxTest {
                 .sorted(Comparator.comparingDouble(
                         n -> n.localToScreen(n.getBoundsInLocal()).getMinY()))
                 .toList();
+    }
+
+    /** The laid-out chevrons that can fold something; read them in the turn that clicks one. */
+    private static List<Node> chevrons(CodeArea area) {
+        return gutterNodes(area, ".fold-chevron").stream()
+                .filter(n -> n instanceof Label l && !l.getText().isBlank())
+                .toList();
+    }
+
+    private static Node firstChevron(CodeArea area) {
+        return chevrons(area).stream().findFirst().orElseThrow(() -> new AssertionError("no fold chevron shown"));
     }
 
     private static void robotClick(Node node) {

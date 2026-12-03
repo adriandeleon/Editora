@@ -115,19 +115,19 @@ class JdtlsProfileReloadProbeTest {
             Files.writeString(style, profile("end_of_line"));
             m.projectStyleChanged(style); // what saving it in Editora does; the folder watcher then says it changed
             m.notifyWatchedFiles(List.of(new LspManager.WatchedFile(style, LspManager.WatchedKind.CHANGED)));
-            String after = askUntil(() -> format(m, app), f -> f.contains("go() {"), Duration.ofSeconds(10));
+            String after = askUntil(() -> format(m, app), f -> f.contains("go() {"), Await.DEFAULT_TIMEOUT);
             System.out.println("PROBE after = " + after.replace("\n", "\\n"));
             assertTrue(after.contains("go() {"), "the edited profile, no restart");
 
             // back to next-line, then the profile removed: jdtls's defaults come back
             Files.writeString(style, profile("next_line"));
             m.projectStyleChanged(style);
-            String again = askUntil(() -> format(m, app), f -> f.contains("go()\n    {"), Duration.ofSeconds(10));
+            String again = askUntil(() -> format(m, app), f -> f.contains("go()\n    {"), Await.DEFAULT_TIMEOUT);
             assertTrue(again.contains("go()\n    {"), "next-line again: " + again);
             Files.delete(style);
             m.projectStyleChanged(style);
             m.notifyWatchedFiles(List.of(new LspManager.WatchedFile(style, LspManager.WatchedKind.DELETED)));
-            String removed = askUntil(() -> format(m, app), f -> f.contains("go() {"), Duration.ofSeconds(10));
+            String removed = askUntil(() -> format(m, app), f -> f.contains("go() {"), Await.DEFAULT_TIMEOUT);
             System.out.println("PROBE removed = " + removed.replace("\n", "\\n"));
             assertTrue(removed.contains("go() {"), "the removed profile no longer formats, no restart");
         } finally {
@@ -135,20 +135,22 @@ class JdtlsProfileReloadProbeTest {
         }
     }
 
-    /** Asks {@code ask} again until {@code done} holds or {@code within} passes; returns the last answer. */
+    /** Asks {@code ask} again until {@code done} holds, failing after {@code within}; returns the answer. */
     private static String askUntil(Callable<String> ask, Predicate<String> done, Duration within)
             throws InterruptedException {
         String[] last = {""};
-        Await.holdsWithin(
-                () -> {
-                    try {
-                        last[0] = ask.call();
-                    } catch (Exception e) {
-                        throw new IllegalStateException(e);
-                    }
-                    return done.test(last[0]);
-                },
-                within);
+        assertTrue(
+                Await.holdsWithin(
+                        () -> {
+                            try {
+                                last[0] = ask.call();
+                            } catch (Exception e) {
+                                throw new IllegalStateException(e);
+                            }
+                            return done.test(last[0]);
+                        },
+                        within),
+                () -> "no answer held within " + within + "; the last: " + last[0]);
         return last[0];
     }
 }

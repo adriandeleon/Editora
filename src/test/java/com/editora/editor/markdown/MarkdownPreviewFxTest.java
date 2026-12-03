@@ -37,6 +37,7 @@ import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorFx;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.BeforeAll;
@@ -402,6 +403,17 @@ class MarkdownPreviewFxTest {
 
     // --- A7 / A8: lines, not fractions -------------------------------------------------------------
 
+    /** Whether the heading "Marker {@code marker}" is built and at the top of {@code pane}. */
+    private static boolean markerAtTop(ScrollPane pane, int marker) {
+        Text heading = textNode(pane.getContent(), "Marker " + marker);
+        if (heading == null) {
+            return false;
+        }
+        double y = heading.localToScene(heading.getBoundsInLocal()).getMinY()
+                - pane.localToScene(pane.getBoundsInLocal()).getMinY();
+        return y >= -2 && y < 60;
+    }
+
     @Test
     void theSplitPreviewShowsTheEditorsTopLineWhateverSitsAboveIt() throws Exception {
         EditorBuffer[] ref = new EditorBuffer[1];
@@ -413,20 +425,57 @@ class MarkdownPreviewFxTest {
         });
         EditorBuffer buffer = ref[0];
         open(buffer, MarkdownViewMode.SPLIT);
+        int shown = EditorFx.callFx(() -> preview(buffer).showsProperty().get());
+        // Every move of the preview and of the editor, and what made it, for a failure to name the cause.
+        List<String> moves = java.util.Collections.synchronizedList(new ArrayList<>());
+        EditorFx.onFx(() -> {
+            pane(buffer)
+                    .vvalueProperty()
+                    .addListener((o, was, now) -> moves.add("preview " + was + "->" + now
+                            + " by "
+                            + java.util.Arrays.stream(new Throwable().getStackTrace())
+                                    .filter(f -> f.getClassName().startsWith("com.editora")
+                                            && !f.getClassName()
+                                                    .startsWith("com.editora.editor.markdown.MarkdownPreviewFxTest"))
+                                    .limit(3)
+                                    .map(StackTraceElement::toString)
+                                    .toList()));
+            buffer.getArea()
+                    .estimatedScrollYProperty()
+                    .addListener((o, was, now) -> moves.add("editor y " + was + "->" + now + " of "
+                            + buffer.getArea().totalHeightEstimateProperty().getValue() + " (sync busy: "
+                            + EditorFx.field(EditorFx.field(buffer, "scrollSync"), "syncing") + ", follow queued: "
+                            + EditorFx.field(EditorFx.field(buffer, "scrollSync"), "followQueued") + ")"));
+        });
         for (int marker : new int[] {5, 20, 45}) {
+            moves.clear();
             EditorFx.onFx(() -> {
                 buffer.getArea().showParagraphAtTop(lineOf(buffer, "## Marker " + marker));
                 buffer.getArea().layout();
             });
             layout(buffer);
+            // The editor's scroll offset can still settle on a later pulse (its estimate jitters while it lays out,
+            // to 0 and back), and the preview follows it a turn after it does: wait for the preview to get there.
+            // A miss is reported by the asserts below, which name the state that decided it.
+            boolean reached = Await.holdsWithin(
+                    EditorFx.checkOnFx(() -> markerAtTop(pane(buffer), marker)), Await.DEFAULT_TIMEOUT);
             EditorFx.onFx(() -> {
                 ScrollPane pane = pane(buffer);
                 Text heading = textNode(pane.getContent(), "Marker " + marker);
+                // What decides whether the preview follows the editor, for a failure to name the cause.
+                String state = " (reached=" + reached + ", hover=" + pane.isHover() + ", sync="
+                        + PreviewScrollSync.enabled() + ", showing="
+                        + preview(buffer).isShowing() + ", renders since open="
+                        + (preview(buffer).showsProperty().get() - shown) + ", editor top line="
+                        + buffer.getArea().firstVisibleParToAllParIndex() + ", editor y="
+                        + buffer.getArea().getEstimatedScrollY() + ", preview v=" + pane.getVvalue() + "; moves: "
+                        + moves + ")";
+                assertNotNull(heading, "Marker " + marker + " was never built: the preview is elsewhere" + state);
                 double top = pane.localToScene(pane.getBoundsInLocal()).getMinY();
                 double y = heading.localToScene(heading.getBoundsInLocal()).getMinY() - top;
                 assertTrue(
                         y >= -2 && y < 60,
-                        "Marker " + marker + " is at the top of the preview too, not a fraction away: y=" + y);
+                        "Marker " + marker + " is at the top of the preview too, not a fraction away: y=" + y + state);
             });
         }
         // The other way: the preview scrolled (mouse over it) to a heading brings the editor to that line.
@@ -441,6 +490,44 @@ class MarkdownPreviewFxTest {
             buffer.getArea().layout();
             assertEquals(lineOf(buffer, "## Marker 30"), ScrollAnchor.firstVisibleLine(buffer.getArea()), 1.0);
             EditorFx.hover(pane, false);
+            stage[0].close();
+            buffer.dispose();
+        });
+    }
+
+    /**
+     * Go to End brings the end of the preview into view and leaves it there. The blocks at the end are measured only
+     * once they are in view, taller than estimated here (long paragraphs that wrap), and the reflow after that kept
+     * the block at the top in place, so the reader was left short of the end (a CI flake of PreviewOnlyFxTest:
+     * "end of preview" at 0.94).
+     */
+    @Test
+    void goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured() throws Exception {
+        StringBuilder md = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            md.append("Paragraph ")
+                    .append(i)
+                    .append(' ')
+                    .append("word ".repeat(i >= 100 ? 150 : 1))
+                    .append("\n\n");
+        }
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(md.toString());
+            stage[0] = EditorFx.show(ref[0], 600, 400);
+        });
+        EditorBuffer buffer = ref[0];
+        open(buffer, MarkdownViewMode.PREVIEW);
+        EditorFx.onFx(() -> assertTrue(buffer.scrollPreview(Double.POSITIVE_INFINITY)));
+        EditorFx.awaitPulses(3); // the layouts that measure what came into view
+        EditorFx.onFx(() -> {
+            assertEquals(1.0, pane(buffer).getVvalue(), 1e-9, "still at the end");
+            assertTrue(buffer.scrollPreview(Double.NEGATIVE_INFINITY));
+        });
+        EditorFx.awaitPulses(3);
+        EditorFx.onFx(() -> {
+            assertEquals(0.0, pane(buffer).getVvalue(), 1e-9, "and Go to Start at the start");
             stage[0].close();
             buffer.dispose();
         });

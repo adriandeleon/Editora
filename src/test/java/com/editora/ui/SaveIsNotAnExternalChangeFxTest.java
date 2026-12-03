@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 
@@ -35,14 +34,12 @@ class SaveIsNotAnExternalChangeFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    private static <T> T await(Callable<T> probe) throws Exception {
-        Object[] value = new Object[1];
-        if (!Await.holdsWithin(() -> (value[0] = onFx(probe)) != null, Duration.ofSeconds(5))) {
-            throw new AssertionError("timed out");
-        }
-        @SuppressWarnings("unchecked")
-        T found = (T) value[0];
-        return found;
+    /**
+     * Waits for {@code probe}, read on the FX thread, to answer non-null. The watcher's event is the slow part: a
+     * polling watch service (macOS, or the fallback) reports a change seconds after it happened.
+     */
+    private static <T> T await(String what, Callable<T> probe) throws Exception {
+        return Await.value(() -> onFx(probe), what);
     }
 
     @Test
@@ -56,10 +53,12 @@ class SaveIsNotAnExternalChangeFxTest {
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             FxTestSupport.runOnFx(() -> panel.setRoot(dir));
             TreeView<Path> tree = FxTestSupport.field(panel, "tree");
-            TreeItem<Path> row = await(() -> tree.getRoot().getChildren().stream()
-                    .filter(item -> file.equals(item.getValue()))
-                    .findFirst()
-                    .orElse(null));
+            TreeItem<Path> row = await(
+                    "the file's row in the project tree",
+                    () -> tree.getRoot().getChildren().stream()
+                            .filter(item -> file.equals(item.getValue()))
+                            .findFirst()
+                            .orElse(null));
             EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
                 EditorBuffer b = new EditorBuffer();
                 b.setPath(file);
@@ -68,7 +67,7 @@ class SaveIsNotAnExternalChangeFxTest {
                         fx.controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, b, true);
                 return b;
             });
-            await(() -> buffer.getContent().contains("Open") ? true : null);
+            await("the file to load", () -> buffer.getContent().contains("Open") ? true : null);
             int trees = FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest);
             int lists = FxTestSupport.callOnFx(() -> panel.directoryListCountForTest);
             long stale = FxTestSupport.callOnFx(() -> FxTestSupport.<Long>field(index, "staleMarks"));
@@ -80,8 +79,12 @@ class SaveIsNotAnExternalChangeFxTest {
             async.awaitFx();
             assertEquals("// edited\nclass Open {}\n", Files.readString(file));
             // The watcher saw the write; let its debounced tick come and go.
-            await(() -> debounce.getStatus() == Animation.Status.RUNNING ? true : null);
-            await(() -> debounce.getStatus() == Animation.Status.STOPPED ? true : null);
+            await(
+                    "the watcher to report the save",
+                    () -> debounce.getStatus() == Animation.Status.RUNNING ? true : null);
+            await(
+                    "the watcher's debounced tick to pass",
+                    () -> debounce.getStatus() == Animation.Status.STOPPED ? true : null);
 
             assertEquals(trees, FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest), "no tree rebuild");
             assertEquals(lists, FxTestSupport.callOnFx(() -> panel.directoryListCountForTest), "no re-listing");

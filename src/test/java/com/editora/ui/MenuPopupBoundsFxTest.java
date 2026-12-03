@@ -4,13 +4,13 @@ import java.util.List;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -78,8 +78,11 @@ class MenuPopupBoundsFxTest {
             first.show();
         });
         try {
+            // The menu's own popup: a menu popup over this window, not a popup another test left showing.
             Window popup = FxTestSupport.callOnFx(() -> Window.getWindows().stream()
-                    .filter(w -> w.isShowing() && w instanceof PopupWindow)
+                    .filter(w -> w.isShowing()
+                            && w instanceof ContextMenu menuPopup
+                            && menuPopup.getOwnerWindow() == bar.getScene().getWindow())
                     .findFirst()
                     .orElse(null));
             Assumptions.assumeTrue(

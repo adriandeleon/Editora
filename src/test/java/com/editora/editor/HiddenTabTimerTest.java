@@ -121,7 +121,8 @@ class HiddenTabTimerTest {
         HiddenTabTimer timer = new HiddenTabTimer(
                 Duration.ofMillis(1),
                 ran::incrementAndGet,
-                d -> CompletableFuture.delayedExecutor(d.toMillis(), TimeUnit.MILLISECONDS),
+                // run on the delay scheduler's own thread, not the common pool, which other tests may keep busy
+                d -> CompletableFuture.delayedExecutor(d.toMillis(), TimeUnit.MILLISECONDS, Runnable::run),
                 r -> {
                     synchronized (fx) {
                         fx.add(r);
@@ -129,7 +130,7 @@ class HiddenTabTimerTest {
                     posted1.countDown();
                 });
         timer.start();
-        posted1.await(5, TimeUnit.SECONDS);
+        assertTrue(posted1.await(60, TimeUnit.SECONDS), "the wait ended and posted to the FX seam");
         List<Runnable> posted;
         synchronized (fx) {
             posted = new ArrayList<>(fx);

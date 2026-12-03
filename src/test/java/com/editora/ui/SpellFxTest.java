@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -66,7 +65,7 @@ class SpellFxTest {
             stage.show();
         });
         open("warmup.txt", "warm up the dictionary\n");
-        Await.holdsWithin(() -> SpellDictionaries.ifReady("en_US").isPresent(), Duration.ofSeconds(10));
+        Await.until(() -> SpellDictionaries.ifReady("en_US").isPresent(), "the en_US dictionary");
         assertTrue(SpellDictionaries.ifReady("en_US").isPresent(), "the en_US dictionary builds");
         settle();
     }
@@ -781,7 +780,9 @@ class SpellFxTest {
     @Test
     void typingInALongLineWithNoWhitespaceStaysCheap() throws Exception {
         // Minified JSON opened where it is checked (a .txt; JSON itself is off by default): no whitespace, so
-        // the whole line was one token and each misspelled word rescanned all 60 KB of it.
+        // the whole line was one token and each misspelled word rescanned all 60 KB of it. Counted, not timed:
+        // what a keystroke costs the spell check is how many lines it has to scan again (how long one scan of a
+        // long token takes is SpellCheckerTest's).
         StringBuilder sb = new StringBuilder("{");
         for (int i = 0; sb.length() < 60_000; i++) {
             sb.append("\"kee").append(i).append("\":\"A_smal_exampel_valu\",\"itms\":[\"abc\",\"recieve\"],");
@@ -789,7 +790,7 @@ class SpellFxTest {
         String minified = sb.append("\"z\":1}\n").toString();
         EditorBuffer min = open("data.min.txt", minified);
         assertTrue(FxTestSupport.callOnFx(() -> min.spell().isActive()));
-        long whole = spellCostMillis(min);
+        assertEquals(0, linesScannedByKeystrokes(min, 5), "a keystroke in the 60 KB line scans none of it");
         assertTrue(squiggled(min).isEmpty(), "a line this long is data, not a paragraph");
 
         // A long line that IS short enough to check, in the same shape: bounded squiggles, each token judged once.
@@ -797,53 +798,29 @@ class SpellFxTest {
         List<String> flagged = squiggled(shorter);
         assertTrue(flagged.contains("recieve"), "its words are checked");
         assertTrue(flagged.size() <= 250, "at most 250 squiggles on one line, got " + flagged.size());
-        long part = spellCostMillis(shorter);
-        System.out.println("[spell-perf] spell checking's share of a keystroke: 60 KB no-whitespace line " + whole
-                + " ms; 12 KB line with " + flagged.size() + " squiggles " + part + " ms");
-        // The bug this guards against cost seconds: each misspelled word rescanned the whole line.
-        assertTrue(whole < 100, "spell checking added " + whole + " ms to a keystroke in the 60 KB line");
-        assertTrue(part < 300, "spell checking added " + part + " ms to a keystroke in the 12 KB line");
+        int scanned = linesScannedByKeystrokes(shorter, 5);
+        assertTrue(
+                scanned >= 1 && scanned <= 5,
+                "each keystroke in the 12 KB line scans it once, not once per repaint or per word: " + scanned);
     }
 
     /**
-     * What spell checking adds to a keystroke in {@code b}: the fastest of a few keystrokes with it on, less the
-     * fastest with it off, measured in turns after a warm-up. A keystroke's own time is mostly laying out the long
-     * line, which spell checking does not change, and on a shared CI runner it swung from 31 to 528 ms for the same
-     * 60 KB keystroke on macOS, mostly on the first, cold measurement. Other work on the machine only ever adds
-     * time, so the fastest of each kind is the closest to what the work itself costs.
+     * Types {@code keystrokes} characters into {@code b}'s first line, letting each settle and repaint, and answers
+     * how many lines the spell check scanned for them. Lookups run in place in this class, so a scan never waits
+     * for a verdict and a repaint of unchanged text is a cache hit.
      */
-    private static long spellCostMillis(EditorBuffer b) throws Exception {
-        fastestKeystrokeMillis(b); // warm-up: the first keystrokes in a fresh line compile the paths they take
-        long on = Long.MAX_VALUE;
-        long off = Long.MAX_VALUE;
-        try {
-            for (int round = 0; round < 3; round++) {
-                setSpell(b, true);
-                on = Math.min(on, fastestKeystrokeMillis(b));
-                setSpell(b, false);
-                off = Math.min(off, fastestKeystrokeMillis(b));
-            }
-        } finally {
-            setSpell(b, true);
-        }
-        return Math.max(0, on - off);
-    }
-
-    private static void setSpell(EditorBuffer b, boolean on) throws Exception {
-        FxTestSupport.runOnFx(() -> b.spell().setEnabled(on));
-        settle(() -> b); // switching it on checks the document; that is not part of a keystroke
-    }
-
-    private static long fastestKeystrokeMillis(EditorBuffer b) throws Exception {
-        long fastest = Long.MAX_VALUE;
-        for (int i = 0; i < 5; i++) {
-            long t0 = System.nanoTime();
+    private static int linesScannedByKeystrokes(EditorBuffer b, int keystrokes) throws Exception {
+        int before = linesScanned(b);
+        for (int i = 0; i < keystrokes; i++) {
             FxTestSupport.runOnFx(() -> b.getArea().insertText(10, "x"));
-            FxTestSupport.drainFx();
-            FxTestSupport.drainFx();
-            fastest = Math.min(fastest, (System.nanoTime() - t0) / 1_000_000);
+            settle(() -> b);
         }
-        return fastest;
+        return linesScanned(b) - before;
+    }
+
+    private static int linesScanned(EditorBuffer b) throws Exception {
+        return FxTestSupport.callOnFx(
+                () -> (int) FxTestSupport.call(overlay(b), "linesScannedForTest", new Class[] {}));
     }
 
     private static int wordsMeasured(Object overlay) throws Exception {

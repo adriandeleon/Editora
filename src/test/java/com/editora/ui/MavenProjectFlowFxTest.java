@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -434,7 +433,7 @@ class MavenProjectFlowFxTest {
             Files.writeString(dir.resolve("taken").resolve("demo-app").resolve("README"), "x");
             FxTestSupport.runOnFx(() -> location.setText(dir.resolve("taken").toString() + "/"));
             // The folder is looked at off the FX thread (PERF-01): the form refuses it when the answer lands.
-            OnFx.holdsWithin(create::isDisabled, Duration.ofSeconds(10));
+            OnFx.until(create::isDisabled, "Create refused for a taken folder");
             assertTrue(FxTestSupport.callOnFx(create::isDisabled));
             assertEquals(tr("dialog.mavenProject.exists", dir.resolve("taken").resolve("demo-app")), rig.hint(card));
             FxTestSupport.runOnFx(create::fire);
@@ -529,7 +528,7 @@ class MavenProjectFlowFxTest {
                 OffFx.runnerForTest((n, task) -> task.run()); // in place again, as the class runs
             }
             held.forEach(Runnable::run); // the looks land
-            OnFx.holdsWithin(() -> !create.isDisabled(), Duration.ofSeconds(10));
+            OnFx.until(() -> !create.isDisabled(), "Create enabled once the looks land");
             assertFalse(FxTestSupport.callOnFx(create::isDisabled));
             assertEquals(tr("dialog.mavenProject.willCreate", projectDir), rig.hint(card));
 

@@ -51,6 +51,9 @@ class ProjectExternalChangeFxTest {
         ProjectPanel panel = FxTestSupport.callOnFx(() -> {
             ProjectPanel p = DisposedPanels.track(new ProjectPanel(x -> {}, (a, b) -> {}, x -> {}, x -> false));
             p.setOnExternalChange(fired::incrementAndGet);
+            // The throttle's clock stands still: every flush below is "within two seconds" of the last, however
+            // long this machine takes between the steps.
+            p.externalThrottleClockForTest = () -> 1_000_000L;
             p.setRoot(root);
             return p;
         });
@@ -72,17 +75,15 @@ class ProjectExternalChangeFxTest {
         // ...but an outside change landing in that same window still does — once the throttle
         // that holds back a second external flush within two seconds ends (F2: a build's bursts of created and
         // deleted files no longer run git status four times a second); never dropped.
+        // One FX turn: the throttle is a real timer, and it must not end on its own between the checks.
+        PauseTransition throttle = FxTestSupport.field(panel, "externalThrottle");
         FxTestSupport.runOnFx(() -> {
             queue(panel, root.resolve("made-by-a-build.txt"));
             fireWatchDebounce(panel);
+            assertEquals(1, fired.get(), "held back by the throttle");
+            assertEquals(Animation.Status.RUNNING, throttle.getStatus(), "with a flush at the end of the throttle");
+            throttle.getOnFinished().handle(new ActionEvent());
         });
-        assertEquals(1, fired.get(), "held back by the throttle");
-        PauseTransition throttle = FxTestSupport.field(panel, "externalThrottle");
-        assertEquals(
-                Animation.Status.RUNNING,
-                FxTestSupport.callOnFx(throttle::getStatus),
-                "with a flush at the end of the throttle");
-        FxTestSupport.runOnFx(() -> throttle.getOnFinished().handle(new ActionEvent()));
         assertEquals(2, fired.get(), "an outside change right after a self-change fires the hook");
 
         FxTestSupport.runOnFx(panel::dispose);

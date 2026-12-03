@@ -1,6 +1,5 @@
 package com.editora.completion;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -57,9 +56,10 @@ class DictionaryWordsTest {
 
     @Test
     void startingWithMergesDictionaryAndUserWords() {
-        DictionaryWords.clearCache();
-        DictionaryWords.putForTest("en_US", List.of("alpha", "alpine", "beta"));
-        List<String> out = DictionaryWords.startingWith("en_US", "alp", Set.of("alpaca"), 10);
+        // A language no dictionary ships: no load of a real one (an earlier test's, still running) can replace it.
+        String lang = "test_XX";
+        DictionaryWords.putForTest(lang, List.of("alpha", "alpine", "beta"));
+        List<String> out = DictionaryWords.startingWith(lang, "alp", Set.of("alpaca"), 10);
         assertTrue(out.contains("alpha"), out.toString());
         assertTrue(out.contains("alpine"), out.toString());
         assertTrue(out.contains("alpaca"), "user word merged " + out);
@@ -78,8 +78,7 @@ class DictionaryWordsTest {
         }
         DictionaryWords.clearCache();
         DictionaryWords.ensureLoaded("es_MX", null);
-        Await.holdsWithin(() -> DictionaryWords.isReady("es_MX"), Duration.ofSeconds(10));
-        assertTrue(DictionaryWords.isReady("es_MX"), "the es_MX word list loads");
+        Await.until(() -> DictionaryWords.isReady("es_MX"), "the es_MX word list loads");
         List<String> out = DictionaryWords.startingWith("es_MX", "desar", Set.of(), 10);
         assertFalse(out.isEmpty(), "es_MX offers words for \"desar\"");
         DictionaryWords.clearCache();

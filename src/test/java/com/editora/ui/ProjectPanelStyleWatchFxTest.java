@@ -46,7 +46,7 @@ class ProjectPanelStyleWatchFxTest {
                     "the watch on .settings",
                     Duration.ofSeconds(10));
             Files.writeString(profile, "<profiles version=\"2\"/>"); // by git, a teammate's script, another editor
-            PulseChecks.holdsWithin(() -> changed.contains(profile), Duration.ofSeconds(15));
+            PulseChecks.until(() -> changed.contains(profile), "the watch to report " + profile);
             assertTrue(changed.contains(profile), changed.toString());
         } finally {
             FxTestSupport.runOnFx(panel::dispose);

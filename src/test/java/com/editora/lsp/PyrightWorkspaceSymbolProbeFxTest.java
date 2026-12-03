@@ -56,13 +56,14 @@ class PyrightWorkspaceSymbolProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "python", text));
-            Await.holdsWithin(() -> manager.supportsWorkspaceSymbols(file), Duration.ofSeconds(60));
-            assumeTrue(manager.supportsWorkspaceSymbols(file), "pyright-langserver did not start");
+            assumeTrue(
+                    Await.holdsWithin(() -> manager.supportsWorkspaceSymbols(file), Duration.ofSeconds(60)),
+                    "pyright-langserver did not start");
 
             List<List<LspManager.WorkspaceSymbolMatch>> partials = new CopyOnWriteArrayList<>();
             var latest = new AtomicReference<List<LspManager.WorkspaceSymbolMatch>>(List.of());
             // Ask again until Pyright has read both files (it answers from what it has indexed so far).
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         partials.clear();
                         var answer = new CompletableFuture<List<LspManager.WorkspaceSymbolMatch>>();
@@ -75,6 +76,7 @@ class PyrightWorkspaceSymbolProbeFxTest {
                         }
                         return named(latest.get(), "ItemPrice");
                     },
+                    "Pyright indexed both files (ItemPrice)",
                     Duration.ofSeconds(60));
             List<LspManager.WorkspaceSymbolMatch> got = latest.get();
 

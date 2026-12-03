@@ -103,6 +103,29 @@ class TrustStoreTest {
         assertEquals(1, store.trustedRoots().size());
     }
 
+    /**
+     * Regression: a folder trusted on the FX thread before its real path was known is stored as it was spelled
+     * (canonical never looks on the FX thread). On macOS a temp folder is {@code /var/…} spelled and
+     * {@code /private/var/…} resolved, and a {@code .venv} in a folder trusted that way was still held back as
+     * untrusted (PythonInterpreterStatusFxTest failed on every cold macOS shard).
+     */
+    @Test
+    void aRootStoredUnderALinkedSpellingCoversTheFolderItResolvesTo(@TempDir Path dir) throws Exception {
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path link = dir.resolve("link");
+        try {
+            Files.createSymbolicLink(link, real);
+        } catch (UnsupportedOperationException | IOException e) {
+            return; // no symlink support (e.g. Windows without privilege) — nothing to assert
+        }
+        Path venv = Files.createDirectories(real.resolve("proj/.venv"));
+        TrustStore store = new TrustStore();
+        store.roots.put(link.resolve("proj").toString(), true); // what trust() stores on a cold FX thread
+        assertTrue(store.isTrusted(venv), "the folder the trusted spelling resolves to is trusted");
+        assertTrue(store.isTrusted(link.resolve("proj/.venv")));
+        assertFalse(store.isTrusted(real), "not its parent");
+    }
+
     @Test
     void anUnparseableStoredKeyIsIgnoredRatherThanThrowing(@TempDir Path dir) {
         TrustStore store = new TrustStore();

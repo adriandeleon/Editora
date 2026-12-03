@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Application;
@@ -459,15 +460,18 @@ class SettingsFrameFxTest {
     }
 
     /**
-     * Answers the next dialog that opens: {@code inspect} sees its pane first, then {@code button} is fired.
-     * Runs off the FX thread, because the dialog's showAndWait holds the FX call that opened it.
+     * Answers the next dialog titled {@code title} to open: {@code inspect} sees its pane first, then {@code
+     * button} is fired. Only that dialog: one another test class left showing in this JVM is not this test's.
+     * Runs off the FX thread, because the dialog's showAndWait holds the FX call that opened it; what went wrong
+     * in there is left in {@code failure} for the test to rethrow after joining.
      */
-    static Thread answerDialog(Consumer<DialogPane> inspect, ButtonType button) {
+    static Thread answerDialog(
+            String title, Consumer<DialogPane> inspect, ButtonType button, AtomicReference<Throwable> failure) {
         Thread t = new Thread(() -> {
             try {
-                Await.holdsWithin(() -> answered(inspect, button), Duration.ofSeconds(10));
-            } catch (Exception e) {
-                // no dialog to answer, or the inspection failed: the test's own checks say which
+                Await.until(() -> answered(title, inspect, button), "the \"" + title + "\" dialog");
+            } catch (Throwable e) {
+                failure.set(e);
             }
         });
         t.setDaemon(true);
@@ -475,12 +479,15 @@ class SettingsFrameFxTest {
         return t;
     }
 
-    /** Answers the showing dialog, if there is one, with {@code button} after {@code inspect} looked at it. */
-    private static boolean answered(Consumer<DialogPane> inspect, ButtonType button) {
+    /** Answers the showing dialog titled {@code title}, if there is one, with {@code button} after {@code inspect}. */
+    private static boolean answered(String title, Consumer<DialogPane> inspect, ButtonType button) {
         boolean[] done = {false};
         FxTestSupport.runOnFxUnchecked(() -> {
             for (Window w : Window.getWindows().stream().toList()) {
-                if (w.isShowing() && w.getScene().getRoot() instanceof DialogPane pane) {
+                if (w.isShowing()
+                        && w instanceof Stage stage
+                        && title.equals(stage.getTitle())
+                        && w.getScene().getRoot() instanceof DialogPane pane) {
                     inspect.accept(pane);
                     ButtonType match = pane.getButtonTypes().stream()
                             .filter(bt -> bt.getText().equals(button.getText()))
@@ -508,15 +515,21 @@ class SettingsFrameFxTest {
                 window.show(FxTestSupport.<Stage>field(fx.controller, "stage"));
             });
             String[] seen = new String[2];
+            AtomicReference<Throwable> answerFailed = new AtomicReference<>();
             Thread answer = answerDialog(
+                    Messages.tr("settings.reset.title"),
                     pane -> {
                         seen[0] = pane.getContentText();
                         Button cancel = FxDialogs.button(pane, ButtonBar.ButtonData.CANCEL_CLOSE);
                         seen[1] = String.valueOf(cancel.isDefaultButton());
                     },
-                    findButton("settings.reset.button"));
+                    findButton("settings.reset.button"),
+                    answerFailed);
             FxTestSupport.runOnFx(() -> FxTestSupport.call(window, "resetAll", new Class<?>[0]));
             answer.join();
+            if (answerFailed.get() != null) {
+                throw new AssertionError("answering the reset question", answerFailed.get());
+            }
             assertTrue(seen[0].contains("settings.json.before-reset-"), "the dialog names the backup: " + seen[0]);
             assertTrue(seen[0].contains(Messages.tr("settings.restore.button")), "and how to undo it");
             assertEquals("true", seen[1], "Enter cancels");

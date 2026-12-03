@@ -415,6 +415,47 @@ class TerminalPanelFxTest {
         assertEquals(null, fx(() -> panel.activeView().linkTipText()), "and hides off it");
     }
 
+    /**
+     * A hover is looked up only if the emulator's lock is free at once; otherwise the last answer stood, so a pointer
+     * moved off a link while output was being written kept the link's tip (and hand cursor) until it moved again. On a
+     * loaded CI runner {@link #anOsc8LinkOpensItsTargetNotItsTextAndOnlySafeSchemesAreLinks} saw the tip "hides off
+     * it" fail that way. Here the test holds the lock while the pointer leaves the link.
+     */
+    @Test
+    void aHoverAnsweredWhileTheEmulatorHeldItsLockIsAskedAgain() throws Exception {
+        show(fakeShells(), (title, programs) -> true, null);
+        fx(() -> {
+            panel.setLinkActions(new LinkActions() {
+                @Override
+                public void openUrl(String url) {}
+
+                @Override
+                public void openFile(Path f, int line, int column) {}
+            });
+            panel.newTerminal();
+            return null;
+        });
+        String st = "\u001b\\";
+        shells.get(0).emit("\u001b]8;;https://example.com/manual" + st + "the manual\u001b]8;;" + st + " end\r\n");
+        await(() -> call(() -> screen().contains("end")), "the output on screen");
+        await(
+                () -> call(() ->
+                        panel.activeView().getWidth() > 0 && panel.activeView().getHeight() > 0),
+                "a layout");
+        mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
+        assertEquals("https://example.com/manual", fx(() -> panel.activeView().linkTipText()));
+
+        com.jediterm.terminal.model.TerminalTextBuffer buffer = FxTestSupport.field(panel.activeView(), "buffer");
+        buffer.lock(); // as the emulator's thread does while it writes output
+        try {
+            // Only this event while the lock is held: other FX work may wait for it, as it waits for the emulator.
+            mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 12, 0);
+        } finally {
+            buffer.unlock();
+        }
+        await(() -> call(() -> panel.activeView().linkTipText() == null), "the tip hides once the lock is free");
+    }
+
     @Test
     void aRemoteShellsLinkIsCheckedOffTheFxThread(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         // A file system other than this machine's stands in for SFTP, where every check asks the host.
@@ -1020,6 +1061,9 @@ class TerminalPanelFxTest {
     void closingARemoteTabAsksItsHostOffTheFxThread() throws Exception {
         CountDownLatch answer = new CountDownLatch(1);
         List<String> asked = new CopyOnWriteArrayList<>();
+        // The witnesses: the host's answer has come back, and the thread it was asked on.
+        AtomicBoolean hostAnswered = new AtomicBoolean();
+        List<Boolean> askedOnFx = new CopyOnWriteArrayList<>();
         TerminalPanel.Shells fake = fakeShells();
         show(
                 (dir, shell) -> (columns, rows) -> {
@@ -1034,27 +1078,33 @@ class TerminalPanelFxTest {
                 Path.of(System.getProperty("java.io.tmpdir")));
         fx(() -> {
             panel.setRemotePrograms((dir, pid) -> {
+                askedOnFx.add(Platform.isFxApplicationThread());
                 try {
                     answer.await(10, TimeUnit.SECONDS); // a slow host
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
+                hostAnswered.set(true);
                 return List.of("vim");
             });
             panel.newTerminal();
             return null;
         });
-        long t0 = System.nanoTime();
         fx(() -> {
             panel.closeActive();
             return null;
         });
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0) < 1_000, "the FX thread did not wait");
+        // The host is held until the latch below is released: had the FX thread waited for it, closeActive would
+        // only have returned once the host's answer was in.
+        assertFalse(hostAnswered.get(), "the FX thread did not wait for the host");
         assertEquals(1, fx(panel::terminalCount), "the tab stays while the host is asked");
         assertTrue(fx(() -> panel.isAskingToClose(panel.activeTab())));
         answer.countDown();
         await(() -> call(() -> panel.terminalCount() == 0), "the close once the host answered");
         assertEquals(List.of("vim"), asked);
+        assertTrue(
+                !askedOnFx.isEmpty() && !askedOnFx.contains(true),
+                "the host was asked off the FX thread: " + askedOnFx);
     }
 
     @Test

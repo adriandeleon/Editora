@@ -648,6 +648,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private final List<FsChange> queuedExternal = new ArrayList<>();
     private boolean queuedUnknown;
     private long lastExternalNotifyMs;
+    /** The clock the external-change throttle is measured on; a test fixes it instead of racing the throttle. */
+    LongSupplier externalThrottleClockForTest = System::currentTimeMillis;
     /** Counts whole-tree refreshes and single-directory listings; read by tests. */
     int treeRefreshCountForTest;
 
@@ -2216,7 +2218,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             // An external change → refresh Git/Commit stripe, build markers, diffs (#529).
             queuedExternal.addAll(plan.external());
             queuedUnknown |= plan.unknown();
-            long sinceLast = System.currentTimeMillis() - lastExternalNotifyMs;
+            long sinceLast = externalThrottleClockForTest.getAsLong() - lastExternalNotifyMs;
             // Entries that came or went are listed above at once; what they cost Git, the build tools and the diffs
             // waits for the throttle like a rewrite does (F2), with a flush at its end.
             if (ProjectWatchChanges.flushNow(plan.unknown(), sinceLast, MODIFY_THROTTLE_MS)) {
@@ -2238,7 +2240,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 new ProjectWatchChanges.Plan(false, Set.of(), List.of(), List.copyOf(queuedExternal), queuedUnknown);
         queuedExternal.clear();
         queuedUnknown = false;
-        lastExternalNotifyMs = System.currentTimeMillis();
+        lastExternalNotifyMs = externalThrottleClockForTest.getAsLong();
         onExternalChange.accept(plan);
     }
 

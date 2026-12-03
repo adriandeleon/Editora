@@ -238,8 +238,9 @@ class JsDebugStartFxTest {
             dap.setProgramConsole(true);
             dap.startLaunch(source, "javascript", (options, chosen) -> {});
         });
-        Await.holdsWithin(() -> adapter.sessionCount() > 0, Duration.ofSeconds(WAIT));
-        assertTrue(adapter.sessionCount() > 0, "no session; errors " + errors + ", output " + output);
+        assertTrue(
+                Await.holdsWithin(() -> adapter.sessionCount() > 0, Duration.ofSeconds(WAIT)),
+                () -> "no session; errors " + errors + ", output " + output);
         FakeDebugAdapter.Session session = adapter.awaitSession();
         session.awaitRequest("launch");
         Path marker = dir.resolve("program-ran");

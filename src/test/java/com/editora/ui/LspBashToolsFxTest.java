@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 
 import com.editora.lsp.LspTestHooks;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +57,9 @@ class LspBashToolsFxTest {
 
         fx.run(() -> fx.coordinator.formatDocument());
         // Whether shfmt is there is looked at off the FX thread before the command says anything: never a guess.
-        OnFx.holdsWithin(() -> !tr("status.lsp.formatting").equals(fx.host.lastStatus()), Duration.ofSeconds(10));
+        OnFx.until(
+                () -> !tr("status.lsp.formatting").equals(fx.host.lastStatus()),
+                "the format to say more than \"formatting\"");
         fx.settle();
 
         assertEquals(tr("status.lsp.bashNoShfmt"), fx.host.lastStatus());

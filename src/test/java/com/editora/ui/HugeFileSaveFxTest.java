@@ -2,7 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -77,7 +77,11 @@ class HugeFileSaveFxTest {
         // The reflex: Ctrl/Cmd-S. No edit, not dirty — this used to overwrite the file with the slice.
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> registry.run("file.save"));
-        FxTestSupport.runOnFx(() -> {});
+        // A save that got through would write on the save thread: let it finish before saying nothing was written.
+        FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
+        FxTestSupport.drainFx();
+        workflows.autoSaveExecutor.submit(() -> {}).get(30, TimeUnit.SECONDS);
+        FxTestSupport.drainFx();
 
         assertEquals(whole, Files.readString(file), "the file on disk must be untouched — a save would destroy it");
     }
@@ -117,8 +121,7 @@ class HugeFileSaveFxTest {
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> registry.run("file.save"));
         // the save writes off the FX thread: the file is what tells
-        Await.holdsWithin(
-                FxTestSupport.unchecked(() -> "hello\nworld\n".equals(Files.readString(file))), Duration.ofSeconds(2));
+        Await.until(FxTestSupport.unchecked(() -> "hello\nworld\n".equals(Files.readString(file))), "the save to land");
 
         assertEquals("hello\nworld\n", Files.readString(file), "a normal save still writes");
     }

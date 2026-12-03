@@ -95,13 +95,25 @@ public final class PreviewFind {
         this.matchCase = matchCase;
         this.regex = regex;
         this.wholeWord = wholeWord;
-        collect(() -> {
+        Runnable[] answer = new Runnable[1];
+        answer[0] = () -> {
+            if (unanswered == answer[0]) {
+                unanswered = null;
+            }
             markShown();
             current = hits.isEmpty() ? -1 : firstAtOrBelow(preview.scrollY());
             show();
             found.accept(hits.size());
-        });
+        };
+        unanswered = answer[0];
+        collect(answer[0]);
     }
+
+    /**
+     * The completion of the search asked last, until it has run. A re-render's {@link #reapply} while it is out
+     * searches again with it: dropped, the Find bar was never told the count (it read blank over four marks).
+     */
+    private @Nullable Runnable unanswered;
 
     /** Makes the next (or previous) match current, wrapping around, and scrolls to it. Returns its index. */
     public int step(boolean forward) {
@@ -117,6 +129,7 @@ public final class PreviewFind {
     /** Removes every mark and forgets the query. */
     public void clear() {
         asked++; // a search still out is dropped
+        unanswered = null;
         unmark();
         hits.clear();
         query = "";
@@ -126,6 +139,10 @@ public final class PreviewFind {
     /** After a re-render: finds the same query again (rebuilt blocks lost their marks) without scrolling. */
     void reapply() {
         if (!active()) {
+            return;
+        }
+        if (unanswered != null) {
+            collect(unanswered); // the search is still out: this one answers it, on the rebuilt blocks
             return;
         }
         int was = current;

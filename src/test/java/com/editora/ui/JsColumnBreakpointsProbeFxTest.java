@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -92,16 +93,19 @@ class JsColumnBreakpointsProbeFxTest {
             // what the gutter last showed for the line, for a failure's message: looked at after each pulse
             Thread watch = Thread.ofVirtual().start(() -> {
                 try {
-                    Await.holdsWithin(
-                            () -> {
-                                Object live =
-                                        call(() -> b.getBreakpointManager().live(LINE));
-                                if (live != null) {
-                                    lastLive = live;
-                                }
-                                return false;
-                            },
-                            Duration.ofSeconds(10));
+                    // a sampler, not a wait: its condition never holds, so it looks after each pulse for ten seconds
+                    assertFalse(
+                            Await.holdsWithin(
+                                    () -> {
+                                        Object live = call(
+                                                () -> b.getBreakpointManager().live(LINE));
+                                        if (live != null) {
+                                            lastLive = live;
+                                        }
+                                        return false;
+                                    },
+                                    Duration.ofSeconds(10)),
+                            "the sampler's condition never holds");
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }

@@ -108,7 +108,7 @@ class JdtlsResolveMainClassProbeTest {
 
             // The project import is asynchronous; ask again until it answers rather than sleeping an interval.
             int[] attempts = {0};
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         int attempt = ++attempts[0];
                         Object res;
@@ -137,6 +137,7 @@ class JdtlsResolveMainClassProbeTest {
                         }
                         return false;
                     },
+                    "jdtls resolves the main class",
                     Duration.ofSeconds(120));
         } finally {
             proc.destroyForcibly();

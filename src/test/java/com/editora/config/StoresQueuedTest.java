@@ -3,7 +3,6 @@ package com.editora.config;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -228,7 +227,7 @@ class StoresQueuedTest {
         shared.agentSessions(h -> order.add("first"));
         shared.agentSessions(h -> order.add("second"));
         shared.readAgentSessionsAhead().get(10, TimeUnit.SECONDS);
-        Await.holdsWithin(() -> !toFx.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !toFx.isEmpty(), "the read hands its callbacks to the FX queue");
         toFx.forEach(Runnable::run);
         assertEquals(List.of("first", "second"), order);
         shared.agentSessions(h -> order.add("third")); // read: at once

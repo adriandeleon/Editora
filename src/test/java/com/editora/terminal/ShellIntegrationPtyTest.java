@@ -3,7 +3,6 @@ package com.editora.terminal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -195,7 +194,7 @@ class ShellIntegrationPtyTest {
     }
 
     private void await(String what, BooleanSupplier done) throws InterruptedException {
-        Await.holdsWithin(done, Duration.ofSeconds(20));
-        assertTrue(done.getAsBoolean(), () -> "timed out waiting for " + what + ": " + events);
+        assertTrue(
+                Await.holdsWithin(done, Await.DEFAULT_TIMEOUT), () -> "timed out waiting for " + what + ": " + events);
     }
 }

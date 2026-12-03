@@ -239,7 +239,7 @@ class SearchEverywhereFxTest {
     private static KeyEvent awaitPress(List<KeyEvent> seen, int from, KeyCode code, int seconds) throws Exception {
         FxTestSupport.drainFx();
         KeyEvent[] found = new KeyEvent[1];
-        Await.holdsWithin(
+        boolean pressed = Await.holdsWithin(
                 () -> {
                     for (int i = from; i < seen.size(); i++) {
                         KeyEvent e = seen.get(i);
@@ -251,7 +251,7 @@ class SearchEverywhereFxTest {
                     return false;
                 },
                 Duration.ofSeconds(seconds));
-        return found[0];
+        return pressed ? found[0] : null; // a press may not come: the caller presses again
     }
 
     /** The recorded key events, short: {@code PRESSED U [meta]}, {@code TYPED 'u'}, for a failure message. */

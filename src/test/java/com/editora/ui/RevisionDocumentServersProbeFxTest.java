@@ -400,16 +400,19 @@ class RevisionDocumentServersProbeFxTest {
     private static String hover(LspManager m, Path file, int line, int col, Duration wait) throws InterruptedException {
         long deadline = System.nanoTime() + wait.toNanos();
         String[] last = {null};
-        Await.holdsWithin(
+        boolean answered = Await.holdsWithin(
                 () -> {
                     long left = deadline - System.nanoTime();
                     if (left <= 0) {
-                        return true;
+                        return false;
                     }
                     last[0] = hoverOnce(m, file, line, col, Duration.ofNanos(left));
                     return last[0] != null && !last[0].isBlank();
                 },
                 wait);
+        if (!answered) { // the caller asserts on the hover, with the server's log
+            System.out.println("no hover within " + wait + "; the last answer: " + last[0]);
+        }
         return last[0];
     }
 

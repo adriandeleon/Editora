@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
@@ -200,6 +201,9 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
             return size() > REMEMBERED_FILES;
         }
     };
+
+    /** The wall clock "Today" and "5 minutes ago" are measured against. TEST SEAM: a test sets a fixed one. */
+    LongSupplier clockMillis = System::currentTimeMillis;
 
     public FileHistoryPanel(Actions actions) {
         this.actions = actions;
@@ -1341,10 +1345,10 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
         return HistoryRowText.fullText(epochMillis, ZoneId.systemDefault(), locale());
     }
 
-    private static String dayCaption(long epochMillis) {
+    private String dayCaption(long epochMillis) {
         ZoneId zone = ZoneId.systemDefault();
         LocalDate day = HistoryRowText.dayOf(epochMillis, zone);
-        return switch (HistoryRowText.dayKind(day, LocalDate.now(zone))) {
+        return switch (HistoryRowText.dayKind(day, HistoryRowText.dayOf(clockMillis.getAsLong(), zone))) {
             case TODAY -> tr("history.day.today");
             case YESTERDAY -> tr("history.day.yesterday");
             case DATED -> HistoryRowText.dayText(day, locale());
@@ -1352,8 +1356,8 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
     }
 
     /** Localized "N minutes ago"-style label (reuses the blame relative-time bucketing + i18n keys). */
-    private static String timeLabel(long epochMillis) {
-        RelativeTime.Span span = RelativeTime.of(epochMillis / 1000, System.currentTimeMillis() / 1000);
+    private String timeLabel(long epochMillis) {
+        RelativeTime.Span span = RelativeTime.of(epochMillis / 1000, clockMillis.getAsLong() / 1000);
         long v = span.value();
         return switch (span.unit()) {
             case NOW -> tr("blame.now");

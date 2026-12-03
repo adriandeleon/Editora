@@ -764,45 +764,48 @@ class EditorInteractionFxTest {
 
     @Test
     void hoveringAnIdentifierWhileSuspendedShowsItsValue() throws Exception {
-        EditorFx.onFx(() -> {
-            String source = "int total = count + 1;";
-            EditorBuffer buffer = buffer("java", source);
-            List<String> asked = new ArrayList<>();
-            Map<String, String> values = new HashMap<>();
-            values.put("total", "42");
-            values.put("count", " ");
-            buffer.setDebugHoverEvaluator((word, sink) -> {
-                asked.add(word);
-                sink.accept(values.get(word));
+        try {
+            EditorFx.onFx(() -> {
+                String source = "int total = count + 1;";
+                EditorBuffer buffer = buffer("java", source);
+                List<String> asked = new ArrayList<>();
+                Map<String, String> values = new HashMap<>();
+                values.put("total", "42");
+                values.put("count", " ");
+                buffer.setDebugHoverEvaluator((word, sink) -> {
+                    asked.add(word);
+                    sink.accept(values.get(word));
+                });
+                Stage stage = EditorFx.show(buffer, 600, 300);
+                DebugHover.setDebounceForTest(Duration.ZERO); // evaluate at once (debounce: its own test)
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
+                assertTrue(asked.isEmpty(), "not suspended: hovering evaluates nothing");
+
+                buffer.setDebugHoverActive(true);
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
+                Tooltip tip = ((DebugHover) EditorFx.field(buffer, "debugHover")).tooltip();
+                assertNotNull(tip);
+                assertTrue(tip.isShowing());
+                assertEquals("total = 42", tip.getText());
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 2, false, false));
+                assertEquals(List.of("total"), asked, "one evaluation for each hovered word");
+
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("count") + 1, false, false));
+                assertEquals(List.of("total", "count"), asked);
+                assertEquals("total = 42", tip.getText(), "a blank value shows nothing new");
+
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("="), false, false)); // not an identifier
+                assertFalse(tip.isShowing());
+                buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
+                assertTrue(tip.isShowing(), "back on the word: evaluated again");
+                buffer.setDebugHoverActive(false);
+                assertFalse(tip.isShowing(), "resuming hides the value");
+                stage.close();
+                buffer.dispose();
             });
-            Stage stage = EditorFx.show(buffer, 600, 300);
-            DebugHover.setDebounceForTest(Duration.ZERO); // evaluate at once (debounce: its own test)
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
-            assertTrue(asked.isEmpty(), "not suspended: hovering evaluates nothing");
-
-            buffer.setDebugHoverActive(true);
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
-            Tooltip tip = ((DebugHover) EditorFx.field(buffer, "debugHover")).tooltip();
-            assertNotNull(tip);
-            assertTrue(tip.isShowing());
-            assertEquals("total = 42", tip.getText());
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 2, false, false));
-            assertEquals(List.of("total"), asked, "one evaluation for each hovered word");
-
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("count") + 1, false, false));
-            assertEquals(List.of("total", "count"), asked);
-            assertEquals("total = 42", tip.getText(), "a blank value shows nothing new");
-
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("="), false, false)); // not an identifier
-            assertFalse(tip.isShowing());
-            buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
-            assertTrue(tip.isShowing(), "back on the word: evaluated again");
-            buffer.setDebugHoverActive(false);
-            assertFalse(tip.isShowing(), "resuming hides the value");
-            DebugHover.setDebounceForTest(null);
-            stage.close();
-            buffer.dispose();
-        });
+        } finally {
+            EditorFx.onFx(() -> DebugHover.setDebounceForTest(null)); // process-wide: never left at zero
+        }
     }
 
     private static <T extends Node> T find(Node root, Class<T> type, String styleClass) {

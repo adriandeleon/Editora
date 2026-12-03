@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +13,7 @@ import javafx.stage.Stage;
 
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -80,7 +80,7 @@ class DebugExceptionCardFxTest {
     /** Waits for the card to be showing ({@code on}) or not: it is placed once the editor has drawn the line. */
     private static void awaitShowing(DebugExceptionCard card, boolean on) throws Exception {
         EventuallyFx.untilOnFx(
-                "the card to become " + (on ? "shown" : "hidden"), Duration.ofSeconds(3), () -> card.isShowing() == on);
+                "the card to become " + (on ? "shown" : "hidden"), Await.DEFAULT_TIMEOUT, () -> card.isShowing() == on);
     }
 
     private static String text() {
