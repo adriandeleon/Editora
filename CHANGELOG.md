@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
+  the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
+  fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
+  todo and the messages are written by Editora, whatever `GIT_EDITOR` says — and uncommitted changes are carried
+  across. A conflict stops the rebase for the Commit window, as any rebase does; a range with a merge is refused.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,

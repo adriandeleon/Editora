@@ -30,6 +30,7 @@ import com.editora.git.GitRefNames;
 import com.editora.git.GitRemotes;
 import com.editora.git.GitSafety;
 import com.editora.git.GitService;
+import com.editora.git.RebasePlan;
 import com.editora.github.Forge;
 import com.editora.github.GitHubListQuery;
 import com.editora.perf.BlockingSites;
@@ -888,6 +889,11 @@ final class GitWindowCoordinator {
             }
 
             @Override
+            public void interactiveRebase(String hash) {
+                interactiveRebaseIn(gitLogRoot, hash);
+            }
+
+            @Override
             public void newBranch(String hash) {
                 Path root = gitLogRoot; // before the prompt: the active repository can change while it is up
                 host.promptText(tr("dialog.newBranch.title"), tr("dialog.newBranch.content"), "", input -> {
@@ -1475,6 +1481,77 @@ final class GitWindowCoordinator {
                                 r,
                                 tr("status.git.cherryPicked", GitFormat.shortHash(hash)),
                                 cherryPickArgs(hash, mainline))));
+    }
+
+    // --- interactive rebase ----------------------------------------------------------------------------
+
+    /**
+     * {@code git.interactiveRebase}: picks the oldest commit to rewrite from the branch's last 100, then shows the
+     * Interactive Rebase form for it and the commits after it.
+     */
+    void chooseInteractiveRebase() {
+        Path root = host.git().reportIfNoRepo() ? null : host.git().repoRoot();
+        if (root == null) {
+            return;
+        }
+        host.git().service().log(root, null, 100, commits -> {
+            QuickOpen<GitService.Commit> picker = new QuickOpen<>(
+                    tr("command.git.interactiveRebase"),
+                    tr("dialog.rebase.pickFrom"),
+                    () -> commits,
+                    c -> c.shortHash() + "  " + c.subject(),
+                    c -> c.author() + " · " + c.date(),
+                    c -> interactiveRebaseIn(root, c.hash()));
+            picker.setOverlayHost(host.overlayHost());
+            picker.show(host.stage());
+        });
+    }
+
+    /**
+     * Interactively Rebase from Here: the commits from {@code fromHash} (it included) to the tip of {@code root}'s
+     * branch in the Interactive Rebase form; Start Rebasing runs the plan ({@link RebasePlan}). A conflict on the way
+     * stops the rebase as any rebase stops, for the Commit window to resolve.
+     */
+    void interactiveRebaseIn(@Nullable Path root, String fromHash) {
+        if (root == null) {
+            host.git().reportIfNoRepo();
+            return;
+        }
+        host.git().service().rebaseRange(root, fromHash, range -> {
+            if (range.problem() != null) {
+                host.setStatus(tr("status.git.rebasePlan." + range.problem()));
+                return;
+            }
+            InteractiveRebaseDialog form = new InteractiveRebaseDialog(range.commits());
+            rebaseForm = form;
+            OverlayInput.show(
+                    host.overlayHost(),
+                    tr("dialog.rebase.title", range.commits().size()),
+                    form.body(),
+                    form.list,
+                    tr("dialog.rebase.start"),
+                    form.runnable(),
+                    () -> runRebase(root, range.base(), form),
+                    null,
+                    true);
+        });
+    }
+
+    /** The Interactive Rebase form shown last (what a test drives). */
+    @Nullable
+    InteractiveRebaseDialog rebaseForm;
+
+    private void runRebase(Path root, @Nullable String base, InteractiveRebaseDialog form) {
+        if (form.changesNothing()) {
+            host.setStatus(tr("status.git.rebasePlan.unchanged"));
+            return;
+        }
+        List<RebasePlan.Step> steps = form.steps();
+        if (RebasePlan.todo(steps).length() > RebasePlan.MAX_TODO) {
+            host.setStatus(tr("status.git.rebasePlan.tooLong"));
+            return;
+        }
+        host.git().mutateWorkingTree(root, tr("status.git.rebasedInteractively"), null, RebasePlan.args(steps, base));
     }
 
     /** Hands {@code hash}'s parents to {@code then}: from its loaded row, else asked of git (any commit can be named). */
