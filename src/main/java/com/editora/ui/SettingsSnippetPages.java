@@ -42,6 +42,7 @@ import javafx.util.Duration;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
+import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
@@ -142,6 +143,14 @@ final class SettingsSnippetPages {
                 w.snippetTabExpansionCheck,
                 tr("settings.snippet.tabExpansion.desc"),
                 "snippets tab expansion expand trigger prefix key");
+        w.switchRow(
+                expansion,
+                Category.SNIPPETS,
+                "emmet",
+                true,
+                Settings::isEmmet,
+                Settings::setEmmet,
+                "emmet abbreviation html expand tab ul li zen coding");
         Card mainCard = w.card(p, null);
         snippetsEditor = new SnippetsEditor(
                 snippetManager,

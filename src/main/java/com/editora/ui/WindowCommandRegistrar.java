@@ -1827,6 +1827,10 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "snippets.surround", () -> host.snippetCoordinator().surround()));
+        host.registry()
+                .register(Command.of(
+                        "emmet.expandAbbreviation",
+                        () -> host.snippetCoordinator().expandEmmet()));
         // A user file that does not parse loads as "no snippets"; reload says so rather than claim success.
         host.registry()
                 .register(Command.of(

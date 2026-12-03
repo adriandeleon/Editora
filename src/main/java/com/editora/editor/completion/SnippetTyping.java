@@ -10,11 +10,13 @@ import com.editora.editops.Commenter;
 import com.editora.editops.HtmlCaretRegion;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.snippet.Emmet;
 import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
 import com.editora.snippet.SnippetParser;
 import com.editora.snippet.TabExpansion;
 import com.editora.snippet.VariableResolver;
+import com.editora.text.HtmlElements;
 import com.editora.text.ShellScripts;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional;
@@ -45,6 +47,20 @@ public final class SnippetTyping {
      */
     public static TabExpansion.@Nullable Match triggerAtCaret(
             CodeArea a, String language, boolean prose, BiFunction<String, String, Snippet> provider, boolean offered) {
+        return triggerAtCaret(a, language, prose, provider, offered, false);
+    }
+
+    /**
+     * {@code emmet}: in HTML (and its templates), where no snippet's trigger ends at the caret, an Emmet abbreviation
+     * that Tab expands by itself ({@link Emmet#expandsOnTab}) is the trigger, its expansion the snippet.
+     */
+    public static TabExpansion.@Nullable Match triggerAtCaret(
+            CodeArea a,
+            String language,
+            boolean prose,
+            BiFunction<String, String, Snippet> provider,
+            boolean offered,
+            boolean emmet) {
         int caret = a.getCaretPosition();
         String snippetLang = snippetLanguageAt(a, caret, language); // Tab after `col` in a <style> is CSS's (B5)
         if (snippetLang == null) {
@@ -54,6 +70,9 @@ public final class SnippetTyping {
                 Math.max(a.getAbsolutePosition(a.getCurrentParagraph(), 0), caret - BufferCompletion.PREFIX_LOOKBACK);
         String before = a.getText(base, caret);
         TabExpansion.Match m = TabExpansion.find(before, prefix -> provider.apply(snippetLang, prefix));
+        if (m == null && emmet && EMMET_LANGUAGES.contains(snippetLang)) {
+            m = emmetAt(before);
+        }
         if (m == null) {
             return null;
         }
@@ -75,6 +94,35 @@ public final class SnippetTyping {
         int start = base + m.start();
         boolean scoped = inCommentOrString(a, start) || start > base && inCommentOrString(a, start - 1);
         return TabExpansion.allowed(language, prose, scoped) ? new TabExpansion.Match(start, m.snippet()) : null;
+    }
+
+    /** The snippet languages Emmet expands in: HTML and the HTML templates. */
+    private static final java.util.Set<String> EMMET_LANGUAGES =
+            java.util.Set.of("html", HtmlElements.TEMPLATE_LANGUAGE, HtmlElements.HANDLEBARS_LANGUAGE);
+
+    /**
+     * The Emmet abbreviation that ends at {@code a}'s caret, whatever it names ({@code emmet.expandAbbreviation}), its
+     * start absolute; null when the text before the caret is none.
+     */
+    public static TabExpansion.@Nullable Match emmetAtCaret(CodeArea a) {
+        int caret = a.getCaretPosition();
+        int base =
+                Math.max(a.getAbsolutePosition(a.getCurrentParagraph(), 0), caret - BufferCompletion.PREFIX_LOOKBACK);
+        String before = a.getText(base, caret);
+        int start = Emmet.abbreviationStart(before);
+        Snippet snippet = start < 0 ? null : Emmet.snippet(before.substring(start));
+        return snippet == null ? null : new TabExpansion.Match(base + start, snippet);
+    }
+
+    /** The Emmet abbreviation that ends {@code before}, as a trigger Tab expands, or null. Pure. */
+    static TabExpansion.@Nullable Match emmetAt(String before) {
+        int start = Emmet.abbreviationStart(before);
+        if (start < 0) {
+            return null;
+        }
+        String abbreviation = before.substring(start);
+        Snippet snippet = Emmet.expandsOnTab(abbreviation) ? Emmet.snippet(abbreviation) : null;
+        return snippet == null ? null : new TabExpansion.Match(start, snippet);
     }
 
     /**

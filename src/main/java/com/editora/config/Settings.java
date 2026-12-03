@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 198;
+    public static final int SCHEMA_VERSION = 199;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -697,6 +697,8 @@ public class Settings {
      * every language but Java, JavaScript/TypeScript and Python, which have settings of their own. Off.
      */
     private boolean lspFormatOnSave;
+    /** Tab expands an Emmet abbreviation ({@code ul>li*3}) in HTML where no snippet's trigger ends. On. */
+    private boolean emmet = true;
     /** Language ids {@link #lspFormatOnSave} leaves alone ({@code lsp.toggleFormatOnSaveForLanguage}). */
     private List<String> lspFormatOnSaveOff = new ArrayList<>();
     /**
@@ -1548,6 +1550,14 @@ public class Settings {
 
     public boolean isPythonFormatOnSave() {
         return pythonFormatOnSave;
+    }
+
+    public boolean isEmmet() {
+        return emmet;
+    }
+
+    public void setEmmet(boolean emmet) {
+        this.emmet = emmet;
     }
 
     public boolean isLspFormatOnSave() {
