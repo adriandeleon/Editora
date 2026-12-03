@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import javafx.application.Platform;
 
+import com.editora.editor.markdown.WikiLinkTargets;
 import com.editora.markdown.WikiTargets;
 import com.editora.perf.BlockingSites;
 import com.editora.vfs.Vfs;
@@ -28,6 +29,19 @@ import org.jspecify.annotations.Nullable;
 final class WikiLinks {
 
     private WikiLinks() {}
+
+    /** What the preview and the exports ask ({@link WikiLinkTargets#setResolver}): these same answers. */
+    static final WikiLinkTargets.Resolver RESOLVER = new WikiLinkTargets.Resolver() {
+        @Override
+        public @Nullable Path resolve(@Nullable Path folder, String target) {
+            return folder == null ? null : WikiLinks.resolve(folder.resolve("-"), target);
+        }
+
+        @Override
+        public void prepare(@Nullable Path folder) {
+            WikiLinks.prepare(folder);
+        }
+    };
 
     /** {@code Settings.markdownWikiLinks}, pushed on every settings apply; off, nothing is a wiki link. */
     static volatile boolean enabled = true;
@@ -144,6 +158,33 @@ final class WikiLinks {
             });
         }
         return known == null ? null : known.files();
+    }
+
+    /**
+     * Off the FX thread, before a preview of a document in {@code folder} is drawn: lists the folder unless the
+     * project's index answers for it or a fresh listing is known, so the FX thread's {@link #filesIn} finds it.
+     * Without this the first render of a folder drew every wiki link as missing, and nothing drew it again when
+     * the listing landed.
+     */
+    static void prepare(@Nullable Path folder) {
+        if (!enabled || folder == null || !Vfs.isLocal(folder)) {
+            return;
+        }
+        try {
+            if (Platform.isFxApplicationThread()) {
+                return; // never a walk on the FX thread: filesIn lists behind it
+            }
+        } catch (RuntimeException | LinkageError e) {
+            // no toolkit: off the FX thread
+        }
+        Path dir = folder.toAbsolutePath().normalize();
+        if (targets(dir.resolve("-")).size() > 0) {
+            return;
+        }
+        Listed known = LISTED.get(dir);
+        if (known == null || System.nanoTime() - known.at() > LISTED_FRESH_NANOS) {
+            listNow(dir);
+        }
     }
 
     private static @Nullable List<Path> listNow(Path folder) {

@@ -160,7 +160,11 @@ class InitialFileLoadFxTest {
                     file));
             EditorBuffer buffer = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {}));
-            assertTrue(waitUntil(() -> content.equals(buffer.getContent())), "background load did not complete");
+            // A miss names where the FX thread is: locally it spends about 3 s laying out the giant paragraph's
+            // text nodes once, and on CI that has run past this wait and past runOnFx's 20 s.
+            assertTrue(
+                    waitUntil(() -> content.equals(buffer.getContent())),
+                    () -> "background load did not complete; the FX thread is in:" + FxTestSupport.fxThreadStack());
             assertTrue(
                     FxTestSupport.callOnFx(buffer::isLargeFile), "long-line safety mode should disable heavy features");
             assertTrue(

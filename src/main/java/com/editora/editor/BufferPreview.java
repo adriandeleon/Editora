@@ -317,6 +317,10 @@ final class BufferPreview {
         if (scrollable <= 0) {
             return; // content fits — nothing to page
         }
+        if (markdownPreview != null && markdownPreview.isShowing() && Double.isInfinite(pages)) {
+            markdownPreview.scrollToEnd(pages > 0);
+            return;
+        }
         if (markdownPreview != null) {
             markdownPreview.releaseAnchor(); // the reader moves now: a render's held line no longer pulls back
         }

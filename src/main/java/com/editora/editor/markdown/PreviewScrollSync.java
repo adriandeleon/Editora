@@ -226,6 +226,29 @@ public final class PreviewScrollSync {
         if (p == null || !(enabled || evenWhenOff)) {
             return;
         }
+        // The editor reports its scroll offset, and its estimate of its own height, in the middle of its layout,
+        // where they can be far off: a jump of 20 sections read 243 px of 415 (the bottom) and then 0 (the top)
+        // before 4194 px of 7164. Followed at once, those sent the preview to its end and back to its top, and the
+        // follow queued for the real offset then took the top for an end the preview had already been put at.
+        // Its first visible line, too, is only right after that layout: follow once, one turn later.
+        queuedFollowForced |= evenWhenOff;
+        if (!followQueued) {
+            followQueued = true;
+            Platform.runLater(() -> {
+                followQueued = false;
+                boolean forced = queuedFollowForced;
+                queuedFollowForced = false;
+                followNow(forced);
+            });
+        }
+    }
+
+    /** The preview to the editor's place as it is now, the editor laid out. */
+    private void followNow(boolean forced) {
+        ScrollPane p = pane.get();
+        if (p == null || !(enabled || forced)) {
+            return;
+        }
         double scrollable = editorScrollableHeight();
         MarkdownPreview doc = lines();
         if (doc == null && scrollable <= 1) {
@@ -243,36 +266,21 @@ public final class PreviewScrollSync {
             }
             return;
         }
-        // The editor reports its new scroll offset before it has laid out the lines that are now visible,
-        // so its first visible line is only right after that layout: follow it one pulse later.
-        queuedFollowForced |= evenWhenOff;
-        if (!followQueued) {
-            followQueued = true;
-            Platform.runLater(() -> {
-                followQueued = false;
-                boolean forced = queuedFollowForced;
-                queuedFollowForced = false;
-                MarkdownPreview now = lines();
-                int top = ScrollAnchor.firstVisibleLine(area);
-                if (now == null || top < 0 || !(mode.get() == MarkdownViewMode.SPLIT) || !(enabled || forced)) {
-                    return;
-                }
-                double target = previewTarget(editorScrollY(), editorScrollableHeight(), top);
-                if (target == 0 || Double.isInfinite(target)) {
-                    return; // reached an end meanwhile: the fraction path has put it there
-                }
-                syncing = true;
-                try {
-                    now.releaseAnchor(); // the editor decides where the preview is, not the last render
-                    now.setScrollY(now.yOfLine(target));
-                    // The blocks there are built and measured only now (the column is virtualized): the line
-                    // is exact once they are.
-                    now.layoutNow();
-                    now.setScrollY(now.yOfLine(target));
-                } finally {
-                    syncing = false;
-                }
-            });
+        int top = ScrollAnchor.firstVisibleLine(area);
+        if (top < 0 || mode.get() != MarkdownViewMode.SPLIT) {
+            return;
+        }
+        double target = previewTarget(editorScrollY(), scrollable, top);
+        syncing = true;
+        try {
+            doc.releaseAnchor(); // the editor decides where the preview is, not the last render
+            doc.setScrollY(doc.yOfLine(target));
+            // The blocks there are built and measured only now (the column is virtualized): the line is exact once
+            // they are.
+            doc.layoutNow();
+            doc.setScrollY(doc.yOfLine(target));
+        } finally {
+            syncing = false;
         }
     }
 
