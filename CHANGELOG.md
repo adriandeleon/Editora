@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
+  the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
+  fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
+  todo and the messages are written by Editora, whatever `GIT_EDITOR` says — and uncommitted changes are carried
+  across. A conflict stops the rebase for the Commit window, as any rebase does; a range with a merge is refused.
 - **An agent reviews any repository with no step of yours.** Over MCP, a tool that names a file now acts in the
   window that shows it, or whose project holds it, rather than only the window that started the server, and
   `list_open_files` lists every window's files. `open_file` and `add_review_comment` on a file of a Git repository no

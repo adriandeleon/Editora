@@ -55,6 +55,11 @@ class MenuRowCommandCoverageTest {
             allow("GitHubPanel", 1, "the row helper: its callers tag the rows"),
             allow("GitLogPanel", 1, "the row helper: Reset names a mode (git.log.reset), a tag row a tag (git.tag.*)"),
             allow("GitPanel", 3, "two placeholders; a recent message names it (git.commitMessageHistory)"),
+            allow(
+                    "InteractiveRebaseDialog",
+                    3,
+                    "a row's action and moves in an editing form (a value, not a command); the keys p r s f d and"
+                            + " Alt+Up/Down the form's hint names do the same"),
             allow("GitStashPopup", 1, "a stash's rows name it: git.stashShow and the others pick a stash"),
             allow("HtmlPreviewToggle", 2, "a placeholder; a browser names it (htmlPreview.openIn picks one)"),
             allow(

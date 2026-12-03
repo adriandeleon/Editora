@@ -3332,6 +3332,13 @@ final class WindowCommandRegistrar {
                         () -> host.gitWindows().withSelectedCommit(host.gitLogOps()::cherryPick)));
         host.registry()
                 .register(Command.of(
+                        "git.log.interactiveRebase",
+                        () -> host.gitWindows().withSelectedCommit(host.gitLogOps()::interactiveRebase)));
+        host.registry()
+                .register(Command.of(
+                        "git.interactiveRebase", () -> host.gitWindows().chooseInteractiveRebase()));
+        host.registry()
+                .register(Command.of(
                         "git.log.reset",
                         () -> host.gitWindows().withSelectedCommit(host.gitWindows()::promptGitReset)));
         host.registry()
