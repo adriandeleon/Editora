@@ -528,6 +528,13 @@ class DiffApplyGuardsFxTest {
                     context.fire(); // expand the context so both panes have a real scroll range
                 }
             });
+            // The choice is remembered process-wide: put the default back however the test ends.
+            async.onClose(() -> FxTestSupport.runOnFx(() -> {
+                ToggleButton context = FxTestSupport.field(pane, "contextButton");
+                if (!context.isSelected()) {
+                    context.fire();
+                }
+            }));
             settle(async, fx);
             CodeArea left = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "leftArea"));
             CodeArea right = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightArea"));
@@ -560,19 +567,18 @@ class DiffApplyGuardsFxTest {
                                 null));
                 right.estimatedScrollYProperty().setValue(2000.0);
             });
-            EventuallyFx.holdsWithin(
-                    Duration.ofSeconds(2), () -> FxTestSupport.callOnFx(left::getEstimatedScrollY) > 0);
-            FxTestSupport.drainFx();
-            double leftY = FxTestSupport.callOnFx(left::getEstimatedScrollY);
-            double rightY = FxTestSupport.callOnFx(right::getEstimatedScrollY);
-            FxTestSupport.runOnFx(() -> {
-                ToggleButton context = FxTestSupport.field(pane, "contextButton");
-                if (!context.isSelected()) {
-                    context.fire(); // the choice is remembered process-wide: put the default back
-                }
+            // Both read in one FX turn: RichTextFX refines estimatedScrollY as it measures paragraphs, and the leader
+            // pushes each refinement across, so values read in two turns can come from different pulses.
+            double[] ys = new double[2];
+            EventuallyFx.until("the left pane follows the scrolled right pane", () -> {
+                double[] now = FxTestSupport.callOnFx(
+                        () -> new double[] {left.getEstimatedScrollY(), right.getEstimatedScrollY()});
+                ys[0] = now[0];
+                ys[1] = now[1];
+                return now[1] > 0 && Math.abs(now[0] - now[1]) <= 1.0;
             });
-            assertTrue(rightY > 0, "the right pane scrolled");
-            assertEquals(rightY, leftY, 1.0, "the left pane follows the scrolled right pane");
+            assertTrue(ys[1] > 0, "the right pane scrolled");
+            assertEquals(ys[1], ys[0], 1.0, "the left pane follows the scrolled right pane");
         }
     }
 

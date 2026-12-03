@@ -15,6 +15,7 @@ import javafx.scene.control.TabPane;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -166,8 +167,13 @@ class DiffEditableResultIntegrationFxTest {
         assertTrue(((Button) FxTestSupport.field(pane, "applyAllButton")).isVisible());
 
         FxTestSupport.runOnFx(() -> FxTestSupport.call(pane, "applyBlock", new Class<?>[] {int.class}, 0));
+        awaitApplySettled(pane);
         EditorBuffer buffer = awaitBuffer(ops, file);
         assertNotNull(buffer, "applying a history hunk should open the working file in a background buffer");
+        // The buffer is listed as soon as its background open lands; the hunk's text replaces the loaded text after
+        // that (worked out off the FX thread), so the replacement is waited for before the text is compared.
+        EventuallyFx.untilOnFx(
+                "the hunk replaces the loaded text", Await.DEFAULT_TIMEOUT, () -> !"working\n".equals(buffer.text()));
         assertEquals("committed\n", FxTestSupport.callOnFx(buffer::text));
         assertEquals("working\n", Files.readString(file), "history hunk apply must not save implicitly");
     }
@@ -202,14 +208,14 @@ class DiffEditableResultIntegrationFxTest {
     private static EditorBuffer awaitBuffer(Object ops, Path file) throws Exception {
         Callable<EditorBuffer> open =
                 () -> (EditorBuffer) FxTestSupport.call(ops, "openBufferFor", new Class<?>[] {Path.class}, file);
-        EventuallyFx.holdsWithin(Duration.ofSeconds(4), () -> FxTestSupport.callOnFx(open) != null);
+        EventuallyFx.until("the buffer of " + file.getFileName(), () -> FxTestSupport.callOnFx(open) != null);
         return FxTestSupport.callOnFx(open);
     }
 
     private static void awaitApplySettled(DiffViewerPane pane) throws Exception {
         EventuallyFx.untilOnFx(
                 "diff apply did not complete",
-                Duration.ofSeconds(4),
+                Await.DEFAULT_TIMEOUT,
                 () -> !FxTestSupport.<Boolean>field(pane, "applyPending"));
     }
 
@@ -218,7 +224,7 @@ class DiffEditableResultIntegrationFxTest {
             List<?> panes = (List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
             return panes.size() <= previousPanes ? null : (DiffViewerPane) panes.get(panes.size() - 1);
         };
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(newest) != null);
+        EventuallyFx.until("a new diff pane", () -> FxTestSupport.callOnFx(newest) != null);
         return FxTestSupport.callOnFx(newest);
     }
 
