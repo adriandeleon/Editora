@@ -71,12 +71,13 @@ class DiffCodeIntelFxTest {
             assertEquals(file.toRealPath(), onFx(pane::localFile).toRealPath());
 
             assertNull(onFx(() -> fx.controller.diffIntel.at()), "the keyboard is not on the file side yet");
-            FxTestSupport.runOnFx(() -> {
+            FocusProbe focus = FxTestSupport.callOnFx(() -> {
                 var area = pane.localArea();
-                area.requestFocus();
+                FocusProbe asked = FocusProbe.request(area);
                 area.moveTo(3, 1); // row 3 of the right side: "c"
+                return asked;
             });
-            Await.until(() -> onFx(() -> pane.localArea().isFocused()), "the file side has the keyboard");
+            focus.await(() -> pane.localArea().isFocused(), "the file side has the keyboard");
             DiffCodeIntel.At at = onFx(() -> fx.controller.diffIntel.at());
             assertEquals(3, at.line(), "the file's own line (0-based)");
             assertEquals(1, at.column());
@@ -121,11 +122,12 @@ class DiffCodeIntelFxTest {
             }
             int b = rowOfB;
             int c = rowOfC;
-            FxTestSupport.runOnFx(() -> {
-                left.requestFocus();
+            FocusProbe focus = FxTestSupport.callOnFx(() -> {
+                FocusProbe asked = FocusProbe.request(left);
                 left.moveTo(b, 0); // "b": unchanged, the file's line 3 (after "new")
+                return asked;
             });
-            Await.until(() -> onFx(left::isFocused), "the revision side has the keyboard");
+            focus.await(left::isFocused, "the revision side has the keyboard");
             DiffCodeIntel.At at = onFx(() -> fx.controller.diffIntel.at());
             assertEquals(2, at.line(), "the file's own line of an unchanged revision line (0-based)");
 
@@ -152,11 +154,12 @@ class DiffCodeIntelFxTest {
             }
             int add = added;
             int rem = removed;
-            FxTestSupport.runOnFx(() -> {
-                unified.requestFocus();
+            FocusProbe unifiedFocus = FxTestSupport.callOnFx(() -> {
+                FocusProbe asked = FocusProbe.request(unified);
                 unified.moveTo(add, 1);
+                return asked;
             });
-            Await.until(() -> onFx(unified::isFocused), "the unified view has the keyboard");
+            unifiedFocus.await(unified::isFocused, "the unified view has the keyboard");
             DiffCodeIntel.At u = onFx(() -> fx.controller.diffIntel.at());
             assertEquals(1, u.line(), "an added line is the file's line");
             assertEquals(1, u.column());
@@ -197,12 +200,13 @@ class DiffCodeIntelFxTest {
             Await.until(() -> onFx(() -> FxTestSupport.field(pane, "rightArea") != null), "the sides are built");
             boolean[] folded = onFx(() -> FxTestSupport.field(pane, "sideCollapsed"));
             assertTrue(folded.length > 0 && folded[0], "the first rows are folded away");
-            FxTestSupport.runOnFx(() -> {
+            FocusProbe focus = FxTestSupport.callOnFx(() -> {
                 var area = pane.localArea();
-                area.requestFocus();
+                FocusProbe asked = FocusProbe.request(area);
                 area.moveTo(0, 3);
+                return asked;
             });
-            Await.until(() -> onFx(() -> pane.localArea().isFocused()), "the file side has the keyboard");
+            focus.await(() -> pane.localArea().isFocused(), "the file side has the keyboard");
             assertNull(onFx(pane::localCaret), "the fold's marker is no line of the file");
             assertNull(onFx(() -> fx.controller.diffIntel.at()));
         } finally {

@@ -117,35 +117,35 @@ import org.eclipse.lsp4j.services.WorkspaceService;
 public final class FakeLanguageServer implements LanguageServer, TextDocumentService, WorkspaceService {
 
     // --- recorded requests -------------------------------------------------------------------------
-    public final List<DidOpenTextDocumentParams> opened = new ArrayList<>();
-    public final List<DidChangeTextDocumentParams> changed = new ArrayList<>();
-    public final List<DidSaveTextDocumentParams> saved = new ArrayList<>();
-    public final List<DidCloseTextDocumentParams> closed = new ArrayList<>();
-    public final List<SignatureHelpParams> signatureHelps = new ArrayList<>();
-    public final List<InlayHintParams> inlayHints = new ArrayList<>();
+    public final List<DidOpenTextDocumentParams> opened = new CopyOnWriteArrayList<>();
+    public final List<DidChangeTextDocumentParams> changed = new CopyOnWriteArrayList<>();
+    public final List<DidSaveTextDocumentParams> saved = new CopyOnWriteArrayList<>();
+    public final List<DidCloseTextDocumentParams> closed = new CopyOnWriteArrayList<>();
+    public final List<SignatureHelpParams> signatureHelps = new CopyOnWriteArrayList<>();
+    public final List<InlayHintParams> inlayHints = new CopyOnWriteArrayList<>();
     public final List<InlineValueParams> inlineValues = new CopyOnWriteArrayList<>();
-    public final List<SemanticTokensRangeParams> semanticRanges = new ArrayList<>();
-    public final List<SemanticTokensParams> semanticFulls = new ArrayList<>();
-    public final List<CompletionParams> completions = new ArrayList<>();
-    public final List<HoverParams> hovers = new ArrayList<>();
-    public final List<DocumentHighlightParams> highlights = new ArrayList<>();
-    public final List<LinkedEditingRangeParams> linkedEditingRanges = new ArrayList<>();
-    public final List<CodeActionParams> codeActions = new ArrayList<>();
-    public final List<DocumentFormattingParams> formattings = new ArrayList<>();
-    public final List<DocumentRangeFormattingParams> rangeFormattings = new ArrayList<>();
-    public final List<DocumentOnTypeFormattingParams> onTypeFormattings = new ArrayList<>();
+    public final List<SemanticTokensRangeParams> semanticRanges = new CopyOnWriteArrayList<>();
+    public final List<SemanticTokensParams> semanticFulls = new CopyOnWriteArrayList<>();
+    public final List<CompletionParams> completions = new CopyOnWriteArrayList<>();
+    public final List<HoverParams> hovers = new CopyOnWriteArrayList<>();
+    public final List<DocumentHighlightParams> highlights = new CopyOnWriteArrayList<>();
+    public final List<LinkedEditingRangeParams> linkedEditingRanges = new CopyOnWriteArrayList<>();
+    public final List<CodeActionParams> codeActions = new CopyOnWriteArrayList<>();
+    public final List<DocumentFormattingParams> formattings = new CopyOnWriteArrayList<>();
+    public final List<DocumentRangeFormattingParams> rangeFormattings = new CopyOnWriteArrayList<>();
+    public final List<DocumentOnTypeFormattingParams> onTypeFormattings = new CopyOnWriteArrayList<>();
     public final List<ExecuteCommandParams> executedCommands = new CopyOnWriteArrayList<>();
-    public final List<DidChangeConfigurationParams> configurations = new ArrayList<>();
-    public final List<DidChangeWatchedFilesParams> watchedFiles = new ArrayList<>();
-    public final List<DefinitionParams> definitions = new ArrayList<>();
-    public final List<ImplementationParams> implementations = new ArrayList<>();
-    public final List<TypeDefinitionParams> typeDefinitions = new ArrayList<>();
-    public final List<DeclarationParams> declarations = new ArrayList<>();
-    public final List<ReferenceParams> references = new ArrayList<>();
-    public final List<DocumentSymbolParams> documentSymbols = new ArrayList<>();
-    public final List<WorkspaceSymbolParams> workspaceSymbols = new ArrayList<>();
-    public final List<PrepareRenameParams> prepareRenames = new ArrayList<>();
-    public final List<RenameParams> renames = new ArrayList<>();
+    public final List<DidChangeConfigurationParams> configurations = new CopyOnWriteArrayList<>();
+    public final List<DidChangeWatchedFilesParams> watchedFiles = new CopyOnWriteArrayList<>();
+    public final List<DefinitionParams> definitions = new CopyOnWriteArrayList<>();
+    public final List<ImplementationParams> implementations = new CopyOnWriteArrayList<>();
+    public final List<TypeDefinitionParams> typeDefinitions = new CopyOnWriteArrayList<>();
+    public final List<DeclarationParams> declarations = new CopyOnWriteArrayList<>();
+    public final List<ReferenceParams> references = new CopyOnWriteArrayList<>();
+    public final List<DocumentSymbolParams> documentSymbols = new CopyOnWriteArrayList<>();
+    public final List<WorkspaceSymbolParams> workspaceSymbols = new CopyOnWriteArrayList<>();
+    public final List<PrepareRenameParams> prepareRenames = new CopyOnWriteArrayList<>();
+    public final List<RenameParams> renames = new CopyOnWriteArrayList<>();
 
     // --- canned responses --------------------------------------------------------------------------
     public SignatureHelp signatureHelpResponse;
@@ -237,8 +237,8 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return CompletableFuture.completedFuture(value);
     }
 
-    public final List<FoldingRangeRequestParams> foldingRanges = new ArrayList<>();
-    public final List<SemanticTokensDeltaParams> semanticDeltas = new ArrayList<>();
+    public final List<FoldingRangeRequestParams> foldingRanges = new CopyOnWriteArrayList<>();
+    public final List<SemanticTokensDeltaParams> semanticDeltas = new CopyOnWriteArrayList<>();
 
     @Override
     public CompletableFuture<List<FoldingRange>> foldingRange(FoldingRangeRequestParams params) {
@@ -262,8 +262,8 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     /** One custom {@code java/…} message, as it went on the wire (#746). */
     public record Raw(String method, Object params) {}
 
-    public final List<Raw> rawRequests = new ArrayList<>();
-    public final List<Raw> rawNotifications = new ArrayList<>();
+    public final List<Raw> rawRequests = new CopyOnWriteArrayList<>();
+    public final List<Raw> rawNotifications = new CopyOnWriteArrayList<>();
     /** The value a raw request answers with (null unless a test sets it). */
     public Object rawResponse;
     /**
@@ -392,9 +392,9 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return CompletableFuture.completedFuture(resolved);
     }
 
-    public final List<CodeLensParams> codeLenses = new ArrayList<>();
+    public final List<CodeLensParams> codeLenses = new CopyOnWriteArrayList<>();
     /** The lenses {@code codeLens/resolve} was asked about, in order. */
-    public final List<CodeLens> resolvedCodeLenses = new ArrayList<>();
+    public final List<CodeLens> resolvedCodeLenses = new CopyOnWriteArrayList<>();
     /** Unresolved lenses; resolve gives each one "N references" from the number in its {@code data}. */
     public List<CodeLens> codeLensResponse = List.of();
 
@@ -590,7 +590,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     /** A future that completes exceptionally, as a real transport failure would. */
-    public final List<DocumentDiagnosticParams> diagnosticPulls = new ArrayList<>();
+    public final List<DocumentDiagnosticParams> diagnosticPulls = new CopyOnWriteArrayList<>();
     /** The report {@code textDocument/diagnostic} answers with (null unless a test sets it). */
     public DocumentDiagnosticReport diagnosticResponse;
 
@@ -623,7 +623,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     /** When set, {@code semanticTokens/full/delta} answers with it rather than with a full set. */
     public Either<SemanticTokens, SemanticTokensDelta> semanticDeltaResponse;
 
-    public final List<CodeAction> resolvedCodeActions = new ArrayList<>();
+    public final List<CodeAction> resolvedCodeActions = new CopyOnWriteArrayList<>();
     /** What {@code codeAction/resolve} answers with; identity (the unresolved action) when null. */
     public volatile UnaryOperator<CodeAction> codeActionResolver;
 
@@ -641,7 +641,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         }
     }
 
-    public final List<CompletionItem> resolvedCompletions = new ArrayList<>();
+    public final List<CompletionItem> resolvedCompletions = new CopyOnWriteArrayList<>();
     /** What {@code completionItem/resolve} answers with; identity (the unresolved item) when null. */
     public volatile UnaryOperator<CompletionItem> completionResolver;
 
@@ -655,9 +655,9 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return CompletableFuture.completedFuture(resolver == null ? unresolved : resolver.apply(unresolved));
     }
 
-    public final List<CallHierarchyPrepareParams> callHierarchyPrepares = new ArrayList<>();
-    public final List<CallHierarchyItem> incomingCallRequests = new ArrayList<>();
-    public final List<CallHierarchyItem> outgoingCallRequests = new ArrayList<>();
+    public final List<CallHierarchyPrepareParams> callHierarchyPrepares = new CopyOnWriteArrayList<>();
+    public final List<CallHierarchyItem> incomingCallRequests = new CopyOnWriteArrayList<>();
+    public final List<CallHierarchyItem> outgoingCallRequests = new CopyOnWriteArrayList<>();
     public List<CallHierarchyItem> callHierarchyResponse = List.of();
     public List<CallHierarchyIncomingCall> incomingCallsResponse = List.of();
     public List<CallHierarchyOutgoingCall> outgoingCallsResponse = List.of();
@@ -682,9 +682,9 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return failEverything ? failed() : CompletableFuture.completedFuture(outgoingCallsResponse);
     }
 
-    public final List<TypeHierarchyPrepareParams> typeHierarchyPrepares = new ArrayList<>();
-    public final List<TypeHierarchyItem> supertypeRequests = new ArrayList<>();
-    public final List<TypeHierarchyItem> subtypeRequests = new ArrayList<>();
+    public final List<TypeHierarchyPrepareParams> typeHierarchyPrepares = new CopyOnWriteArrayList<>();
+    public final List<TypeHierarchyItem> supertypeRequests = new CopyOnWriteArrayList<>();
+    public final List<TypeHierarchyItem> subtypeRequests = new CopyOnWriteArrayList<>();
     public List<TypeHierarchyItem> typeHierarchyResponse = List.of();
     /** When set, answers each prepare by its document and position, ahead of {@link #typeHierarchyResponse}. */
     public volatile java.util.function.@org.jspecify.annotations.Nullable Function<

@@ -75,11 +75,23 @@ class DiffCharsetFxTest {
         Object pane = awaitNewPane(ops, before);
         // It sometimes never came on macOS CI (after exportedPatchAppliesToACrlfFile in the same window, then fine
         // alone), and nothing reproduces it here: say what the window held when it did not.
+        // The CI failures said only that the pane had not come (repoRoot the test's repo, no new pane): the status
+        // line (a refused diff says why there) and whether it came late, slowly, or never tell the cause apart.
         if (pane == null) {
             String state = FxTestSupport.callOnFx(() -> "repoRoot=" + FxTestSupport.field(git, "repoRoot")
                     + ", diff panes=" + ((List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {})).size()
-                    + " (before: " + before + ")");
-            assertNotNull(pane, "a diff pane should be created; " + state);
+                    + " (before: " + before + ")"
+                    + ", status=["
+                    + FxTestSupport.<javafx.scene.control.Label>field(
+                                    FxTestSupport.<StatusBar>field(fx.controller, "statusBar"), "echo")
+                            .getText()
+                    + "]");
+            long waited = System.nanoTime();
+            Object late = awaitNewPane(ops, before);
+            String after = late == null
+                    ? "; still none 6 s later"
+                    : "; it came " + (System.nanoTime() - waited) / 1_000_000 + " ms after the wait ended";
+            assertNotNull(pane, "a diff pane should be created; " + state + after);
         }
         String left = FxTestSupport.field(pane, "leftText");
         assertNotNull(left, "HEAD side text");
