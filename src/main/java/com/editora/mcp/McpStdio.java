@@ -852,7 +852,9 @@ public final class McpStdio {
         if (legacyThread != null || closed) {
             return;
         }
-        legacyThread = Thread.ofVirtual().name("editora-mcp-legacy-stream").start(() -> {
+        // Set before it starts: started first, its GET could be under way before the field was, and a close() in
+        // between would find no thread to interrupt, leaving the GET parked for good.
+        Thread stream = Thread.ofVirtual().name("editora-mcp-legacy-stream").unstarted(() -> {
             boolean away = false;
             while (!closed) {
                 Endpoint endpoint = readEndpoint(configDir, mapper);
@@ -901,6 +903,8 @@ public final class McpStdio {
                 }
             }
         });
+        legacyThread = stream;
+        stream.start();
     }
 
     /** Repeats the legacy client's {@code resources/subscribe} calls to an editor that just came back. */

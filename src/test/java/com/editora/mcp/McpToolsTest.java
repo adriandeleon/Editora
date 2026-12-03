@@ -98,6 +98,29 @@ class McpToolsTest {
         }
 
         @Override
+        public List<ReviewThreadInfo> listReviews(String path, boolean all, String root) {
+            List<ReviewThreadInfo> out = listReviews(path, all);
+            if (root != null) {
+                lastReviewArgs += " " + root;
+            }
+            return out;
+        }
+
+        /** The root the last git_status was asked about; a root equal to refusedRoot is refused. */
+        String gitRoot;
+
+        String refusedRoot;
+
+        @Override
+        public GitState gitStatus(String root) {
+            if (root != null && root.equals(refusedRoot)) {
+                throw new IllegalStateException("Refused: " + root + " is in no Git repository.");
+            }
+            gitRoot = root;
+            return gitStatus();
+        }
+
+        @Override
         public ReviewAdded addReview(
                 String path,
                 int startLine,
@@ -577,5 +600,30 @@ class McpToolsTest {
         McpTools.UnknownTool e = org.junit.jupiter.api.Assertions.assertThrows(
                 McpTools.UnknownTool.class, () -> call("does_not_exist", null));
         assertEquals("Unknown tool: does_not_exist", e.getMessage());
+    }
+
+    // --- root: the repository the client names ---------------------------------------------------------------------
+
+    @Test
+    void theRepositoryCallsTakeTheRootTheClientNamesAndARefusedOneIsAToolError() throws Exception {
+        bridge.gitState = new McpBridge.GitState(true, "/w/feature", "feature", null, 0, 0, List.of());
+        ObjectNode status = call("git_status", "{\"root\":\"/w/feature\"}");
+        assertFalse(isError(status));
+        assertEquals("/w/feature", bridge.gitRoot);
+        call("list_review_comments", "{\"root\":\"/w/feature\",\"state\":\"all\"}");
+        assertEquals("null true /w/feature", bridge.lastReviewArgs);
+
+        bridge.refusedRoot = "/tmp/loose";
+        ObjectNode refused = call("git_status", "{\"root\":\"/tmp/loose\"}");
+        assertTrue(isError(refused), "never the window's own status in place of the one asked for");
+        assertTrue(refused.toString().contains("in no Git repository"), refused.toString());
+
+        bridge.todos = List.of(
+                new McpBridge.TodoItem("/w/feature/A.java", 1, 1, "TODO", null, null, "// TODO a"),
+                new McpBridge.TodoItem("/w/other/B.java", 1, 1, "TODO", null, null, "// TODO b"));
+        String todos = call("todo_scan", "{\"root\":\"/w/feature\"}").toString();
+        assertTrue(
+                todos.contains("A.java") && !todos.contains("B.java"),
+                "a one-window bridge keeps the root's: " + todos);
     }
 }

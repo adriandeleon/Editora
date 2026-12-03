@@ -276,8 +276,8 @@ final class McpTools {
         String name = text(params, "name");
         JsonNode args = params == null ? null : params.get("arguments");
         String text = switch (name == null ? "" : name) {
-            case "review_changes" -> reviewChangesPrompt(text(args, "focus"));
-            case "fix_open_comments" -> fixOpenCommentsPrompt(text(args, "path"));
+            case "review_changes" -> reviewChangesPrompt(text(args, "focus"), text(args, "root"));
+            case "fix_open_comments" -> fixOpenCommentsPrompt(text(args, "path"), text(args, "root"));
             case "explain_selection" -> explainSelectionPrompt();
             default -> throw new PromptUnavailable("Unknown prompt: " + name);
         };
@@ -295,10 +295,16 @@ final class McpTools {
         return r;
     }
 
-    private String reviewChangesPrompt(@Nullable String focus) {
-        McpBridge.GitState g = bridge.gitStatus();
+    private String reviewChangesPrompt(@Nullable String focus, @Nullable String root) {
+        McpBridge.GitState g;
+        try {
+            g = bridge.gitStatus(root);
+        } catch (IllegalStateException e) {
+            throw new PromptUnavailable(String.valueOf(e.getMessage()));
+        }
         if (!g.repo()) {
-            throw new PromptUnavailable("The window has no Git repository to review.");
+            throw new PromptUnavailable(
+                    root == null ? "The window has no Git repository to review." : "Not in a Git repository: " + root);
         }
         StringBuilder p = new StringBuilder("Review the uncommitted changes in the Git repository at ")
                 .append(g.root())
@@ -316,8 +322,10 @@ final class McpTools {
             }
             p.append('\n');
         }
-        p.append("\nRead each change with `git diff` (and `git diff --cached` for the staged ones). First call")
-                .append(" list_review_comments with state \"all\": do not raise again what the user dismissed.")
+        p.append("\nRead each change with `git diff` (and `git diff --cached` for the staged ones) in that folder.")
+                .append(" First call list_review_comments with state \"all\" and root \"")
+                .append(g.root())
+                .append("\": do not raise again what the user dismissed.")
                 .append(" For each problem you find, call add_review_comment on its lines of the file as it is now,")
                 .append(" with a severity (blocker, important, minor or nit), a category, and a suggestion when you")
                 .append(" can write the fix. Do not edit any file. End with a short summary of what you found.");
@@ -327,10 +335,10 @@ final class McpTools {
         return p.toString();
     }
 
-    private String fixOpenCommentsPrompt(@Nullable String path) {
+    private String fixOpenCommentsPrompt(@Nullable String path, @Nullable String root) {
         List<McpBridge.ReviewThreadInfo> threads;
         try {
-            threads = bridge.listReviews(path, false);
+            threads = bridge.listReviews(path, false, root);
         } catch (IllegalStateException e) {
             throw new PromptUnavailable(String.valueOf(e.getMessage()));
         }
@@ -446,7 +454,7 @@ final class McpTools {
 
     private ObjectNode reviewsResult(@Nullable JsonNode args) {
         boolean all = "all".equalsIgnoreCase(String.valueOf(text(args, "state")));
-        return textResult(reviewsJson(bridge.listReviews(text(args, "path"), all)));
+        return textResult(reviewsJson(bridge.listReviews(text(args, "path"), all, text(args, "root"))));
     }
 
     private ArrayNode reviewsJson(List<McpBridge.ReviewThreadInfo> threads) {
@@ -547,7 +555,7 @@ final class McpTools {
             case "list_open_files" -> openFilesResult();
             case "read_buffer" -> readBufferResult(text(args, "path"));
             case "get_diagnostics" -> diagnosticsResult(text(args, "path"));
-            case "find_in_files" -> findResult(args);
+            case "find_in_files" -> reviewTool(() -> findResult(args));
             case "list_commands" -> commandsResult();
             case "execute_command" -> executeResult(text(args, "id"), params);
             case "open_file" -> openFileResult(args);
@@ -569,9 +577,9 @@ final class McpTools {
             case "local_history" -> reviewTool(() -> localHistoryResult(args));
             case "test_results" -> reviewTool(() -> testResultsResult(bool(args, "include_passed")));
             case "debug_state" -> reviewTool(this::debugStateResult);
-            case "git_status" -> gitStatusResult();
+            case "git_status" -> reviewTool(() -> gitStatusResult(text(args, "root")));
             case "list_tabs" -> tabsResult();
-            case "todo_scan" -> todoScanResult();
+            case "todo_scan" -> reviewTool(() -> todoScanResult(text(args, "root")));
             case "list_review_comments" -> reviewTool(() -> reviewsResult(args));
             case "add_review_comment" -> reviewTool(() -> addReviewResult(args, agentName(params)));
             case "reply_to_review_comment" ->
@@ -611,9 +619,9 @@ final class McpTools {
         return textResult(arr);
     }
 
-    private ObjectNode todoScanResult() {
+    private ObjectNode todoScanResult(@Nullable String root) {
         ArrayNode arr = m.createArrayNode();
-        for (McpBridge.TodoItem t : bridge.todoScan()) {
+        for (McpBridge.TodoItem t : bridge.todoScan(root)) {
             ObjectNode o = m.createObjectNode();
             o.put("file", t.file());
             o.put("line", t.line());
@@ -662,8 +670,8 @@ final class McpTools {
         if (query == null || query.isEmpty()) {
             return errorResult("find_in_files requires a non-empty 'query'.");
         }
-        List<McpBridge.SearchMatch> hits =
-                bridge.findInFiles(query, bool(args, "caseSensitive"), bool(args, "regex"), bool(args, "wholeWord"));
+        List<McpBridge.SearchMatch> hits = bridge.findInFiles(
+                query, bool(args, "caseSensitive"), bool(args, "regex"), bool(args, "wholeWord"), text(args, "root"));
         ArrayNode arr = m.createArrayNode();
         for (McpBridge.SearchMatch h : hits) {
             ObjectNode o = m.createObjectNode();
@@ -973,7 +981,12 @@ final class McpTools {
     }
 
     private ObjectNode gitStatusResult() {
-        McpBridge.GitState g = bridge.gitStatus();
+        return gitStatusResult(null);
+    }
+
+    /** The Git status of the repository at {@code root}, else of the window's context. */
+    private ObjectNode gitStatusResult(@Nullable String root) {
+        McpBridge.GitState g = bridge.gitStatus(root);
         ObjectNode o = m.createObjectNode();
         o.put("repo", g.repo());
         if (g.repo()) {
