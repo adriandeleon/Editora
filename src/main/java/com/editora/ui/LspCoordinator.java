@@ -73,6 +73,7 @@ import com.editora.lsp.BashIdeConfig;
 import com.editora.lsp.BashLsp;
 import com.editora.lsp.CodeActionKinds;
 import com.editora.lsp.CompletionMapper;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.FormattingIndent;
 import com.editora.lsp.InlayHintFilter;
 import com.editora.lsp.JdtlsPaste;
@@ -2007,7 +2008,15 @@ final class LspCoordinator {
             updateStatusBar();
             return;
         }
-        for (String serverId : LspServerCommands.SERVER_IDS) {
+        for (String gone : appliedCustomServers) {
+            if (CustomServers.byId(gone) == null) { // taken out of language-servers.json: its process goes too
+                clearDiagnosticsForServer(gone);
+                lspManager.shutdownServer(gone);
+                serverAvailable.remove(gone);
+            }
+        }
+        appliedCustomServers = CustomServers.ids();
+        for (String serverId : LspServerCommands.allServerIds()) {
             // Stop any server whose per-server toggle is off (frees its process); buffers deactivate below.
             if (!serverEnabled(serverId)) {
                 // Clear this server's buffers' diagnostics BEFORE shutting it down. After shutdown
@@ -2056,7 +2065,7 @@ final class LspCoordinator {
      *  that this window's trust allows ({@link #serverCommand(String)}) laid over it. */
     Map<String, String> effectiveCommands() {
         Map<String, String> commands = LspServerCommands.commandsForAllServers(host.settings());
-        for (String serverId : LspServerCommands.SERVER_IDS) {
+        for (String serverId : LspServerCommands.allServerIds()) {
             commands.put(serverId, launchCommand(serverId));
         }
         return commands;
@@ -2190,6 +2199,10 @@ final class LspCoordinator {
 
     /** The global (non-project) enable for {@code serverId}. */
     private boolean globalServerEnabled(String serverId) {
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null) {
+            return custom.enabled(); // language-servers.json's "enabled" (the Java default below is not its)
+        }
         var s = host.settings();
         return switch (serverId) {
             case "typescript" -> s.isTypescriptLspEnabled();
@@ -2294,6 +2307,9 @@ final class LspCoordinator {
 
     /** How a server is started: {@link #serverCommand(String)}, a blank one filled in ({@link LspServerCommands#withOwnCopy}). */
     private String launchCommand(String serverId) {
+        if (CustomServers.byId(serverId) != null) {
+            return ""; // language-servers.json holds its argv, and it has no own copy to look for
+        }
         String command = serverCommand(serverId);
         String jdk = host.settings().getMavenJdkHome();
         if (Platform.isFxApplicationThread() && !LspServerCommands.ownCopyKnown(serverId, command, configDir(), jdk)) {
@@ -2742,10 +2758,13 @@ final class LspCoordinator {
 
     private @Nullable String appliedTrouble;
 
+    /** The user's own servers when the support was last applied: one taken out since is stopped. */
+    private List<String> appliedCustomServers = List.of();
+
     /** Everything a re-configure depends on: the project's effective commands and enables, as one string. */
     private String projectOverrideSignature() {
         StringBuilder signature = new StringBuilder();
-        for (String serverId : LspServerCommands.SERVER_IDS) {
+        for (String serverId : LspServerCommands.allServerIds()) {
             signature
                     .append(serverId)
                     .append('=')

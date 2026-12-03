@@ -69,6 +69,7 @@ import com.editora.i18n.Messages;
 import com.editora.maven.ArchetypeCatalog;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.perf.Startup;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
@@ -1998,6 +1999,42 @@ public class WindowManager {
      */
     public void settingsFileSaved(Consumer<String> status) {
         shared.reloadSettings(issues -> status.accept(applyReloadedSettings(issues)));
+    }
+
+    /** Whether {@code file} is the user's {@code languages.json}, {@code language-servers.json} or one of their grammars. */
+    public boolean isUserLanguageFile(Path file) {
+        return UserLanguageFiles.isUserLanguageFile(shared.getConfigDir(), file);
+    }
+
+    /**
+     * Reads the user's languages and language servers again (off the FX thread), installs them, and has every window
+     * re-read its files' languages and restart what changed; hands {@code status} the line saying so, with what was
+     * refused.
+     */
+    public void userLanguageFileSaved(Consumer<String> status) {
+        Path configDir = shared.getConfigDir();
+        OffFx.then(
+                "user-languages-reload",
+                () -> {
+                    UserLanguageFiles.Loaded loaded = UserLanguageFiles.read(configDir);
+                    UserLanguageFiles.install(loaded);
+                    return loaded;
+                },
+                answer -> {
+                    UserLanguageFiles.Loaded loaded = answer.value();
+                    if (loaded == null) {
+                        status.accept(Messages.tr("status.userLanguages.failed", answer.why()));
+                        return;
+                    }
+                    for (Holder h : new ArrayList<>(windows)) {
+                        h.controller().userLanguagesChanged();
+                    }
+                    status.accept(
+                            loaded.problems().isEmpty()
+                                    ? Messages.tr("status.userLanguages.reloaded")
+                                    : Messages.tr(
+                                            "status.userLanguages.problems", String.join("; ", loaded.problems())));
+                });
     }
 
     /**

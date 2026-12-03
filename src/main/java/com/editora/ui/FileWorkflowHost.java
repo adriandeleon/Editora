@@ -220,6 +220,9 @@ final class FileWorkflowHost implements FileWorkflowCoordinator.Host {
         if (mc.windowManager != null && mc.windowManager.isSettingsFile(file)) {
             mc.windowManager.settingsFileSaved(mc::setStatus); // a hand edit applies on save
         }
+        if (mc.windowManager != null && mc.windowManager.isUserLanguageFile(file)) {
+            mc.windowManager.userLanguageFileSaved(mc::setStatus); // languages.json, a grammar, language-servers.json
+        }
     }
 
     @Override

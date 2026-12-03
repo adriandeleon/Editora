@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import com.editora.text.HtmlElements;
+import com.editora.text.UserLanguages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -302,7 +303,12 @@ public final class Indenter {
             case "elixir" -> Style.ELIXIR;
             case "lua" -> Style.LUA;
             case "clojure" -> Style.LISP;
-            default -> Style.PLAIN;
+            default -> {
+                UserLanguages.Language user = UserLanguages.byId(language);
+                yield user != null && user.indentation() == UserLanguages.Indentation.BRACES
+                        ? Style.BRACES
+                        : Style.PLAIN;
+            }
         };
     }
 

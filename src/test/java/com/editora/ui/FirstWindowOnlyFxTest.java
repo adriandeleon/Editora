@@ -66,6 +66,9 @@ class FirstWindowOnlyFxTest {
         allow("\\.expertExitButton$", "the button that leaves Expert mode, placed in the tab strip while it is on");
         // An editor's own parts, when the window opens on a file:
         allow("\\.minimap\\.offscreen$", "the minimap's drawing surface");
+        allow(
+                "^mc\\.statusBar\\.positionBox\\.measure$",
+                "the Ln/Col segment's text measurer, built on its first layout");
         allow("\\.viewLayout\\.(cornerControls|previewCornerRow)$", "the editor's corner buttons, placed on hover");
         allow("\\.valuePopup\\.", "the debugger's value popup of the editor, installed with its hover");
     }

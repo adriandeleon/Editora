@@ -106,7 +106,9 @@ final class LspServerSettings {
         if (JsonServer.SERVER_ID.equals(serverId)) {
             return JsonServer.settings(); // bundled package.json/tsconfig schemas, validation kept on
         }
-        return null;
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        // language-servers.json's "settings", for a server that reads didChangeConfiguration rather than asking
+        return custom == null ? null : custom.settings();
     }
 
     /**
@@ -142,6 +144,10 @@ final class LspServerSettings {
             @Nullable BashIdeConfig bashIde,
             @Nullable String pythonPath,
             boolean pythonWorkspace) {
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null) {
+            return CustomServers.settingsAnswer(custom.settings(), section); // language-servers.json's "settings"
+        }
         String s = section == null ? "" : section;
         if (BASH_SERVER_ID.equals(serverId)) {
             return s.equals(BashIdeConfig.SECTION) ? bashSection(bashIde) : null;

@@ -12,6 +12,7 @@ import com.editora.install.PowerShellServerInstall;
 import com.editora.install.TypeScriptServerInstall;
 import com.editora.install.WebServerInstall;
 import com.editora.install.XmlServerInstall;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.JvmServerCommand;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.ProbeCache;
@@ -82,6 +83,9 @@ final class LspServerCommands {
     /** Pure: {@code serverId}'s configured command from {@code s} — the id→Settings-field mapping, kept
      *  static so {@link #commandsForAllServers} (and its guard test) need no window/host (#723). */
     static String serverCommand(Settings s, String serverId) {
+        if (CustomServers.byId(serverId) != null) {
+            return ""; // language-servers.json holds its command (LspServerRegistry.commandFor reads it there)
+        }
         return switch (serverId) {
             case "typescript" -> s.getTypescriptLspCommand();
             case "python" -> s.getPythonLspCommand();
@@ -120,6 +124,9 @@ final class LspServerCommands {
 
     /** Sets {@code serverId}'s per-server enable toggle in {@code s} — the mirror of the window's enable read. */
     static void setServerEnabled(Settings s, String serverId, boolean on) {
+        if (CustomServers.byId(serverId) != null) {
+            return; // its "enabled" is in language-servers.json; the Java toggle below is not its
+        }
         switch (serverId) {
             case "typescript" -> s.setTypescriptLspEnabled(on);
             case "python" -> s.setPythonLspEnabled(on);
@@ -152,6 +159,20 @@ final class LspServerCommands {
             case "maven-pom" -> s.setMavenPomLspEnabled(on);
             default -> s.setJavaLspEnabled(on);
         }
+    }
+
+    /**
+     * {@link #SERVER_IDS} and then the user's own servers ({@code language-servers.json}): what the configure, detect
+     * and gating loops walk.
+     */
+    static List<String> allServerIds() {
+        List<String> custom = CustomServers.ids();
+        if (custom.isEmpty()) {
+            return List.of(SERVER_IDS);
+        }
+        List<String> all = new java.util.ArrayList<>(List.of(SERVER_IDS));
+        all.addAll(custom);
+        return all;
     }
 
     /** Known server ids in Settings-page order (read by the Doctor screen's check catalog). */

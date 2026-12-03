@@ -42,10 +42,12 @@ import com.editora.editor.EditorBuffer;
 import com.editora.git.GitPullMode;
 import com.editora.github.Forge;
 import com.editora.install.InstallCatalog;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
 import com.editora.plugin.PluginRegistry;
 import com.editora.snippet.SnippetManager;
+import com.editora.text.UserLanguages;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.jspecify.annotations.Nullable;
@@ -499,6 +501,11 @@ final class WindowCommandRegistrar {
         void showPauta();
 
         void openPautaRules();
+
+        /** Languages: Edit Your Languages / LSP: Edit Language Servers / Languages: Reload Your Languages. */
+        void editUserLanguageFile(String fileName, String example);
+
+        void reloadUserLanguages();
 
         void openPautaDocs();
 
@@ -2919,6 +2926,16 @@ final class WindowCommandRegistrar {
                 .register(Command.of("lsp.pickColor", () -> host.ifLsp(host.lspCoordinator()::pickColorAtCaret)));
         host.registry()
                 .register(Command.of("lsp.restartServers", () -> host.ifLsp(host.lspCoordinator()::restartServers)));
+        // The user's own servers (language-servers.json) and languages (languages.json, grammars/).
+        host.registry()
+                .register(Command.of(
+                        "lsp.editCustomServers",
+                        () -> host.editUserLanguageFile(CustomServers.FILE_NAME, CustomServers.EXAMPLE)));
+        host.registry()
+                .register(Command.of(
+                        "languages.editUserLanguages",
+                        () -> host.editUserLanguageFile(UserLanguages.FILE_NAME, UserLanguages.EXAMPLE)));
+        host.registry().register(Command.of("languages.reloadUserLanguages", host::reloadUserLanguages));
         host.registry()
                 .register(Command.of(
                         "lsp.toggleFormatOnSaveForLanguage",

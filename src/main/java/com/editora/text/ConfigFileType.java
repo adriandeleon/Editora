@@ -1,6 +1,7 @@
 package com.editora.text;
 
 import java.util.Locale;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -22,6 +23,40 @@ import org.jspecify.annotations.Nullable;
 public final class ConfigFileType {
 
     private ConfigFileType() {}
+
+    /**
+     * Every language id {@link #resolve} returns ({@code UserLanguagesTest} holds it to the method's source). A user
+     * language may not take one ({@link LanguageRegistry#builtInNames}).
+     */
+    static final Set<String> LANGUAGES = Set.of(
+            "apt-sources",
+            "caddyfile",
+            "clojure",
+            "crontab",
+            "deb822",
+            "debian-changelog",
+            "dockerfile",
+            "dotenv",
+            "fstab",
+            "gitattributes",
+            "git-config",
+            "groovy",
+            "hosts",
+            "ignore",
+            "ini",
+            "interfaces",
+            "json",
+            "just",
+            "makefile",
+            "pip-requirements",
+            "python",
+            "ruby",
+            "shell",
+            "ssh-config",
+            "starlark",
+            "toml",
+            "xml",
+            "yaml");
 
     /** The language id for a name/location-determined config file, or {@code null} if not special. */
     public static @Nullable String resolve(String fileNameOrPath) {

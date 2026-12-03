@@ -114,7 +114,20 @@ public final class FoldRegions {
             case "shell" -> shell(text);
             case "python", "cython", "starlark" -> python(text);
             // plaintext and the other line/indentation-based languages have no delimiter folding.
-            default -> List.of();
+            default -> userLanguage(text, language);
+        };
+    }
+
+    /** A user language's folds ({@code languages.json}'s {@code indentation}); none for any other language. */
+    private static List<Region> userLanguage(String text, @Nullable String language) {
+        UserLanguages.Language user = UserLanguages.byId(language);
+        if (user == null) {
+            return List.of();
+        }
+        return switch (user.indentation()) {
+            case BRACES -> braces(text, Syntax.of(user.id()));
+            case INDENT -> indentation(text);
+            case NONE -> List.of();
         };
     }
 
@@ -151,6 +164,55 @@ public final class FoldRegions {
             }
             if (end > i) {
                 out.add(new Region(i, end));
+            }
+        }
+        return canonicalOrder(out);
+    }
+
+    /**
+     * Folds by indentation alone, for a user language that says so: a line folds the lines below it that are indented
+     * further, blank lines between them included, up to the next line indented as far or less. A tab counts to the next
+     * multiple of 8. One pass with a stack of open lines.
+     */
+    static List<Region> indentation(String text) {
+        List<Region> out = new ArrayList<>();
+        Deque<int[]> open = new ArrayDeque<>(); // {line, indent, last non-blank line under it}
+        int line = 0;
+        int start = 0;
+        int len = text.length();
+        while (start <= len) {
+            int end = text.indexOf('\n', start);
+            if (end < 0) {
+                end = len;
+            }
+            int w = 0;
+            int k = start;
+            while (k < end && (text.charAt(k) == ' ' || text.charAt(k) == '\t')) {
+                w = text.charAt(k) == '\t' ? (w / 8 + 1) * 8 : w + 1;
+                k++;
+            }
+            boolean blank = k == end || (k == end - 1 && text.charAt(k) == '\r');
+            if (!blank) {
+                while (!open.isEmpty() && open.peek()[1] >= w) {
+                    int[] o = open.pop();
+                    if (o[2] > o[0]) {
+                        out.add(new Region(o[0], o[2]));
+                    }
+                }
+                for (int[] o : open) {
+                    o[2] = line;
+                }
+                open.push(new int[] {line, w, line});
+            }
+            if (end == len) {
+                break;
+            }
+            start = end + 1;
+            line++;
+        }
+        for (int[] o : open) {
+            if (o[2] > o[0]) {
+                out.add(new Region(o[0], o[2]));
             }
         }
         return canonicalOrder(out);
@@ -377,6 +439,20 @@ public final class FoldRegions {
 
         static Syntax of(String language) {
             String l = language == null ? "" : language;
+            UserLanguages.Language user = UserLanguages.byId(l);
+            if (user != null) { // a user language: its own line comment, C's strings
+                String line = user.lineComment();
+                return new Syntax(
+                        line == null || line.equals("//"),
+                        "#".equals(line),
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false);
+            }
             boolean script = l.startsWith("javascript") || l.startsWith("typescript");
             return new Syntax(
                     !l.equals("css"),

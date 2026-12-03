@@ -131,6 +131,52 @@ Completion; the LSP page links there.
 [Doctor](/docs/doctor) reports the same detection for every
 enabled server in one place.
 
+### Language servers of your own
+
+A language Editora has no server for can have one of yours: any program that
+speaks the Language Server Protocol over standard input and output. Run
+**LSP: Edit Language Servers** (`lsp.editCustomServers`); it opens
+`language-servers.json` in the [config folder](/docs/configuration#config-directory),
+written with a commented example the first time:
+
+```jsonc
+{
+  "servers": [
+    {
+      "id": "zls",
+      "name": "ZLS",
+      "command": ["zls"],
+      "languages": ["zig"],
+      "rootMarkers": ["build.zig", ".git"],
+      "initializationOptions": {},
+      "settings": { "zls": { "enable_snippets": true } }
+    }
+  ]
+}
+```
+
+- `command` is the program and its arguments, one string each. A bare name is
+  looked for on your `PATH`.
+- `languages` are editor language ids: one of Editora's (the name in the status
+  bar) or one of [yours](/docs/languages#languages-of-your-own). A language one
+  of Editora's servers serves stays with it; to run another program for it,
+  change that server's command in Settings → LSP.
+- `rootMarkers` are the files that mark a project's root: the nearest folder
+  above a file that has one is the server's workspace. Without them it is the
+  repository (`.git`).
+- `initializationOptions` is sent when the server starts. `settings` answers
+  the server's `workspace/configuration` requests by section (`zls`, or
+  `zls.enable_snippets`), and is sent as `workspace/didChangeConfiguration`.
+- `"enabled": false` keeps a server in the file without starting it.
+
+Saving the file in Editora starts the servers it adds and stops the ones it
+takes out. A server of yours gets what Editora gives every server: diagnostics
+in Problems, completion, hover, Go to Definition, references, rename, code
+actions, formatting and the rest, as far as the server offers them. It runs on a
+[remote host](#language-servers-on-a-remote-host) or in a container too, with
+the same command there. The file is the config folder's own; a project cannot
+add servers.
+
 ### Per-project overrides
 
 A project can commit a `.editora/settings.json` naming **which server to run for

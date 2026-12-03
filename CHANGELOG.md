@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
+  folder is a language: its files are coloured and it is in the language picker. `languages.json`
+  (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
+  its comment tokens and its indentation (braces, indentation or none, for Enter and folding), or only adds names to one
+  of Editora's languages. `language-servers.json` (**LSP: Edit Language Servers**) starts any stdio language server for
+  the languages Editora has none for, with its root markers, initialization options and settings. Saving either file,
+  or a grammar, in Editora applies it at once (**Languages: Reload Your Languages** after an edit made elsewhere).
 - **Format on save for every language server.** Settings → LSP → **Format on save with the language server** (off by
   default) formats a file with its server after each explicit save, wherever the server formats (gopls, rust-analyzer,
   clangd, shfmt through the Bash server, taplo, the YAML, XML, HTML, CSS and JSON servers and the rest), and saves it
@@ -40,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Typing no longer lays out the whole window.** The status bar's Ln/Col segment asked every pane up to the
+  window's root for a layout pass on each key, and its width changed with most of them, moving the segments to its
+  right. It now keeps its width while the number of digits stays the same and lays out only itself
+  (CSS and layout per key about 15 % less in the typing benchmark).
+
 - **The user guide's seven longest pages are split.** Debugging (2,400 lines) is now six pages under **Run & debug**:
   starting a session, the Debug window and every command, then sessions and attaching, breakpoints, stepping and
   values, threads and memory, and adapters and remote debugging. The Project Map has pages for reading code in cards
@@ -50,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Settings' help links follow the sections to their new pages.
 
 ### Fixed
+
+- **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
+  external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
+  could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
 
 - **The user guide's debugger pictures show a paused debug session again.** Six of them (pinned values, the logpoint
   console, Loaded Sources, View as JSON, an eval source and Mark Object) showed only the editor, because the capture ran

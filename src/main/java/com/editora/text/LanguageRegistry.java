@@ -268,6 +268,11 @@ public final class LanguageRegistry {
         if (slash >= 0) {
             base = base.substring(slash + 1);
         }
+        // A name the user maps (languages.json, a grammar of theirs) wins over Editora's own mapping.
+        String user = UserLanguages.languageFor(base);
+        if (user != null) {
+            return user;
+        }
         // Name/location-determined config files (Dockerfile, dotenv, ssh/git config, hosts, ...).
         String special = ConfigFileType.resolve(fileName);
         if (special != null) {
@@ -380,6 +385,20 @@ public final class LanguageRegistry {
     public static Set<String> names() {
         Set<String> names = new TreeSet<>(BY_EXTENSION.values());
         names.add("shell");
+        UserLanguages.withGrammars().forEach(l -> names.add(l.id()));
+        return names;
+    }
+
+    /**
+     * The ids a user language may not take: every language Editora knows by an extension, by a file's name
+     * ({@link ConfigFileType}) or as plain text. A user language is never among them.
+     */
+    public static Set<String> builtInNames() {
+        Set<String> names = new TreeSet<>(BY_EXTENSION.values());
+        names.add("shell");
+        names.add(PLAINTEXT);
+        names.add("log");
+        names.addAll(ConfigFileType.LANGUAGES);
         return names;
     }
 
