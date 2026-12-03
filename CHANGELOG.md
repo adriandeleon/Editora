@@ -50,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the head pipeline's jobs in the status bar, read failed jobs' logs, retry, run again and cancel pipelines, and open a
   file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
   Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
+- **Choose how many cards the Project Map keeps open.** ⋯ → **Most Open Cards** offers 6, 8 (the default), 12, 16
+  or 24 cards, remembered per workspace; **Project Map: More / Fewer Open Cards** step through them, and lowering it
+  closes the least recently used unpinned cards over the new bound. Answers shown as cards (Find Usages, callers…) open
+  two fewer than the bound. Each code card costs about 2.3 MB of memory and nothing while idle; a new test,
+  `MapCardCostFxTest`, holds that budget.
 - **Keep Quick Documentation on the Project Map.** The documentation popup on a Map card (asked with
   `lsp.hover` or by resting the mouse on a name) has **Keep as Card**: the documentation stays on the map as a card
   beside the code, rendered as the popup renders it, which moves, resizes, zooms and scrolls like the other cards and

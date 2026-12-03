@@ -234,7 +234,7 @@ hierarchy, with the number of call sites on its edge.
 - The places found open as cards around it, each joined to it by an edge that
   says how: *calls*, *references*, or *by name*. Each opens at the call or use,
   with the name selected.
-- Up to six open, the code nearest the declaration first and tests last, and a
+- Up to six open (two fewer than ⋯ → **Most Open Cards**), the code nearest the declaration first and tests last, and a
   **+N more** chip on the card holds the rest. When pinned cards leave no room,
   the places left over go under the chip too, and the status line says so.
 - Closing the card you asked from closes the cards it opened, except pinned

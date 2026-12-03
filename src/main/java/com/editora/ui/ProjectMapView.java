@@ -241,6 +241,11 @@ final class ProjectMapView extends VBox {
     private Consumer<Boolean> onHideUnmatchedChanged = hide -> {};
     /** ⋯ → Flow ▸ the four directions (Map explore, position 17: the selector left the filter row). */
     private final Menu canvasFlowMenu = new Menu(tr("project.map.flow.menu"));
+    /** ⋯ → Most Open Cards: the bound on code and note cards (Map gaps round 4, item 4). */
+    private final Menu cardLimitMenu = new Menu(tr("project.map.cardLimit.menu"));
+
+    private final Map<Integer, RadioMenuItem> cardLimitItems = new LinkedHashMap<>();
+    private Consumer<Integer> onCardLimitChanged = ignored -> {};
 
     private final Map<FlowDirection, RadioMenuItem> canvasFlowItems = new EnumMap<>(FlowDirection.class);
     /** ⋯ → Collapse All (position 13). */
@@ -552,6 +557,7 @@ final class ProjectMapView extends VBox {
         hideOpenNotes.setGraphic(Icons.notesHidden());
         followActiveFile.setGraphic(Icons.fileSelected());
         canvasFlowMenu.setGraphic(Icons.flow());
+        cardLimitMenu.setGraphic(Icons.cards());
         layoutOverviewItem.setGraphic(Icons.overview());
         dependenciesItem.setGraphic(Icons.dependencies());
         metricsItem.setGraphic(Icons.metrics());
@@ -581,6 +587,7 @@ final class ProjectMapView extends VBox {
                         hideOpenNotes,
                         followActiveFile,
                         canvasFlowMenu,
+                        cardLimitMenu,
                         new SeparatorMenuItem(),
                         revealActiveItem,
                         layoutOverviewItem,
@@ -629,6 +636,18 @@ final class ProjectMapView extends VBox {
         commands.forEach(MapButtonCommands::row);
         MapButtonCommands.menu(this, this::optionsMenuNow);
         MapButtonCommands.bind(this, "projectMap.switchCard", this::switchCardCommand); // Open cards ▸, one pick
+        // Most Open Cards ▸: a row per bound, which names its number; the two commands step through them.
+        ToggleGroup limits = new ToggleGroup();
+        for (int limit : MapCards.CARD_LIMITS) {
+            RadioMenuItem item = new RadioMenuItem(tr("project.map.cardLimit.item", limit));
+            item.setToggleGroup(limits);
+            item.setSelected(limit == MapCards.MAX_OPEN_PREVIEWS);
+            item.setOnAction(event -> applyCardLimit(limit, true));
+            cardLimitItems.put(limit, item);
+            cardLimitMenu.getItems().add(item);
+        }
+        MapButtonCommands.bind(this, "projectMap.moreCards", () -> stepCardLimit(true));
+        MapButtonCommands.bind(this, "projectMap.fewerCards", () -> stepCardLimit(false));
         MapButtonCommands.bind(this, "projectMap.breadcrumb", this::pickBreadcrumb); // the crumbs, one pick
         openCardsMenu.setOnShowing(event -> fillOpenCardsMenu());
         fillOpenCardsMenu(); // never empty: a submenu with no items does not open
@@ -845,6 +864,60 @@ final class ProjectMapView extends VBox {
     /** Whether "Push cards aside" is on. */
     boolean isPushCardsAside() {
         return pushAsideOption.isSelected();
+    }
+
+    /** The most code and note cards open at once: ⋯ → Most Open Cards. */
+    int cardLimit() {
+        return cards.maxCards();
+    }
+
+    /** Sets ⋯ → Most Open Cards to {@code limit} (the nearest bound offered at or below it), as restored: not stored. */
+    void setCardLimit(int limit) {
+        applyCardLimit(MapCards.cardLimit(limit), false);
+    }
+
+    /** Told each time ⋯ → Most Open Cards changes, for the workspace to remember it. */
+    void setOnCardLimitChanged(@Nullable Consumer<Integer> callback) {
+        onCardLimitChanged = callback == null ? ignored -> {} : callback;
+    }
+
+    /** ⋯ → Most Open Cards' row for {@code limit}, or null when it offers none; firing it is what picking it does. */
+    @Nullable
+    RadioMenuItem cardLimitItem(int limit) {
+        return cardLimitItems.get(limit);
+    }
+
+    /**
+     * Ticks {@code limit} and bounds the cards with it — closing the least recently used unpinned ones over it;
+     * {@code picked}: the user chose it, so it is stored and the status line says what it is now.
+     */
+    private void applyCardLimit(int limit, boolean picked) {
+        RadioMenuItem item = cardLimitItems.get(limit);
+        if (item != null) {
+            item.setSelected(true);
+        }
+        int open = cards.openCards().size();
+        cards.setMaxCards(limit);
+        if (picked) {
+            onCardLimitChanged.accept(cards.maxCards());
+            int closed = Math.max(0, open - cards.openCards().size());
+            onStatus.accept(
+                    closed == 0
+                            ? tr("project.map.cardLimit.status", cards.maxCards())
+                            : tr("project.map.cardLimit.statusClosed", cards.maxCards(), closed));
+        }
+    }
+
+    /** Project Map: More / Fewer Open Cards — the next bound up ({@code more}) or down, or says there is none. */
+    private void stepCardLimit(boolean more) {
+        List<Integer> limits = MapCards.CARD_LIMITS;
+        int at = limits.indexOf(cards.maxCards());
+        int next = at + (more ? 1 : -1);
+        if (at < 0 || next < 0 || next >= limits.size()) {
+            onStatus.accept(tr(more ? "project.map.cardLimit.most" : "project.map.cardLimit.least", cards.maxCards()));
+            return;
+        }
+        applyCardLimit(limits.get(next), true);
     }
 
     void setPushCardsAside(boolean push) {
