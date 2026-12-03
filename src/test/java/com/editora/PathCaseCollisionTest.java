@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * No two paths in the project may differ only by letter case. Windows and (by default) macOS file systems are case
@@ -66,6 +67,7 @@ class PathCaseCollisionTest {
 
     @Test
     void aTrackedOrUntrackedCasePairIsStillCaught(@TempDir Path repo) throws IOException {
+        assumeCaseSensitive(repo);
         assertTrue(git(repo, "init", "-q").isPresent(), "git is needed for this test");
         writeCasePair(repo.resolve("tracked"));
         assertTrue(git(repo, "add", ".").isPresent());
@@ -85,6 +87,7 @@ class PathCaseCollisionTest {
 
     @Test
     void withoutGitTheWalkSkipsIgnoredTrees(@TempDir Path folder) throws IOException {
+        assumeCaseSensitive(folder);
         Files.writeString(folder.resolve(".gitignore"), "build/\n");
         writeCasePair(folder.resolve(".claude/worktrees/other"));
         writeCasePair(folder.resolve("build"));
@@ -93,6 +96,18 @@ class PathCaseCollisionTest {
         assertEquals(
                 List.of("src/EditOpsCommandsFxTest.java  <->  src/EditopsCommandsFxTest.java"),
                 collisions(walkedPaths(folder)));
+    }
+
+    /**
+     * Skips a test that writes a case pair where the file system cannot hold one: on Windows and macOS the second file
+     * of {@link #writeCasePair} overwrote the first, so the pair the test expects was never there and the test failed
+     * on every run of those lanes. Their checkouts cannot have such a pair either; the guard bites on Linux.
+     */
+    private static void assumeCaseSensitive(Path dir) throws IOException {
+        Path probe = Files.writeString(dir.resolve("case-probe"), "x");
+        boolean sensitive = !Files.exists(dir.resolve("CASE-PROBE"));
+        Files.delete(probe);
+        assumeTrue(sensitive, "a case-insensitive file system holds no two names that differ only by case");
     }
 
     private static void writeCasePair(Path dir) throws IOException {

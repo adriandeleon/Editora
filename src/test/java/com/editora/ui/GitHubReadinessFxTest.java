@@ -1,9 +1,12 @@
 package com.editora.ui;
 
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,6 +56,9 @@ class GitHubReadinessFxTest {
     private static final String FAKE_GH = """
             #!/bin/sh
             D="$(dirname "$0")"
+            mkdir -p "$D/running" && : > "$D/running/$$"
+            trap 'rm -f "$D/running/$$"' EXIT
+            trap 'exit 143' TERM INT HUP
             printf '%s\\n' "$*" >> "$D/gh.log"
             if [ "$1" = "--version" ]; then
               if [ -f "$D/version.old" ]; then echo "gh version 2.40.1 (2023-12-13)"; exit 0; fi
@@ -140,12 +146,48 @@ class GitHubReadinessFxTest {
             fx.dispose();
         }
         if (base != null) {
+            endStandIns();
             try (var paths = Files.walk(base)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                    Files.deleteIfExists(path);
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (DirectoryNotEmptyException e) {
+                        // Name what was written after the walk listed the folder, so a failure says who wrote it.
+                        try (var left = Files.list(path)) {
+                            throw new AssertionError(
+                                    path + " gained files while it was being deleted: "
+                                            + left.map(p -> p.getFileName().toString())
+                                                    .toList(),
+                                    e);
+                        }
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Ends the gh stand-ins still running and waits for them: a probe the window started just before it closed went on
+     * writing {@code gh.log} into {@code bin} after the deletion below had listed it, and the folder could not be
+     * deleted ({@code DirectoryNotEmptyException} in CI). Each stand-in names itself in {@code bin/running} while it
+     * runs.
+     */
+    private void endStandIns() throws Exception {
+        Path running = bin.resolve("running");
+        if (!Files.isDirectory(running)) {
+            return;
+        }
+        List<ProcessHandle> live = new ArrayList<>();
+        try (var names = Files.list(running)) {
+            for (Path name : names.toList()) {
+                ProcessHandle.of(Long.parseLong(name.getFileName().toString())).ifPresent(live::add);
+            }
+        }
+        live.forEach(ProcessHandle::destroy); // TERM: its trap removes its entry
+        Await.until(
+                () -> live.stream().noneMatch(ProcessHandle::isAlive),
+                "the gh stand-ins to end: " + live,
+                Duration.ofSeconds(10));
     }
 
     /**
