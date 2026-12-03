@@ -1444,6 +1444,37 @@ class DapManagerSessionFxTest {
                 "the Python adapter's stderr is not this session's");
     }
 
+    /**
+     * A stdio adapter that died before Editora wrote {@code initialize} fails the write ("Could not connect to
+     * debugpy: ClosedChannelException"), and that failure raced the adapter's exit, which says it died with what it
+     * wrote to stderr ({@link #anAdapterThatDiesWhileStartingSaysSoWithItsStderr}, now and then in CI). The connect
+     * failure leaves an exited adapter to its exit and reports only for one still running.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // `true` and `sleep` stand in for the adapter
+    void aFailedConnectLeavesAnAdapterThatExitedToItsExit() throws Exception {
+        Process exited = new ProcessBuilder("true").start();
+        assertTrue(exited.waitFor(10, TimeUnit.SECONDS));
+        long[] epoch = new long[1];
+        onFx(() -> {
+            epoch[0] = dap.beginSession();
+            dap.setState(DapManager.State.STARTING);
+            dap.failConnect(epoch[0], exited, () -> "connect failed");
+        });
+        Thread.sleep(DapManager.ADAPTER_EXIT_GRACE_MILLIS + 500);
+        onFx(() -> {});
+        assertEquals(List.of(), errors, "its exit says why the session ended, with its stderr");
+
+        Process running = new ProcessBuilder("sleep", "60").start();
+        try {
+            onFx(() -> dap.failConnect(epoch[0], running, () -> "connect failed"));
+            await("the failure", () -> !errors.isEmpty());
+            assertEquals(List.of("connect failed"), errors, "an adapter still running did not die: its connect failed");
+        } finally {
+            running.destroyForcibly();
+        }
+    }
+
     @Test
     @DisabledOnOs(OS.WINDOWS) // the stand-in interpreter is a bash script
     void anInterpreterThatIsGoneWhenTheSessionStartsIsReported() throws Exception {

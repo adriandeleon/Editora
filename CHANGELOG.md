@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
+  external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
+  could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
+
 - **The user guide's debugger pictures show a paused debug session again.** Six of them (pinned values, the logpoint
   console, Loaded Sources, View as JSON, an eval source and Mark Object) showed only the editor, because the capture ran
   before the debugger had stopped. The screenshot runner now waits for the debugger to report that it is suspended,

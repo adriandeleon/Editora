@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -407,12 +408,17 @@ final class ExternalLaunches {
             default -> throw new IllegalStateException(external.transport().toString());
         }
         AdapterStderr tail = stderr;
+        boolean stdio = external.transport() == ExternalAdapter.Transport.STDIO;
         connected.whenComplete((caps, e) -> {
             if (e != null) {
-                dap.fail(
-                        epoch,
-                        tr("debug.error.adapterConnect", language.displayName(), DapManager.msg(e))
-                                + AdapterStderr.suffix(tail));
+                Supplier<String> failed =
+                        () -> tr("debug.error.adapterConnect", language.displayName(), DapManager.msg(e))
+                                + AdapterStderr.suffix(tail);
+                if (stdio) {
+                    dap.failConnect(epoch, proc, failed); // its exit says why, when it died
+                } else {
+                    dap.fail(epoch, failed.get());
+                }
                 return;
             }
             if (!dap.isCurrent(epoch)) {

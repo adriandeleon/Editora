@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
 final class SteadyLabelBox extends Region {
 
     private final Label label;
-    /** Measures the text and its digit template, off the scene. */
-    private final Text measure = new Text();
+    /** Measures the text and its digit template, off the scene; built on the first measure, not with the window. */
+    private @Nullable Text measure;
 
     private @Nullable Font widestDigitFont;
     private char widestDigit = '0';
@@ -100,6 +100,11 @@ final class SteadyLabelBox extends Region {
     }
 
     private double textWidth(String s, Font font) {
+        Text measure = this.measure;
+        if (measure == null) {
+            measure = new Text();
+            this.measure = measure;
+        }
         measure.setFont(font);
         measure.setText(s);
         return measure.getLayoutBounds().getWidth();

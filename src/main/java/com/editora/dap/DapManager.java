@@ -2768,6 +2768,26 @@ public final class DapManager {
         });
     }
 
+    /** How long a failed stdio connect waits for its adapter to exit before it says the connect failed. */
+    static final long ADAPTER_EXIT_GRACE_MILLIS = 2_000;
+
+    /**
+     * A stdio adapter's {@code initialize} failed. When the adapter process ({@code adapter}) has exited, or exits
+     * within {@link #ADAPTER_EXIT_GRACE_MILLIS}, the write failed because it died: its exit ends the session with
+     * "the debugger exited" and what it wrote to stderr ({@link SessionEvents#onTransportClosed}), which waits a
+     * moment for those lines. Failing at once raced it and won: "Could not connect: ClosedChannelException", and
+     * the stderr that says why was lost. Otherwise fails with {@code message}, built then.
+     */
+    void failConnect(long epoch, Process adapter, Supplier<String> message) {
+        adapter.onExit()
+                .orTimeout(ADAPTER_EXIT_GRACE_MILLIS, TimeUnit.MILLISECONDS)
+                .whenComplete((exited, timedOut) -> {
+                    if (timedOut != null) {
+                        fail(epoch, message.get());
+                    }
+                });
+    }
+
     void fail(long epoch, @Nullable String message) {
         fx(() -> {
             if (!isCurrent(epoch)) {
