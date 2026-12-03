@@ -69,7 +69,9 @@ class StyleColourGuardTest {
                         + "|uncaught|attention|unmatched|stderr|caution|exception|breakpoint|macro-rec|bulb-marker\\.fix"
                         + "|encryption-banner|encryption-pill-red|run-tests-note|build-tasks-notice"
                         // a canvas painter's probe, read for errors only (OverlayPalette.Seeds)
-                        + "|ink-probe-red"));
+                        + "|ink-probe-red"
+                        // a line the tests never ran (coverage)
+                        + "|coverage-missed"));
         MEANINGS.put(
                 "-state-amber", // not durable yet, a warning, an update available in About
                 Pattern.compile("warn|dirty|modified-file|narrow|readonly|view-mode|snapshot|rejected|partial|skip"
@@ -83,7 +85,9 @@ class StyleColourGuardTest {
                 "-state-green", // verified: found, added, passing, running
                 Pattern.compile("added|adds|inserted|hunk-new|diff-right|success|-ok\\b|problem-counter-ok|passed"
                         + "|pass\\b|pass:|found|uptodate|complete|clear|trusted|copied|chosen|run-marker|debug-start"
-                        + "|icon-run|run-config-play|status-mcp|encryption-pill-green|ink-probe-green"));
+                        + "|icon-run|run-config-play|status-mcp|encryption-pill-green|ink-probe-green"
+                        // a line the tests ran (coverage)
+                        + "|coverage-covered"));
     }
 
     private record Rule(String sheet, String selectors, String body) {

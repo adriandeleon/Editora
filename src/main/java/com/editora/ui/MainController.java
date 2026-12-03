@@ -1335,6 +1335,7 @@ public class MainController implements McpBridge {
                 "testResults", ToolWindow.Side.BOTTOM, Icons::testResults, testRunCoordinator::panel);
         // Mirror a recognized `test` run of any build tool into the Test Results window.
         buildCoordinators.forEach(c -> c.setTestRunHook(testRunCoordinator));
+        testRunCoordinator.setOnRunEnd(coverage::refresh); // a run may have just written a coverage report
         installCoordinator = new InstallCoordinator(coordinatorHost, new InstallOpsHost(this));
         toolchainCommands = new ToolchainCommands(
                 coordinatorHost, lspCoordinator::projectScope, lspCoordinator::reloadProjectSettings);
@@ -1709,6 +1710,9 @@ public class MainController implements McpBridge {
 
     /** Builds IntelliJ-style Test Results from recognized build-tool test runs. */
     final TestRunCoordinator testRunCoordinator = new TestRunCoordinator(coordinatorHost, new TestRunOpsHost(this));
+    /** Code coverage from the project's reports: gutter marks and the status bar's percentage. */
+    final CoverageCoordinator coverage =
+            new CoverageCoordinator(coordinatorHost, (text, tip) -> statusBar.setCoverage(text, tip));
 
     /** LSP UI/lifecycle integration; the shared manager remains here because DAP and MCP also use it. */
     final LspCoordinator lspCoordinator = new LspCoordinator(coordinatorHost, lspManager, new LspOpsHost(this));

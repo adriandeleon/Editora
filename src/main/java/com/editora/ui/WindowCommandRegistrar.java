@@ -507,6 +507,9 @@ final class WindowCommandRegistrar {
 
         void reloadUserLanguages();
 
+        /** Code coverage: the window's coordinator (marks, the status bar, Reload, Next Uncovered Line). */
+        CoverageCoordinator coverage();
+
         void openPautaDocs();
 
         void copyPautaConformance();
@@ -2936,6 +2939,21 @@ final class WindowCommandRegistrar {
                         "languages.editUserLanguages",
                         () -> host.editUserLanguageFile(UserLanguages.FILE_NAME, UserLanguages.EXAMPLE)));
         host.registry().register(Command.of("languages.reloadUserLanguages", host::reloadUserLanguages));
+        host.registry()
+                .register(Command.toggle(
+                        "coverage.toggle",
+                        () -> host.config().getSettings().isCoverage(),
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "coverage.toggle",
+                                        () -> host.config().getSettings().isCoverage(),
+                                        v -> host.config().getSettings().setCoverage(v),
+                                        host.coverage()::settingsChanged)));
+        host.registry()
+                .register(Command.of("coverage.reload", () -> host.coverage().reload()));
+        host.registry()
+                .register(Command.of(
+                        "coverage.nextUncoveredLine", () -> host.coverage().nextUncoveredLine()));
         host.registry()
                 .register(Command.of(
                         "lsp.toggleFormatOnSaveForLanguage",

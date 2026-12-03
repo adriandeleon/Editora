@@ -115,6 +115,8 @@ public final class FoldManager {
     private static final double CHANGE_SLOT_WIDTH = 3;
     /** Width of a marked row's bar as the mouse sees it (it paints wider on hover). */
     private static final double CHANGE_HIT_WIDTH = 8;
+    /** Width of the coverage column, reserved on every row while a coverage report speaks of the file. */
+    private static final double COVERAGE_SLOT_WIDTH = 4;
     /** Width of the Run column, reserved on every row only while this is a compact source file. Snug
      *  around the (narrow) play glyph so it doesn't leave dead space next to the line number. */
     private static final double RUN_SLOT_WIDTH = 13;
@@ -216,6 +218,14 @@ public final class FoldManager {
     private IntFunction<String> changeTooltip = i -> null;
     /** A line's change bar was clicked. */
     private IntConsumer onChangeClick = i -> {};
+    /** Whether a coverage report speaks of this file (reserve the coverage slot). */
+    private BooleanSupplier coverageEnabled = () -> false;
+    /** CSS style class for a line's coverage mark (e.g. {@code coverage-missed}), or {@code null} for none. */
+    private IntFunction<String> coverageClass = i -> null;
+    /** The coverage mark's tooltip, or {@code null}. */
+    private IntFunction<String> coverageTooltip = i -> null;
+    /** Whether the report is older than the file: the marks are drawn faded. */
+    private BooleanSupplier coverageStale = () -> false;
 
     /** Whether the IntelliJ-style blame "Annotate" column is shown (reserve the leftmost annotation slot). */
     private BooleanSupplier blameEnabled = () -> false;
@@ -967,6 +977,23 @@ public final class FoldManager {
         this.changeBarsEnabled = enabled == null ? () -> false : enabled;
         this.changeClass = classFor == null ? i -> null : classFor;
         this.changeTooltip = tooltipFor == null ? i -> null : tooltipFor;
+    }
+
+    /**
+     * Wires the coverage column, just before the change bars: {@code enabled} reserves its (narrow) slot on every
+     * row while a report speaks of the file, {@code classFor} gives a line's mark ({@code coverage-covered}, {@code
+     * coverage-partial}, {@code coverage-missed}) or {@code null}, and {@code stale} fades every mark while the report
+     * is older than the file.
+     */
+    public void setCoverageHook(
+            BooleanSupplier enabled,
+            IntFunction<String> classFor,
+            IntFunction<String> tooltipFor,
+            BooleanSupplier stale) {
+        this.coverageEnabled = enabled;
+        this.coverageClass = classFor;
+        this.coverageTooltip = tooltipFor;
+        this.coverageStale = stale;
     }
 
     /**
@@ -2198,6 +2225,29 @@ public final class FoldManager {
                 e.consume(); // a fold click is not a text click
             });
             box.getChildren().add(chevron);
+        }
+
+        // Coverage: a thin stripe before the change bar, green where the line ran, amber where it ran in part and
+        // red where it never ran; the slot is reserved on every row while a report speaks of the file.
+        if (coverageEnabled.getAsBoolean()) {
+            String cls = coverageClass.apply(idx);
+            StackPane mark = new StackPane();
+            mark.getStyleClass().add("coverage-mark");
+            mark.setMinWidth(COVERAGE_SLOT_WIDTH);
+            mark.setPrefWidth(COVERAGE_SLOT_WIDTH);
+            mark.setMaxWidth(COVERAGE_SLOT_WIDTH);
+            mark.setMaxHeight(Double.MAX_VALUE);
+            if (cls != null) {
+                mark.getStyleClass().add(cls);
+                if (coverageStale.getAsBoolean()) {
+                    mark.getStyleClass().add("coverage-stale");
+                }
+                String tip = coverageTooltip.apply(idx);
+                if (tip != null && !tip.isBlank()) {
+                    LazyTooltip.install(mark, () -> tip, null);
+                }
+            }
+            box.getChildren().add(mark);
         }
 
         // Git change bar: a thin full-height stripe at the gutter's inner edge (next to the text),

@@ -420,6 +420,8 @@ public class EditorBuffer implements TabContent {
     InlineValuesOverlay inlineValues; // lazily attached when a debug session first suspends here
     /** Git change bars + blame column, kept on the right lines through unsaved edits. */
     final GitGutterLines gitLines = new GitGutterLines(area, dirty, this::refreshGutter, minimap);
+
+    final BufferCoverage coverage = new BufferCoverage(this);
     /** Fixed annotation-column width in px, computed from the widest author+date when blame is set, so
      *  line numbers stay aligned regardless of which row's gutter is (re)built. */
     double blameColumnWidth;
@@ -2888,6 +2890,30 @@ public class EditorBuffer implements TabContent {
     public void setChangeBars(
             java.util.@Nullable Map<Integer, String> lineClasses, java.util.@Nullable Map<Integer, String> hunkText) {
         gutter.setChangeBars(lineClasses, hunkText);
+    }
+
+    /**
+     * Sets the coverage marks: 0-based on-disk line → {@code coverage-covered}, {@code coverage-partial} or {@code
+     * coverage-missed}, each class's tooltip, and whether the report is older than the file (the marks fade).
+     * {@code null} marks: no report speaks of the file, and the column is gone.
+     */
+    public void setCoverage(@Nullable Map<Integer, String> marks, Map<String, String> tooltips, boolean stale) {
+        coverage.set(marks, tooltips, stale);
+    }
+
+    /** Whether coverage marks are shown. */
+    public boolean hasCoverage() {
+        return coverage.shown();
+    }
+
+    /** The coverage mark on area {@code line}, or {@code null}. */
+    public @Nullable String coverageAt(int line) {
+        return coverage.classAt(line);
+    }
+
+    /** The next area line after {@code from} that is missed or partly covered, wrapping round; -1 when none. */
+    public int nextUncoveredLine(int from) {
+        return coverage.nextUncovered(from);
     }
 
     /** Whether this buffer currently has Git change tracking on (a reserved change-bar slot). */

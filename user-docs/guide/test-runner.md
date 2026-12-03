@@ -172,3 +172,46 @@ tests still run, in the Run console only.
 
 Toggle the whole feature under **Settings → Build Tools**
 (`view.toggleTestRunner`). It's off in [Simple UI mode](/docs/workspace).
+
+## Code coverage
+
+Editora shows the coverage your own tools measure. It reads the reports they
+write; it does not run the tests with coverage itself. Each file a report covers
+gets a thin stripe in the gutter, before the Git change bars:
+
+- **green**: the tests ran the line;
+- **amber**: the line ran, but some of its branches never did;
+- **red**: the tests never ran the line.
+
+Hover a stripe to see what it means. The status bar shows the file's share of
+covered lines, such as **Coverage 82%**. Its tooltip gives the counts, and
+clicking it goes to the next red or amber line
+(**Coverage: Go to Next Uncovered Line**, `coverage.nextUncoveredLine`,
+wrapping round to the top).
+
+Editora looks for reports in the project's folder, and in each folder right
+under it (a Maven module, a Gradle subproject, a package of a monorepo), where
+the common tools write them by default:
+
+| Format | Written by | Looked for at |
+|---|---|---|
+| LCOV | Jest, Vitest, c8, nyc, Karma, Dart and Flutter, `cargo llvm-cov --lcov` | `coverage/lcov.info`, `lcov.info`, `coverage/lcov/lcov.info` |
+| Cobertura XML | coverage.py (`coverage xml`, `pytest --cov-report=xml`), Jest's cobertura reporter | `coverage.xml`, `coverage/cobertura-coverage.xml`, `cobertura.xml`, `target/site/cobertura/coverage.xml` |
+| JaCoCo XML | Maven and Gradle with JaCoCo, Kover | `target/site/jacoco/jacoco.xml`, `target/site/jacoco-aggregate/jacoco.xml`, `build/reports/jacoco/test/jacocoTestReport.xml`, `build/reports/kover/report.xml` |
+| Go cover profile | `go test -coverprofile=…` | `coverage.out`, `cover.out`, `coverage.txt`, `c.out` |
+
+Several reports are put together: a line counts as run if any report says it
+ran. A Go profile names files by import path, and Editora maps those paths to
+files using the module in `go.mod`.
+
+The reports are looked for again when a test run ends, when the window comes
+back to the front, when you switch tabs (at most every few seconds), and on
+**Coverage: Reload** (`coverage.reload`), which also says what it found. A
+report that hasn't changed isn't read again. The stripes move with lines you
+insert or delete. A line you typed after the report has no stripe. After you
+save a file that is newer than the report, its stripes fade until the tests
+run again.
+
+Turn coverage off under **Settings → Build Tools → Show code coverage**, or with
+**Coverage: Toggle Coverage** (`coverage.toggle`). Coverage needs an open
+project, and a report saved somewhere else isn't found.

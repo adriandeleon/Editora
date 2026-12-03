@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 197;
+    public static final int SCHEMA_VERSION = 198;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -699,6 +699,11 @@ public class Settings {
     private boolean lspFormatOnSave;
     /** Language ids {@link #lspFormatOnSave} leaves alone ({@code lsp.toggleFormatOnSaveForLanguage}). */
     private List<String> lspFormatOnSaveOff = new ArrayList<>();
+    /**
+     * Show code coverage from the coverage reports the project's tools wrote (LCOV, Cobertura, JaCoCo, Go): marks in
+     * the gutter and the file's percentage in the status bar. On; nothing shows where no report is found.
+     */
+    private boolean coverage = true;
     /** Seconds one HTTP response handler may run before it is stopped (1–600). */
     private int httpScriptTimeoutSeconds = 10;
     /**
@@ -1559,6 +1564,14 @@ public class Settings {
 
     public void setLspFormatOnSaveOff(List<String> lspFormatOnSaveOff) {
         this.lspFormatOnSaveOff = lspFormatOnSaveOff == null ? new ArrayList<>() : new ArrayList<>(lspFormatOnSaveOff);
+    }
+
+    public boolean isCoverage() {
+        return coverage;
+    }
+
+    public void setCoverage(boolean coverage) {
+        this.coverage = coverage;
     }
 
     public void setPythonFormatOnSave(boolean pythonFormatOnSave) {

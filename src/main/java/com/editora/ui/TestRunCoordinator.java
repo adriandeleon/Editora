@@ -575,6 +575,13 @@ final class TestRunCoordinator implements TestRunHook {
         }
     }
 
+    /** Told on the FX thread when a run ends, whatever its outcome (coverage looks for a new report). */
+    private Runnable onRunEnd = () -> {};
+
+    void setOnRunEnd(Runnable onRunEnd) {
+        this.onRunEnd = onRunEnd;
+    }
+
     /** FX thread. Finalizes the run unless a newer run has already superseded it. */
     private void completeRun(TestRun run, int gen, int code) {
         if (gen != runGeneration || run != currentRun) {
@@ -585,6 +592,7 @@ final class TestRunCoordinator implements TestRunHook {
         }
         run.finish(code, System.currentTimeMillis());
         panel().finishRun(run, code, stoppedByUser);
+        onRunEnd.run();
         // A Maven filter that matches nothing is not an error (the flags a reactor needs see to that), so
         // the build is green and the tree empty. Say so: "0 of 0 tests passed" reads as a pass. A hand-typed
         // filter lacks those flags: Surefire then fails the build saying so, which reads like a broken build.

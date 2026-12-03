@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
+  Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
+  and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
+  ran, red where it never ran. The status bar shows the file's percentage, and clicking it (**Coverage: Go to Next
+  Uncovered Line**) goes to the next gap. The reports are read again after a test run, when the window comes back and
+  on **Coverage: Reload**; the marks follow your edits and fade once the file is newer than the report. Settings →
+  Build Tools → **Show code coverage** (on), or **Coverage: Toggle Coverage**.
 - **`.editorconfig` on remote hosts.** A file opened over SFTP follows the `.editorconfig` files above it on the host
   (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
   local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
