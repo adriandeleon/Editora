@@ -15,7 +15,6 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.perf.OffFx;
-import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -304,7 +303,7 @@ final class WindowFileOpens {
      *  BOM check that overrides it lives in {@link com.editora.editorconfig.EditorConfigCharset#resolveName}. */
     @Nullable
     String editorConfigCharsetFor(@Nullable Path file) {
-        if (file != null && mc.editorSettings.editorConfigEnabled() && Vfs.isLocal(file)) {
+        if (file != null && mc.editorSettings.editorConfigEnabled()) {
             return EditorConfig.resolveFor(file).charset();
         }
         return null;

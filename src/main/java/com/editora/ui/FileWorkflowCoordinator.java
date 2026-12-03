@@ -1251,8 +1251,8 @@ final class FileWorkflowCoordinator {
             mtime = lastModifiedMillis(file);
         }
         boolean isLog = host.logViewer().handlesLogFile(file);
-        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file)
-                ? EditorConfig.resolveFor(file)
+        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled()
+                ? EditorConfig.resolveFor(file) // a remote file's too, over SFTP (kept a minute there)
                 : EditorConfigProperties.EMPTY;
         if (EncryptedFiles.hasEncryptionExtension(String.valueOf(file.getFileName()))) {
             PreparedLoad locked = EncryptionCoordinator.lockedLoad(file, size, mtime, editorConfig);
@@ -1382,7 +1382,7 @@ final class FileWorkflowCoordinator {
      * FX thread.
      */
     PreparedLoad prepareDecrypted(Path file, byte[] plaintext, long size, long mtime, @Nullable String fingerprint) {
-        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file)
+        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled()
                 ? EditorConfig.resolveFor(
                         file.resolveSibling(EncryptedFiles.innerName(String.valueOf(file.getFileName()))))
                 : EditorConfigProperties.EMPTY;
@@ -3226,7 +3226,7 @@ final class FileWorkflowCoordinator {
         // resolved its target's. The payload itself is worked out there too (a charset that cannot hold the text
         // refuses the save from there, with the same message).
         SaveInputs inputs = saveInputs(
-                buffer, content, file, !saveAs && host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file));
+                buffer, content, file, !saveAs && host.editorSettings().editorConfigEnabled());
         SaveRules rules = new SaveRules(inputs);
         SavePayload payload = new SavePayload(content, new SaveEncoding.Plan(null, null, null), SaveNotes.NONE);
         EncryptionCoordinator.Seal seal = encryption.sealFor(buffer, file);
@@ -3704,6 +3704,7 @@ final class FileWorkflowCoordinator {
         }
         settleSaveNotes(request);
         if (".editorconfig".equals(String.valueOf(request.target().getFileName()))) {
+            EditorConfig.forget(request.target()); // a remote folder's rules are kept a minute: not this one's
             host.editorConfigSaved(); // its rules reach the files already open, in every window
         }
         host.editorSettings().spell().fileSaved(request.target()); // dictionary.txt edited by hand applies now

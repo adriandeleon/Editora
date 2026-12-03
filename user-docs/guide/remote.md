@@ -354,8 +354,8 @@ These work only on files on this machine, whatever a host allows:
 - following a growing [log file](/docs/log-viewer) opened from the host; to
   follow one on a host, use **Log: Open Log Stream…** with
   [File over SSH](/docs/log-viewer#live-logs-from-other-places)
-- `.editorconfig` files, a project's committed `.editora/settings.json`, and a
-  Markdown lint configuration file
+- a project's committed `.editora/settings.json` and a Markdown lint
+  configuration file
 - Go to Symbol in Project, which would have to read every source file over the
   network
 - the Astro language server, and debugging languages other than Python,
@@ -380,8 +380,9 @@ on the host too.
 - **Save As** on a remote tab writes a **local copy**, and the tab becomes that
   local file. This also works after the connection is gone, so unsaved remote
   work can always be kept.
-- An `.editorconfig` is not read for remote files, so a remote file in an
-  encoding other than UTF-8 needs its
+- A remote file follows the [`.editorconfig`](/docs/editorconfig) above it on
+  the host, its charset included, as a local file does. Without one, a file in
+  an encoding other than UTF-8 needs its
   [encoding chosen](/docs/workspace#file-encodings) with *Buffer: Reopen with
   Encoding…* or *Save with Encoding…*. The choice is remembered for that file,
   as for a local one.
