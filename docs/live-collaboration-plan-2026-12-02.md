@@ -1,0 +1,352 @@
+# Live collaboration — plan (2026-12-02)
+
+Two or more people, each running their own Editora, edit the same document at once. Every keystroke shows up
+in the others' editors within a fraction of a second, and each person can see where the others are: their
+carets, their selections, and the parts of the file they are changing.
+
+This is a plan, not a design record. Nothing here is built. The decisions adl needs to take are listed at the
+end under **Decisions for adl**; the recommended answer is written into the plan so it reads as one design.
+
+## What exists today that this builds on
+
+| Piece | Where | How collaboration uses it |
+| --- | --- | --- |
+| One document, two views | `EditorBuffer.area` / `area2`, `CompletionUndoFactory.forDocument` | A split already has two views of one document sharing one undo history. A remote peer is a third "view" that lives on another machine. |
+| Change batches | `multiPlainChanges`, `LineMarkTracker.settle` | Every edit, including a multi-caret edit or a formatter's edit set, arrives as one batch of replacements. A batch maps directly onto one sync operation. |
+| Edits kept out of undo | the `logView::adjusting` predicate passed to `CompletionUndoFactory` | The same hook keeps a remote peer's edit out of the local undo history. |
+| Undo entries moved past foreign edits | `undo/ImportUndoRebase`, `BudgetedChangeQueue` | Already rebases undo entries past auto-import edits. Generalised, it moves local undo entries past remote edits, so Ctrl+Z undoes only your own typing. |
+| Marks that follow edits | `LineMarkTracker`, `ReviewAnchors`, `NoteAnchors`, `FoldManager` | Bookmarks, breakpoints, notes, folds and review threads already follow any batch; remote edits arrive as batches, so they keep working unchanged. |
+| Canvas overlays | `OverlayLayer`, `OverlayPalette`, `CanvasGuards`, `AfterLayoutPaint` | Remote carets, selections and name flags are drawn on an overlay: no scene-graph node per peer. |
+| Scrollbar stripe, minimap | `DiagnosticStripe`, `StripeFrame`, `minimap/` | Where each peer is, at a glance, in the scrollbar and the minimap. |
+| Minimal edit from whole text | `editops/WholeDocumentEdit`, `replaceVisibleTextLater` | A host-side reload, format or snapshot resync becomes the smallest edit rather than a whole-document replace. |
+| WebSocket server | `mcp/ide/WebSocketServer` (loopback, RFC 6455, size and connection limits) | The framing and limits are reusable; collaboration adds TLS and a non-loopback bind. |
+| SSH client | `vfs/SshClients`, `SshExecProcess`, `process/RelayPortForward` | Later: a relay started over SSH on a host both people can reach, with no open ports. |
+| Normalised text | `editops/LineEndings` (the document always holds bare `\n`) | Peers exchange `\n` text only; the host re-applies its file's line ending on save. |
+| Privacy guard | `EncryptionState.isEncrypted()` ([encryption](subsystems/encryption.md#the-privacy-guard)) | An encrypted buffer can never be shared. |
+
+Nothing in the code base mentions collaboration, presence or CRDTs yet.
+
+## The model
+
+**One host, any number of guests.** The person who starts the session is the host. The file lives on the
+host's disk, and the host's Editora is the authority for it:
+
+- It orders every edit (gives it a revision number) and forwards it to the guests.
+- It saves the file, keeps Local History and crash-recovery copies, and runs the language server.
+- Its file watcher still notices outside changes; a reload becomes an edit like any other.
+
+A guest's buffer holds the same text, kept in step with the host's. Saving on a guest asks the host to save.
+
+```mermaid
+sequenceDiagram
+    participant A as Guest Ana
+    participant H as Host
+    participant B as Guest Ben
+    A->>H: op (based on rev 41)
+    B->>H: op (based on rev 41)
+    H->>H: rev 42 = Ana's op
+    H->>H: rev 43 = Ben's op, transformed past rev 42
+    H-->>A: ack 42, then rev 43
+    H-->>B: rev 42, then ack 43 (Ben transforms rev 42 past his pending op)
+```
+
+### Why operational transformation, not a CRDT
+
+The host is needed anyway — it owns the file, the disk and the language server — so the sync algorithm can
+lean on it. With a central sequencer, plain-text operational transformation is small and well understood (the
+Jupiter / `ot.js` client: *synchronised*, *awaiting ack*, *awaiting ack with a buffer*). Each client keeps at
+most one operation in flight and one buffered; the host transforms an incoming operation past the revisions
+the guest had not yet seen.
+
+A CRDT would let peers edit without a host, but:
+
+- It keeps per-character metadata: on a 16 MB file (the editor's own limit) that is several times the text.
+- There is no mature Java implementation; Yjs, Automerge and diamond-types are JavaScript or Rust.
+- Without a host, nobody owns saving, the language server or Local History, and those would need designing
+  too.
+
+The operation type and the protocol hide the algorithm, so a CRDT could replace it later without touching the
+editor side.
+
+### The operation
+
+A sequence of *retain n*, *insert text* and *delete n* over UTF-16 code units — the units RichTextFX positions
+already use, and the same on every peer because every peer is Java. One RichTextFX batch becomes one
+operation, so a multi-caret edit, a Vim `.` repeat or a formatter's edit set is a single revision and is
+transformed as one. Two inserts at the same position are ordered by revision (the host decides), so all
+peers agree. An operation never splits a surrogate pair because it is made from real edits; the transform
+keeps that true.
+
+## What people see ("who is editing which part")
+
+Each participant has a display name (default: Git `user.name`) and a colour from a fixed palette of eight,
+chosen to contrast with the current theme's background and to differ from its accent, error and warning
+colours. Colour is never the only signal: every marker has a name nearby or on hover.
+
+In the text:
+
+- **Remote carets** — a 2 px bar in the peer's colour, with a small name flag above it. The flag shows while
+  the peer is typing or moving, fades after three idle seconds, and comes back on hover.
+- **Remote selections** — a translucent fill in the peer's colour, under the local selection.
+- **Recent edits** — text a peer changed in the last few seconds is tinted in their colour, fading out. This is
+  the "who is editing which part" signal while it happens.
+- **Line attribution** — a thin bar in the gutter, in the author's colour, on lines a peer changed in this
+  session; hovering it says "Ana · 12 s ago". It is session-only, not Git blame.
+
+Around the text:
+
+- **Scrollbar stripe and minimap** — each peer's caret as a coloured tick, and their visible range as a
+  faint band, so you can see that Ben is working three screens down.
+- **Tabs** — coloured dots on a tab for each peer who has that file open; the dot is solid for the file they
+  are in now.
+- **Project tree** — the same dots on files, so you can find where people are.
+- **Status bar** — a session item ("Shared · 3"); clicking it opens the Participants panel.
+- **Participants panel** (a tool window) — each person, the file and line they are on, their role, and
+  actions: Go to, Follow, Make viewer / editor, Remove (host only).
+- **Follow** — your editor follows a peer: the file they switch to and the part they scroll to. Typing,
+  clicking or scrolling yourself stops following, with a notice saying so.
+
+Presence (caret, selections, viewport, active file) is sent at most about 20 times a second per peer,
+coalesced, and tagged with the revision it was taken at, so a receiver transforms it past any edits it has
+already applied. A guest's selection also rides on each edit it sends, and between edits is sent only while
+nothing is in flight (otherwise it waits for the ack), so the host never reads it against the wrong document.
+Through inserts a marker lands in the same place on every peer. A marker inside text one person deletes while
+another types into it can end up on either side of the new text, depending on the order edits arrived; the
+next presence message puts it right.
+
+## Applying a remote edit
+
+This is where the risk is: the editor has many features that react to edits, and a remote edit must look like
+an edit to some of them and not to others.
+
+- Applied on the FX thread as one multi-change (one batch), so marks, folds, LSP sync and `LineMarkTracker`
+  see one batch as they do for a multi-caret edit. Incoming operations are coalesced per pulse. **Always
+  through `createMultiChange`, even for a single replacement — never `replaceText`**, which moves the caret to
+  the end of the edit (see the spike results below).
+- A `remoteApplying` flag, read by:
+  - the undo factory (kept out of undo, like a followed log's lines);
+  - the outgoing capture (a remote edit is not sent back);
+  - typing helpers that react to "the user typed": auto-close, `TagRenameMirror`, `TagTyping`, completion
+    triggers, snippet tab stops, Vim's insert-repeat recording, the AI actions bar.
+- **Your caret stays where you are.** Your caret, selection and extra carets move with the text, like a
+  bookmark does: an insert before them pushes them along, an insert after them does not. The fork's
+  multi-change already does this; the one fix needed is an insert exactly at a collapsed caret (below).
+- **Your view does not jump.** An insert above the viewport keeps the same text on screen. Flowless already
+  does this; nothing to build.
+- An open completion session whose replace range a remote edit touched is closed.
+- **Undo is your own.** The local undo history holds only local edits. When a remote edit arrives, the entries
+  are rebased past it, by the same transform the sync uses (`collab/LocalUndo`). Nothing has to be dropped to
+  keep others' text safe: the inverse of an insert deletes only the inserted characters, and a transformed
+  delete steps around anything typed inside its range. An entry others have removed entirely is dropped.
+  The Undo History panel and its checkpoints work as before, on the host only. The spike shows this is
+  required, not a nicety: both of today's options are wrong (below).
+
+### Spike results (phase 0, 2026-12-02)
+
+A headless FX test (`CollabRemoteEditSpikeFxTest`, uncommitted in the worktree
+`../Editora-worktrees/spike-collab-remote-edits`, branch `spike/collab-remote-edits`) opened a 407-line Java file with the caret on line 300 and the view at line 290, applied edits the
+way a remote operation would arrive, and recorded the caret, selection, extra carets, top visible line and
+undo. Results, with `replaceText` (what most of the editor uses) against `createMultiChange` (what the
+collaboration code would use):
+
+| Remote edit | `replaceText` | `createMultiChange` |
+| --- | --- | --- |
+| Insert before the caret, same line | caret jumps to the end of the insert | caret pushed along (300:8 → 300:11) ✔ |
+| Insert after the caret | caret jumps to the insert | caret stays ✔ |
+| Insert 2 lines far above | caret jumps to line 5 | caret 302:8 ✔, top 290 → 292 ✔ |
+| Insert 2 lines far below | caret jumps to line 352 | caret stays, view stays ✔ |
+| Delete 10 lines above | caret jumps to line 10 | caret 290:8 ✔, top 280 ✔ |
+| Delete spanning the caret | caret to the start of the deletion ✔ | same ✔ |
+| Insert inside a selection | selection lost | selection grows to include it ✔ |
+| Insert at the selection's start | selection lost | selection starts after it ✔ |
+| Insert before one of three carets | primary caret jumps; extras shift | every caret shifts right ✔ |
+| Insert **exactly at a collapsed caret** | caret after the insert | **the inserted text becomes selected** ✘ |
+| Insert 20 lines above the view, caret off screen | top 290 → 310 (same text on screen), no jump to the caret | same ✔ |
+| Insert 20 lines inside the view, above the caret | view stays, caret jumps | view stays, caret 320:8 ✔ |
+
+**Carets and view: solved by the fork as it is.** Using a multi-change for every remote edit keeps the
+caret, selection, extra carets and viewport right, with one exception: an insert exactly at a collapsed
+caret moves the caret but not its anchor, so the peer's text ends up selected and the next key you press
+would replace it. The apply code collapses a caret that was collapsed before (after the inserted text,
+like typing). It is a small fix in Editora; the fork does not need to change.
+
+**Undo: both current options are wrong.**
+
+- *Tracked* (a remote edit goes into the history like any edit): local `abc`, then a remote line above,
+  then Undo → Undo took the **other person's** line out and left `abc`.
+- *Untracked* (the followed-log flag that leaves a change out of the history): Undo applied the `abc`
+  removal at its old offset, which the remote line had moved. It **deleted three spaces of someone else's
+  text**, then UndoFX threw `Unexpected change received`. The followed log gets away with it because its
+  lines only ever arrive at the end.
+
+So phase 2 must rebase the local history past every remote edit. `CompletionUndoFactory`'s `RebasableQueue`
+already replaces entries in place (for auto-imports). Collaboration needs it to transform every entry, not
+give up after 256 changes and fall back to chronological order, as `ImportUndoRebase` does now. Phase 1
+built that as pure code (`LocalUndo`) with its own fuzz test; phase 2 decides whether the editor's undo
+manager delegates to it while a session is open or its queue transforms its own entries the same way.
+
+**Cost.** On a 10 000-line Java file, a one-character remote edit costs a median 0.87 ms of FX-thread time
+(p95 1.8 ms, worst 11.9 ms; headless, highlighting and settled-edit hooks included). Fifty edits in one
+multi-change cost 9 ms, about 0.18 ms each. Three people typing ten characters a second is 30 operations a
+second, about 3 % of the FX thread applied one by one, and much less coalesced per pulse. Coalescing is
+worth doing but not urgent.
+
+## Sessions, joining and saving
+
+- **Start** — `Collaborate: Share Project…` on the host. It asks for a role default (viewer or editor) and
+  produces an invite link, copied to the clipboard:
+  `editora://collab/join?h=<host>&p=<port>&fp=<cert sha-256>&t=<token>`. The token is single-use and
+  expires in ten minutes. A new invite is one command away.
+- **Join** — `Collaborate: Join…` (or opening the link, through the existing single-instance IPC). The guest
+  sees the host's name and certificate fingerprint before anything connects.
+- **Admit** — the host gets a prompt for each guest ("Ana wants to join as editor — Admit / Admit as viewer /
+  Refuse"). Nobody gets in without the host's click.
+- **What is shared** — the project's text files, minus `.gitignore`d files, `.env*`, files the secrets layer
+  knows, and every encrypted file. The guest browses the host's tree in a "Shared: <project>" project and
+  opens files from it; opening one asks the host for the text and starts syncing it. A guest's shared file is
+  a `Path` on a `collab:` filesystem, so `Vfs.isLocal` already turns off what only works locally (run,
+  terminal, Git), as it does for SFTP projects.
+- **Saving** — Save on a guest sends "save" to the host, which saves with its own settings (encoding, line
+  ending, format on save — the host's formatter edit then reaches everyone as an edit). Dirty state is the
+  host's, broadcast.
+- **The host closes a file** — guests' tabs for it become read-only, with "Save a Copy…".
+- **Disconnects** — a guest's buffer turns read-only with "Reconnecting…", and its unsent edits stay
+  buffered. On reconnect the guest sends them against its last acknowledged revision; the host keeps a log of
+  recent revisions for that. If the guest is too far behind, it takes a fresh snapshot and its unsent edits
+  are offered as a diff to re-apply, never silently dropped.
+- **Ending** — the host ends the session (or quits): guests get a notice, every shared tab turns read-only with
+  "Save a Copy…".
+
+### Connecting
+
+- **v1: direct.** The host listens on a port it picks (setting `collab.port`, default random), over TLS with
+  a self-signed certificate made at first use (BouncyCastle is already a dependency) and pinned by the invite's
+  fingerprint. It works on a LAN, over a VPN or Tailscale, or through `ssh -L`. The WebSocket framing reuses
+  `WebSocketServer`'s code, adding TLS and a chosen bind address.
+- **Later: a relay over SSH.** `editora --collab-relay` runs headless on any host both people can SSH to,
+  started through the existing SSH layer (`SshExecProcess`). Both editors connect through their own SSH logins:
+  no open ports, no NAT trouble, and SSH keys do the authentication.
+- **Not planned:** a hosted Editora service. There is no server to run, and nobody's code passes through a
+  third party.
+
+### Safety
+
+- Off by default; a session lasts until the host ends it or quits, and is never restored on the next launch.
+- Guests run nothing on the host: no run configurations, tasks, terminal, debugger or Git in v1. A guest can
+  only send edits, presence, open and save requests.
+- Every path a guest names is resolved inside the shared root, after links, and checked against the share
+  rules; anything else is refused and logged.
+- Message size and rate limits (the WebSocket server already caps messages at 16 MB and connections at 16);
+  a guest that floods is disconnected.
+- A guest treats the shared project as untrusted: its `.editora/` settings, tasks and language-server
+  configuration are not applied.
+- New network listener + remote edits to the host's files = a risk path: the PRs need `adl-reviewed`, and
+  `.github/risk-paths.txt` gains the new package.
+
+## What else it touches
+
+| Feature | v1 behaviour |
+| --- | --- |
+| Language servers | Run on the host only. The host broadcasts diagnostics, so guests see squiggles and the Problems list. Hover, completion and go-to-definition for guests come later (the host answers them). |
+| Highlighting, folding, structure | Run locally on each peer from the text; nothing to sync. |
+| Multi-caret, Vim mode, snippets | Their edits are ordinary batches. Vim registers, marks and the `.` repeat stay per person. |
+| Bookmarks, breakpoints, notes | Per person, and they follow remote edits like any other. |
+| Review threads | Per person in v1; sharing them live is a later phase. |
+| Split views, narrowing | Local; a remote edit outside a narrowed range shows as usual when you widen. |
+| Local History, crash recovery | Host only. A guest's buffer is not a file on its disk; on a crash it keeps a recovery copy marked "from a shared session" to offer as Save a Copy. |
+| Large-file mode | Not shareable in v1 (no undo, no per-edit hooks there). The limit is the LSP tier (50 k lines). |
+| Agents (MCP) on the host | An agent's `edit_buffer` is a local edit on the host, so it reaches everyone. Later: show the agent as its own participant with its own colour. |
+| Plugins | Nothing in v1. Later, additive and guarded per [plugins survive releases](plugins.md). |
+
+## Performance
+
+The rule is that no change makes Editora slower, and with no session open collaboration costs nothing: no
+listener is installed until a buffer is shared.
+
+In a session:
+
+- Local edit: turning the batch into an operation is linear in the batch, done in the change listener; JSON
+  encoding and sending happen on a virtual thread.
+- Remote edit: decoding off the FX thread; applying is one multi-change per pulse, however many operations
+  arrived.
+- Presence is drawn on the existing overlay canvas from a small array of peer positions: no node, no
+  allocation per frame.
+- New perf mode `collab`: three simulated peers each typing ten characters a second into a 10 000-line Java
+  file, measuring frame time and allocation on the local peer. A `PerfBudgetFxTest` case with a session open
+  and idle must equal one without.
+
+## Tests
+
+- **Pure, the core of it** — transform and compose; a seeded fuzz test where five clients make random edits
+  (inserts, deletes, multi-part batches, surrogate pairs, edits at the same position) delivered in random
+  orders and delays, asserting every document ends equal to the host's. Presence positions transformed the
+  same way. Undo rebase: overlap, adjacency, drop-and-older.
+- **Headless FX** — two `EditorBuffer`s in one JVM joined by an in-memory transport: carets and selections
+  stay put, the viewport does not jump, marks follow, undo undoes only one's own edits, completion closes,
+  Vim insert-repeat is not polluted.
+- **Loopback network** — a real TLS session on 127.0.0.1: invite, admit, refuse, expired token, wrong
+  fingerprint, path escape, oversize message, reconnect with pending edits, reconnect too late.
+- **By hand** — two machines on a LAN, then Windows ↔ macOS ↔ Linux (the Windows VM and `ssh mac`).
+
+All of it written by the [flake checklist](testing.md#writing-tests-that-do-not-flake): no sleeps, injected
+clocks, explicit delivery order in the fuzz test.
+
+## Phases
+
+The phases are committed in steps on one branch, `feat/live-collab`, and go to review as one pull request
+when the feature works end to end (one pull request per feature). The spike stays on its own branch and is
+not merged.
+
+0. **Spike — done 2026-12-02** (see [Spike results](#spike-results-phase-0-2026-12-02)). Carets and
+   viewport need no fork change; undo needs a full rebase of the local history.
+1. **Sync core — done 2026-12-02.** `com.editora.collab`, toolkit-free and `@NullMarked`, about 1 300 lines:
+   - `TextOp` — the operation (retain / insert / delete in UTF-16 units, one canonical form), with apply,
+     compose, transform (the first argument's insert goes first at a tie), invert (reading only the deleted
+     ranges), position transform, an editor batch to an operation (`fromReplacements`) and back to
+     bottom-up splices for a multi-change (`toSplices`).
+   - `CollabClient` — a guest's in-flight and buffered edits, the transform of host edits past them, the
+     guest's selection riding on its edits, and remote selections mapped into local terms.
+   - `CollabHost` — the sequencer: integrates an edit made at an older revision, keeps the document's length
+     and a bounded log (not the text: the host's editor holds that), refuses an edit too old for the log
+     (`StaleRevisionException` → the guest resyncs from a snapshot).
+   - `Selection` — carets and selections carried through edits (a caret moves past text inserted at it; a
+     selection keeps text inserted at its edges out).
+   - `LocalUndo` — own-edits-only undo and redo, rebased past every remote edit.
+   - `CollabMessage` / `CollabCodec` — submit, ack, edit, presence, snapshot, resync as JSON on Jackson's
+     tree model; strict reading of untrusted input (types, sizes, lone surrogates, overflowing lengths).
+
+   Tests (about 800 lines, all pure, under two seconds): unit tests of each; 3 000-seed property tests
+   (both transform orders agree, compose/invert/splices agree with apply, no split surrogate pairs, positions
+   agree through inserts); a simulation of a host and 2–5 guests over 400 seeds × 300 random steps (edits,
+   undo, redo, caret moves, host edits, messages read in random order, every message through the codec)
+   ending with every document equal to the host's; an undo fuzz where undoing everything never removes
+   another person's text. Swapping the guest's tie rule makes the simulation fail on its first seed.
+2. **In the editor, one process** — `com.editora.editor.collab`: capture and apply, the `remoteApplying`
+   flag and everything that reads it, undo rebase, the presence overlay, recent-edit tint, gutter bars,
+   scrollbar and minimap markers. A developer command, `Collaborate: Mirror into New Window`, joins two
+   windows of one Editora through the in-memory transport — the test bed for everything after.
+3. **Over the network** — TLS WebSocket host and client, invites and admit, roles, the `collab:` filesystem
+   and the shared project tree, save through the host, the Participants panel, status bar item, tab and tree
+   dots, Follow, disconnect and reconnect, the share rules and safety checks, settings (name, colour, port,
+   flag and tint timing; schema migration), all six message catalogs, user guide page
+   (`user-docs/`), `docs/subsystems/collaboration.md`, an ADR for host-plus-OT. Risk review.
+4. **After v1** — diagnostics broadcast if not already in 3, guest hover and completion through the host,
+   shared review threads, the SSH relay, the MCP agent as a participant, viewers with a "raise hand" to ask for
+   edit.
+
+Rough size: phase 1 came to about 2 100 lines with tests; phase 2 about 2 000, phase 3 about 3 000.
+
+## Decisions for adl
+
+1. **Topology** — host plus guests with operational transformation (recommended), or peer-to-peer with a
+   CRDT (no host needed, much more to build and memory per character).
+2. **v1 connection** — direct TLS with an invite link (recommended; LAN, VPN, Tailscale or `ssh -L`), with
+   the SSH relay later. Or the SSH relay first, if most pairing will be across the internet.
+3. **What a session shares** — the whole project minus ignored and secret files, guests browse it
+   (recommended); or only the files the host has open.
+4. **Guest language features in v1** — text highlighting plus the host's diagnostics (recommended), or wait
+   for full hover and completion through the host before shipping.
+5. **Identity** — a display name and colour in settings, no accounts (recommended). Should a guest's name
+   be confirmed in any way beyond the host admitting them?
+6. **Agents as participants** — show an MCP agent's edits under its own name and colour (phase 4)?
+7. **Name of the feature** — "Collaborate" in commands and menus (recommended; avoids "Live Share").
