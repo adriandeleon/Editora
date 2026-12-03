@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Emmet in HTML.** Tab after an abbreviation such as `ul>li.item$*3`, `nav>a{Home}+a{About}` or `.card>h2+p` expands
+  it in HTML files and HTML templates where no snippet matches: elements, `#id`, `.class`, `[attributes]`, `{text}`,
+  `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
+  and elements are tab stops. A plain word is left alone; **Emmet: Expand Abbreviation** expands any abbreviation, and
+  Settings → Snippets turns the Tab expansion off.
 - **`.editorconfig` on remote hosts.** A file opened over SFTP follows the `.editorconfig` files above it on the host
   (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
   local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host

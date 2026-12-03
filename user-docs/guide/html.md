@@ -219,6 +219,33 @@ HTML5 page) and **HTML Page + CSS** (the page and a stylesheet it links), both
 with `<!DOCTYPE html>`, `UTF-8` and the viewport meta. **File: New File of
 Type…** (`file.newFileOfType`) → **HTML** starts the same kind of page.
 
+## Emmet
+
+Tab after an [Emmet](https://emmet.io) abbreviation expands it, in HTML files
+and HTML templates, wherever no snippet's trigger matches:
+
+| You type | You get |
+| --- | --- |
+| `ul>li.item$*3` | a list of three items, classed `item1` to `item3` |
+| `nav>a{Home}+a{About}` | a nav with two links |
+| `.card>h2+p` | a `div` of class `card` holding a heading and a paragraph |
+| `table>tr*2>td*3` | a two-row, three-column table |
+| `form>label+input[type=email name=email]` | a form with a labelled field |
+
+The syntax is Emmet's: an element name (none gives `div`, or what the parent
+implies: `li` in a list, `td` in a row), `#id`, `.class`, `[attr=value]` and
+`{text}`; `>` goes in, `+` adds a sibling, `^` climbs out, `*N` repeats and
+`(…)` groups. `$` numbers a repeated element (`$$` pads it, `$@3` starts at 3,
+`$@-` counts down). Empty attributes and elements are tab stops: Tab moves
+through them, as in a snippet. Text in braces may hold spaces.
+
+Tab expands only what is clearly an abbreviation: one that uses an operator, or
+names a single HTML element. A plain word such as `hello`, or `file.txt`,
+stays as typed. **Emmet: Expand Abbreviation** (`emmet.expandAbbreviation`)
+expands any abbreviation, a custom element such as `my-card` included. **Expand
+Emmet abbreviations with Tab in HTML** in Settings → Snippets turns the Tab
+expansion off.
+
 ## Following links
 
 **Go to Definition** (`lsp.gotoDefinition`: `M-.` in the Emacs keymap, F12 in

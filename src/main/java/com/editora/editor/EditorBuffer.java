@@ -3478,6 +3478,16 @@ public class EditorBuffer implements TabContent {
         snippetKeys.setSnippetTabExpansion(on);
     }
 
+    /** {@code Settings.emmet}: whether Tab expands an Emmet abbreviation in HTML. */
+    public void setEmmet(boolean on) {
+        snippetKeys.setEmmet(on);
+    }
+
+    /** {@code emmet.expandAbbreviation}: expands the Emmet abbreviation before the caret; whether there was one. */
+    public boolean expandEmmetAtCaret() {
+        return snippetKeys.expandEmmetAtCaret();
+    }
+
     public void setSnippetHooks(UnaryOperator<@Nullable Path> root, Consumer<int[]> progress) {
         snippetKeys.setSnippetHooks(root, progress);
     }

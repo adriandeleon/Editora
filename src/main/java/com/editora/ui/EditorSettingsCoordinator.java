@@ -1717,6 +1717,7 @@ final class EditorSettingsCoordinator {
                 buffer.setAutocomplete(
                         s.isAutocomplete(), s.isAutocompleteProse(), s.isAutocompleteSnippets(), mermaidAc);
                 buffer.setSnippetTabExpansion(s.isSnippetTabExpansion());
+                buffer.setEmmet(s.isEmmet());
                 buffer.setCompletionDocEnabled(s.isCompletionDoc());
                 buffer.setAiCompletionEnabled(aiInline);
             }

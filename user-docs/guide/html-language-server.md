@@ -199,7 +199,7 @@ window keeps your settings. A file's EditorConfig `max_line_length` and
   embedded `<style>` and `<script>`. Editora's own
   [markup checks](/docs/html#markup-checks) cover unclosed elements, stray end tags and
   missing local files.
-- **No Emmet.** Abbreviations such as `ul>li*3` are not expanded. Use the
-  [snippets](/docs/html#snippets-and-new-files) instead.
+- **No Emmet from the server.** Editora expands Emmet abbreviations itself; see
+  [Emmet](/docs/html#emmet).
 - **No templates.** HTML Templates (Jinja, Twig, ERB…) are not sent to the
   server.
