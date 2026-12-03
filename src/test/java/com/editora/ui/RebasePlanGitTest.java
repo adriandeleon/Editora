@@ -102,6 +102,20 @@ class RebasePlanGitTest {
         assertEquals("edited, not committed\n", Files.readString(repo.root.resolve("base.txt")), "carried across");
     }
 
+    /**
+     * Regression: on Windows the JDK passes a double quote inside an argument unescaped and git.exe's parsing drops it,
+     * so a reworded {@code It's "new"} became {@code It's new}. No argument git is given holds one.
+     */
+    @Test
+    void noArgumentHoldsADoubleQuote() {
+        Commit a = new Commit("a".repeat(40), "a", "say \"a\"");
+        Commit b = new Commit("b".repeat(40), "b", "b \"squashed\" in");
+        List<Step> plan = List.of(new Step(a, Action.REWORD, "It's \"new\""), new Step(b, Action.SQUASH));
+        for (String arg : RebasePlan.args(plan, "c".repeat(40))) {
+            assertTrue(arg.indexOf('"') < 0, arg);
+        }
+    }
+
     @Test
     void plansThatCannotRun() {
         Commit a = new Commit("aaa", "a", "a");
