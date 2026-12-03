@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of Editora's languages. `language-servers.json` (**LSP: Edit Language Servers**) starts any stdio language server for
   the languages Editora has none for, with its root markers, initialization options and settings. Saving either file,
   or a grammar, in Editora applies it at once (**Languages: Reload Your Languages** after an edit made elsewhere).
+- **Format on save for every language server.** Settings → LSP → **Format on save with the language server** (off by
+  default) formats a file with its server after each explicit save, wherever the server formats (gopls, rust-analyzer,
+  clangd, shfmt through the Bash server, taplo, the YAML, XML, HTML, CSS and JSON servers and the rest), and saves it
+  again: one Undo step, never on auto-save, dropped when you type while the server answers. **LSP: Toggle Format on
+  Save for This Language** leaves one language out. Java, JavaScript/TypeScript and Python keep their own settings.
 - **GitLab, as an alpha.** Merge requests, issues and pipelines through your own `glab` CLI, with the GitHub
   integration's tool window, review tab, line comments and status-bar checks: review a merge request's diff, check it
   out, create one, comment and approve (pinned to the commit you read), reply to and resolve diff discussions, follow

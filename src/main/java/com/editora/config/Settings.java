@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 196;
+    public static final int SCHEMA_VERSION = 197;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -692,6 +692,13 @@ public class Settings {
     private boolean jsOrganizeImportsOnSave;
     /** After an explicit save of a Python file, format it with Ruff or Black and save again if that changed it. Off by default. */
     private boolean pythonFormatOnSave;
+    /**
+     * After an explicit save, format the file with its language server, where the server formats, and save again:
+     * every language but Java, JavaScript/TypeScript and Python, which have settings of their own. Off.
+     */
+    private boolean lspFormatOnSave;
+    /** Language ids {@link #lspFormatOnSave} leaves alone ({@code lsp.toggleFormatOnSaveForLanguage}). */
+    private List<String> lspFormatOnSaveOff = new ArrayList<>();
     /** Seconds one HTTP response handler may run before it is stopped (1–600). */
     private int httpScriptTimeoutSeconds = 10;
     /**
@@ -1536,6 +1543,22 @@ public class Settings {
 
     public boolean isPythonFormatOnSave() {
         return pythonFormatOnSave;
+    }
+
+    public boolean isLspFormatOnSave() {
+        return lspFormatOnSave;
+    }
+
+    public void setLspFormatOnSave(boolean lspFormatOnSave) {
+        this.lspFormatOnSave = lspFormatOnSave;
+    }
+
+    public List<String> getLspFormatOnSaveOff() {
+        return lspFormatOnSaveOff == null ? List.of() : lspFormatOnSaveOff;
+    }
+
+    public void setLspFormatOnSaveOff(List<String> lspFormatOnSaveOff) {
+        this.lspFormatOnSaveOff = lspFormatOnSaveOff == null ? new ArrayList<>() : new ArrayList<>(lspFormatOnSaveOff);
     }
 
     public void setPythonFormatOnSave(boolean pythonFormatOnSave) {

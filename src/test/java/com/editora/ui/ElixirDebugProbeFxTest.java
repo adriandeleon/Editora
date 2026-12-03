@@ -15,10 +15,12 @@ import java.util.function.BooleanSupplier;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
+import com.editora.dap.ElixirLaunch;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
 import com.editora.process.ProcessRegistry;
@@ -125,7 +127,7 @@ class ElixirDebugProbeFxTest {
             FxTestSupport.runOnFx(w.dap::resume);
             // The breakpoint stays: had the other test run too, it would have stopped again. ElixirLS does not pass
             // ExUnit's report to the console, so the end without a second stop is what says the test ran alone.
-            await("the test's end", 300, () -> !call(w.dap::isActive));
+            await("the test's end", 300, () -> ended(w));
             assertEquals(stops, (int) call(() -> w.debug.s().stopSerial), "no other stop: that test alone ran");
         } finally {
             w.close();
@@ -147,7 +149,7 @@ class ElixirDebugProbeFxTest {
             awaitStop(w, MODULE_LINE, "calc.ex");
             awaitRow(w, "sum", "42");
             FxTestSupport.runOnFx(w.dap::resume);
-            await("the script's end", 300, () -> !call(w.dap::isActive));
+            await("the script's end", 300, () -> ended(w));
         } finally {
             w.close();
         }
@@ -187,6 +189,15 @@ class ElixirDebugProbeFxTest {
         return root;
     }
 
+    /**
+     * Whether the session is over: no longer starting or running. Not {@code !isActive()}, which is also true while a
+     * session whose adapter died booting is started again (its new adapter not yet connected).
+     */
+    private static boolean ended(Window w) {
+        DapManager.State state = call(w.dap::state);
+        return state == DapManager.State.INACTIVE || state == DapManager.State.TERMINATED;
+    }
+
     /** {@code GET url}'s status, or -1 when nothing answers. */
     private static int get(String url, int seconds) {
         try {
@@ -201,7 +212,56 @@ class ElixirDebugProbeFxTest {
 
     @Test
     void f5OnAPhoenixModuleRunsItsServerAndARequestStopsInTheController(@TempDir Path dir) throws Exception {
+        phoenixStopsInTheController(dir, assumeElixirLs());
+    }
+
+    /**
+     * The same, through an adapter that dies once as ElixirLS's does at random while it boots, so the session is
+     * started again: the wait for the server took the moment between the two sessions (no adapter connected) for the
+     * session's end, sent the request before the server listened, and waited four minutes for a stop no request could
+     * cause (Compact Java integration on #1978).
+     */
+    @Test
+    void afterTheAdaptersBootRaceAPhoenixRequestStillStops(@TempDir Path dir) throws Exception {
         String configured = assumeElixirLs();
+        assumeTrue(!Os.isWindows(), "the racing adapter is a POSIX shell script");
+        String real = DapManager.locateExternal(DebugLanguages.ELIXIR, configured);
+        assertTrue(real != null && real.endsWith(ElixirLaunch.adapterFile()), "ElixirLS's adapter script: " + real);
+        phoenixStopsInTheController(dir, racingAdapter(dir, Path.of(real)).toString());
+    }
+
+    /**
+     * An ElixirLS folder whose adapter script dies once with ElixirLS's boot-race message ({@link
+     * ElixirLaunch#diedBooting}), three seconds into its boot as ElixirLS did in CI (the session is up, its adapter
+     * connected, before it dies), and then runs the real one; the rest of the folder is the real one's.
+     */
+    private static Path racingAdapter(Path dir, Path realScript) throws IOException {
+        Path realDir = realScript.toRealPath().getParent();
+        Path racing = Files.createDirectories(dir.resolve("racing-elixir-ls"));
+        try (var files = Files.list(realDir)) {
+            for (Path f : files.toList()) {
+                if (!f.getFileName().toString().equals(ElixirLaunch.adapterFile())) {
+                    Files.createSymbolicLink(racing.resolve(f.getFileName()), f);
+                }
+            }
+        }
+        Path raced = racing.resolve("raced");
+        Path script = racing.resolve(ElixirLaunch.adapterFile());
+        Files.writeString(script, """
+                #!/bin/sh
+                if [ ! -f '%1$s' ]; then
+                  : > '%1$s'
+                  sleep 3
+                  >&2 echo 'Runtime terminating during boot (GenServer.call(ElixirLS.DebugAdapter.Output, ...))'
+                  exit 1
+                fi
+                ELS_INSTALL_PREFIX='%2$s' exec sh '%3$s' "$@"
+                """.formatted(raced, realDir, realDir.resolve(ElixirLaunch.adapterFile())));
+        assertTrue(script.toFile().setExecutable(true));
+        return script;
+    }
+
+    private void phoenixStopsInTheController(Path dir, String configured) throws Exception {
         int port = ServerPorts.free(); // not an ephemeral one: deps.get and the compile below open many connections
         Path root = phoenix(dir, port);
         Path controller = root.resolve("lib/hello_web/controllers/page_controller.ex");
@@ -212,7 +272,7 @@ class ElixirDebugProbeFxTest {
             run(w, "debug.start");
             await("the session started", 60, () -> call(w.dap::isActive));
             // The server runs on after phx.server returns: the session must still be there to stop.
-            await("the server up", 600, () -> get(home + "nothing-here", 5) == 404 || !call(w.dap::isActive));
+            await("the server up", 600, () -> get(home + "nothing-here", 5) == 404 || ended(w));
             assertTrue(
                     call(w.dap::isActive),
                     "the session runs on with the server:\n" + console(w) + "\nstatus: " + status(w));
@@ -228,7 +288,7 @@ class ElixirDebugProbeFxTest {
             FxTestSupport.runOnFx(w.dap::resume);
             assertEquals(200, (int) page.get(120, TimeUnit.SECONDS), "the page, once resumed");
             FxTestSupport.runOnFx(w.dap::stop);
-            await("the session's end", 60, () -> !call(w.dap::isActive));
+            await("the session's end", 60, () -> ended(w));
             await("the server's end with it", 60, () -> get(home, 2) == -1);
         } finally {
             w.close();
