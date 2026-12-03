@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 import javafx.scene.control.TableView;
@@ -311,11 +312,15 @@ class CsvCoordinatorFxTest {
         host.settings.setCsvPreview(true);
         CsvCoordinator c = new CsvCoordinator(host, new FakeOps());
         EditorBuffer b = csvBuffer("a,b\n1,2\n");
-        List<Runnable> queued = new ArrayList<>();
-        List<String> sites = new ArrayList<>();
+        // The runner is JVM-wide: work another test left running may hand it a task meanwhile. Only this test's
+        // parses are held; anything else runs as it would have.
+        List<Runnable> queued = new CopyOnWriteArrayList<>();
         OffFx.runnerForTest((name, task) -> {
-            sites.add(name);
-            queued.add(task);
+            if (CsvCoordinator.PARSE_SITE.equals(name)) {
+                queued.add(task);
+            } else {
+                task.run();
+            }
         });
         FxTestSupport.runOnFx(() -> {
             c.ensureCsvPreview(b);
@@ -323,7 +328,6 @@ class CsvCoordinatorFxTest {
             b.setContent("a,b\n1,2\n3,4\n5,6\n");
             rebuild(c, b); // the newer parse
         });
-        assertTrue(sites.stream().allMatch(CsvCoordinator.PARSE_SITE::equals), sites.toString());
         assertTrue(queued.size() >= 2, "both parses wait for their worker");
         CsvGridPanel grid = (CsvGridPanel) c.gridNodeFor(b);
         // The newest lands first, then the older one: the older must not replace it.

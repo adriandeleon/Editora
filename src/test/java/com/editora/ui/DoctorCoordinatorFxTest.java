@@ -20,12 +20,14 @@ import com.editora.install.InstallReceipt;
 import com.editora.install.LatestVersions;
 import com.editora.mermaid.MaidLocator;
 import com.editora.mermaid.MermaidService;
+import com.editora.process.ProcessRunner;
 import com.editora.typst.TypstService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -245,24 +247,40 @@ class DoctorCoordinatorFxTest {
     }
 
     @Test
-    void anUninstalledDefaultMermaidLinterSaysHowToInstallIt() throws Exception {
+    void anUninstalledDefaultMermaidLinterSaysHowToInstallIt(@TempDir Path dir) throws Exception {
         FakeHost host = new FakeHost();
         host.settings.setMermaidSupport(true);
         FakeOps ops = new FakeOps();
         ops.mermaid.setPaths("/nonexistent/editora-doctor-test/mmdc", "");
         ops.mermaid.setMaidLocator(node -> Optional.empty());
         DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
-
-        List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
-        long start = System.nanoTime();
-        DoctorCheck maid = spec(specs, "maid").probe().get();
-        long ms = (System.nanoTime() - start) / 1_000_000;
+        // An npx on the PATH that leaves a mark when it runs: the row must never run it to look (it used to be
+        // checked by timing the probe, which a loaded machine could fail without npx ever running).
+        boolean posix = !System.getProperty("os.name", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .startsWith("windows");
+        Path ran = dir.resolve("npx-ran");
+        if (posix) {
+            Path npx = Files.writeString(
+                    Files.createDirectories(dir.resolve("bin")).resolve("npx"), "#!/bin/sh\ntouch '" + ran + "'\n");
+            assertTrue(npx.toFile().setExecutable(true));
+            ProcessRunner.useAugmentedPathForTest(npx.getParent() + java.io.File.pathSeparator + "/usr/bin:/bin");
+        }
+        DoctorCheck maid;
+        try {
+            List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
+            maid = spec(specs, "maid").probe().get();
+        } finally {
+            if (posix) {
+                ProcessRunner.useAugmentedPathForTest(null);
+            }
+        }
         // Optional, as before, but its tip names the install: npx is never run to fetch it just to look.
+        assertFalse(Files.exists(ran), "npx was run to look for maid");
         assertEquals(DoctorStatus.OPTIONAL, maid.status());
         assertEquals("doctor.tip.maidInstall", maid.tipKey());
         assertTrue(maid.tipArgs().isEmpty(), "no arguments: the tip is shown as written, apostrophes and all");
         assertTrue(tr("doctor.tip.maidInstall").contains("npm i -g @probelabs/maid"));
-        assertTrue(ms < 3_000, "the maid row took " + ms + " ms");
     }
 
     @Test
