@@ -146,7 +146,8 @@ class RealSshdProbeFxTest {
 
     /** Waits for a terminal to print {@code needle}; the failure says what it printed instead. */
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(20));
+        Await.until(
+                () -> seen.toString().contains(needle), "\"" + needle + "\" in the terminal's output: [" + seen + "]");
         check(seen.toString().contains(needle), "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
 
@@ -733,9 +734,9 @@ class RealSshdProbeFxTest {
                 onFx(() -> lsp.openDocument(py, app, "python", "x: int = 'text'\n"));
                 // pyright answers diagnostic pulls; the editor asks after typing settles, so ask the same way.
                 // Asked again each time an answer of nothing comes back, once the server has answered initialize.
-                Await.holdsWithin(() -> lsp.isReady(py), Duration.ofSeconds(90));
+                Await.until(() -> lsp.isReady(py), "pyright to answer initialize", Duration.ofSeconds(90));
                 int[] askedAt = {-1};
-                PulseChecks.holdsWithin(
+                PulseChecks.until(
                         () -> {
                             if (diags.values().stream().anyMatch(l -> !l.isEmpty())) {
                                 return true;
@@ -747,6 +748,7 @@ class RealSshdProbeFxTest {
                             }
                             return false;
                         },
+                        "pyright's diagnostics",
                         Duration.ofSeconds(90));
                 check(diags.values().stream().anyMatch(l -> !l.isEmpty()), "diagnostics arrived");
                 return diags.values().stream()

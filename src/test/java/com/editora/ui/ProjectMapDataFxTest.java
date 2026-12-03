@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -785,7 +784,7 @@ class ProjectMapDataFxTest {
     }
 
     private static void waitForFx(BooleanSupplier condition) throws Exception {
-        PulseChecks.holdsOnFxWithin(condition, Duration.ofSeconds(8));
+        PulseChecks.untilOnFx(condition, "the FX state");
         assertTrue(FxTestSupport.callOnFx(condition::getAsBoolean), "timed out waiting for the FX state");
     }
 }

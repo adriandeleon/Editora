@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import javafx.collections.ObservableList;
@@ -67,7 +66,7 @@ class BufferSwitcherSizeFxTest {
             return f;
         });
         ObservableList<Path> found = FxTestSupport.field(finder, "items");
-        Await.holdsWithin(() -> found.size() >= names.size(), Duration.ofSeconds(4));
+        Await.until(() -> found.size() >= names.size(), "the finder lists the folder");
         FxTestSupport.drainFx();
         assertEquals(names.size(), found.size(), "the finder lists the folder");
         double[] finderSize = measure(FxTestSupport.field(finder, "content"), FxTestSupport.field(finder, "list"));
@@ -96,7 +95,7 @@ class BufferSwitcherSizeFxTest {
      */
     private static double[] measure(VBox card, ListView<?> list) throws Exception {
         double[][] measured = {{0, 0, 0}};
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         FxTestSupport.drainFx();
@@ -117,7 +116,7 @@ class BufferSwitcherSizeFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                Duration.ofSeconds(2));
+                "a laid-out row in the card");
         double[] size = measured[0];
         assertFalse(size[2] == 0, "a row was laid out");
         return size;

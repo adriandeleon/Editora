@@ -68,9 +68,10 @@ class MenuRowChordsFxTest {
                         + items.stream().map(MenuItem::getText).toList()));
     }
 
-    private static ContextMenu showingMenu() {
+    /** The right-click menu showing over {@code owner}: one another test left open elsewhere is not it. */
+    private static ContextMenu showingMenu(Window owner) {
         return Window.getWindows().stream()
-                .filter(w -> w instanceof ContextMenu && w.isShowing())
+                .filter(w -> w instanceof ContextMenu menu && w.isShowing() && menu.getOwnerWindow() == owner)
                 .map(w -> (ContextMenu) w)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no right-click menu is showing"));
@@ -91,7 +92,7 @@ class MenuRowChordsFxTest {
                 ContextMenuEvent rightClick =
                         new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null);
                 console.fireEvent(rightClick);
-                ContextMenu menu = showingMenu();
+                ContextMenu menu = showingMenu(stage);
                 String cua = chord(row(menu.getItems(), "editmenu.copy"));
                 assertNotNull(cua, "Copy is bound in the CUA keymap");
                 assertEquals(keymap.displayChord("edit.copy"), cua);
@@ -100,10 +101,10 @@ class MenuRowChordsFxTest {
 
                 keymap.loadNamed("emacs");
                 console.fireEvent(rightClick);
-                String emacs = chord(row(showingMenu().getItems(), "editmenu.copy"));
+                String emacs = chord(row(showingMenu(stage).getItems(), "editmenu.copy"));
                 assertEquals(keymap.displayChord("edit.copy"), emacs, "re-read as the menu opens");
                 assertNotEquals(cua, emacs);
-                showingMenu().hide();
+                showingMenu(stage).hide();
             } finally {
                 stage.close();
             }

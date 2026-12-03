@@ -159,10 +159,13 @@ class LspSessionLifecycleFxTest {
      */
     @Test
     void reopeningWithinTheGraceCancelsTheEviction() throws Exception {
-        manager.setIdleEvictionGraceForTest(Duration.ofMillis(300));
+        // A grace that cannot run out during the test: a short one let a stalled test thread reopen only after the
+        // eviction had already run, so the reopen started a second session. The pending eviction is the witness.
+        manager.setIdleEvictionGraceForTest(Duration.ofHours(1));
         Path f = javaFile("A.java");
         manager.openDocument(f, root, "java", "class A {}");
         manager.closeDocument(f);
+        assertTrue(manager.evictionPendingForTest("java", root), "closing the last document schedules an eviction");
 
         manager.openDocument(f, root, "java", "class A {}"); // reopened before the grace elapses
 

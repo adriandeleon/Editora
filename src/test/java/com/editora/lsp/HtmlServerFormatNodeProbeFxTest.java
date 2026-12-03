@@ -79,7 +79,10 @@ class HtmlServerFormatNodeProbeFxTest {
             manager.setOnStartFailed((serverId, sessionRoot) -> failed.complete("start failed: " + serverId));
             manager.setOnSessionCrashed((serverId, sessionRoot) -> failed.complete("crashed: " + serverId));
             Platform.runLater(() -> manager.openDocument(file, root, "html", MESSY));
-            Await.holdsWithin(() -> manager.supportsFormatting(file) || failed.isDone(), Duration.ofSeconds(60));
+            Await.until(
+                    () -> manager.supportsFormatting(file) || failed.isDone(),
+                    "the HTML server to come up or crash",
+                    Duration.ofSeconds(60));
             assertTrue(manager.supportsFormatting(file), "the HTML server did not come up: " + failed + "\n" + status);
 
             // No .editorconfig: the text's own final newline is kept.

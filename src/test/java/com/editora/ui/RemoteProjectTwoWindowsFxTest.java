@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
@@ -74,8 +73,9 @@ class RemoteProjectTwoWindowsFxTest {
 
             FxTestSupport.runOnFx(() -> remote.connected(sftp.connection(), found, "password".toCharArray()));
 
-            PulseChecks.holdsOnFxWithin(
-                    () -> FxTestSupport.<Path>field(second, "projectRoot") != null, Duration.ofSeconds(10));
+            PulseChecks.untilOnFx(
+                    () -> FxTestSupport.<Path>field(second, "projectRoot") != null,
+                    "the project's window to show the folder");
             Path shown = FxTestSupport.callOnFx(() -> FxTestSupport.<Path>field(second, "projectRoot"));
             assertNotNull(shown, "the project's window never showed the folder");
             assertEquals("/app", shown.toString());

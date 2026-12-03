@@ -55,6 +55,7 @@ class SettingsLangsPagesFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        OffFx.runnerForTest(null); // a test that ran the OffFx work in place leaves it in place for no one else
         rig.close();
     }
 
@@ -295,7 +296,6 @@ class SettingsLangsPagesFxTest {
             Assertions.assertEquals(tr("settings.tool.notFound", "mvnx"), mvn.getText());
             SettingsRig.typeAndEnter(maven, "");
             assertTrue(mvn.getText().startsWith("mvn"), "back to the default command: " + mvn.getText());
-            OffFx.runnerForTest(null);
         });
     }
 

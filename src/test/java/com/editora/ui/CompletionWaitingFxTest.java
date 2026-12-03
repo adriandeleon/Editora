@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -87,7 +86,8 @@ class CompletionWaitingFxTest {
     }
 
     private void waitForWaitingLine() throws Exception {
-        EventuallyFx.holdsWithin(Duration.ofSeconds(2), () -> waitingText() != null);
+        // The line comes from a 300 ms timer on FX animation time, which a loaded machine stretches: wait for it.
+        EventuallyFx.until("the waiting line", () -> waitingText() != null);
     }
 
     @Test
@@ -100,7 +100,7 @@ class CompletionWaitingFxTest {
 
         FxTestSupport.runOnFx(() -> pending.getLast()
                 .accept(new CompletionResult(List.of(Completion.lsp("getcwd", "getcwd", "function")), false)));
-        EventuallyFx.holdsWithin(Duration.ofSeconds(2), () -> FxTestSupport.callOnFx(() -> popup().hasRows()));
+        EventuallyFx.until("the server's rows", () -> FxTestSupport.callOnFx(() -> popup().hasRows()));
         assertNull(waitingText(), "the answer replaces the waiting line");
         assertEquals("getcwd", FxTestSupport.callOnFx(() -> popup().selected().label()));
     }

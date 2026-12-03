@@ -191,6 +191,8 @@ class PresetDebugWindowFxTest {
                 "the breakpoint sent",
                 () -> session.breakpoints.stream()
                         .anyMatch(a -> a.getSource().getPath().endsWith("Program.cs")));
+        // Its own witness: the exception filters go in a request of their own, which can arrive after the lines'.
+        await("the exception breakpoints sent", () -> !session.exceptionBreakpoints.isEmpty());
         assertEquals(
                 List.of("user-unhandled"),
                 session.exceptionBreakpoints.getLast().getFilters() == null

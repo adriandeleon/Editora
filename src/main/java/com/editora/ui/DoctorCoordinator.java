@@ -61,6 +61,7 @@ import com.editora.install.Versions;
 import com.editora.install.WebServerInstall;
 import com.editora.install.XmlServerInstall;
 import com.editora.io.WatchServices;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.JavaRuntimes;
 import com.editora.lsp.LemminxMavenGuard;
 import com.editora.lsp.LspManager;
@@ -318,7 +319,7 @@ final class DoctorCoordinator {
         // package.json) is looked at off the FX thread first, so building it answers from memory (PERF-01, Pauta
         // 6.2.0). A later run replaces one still looking.
         List<List<String>> argvs = new ArrayList<>();
-        for (String id : LspServerCommands.serverIds()) {
+        for (String id : LspServerCommands.allServerIds()) {
             argvs.add(ops.lspServerArgv(id));
         }
         Path config = host.configDir();
@@ -1387,9 +1388,11 @@ final class DoctorCoordinator {
     private DoctorService.CheckSpec serverRow(String serverId, Needs needs) {
         List<String> argv = ops.lspServerArgv(serverId);
         Path config = host.configDir();
+        boolean custom = CustomServers.byId(serverId) != null;
         DoctorCheck row = DoctorCheck.checking(
                         "lsp." + serverId, "lsp", serverLabel(serverId), shownCommand(argv, config))
-                .withSettings("lsp:" + serverId); // the page's Language picker on this server's card
+                // the page's Language picker on this server's card; a server of the user's: its file
+                .withSettings(custom ? CUSTOM_SERVERS_SETTINGS : "lsp:" + serverId);
         DoctorCheck.Install install = installKindFor(serverId);
         // a command other than the default (the default text is not the user's own)
         boolean configured = ops.lspServerCommandSet(serverId);
@@ -1945,8 +1948,17 @@ final class DoctorCoordinator {
 
     /** Display label for an LSP server id (the install catalog's names, e.g. {@code json} → "JSON"). */
     private static String serverLabel(String serverId) {
-        return tr("install.lang." + serverId);
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        return custom != null
+                ? tr(
+                        "doctor.label.customServer",
+                        custom.name(),
+                        String.join(", ", custom.languages().stream().sorted().toList()))
+                : tr("install.lang." + serverId);
     }
+
+    /** The Settings… key of a row for one of the user's own servers: it opens {@code language-servers.json}. */
+    static final String CUSTOM_SERVERS_SETTINGS = "lsp:custom-servers";
 
     private static DoctorCheck.Install installKindFor(String serverId) {
         if (InstallCatalog.installableServerIds().contains(serverId)) {

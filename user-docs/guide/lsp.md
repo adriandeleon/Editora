@@ -170,7 +170,10 @@ written with a commented example the first time:
 - `"enabled": false` keeps a server in the file without starting it.
 
 Saving the file in Editora starts the servers it adds and stops the ones it
-takes out. A server of yours gets what Editora gives every server: diagnostics
+takes out. Settings → LSP lists your servers at the top of the page, with
+**Edit…** to open the file, and [Doctor](/docs/doctor) checks each one as it
+checks Editora's own: whether its program is found, and whether it keeps
+failing. Its **Settings…** opens `language-servers.json`. A server of yours gets what Editora gives every server: diagnostics
 in Problems, completion, hover, Go to Definition, references, rename, code
 actions, formatting and the rest, as far as the server offers them. It runs on a
 [remote host](#language-servers-on-a-remote-host) or in a container too, with

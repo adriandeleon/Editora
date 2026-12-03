@@ -1,12 +1,12 @@
 package com.editora.ui;
 
 import java.lang.reflect.Method;
-import java.time.Duration;
 
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,33 +51,25 @@ class ExternalLaunchRaiseFxTest {
 
             Method present = WindowManager.class.getDeclaredMethod("presentForExternalLaunch", Stage.class);
             present.setAccessible(true);
-            FxTestSupport.runOnFx(() -> {
+            // Taken synchronously: the raise has to happen the moment the launch is delivered, not a frame
+            // later, or the window sits behind the file manager for exactly as long as it takes to notice. Read in
+            // the same FX turn: the 300 ms release timer would otherwise win on a slow machine.
+            boolean pinned = FxTestSupport.callOnFx(() -> {
                 try {
                     present.invoke(null, stage);
                 } catch (ReflectiveOperationException e) {
                     throw new IllegalStateException(e);
                 }
+                return stage.isAlwaysOnTop();
             });
+            assertTrue(pinned, "the window should be pinned to raise it");
 
-            // Taken synchronously: the raise has to happen the moment the launch is delivered, not a frame
-            // later, or the window sits behind the file manager for exactly as long as it takes to notice.
-            assertTrue(FxTestSupport.callOnFx(stage::isAlwaysOnTop), "the window should be pinned to raise it");
-
-            assertTrue(
-                    waitUntil(() -> !FxTestSupport.callOnFx(stage::isAlwaysOnTop)),
-                    "the pin was never released — the window would stay above every other application");
+            EventuallyFx.untilOnFx(
+                    "the pin to be released — the window would stay above every other application",
+                    Await.DEFAULT_TIMEOUT,
+                    () -> !stage.isAlwaysOnTop());
         } finally {
             FxTestSupport.runOnFx(stage::close);
         }
-    }
-
-    /** Polls for up to ~5 s; the release rides a short animation timer, not the caller's thread. */
-    private static boolean waitUntil(BooleanCheck condition) throws Exception {
-        return EventuallyFx.holdsWithin(Duration.ofSeconds(5), condition::get);
-    }
-
-    /** A condition that may throw, since reading FX state hops threads. */
-    private interface BooleanCheck {
-        boolean get() throws Exception;
     }
 }

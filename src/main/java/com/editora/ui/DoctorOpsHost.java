@@ -65,7 +65,7 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
 
     @Override
     public List<String> lspServerIds() {
-        return LspServerCommands.serverIds();
+        return LspServerCommands.allServerIds(); // the user's own servers (language-servers.json) last
     }
 
     @Override
@@ -140,6 +140,10 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
 
     @Override
     public void openSettingsFor(String settingsKey) {
+        if (DoctorCoordinator.CUSTOM_SERVERS_SETTINGS.equals(settingsKey)) {
+            mc.registry.run("lsp.editCustomServers"); // a server of the user's is set in language-servers.json
+            return;
+        }
         mc.settingsWindow.showDoctorTarget(settingsKey, mc.stage);
     }
 

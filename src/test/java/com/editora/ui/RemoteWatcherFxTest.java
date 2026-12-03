@@ -108,8 +108,7 @@ class RemoteWatcherFxTest {
 
         watcher.stop();
 
-        Await.holdsWithin(() -> !watcher.isRunning(), Duration.ofSeconds(5));
-        assertFalse(watcher.isRunning());
+        Await.until(() -> !watcher.isRunning(), "the watch command to end on the host");
     }
 
     @Test

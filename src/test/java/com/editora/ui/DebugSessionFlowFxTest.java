@@ -235,8 +235,8 @@ class DebugSessionFlowFxTest {
 
         FxTestSupport.runOnFx(() -> registry.run("debug.restart"));
         // the restart saves the file first, as a start does
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10),
+        EventuallyFx.until(
+                "the restart to save the edited file",
                 () -> Files.readString(app).equals("msg = 'v2'\nprint(msg)\n") && !FxTestSupport.callOnFx(b::isDirty));
         awaitLaunchAttempt();
 
@@ -251,8 +251,8 @@ class DebugSessionFlowFxTest {
     private void awaitLaunchAttempt() throws Exception {
         EventuallyFx.untilOnFx(
                 "the start to reach its launch", Duration.ofSeconds(10), () -> debug.s().relaunch != null);
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10), () -> FxTestSupport.callOnFx(manager::state) != DapManager.State.STARTING);
+        EventuallyFx.until(
+                "the launch attempt to end", () -> FxTestSupport.callOnFx(manager::state) != DapManager.State.STARTING);
         FxTestSupport.drainFx();
     }
 

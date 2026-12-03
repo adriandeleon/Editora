@@ -147,7 +147,7 @@ class JdtlsRefactorProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", APP);
-            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
+            Await.until(s::isInitialized, "real handshake", Duration.ofSeconds(70));
             assertTrue(s.isInitialized());
             get(s.documentSymbol(uri)); // serializes behind the project import
 

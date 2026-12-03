@@ -121,8 +121,9 @@ class TerminalSessionPtyTest {
     /** True once the shell has written anything at all — i.e. it is up and has printed a prompt. */
     private static boolean awaitReady(TerminalSession session) throws InterruptedException {
         TerminalTextBuffer buffer = session.getTextBuffer();
-        Await.holdsWithin(() -> !screen(buffer).isBlank() || !session.isRunning(), TIMEOUT);
-        return !screen(buffer).isBlank();
+        // False when the shell ended (or never printed) instead: the caller asserts on it.
+        return Await.holdsWithin(() -> !screen(buffer).isBlank() || !session.isRunning(), TIMEOUT)
+                && !screen(buffer).isBlank();
     }
 
     private static boolean await(TerminalTextBuffer buffer, String needle) throws InterruptedException {

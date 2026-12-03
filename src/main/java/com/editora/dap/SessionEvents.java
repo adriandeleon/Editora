@@ -558,6 +558,7 @@ final class SessionEvents {
             then.run();
             return;
         }
+        outputWaitsForTest++;
         CompletableFuture.delayedExecutor(wait, TimeUnit.MILLISECONDS)
                 .execute(() -> dap.fx(() -> {
                     if (dap.isCurrent(epoch)) {
@@ -565,6 +566,12 @@ final class SessionEvents {
                     }
                 }));
     }
+
+    /**
+     * TEST SEAM — how many times an end has waited for trailing output, so a test counts the waits instead of timing
+     * the end (QUAL-07, Pauta 6.2.0). FX thread.
+     */
+    int outputWaitsForTest;
 
     /** The session whose program ended while its output still arrives; -1 for none (see {@link #outputTrailing}). */
     private long trailingEpoch = -1;

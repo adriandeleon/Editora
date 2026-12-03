@@ -86,13 +86,16 @@ class CompactSourceDebugProbeFxTest {
                 CommandRegistry commands = FxTestSupport.field(fx.controller, "registry");
                 commands.run("debug.start");
             });
-            Await.holdsWithin(() -> FxTestSupport.field(dap, "compilationDirectory") != null, Duration.ofSeconds(35));
+            Await.until(
+                    () -> FxTestSupport.field(dap, "compilationDirectory") != null,
+                    "Debug to compile the shebang source",
+                    Duration.ofSeconds(35));
             compilation = FxTestSupport.field(dap, "compilationDirectory");
             assertNotNull(compilation, "Debug command should compile the extensionless Java shebang");
             assertTrue(Files.exists(compilation.resolve("launcher.java")));
             FxTestSupport.runOnFx(dap::stop);
             Path compiled = compilation;
-            Await.holdsWithin(() -> !Files.exists(compiled), Duration.ofSeconds(5));
+            Await.until(() -> !Files.exists(compiled), "stopping Debug to remove the compilation directory");
             assertFalse(Files.exists(compilation), "stopping Debug should remove source and class files");
         } finally {
             fx.dispose();

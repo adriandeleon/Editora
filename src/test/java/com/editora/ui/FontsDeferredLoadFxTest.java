@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -60,7 +59,7 @@ class FontsDeferredLoadFxTest {
 
             // The deferred load, as App.start arms it after the first painted frame.
             FxTestSupport.runOnFx(Fonts::loadRemainingAfterNextPaint);
-            Await.holdsWithin(Fonts::allLoaded, Duration.ofSeconds(20));
+            Await.until(Fonts::allLoaded, "the deferred load to register every family");
             assertTrue(Fonts.allLoaded(), "the deferred load did not register every family in time");
             CompletableFuture<Void> load = Fonts.loadRemainingAsync();
             assertTrue(load.isDone(), "a second request returns the finished load");

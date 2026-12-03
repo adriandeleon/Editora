@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -60,7 +59,7 @@ class StartupAheadTest {
         listen();
         XmlBundledSchemas.ensureInBackground(config);
         assertEquals(List.of(), heard, "nothing on the calling thread");
-        Await.holdsWithin(() -> Files.isRegularFile(catalog), Duration.ofSeconds(10));
+        Await.until(() -> Files.isRegularFile(catalog), "the catalog written by the background run");
         assertTrue(Files.isRegularFile(catalog), "written by the background run");
     }
 

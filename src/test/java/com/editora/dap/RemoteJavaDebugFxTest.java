@@ -2,7 +2,6 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -162,7 +161,7 @@ class RemoteJavaDebugFxTest {
         session.framePath = hostFile;
         session.frameLine = 4;
         session.stop(1, "breakpoint");
-        Await.holdsWithin(() -> !stops.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !stops.isEmpty(), "the stop reported");
         assertEquals(file, stops.get(0).get(0).file(), "the frame is the remote file");
     }
 

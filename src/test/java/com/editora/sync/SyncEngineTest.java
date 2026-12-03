@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -515,13 +514,12 @@ class SyncEngineTest {
                 new SyncEngine(git, "ssh://example.invalid/sync.git", "main", new FileSyncTarget(b.config), "b");
         CompletableFuture<SyncReport> run = CompletableFuture.supplyAsync(() -> engine.run(ALL, false));
         // Waits for the fetch to be under way: the stand-in ssh is another process, which says so in a file.
-        Await.holdsWithin(() -> Files.exists(started) || run.isDone(), Duration.ofSeconds(20));
-        if (!Files.exists(started)) {
-            if (run.isDone()) {
-                fail("the run ended before its fetch began: " + run.get().detail());
-            }
+        if (!Await.holdsWithin(() -> Files.exists(started) || run.isDone(), Await.DEFAULT_TIMEOUT)) {
             engine.cancel();
             fail("the fetch never began");
+        }
+        if (!Files.exists(started)) {
+            fail("the run ended before its fetch began: " + run.get().detail());
         }
         assertTrue(engine.cancel());
         SyncReport report = run.get(25, TimeUnit.SECONDS);

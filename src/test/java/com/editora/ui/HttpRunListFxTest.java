@@ -1,8 +1,6 @@
 package com.editora.ui;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +30,7 @@ import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.RowReasons;
+import com.editora.testkit.ServerPorts;
 import com.editora.vfs.Vfs;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -100,9 +99,9 @@ class HttpRunListFxTest {
         });
         server.start();
         port = server.getAddress().getPort();
-        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            closedPort = s.getLocalPort(); // nobody listens there once it is closed: connection refused
-        }
+        // Nobody listens there: connection refused. Outside the ephemeral range, so no other test's server
+        // (port 0) is handed it while this one holds only the number.
+        closedPort = ServerPorts.free();
         host = new Host();
         host.settings.setHttpClientSupport(true);
     }

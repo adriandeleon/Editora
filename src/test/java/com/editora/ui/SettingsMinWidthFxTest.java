@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,7 +91,7 @@ class SettingsMinWidthFxTest {
                 stage.setHeight(700);
             });
             // the resize reaches the scene on a later pulse
-            Await.holdsWithin(() -> onFx(() -> stage.getScene().getWidth()) >= 1099, Duration.ofSeconds(2));
+            Await.until(() -> onFx(() -> stage.getScene().getWidth()) >= 1099, "the 1100 px width to reach the scene");
             Map<String, Double> rightEdge = new LinkedHashMap<>();
             for (String page : List.of("INTERFACE", "MCP", "EDITOR", "SEARCH")) { // long, short, long, short
                 FxTestSupport.drainFx();

@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -180,7 +179,7 @@ class LspManagerRequestsFxTest {
         current.setVersion(2);
         sessionRef.get().publishDiagnostics(current);
 
-        Await.holdsWithin(() -> !delivered.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !delivered.isEmpty(), "the current version's diagnostics delivered");
         assertEquals(1, delivered.size(), "only diagnostics for the current document version should arrive");
         local.shutdownAll();
     }

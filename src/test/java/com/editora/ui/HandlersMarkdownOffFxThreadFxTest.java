@@ -207,8 +207,13 @@ class HandlersMarkdownOffFxThreadFxTest {
         assertNothingOnFx();
     }
 
+    /**
+     * The whole-document Strings built on the FX thread. Not every build: the TODO and highlight passes run on the
+     * highlight pool (not started through {@link OffFx}, so not held below) and build the pause's text there at any
+     * moment; counting that made the scan's ask look like a copy (CI flake: expected 2 but was 3).
+     */
     private static long materializations(EditorBuffer buffer) {
-        return (Long) FxTestSupport.call(buffer, "documentSnapshotMaterializations", new Class<?>[] {});
+        return (Long) FxTestSupport.call(buffer, "documentSnapshotFxMaterializations", new Class<?>[] {});
     }
 
     /** Typing copies and scans nothing per keystroke: the map is scanned when typing pauses (E1). */

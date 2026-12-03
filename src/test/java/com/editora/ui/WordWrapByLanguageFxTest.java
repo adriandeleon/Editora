@@ -121,12 +121,10 @@ class WordWrapByLanguageFxTest {
     @Test
     void aFileWithAGiantUnbrokenTokenOpensUnwrapped() throws Exception {
         fx.shared.getSettings().setWordWrapProse(true);
-        long start = System.nanoTime();
         EditorBuffer md = open("shot.md", "# Shot\n\n![s](data:image/png;base64," + "A".repeat(30_000) + ")\n\ntext\n");
         assertFalse(wraps(md));
         assertTrue(FxTestSupport.callOnFx(() -> md.wrap().isSuppressed()));
         assertTrue(FxTestSupport.callOnFx(() -> md.wrap().preferred()), "the preference itself is untouched");
-        assertTrue(System.nanoTime() - start < 10_000_000_000L, "and it opened without the wrapped layout");
         EditorBuffer plain = open("plain.md", "# Plain\n\n" + "word ".repeat(400) + "\n");
         assertTrue(wraps(plain), "other Markdown files still wrap");
     }

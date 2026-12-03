@@ -100,7 +100,7 @@ class JdtlsSmartTypeProbeTest {
     private static List<String> kept(LanguageServerSession s, String uri, String marker, List<String> type)
             throws Exception {
         List<CompletionItem> items = new ArrayList<>();
-        Await.holdsWithin( // the index is still filling just after import: ask again
+        Await.until( // the index is still filling just after import: ask again
                 () -> {
                     try {
                         items.clear();
@@ -110,7 +110,7 @@ class JdtlsSmartTypeProbeTest {
                     }
                     return !items.isEmpty();
                 },
-                Duration.ofSeconds(10));
+                "completion items (the index fills after import)");
         List<Completion> mapped = CompletionMapper.map(items);
         List<String> labels = SmartTypeFilter.filter(mapped, type, false).stream()
                 .map(Completion::label)
@@ -147,7 +147,7 @@ class JdtlsSmartTypeProbeTest {
                 ServerInitOptions.withProjectSettings("java", ServerInitOptions.javaInitOptions(List.of()), project));
         try {
             assertTrue(s.start());
-            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
+            Await.until(() -> s.isInitialized(), "real handshake", Duration.ofSeconds(90));
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String uri = src.resolve("Smart.java").toUri().toString();
             s.didOpen(uri, "java", SMART);

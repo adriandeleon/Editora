@@ -144,6 +144,9 @@ class ServerReadyWindowFxTest {
         assertTrue(server.disconnected.await(10, TimeUnit.SECONDS));
         assertTrue(client.disconnected.await(10, TimeUnit.SECONDS), "killOnServerStop: the client too");
         await("the postDebugTask ran", () -> Files.exists(cleaned));
+        // The file is there as soon as touch runs, but the task is the session's until its exit is seen: a launch
+        // before that finds the session live and opens another one beside it, and this one never runs again.
+        await("the postDebugTask ended", () -> !call(() -> debug.inSession(serverSession, debug::sessionLive)));
 
         // Restart: the postDebugTask, then the launch again (as VS Code).
         Files.delete(cleaned);

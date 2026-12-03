@@ -338,7 +338,7 @@ class SshExecTargetFxTest {
     }
 
     private static void awaitHeard(List<String> heard, String event) throws InterruptedException {
-        Await.holdsWithin(() -> heard.contains(event), Duration.ofSeconds(5));
+        Await.until(() -> heard.contains(event), "'" + event + "'");
         assertTrue(heard.contains(event), "never heard '" + event + "', only " + heard);
     }
 

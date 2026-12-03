@@ -238,6 +238,11 @@ final class ListingService implements AutoCloseable {
     final AtomicInteger listedForTest = new AtomicInteger();
     /** How many loads waited a listing's whole timeout out (not those told at once it hangs); for tests. */
     final AtomicInteger waitedOutForTest = new AtomicInteger();
+    /**
+     * For a test: whether a folder's running listing has run out its time, asked instead of the clock, so only the
+     * folder the test holds times out however slowly the others are listed on a loaded machine.
+     */
+    volatile java.util.function.@Nullable Predicate<Path> overdueForTest;
     /** How many cached listings a regain kept after one attribute read; for tests. */
     final AtomicInteger confirmedForTest = new AtomicInteger();
 
@@ -418,7 +423,8 @@ final class ListingService implements AutoCloseable {
             Outcome outcome = null;
             while (outcome == null) {
                 long remaining = deadline - System.nanoTime();
-                if (remaining <= 0) {
+                java.util.function.Predicate<Path> overdue = overdueForTest;
+                if (overdue != null ? overdue.test(key.directory()) : remaining <= 0) {
                     if (running.hungSinceNanos == 0) {
                         running.hungSinceNanos = Math.max(1, System.nanoTime());
                     }
@@ -427,7 +433,10 @@ final class ListingService implements AutoCloseable {
                 }
                 try {
                     outcome = running.future.get(
-                            Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)), TimeUnit.NANOSECONDS);
+                            overdue != null
+                                    ? TimeUnit.MILLISECONDS.toNanos(100)
+                                    : Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)),
+                            TimeUnit.NANOSECONDS);
                 } catch (TimeoutException stillListing) {
                     if (cancelled.getAsBoolean()) {
                         return Awaited.CANCELLED; // the listing goes on; the next load picks its answer up

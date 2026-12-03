@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,7 +9,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import javafx.application.Platform;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -44,13 +42,17 @@ class ProjectPanelDirectoryLoadingFxTest {
         CountDownLatch readStarted = new CountDownLatch(1);
         CountDownLatch releaseRead = new CountDownLatch(1);
         AtomicBoolean first = new AtomicBoolean(true);
+        AtomicBoolean readHeld = new AtomicBoolean();
         panel.beforeDirectoryListForTest = () -> {
             if (first.compareAndSet(true, false)) {
+                readHeld.set(true);
                 readStarted.countDown();
                 try {
                     releaseRead.await(10, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                } finally {
+                    readHeld.set(false);
                 }
             }
         };
@@ -59,17 +61,19 @@ class ProjectPanelDirectoryLoadingFxTest {
             FxTestSupport.runOnFx(() -> panel.setRoot(oldRoot));
             assertTrue(readStarted.await(5, TimeUnit.SECONDS));
 
-            CountDownLatch heartbeat = new CountDownLatch(1);
-            Platform.runLater(heartbeat::countDown);
-            assertTrue(heartbeat.await(2, TimeUnit.SECONDS), "directory I/O must not block the FX thread");
+            // The witness is the read still held when the FX thread answers, not how fast it answers: a read on
+            // the FX thread could only let it answer once the read was over.
+            AtomicBoolean answeredWhileHeld = new AtomicBoolean();
+            FxTestSupport.runOnFx(() -> answeredWhileHeld.set(readHeld.get()));
+            assertTrue(answeredWhileHeld.get(), "directory I/O must not block the FX thread");
             FxTestSupport.runOnFx(() -> panel.setRoot(newRoot));
             releaseRead.countDown();
 
             TreeView<Path> tree = FxTestSupport.field(panel, "tree");
-            PulseChecks.holdsOnFxWithin(
+            PulseChecks.untilOnFx(
                     () -> tree.getRoot().getChildren().stream()
                             .anyMatch(item -> item.getValue().equals(newRoot.resolve("new.txt"))),
-                    Duration.ofSeconds(5));
+                    "the new root's listing");
             assertEquals(newRoot, FxTestSupport.callOnFx(() -> tree.getRoot().getValue()));
             assertEquals(
                     List.of(newRoot.resolve("new.txt")),
@@ -98,7 +102,7 @@ class ProjectPanelDirectoryLoadingFxTest {
 
             FxTestSupport.runOnFx(panel::refreshTree);
 
-            PulseChecks.holdsOnFxWithin(() -> selected(tree, file), Duration.ofSeconds(5));
+            PulseChecks.untilOnFx(() -> selected(tree, file), "the selection restored");
             assertEquals(
                     file,
                     FxTestSupport.callOnFx(
@@ -123,7 +127,7 @@ class ProjectPanelDirectoryLoadingFxTest {
                 panel.revealPath(file);
             });
             TreeView<Path> tree = FxTestSupport.field(panel, "tree");
-            PulseChecks.holdsOnFxWithin(() -> selected(tree, file), Duration.ofSeconds(5));
+            PulseChecks.untilOnFx(() -> selected(tree, file), "the selection restored");
             assertEquals(
                     file,
                     FxTestSupport.callOnFx(
@@ -178,8 +182,7 @@ class ProjectPanelDirectoryLoadingFxTest {
                                     .orElse(null));
                     return match.get(0) != null;
                 },
-                "child did not load: " + path,
-                Duration.ofSeconds(5));
+                "child did not load: " + path);
         return match.get(0);
     }
 }

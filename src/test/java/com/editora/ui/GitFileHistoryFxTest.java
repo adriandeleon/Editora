@@ -164,14 +164,14 @@ class GitFileHistoryFxTest {
         Object awaitTab(Class<?> type) throws Exception {
             EditorArea area = FxTestSupport.field(controller, "editorArea");
             Object[] found = {null};
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.fxCondition(() -> {
                         Tab selected = area.selectedTab();
                         Object data = selected == null ? null : selected.getUserData();
                         found[0] = type.isInstance(data) ? data : null;
                         return found[0] != null;
                     }),
-                    Duration.ofSeconds(6));
+                    "a " + type.getSimpleName() + " tab to be selected");
             if (found[0] != null) {
                 settle();
             }
@@ -555,10 +555,10 @@ class GitFileHistoryFxTest {
 
             window.onFx(() -> window.windows.gitFileHistoryForPath(repo.root));
             // A folder is told apart off the FX thread (PERF-01): the answer lands a moment later.
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(
                             () -> tr("status.git.history.noFile").equals(window.echo())),
-                    Duration.ofSeconds(3));
+                    "the folder to be told apart");
             assertEquals(tr("status.git.history.noFile"), window.echo(), "a folder");
 
             window.onFx(() -> window.run("file.new"));

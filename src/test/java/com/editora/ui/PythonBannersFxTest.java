@@ -94,11 +94,15 @@ class PythonBannersFxTest {
                 shared -> shared.getSettings().setPythonLspEnabled(false))) {
             MainController c = fx.controller;
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-            while (System.nanoTime() < deadline) {
-                FxTestSupport.drainFx();
-                assertNotEquals(tr("install.banner.enablePython"), bannerTitle(c));
-            }
+            // The witness is the offer's own decision for this file, not a pause: once the file is loaded and
+            // active, the decision is made again here, as a tab switch or an LSP detection makes it.
+            PulseChecks.untilOnFx(
+                    () -> c.activeBuffer() != null
+                            && app.equals(c.activeBuffer().getPath())
+                            && !c.activeBuffer().isLoading(),
+                    "app.py open");
+            FxTestSupport.runOnFx(() -> c.installPrompts.maybeOfferInstall(c.activeBuffer()));
+            assertNotEquals(tr("install.banner.enablePython"), bannerTitle(c));
         }
     }
 

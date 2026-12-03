@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A buffer's language can change after it is opened: picked in the status bar, or by a shebang typed into an
@@ -56,12 +54,11 @@ class LanguageChangeFxTest {
         return FxTestSupport.callOnFx(() -> fx.controller.activeBuffer());
     }
 
-    /** Waits (bounded) until the active buffer's language is {@code language}. */
+    /** Waits until the active buffer's language is {@code language}. */
     private void awaitLanguage(String language) throws Exception {
-        OnFx.holdsWithin(() -> language.equals(fx.controller.activeBuffer().getLanguage()), Duration.ofSeconds(5));
-        assertEquals(
-                language,
-                FxTestSupport.callOnFx(() -> fx.controller.activeBuffer().getLanguage()));
+        OnFx.until(
+                () -> language.equals(fx.controller.activeBuffer().getLanguage()),
+                "the active buffer's language to be " + language);
     }
 
     @Test
@@ -92,8 +89,7 @@ class LanguageChangeFxTest {
         OnFx.until(
                 () -> fx.controller.activeBuffer() != null
                         && !fx.controller.activeBuffer().isLoading(),
-                "the script to load",
-                Duration.ofSeconds(5));
+                "the script to load");
         EditorBuffer b = active();
         FxTestSupport.runOnFx(() -> b.setRunEnabled(true));
         assertFalse(FxTestSupport.callOnFx(b::isRunnable), "plain text is not runnable");
@@ -106,8 +102,7 @@ class LanguageChangeFxTest {
         });
 
         // The text is scanned off the FX thread (PERF-01): the glyph shows when the scan lands, not at the next edit.
-        OnFx.holdsWithin(b::isRunnable, Duration.ofSeconds(10));
-        assertTrue(FxTestSupport.callOnFx(b::isRunnable), "picked as Shell: the Run glyph shows straight away");
+        OnFx.until(b::isRunnable, "picked as Shell: the Run glyph shows once the scan lands");
     }
     /** An extension-less file that names its language in a vim or emacs modeline opens as that language. */
     @Test

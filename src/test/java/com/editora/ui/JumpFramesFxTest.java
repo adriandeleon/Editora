@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import com.editora.editor.EditorBuffer;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,13 +47,11 @@ class JumpFramesFxTest {
         assertNotNull(buffer, "the file opened");
         // Wait for the fold regions (the sticky rows come from them) and the minimap's first paint.
         Object minimap = FxTestSupport.field(buffer, "minimap");
-        Await.holdsWithin(
+        Await.until(
                 FxTestSupport.fxCondition(
                         () -> !buffer.getFoldManager().regions().isEmpty()
                                 && FxTestSupport.field(minimap, "paintedViewport") != null),
-                Duration.ofSeconds(5));
-        assertFalse(
-                FxTestSupport.callOnFx(() -> buffer.getFoldManager().regions().isEmpty()), "folds computed");
+                "the folds computed and the minimap's first paint");
     }
 
     @AfterAll

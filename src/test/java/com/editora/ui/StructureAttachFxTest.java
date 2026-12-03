@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -93,7 +92,7 @@ class StructureAttachFxTest {
         // Wait for what the test means: the regions land, and the outline is rebuilt from them. Both happen
         // in one FX turn (the manager applies the regions and tells the panel), so one read sees both.
         Object[][] read = new Object[1][];
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     Object[] landed = onFx(() -> new Object[] {
                         buffer.getFoldManager().regions().size(),
@@ -114,7 +113,7 @@ class StructureAttachFxTest {
                     List<StructurePanel.Outline> rows = (List<StructurePanel.Outline>) landed[1];
                     return (Integer) landed[0] > 0 && !rows.isEmpty() && (Integer) landed[2] > buildsAtAttach;
                 },
-                Duration.ofSeconds(20));
+                "the regions, and the outline built from them");
         Object[] landed = read[0];
         assertNotNull(landed);
         assertTrue((Integer) landed[0] > 0, "the background detection landed its regions");
