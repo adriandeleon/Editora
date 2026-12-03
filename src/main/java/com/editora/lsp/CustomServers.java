@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,8 +70,9 @@ public final class CustomServers {
             ids.put(s.id(), s);
             s.languages().forEach(l -> languages.putIfAbsent(l, s));
         }
-        byId = Map.copyOf(ids);
-        byLanguage = Map.copyOf(languages);
+        // Not Map.copyOf, which forgets the order: ids() is the file's order (Doctor, Settings, the detection loop)
+        byId = Collections.unmodifiableMap(ids);
+        byLanguage = Collections.unmodifiableMap(languages);
     }
 
     /** The user's server {@code id}, or null. */
