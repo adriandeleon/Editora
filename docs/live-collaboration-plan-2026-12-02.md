@@ -4,8 +4,8 @@ Two or more people, each running their own Editora, edit the same document at on
 in the others' editors within a fraction of a second, and each person can see where the others are: their
 carets, their selections, and the parts of the file they are changing.
 
-This is a plan, not a design record. Nothing here is built. The decisions adl needs to take are listed at the
-end under **Decisions for adl**; the recommended answer is written into the plan so it reads as one design.
+This is a plan, kept as the work goes. Phases 0–2 are built (see [Phases](#phases)); phase 3, the network, is
+next. adl's decisions are listed at the end under [Decisions](#decisions) and written into the plan.
 
 ## What exists today that this builds on
 
@@ -199,8 +199,15 @@ worth doing but not urgent.
   expires in ten minutes. A new invite is one command away.
 - **Join** — `Collaborate: Join…` (or opening the link, through the existing single-instance IPC). The guest
   sees the host's name and certificate fingerprint before anything connects.
-- **Admit** — the host gets a prompt for each guest ("Ana wants to join as editor — Admit / Admit as viewer /
-  Refuse"). Nobody gets in without the host's click.
+- **Identity (decision 5)** — a display name (default: Git `user.name`) and an SSH key. The guest picks one of
+  its SSH public keys (from `~/.ssh` or the SSH agent, through the MINA SSHD layer Editora already has) and
+  signs a fresh nonce from the host with it, so the host knows the guest holds that key, not just its
+  fingerprint. No accounts, no server.
+- **Admit** — the host gets a prompt for each guest: name, key fingerprint (`SHA256:…`, as `ssh-keygen -l`
+  prints it), and whether the host has admitted that key before ("Ana — SHA256:3f…a1 — admitted 4 times" or
+  "a key you have not seen"). Admit / Admit as viewer / Refuse, with "Remember this key" to admit it without
+  asking next time (kept per host in the config dir, removable in Settings). Nobody gets in without the host's
+  click or a key the host chose to remember.
 - **What is shared** — the project's text files, minus `.gitignore`d files, `.env*`, files the secrets layer
   knows, and every encrypted file. The guest browses the host's tree in a "Shared: <project>" project and
   opens files from it; opening one asks the host for the text and starts syncing it. A guest's shared file is
@@ -217,15 +224,20 @@ worth doing but not urgent.
 - **Ending** — the host ends the session (or quits): guests get a notice, every shared tab turns read-only with
   "Save a Copy…".
 
-### Connecting
+### Connecting (decision 2: both in v1)
 
-- **v1: direct.** The host listens on a port it picks (setting `collab.port`, default random), over TLS with
-  a self-signed certificate made at first use (BouncyCastle is already a dependency) and pinned by the invite's
+- **Direct.** The host listens on a port it picks (setting `collab.port`, default random), over TLS with a
+  self-signed certificate made at first use (BouncyCastle is already a dependency) and pinned by the invite's
   fingerprint. It works on a LAN, over a VPN or Tailscale, or through `ssh -L`. The WebSocket framing reuses
   `WebSocketServer`'s code, adding TLS and a chosen bind address.
-- **Later: a relay over SSH.** `editora --collab-relay` runs headless on any host both people can SSH to,
-  started through the existing SSH layer (`SshExecProcess`). Both editors connect through their own SSH logins:
-  no open ports, no NAT trouble, and SSH keys do the authentication.
+- **Relay over SSH.** `editora --collab-relay` runs headless on any machine both people can SSH to, started
+  through the existing SSH layer (`SshExecProcess`); the invite names the relay host and a session id instead of
+  a port. Both editors reach it through their own SSH logins: no open ports, no NAT trouble. The relay is a dumb
+  pipe: it pairs the guests' byte streams with the host's by session id and copies bytes. The host's TLS runs
+  *through* it, end to end, so the relay machine sees only ciphertext and cannot pose as the host (the invite
+  pins the host's certificate). The relay stops when the host's stream closes.
+- One transport interface (`CollabLink` over a byte stream) under both, so the session layer does not know
+  which one it runs on, and the in-memory link keeps testing everything above it.
 - **Not planned:** a hosted Editora service. There is no server to run, and nobody's code passes through a
   third party.
 
@@ -233,7 +245,14 @@ worth doing but not urgent.
 
 - Off by default; a session lasts until the host ends it or quits, and is never restored on the next launch.
 - Guests run nothing on the host: no run configurations, tasks, terminal, debugger or Git in v1. A guest can
-  only send edits, presence, open and save requests.
+  only send edits, presence, open, list and save requests, and read-only language requests (below).
+- Language requests from guests (decision 4) are an allow-list of read-only LSP methods: hover, completion
+  (and its resolve), signature help, definition, declaration, type definition, implementation, references,
+  document highlight, document symbols, folding ranges, semantic tokens, inlay hints. Never
+  `workspace/executeCommand`, code actions, rename or formatting in v1 — they run code or write files on the
+  host. Each request is rate-limited per guest, and one the host's server has not answered in 10 s is
+  cancelled. A definition or reference in a file outside the share is shown read-only, as the host's text,
+  and only if it is under the project or a dependency/JDK source the host's server itself returned.
 - Every path a guest names is resolved inside the shared root, after links, and checked against the share
   rules; anything else is refused and logged.
 - Message size and rate limits (the WebSocket server already caps messages at 16 MB and connections at 16);
@@ -247,7 +266,7 @@ worth doing but not urgent.
 
 | Feature | v1 behaviour |
 | --- | --- |
-| Language servers | Run on the host only. The host broadcasts diagnostics, so guests see squiggles and the Problems list. Hover, completion and go-to-definition for guests come later (the host answers them). |
+| Language servers | Run on the host only (decision 4: full language features for guests, through the host). The host broadcasts diagnostics, so guests see squiggles and the Problems list; it answers the guests' read-only requests — hover, completion, signature help, go to definition and references, highlights, symbols, folding, semantic tokens, inlay hints — with its own server, against its own buffer. A guest's request carries its revision; its positions are carried back past the guest's unacknowledged edits to the host's revision, and the answer's ranges forward again (the same transform the sync uses). |
 | Highlighting, folding, structure | Run locally on each peer from the text; nothing to sync. |
 | Multi-caret, Vim mode, snippets | Their edits are ordinary batches. Vim registers, marks and the `.` repeat stay per person. |
 | Bookmarks, breakpoints, notes | Per person, and they follow remote edits like any other. |
@@ -390,28 +409,54 @@ not merged.
        origin/master 3` found nothing worse (typing `fx_ms_per_key` 7.34 → 7.56, +3 % within a 306 % spread;
        allocation per key −1 %); the run started on a loaded machine (load 35), so the spreads are wide.
    - Still to do before the pull request: the user guide page and the changelog entry.
-3. **Over the network** — TLS WebSocket host and client, invites and admit, roles, the `collab:` filesystem
-   and the shared project tree, save through the host, the Participants panel, status bar item, tab and tree
-   dots, Follow, disconnect and reconnect, the share rules and safety checks, settings (name, colour, port,
-   flag and tint timing; schema migration), all six message catalogs, user guide page
-   (`user-docs/`), `docs/subsystems/collaboration.md`, an ADR for host-plus-OT. Risk review.
-4. **After v1** — diagnostics broadcast if not already in 3, guest hover and completion through the host,
-   shared review threads, the SSH relay, the MCP agent as a participant, viewers with a "raise hand" to ask for
-   edit.
+3. **Over the network** — reshaped by decisions 2–5 (2026-12-03). Still one branch and one pull request;
+   these are the steps it is built and committed in, each usable on its own through the mirror and tests:
+   - **3a. Network, identity, one file.** A byte-stream `CollabLink` with TLS WebSocket server and client
+     (the `WebSocketServer` framing, TLS, a chosen bind address); the session handshake (protocol version,
+     name, SSH public key and its signature over the host's nonce, single-use invite token); invites
+     (`Collaborate: Share…` copies the link, `Collaborate: Join…` and opening the link through single-instance
+     IPC); the Admit dialog with key fingerprints and remembered keys (a new store, settings schema bump and
+     migration); roles (a viewer's edits are refused by the host, its buffer read-only); disconnect and
+     reconnect with unsent edits kept; the status bar item. `.github/risk-paths.txt` gains the network and
+     session packages.
+   - **3b. The whole project.** Several documents per session (the id is the path under the project root);
+     list, open, close and save requests, and file created/deleted/renamed notices; the share rules (ignored,
+     `.env*`, secrets, encrypted, links leaving the root); the guest's "Shared: <project>" tree; save through
+     the host and its dirty state broadcast; a file the host closes turning read-only for guests; the
+     Participants panel, tab and tree dots, Follow.
+   - **3c. Language features for guests.** Diagnostics broadcast; the read-only LSP allow-list answered by
+     the host (hover, completion and resolve, signature help, definition/declaration/type
+     definition/implementation, references, highlights, symbols, folding, semantic tokens, inlay hints),
+     positions carried back past the guest's unacknowledged edits and answers forward (a `CollabClient`
+     position map, pure and fuzz-tested like the rest); files outside the share opened read-only from the
+     host's text; the guest's buffer fed through the editor's existing LSP hooks so completion, hover and the
+     rest look as they do locally.
+   - **3d. The SSH relay.** `editora --collab-relay` (headless, pairs streams by session id, copies bytes), the
+     relay form of the invite, TLS end to end through it; tested against the in-repo SSH test server.
+   - **3e. Finishing.** Settings page (name, key, port, bind address, flag and wash timing), all eight message
+     catalogs, the user guide page, `docs/subsystems/collaboration.md`, an ADR for host plus OT, the changelog,
+     the perf probe extended to a network session.
+4. **After v1** — rename, code actions and formatting from guests (they write files: they need their own
+   review), shared review threads, the MCP agent as a participant, viewers with a "raise hand" to ask for edit,
+   hover on the attribution bars.
 
-Rough size: phase 1 came to about 2 100 lines with tests, phase 2 to about 2 300; phase 3 about 3 000.
+Rough size: phase 1 came to about 2 100 lines with tests, phase 2 with its gaps to about 3 300. Phase 3 as
+decided is roughly 7 000–9 000 more: 3a about 2 500, 3b 2 000, 3c 2 000, 3d 800, 3e 800. The finished pull
+request will be far past the 2 000-line review threshold and on risk paths either way.
 
-## Decisions for adl
+## Decisions
 
-1. **Topology** — host plus guests with operational transformation (recommended), or peer-to-peer with a
-   CRDT (no host needed, much more to build and memory per character).
-2. **v1 connection** — direct TLS with an invite link (recommended; LAN, VPN, Tailscale or `ssh -L`), with
-   the SSH relay later. Or the SSH relay first, if most pairing will be across the internet.
-3. **What a session shares** — the whole project minus ignored and secret files, guests browse it
-   (recommended); or only the files the host has open.
-4. **Guest language features in v1** — text highlighting plus the host's diagnostics (recommended), or wait
-   for full hover and completion through the host before shipping.
-5. **Identity** — a display name and colour in settings, no accounts (recommended). Should a guest's name
-   be confirmed in any way beyond the host admitting them?
-6. **Agents as participants** — show an MCP agent's edits under its own name and colour (phase 4)?
-7. **Name of the feature** — "Collaborate" in commands and menus (recommended; avoids "Live Share").
+Taken by adl on 2026-12-03 unless noted.
+
+1. **Topology** — host plus guests with operational transformation. Taken as recommended when phases 1–2
+   were built on it (not asked separately); a CRDT would mean redoing the sync core.
+2. **v1 connection** — **both** the direct TLS connection with an invite link and the SSH relay, in v1.
+3. **What a session shares** — **the whole project**, minus ignored and secret files; guests browse it.
+4. **Guest language features in v1** — **full language features through the host** (the read-only
+   allow-list above; diagnostics broadcast). Writing requests (rename, code actions, formatting) stay in
+   phase 4.
+5. **Identity** — **a display name plus an SSH key**: the guest proves it holds the key; the host sees the
+   fingerprint, admits, and may remember the key.
+6. **Agents as participants** — open (phase 4).
+7. **Name of the feature** — "Collaborate", already in use for the mirror command; open if adl prefers
+   another.
