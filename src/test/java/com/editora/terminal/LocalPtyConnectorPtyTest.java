@@ -72,7 +72,11 @@ class LocalPtyConnectorPtyTest {
         Process shell = connector.trackableProcess();
         ProcessHandle job = null;
         try {
-            byte[] line = "nohup sleep 300 >/dev/null 2>&1 & echo JOB=$!\n".getBytes(StandardCharsets.UTF_8);
+            // The job says its pid itself, once nohup has made it ignore the hang-up. `& echo JOB=$!` said it straight
+            // after the fork, and a close that quick could hang the job up before nohup had run: a shell that hangs up
+            // its jobs (bash, also as /bin/sh) then ended it.
+            byte[] line = "nohup sh -c 'echo JOB=$$ >/dev/tty; exec sleep 300' >/dev/null 2>&1 &\n"
+                    .getBytes(StandardCharsets.UTF_8);
             connector.write(line);
             Matcher m = Pattern.compile("JOB=(\\d+)").matcher(await(connector, "JOB=\\d+"));
             assertTrue(m.find());

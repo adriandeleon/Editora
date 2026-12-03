@@ -341,7 +341,9 @@ class SingleInstanceTest {
     /** Waits for the asynchronous claim to land and asserts this process ended up owning the endpoint. */
     private static void awaitServing(SingleInstance.Result r) throws InterruptedException {
         assertNotNull(r.instance());
-        assertTrue(r.instance().awaitClaim(5000), "the claim never completed");
+        // The claim's latch is the event; the test default bounds it (5 s was short for a cold, loaded fork, where the
+        // claim loads java.net and the security classes).
+        assertTrue(r.instance().awaitClaim(Await.DEFAULT_TIMEOUT.toMillis()), "the claim never completed");
         assertTrue(r.instance().serving(), "the claim completed but did not acquire the endpoint");
     }
 
