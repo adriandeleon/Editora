@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
@@ -30,6 +31,7 @@ import com.editora.install.MavenServerInstall;
 import com.editora.install.PinnedVersions;
 import com.editora.install.XmlServerInstall;
 import com.editora.lsp.BashIdeConfig;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.HtmlServerSettings;
 import com.editora.lsp.LemminxMavenGuard;
 import com.editora.lsp.LspManager;
@@ -37,6 +39,7 @@ import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.TypeScriptServer;
 import com.editora.lsp.XmlServerSettings;
 import com.editora.perf.OffFx;
+import com.editora.text.UserLanguages;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -139,6 +142,48 @@ final class SettingsLspPage {
         return "server:" + serverId;
     }
 
+    /**
+     * A row for one of the user's files ({@code language-servers.json}, {@code languages.json}): what it holds now, read
+     * again whenever the page is shown, and Edit…, which opens it in the editor (with an example the first time).
+     */
+    private void userFileRow(Card card, String key, String command, Supplier<String> holds, String words) {
+        Label now = new Label();
+        now.setWrapText(true);
+        Button edit = new Button(tr("settings.lsp.editFile"));
+        edit.setOnAction(e -> {
+            if (w.runCommand != null) {
+                w.stage.hide(); // the file opens in the editor window, behind this one
+                w.runCommand.accept(command);
+            }
+        });
+        HBox control = UiZoom.spacing(new HBox(now, edit), 8);
+        control.setAlignment(Pos.CENTER_LEFT);
+        w.controlRow(card, Category.LSP, tr(key), tr(key + ".desc"), control, words);
+        w.settingSyncs.add(s -> now.setText(holds.get()));
+    }
+
+    /** The user's servers, as the row shows them: {@code ZLS (zig)}, or that there are none. */
+    static String customServersText() {
+        List<String> shown = new ArrayList<>();
+        for (String id : CustomServers.ids()) {
+            CustomServers.Server s = CustomServers.byId(id);
+            if (s != null) {
+                shown.add(s.name() + " ("
+                        + String.join(", ", s.languages().stream().sorted().toList()) + ")");
+            }
+        }
+        return shown.isEmpty() ? tr("settings.lsp.none") : String.join(", ", shown);
+    }
+
+    /** The user's languages that bring a grammar, by name, or that there are none. */
+    static String userLanguagesText() {
+        List<String> names = UserLanguages.withGrammars().stream()
+                .map(UserLanguages.Language::name)
+                .sorted()
+                .toList();
+        return names.isEmpty() ? tr("settings.lsp.none") : String.join(", ", names);
+    }
+
     /** The page's "Language" picker: which server's card shows (made by {@link #build}). */
     @Nullable
     SettingsLanguagePicker languages;
@@ -167,6 +212,18 @@ final class SettingsLspPage {
                 Settings::isLspFormatOnSave,
                 Settings::setLspFormatOnSave,
                 "lsp format formatter formatting on save actions gofmt rustfmt clang-format shfmt");
+        userFileRow(
+                master,
+                "settings.lsp.customServers",
+                "lsp.editCustomServers",
+                SettingsLspPage::customServersText,
+                "lsp language server own custom zls marksman language-servers.json");
+        userFileRow(
+                master,
+                "settings.lsp.userLanguages",
+                "languages.editUserLanguages",
+                SettingsLspPage::userLanguagesText,
+                "language grammar textmate tmlanguage own custom languages.json syntax highlighting");
         // One card per server (UI Kit v1). Twenty-one servers × four controls was a ~84-row flat wall in
         // which it took real effort to see which status line belonged to which enable box. The card is
         // deliberately untitled: the server's own enable checkbox already names it in every locale, and a

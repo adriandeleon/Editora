@@ -70,6 +70,17 @@ class CustomServersTest {
         assertTrue(parse("{").problems().size() == 1, "a broken file says why");
     }
 
+    /** {@link CustomServers#ids} is the file's order, which Doctor and Settings → LSP list them in. */
+    @Test
+    void theServersKeepTheFilesOrder() {
+        List<String> ids = List.of("zls", "marksman", "gleam", "nimlangserver", "ols", "taplo2", "vls");
+        CustomServers.install(ids.stream()
+                .map(id -> new CustomServers.Server(
+                        id, id, List.of(id), java.util.Set.of("lang-" + id), List.of(".git"), null, null, true))
+                .toList());
+        assertEquals(ids, CustomServers.ids());
+    }
+
     @Test
     void theRegistryServesTheirLanguagesWithTheirCommand() {
         CustomServers.install(parse(ZLS).servers());
