@@ -564,6 +564,12 @@ public final class ProcessRunner {
     private static volatile @Nullable String cachedPath;
 
     /**
+     * A test's PATH ({@link #useAugmentedPathForTest}), answered before the cache. Kept apart from {@link #cachedPath}
+     * so a build already under way when a test sets it (a warm-up a previous test started) cannot overwrite it.
+     */
+    private static volatile @Nullable String pathForTest;
+
+    /**
      * The user's <em>login-shell</em> PATH (so a GUI-launched {@code .app} picks up version-manager dirs
      * like sdkman/nvm/fnm/asdf/volta and Homebrew that the profile sets — see {@link #loginShellPath()}),
      * then the inherited PATH, then any {@link #EXTRA_PATH_DIRS} that exist — de-duplicated, in that
@@ -578,6 +584,10 @@ public final class ProcessRunner {
      * copy, and a compact-source run would report the wrong Java version.
      */
     public static String augmentedPath() {
+        String forTest = pathForTest;
+        if (forTest != null) {
+            return forTest;
+        }
         String cached = cachedPath;
         if (cached != null) {
             return cached;
@@ -634,15 +644,11 @@ public final class ProcessRunner {
     }
 
     /**
-     * TEST SEAM — makes {@link #augmentedPath()} answer {@code path} without asking the login shell; null forgets it,
-     * so the next call builds it again.
+     * TEST SEAM — makes {@link #augmentedPath()} answer {@code path} without asking the login shell, whatever a
+     * build under way caches meanwhile; null ends that, and the built PATH (cached or built next) is answered again.
      */
     public static void useAugmentedPathForTest(@Nullable String path) {
-        if (path == null) {
-            forgetAugmentedPathForTest();
-        } else {
-            cachedPath = path;
-        }
+        pathForTest = path;
     }
 
     /** TEST SEAM — forgets the built PATH, so the next {@link #augmentedPath()} builds it again. */
@@ -680,7 +686,7 @@ public final class ProcessRunner {
 
     /** Whether {@link #augmentedPath()} is known, so a lookup on it does not wait for the login shell (FX-safe). */
     public static boolean augmentedPathReady() {
-        return cachedPath != null;
+        return pathForTest != null || cachedPath != null;
     }
 
     /**

@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -163,6 +165,14 @@ public final class FakeDebugAdapter implements AutoCloseable {
      * an adapter that is slow to end its debuggee, or that is no longer answering at all.
      */
     public volatile CountDownLatch holdDisconnect;
+
+    /**
+     * Where the fake's own asynchronous steps run (an event after a response, a child session, a held disconnect):
+     * virtual threads, not the common pool. A held disconnect parked a common-pool worker until the test let it go,
+     * and a test that failed before that never did, so on a small runner the pool had no worker left for the next
+     * test's {@code initialized} event.
+     */
+    private static final ExecutorService ASYNC = Executors.newVirtualThreadPerTaskExecutor();
 
     private final BlockingQueue<Session> accepted = new LinkedBlockingQueue<>();
     private final List<Session> sessions = new CopyOnWriteArrayList<>();
@@ -375,6 +385,10 @@ public final class FakeDebugAdapter implements AutoCloseable {
     @Override
     public void close() throws IOException {
         closed = true;
+        CountDownLatch hold = holdDisconnect;
+        if (hold != null) {
+            hold.countDown(); // a disconnect still held is answered: nothing waits on it past the adapter
+        }
         for (Session session : sessions) {
             try {
                 session.socket.shutdownOutput();
@@ -841,7 +855,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             CompletableFuture<Capabilities> reply = CompletableFuture.completedFuture(capabilities);
             if (!javaDebug) {
                 // The event follows the response, as the protocol orders them.
-                CompletableFuture.runAsync(() -> client.initialized());
+                CompletableFuture.runAsync(() -> client.initialized(), ASYNC);
             }
             return reply;
         }
@@ -857,7 +871,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
                 return refused(childLaunchFailure);
             }
             if (multiSession && first) {
-                CompletableFuture.runAsync(this::requestChildSession);
+                CompletableFuture.runAsync(this::requestChildSession, ASYNC);
             }
             CompletableFuture<Void> gate = launchGate;
             if (gate == null) {
@@ -901,7 +915,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
 
         /** Root only: asks the client for another child session (a forked process, a worker). */
         public void requestChild() {
-            CompletableFuture.runAsync(this::requestChildSession);
+            CompletableFuture.runAsync(this::requestChildSession, ASYNC);
         }
 
         private void requestChildSession() {
@@ -1130,13 +1144,15 @@ public final class FakeDebugAdapter implements AutoCloseable {
             disconnected.countDown();
             CountDownLatch hold = holdDisconnect;
             if (hold != null) {
-                return CompletableFuture.runAsync(() -> {
-                    try {
-                        hold.await();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                });
+                return CompletableFuture.runAsync(
+                        () -> {
+                            try {
+                                hold.await();
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        },
+                        ASYNC);
             }
             return CompletableFuture.completedFuture(null);
         }

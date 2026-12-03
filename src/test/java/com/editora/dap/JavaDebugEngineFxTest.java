@@ -348,11 +348,13 @@ class JavaDebugEngineFxTest {
         session.output("only line\n");
         awaitEvent("out:only line");
         onFx(() -> dap.ageLastOutputForTest(OutputTail.QUIET_MILLIS + 200)); // the output stopped a while ago
-        long t0 = System.nanoTime();
+        // The waits for trailing output are counted, not timed: a timed end failed on a loaded runner.
+        int[] waits = new int[2];
+        onFx(() -> waits[0] = dap.sessionEvents.outputWaitsForTest);
         session.terminate();
         awaitEvent("INACTIVE");
-        long ms = (System.nanoTime() - t0) / 1_000_000;
-        assertTrue(ms < OutputTail.QUIET_MILLIS + 2_000, "no wait when the output is done: " + ms + " ms");
+        onFx(() -> waits[1] = dap.sessionEvents.outputWaitsForTest);
+        assertEquals(waits[0], waits[1], "no wait when the output is done");
     }
 
     // --- B11: controls wait for a console evaluation -----------------------------------------------------

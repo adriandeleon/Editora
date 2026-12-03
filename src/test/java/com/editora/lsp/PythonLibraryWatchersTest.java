@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -47,7 +46,8 @@ class PythonLibraryWatchersTest {
             assertNotNull(w);
             Path pkg = Files.createDirectories(sp.resolve("requests"));
             Files.writeString(pkg.resolve("__init__.py"), "");
-            Await.holdsWithin(() -> seen.stream().anyMatch(c -> c.file().equals(pkg)), Duration.ofSeconds(10));
+            // An event wait: the JDK's watcher on macOS polls every 10 s, as long as this used to wait.
+            Await.until(() -> seen.stream().anyMatch(c -> c.file().equals(pkg)), "the package folder reported");
             assertTrue(
                     seen.contains(new LspManager.WatchedFile(pkg, LspManager.WatchedKind.CREATED)),
                     "pip install's package folder: " + seen);
