@@ -136,6 +136,11 @@ class HtmlLinksFxTest {
             w.open(index);
             w.async.awaitFx();
             FxTestSupport.runOnFx(() -> {
+                // Lay the window out in this turn: the just-opened area may not have had a layout pulse yet, and
+                // until it has, it has no cells to measure a character in.
+                Parent root = w.stage().getScene().getRoot();
+                root.applyCss();
+                root.layout();
                 CodeArea a = w.active().getFocusedArea();
                 int off = INDEX.indexOf("pages/about") + 3;
                 Bounds screen = a.getCharacterBoundsOnScreen(off, off + 1).orElseThrow();

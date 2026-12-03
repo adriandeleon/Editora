@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -121,14 +120,14 @@ class GitMultiFileReviewFxTest {
     private static PatchReviewPane awaitReview(MainController controller, PatchReviewPane previous) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        Await.holdsWithin(
+        Await.until(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = data instanceof PatchReviewPane && data != previous ? data : null;
                     return found[0] != null;
                 }),
-                Duration.ofSeconds(6));
+                "another patch review to be selected");
         return (PatchReviewPane) found[0];
     }
 

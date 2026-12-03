@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -88,10 +87,10 @@ class HistoryRestoreFxTest {
 
             String key = PathKeys.normalizedKey(file);
             // the record is written on the history worker, then indexed on FX
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.fxCondition(() ->
                             !harness.ops.history.getOrDefault(key, List.of()).isEmpty()),
-                    Duration.ofSeconds(4));
+                    "the replaced content to be recorded");
             List<HistoryRevision> recorded =
                     FxTestSupport.callOnFx(() -> List.copyOf(harness.ops.history.getOrDefault(key, List.of())));
             assertEquals(1, recorded.size(), "the replaced content was recorded");
