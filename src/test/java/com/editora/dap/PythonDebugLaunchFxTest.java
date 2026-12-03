@@ -341,7 +341,7 @@ class PythonDebugLaunchFxTest {
 
         debugTest(project, test, List.of());
 
-        Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(30));
+        Await.until(() -> !errors.isEmpty(), "an error reported");
         assertEquals(1, errors.size(), errors.toString());
         assertTrue(
                 errors.get(0).contains("pytest is not installed for " + project.resolve(".venv/bin/python")),

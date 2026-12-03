@@ -123,7 +123,7 @@ class AcpClientWriteProcessTest {
 
             List<String> read = new ArrayList<>();
             // The other process writes the file: nothing in this JVM announces a line.
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             read.clear();
@@ -135,7 +135,7 @@ class AcpClientWriteProcessTest {
                             return false; // look again
                         }
                     },
-                    Duration.ofSeconds(30));
+                    "every prompt and the cancel in the other process's log");
             List<String> received = List.copyOf(read);
 
             assertEquals(prompts + 1, received.size(), "every message arrives");

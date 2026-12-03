@@ -187,7 +187,7 @@ class JdtlsUpgradeProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(120));
+            Await.until(s::isInitialized, "handshake", Duration.ofSeconds(120));
             assertTrue(s.isInitialized(), "handshake");
             // Document requests queue behind the import; one answered request means the project is in.
             get(s.documentSymbol(uri));
@@ -215,7 +215,7 @@ class JdtlsUpgradeProbeTest {
         Range clamped = LspInlineHints.inclusiveLineRange(0, lastLine, lineCount, lines[lastLine].length());
         // Hints can lag the import; poll the range that is known to work before comparing.
         int[] hints = {0};
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         hints[0] = get(s.inlayHint(uri, clamped)).size();
@@ -224,6 +224,7 @@ class JdtlsUpgradeProbeTest {
                     }
                     return hints[0] != 0;
                 },
+                "inlay hints in the range known to work",
                 Duration.ofSeconds(60));
         int inRange = hints[0];
         int pastTheEnd = get(s.inlayHint(uri, new Range(new Position(0, 0), new Position(lineCount, 0))))

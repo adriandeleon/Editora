@@ -3,7 +3,6 @@ package com.editora.lsp;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -90,7 +89,7 @@ class JavaScriptShadowFxTest {
         Files.writeString(script, SCRIPT);
         manager.openDocument(script, root, "java", SCRIPT);
         // The stand-in is written off the FX thread and the document opened after it (PERF-01, Pauta 6.2.0).
-        Await.holdsWithin(() -> !(fakes.isEmpty() || fake().opened.isEmpty()), Duration.ofSeconds(10));
+        Await.until(() -> !(fakes.isEmpty() || fake().opened.isEmpty()), "the stand-in opened on the server");
     }
 
     @AfterEach
@@ -149,7 +148,7 @@ class JavaScriptShadowFxTest {
         manager.codeActions(script, 2, 0, 2, 1, a -> pending.decrementAndGet());
         manager.isTestFile(script, b -> pending.decrementAndGet());
         pending.addAndGet(5);
-        Await.holdsWithin(() -> pending.get() <= 0, Duration.ofSeconds(10));
+        Await.until(() -> pending.get() <= 0, "every request answered");
         assertEquals(0, pending.get(), "a request never answered");
         manager.closeDocument(script);
         drainFx();
@@ -178,7 +177,7 @@ class JavaScriptShadowFxTest {
 
         manager.changeDocument(script, edited);
         drainFx();
-        Await.holdsWithin(() -> !fake().changed.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !fake().changed.isEmpty(), "the change sent to the server");
 
         var change = fake().changed.get(0).getContentChanges().get(0);
         assertNull(change.getRange(), "a full sync, though the server takes increments");
@@ -193,7 +192,7 @@ class JavaScriptShadowFxTest {
         List<LspManager.Target> definition = await(cb -> manager.definition(script, 2, 5, cb));
         session.get()
                 .publishDiagnostics(new PublishDiagnosticsParams(standInUri(), List.of(new Diagnostic(at, "oops"))));
-        Await.holdsWithin(() -> !diagnosed.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !diagnosed.isEmpty(), "the diagnostics delivered");
 
         assertEquals(
                 List.of(script),
@@ -239,7 +238,7 @@ class JavaScriptShadowFxTest {
 
         manager.closeDocument(script);
         // deleted off the FX thread, in order after its write (PERF-01, Pauta 6.2.0)
-        Await.holdsWithin(() -> !Files.exists(standIn.getParent()), Duration.ofSeconds(10));
+        Await.until(() -> !Files.exists(standIn.getParent()), "the stand-in's folder deleted");
 
         assertFalse(Files.exists(standIn));
         assertFalse(Files.exists(standIn.getParent()));
@@ -252,7 +251,7 @@ class JavaScriptShadowFxTest {
 
         manager.openDocument(other, root, "java", SCRIPT);
         drainFx();
-        Await.holdsWithin(() -> fake().opened.size() >= 2, Duration.ofSeconds(10));
+        Await.until(() -> fake().opened.size() >= 2, "the second document opened on the server");
 
         assertNotEquals(
                 fake().opened.get(0).getTextDocument().getUri(),
@@ -265,7 +264,7 @@ class JavaScriptShadowFxTest {
         Files.writeString(app, "class App {}\n");
 
         manager.openDocument(app, root, "java", "class App {}\n");
-        Await.holdsWithin(() -> fake().opened.size() >= 2, Duration.ofSeconds(10));
+        Await.until(() -> fake().opened.size() >= 2, "the second document opened on the server");
 
         assertEquals(
                 DocumentUris.of(app), fake().opened.get(1).getTextDocument().getUri());

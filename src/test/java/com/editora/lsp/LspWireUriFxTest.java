@@ -3,7 +3,6 @@ package com.editora.lsp;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -181,7 +180,7 @@ class LspWireUriFxTest {
         manager.reloadProjectConfiguration(file);
         manager.pullDiagnostics(file);
         manager.notifyWatchedFiles(List.of(new LspManager.WatchedFile(other, LspManager.WatchedKind.CHANGED)));
-        Await.holdsWithin(() -> pending.get() <= 0, Duration.ofSeconds(10));
+        Await.until(() -> pending.get() <= 0, "every request answered");
         assertEquals(0, pending.get(), "a request never answered");
         manager.closeDocument(file);
         drainFx();
@@ -275,7 +274,7 @@ class LspWireUriFxTest {
                 wire(file), List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "oops")));
 
         session.get().publishDiagnostics(params);
-        Await.holdsWithin(() -> !diagnosed.isEmpty(), Duration.ofSeconds(10));
+        Await.until(() -> !diagnosed.isEmpty(), "the diagnostics delivered");
 
         assertEquals(List.of(file), diagnosed);
     }

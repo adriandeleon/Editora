@@ -253,7 +253,7 @@ class JdtlsClientSettingsProbeTest {
             s.didOpen(app, "java", APP);
             s.didOpen(broken, "java", BROKEN);
             s.didOpen(ambiguous, "java", AMBIGUOUS);
-            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
+            Await.until(() -> s.isInitialized(), "real handshake", Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             // C3: Eclipse's project files stay in the -data workspace, out of the user's folder.
@@ -325,7 +325,7 @@ class JdtlsClientSettingsProbeTest {
 
             // B8, D9: a quick fix's new method follows the answered indentation.
             Diagnostic[] found = new Diagnostic[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         for (var p : List.copyOf(diagnostics)) {
                             if (p.getUri().endsWith("Broken.java")) {
@@ -344,7 +344,7 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return found[0] != null;
                     },
-                    Duration.ofSeconds(30));
+                    "Broken.java's missing() reported");
             Diagnostic undefined = found[0];
             assertNotNull(undefined, "Broken.java's missing() is reported");
             var fixes = actions(get(s.codeAction(broken, undefined.getRange(), List.of(undefined))));
@@ -476,7 +476,7 @@ class JdtlsClientSettingsProbeTest {
 
             // D6 (fourth review): "Add all missing imports" is jdtls's Organize Imports client command, which asks.
             Diagnostic[] dated = new Diagnostic[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         for (PublishDiagnosticsParams p : List.copyOf(diagnostics)) {
                             if (p.getUri().equals(ambiguous)) {
@@ -489,7 +489,7 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return dated[0] != null;
                     },
-                    Duration.ofSeconds(10));
+                    "D6: Date reported unresolved");
             Diagnostic unresolved = dated[0];
             assertNotNull(unresolved, "D6: Date is reported unresolved");
             var importFixes = get(s.codeAction(ambiguous, unresolved.getRange(), List.of(unresolved)));
@@ -521,7 +521,7 @@ class JdtlsClientSettingsProbeTest {
                     List.of(new FileEvent(src.resolve("sub/Marker.java").toUri().toString(), FileChangeType.Created)));
             // jdtls learns of the new package on its own thread: asked again until it answers with it
             Object[] movedAnswer = new Object[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             movedAnswer[0] = get(s.willRenameFiles(
@@ -532,7 +532,7 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return String.valueOf(movedAnswer[0]).contains("demo.sub");
                     },
-                    Duration.ofSeconds(30));
+                    "BT1: willRenameFiles answers with the demo.sub package");
             var movedHelper = movedAnswer[0];
             record("BT1 willRenameFiles move", movedHelper);
             assertTrue(String.valueOf(movedHelper).contains("demo.sub"), "BT1: a moved file's package line follows it");
