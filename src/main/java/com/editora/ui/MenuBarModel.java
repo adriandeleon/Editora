@@ -527,6 +527,7 @@ final class MenuBarModel {
                                                 SEPARATOR,
                                                 "git.mergeBranch",
                                                 "git.rebaseOnto",
+                                                "git.interactiveRebase",
                                                 "git.compareBranch",
                                                 SEPARATOR,
                                                 "git.setUpstream",

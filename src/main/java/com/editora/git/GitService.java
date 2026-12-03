@@ -1922,6 +1922,49 @@ public final class GitService {
     }
 
     /**
+     * What an interactive rebase from {@code fromHash} (it included) would rewrite: the commits from it to {@code
+     * HEAD}, oldest first, and the base to rebase onto ({@code fromHash}'s parent; null when it is the root commit).
+     * {@code problem} is a {@code status.git.rebasePlan.*} key when it cannot run: not a commit of the current
+     * branch, a merge in the range, nothing to rebase. Posts on the FX thread.
+     */
+    public record RebaseRange(
+            @Nullable String base,
+            List<RebasePlan.Commit> commits,
+            @Nullable String problem) {}
+
+    public void rebaseRange(Path root, String fromHash, Consumer<RebaseRange> onResult) {
+        submit(historyExec, () -> {
+            RebaseRange range = readRebaseRange(root, fromHash);
+            Platform.runLater(() -> onResult.accept(range));
+        });
+    }
+
+    private RebaseRange readRebaseRange(Path root, String fromHash) {
+        if (!gitAvailable(root) || root == null || !GitSafety.isSafeRevision(fromHash)) {
+            return new RebaseRange(null, List.of(), "unavailable");
+        }
+        if (!git(root, QUICK, "merge-base", "--is-ancestor", "--end-of-options", fromHash, "HEAD")
+                .ok()) {
+            return new RebaseRange(null, List.of(), "notOnBranch");
+        }
+        ProcessRunner.Result parent =
+                git(root, QUICK, "rev-parse", "--verify", "--quiet", "--end-of-options", fromHash + "^");
+        String base = parent.ok() ? parent.out().strip() : null;
+        String range = base == null ? "HEAD" : base + "..HEAD";
+        ProcessRunner.Result merges = git(root, QUICK, "rev-list", "--merges", "--count", range);
+        if (!merges.ok()) {
+            return new RebaseRange(base, List.of(), "unavailable");
+        }
+        if (!merges.out().strip().equals("0")) {
+            return new RebaseRange(base, List.of(), "merges");
+        }
+        ProcessRunner.Result log =
+                git(root, HISTORY_SEARCH, RebasePlan.logArgs(base).toArray(String[]::new));
+        List<RebasePlan.Commit> commits = log.ok() ? RebasePlan.parseLog(log.out()) : List.of();
+        return new RebaseRange(base, commits, commits.isEmpty() ? "nothingToRebase" : null);
+    }
+
+    /**
      * The files that differ between two commits ({@code git diff --name-status -M from to}), renames
      * detected so a moved file is one row whose left side is read at its old path. A failure — an unsafe or
      * unknown revision — is reported in the result, not as an empty list. Posts on the FX thread.
