@@ -71,6 +71,16 @@ needs is missing, Run says so instead of starting anything. On Windows the
 Clojure CLI is best used under WSL; see
 [Running in a container or WSL](/docs/run-debug#running-in-a-container-or-wsl).
 
+The `clojure` command of Debian's and Ubuntu's `clojure` package (and
+Fedora's) is not the Clojure CLI: it only starts `clojure.main`, with no `-M`,
+no `deps.edn` libraries and no aliases. Where that is the `clojure` on your
+`PATH`, Run and Debug start the file on `java` with that package's Clojure jar
+and `clojure.main` instead (`java -cp <jar>:src clojure.main -m my-app.core`),
+and the status bar says so. A `deps.edn` project that lists libraries cannot
+run that way, and Run says what to install. Doctor flags such a `clojure` under
+Build Tools. To get the real CLI, follow
+[Install Clojure](https://clojure.org/guides/install_clojure).
+
 ## Tests
 
 Clojure tests run from the [Clojure CLI, Leiningen or Babashka

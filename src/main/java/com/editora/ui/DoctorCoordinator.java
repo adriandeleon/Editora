@@ -80,6 +80,7 @@ import com.editora.process.ElevatedSave;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.run.ClojureLauncher;
 import com.editora.run.JdkToolchain;
 import com.editora.run.NodeRuntimes;
 import com.editora.run.PythonInterpreters;
@@ -1777,8 +1778,12 @@ final class DoctorCoordinator {
             String path = DoctorProbes.resolvedPath(argv);
             if (!path.isEmpty()) {
                 String command = String.join(" ", argv);
-                return base.withCommand(summary == null ? command : command + " — " + summary)
-                        .ok(path);
+                DoctorCheck found = base.withCommand(summary == null ? command : command + " — " + summary);
+                if (tool == BuildTool.CLOJURE && ClojureLauncher.inspect(path) != null) {
+                    // Debian's `clojure` package: a clojure.main launcher with no -M, deps.edn or aliases.
+                    return found.warn(path, "doctor.tip.clojurePlainLauncher", path);
+                }
+                return found.ok(path);
             }
             if (project) {
                 return base.warn(
