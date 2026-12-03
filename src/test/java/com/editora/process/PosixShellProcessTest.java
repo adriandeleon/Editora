@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -144,6 +145,21 @@ class PosixShellProcessTest {
         }
     }
 
+    /**
+     * Waits until {@code pid} runs {@code command}. Its pid line is printed by the shell that then execs the command,
+     * so straight after the line it may still be that shell, with no child started yet.
+     */
+    private static void awaitCommand(long pid, String command) throws InterruptedException {
+        ProcessHandle handle = ProcessHandle.of(pid).orElseThrow();
+        Await.until(
+                () -> handle.info()
+                        .command()
+                        .map(c -> Path.of(c).getFileName().toString())
+                        .filter(command::equals)
+                        .isPresent(),
+                "process " + pid + " to run " + command);
+    }
+
     private static final List<String> TREE = List.of("sh", "-c", "sleep 600 & exec sleep 600");
 
     /** dropbear leaves the command in its own group; the command line leaves it for one of its own, same pid. */
@@ -156,14 +172,7 @@ class PosixShellProcessTest {
         try {
             assertEquals(pid, groupOf(pid), "the pid it announced leads its group");
             assertTrue(groupOf(parent.pid()) != pid);
-            assertEquals(
-                    "sleep",
-                    ProcessHandle.of(pid)
-                            .orElseThrow()
-                            .info()
-                            .command()
-                            .map(c -> Path.of(c).getFileName().toString())
-                            .orElse("?"));
+            awaitCommand(pid, "sleep"); // the pid line comes before the exec: the command becomes sleep, same pid
         } finally {
             ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
             parent.destroyForcibly();
@@ -177,6 +186,7 @@ class PosixShellProcessTest {
         Process parent = startUnderAParent(
                 ExecSpec.of(TREE, null, Map.of(), ExecSpec.Locale.USER).withLongLived(true), ownGroup);
         long pid = pidLine(parent);
+        awaitCommand(pid, "sleep"); // exec'd: the background sleep before it has been started
         List<ProcessHandle> group =
                 new ArrayList<>(ProcessHandle.of(pid).orElseThrow().children().toList());
 
@@ -194,8 +204,10 @@ class PosixShellProcessTest {
     void aOneShotCommandIsLeftToFinishAndTheKillCommandStopsItsGroup(boolean ownGroup) throws Exception {
         Process parent = startUnderAParent(ExecSpec.of(TREE, null, Map.of(), ExecSpec.Locale.USER), ownGroup);
         long pid = pidLine(parent);
+        awaitCommand(pid, "sleep"); // exec'd: the background sleep before it has been started
         List<ProcessHandle> children =
                 ProcessHandle.of(pid).orElseThrow().children().toList();
+        assertFalse(children.isEmpty(), "the command's background child");
         try {
             parent.destroyForcibly();
             assertFalse(goneWithin(pid, 3000), "no watchdog: a one-shot command may finish after a drop");

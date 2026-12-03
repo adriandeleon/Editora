@@ -1,6 +1,5 @@
 package com.editora.command;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -27,8 +26,11 @@ class KeymapManagerParsedTest {
     void aKeymapLoadedAgainIsNotReadAgain() {
         new KeymapManager().loadNamed("default", false);
         List<String> heard = Collections.synchronizedList(new ArrayList<>());
+        // This test's thread, taken here: inside the listener currentThread() is whichever thread entered the site,
+        // and the keymaps-warm thread the first load started may still be parsing the other keymaps.
+        Thread self = Thread.currentThread();
         BlockingSites.listenForTest((site, thread) -> {
-            if (thread == Thread.currentThread()) {
+            if (thread == self) {
                 heard.add(site);
             }
         });
@@ -41,11 +43,10 @@ class KeymapManagerParsedTest {
     @Test
     void theOtherBundledKeymapsAreReadAheadOffTheCallingThread() throws Exception {
         new KeymapManager().loadNamed("default", false);
-        boolean all = Await.holdsWithin(
+        Await.until(
                 () -> KeymapManager.AVAILABLE.keySet().stream()
                         .allMatch(n -> KeymapManager.isParsedForTest("/com/editora/keymaps/" + n + ".json")),
-                Duration.ofSeconds(10));
-        assertTrue(all, "every bundled keymap is parsed by the warm-up thread");
+                "every bundled keymap is parsed by the warm-up thread");
     }
 
     @Test

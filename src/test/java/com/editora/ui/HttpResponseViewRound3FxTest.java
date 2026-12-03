@@ -166,6 +166,8 @@ class HttpResponseViewRound3FxTest {
             host.active = created;
             c.ensureHttpPreview(created);
             c.applySupport(); // the ▶ glyphs and the request lines the running ■ is drawn on
+            // ...which a scan off the FX thread finds: landed now, as a click on a ▶ (drawn from it) finds them.
+            created.settleRunScanForTest();
             return created;
         });
         HttpEnvCache.awaitIdleForTest(); // the env files are read off the FX thread

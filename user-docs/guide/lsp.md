@@ -170,7 +170,10 @@ written with a commented example the first time:
 - `"enabled": false` keeps a server in the file without starting it.
 
 Saving the file in Editora starts the servers it adds and stops the ones it
-takes out. A server of yours gets what Editora gives every server: diagnostics
+takes out. Settings → LSP lists your servers at the top of the page, with
+**Edit…** to open the file, and [Doctor](/docs/doctor) checks each one as it
+checks Editora's own: whether its program is found, and whether it keeps
+failing. Its **Settings…** opens `language-servers.json`. A server of yours gets what Editora gives every server: diagnostics
 in Problems, completion, hover, Go to Definition, references, rename, code
 actions, formatting and the rest, as far as the server offers them. It runs on a
 [remote host](#language-servers-on-a-remote-host) or in a container too, with
@@ -473,8 +476,9 @@ focused on what you're editing, and the whole-project selector above lifts that
 when you want it. Java can [organize imports and format on
 save](/docs/java#java-only-assists), JavaScript and TypeScript have their own
 [actions on save](/docs/javascript-typescript#actions-on-save), and Python can
-[format on save](/docs/python#formatting-python) with Ruff or Black; other languages cannot
-yet.
+[format on save](/docs/python#formatting-python) with Ruff or Black; every other
+language whose server formats can
+[format on save with the language server](/docs/lsp-editing#format-on-save).
 
 The protocol library is **LSP 3.18 / DAP 1.70**. Two fields it widened affect
 Editora. A diagnostic's message may be markup rather than plain text;

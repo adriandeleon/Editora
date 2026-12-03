@@ -55,8 +55,9 @@ class LemminxLinkedEditingProbeFxTest {
         try {
             manager.configure(true, Map.of(LspServerRegistry.serverIdFor("xml"), lemminx.toString()));
             Platform.runLater(() -> manager.openDocument(file, root, "xml", text));
-            Await.holdsWithin(() -> manager.supportsLinkedEditing(file), Duration.ofSeconds(60));
-            assertTrue(manager.supportsLinkedEditing(file), "lemminx did not get ready:\n" + status);
+            assertTrue(
+                    Await.holdsWithin(() -> manager.supportsLinkedEditing(file), Duration.ofSeconds(60)),
+                    () -> "lemminx did not get ready:\n" + status);
 
             CompletableFuture<LinkedEditRanges> answer = new CompletableFuture<>();
             manager.linkedEditingRanges(file, 1, 4, answer::complete);

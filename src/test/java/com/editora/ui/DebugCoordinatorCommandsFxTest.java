@@ -880,7 +880,7 @@ class DebugCoordinatorCommandsFxTest {
         session("launch");
         List<DebugSession> both = FxTestSupport.callOnFx(() -> debug.sessions().all());
         assertEquals(2, both.size());
-        OnFx.holdsWithin(() -> both.stream().allMatch(x -> x.dap.isActive()), Duration.ofSeconds(10));
+        OnFx.until(() -> both.stream().allMatch(x -> x.dap.isActive()), "both sessions to run a program");
         assertTrue(
                 FxTestSupport.callOnFx(() -> both.stream().allMatch(x -> x.dap.isActive())),
                 "both sessions run a program of their own");
@@ -2432,8 +2432,9 @@ class DebugCoordinatorCommandsFxTest {
             debug.bufferPathChanged(b, renamed); // the same path again: nothing to carry over
         });
         // Whether the old file is gone is asked off the FX thread (PERF-01): the breakpoints follow when it answers.
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10), () -> FxTestSupport.callOnFx(() -> store.get(renamed.toString())) != null);
+        EventuallyFx.until(
+                "the breakpoints stored under the new name",
+                () -> FxTestSupport.callOnFx(() -> store.get(renamed.toString())) != null);
 
         assertNull(store.get(file.toString()), "nothing is left under the old name");
         assertEquals(
@@ -2463,8 +2464,9 @@ class DebugCoordinatorCommandsFxTest {
             debug.bufferPathChanged(b, file);
         });
         // Whether the original is still there is asked off the FX thread (PERF-01): wait for the copy's entry.
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10), () -> FxTestSupport.callOnFx(() -> store.get(copy.toString())) != null);
+        EventuallyFx.until(
+                "the breakpoints stored for the copy",
+                () -> FxTestSupport.callOnFx(() -> store.get(copy.toString())) != null);
 
         assertEquals(
                 List.of(2),

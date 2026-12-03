@@ -2,10 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Base64;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -56,13 +55,6 @@ class ViewerTabDisposalFxTest {
         }
     }
 
-    private static Set<String> threadNamesContaining(String fragment) {
-        return Thread.getAllStackTraces().keySet().stream()
-                .map(Thread::getName)
-                .filter(n -> n.contains(fragment))
-                .collect(Collectors.toSet());
-    }
-
     /** A minimal one-page PDF, hand-built so the test needs no fixture file. */
     private Path writePdf() throws Exception {
         Path pdf = tmp.resolve("doc.pdf");
@@ -78,8 +70,6 @@ class ViewerTabDisposalFxTest {
         Path pdf = writePdf();
         assertTrue(Files.exists(pdf));
 
-        int before = threadNamesContaining("pdf-render").size();
-
         Tab tab = FxTestSupport.callOnFx(() -> (Tab) FxTestSupport.call(
                 FxTestSupport.field(fx.controller, "fileWorkflows"),
                 "openPdfTab",
@@ -87,7 +77,11 @@ class ViewerTabDisposalFxTest {
                 pdf,
                 true));
         assertTrue(tab.getUserData() instanceof PdfViewerPane, "a PDF opens in the PDF viewer");
-        assertTrue(threadNamesContaining("pdf-render").size() > before, "the pane started its render thread");
+        // This pane's own render thread, asked of its executor: every pane's thread has the same name, and another
+        // test's may still be ending, so counting threads by name says nothing about this one.
+        ExecutorService exec = FxTestSupport.field(tab.getUserData(), "exec");
+        Thread render = exec.submit(Thread::currentThread).get(30, TimeUnit.SECONDS);
+        assertEquals("pdf-render", render.getName(), "the pane started its render thread");
 
         // Close it the way the app does — a programmatic remove (Ctrl-W / Close All / window close), NOT a
         // click on the ✕. This is the path that leaked.
@@ -95,12 +89,9 @@ class ViewerTabDisposalFxTest {
         FxTestSupport.runOnFx(() -> tabs.getTabs().remove(tab));
         FxTestSupport.runOnFx(() -> {});
 
-        // The executor is shut down asynchronously; give the thread a moment to actually exit.
-        Await.holdsWithin(() -> threadNamesContaining("pdf-render").size() <= before, Duration.ofSeconds(5));
-        assertEquals(
-                before,
-                threadNamesContaining("pdf-render").size(),
-                "the pdf-render thread must be gone — it used to park forever, once per closed PDF tab");
+        // The executor is shut down asynchronously: wait for this pane's thread to end. It used to park forever,
+        // once per closed PDF tab.
+        Await.until(() -> !render.isAlive(), "the closed pane's pdf-render thread to end");
     }
 
     @Test

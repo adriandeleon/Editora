@@ -464,6 +464,37 @@ class PreviewSelectionFxTest {
         close();
     }
 
+    /**
+     * A re-render landing while a search is out re-applies the search to its rebuilt blocks. That dropped the
+     * search's own answer, so the Find bar never got the count (a CI flake of {@code PreviewOnlyFxTest}: four
+     * marks, a blank count).
+     */
+    @Test
+    void aReRenderWhileTheSearchIsOutStillAnswersIt() throws Exception {
+        open(DOC);
+        List<Runnable> out = new ArrayList<>();
+        int[] found = {-1};
+        EditorFx.onFx(() -> {
+            OffFx.runnerForTest((name, task) -> out.add(task)); // held: the search is out
+            try {
+                pane.preview().find().search("paragraph", false, false, false, n -> found[0] = n);
+                pane.preview().find().reapply(); // what a render does when it lands
+            } finally {
+                OffFx.runnerForTest(null);
+            }
+        });
+        for (Runnable task : List.copyOf(out)) {
+            task.run(); // off the FX thread, as the searches run
+        }
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            assertEquals(2, found[0], "the Find bar is told the count");
+            assertEquals(2, pane.node().lookupAll(".md-find-match").size(), "and every match is marked");
+            pane.preview().find().clear();
+        });
+        close();
+    }
+
     @Test
     void findMarksLinksAndTaskBoxesAreUndisturbed() throws Exception {
         open(DOC);

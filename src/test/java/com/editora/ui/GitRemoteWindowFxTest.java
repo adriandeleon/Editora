@@ -64,16 +64,12 @@ class GitRemoteWindowFxTest {
     }
 
     /**
-     * The repository root the window settles on, refreshing again every five seconds (a newer request drops the
-     * answer of the one before), for up to twenty; null when none came.
+     * The repository root the window settles on after one refresh. The newest request's answer is the one kept, so
+     * refreshing again while one is in flight would only drop it: wait for it instead.
      */
     private static Path awaitRepoRoot(GitCoordinator git) throws Exception {
-        for (int round = 0; round < 4; round++) {
-            FxTestSupport.runOnFx(git::refresh);
-            if (Await.holdsWithin(FxTestSupport.fxCondition(() -> git.repoRoot() != null), Duration.ofSeconds(5))) {
-                break;
-            }
-        }
+        FxTestSupport.runOnFx(git::refresh);
+        Await.until(FxTestSupport.fxCondition(() -> git.repoRoot() != null), "the remote repository to be found");
         return FxTestSupport.callOnFx(git::repoRoot);
     }
 
@@ -108,11 +104,10 @@ class GitRemoteWindowFxTest {
             assertEquals(sftp.remotePath("app"), root, "the active repository is the one on the host");
             assertEquals("main", FxTestSupport.callOnFx(() -> git.status().branch()));
             EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
-            boolean marked = Await.holdsWithin(
+            Await.until(
                     FxTestSupport.fxCondition(
                             () -> area.selectedTab().getStyleClass().contains("git-status-modified")),
-                    Duration.ofSeconds(5));
-            assertTrue(marked, "the modified remote file's tab is not coloured");
+                    "the modified remote file's tab to be coloured");
         }
     }
 
@@ -178,7 +173,7 @@ class GitRemoteWindowFxTest {
             // origin/main is read again each time a fetch has run and the network lane is free again
             String[] fetchedNow = {""};
             int[] checkedAfter = {0};
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> {
                         boolean[] idle = {false};
                         int ran = FxTestSupport.callOnFx(() -> {
@@ -195,7 +190,7 @@ class GitRemoteWindowFxTest {
                                 .strip();
                         return second.equals(fetchedNow[0]);
                     }),
-                    Duration.ofSeconds(30));
+                    "an auto-fetch to bring origin/main to the second commit");
             String fetched = fetchedNow[0];
             FxTestSupport.runOnFx(autoFetch::stop);
             assertEquals(second, fetched, "origin/main fetched on the host");

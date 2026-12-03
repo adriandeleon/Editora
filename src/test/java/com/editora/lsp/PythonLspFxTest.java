@@ -147,7 +147,7 @@ class PythonLspFxTest {
         int before = fake.configurations.size();
         interpreter = "/other/env/bin/python";
         manager.refreshPythonInterpreters();
-        Await.holdsWithin(() -> fake.configurations.size() != before, Duration.ofSeconds(10));
+        Await.until(() -> fake.configurations.size() != before, "a configuration pushed");
         assertTrue(fake.configurations.size() > before, "nothing was pushed");
         var settings = (Map<String, Object>) fake.configurations.getLast().getSettings();
         var python = (Map<String, Object>) settings.get("python");
@@ -330,7 +330,7 @@ class PythonLspFxTest {
     /** Waits for a configuration push after the first {@code before}; returns its {@code python} object. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> nextPush(FakeLanguageServer fake, int before) throws Exception {
-        Await.holdsWithin(() -> fake.configurations.size() > before, Duration.ofSeconds(15));
+        Await.until(() -> fake.configurations.size() > before, "a configuration pushed");
         assertTrue(fake.configurations.size() > before, "nothing was pushed");
         var settings = (Map<String, Object>) fake.configurations.getLast().getSettings();
         return (Map<String, Object>) settings.get("python");

@@ -5,7 +5,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -119,7 +118,7 @@ class LspMappedTargetProcessTest {
     private static List<String> lines(Path log, String prefix) throws Exception {
         // Another process writes the file: nothing in this JVM announces a line.
         List<String> found = new ArrayList<>();
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         if (Files.exists(log)) {
@@ -133,7 +132,7 @@ class LspMappedTargetProcessTest {
                         return false; // half-written: look again
                     }
                 },
-                Duration.ofSeconds(10));
+                "a matching line in the server's log");
         return List.copyOf(found);
     }
 

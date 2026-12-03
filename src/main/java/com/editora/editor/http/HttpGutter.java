@@ -26,6 +26,11 @@ public final class HttpGutter {
     private @Nullable String runningText;
     /** …and the lines after it (its headers), to tell it from another request to the same URL. */
     private List<String> runningBlock = List.of();
+    /**
+     * The running request was marked before any scan had told where the requests are (a run right after the file
+     * opened or was edited, its scan still off the FX thread): its index is kept for the lines that scan brings.
+     */
+    private boolean awaitingLines;
 
     public HttpHooks hooks() {
         return hooks;
@@ -55,6 +60,7 @@ public final class HttpGutter {
         int after = runningLine();
         runningText = after >= 0 ? textOf.apply(after) : null;
         runningBlock = after >= 0 ? HttpRunMark.blockAfter(after, textOf) : List.of();
+        awaitingLines = index >= 0 && requestLines.isEmpty();
         return before == after ? new int[] {-1, -1} : new int[] {before, after};
     }
 
@@ -79,6 +85,9 @@ public final class HttpGutter {
      * {@code requestLine}: itself, or — when the requests moved since — the one that still reads that line.
      */
     public int follow(int index, String requestLine, IntFunction<String> textOf) {
+        if (requestLines.isEmpty()) {
+            return index; // no scan has landed yet: its lines take the mark (see setRequestLines)
+        }
         boolean moved = index < 0
                 || index >= requestLines.size()
                 || requestLine == null
@@ -88,6 +97,14 @@ public final class HttpGutter {
 
     /** Takes the request lines of a new run scan; the ■ follows its request's line, or goes when it was edited. */
     public void setRequestLines(List<Integer> now, IntFunction<String> textOf) {
+        if (awaitingLines) {
+            // Nothing was known to follow: the ■ went with the first lines a scan brought, and the request it was
+            // asked for stayed unmarked for the whole run.
+            awaitingLines = false;
+            requestLines = now;
+            setRunning(runningIndex < now.size() ? runningIndex : -1, textOf);
+            return;
+        }
         if (!now.equals(requestLines)) {
             int follow = HttpRunMark.find(now, textOf, runningText, runningBlock, runningIndex);
             runningIndex = runningIndex < 0 ? -1 : follow;

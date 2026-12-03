@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Callable;
 
 import javafx.scene.Scene;
@@ -34,7 +33,7 @@ class TypewriterModeFxTest {
     private static double offCentre(EditorBuffer buffer) throws Exception {
         double[] last = {Double.NaN};
         // Read once per FX pulse until two readings in a row agree.
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     Double now = onFx(() -> {
                         var area = buffer.getArea();
@@ -49,7 +48,7 @@ class TypewriterModeFxTest {
                     last[0] = now == null ? Double.NaN : now;
                     return agreed;
                 },
-                Duration.ofSeconds(10));
+                "two readings of the caret's place that agree");
         return last[0];
     }
 

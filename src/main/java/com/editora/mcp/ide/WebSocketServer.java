@@ -72,6 +72,12 @@ public final class WebSocketServer implements AutoCloseable {
     private volatile boolean running = true;
 
     /**
+     * TEST SEAM: run on the connection's thread once the {@code 101} has been sent, before anything else happens on
+     * that connection.
+     */
+    volatile @Nullable Runnable upgradedForTest;
+
+    /**
      * Listens on 127.0.0.1 at {@code port} (0: any free port). {@code accept} sees the upgrade request's headers, names
      * in lower case, and says whether it may connect.
      */
@@ -136,6 +142,7 @@ public final class WebSocketServer implements AutoCloseable {
 
     private void serve(Socket socket) {
         Connection c = null;
+        boolean opened = false;
         try (socket) {
             socket.setTcpNoDelay(true);
             socket.setSoTimeout(handshakeTimeoutMillis); // a client that never sends its request is dropped
@@ -162,24 +169,37 @@ public final class WebSocketServer implements AutoCloseable {
                 return;
             }
             String protocol = subprotocol(headers.get("sec-websocket-protocol"));
-            out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                            + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n"
-                            + (protocol == null ? "" : "Sec-WebSocket-Protocol: " + protocol + "\r\n")
-                            + "\r\n")
-                    .getBytes(StandardCharsets.US_ASCII));
-            out.flush();
+            // The connection is listed before the client can see the 101: a client that acts the moment its upgrade
+            // completes (selects text, say) is already in connections(), so what that causes is sent to it. Holding
+            // the connection's frame lock meanwhile keeps a message sent to it from going out ahead of the 101.
+            Connection upgraded = new Connection(out);
+            synchronized (upgraded) {
+                connections.add(upgraded);
+                c = upgraded;
+                out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n"
+                                + (protocol == null ? "" : "Sec-WebSocket-Protocol: " + protocol + "\r\n")
+                                + "\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+            }
+            Runnable hook = upgradedForTest;
+            if (hook != null) {
+                hook.run();
+            }
             socket.setSoTimeout(0); // upgraded: a connection may be quiet for as long as it likes
-            c = new Connection(out);
-            connections.add(c);
-            handler.opened(c);
-            readMessages(in, c);
+            handler.opened(upgraded);
+            opened = true;
+            readMessages(in, upgraded);
         } catch (IOException e) {
             LOG.log(Level.FINE, "connection ended", e);
         } finally {
             if (c != null) {
                 connections.remove(c);
                 c.open = false;
-                handler.closed(c);
+                if (opened) {
+                    handler.closed(c);
+                }
             }
         }
     }

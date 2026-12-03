@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -96,7 +95,7 @@ class LspJavaSettingsPushFxTest {
         // Pushed to the running server at once, not left for a restart.
         String jdk = JavaRuntimes.discover().get(0).path();
         manager.setJavaDefaultJdk(jdk);
-        Await.holdsWithin(() -> fakes.get(0).configurations.size() != before, Duration.ofSeconds(10));
+        Await.until(() -> fakes.get(0).configurations.size() != before, "a configuration pushed");
         assertTrue(fakes.get(0).configurations.size() > before, "pushed at once");
         assertTrue(lastPush().contains("runtimes=") && lastPush().contains("default=true"), lastPush());
         manager.setJavaDefaultJdk(jdk);

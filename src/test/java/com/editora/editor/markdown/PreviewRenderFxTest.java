@@ -600,51 +600,58 @@ class PreviewRenderFxTest {
             buffer.getNode().layout();
         });
         EditorFx.drain();
-        EditorFx.onFx(() -> {
-            ScrollPane pane = pane(buffer);
-            var editorY = buffer.getArea().estimatedScrollYProperty();
-            Object sync = EditorFx.field(buffer, "scrollSync");
-            double scrollable = EditorFx.<Double>call(sync, "editorScrollableHeight");
-            assertTrue(scrollable > 1, "the editor has more text than fits");
-            editorY.setValue(0.0);
-            buffer.getArea().layout(); // the area applies a scroll request when it is next laid out
-            assertEquals(0.0, editorY.getValue(), 1e-6);
-            EditorFx.setField(
-                    sync, "contentHeight", pane.getContent().getLayoutBounds().getHeight());
+        try {
+            EditorFx.onFx(() -> {
+                ScrollPane pane = pane(buffer);
+                var editorY = buffer.getArea().estimatedScrollYProperty();
+                Object sync = EditorFx.field(buffer, "scrollSync");
+                double scrollable = EditorFx.<Double>call(sync, "editorScrollableHeight");
+                assertTrue(scrollable > 1, "the editor has more text than fits");
+                editorY.setValue(0.0);
+                buffer.getArea().layout(); // the area applies a scroll request when it is next laid out
+                assertEquals(0.0, editorY.getValue(), 1e-6);
+                EditorFx.setField(
+                        sync,
+                        "contentHeight",
+                        pane.getContent().getLayoutBounds().getHeight());
 
-            // While a render is still settling, a vvalue move is the pane re-anchoring, not the user: the
-            // preview is put back where the editor is and the editor does not move.
-            EditorFx.setField(sync, "layoutChangedAt", System.nanoTime() + HOUR_NANOS);
-            pane.setVvalue(pane.getVmax());
-            assertEquals(pane.getVmin(), pane.getVvalue(), 1e-9, "re-anchored to the editor's position");
-            assertEquals(0.0, editorY.getValue(), 1e-6);
+                // While a render is still settling, a vvalue move is the pane re-anchoring, not the user: the
+                // preview is put back where the editor is and the editor does not move.
+                EditorFx.setField(sync, "layoutChangedAt", System.nanoTime() + HOUR_NANOS);
+                pane.setVvalue(pane.getVmax());
+                assertEquals(pane.getVmin(), pane.getVvalue(), 1e-9, "re-anchored to the editor's position");
+                assertEquals(0.0, editorY.getValue(), 1e-6);
 
-            // Settled, with the mouse elsewhere: the move is not the user's either, the editor stays.
-            EditorFx.setField(sync, "layoutChangedAt", System.nanoTime() - HOUR_NANOS);
-            pane.setVvalue(pane.getVmax());
-            assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9);
-            assertEquals(0.0, editorY.getValue(), 1e-6);
+                // Settled, with the mouse elsewhere: the move is not the user's either, the editor stays.
+                EditorFx.setField(sync, "layoutChangedAt", System.nanoTime() - HOUR_NANOS);
+                pane.setVvalue(pane.getVmax());
+                assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9);
+                assertEquals(0.0, editorY.getValue(), 1e-6);
 
-            // Settled and the mouse is over the preview: this is the user scrolling, the editor follows.
-            EditorFx.hover(pane, true);
-            pane.setVvalue(pane.getVmin());
-            pane.setVvalue(pane.getVmax());
-            buffer.getArea().layout();
-            double atEnd = editorY.getValue();
-            assertTrue(
-                    atEnd > scrollable * 0.95 && atEnd <= scrollable + 1,
-                    "the preview at its end puts the editor at its end: " + atEnd + " of " + scrollable);
-            assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9, "the editor moving does not push the preview back");
-            assertFalse(EditorFx.<Boolean>field(sync, "syncing"), "the re-entrancy guard is released");
+                // Settled and the mouse is over the preview: this is the user scrolling, the editor follows.
+                EditorFx.hover(pane, true);
+                pane.setVvalue(pane.getVmin());
+                pane.setVvalue(pane.getVmax());
+                buffer.getArea().layout();
+                double atEnd = editorY.getValue();
+                assertTrue(
+                        atEnd > scrollable * 0.95 && atEnd <= scrollable + 1,
+                        "the preview at its end puts the editor at its end: " + atEnd + " of " + scrollable);
+                assertEquals(
+                        pane.getVmax(), pane.getVvalue(), 1e-9, "the editor moving does not push the preview back");
+                assertFalse(EditorFx.<Boolean>field(sync, "syncing"), "the re-entrancy guard is released");
 
-            // The other direction: scrolling the editor (mouse not over the preview) moves the preview.
-            EditorFx.hover(pane, false);
-            editorY.setValue(0.0);
-            buffer.getArea().layout();
-            assertEquals(pane.getVmin(), pane.getVvalue(), 1e-9);
-            stage[0].close();
-            buffer.dispose();
-        });
+                // The other direction: scrolling the editor (mouse not over the preview) moves the preview.
+                EditorFx.hover(pane, false);
+                editorY.setValue(0.0);
+                buffer.getArea().layout();
+                assertEquals(pane.getVmin(), pane.getVvalue(), 1e-9);
+                buffer.dispose();
+            });
+        } finally {
+            // A failure above must not leave a shown preview behind: the next test's commands would find it.
+            EditorFx.onFx(() -> stage[0].close());
+        }
     }
 
     private static final long HOUR_NANOS = 3_600_000_000_000L;

@@ -276,7 +276,7 @@ class BracketColorsFxTest {
         awaitColored(b, classBrace);
 
         FxTestSupport.runOnFx(() -> b.setBracketColorsEnabled(false));
-        Await.holdsWithin(holds(() -> depthAt(b, classBrace) < 0), Duration.ofSeconds(30));
+        Await.until(holds(() -> depthAt(b, classBrace) < 0), "the class brace re-highlighted without a depth");
         assertEquals(-1, depthAt(b, classBrace), "disabling re-highlights the buffer without depth classes");
     }
 
@@ -296,7 +296,7 @@ class BracketColorsFxTest {
         });
 
         int outerParen = SRC.indexOf("(1 + (2))") + 1; // shifted by the inserted char
-        Await.holdsWithin(holds(() -> depthAt(b, outerParen) == 3), Duration.ofSeconds(30));
+        Await.until(holds(() -> depthAt(b, outerParen) == 3), "the outer paren pushed to depth 3");
         assertEquals(3, depthAt(b, outerParen), "the added level pushed everything below it one deeper");
     }
     /**

@@ -143,13 +143,13 @@ class LemminxMavenProbeTest {
             assertTrue(s.start());
             s.didOpen(uri, "xml", POM);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
-            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(90));
+            Await.until(s::isInitialized, "handshake", Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "handshake");
             // The Maven extension answers null until its own init (Plexus, the local-repo index) is done, which
             // lands after the handshake: poll, as the jdtls probe polls its inlay hints.
             long started = System.nanoTime();
             Hover[] answered = new Hover[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             answered[0] = s.hover(uri, new Position(8, 20)).get(90, TimeUnit.SECONDS);
@@ -158,6 +158,7 @@ class LemminxMavenProbeTest {
                         }
                         return answered[0] != null;
                     },
+                    "lemminx-maven answers a hover on the artifactId",
                     Duration.ofNanos(Math.max(0, deadline - System.nanoTime())));
             Hover onArtifact = answered[0];
             record("hover.artifactId.waitedMillis", (System.nanoTime() - started) / 1_000_000);

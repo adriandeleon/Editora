@@ -3,12 +3,13 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -98,7 +99,7 @@ class RemoteRunFxTest {
         }
 
         void awaitLine(String line) throws InterruptedException {
-            Await.holdsWithin(() -> out.contains(line), Duration.ofSeconds(10));
+            Await.until(() -> out.contains(line), "the line '" + line + "'");
             assertTrue(out.contains(line), "never printed '" + line + "': " + out);
         }
     }
@@ -128,7 +129,7 @@ class RemoteRunFxTest {
         FxTestSupport.runOnFx(() ->
                 service.runInDir(remoteDir, List.of("sh", "-c", "sleep 600 & echo child $!; wait"), Map.of(), rec));
         assertTrue(rec.started.await(30, TimeUnit.SECONDS), rec.error.get());
-        Await.holdsWithin(() -> rec.out.stream().anyMatch(l -> l.startsWith("child ")), Duration.ofSeconds(10));
+        Await.until(() -> rec.out.stream().anyMatch(l -> l.startsWith("child ")), "the child's pid");
         long child = Long.parseLong(rec.out.stream()
                 .filter(l -> l.startsWith("child "))
                 .findFirst()
@@ -140,9 +141,14 @@ class RemoteRunFxTest {
 
         assertTrue(rec.exited.await(30, TimeUnit.SECONDS), "Stop did not end the program");
         // the child's end, heard from the process itself
-        ProcessHandle.of(child)
-                .ifPresent(h ->
-                        h.onExit().completeOnTimeout(h, 5, TimeUnit.SECONDS).join());
+        Optional<ProcessHandle> survivor = ProcessHandle.of(child);
+        if (survivor.isPresent()) {
+            try {
+                survivor.get().onExit().get(30, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                throw new AssertionError("its child survived Stop", e);
+            }
+        }
         assertTrue(ProcessHandle.of(child).map(h -> !h.isAlive()).orElse(true), "its child survived Stop");
     }
 

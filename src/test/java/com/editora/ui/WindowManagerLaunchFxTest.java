@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -141,10 +140,10 @@ class WindowManagerLaunchFxTest {
         void awaitFirstWindow() throws Exception {
             for (int i = 0; i < 400 && keys().isEmpty(); i++) {
                 // a session read off the FX thread queues its window's turn when it lands
-                Await.holdsWithin(
+                Await.until(
                         () -> onFx(() -> !scheduled.isEmpty()
                                 || !FxTestSupport.<List<?>>field(wm, "windows").isEmpty()),
-                        Duration.ofSeconds(10));
+                        "a window's turn queued, or a window built");
                 if (!FxTestSupport.callOnFx(scheduled::isEmpty)) {
                     step();
                 }

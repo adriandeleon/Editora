@@ -1199,8 +1199,9 @@ class GitBranchManagementFxTest {
     }
 
     private static void awaitBufferContent(EditorBuffer buffer, String expected) throws Exception {
-        Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())), Duration.ofSeconds(10));
+        Await.until(
+                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())),
+                "the buffer to hold " + expected);
         assertEquals(expected, FxTestSupport.callOnFx(buffer::getContent));
     }
 
@@ -1227,7 +1228,7 @@ class GitBranchManagementFxTest {
         CompletableFuture<Seen> answered = new CompletableFuture<>();
         async.start("dialog-answer", () -> {
             // the dialog shows in a nested event loop, which still pulses: looked for after each pulse
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> {
                         FxTestSupport.runOnFx(() -> {
                             Seen seen = pressDialog(choice);
@@ -1237,7 +1238,7 @@ class GitBranchManagementFxTest {
                         });
                         return answered.isDone();
                     }),
-                    Duration.ofSeconds(30));
+                    "a dialog to show and be answered");
         });
         return answered;
     }

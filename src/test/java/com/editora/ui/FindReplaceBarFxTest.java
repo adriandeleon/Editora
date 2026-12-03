@@ -513,6 +513,26 @@ class FindReplaceBarFxTest {
         assertEquals("userId = 1\norderId = 2\nitemId = 3\ncartId = 4\n", h.content());
     }
 
+    /**
+     * Find Next right after typing the query searches it at once; the typed query's debounce, still running, then
+     * searched it again 150 ms later and selected the first match after the open-time caret, so the match Find
+     * Next (or a Replace) had reached was lost (a CI flake of the test above when a turn took that long).
+     */
+    @Test
+    void theTypedQuerysLateSearchDoesNotUndoAFindNextMadeBeforeIt() throws Exception {
+        Harness h = harness("user_id = 1\norder_id = 2\nitem_id = 3\ncart_id = 4\n");
+        FxTestSupport.runOnFx(() -> {
+            h.bar.show(false);
+            h.toggle("regex", true);
+            h.query("(\\w+)_id", "$1Id"); // starts the 150 ms query debounce
+            h.bar.findNext();
+            h.bar.findNext();
+            assertEquals("item_id", h.area().getSelectedText());
+        });
+        PulseChecks.untilOnFx(() -> !h.bar.busy(), "the bar's searches never finished");
+        assertEquals("item_id", FxTestSupport.callOnFx(() -> h.area().getSelectedText()));
+    }
+
     @Test
     void preserveCaseUsesTheSelectedMatchesOwnCasing() throws Exception {
         Harness h = harness("FOO one\nfoo two\nFoo three\n");

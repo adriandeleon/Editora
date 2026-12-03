@@ -1376,6 +1376,9 @@ public final class GitHubService {
         synchronized (probeLock) {
             probeWaiters = null; // a probe still running holds the service, not the window
         }
+        // ...nor through the console it logged to: the window's sink held the window for as long as a probe or a
+        // read still ran after it closed (up to the probe's 10 s timeout, longer on a slow runner).
+        commandLog = CommandLog.none();
         reads.shutdownNow();
         downloads.shutdownNow();
         logs.shutdownNow();

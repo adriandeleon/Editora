@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import com.editora.command.CommandRegistry;
@@ -225,7 +224,7 @@ class FoldingGapsFxTest {
                 }
                 return (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class[] {});
             });
-            Await.holdsWithin(FxTestSupport.fxCondition(() -> SRC.equals(b.getContent())), Duration.ofSeconds(6));
+            Await.until(FxTestSupport.fxCondition(() -> SRC.equals(b.getContent())), "the async open to complete");
             assertEquals(SRC, FxTestSupport.callOnFx(b::getContent), "the async open should complete before selection");
             FxTestSupport.runOnFx(() -> area(b).selectRange(9, 0, 11, 10));
             run("view.createFoldFromSelection");

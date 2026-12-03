@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -73,8 +74,10 @@ class PosixShellReapProcessTest {
     void aProgramIsStoppedWithItsGroupOnlyWhileItIsTheOneRecorded() throws Exception {
         LauncherProcess p = program();
         long pid = p.remotePid();
-        List<ProcessHandle> group =
-                ProcessHandle.of(pid).orElseThrow().descendants().toList();
+        // The pid line is printed before the program's shell forks its child: wait for the child, not on luck.
+        ProcessHandle leader = ProcessHandle.of(pid).orElseThrow();
+        Await.until(() -> leader.descendants().findAny().isPresent(), "the program's child in its group");
+        List<ProcessHandle> group = leader.descendants().toList();
         assertFalse(group.isEmpty(), "the program has a child in its group");
         String start = run(PosixShell.startTimeArgv(pid)).out().strip();
 

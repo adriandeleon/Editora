@@ -78,12 +78,18 @@ class PrefixKeyHintFxTest {
 
     /** Presses a key in the window, through the scene, as the keyboard would. */
     private static void press(KeyCode code, boolean ctrl) throws Exception {
-        FxTestSupport.runOnFx(() -> {
-            Scene scene = fx.controller.stage.getScene();
-            Node target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene.getRoot();
-            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, ctrl, false, false));
-            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, false, ctrl, false, false));
-        });
+        FxTestSupport.runOnFx(() -> pressOnFx(code, ctrl));
+    }
+
+    /**
+     * {@link #press} on the FX thread, for a test that must check the hint in the same FX turn: the hint's wait is
+     * a real {@link PrefixKeyHint#DELAY}, so a check in a later turn could come after it on a loaded machine.
+     */
+    private static void pressOnFx(KeyCode code, boolean ctrl) {
+        Scene scene = fx.controller.stage.getScene();
+        Node target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene.getRoot();
+        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, ctrl, false, false));
+        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, false, ctrl, false, false));
     }
 
     private static boolean await(BooleanSupplier condition) throws Exception {
@@ -104,8 +110,10 @@ class PrefixKeyHintFxTest {
     void cxAndAMomentListTheKeysThatCanFollowWithoutTakingTheKeyboard() throws Exception {
         Node focusBefore =
                 FxTestSupport.callOnFx(() -> fx.controller.stage.getScene().getFocusOwner());
-        press(KeyCode.X, true);
-        assertFalse(FxTestSupport.callOnFx(() -> hint().isShowing()), "not at once: C-x C-s typed fast never shows it");
+        FxTestSupport.runOnFx(() -> {
+            pressOnFx(KeyCode.X, true);
+            assertFalse(hint().isShowing(), "not at once: C-x C-s typed fast never shows it");
+        });
         assertTrue(await(() -> hint().isShowing()), "C-x and a moment: the hint shows");
         FxTestSupport.runOnFx(() -> {
             PrefixKeyHint hint = hint();
@@ -147,10 +155,12 @@ class PrefixKeyHintFxTest {
     @Test
     void aCompletedSequenceNeverShowsTheHint() throws Exception {
         PauseTransition wait = FxTestSupport.field(hint(), "wait");
-        press(KeyCode.X, true);
-        FxTestSupport.runOnFx(() -> assertEquals(
-                Animation.Status.RUNNING, wait.getStatus(), "the prefix waits " + PrefixKeyHint.DELAY + " to show"));
-        press(KeyCode.H, false); // C-x h: Select All, long before the delay
+        FxTestSupport.runOnFx(() -> {
+            pressOnFx(KeyCode.X, true);
+            assertEquals(
+                    Animation.Status.RUNNING, wait.getStatus(), "the prefix waits " + PrefixKeyHint.DELAY + " to show");
+            pressOnFx(KeyCode.H, false); // C-x h: Select All, in the same FX turn: long before the delay
+        });
         // The sequence is complete: the wait is called off, and only its end shows the hint.
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {

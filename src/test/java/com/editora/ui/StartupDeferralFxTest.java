@@ -2,8 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -57,8 +57,7 @@ class StartupDeferralFxTest {
                     EditorBuffer b = (EditorBuffer) FxTestSupport.call(controller, "activeBuffer", new Class<?>[] {});
                     return b != null && file.equals(b.getPath()) && b.isEditable();
                 }),
-                "the target file did not load",
-                Duration.ofSeconds(10));
+                "the target file to load");
     }
 
     @Test
@@ -70,18 +69,23 @@ class StartupDeferralFxTest {
         MainController controller = fx.controller;
         awaitLoaded(controller, file);
 
-        // The external-change check is the first thing a real regain does; it stats the file off-thread
-        // through this hook, which is therefore the observable.
-        CountDownLatch statted = new CountDownLatch(1);
+        // The external-change check is the first thing a real regain does. It marks the buffer as being verified
+        // in the FX turn that starts it, then stats the file off-thread through this hook. Let the check the
+        // load's tab switch started come back first, so the marks below are this test's alone.
         FileWorkflowCoordinator workflows = FxTestSupport.field(controller, "fileWorkflows");
+        Set<EditorBuffer> verifying = FxTestSupport.field(workflows, "verifyingExternalChange");
+        Await.until(() -> onFx(verifying::isEmpty), "the load's own external-change check to come back");
+        CountDownLatch statted = new CountDownLatch(1);
         workflows.beforeExternalStatForTest = statted::countDown;
 
         // As right after show(): the startup focus has not arrived, and no tab switch computed the repo state.
-        FxTestSupport.runOnFx(() -> {
+        // Whether the focus started a check is seen in the same FX turn, with no wait: a check marks its buffer.
+        boolean started = FxTestSupport.callOnFx(() -> {
             controller.startupFocus.resetForTest();
             controller.onWindowFocusGained();
+            return !verifying.isEmpty();
         });
-        assertFalse(statted.await(300, TimeUnit.MILLISECONDS), "the show-time focus checks nothing on disk");
+        assertFalse(started, "the show-time focus checks nothing on disk");
         assertFalse(controller.startupFocus.startupFocusPending(), "but it is consumed");
         assertTrue(
                 controller.startupFocus.isRepositoryStateComputed(),
@@ -109,11 +113,11 @@ class StartupDeferralFxTest {
         awaitLoaded(fx.controller, file);
 
         FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-        // the frame after the content landed lets the probes go
-        Await.holdsWithin(() -> !AfterFirstPaint.held(), Duration.ofSeconds(10));
+        // The frame after the content landed lets the probes go. The release opens the gate first and runs the
+        // held probes after, on the FX thread: wait for the probe itself, not for the gate.
+        Await.until(probeRan::get, "the held probe to run once the first content painted");
         assertFalse(AfterFirstPaint.held(), "released after the first content painted");
         assertTrue(workflows.perfPaintTimerStarted, "the content-loaded path armed the first-paint timer");
-        assertTrue(probeRan.get(), "the held probe ran");
         assertTrue(probeOnFx.get(), "on the FX thread, where its starters belong");
     }
 

@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,7 +74,7 @@ class XmlGrammarWatchFxTest {
         Files.writeString(xsd, "<xs:schema><!-- urgent added --></xs:schema>\n");
         String uri = xsd.toUri().toString();
         List<FileEvent> seen = new CopyOnWriteArrayList<>();
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         seen.clear();
@@ -87,7 +86,7 @@ class XmlGrammarWatchFxTest {
                     }
                     return seen.stream().anyMatch(e -> e.getUri().equals(uri));
                 },
-                Duration.ofSeconds(15));
+                "the schema change reported to the server");
         assertTrue(seen.stream().anyMatch(e -> e.getUri().equals(uri)), "the schema change: " + seen);
 
         manager.close();

@@ -378,12 +378,12 @@ class ProjectPanelGitFolderMenuFxTest {
     }
 
     private static void awaitSelectedPath(TreeView<Path> tree, Path expected) throws Exception {
-        PulseChecks.holdsOnFxWithin(
+        PulseChecks.untilOnFx(
                 () -> {
                     TreeItem<Path> item = tree.getSelectionModel().getSelectedItem();
                     return item != null && expected.equals(item.getValue());
                 },
-                Duration.ofSeconds(5));
+                "the tree to select " + expected);
         TreeItem<Path> selected =
                 FxTestSupport.callOnFx(() -> tree.getSelectionModel().getSelectedItem());
         assertEquals(expected, selected == null ? null : selected.getValue());

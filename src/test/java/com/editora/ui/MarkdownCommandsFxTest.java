@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import javafx.event.Event;
@@ -329,7 +328,7 @@ class MarkdownCommandsFxTest {
                 on.getFocusedArea().insertText(on.getFocusedArea().getLength(), "## B\n");
                 registry.run("file.save");
             });
-            OnFx.holdsWithin(() -> !on.isDirty(), Duration.ofSeconds(10)); // the write is asynchronous
+            OnFx.until(() -> !on.isDirty(), "the save to be acknowledged"); // the write is asynchronous
             FxTestSupport.drainFx();
             assertFalse(FxTestSupport.callOnFx(on::isDirty), "the save was acknowledged");
             assertTrue(text(on).contains("- [Doc](#doc)\n  - [A](#a)\n  - [B](#b)\n"), text(on));

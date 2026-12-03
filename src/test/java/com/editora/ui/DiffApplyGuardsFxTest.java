@@ -339,7 +339,7 @@ class DiffApplyGuardsFxTest {
                     blocks.get(0),
                     false));
             // The closed file is opened into a background buffer on the file-load worker first.
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the reverted hunk gone from the diff", () -> {
                 settle(async, fx);
                 return blockStarts(pane).size() == 1;
             });
@@ -352,7 +352,7 @@ class DiffApplyGuardsFxTest {
             FxTestSupport.runOnFx(save::fire);
             // The save is written off the FX thread (PERF-01): wait for it to land on disk.
             String saved = "a\nb\nc\nd\ne\nf\ng\nh\ni\nJ\n";
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the save on disk", () -> {
                 settle(async, fx);
                 return saved.equals(Files.readString(file));
             });
@@ -437,7 +437,7 @@ class DiffApplyGuardsFxTest {
             FxTestSupport.runOnFx(
                     () -> FxTestSupport.<CodeArea>field(pane, "resultArea").replaceText(draft));
             // The draft re-diff is debounced by a 250 ms timer; wait until the pane shows the draft.
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the pane to show the draft", () -> {
                 settle(async, fx);
                 return draft.equals(FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightText")));
             });
@@ -528,6 +528,13 @@ class DiffApplyGuardsFxTest {
                     context.fire(); // expand the context so both panes have a real scroll range
                 }
             });
+            // The choice is remembered process-wide: put the default back however the test ends.
+            async.onClose(() -> FxTestSupport.runOnFx(() -> {
+                ToggleButton context = FxTestSupport.field(pane, "contextButton");
+                if (!context.isSelected()) {
+                    context.fire();
+                }
+            }));
             settle(async, fx);
             CodeArea left = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "leftArea"));
             CodeArea right = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightArea"));
@@ -560,19 +567,18 @@ class DiffApplyGuardsFxTest {
                                 null));
                 right.estimatedScrollYProperty().setValue(2000.0);
             });
-            EventuallyFx.holdsWithin(
-                    Duration.ofSeconds(2), () -> FxTestSupport.callOnFx(left::getEstimatedScrollY) > 0);
-            FxTestSupport.drainFx();
-            double leftY = FxTestSupport.callOnFx(left::getEstimatedScrollY);
-            double rightY = FxTestSupport.callOnFx(right::getEstimatedScrollY);
-            FxTestSupport.runOnFx(() -> {
-                ToggleButton context = FxTestSupport.field(pane, "contextButton");
-                if (!context.isSelected()) {
-                    context.fire(); // the choice is remembered process-wide: put the default back
-                }
+            // Both read in one FX turn: RichTextFX refines estimatedScrollY as it measures paragraphs, and the leader
+            // pushes each refinement across, so values read in two turns can come from different pulses.
+            double[] ys = new double[2];
+            EventuallyFx.until("the left pane follows the scrolled right pane", () -> {
+                double[] now = FxTestSupport.callOnFx(
+                        () -> new double[] {left.getEstimatedScrollY(), right.getEstimatedScrollY()});
+                ys[0] = now[0];
+                ys[1] = now[1];
+                return now[1] > 0 && Math.abs(now[0] - now[1]) <= 1.0;
             });
-            assertTrue(rightY > 0, "the right pane scrolled");
-            assertEquals(rightY, leftY, 1.0, "the left pane follows the scrolled right pane");
+            assertTrue(ys[1] > 0, "the right pane scrolled");
+            assertEquals(ys[1], ys[0], 1.0, "the left pane follows the scrolled right pane");
         }
     }
 
@@ -667,7 +673,7 @@ class DiffApplyGuardsFxTest {
 
             FxTestSupport.runOnFx(() -> buffer.getArea().appendText("typed since\n"));
             // the panel waits for the typing to pause before it re-reads the file
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the panel to re-read the typed file", () -> {
                 settle(async, fx);
                 return !blockStarts(FxTestSupport.callOnFx(
                                 () -> FxTestSupport.<DiffViewerPane>field(history.panel(), "pane")))

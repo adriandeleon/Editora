@@ -155,11 +155,11 @@ class JavaCodeChangesProbeFxTest {
      */
     private static void stop(Window w, Path dir) throws Exception {
         FxTestSupport.runOnFx(w.dap()::stop);
-        Await.holdsWithin(FxTestSupport.fxCondition(() -> !w.dap().isActive()), Duration.ofSeconds(10));
+        Await.until(FxTestSupport.fxCondition(() -> !w.dap().isActive()), "the debug session to stop");
         w.fx().dispose();
         String path = dir.toString();
         // the process table is all there is to look at: no event says a process left the folder
-        Await.holdsWithin(() -> !usingFolder(path), Duration.ofSeconds(30));
+        Await.until(() -> !usingFolder(path), "every process this test started to leave " + path);
     }
 
     /** Whether a process this test started still names {@code path} on its command line. */

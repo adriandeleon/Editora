@@ -67,7 +67,7 @@ class JavaExitCodeWrapperTest {
         try {
             Process p = new ProcessBuilder(w.script().toString()).start();
             // The script (another process) writes its pid: nothing in this JVM announces it.
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             return Files.isRegularFile(pidFile)
@@ -76,7 +76,7 @@ class JavaExitCodeWrapperTest {
                             return false;
                         }
                     },
-                    Duration.ofSeconds(10));
+                    "the wrapper script's pid file");
             long child = Long.parseLong(Files.readString(pidFile).strip());
             p.destroy();
             assertTrue(p.waitFor(10, TimeUnit.SECONDS));

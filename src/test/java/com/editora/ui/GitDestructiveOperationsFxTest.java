@@ -487,7 +487,7 @@ class GitDestructiveOperationsFxTest {
     }
 
     private static void awaitLogRows(FxWindowFixture fx, List<String> expected) throws Exception {
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return expected.equals(logRows(fx));
@@ -495,7 +495,7 @@ class GitDestructiveOperationsFxTest {
                         throw new RuntimeException(e);
                     }
                 },
-                Duration.ofSeconds(5));
+                "the Git Log rows " + expected);
         assertEquals(expected, logRows(fx));
     }
 
@@ -794,8 +794,9 @@ class GitDestructiveOperationsFxTest {
      * FX thread, so draining the FX queue after the status is not enough. Generous, for a loaded full build.
      */
     private static void awaitBufferContent(EditorBuffer buffer, String expected) throws Exception {
-        Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())), Duration.ofSeconds(20));
+        Await.until(
+                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())),
+                "the buffer to hold " + expected);
         assertEquals(expected, FxTestSupport.callOnFx(buffer::getContent));
     }
 

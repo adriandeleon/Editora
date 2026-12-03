@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -105,6 +104,6 @@ class ExternalOpenTargetFxTest {
     }
 
     private static void waitUntil(Callable<Boolean> condition) throws Exception {
-        EventuallyFx.holdsWithin(Duration.ofSeconds(6), condition::call);
+        EventuallyFx.until("the opened file's tab", condition::call);
     }
 }

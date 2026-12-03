@@ -82,8 +82,12 @@ class ProbeCacheTest {
         cache.get("b");
 
         CountDownLatch unchanged = new CountDownLatch(1);
+        int probesBefore = probes.get();
         cache.refresh(unchanged::countDown);
-        assertFalse(unchanged.await(300, TimeUnit.MILLISECONDS), "the same answers: no change told");
+        // The refresh ends before the disk changes below: one still looking then would see a=4 itself.
+        cache.awaitRefreshForTest();
+        assertEquals(probesBefore + 2, probes.get(), "the refresh looked at both kept keys");
+        assertEquals(1, unchanged.getCount(), "the same answers: no change told");
 
         disk.put("a", 4);
         disk.put("b", -1); // this one cannot be looked at now: what was known stays

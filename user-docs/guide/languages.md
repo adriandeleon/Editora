@@ -134,6 +134,7 @@ commented example the first time:
 - An entry with no `grammar` only adds names to a language that has one, Editora's
   or yours: the second entry above opens a `Jenkinsfile` as Groovy.
 
+Settings → LSP lists your languages, with **Edit…** to open `languages.json`.
 Saving `languages.json`, or a grammar in the `grammars` folder, in Editora reads
 them again, and open files take their new language. **Languages: Reload Your
 Languages** (`languages.reloadUserLanguages`) does the same after an edit made

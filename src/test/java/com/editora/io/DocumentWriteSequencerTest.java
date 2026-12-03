@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -77,19 +78,21 @@ class DocumentWriteSequencerTest {
             var write = executor.submit(() -> ticket.runIfCurrent(() -> {
                 entered.countDown();
                 try {
-                    release.await(5, TimeUnit.SECONDS);
+                    release.await(); // held until supersede has returned: one that waited for it never would
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
                 return true;
             }));
-            assertTrue(entered.await(5, TimeUnit.SECONDS));
-            var supersede = executor.submit(() -> sequencer.supersede(file));
-            supersede.get(1, TimeUnit.SECONDS);
-            release.countDown();
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                var supersede = executor.submit(() -> sequencer.supersede(file));
+                // Returning at all is the proof; the bound only ends a test that would otherwise hang.
+                supersede.get(Await.DEFAULT_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            } finally {
+                release.countDown(); // before the executor's close waits for the held write
+            }
             write.get(5, TimeUnit.SECONDS);
-        } finally {
-            release.countDown();
         }
     }
 

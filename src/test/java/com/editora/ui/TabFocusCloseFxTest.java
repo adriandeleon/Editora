@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -93,7 +92,7 @@ class TabFocusCloseFxTest {
         EditorBuffer now = active();
         assertTrue(now != null && now != before, "another tab is shown");
         // JavaFX moves it on a later pulse
-        Await.holdsWithin(() -> onFx(() -> now.getFocusedArea() == focusOwnerNow()), Duration.ofSeconds(2));
+        Await.until(() -> onFx(() -> now.getFocusedArea() == focusOwnerNow()), "the next editor to take the keyboard");
         assertSame(now.getFocusedArea(), focusOwner());
     }
 
@@ -147,7 +146,9 @@ class TabFocusCloseFxTest {
             EditorBuffer now = active();
             assertTrue(now != null && now != before, "the other group's tab");
             // a split settles over pulses
-            Await.holdsWithin(() -> onFx(() -> now.getFocusedArea() == focusOwnerNow()), Duration.ofSeconds(2));
+            Await.until(
+                    () -> onFx(() -> now.getFocusedArea() == focusOwnerNow()),
+                    "the other group's editor to take the keyboard");
             assertSame(now.getFocusedArea(), focusOwner());
         } finally {
             FxTestSupport.runOnFx(() -> reg.run("view.unsplitEditorGroups"));
@@ -180,7 +181,7 @@ class TabFocusCloseFxTest {
             settle();
             Node[] owner = new Node[1];
             // JavaFX moves focus on a later pulse
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             return onWelcomePage(owner[0] = onFx(scene::getFocusOwner));
@@ -188,7 +189,7 @@ class TabFocusCloseFxTest {
                             throw new IllegalStateException(e);
                         }
                     },
-                    Duration.ofSeconds(2));
+                    "the keyboard to move to the Welcome page");
             Node focused = owner[0];
             assertTrue(
                     focused != null && !"newButton".equals(focused.getId()),
@@ -238,10 +239,10 @@ class TabFocusCloseFxTest {
             FxTestSupport.runOnFx(() -> r.run("buffer.close"));
             settle();
             Node[] owner = new Node[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> (owner[0] = onFx(scene::getFocusOwner)) != null
                             && owner[0].getStyleClass().contains("editor-area"),
-                    Duration.ofSeconds(2));
+                    "the keyboard to move to the file's editor");
             Node focused = owner[0];
             assertTrue(
                     focused != null && focused.getStyleClass().contains("editor-area"),

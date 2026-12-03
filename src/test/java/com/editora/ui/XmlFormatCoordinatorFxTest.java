@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -86,7 +85,7 @@ class XmlFormatCoordinatorFxTest {
 
     private void waitForStatus(String message) throws Exception {
         FxTestSupport.drainFx();
-        Await.holdsWithin(() -> status.contains(message), Duration.ofSeconds(10));
+        Await.until(() -> status.contains(message), "the status " + message);
         assertTrue(status.contains(message), String.valueOf(status));
     }
 

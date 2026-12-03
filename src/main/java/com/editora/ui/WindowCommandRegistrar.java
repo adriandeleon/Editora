@@ -2937,6 +2937,10 @@ final class WindowCommandRegistrar {
                         () -> host.editUserLanguageFile(UserLanguages.FILE_NAME, UserLanguages.EXAMPLE)));
         host.registry().register(Command.of("languages.reloadUserLanguages", host::reloadUserLanguages));
         host.registry()
+                .register(Command.of(
+                        "lsp.toggleFormatOnSaveForLanguage",
+                        () -> host.ifLsp(host.lspCoordinator()::toggleFormatOnSaveForLanguage)));
+        host.registry()
                 .register(Command.of("lsp.buildWorkspace", () -> host.ifLsp(host.lspCoordinator()::buildWorkspace)));
         host.registry()
                 .register(Command.of("lsp.organizeImports", () -> host.ifLsp(host.lspCoordinator()::organizeImports)));

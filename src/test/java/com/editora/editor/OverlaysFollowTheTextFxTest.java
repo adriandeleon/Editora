@@ -1,6 +1,5 @@
 package com.editora.editor;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -103,19 +102,21 @@ class OverlaysFollowTheTextFxTest {
         }
     }
 
-    /** The painted-minus-text offset on the first line, once it reads the same twice (up to three seconds). */
+    /** The painted-minus-text offset on the first line, once it reads the same in two reads a pulse apart. */
     private static double settledOffset(EditorBuffer b, String field, int column) throws Exception {
-        // the same in two reads a pulse apart: laid out
+        // The reads are a pulse apart, not merely two looks: two looks between the same two pulses both see the first
+        // paint, made before the gutter was sized, and would agree on it.
         double[] last = {Double.NaN};
-        Await.holdsWithin(
+        Await.until(
                 EditorFx.check(() -> {
+                    EditorFx.awaitPulses(1);
                     EditorFx.drain();
                     double now = EditorFx.callFx(() -> paintedLeft(b, field) - charX(b, field, column));
                     boolean settled = now == last[0];
                     last[0] = now;
                     return settled;
                 }),
-                Duration.ofSeconds(3));
+                field + " paints on the first line at a settled distance from the text");
         return last[0];
     }
 

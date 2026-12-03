@@ -188,10 +188,12 @@ class ExceptionBreakpointsProbeFxTest {
                     && debug.s().quietStop != debug.s().stopSerial
                     && !debug.panel().callStack().isEmpty());
             while (call(dap::isActive) && System.nanoTime() < end) {
-                // the next stop shown, or the end of the program
-                Await.holdsWithin(
+                // the next stop shown, or the end of the program; the deadline passing ends the loop as well
+                if (!Await.holdsWithin(
                         () -> newStop.getAsBoolean() || !call(dap::isActive),
-                        Duration.ofNanos(Math.max(0, end - System.nanoTime())));
+                        Duration.ofNanos(Math.max(0, end - System.nanoTime())))) {
+                    break;
+                }
                 if (newStop.getAsBoolean()) {
                     seen[0] = call(() -> debug.s().stopSerial);
                     shown.add(call(() -> debug.panel().callStack().getFirst().line()));

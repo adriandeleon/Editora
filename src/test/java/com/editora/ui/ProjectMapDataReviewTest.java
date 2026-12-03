@@ -273,6 +273,9 @@ class ProjectMapDataReviewTest {
             }
         })) {
             listings.setOnRecovered(recovered::countDown);
+            // Only the held folder runs out its time: the others are listed however long a loaded machine takes.
+            listings.overdueForTest =
+                    directory -> directory.equals(slow) && slowListings.get() > 0 && release.getCount() > 0;
             Snapshot stalled = ProjectMapModel.load(new Request(root, expanded, false), listings);
             assertNotNull(stalled);
             assertEquals(1, release.getCount(), "the load came back while the folder's listing was still blocked");

@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -725,12 +725,12 @@ class LspCoordinatorCommandsFxTest {
      */
     private Popup awaitHoverPopup(String text) throws Exception {
         fx.settle();
-        OnFx.holdsWithin(
+        OnFx.until(
                 () -> {
                     Popup p = hoverPopup();
                     return p != null && popupText(p).contains(text);
                 },
-                Duration.ofSeconds(10));
+                "a hover card that says \"" + text + "\"");
         return hoverPopup();
     }
 
@@ -908,9 +908,9 @@ class LspCoordinatorCommandsFxTest {
 
         FxTestSupport.runOnFx(() -> fx.coordinator.setProjectWideProblems(true));
         fx.run(() -> fx.coordinator.notifyDocumentSaved(b, SOURCE));
-        Await.holdsWithin(
+        Await.until(
                 () -> fx.server().rawRequests.stream().anyMatch(r -> r.method().equals("java/buildWorkspace")),
-                Duration.ofSeconds(5));
+                "the recheck's java/buildWorkspace");
         fx.settle();
         var build = fx.server().rawRequests.stream()
                 .filter(r -> r.method().equals("java/buildWorkspace"))
@@ -929,9 +929,9 @@ class LspCoordinatorCommandsFxTest {
         fx.open("B.java", "class B {}\n");
         EditorBuffer a = fx.open("A.java", SOURCE);
         fx.run(() -> fx.coordinator.notifyDocumentSaved(a, SOURCE));
-        Await.holdsWithin(
+        Await.until(
                 () -> fx.server().rawRequests.stream().anyMatch(r -> r.method().equals("java/buildWorkspace")),
-                Duration.ofSeconds(5));
+                "the recheck's java/buildWorkspace");
         fx.settle();
         assertTrue(
                 fx.server().rawRequests.stream().anyMatch(r -> r.method().equals("java/buildWorkspace")),
@@ -952,12 +952,12 @@ class LspCoordinatorCommandsFxTest {
                 .filter(c -> c.getTextDocument().getUri().equals(bUri))
                 .count();
         fx.run(() -> fx.coordinator.notifyDocumentSaved(a, SOURCE));
-        Await.holdsWithin(
+        Await.until(
                 () -> fx.server().changed.stream()
                                 .filter(c -> c.getTextDocument().getUri().equals(bUri))
                                 .count()
                         > before,
-                Duration.ofSeconds(5));
+                "B.java re-sent after A.java's save");
         fx.settle();
         var resent = fx.server().changed.stream()
                 .filter(c -> c.getTextDocument().getUri().equals(bUri))
@@ -1097,7 +1097,7 @@ class LspCoordinatorCommandsFxTest {
             fx.coordinator.onServerStatus("ProgressEnd", null);
             assertEquals(tr("status.lsp.server", "LSP", "Publish Diagnostics"), fx.host.lastStatus());
         });
-        OnFx.holdsWithin(() -> tr("status.lsp.ready", "LSP").equals(fx.host.lastStatus()), Duration.ofSeconds(10));
+        OnFx.until(() -> tr("status.lsp.ready", "LSP").equals(fx.host.lastStatus()), "the ready status");
         FxTestSupport.runOnFx(() -> assertEquals(tr("status.lsp.ready", "LSP"), fx.host.lastStatus()));
     }
 
@@ -1564,6 +1564,8 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void theWholeProblemAtTheCaretLeadsTheHoverCard() throws Exception {
         EditorBuffer b = fx.open("A.java", PROBLEMS);
+        // The first highlighting pass nudges the scroll estimate, which closes a caret popup: let it land first.
+        fx.awaitHighlighted(b);
         String message = "Invalid element name:\n - from\n\nOne of the following is expected:\n - to";
         var x = new LspDiagnostic(1, 12, 1, 13, LspDiagnostic.Severity.ERROR, message, "cvc-complex-type.2.4.a", "xml");
         publish(b.getPath(), List.of(x));
@@ -1838,9 +1840,9 @@ class LspCoordinatorCommandsFxTest {
         int sessions = fx.fakes.size();
 
         fx.run(() -> fx.coordinator.offerLombok(root));
-        OnFx.holdsWithin(
+        OnFx.until(
                 () -> fx.host.statuses.contains(tr("status.lombok.installed", "lombok-1.18.48.jar")),
-                Duration.ofSeconds(10));
+                "the Lombok installed status");
         fx.quiesce();
         assertEquals(List.of(root), asked);
         assertEquals(List.of(config.resolve("plugins/lsp/lombok")), installedInto, "into Editora's own folder");
@@ -1859,7 +1861,7 @@ class LspCoordinatorCommandsFxTest {
             throw new IOException("offline");
         };
         fx.run(() -> fx.coordinator.offerLombok(root.resolve("p")));
-        OnFx.holdsWithin(() -> !fx.host.errors.isEmpty(), Duration.ofSeconds(10));
+        OnFx.until(() -> !fx.host.errors.isEmpty(), "the Lombok failure said");
         fx.settle();
         assertEquals(tr("status.lombok.failed", "offline"), fx.host.lastError());
     }
@@ -2077,14 +2079,14 @@ class LspCoordinatorCommandsFxTest {
 
     /** Waits for the completion request to reach the server, which takes a worker hop. */
     private void awaitCompletions(int count) throws Exception {
-        Await.holdsWithin(() -> fx.server().completions.size() >= count, Duration.ofSeconds(10));
+        Await.until(() -> fx.server().completions.size() >= count, count + " completion requests at the server");
         fx.settle();
         assertEquals(count, fx.server().completions.size(), "the list was asked for");
     }
 
     /** Waits for the status a completion's render sets from the worker it filters on. */
     private void awaitStatus(String expected) throws Exception {
-        OnFx.holdsWithin(() -> expected.equals(fx.host.lastStatus()), Duration.ofSeconds(10));
+        OnFx.until(() -> expected.equals(fx.host.lastStatus()), "the status " + expected);
         assertEquals(expected, fx.host.lastStatus());
     }
 
@@ -2145,7 +2147,7 @@ class LspCoordinatorCommandsFxTest {
 
     private void awaitError(String expected) throws Exception {
         // a failure without a project diagnostic is said after up to six seconds: one naming its folder may come
-        OnFx.holdsWithin(() -> expected.equals(fx.host.lastError()), Duration.ofSeconds(20));
+        OnFx.until(() -> expected.equals(fx.host.lastError()), "the error " + expected);
         assertEquals(expected, fx.host.lastError());
     }
 
@@ -2244,13 +2246,13 @@ class LspCoordinatorCommandsFxTest {
                 "jdtls");
         publish(b.getPath(), List.of(warning));
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
-        // The ready line, and whatever the non-project look says after it (both land a moment later).
+        // The ready line, and whatever the non-project look says after it. The looks the ready line starts (the build
+        // folder, the pom-packaging modules) run in place here (OffFxInPlace), so they have all answered when fx.run
+        // returns: an import error, if one were said, is there now. A bounded wait for one passed when it came late.
         String ready = tr("status.lsp.readyWithoutBuild", "jdtls"); // not "Loaded and ready": syntax only
         String notImported = tr("status.lsp.readyNotImported", "jdtls");
-        OnFx.holdsWithin(
-                () -> ready.equals(fx.host.lastStatus()) || notImported.equals(fx.host.lastStatus()),
-                Duration.ofSeconds(10));
-        OnFx.holdsWithin(() -> fx.host.lastError() != null, Duration.ofSeconds(2)); // an error, if one comes
+        OnFx.until(
+                () -> ready.equals(fx.host.lastStatus()) || notImported.equals(fx.host.lastStatus()), "the ready line");
         fx.settle();
         String said = fx.host.lastError();
         String failed = tr("status.lsp.importProblemWhy", "jdtls", "").replaceFirst(":.*", "");
@@ -2581,8 +2583,9 @@ class LspCoordinatorCommandsFxTest {
         Files.writeString(root.resolve("pom.xml"), "<project><!-- fixed --></project>");
         fx.run(() -> fx.coordinator.watchedFilesReloaded(List.of(root.resolve("pom.xml"))));
         // the watcher coalesces, then the batch reaches the FX thread
-        OnFx.holdsWithin(
-                () -> fx.host.statuses.contains(tr("status.lsp.javaWorkspaceCleaning")), Duration.ofSeconds(20));
+        OnFx.until(
+                () -> fx.host.statuses.contains(tr("status.lsp.javaWorkspaceCleaning")),
+                "the workspace-cleaning status");
         assertTrue(fx.host.statuses.contains(tr("status.lsp.javaWorkspaceCleaning")), fx.host.statuses.toString());
     }
 
@@ -2635,7 +2638,7 @@ class LspCoordinatorCommandsFxTest {
                 "jdtls");
         publish(b.getPath(), List.of(warning));
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
-        OnFx.holdsWithin(() -> fx.host.lastError() != null, Duration.ofSeconds(10));
+        OnFx.until(() -> fx.host.lastError() != null, "the unreadable pom said");
         fx.settle();
         String said = fx.host.lastError();
         assertTrue(
@@ -2677,18 +2680,19 @@ class LspCoordinatorCommandsFxTest {
         Files.writeString(app.resolve("pom.xml"), "<project/>");
         asProject(); // inside the project: the Project panel's watcher, not the server's, covers the tree
         fx.open("A.java", SOURCE);
-        String uri = app.resolve("pom.xml").toUri().toString();
-        boolean seen = false;
-        // Written again each second it is not heard: a watcher still being set up may miss a change.
-        for (int attempt = 0; attempt < 6 && !seen; attempt++) {
-            Files.writeString(app.resolve("pom.xml"), "<project><!-- " + attempt + " --></project>");
-            seen = OnFx.holdsWithin(
-                    () -> List.copyOf(fx.server().watchedFiles).stream()
-                            .flatMap(p -> p.getChanges().stream())
-                            .anyMatch(e -> e.getUri().equals(uri)),
-                    Duration.ofSeconds(1));
-        }
-        assertTrue(seen, "app/pom.xml's change was sent");
+        Path pom = app.resolve("pom.xml");
+        String uri = pom.toUri().toString();
+        // The server root's watcher registers its folders as it starts, on a thread of its own: once it watches app/,
+        // a change there is queued for it. Rewriting each second until heard raced that start and a polling watcher.
+        Await.until(() -> fx.manager.reportsChangesTo(pom), "the server root's watcher to watch app/");
+        Files.writeString(pom, "<project><!-- changed --></project>");
+        // A minute ahead: a polling watcher (no inotify left on a busy machine) compares times, which can be coarse.
+        Files.setLastModifiedTime(pom, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+        OnFx.until(
+                () -> List.copyOf(fx.server().watchedFiles).stream()
+                        .flatMap(p -> p.getChanges().stream())
+                        .anyMatch(e -> e.getUri().equals(uri)),
+                "app/pom.xml's change to be sent");
     }
 
     /**
@@ -2904,7 +2908,7 @@ class LspCoordinatorCommandsFxTest {
         } finally {
             FxTestSupport.runOnFx(() -> LspManager.releaseAfterInstall("java"));
         }
-        OnFx.holdsWithin(() -> fx.manager.isManaged(b.getPath()), Duration.ofSeconds(10));
+        OnFx.until(() -> fx.manager.isManaged(b.getPath()), "the file managed again after the install");
         assertTrue(fx.manager.isManaged(b.getPath()), "reopened without a Restart Language Servers");
     }
 

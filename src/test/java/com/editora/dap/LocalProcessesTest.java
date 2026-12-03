@@ -4,7 +4,6 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -216,7 +215,7 @@ class LocalProcessesTest {
         try {
             // Another process starting up: nothing in this JVM says when it is listening, so the scan is repeated.
             LocalProcesses.Target[] seen = new LocalProcesses.Target[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         for (LocalProcesses.Target t : LocalProcesses.scan()) {
                             if (t.pid() == p.pid()) {
@@ -225,7 +224,7 @@ class LocalProcessesTest {
                         }
                         return seen[0] != null;
                     },
-                    Duration.ofSeconds(20));
+                    "the JVM in the scan");
             LocalProcesses.Target found = seen[0];
             assertTrue(found != null, "the JVM is listed");
             assertEquals(LocalProcesses.Kind.JAVA, found.kind());

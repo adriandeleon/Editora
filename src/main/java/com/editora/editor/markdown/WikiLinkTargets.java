@@ -32,6 +32,13 @@ public final class WikiLinkTargets {
          */
         @Nullable
         Path resolve(@Nullable Path folder, String target);
+
+        /**
+         * Called off the FX thread before a preview of a document in {@code folder} with wiki links is drawn: a
+         * resolver that answers the FX thread from a cache fills it here, so the links the render draws are
+         * resolved, not "missing" until some later render. Does nothing by default.
+         */
+        default void prepare(@Nullable Path folder) {}
     }
 
     /** The scheme of the address a click on an <em>unresolved</em> wiki link is reported with:
@@ -66,6 +73,15 @@ public final class WikiLinkTargets {
     public static void setResolver(Resolver r) {
         resolver = r == null ? BESIDE : r;
         changed();
+    }
+
+    /** Lets the resolver get ready, off the FX thread, to answer for documents in {@code folder}. Never throws. */
+    public static void prepare(@Nullable Path folder) {
+        try {
+            resolver.prepare(folder);
+        } catch (RuntimeException e) {
+            // the render's lookups then answer as they would have without it
+        }
     }
 
     /** The file {@code target} names for a document in {@code folder}, or null. Never throws. */
