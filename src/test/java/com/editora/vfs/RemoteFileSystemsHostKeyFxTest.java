@@ -237,18 +237,18 @@ class RemoteFileSystemsHostKeyFxTest {
      * authentication, so it lands inside the auth wait: here the prompt blocks for a second longer than the
      * whole auth timeout before accepting; without the exclusion the handshake would time out first.
      *
-     * <p>The timeout is not short, because the key exchange around the prompt still counts against it. With
-     * 600ms it failed on macOS CI ("Authentication timed out"); on Linux with every core oversubscribed, the
-     * exchange took about 700ms before the prompt appeared, and still 550 to 680ms with the host key made up
-     * front.
+     * <p>The timeout is generous in real time, because the key exchange around the prompt still counts against
+     * it: with 600ms it failed on macOS CI ("Authentication timed out"), and on Linux with every core oversubscribed
+     * the exchange took about 700ms before the prompt appeared. The prompt's time passes on the prompt clock
+     * instead, past the whole timeout, so only the exclusion lets the handshake through.
      */
     @Test
     void aSlowHostKeyAnswerDoesNotTimeOutTheHandshake(@TempDir Path dir) throws Exception {
-        Duration authTimeout = Duration.ofMillis(2500);
+        Duration authTimeout = Duration.ofSeconds(20);
         fs = new RemoteFileSystems(
                 (host, port, keyType, fingerprint) -> {
                     // The human is reading the fingerprint: longer than the whole auth timeout.
-                    PromptClock.passForTest(authTimeout.plusMillis(1000));
+                    PromptClock.passForTest(authTimeout.plusSeconds(5));
                     return true;
                 },
                 dir.resolve("known_hosts"),

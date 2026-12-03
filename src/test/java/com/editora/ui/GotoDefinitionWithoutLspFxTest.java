@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -112,7 +111,7 @@ class GotoDefinitionWithoutLspFxTest {
         }));
         FxTestSupport.runOnFx(() -> index.gotoDefinitionAtCaret());
         // the project walk runs on the index worker; its answer opens the file on the FX thread
-        Await.holdsWithin(() -> !opened.isEmpty(), Duration.ofSeconds(5));
+        Await.until(() -> !opened.isEmpty(), "the definition to be opened");
         assertEquals(List.of(project.resolve("lib.sh")), opened);
         assertEquals(List.of(2), lines);
         assertEquals(

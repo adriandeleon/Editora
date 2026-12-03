@@ -241,10 +241,15 @@ public final class PreviewScrollSync {
             } finally {
                 syncing = false;
             }
-            return;
+            if (doc == null) {
+                return;
+            }
+            // An end read in the middle of the editor's layout can be wrong (a jump of 20 sections read 243 px of
+            // 415, the bottom, then 0, the top, before 4194 of 7164): the follow below checks it once laid out.
         }
         // The editor reports its new scroll offset before it has laid out the lines that are now visible,
-        // so its first visible line is only right after that layout: follow it one pulse later.
+        // so its first visible line is only right after that layout: follow it one pulse later, on the values
+        // it has then, ends included.
         queuedFollowForced |= evenWhenOff;
         if (!followQueued) {
             followQueued = true;
@@ -258,11 +263,12 @@ public final class PreviewScrollSync {
                     return;
                 }
                 double target = previewTarget(editorScrollY(), editorScrollableHeight(), top);
-                if (target == 0 || Double.isInfinite(target)) {
-                    return; // reached an end meanwhile: the fraction path has put it there
-                }
                 syncing = true;
                 try {
+                    if (target == 0 || Double.isInfinite(target)) {
+                        p.setVvalue(target == 0 ? p.getVmin() : p.getVmax()); // the editor settled at an end
+                        return;
+                    }
                     now.releaseAnchor(); // the editor decides where the preview is, not the last render
                     now.setScrollY(now.yOfLine(target));
                     // The blocks there are built and measured only now (the column is virtualized): the line

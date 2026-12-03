@@ -121,10 +121,10 @@ class VimConfigTest {
         VimEngineTest.type(r.engine(), r.host(), "x");
         assertEquals("|bc", r.host().marked(), "a rhs that starts with its lhs: that key is not mapped again (Neovim)");
         VimEngineTest.Run loop = load("|abc", "nmap a bb\nnmap b aa\n");
-        long start = System.nanoTime();
         VimEngineTest.type(loop.engine(), loop.host(), "a");
-        assertTrue(System.nanoTime() - start < 2_000_000_000L, "doubling at each level: stopped, not 2^100 keys");
-        assertEquals("error.recursiveMapping", loop.host().lastMessage);
+        // Doubling at each level, unbounded it is 2^100 keys and never returns. The message is the witness that the
+        // expansion bound stopped it (VimEngine.MAX_MAP_EXPANSIONS), so no clock is needed to tell.
+        assertEquals("error.recursiveMapping", loop.host().lastMessage, "doubling at each level: stopped");
         assertEquals("|abc", loop.host().marked());
     }
 

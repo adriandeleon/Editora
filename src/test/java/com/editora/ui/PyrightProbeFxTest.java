@@ -62,11 +62,12 @@ class PyrightProbeFxTest {
     private static List<LspDiagnostic> waitForDiagnostics(MainController c, Predicate<List<LspDiagnostic>> done)
             throws Exception {
         List<List<LspDiagnostic>> now = new ArrayList<>(List.of(List.of()));
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     now.set(0, diagnostics(FxTestSupport.callOnFx(c::activeBuffer)));
                     return done.test(now.get(0));
                 },
+                "the diagnostics the test waits for",
                 Duration.ofSeconds(WAIT_SECONDS));
         return now.get(0);
     }

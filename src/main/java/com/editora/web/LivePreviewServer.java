@@ -121,6 +121,9 @@ public final class LivePreviewServer {
     /** {@link #BUFFERED_WAIT_MILLIS}, lowered by tests. */
     volatile long bufferedWaitMillis = BUFFERED_WAIT_MILLIS;
 
+    /** {@link System#nanoTime()} when a request last began waiting for a permit: a test's timeout reports it. */
+    volatile long bufferedWaitStartedForTest;
+
     private @Nullable ExecutorService pool;
     private final Semaphore buffered = new Semaphore(MAX_BUFFERED);
     private final Map<Path, Site> sites = new ConcurrentHashMap<>();
@@ -422,6 +425,7 @@ public final class LivePreviewServer {
     private void buffered(HttpExchange ex, @Nullable String contentType, Body body, @Nullable String script)
             throws IOException {
         try {
+            bufferedWaitStartedForTest = System.nanoTime();
             if (!buffered.tryAcquire(bufferedWaitMillis, TimeUnit.MILLISECONDS)) {
                 ex.getResponseHeaders().set("Retry-After", "1");
                 sendStatus(ex, 503); // busy, not broken: the page loads again once those clients read or go

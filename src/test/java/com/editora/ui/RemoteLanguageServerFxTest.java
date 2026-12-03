@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -117,7 +116,7 @@ class RemoteLanguageServerFxTest {
 
         AtomicReference<String> hover = new AtomicReference<>();
         // asked again after each answer of nothing (initialize still on its way), until one says something
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     CountDownLatch done = new CountDownLatch(1);
                     FxTestSupport.runOnFx(() -> manager.hover(file, 0, 1, text -> {
@@ -127,7 +126,7 @@ class RemoteLanguageServerFxTest {
                     assertTrue(done.await(20, TimeUnit.SECONDS));
                     return hover.get() != null;
                 },
-                Duration.ofSeconds(20));
+                "a hover that says something");
 
         String expectedUri = "file://" + sftp.serverPath("my app").toString().replace(" ", "%20") + "/main.py";
         assertEquals("hover for " + expectedUri, hover.get());

@@ -47,6 +47,30 @@ class HttpGutterTest {
         assertEquals(-1, g.runningLine(), "its line was edited: no request is marked rather than the wrong one");
     }
 
+    /**
+     * A request run before the scan of the text had landed (the scan runs off the FX thread after an open or an
+     * edit) was marked against no request lines at all; the scan's lines then found no line to follow and dropped
+     * the ■ for the whole run. On a loaded CI runner {@code HttpResponseViewRound3FxTest} saw -1 for a request in
+     * flight that way.
+     */
+    @Test
+    void aRequestRunBeforeTheScanLandedIsMarkedWhenItsLinesArrive() {
+        HttpGutter g = new HttpGutter();
+        assertEquals(1, g.follow(1, "POST http://b.test/", TEXT::get), "nothing to follow yet: the index stands");
+        assertArrayEquals(new int[] {-1, -1}, g.setRunning(1, TEXT::get), "no lines yet: nothing to draw on");
+        assertEquals(-1, g.runningLine());
+        g.setRequestLines(List.of(0, 4), TEXT::get);
+        assertEquals(4, g.runningLine(), "the request asked for, once the scan says where it is");
+        Map<Integer, String> moved = Map.of(1, "GET http://a.test/", 5, "POST http://b.test/");
+        g.setRequestLines(List.of(1, 5), moved::get);
+        assertEquals(5, g.runningLine(), "and from then on it follows its request");
+
+        g.setRunning(-1, TEXT::get);
+        g.setRequestLines(List.of(), TEXT::get);
+        g.setRequestLines(List.of(0, 4), TEXT::get);
+        assertEquals(-1, g.runningLine(), "a finished run marks nothing when lines arrive later");
+    }
+
     @Test
     void noHooksMeansNothingHappens() {
         HttpGutter g = new HttpGutter();

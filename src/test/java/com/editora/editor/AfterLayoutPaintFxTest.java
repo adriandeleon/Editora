@@ -1,6 +1,5 @@
 package com.editora.editor;
 
-import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,7 +11,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
-import com.editora.testkit.Await;
 import org.fxmisc.richtext.Caret;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,13 +63,14 @@ class AfterLayoutPaintFxTest {
             EditorFx.drain();
 
             // Other windows of the test JVM may be animating; then every pulse runs the checks too.
-            boolean quiet = quiet(pulses);
             int looks = EditorFx.callFx(paints[0]::measuresForTest);
             int pulsesBefore = pulses.get();
             EditorFx.onFx(() -> {
                 paints[0].request();
                 paints[1].request();
             });
+            assertEquals(
+                    2, EditorFx.callFx(paints[0]::pulseRequestsForTest), "one pulse asked for per paint asked for");
             pulse(stage[0].getScene());
             assertEquals(1, paintsA.get(), "the first overlay painted once");
             assertEquals(1, paintsB.get(), "and so did the second");
@@ -80,14 +79,6 @@ class AfterLayoutPaintFxTest {
                     looked >= 1 && looked <= pulses.get() - pulsesBefore,
                     "one look at the text per pulse served both overlays: " + looked + " looks");
 
-            if (quiet) {
-                // Nothing moves: the checks wait for pulses that come anyway, and ask for none.
-                assertTrue(EditorFx.callFx(paints[0]::armedForTest), "the checks after the paint are due");
-                int before = pulses.get();
-                assertFalse(
-                        Await.holdsWithin(() -> pulses.get() - before > 1, Duration.ofMillis(300)),
-                        "no pulses asked for after a paint: " + (pulses.get() - before) + " ran");
-            }
             if (EditorFx.callFx(paints[0]::listeningForTest)) {
                 // A pulse that moves the text repaints both overlays, though nothing asked them to.
                 EditorFx.onFx(() -> area[0].setPadding(new Insets(0, 0, 0, 40)));
@@ -103,21 +94,12 @@ class AfterLayoutPaintFxTest {
             }
             assertEquals(painted, paintsA.get(), "nothing moved: no repaint");
             assertFalse(EditorFx.callFx(paints[0]::listeningForTest), "the listener came off");
+            // The checks ride on pulses that come anyway (these, here): neither they nor the repaint of moved text
+            // asked for one of their own. Counted, not watched for: a waiter's own pulse ticker would be a pulse too.
+            assertEquals(2, EditorFx.callFx(paints[0]::pulseRequestsForTest), "no pulse asked for after the paints");
         } finally {
             EditorFx.onFx(() -> stage[0].close());
         }
-    }
-
-    /** Waits (up to three seconds) for 300 ms without a pulse; returns whether it came. */
-    private static boolean quiet(AtomicInteger pulses) throws InterruptedException {
-        long end = System.nanoTime() + 3_000_000_000L;
-        while (System.nanoTime() < end) {
-            int before = pulses.get();
-            if (!Await.holdsWithin(() -> pulses.get() != before, Duration.ofMillis(300))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Runs one pulse, and waits for it (and the FX tasks queued by then). */

@@ -280,6 +280,10 @@ public final class TerminalView extends Region {
 
         @Override
         public void handle(long now) {
+            if (hoverStale) {
+                hoverStale = false;
+                updateHover(lastMouseX, lastMouseY, hoverModifierDown);
+            }
             if (dirty && isPaintable()) {
                 dirty = false;
                 idleFrames = 0;
@@ -2156,8 +2160,14 @@ public final class TerminalView extends Region {
         int column = (int) Math.floor(x / charWidth);
         if (column < 0 || column >= columns) return null;
 
-        // Tried, not waited for: a hover is not worth a frozen editor while output floods in.
-        if (!buffer.tryLock()) return hover;
+        // Tried, not waited for: a hover is not worth a frozen editor while output floods in. The answer kept
+        // meanwhile is the last one, so it is asked again on the next frame: a pointer moved off a link while the
+        // emulator held the lock otherwise kept the link's hand cursor and its target's tip until it moved again.
+        if (!buffer.tryLock()) {
+            hoverStale = true;
+            markDirty();
+            return hover;
+        }
         try {
             LogicalLine logical = logicalLineAt(line);
             if (logical == null) return null;
@@ -2307,6 +2317,8 @@ public final class TerminalView extends Region {
 
     /** Whether the link modifier was down at the last hover update, to redo it when a remote answer arrives. */
     private boolean hoverModifierDown;
+    /** The hover was last answered while the buffer was locked: the painter asks again (FX thread). */
+    private boolean hoverStale;
 
     /** Opens the hovered link. */
     private void openLink(@Nullable Hover target) {

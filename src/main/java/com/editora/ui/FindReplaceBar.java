@@ -606,6 +606,9 @@ public class FindReplaceBar extends HBox {
         if (!isVisible()) {
             return; // a late debounce or a toggle reset must not search for a bar that is closed
         }
+        // This search is for the query as typed: a typed query's debounce still pending would search it again
+        // later and select the first match after the open-time caret, undoing a Find Next or Replace made since.
+        debounce.stop();
         onActiveBufferChanged();
         EditorBuffer buffer = activeBuffer.get();
         if (searchPreview(buffer, announce)) {

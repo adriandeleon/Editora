@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -97,7 +96,7 @@ class EslintPrettierFxTest {
 
     private static <T> T waitFor(Callable<T> read, Predicate<T> done) throws Exception {
         List<T> now = new ArrayList<>(Collections.singletonList(FxTestSupport.callOnFx(read)));
-        EventuallyFx.holdsWithin(Duration.ofSeconds(20), () -> {
+        EventuallyFx.until("the value read to be done", () -> {
             now.set(0, FxTestSupport.callOnFx(read));
             return done.test(now.get(0));
         });

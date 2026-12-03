@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -56,7 +55,7 @@ class DiskFactsFxTest {
     }
 
     private static void waitFor(BooleanSupplier condition) throws Exception {
-        Await.holdsWithin(condition, Duration.ofSeconds(5));
+        Await.until(condition, "the disk fact to land");
         FxTestSupport.drainFx();
         assertTrue(condition.getAsBoolean(), "timed out");
     }

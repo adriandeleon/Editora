@@ -78,7 +78,7 @@ class LookedFxTest {
         });
         List<String> onFx = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> {
-            if (Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread() && site.equals("guard-look")) {
                 onFx.add(site);
             }
         });
@@ -138,7 +138,7 @@ class LookedFxTest {
                 .onLearned(learned::add);
         List<String> onFx = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> {
-            if (Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread() && site.equals("cold-look")) {
                 onFx.add(site);
             }
         });
@@ -157,7 +157,7 @@ class LookedFxTest {
         Looked<String, String> looked = new Looked<>("known-look", key -> key + "!", "");
         List<String> onFx = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> {
-            if (Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread() && site.equals("known-look")) {
                 onFx.add(site);
             }
         });
@@ -194,7 +194,7 @@ class LookedFxTest {
                 .onLearned(learned::add);
         List<String> onFx = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> {
-            if (Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread() && site.equals("cold-probe")) {
                 onFx.add(site);
             }
         });
@@ -204,6 +204,30 @@ class LookedFxTest {
         assertTrue(first, "the cold answer meanwhile");
         assertEquals(1, probes.get());
         assertEquals(List.of(), onFx);
+    }
+
+    /**
+     * Regression: the FX ask read the kept answer back right after starting the probe behind it, so a probe whose
+     * thread landed first made the FX answer the probe's instead of the cold one (CI flake: "the cold answer
+     * meanwhile"). Here the probe's own thread always lands before the ask goes on.
+     */
+    @Test
+    void theColdAnswerHoldsEvenWhenTheProbeBehindLandsFirst() throws Exception {
+        List<String> learned = new CopyOnWriteArrayList<>();
+        ProbeCache<String, Boolean> cache = new ProbeCache<String, Boolean>(
+                        "cold-probe-lands-first", key -> Boolean.FALSE, Boolean.TRUE)
+                .onLearned(learned::add);
+        OffFx.runnerForTest((name, task) -> {
+            Thread probe = Thread.ofVirtual().name(name).start(task);
+            try {
+                probe.join(); // the probe lands before the ask reads on
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertEquals(Boolean.TRUE, onFx(() -> cache.get("k")), "the cold answer meanwhile");
+        waitUntil(() -> learned.contains("k"));
+        assertEquals(Boolean.FALSE, onFx(() -> cache.get("k")), "the probe's answer once it is told");
     }
 
     @Test
@@ -218,7 +242,12 @@ class LookedFxTest {
             return Boolean.TRUE;
         });
         List<String> heard = new CopyOnWriteArrayList<>();
-        BlockingSites.listenForTest((site, thread) -> heard.add(site));
+        // Only this test's two sites: a thread an earlier test left running may enter a site of its own meanwhile.
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.equals("test-all-known") || site.equals("test-all-known-cache")) {
+                heard.add(site);
+            }
+        });
 
         // Nothing kept: on the FX thread the probe says so, and nothing is looked at.
         assertEquals(Boolean.FALSE, onFx(() -> Looked.allKnown(() -> memo.get("a"))));
@@ -305,7 +334,7 @@ class LookedFxTest {
             return key.toUpperCase(Locale.ROOT);
         });
         BlockingSites.listenForTest((site, thread) -> {
-            if (Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread() && site.equals("warm-look")) {
                 onFx.add(site);
             }
         });

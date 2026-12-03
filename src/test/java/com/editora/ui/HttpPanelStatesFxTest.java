@@ -1,8 +1,6 @@
 package com.editora.ui;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -37,6 +36,7 @@ import javafx.scene.input.MouseEvent;
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.ServerPorts;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -317,9 +317,14 @@ class HttpPanelStatesFxTest {
         host.awaitStatus(s -> s.startsWith(tr("status.http.finished", "GET " + url("/json"), "")));
         List<String> seen = new CopyOnWriteArrayList<>();
         CountDownLatch afterAnswer = new CountDownLatch(1);
+        // The panel's clock moves only when the test moves it: five seconds pass while the prompt waits, none
+        // after it is answered, so the status can only read 0 if the clock started again at the answer.
+        AtomicLong clock = new AtomicLong(TimeUnit.HOURS.toNanos(1));
+        FxTestSupport.runOnFx(() -> p.nanoClock = clock::get);
         ops.onScripts = () -> {
             seen.add(p.statusForTest());
             seen.add(String.valueOf(p.controlsForTest().progress().isVisible()));
+            clock.addAndGet(TimeUnit.SECONDS.toNanos(5)); // the user takes a while to answer
             Platform.runLater(() -> {
                 seen.add(p.statusForTest());
                 afterAnswer.countDown();
@@ -368,10 +373,7 @@ class HttpPanelStatesFxTest {
 
     @Test
     void aRefusedConnectionShowsTheCardOnBodyWithRunAgain(@TempDir Path dir) throws Exception {
-        int closed;
-        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            closed = s.getLocalPort();
-        }
+        int closed = ServerPorts.free(); // outside the ephemeral range: no other server is handed it meanwhile
         String nobody = "http://127.0.0.1:" + closed + "/nothing";
         EditorBuffer b =
                 open(dir.resolve("api.http"), "### Json\nGET " + url("/json") + "\n\n### Nobody\nGET " + nobody + "\n");

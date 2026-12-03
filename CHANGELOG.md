@@ -76,6 +76,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before the debugger had stopped. The screenshot runner now waits for the debugger to report that it is suspended,
   and fails the picture when it never does; it also shows the home folder as `/home/ada` in trees and consoles.
 
+- **A trusted folder reached through a symbolic link is trusted.** A folder trusted before Editora had resolved its
+  path (on macOS, anything under `/var/folders` or `/tmp`) was stored as spelled, and its contents, resolved, did not
+  match: a project's `.venv` was held back and Python's status showed the PATH interpreter instead.
+- **A cold `.editorconfig` or tool look answers the same way every time.** A file opened before its `.editorconfig`
+  was read, or a configured command looked at for the first time, could take the background answer or the cold one
+  depending on which thread finished first.
+- **Saving a filtered log leaves its tab saved.** A followed log that grew while the saved text was hashed stayed
+  marked modified until the next save.
+- **The HTTP client's ■ stays on a request run before the file was scanned.**
+- **The terminal's link tip hides when the pointer leaves a link while output streams in.**
+- **Claude Code hears the selection from its first moment.** A connected IDE client could miss the first selection,
+  because the connection was listed only after it had been answered.
+- **A closed window is freed while a GitHub or GitLab probe still runs.** The probe's command log held the window.
+- **Find Next straight after typing keeps its place.** The typed query's late search ran anyway and went back to the
+  first match, undoing the Find Next (and a Replace made from it).
+- **A Markdown preview's wiki links and embeds are right on its first render** in a folder Editora had not listed yet,
+  instead of showing as missing.
+- **Find in a rendered preview always shows its count**, also when the preview re-renders while it searches.
+- **Go to End in a Markdown preview reaches the end**, and the split preview follows the editor's settled scroll
+  position rather than a value read mid-layout.
+
 ## [0.30.1] - 2026-12-01
 
 ### Changed

@@ -47,8 +47,7 @@ final class MarkdownSourceCommands {
                         () -> host.indexCoordinator().backlinks.show()));
         // One resolver for every surface: the preview and the exports ask the editor package's seam, which is
         // answered here by the same WikiLinks the source editor, completion, the link tools and lint use.
-        WikiLinkTargets.setResolver(
-                (folder, target) -> folder == null ? null : WikiLinks.resolve(folder.resolve("-"), target));
+        WikiLinkTargets.setResolver(WikiLinks.RESOLVER);
         host.indexCoordinator().linkGraph.addListener(WikiLinkTargets::changed);
         // Completion after "[[" lists the notes of the project that holds the document being edited.
         MarkdownCompletions.setWikiSource(

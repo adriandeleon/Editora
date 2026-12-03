@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 
@@ -123,7 +122,7 @@ class UndoPastLoadFxTest {
     }
 
     private static boolean waitUntil(BooleanSupplier condition) throws Exception {
-        return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Duration.ofSeconds(6));
+        return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Await.DEFAULT_TIMEOUT);
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */

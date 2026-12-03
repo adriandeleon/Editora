@@ -64,6 +64,9 @@ class ProjectMapDataReview3Test {
             }
         })) {
             listings.setOnRecovered(recovered::countDown);
+            // Only the held folder runs out its time: the others are listed however long a loaded machine takes.
+            listings.overdueForTest =
+                    directory -> directory.equals(slow) && slowListings.get() > 0 && release.getCount() > 0;
             listings.setWatched(Set.of(root, slow, root.resolve("fine")));
             for (int load = 0; load < 4; load++) {
                 Snapshot snapshot = ProjectMapModel.load(new Request(root, expanded, false), listings);
@@ -192,7 +195,9 @@ class ProjectMapDataReview3Test {
         Path fresh = folderWithFiles(root, "fresh", 2); // its time is now: a change in this tick could hide
         Set<Path> expanded = Set.of(root, fresh);
         Files.setLastModifiedTime(root, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
-        try (ListingService listings = new ListingService(5_000, null)) {
+        // Listed in the very moment "fresh" changed, however long this machine takes to get there.
+        long freshModified = Files.getLastModifiedTime(fresh).toMillis();
+        try (ListingService listings = new ListingService(5_000, null, () -> freshModified)) {
             listings.setWatched(expanded);
             ProjectMapModel.load(new Request(root, expanded, false), listings);
             listings.revalidateAll();

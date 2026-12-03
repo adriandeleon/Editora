@@ -37,8 +37,9 @@ class ProcessRegistryInterruptProcessTest {
         Path mark = dir.resolve("marks");
         Process p = python("import atexit, time\n"
                 + "atexit.register(lambda: open(r'" + mark + "', 'a').write('atexit;'))\n"
-                + "print('ready', flush=True)\n"
-                + "try:\n    time.sleep(60)\nfinally:\n    open(r'" + mark + "', 'a').write('finally;')\n");
+                // 'ready' from inside the try: printed before it, an interrupt sent at once could land outside it.
+                + "try:\n    print('ready', flush=True)\n    time.sleep(60)\n"
+                + "finally:\n    open(r'" + mark + "', 'a').write('finally;')\n");
         ProcessRegistry.interruptThenKillTree(p);
         assertTrue(p.waitFor(10, TimeUnit.SECONDS), "it ended");
         String marks = Files.readString(mark);

@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import javafx.animation.KeyFrame;
@@ -252,6 +253,10 @@ public final class HttpClientPanel extends VBox {
     private String runningLabel = "";
 
     private long runningSince;
+
+    /** The clock the elapsed time is measured on. TEST SEAM: a test sets one it moves by hand. */
+    LongSupplier nanoClock = System::nanoTime;
+
     private final Timeline elapsed = new Timeline(new KeyFrame(Duration.millis(200), e -> showRunning()));
 
     /**
@@ -788,7 +793,7 @@ public final class HttpClientPanel extends VBox {
     public void started(@Nullable String label, @Nullable String detail) {
         runningLabel = label == null ? "" : label;
         runningDetail = detail == null || detail.equals(runningLabel) ? null : detail;
-        runningSince = System.nanoTime();
+        runningSince = nanoClock.getAsLong();
         waiting = false;
         // A run that replaces one in flight keeps the response that was on show before the first.
         previous = shown != null ? shown : collapsed || running ? previous : null;
@@ -819,7 +824,7 @@ public final class HttpClientPanel extends VBox {
         }
         waiting = on;
         if (!on) {
-            runningSince = System.nanoTime();
+            runningSince = nanoClock.getAsLong();
         }
         showProgress(!on);
         showRunning();
@@ -841,7 +846,7 @@ public final class HttpClientPanel extends VBox {
             setStatus(tr("httppanel.waiting"), null, "", runningDetail);
             return;
         }
-        String seconds = HttpPanelStates.secondsSince(runningSince, System.nanoTime());
+        String seconds = HttpPanelStates.secondsSince(runningSince, nanoClock.getAsLong());
         setStatus(tr("httppanel.running", runningLabel, seconds), null, "", runningDetail);
     }
 
@@ -851,7 +856,7 @@ public final class HttpClientPanel extends VBox {
      * the user picked from History during the run stays, with its own status (the cancel is said above the tabs).
      */
     public void cancelled() {
-        String ran = tr("httppanel.cancelledAfter", HttpPanelStates.secondsSince(runningSince, System.nanoTime()));
+        String ran = tr("httppanel.cancelledAfter", HttpPanelStates.secondsSince(runningSince, nanoClock.getAsLong()));
         boolean sending = running && !waiting;
         stopRunning();
         String said = sending ? ran : "";
@@ -887,7 +892,7 @@ public final class HttpClientPanel extends VBox {
 
     private void stopRunning() {
         if (running) {
-            runTookNanos = System.nanoTime() - runningSince;
+            runTookNanos = nanoClock.getAsLong() - runningSince;
         }
         elapsed.stop();
         waiting = false;

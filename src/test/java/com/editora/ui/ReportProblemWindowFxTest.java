@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -104,7 +103,7 @@ class ReportProblemWindowFxTest {
     }
 
     private static void awaitText(TextArea area, String expected) throws Exception {
-        PulseChecks.holdsOnFxWithin(() -> expected.equals(area.getText()), Duration.ofSeconds(10));
+        PulseChecks.untilOnFx(() -> expected.equals(area.getText()), "the text " + expected);
         assertEquals(expected, FxTestSupport.callOnFx(area::getText));
     }
 

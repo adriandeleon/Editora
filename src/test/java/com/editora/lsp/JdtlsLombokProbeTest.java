@@ -95,7 +95,7 @@ class JdtlsLombokProbeTest {
                 ServerInitOptions.javaInitOptions(List.of()));
         try {
             assertTrue(s.start());
-            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
+            Await.until(() -> s.isInitialized(), "real handshake", Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String use = src.resolve("Use.java").toUri().toString();
@@ -104,13 +104,13 @@ class JdtlsLombokProbeTest {
             LongSupplier useReports = () -> diagnostics.stream()
                     .filter(p -> p.getUri().endsWith("Use.java"))
                     .count();
-            Await.holdsWithin(() -> useReports.getAsLong() > 0, Duration.ofSeconds(30));
+            Await.until(() -> useReports.getAsLong() > 0, "Use.java's first diagnostics");
             // A reconcile may follow the first publish: the same text sent again is answered by a publish made
             // after it, which no earlier reconcile can overtake.
             long reports = useReports.getAsLong();
             if (reports > 0) {
                 s.didChange(use, USE);
-                Await.holdsWithin(() -> useReports.getAsLong() > reports, Duration.ofSeconds(30));
+                Await.until(() -> useReports.getAsLong() > reports, "a publish after the text sent again");
             }
             PublishDiagnosticsParams latest = null;
             for (var p : diagnostics) {

@@ -69,7 +69,7 @@ class NarrowedWholeBufferWritersFxTest {
         long before = FxTestSupport.callOnFx(b::docVersion);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run("markdownLint.fix")));
         // The fixes are worked out off the FX thread (PERF-01) and applied when they land.
-        OnFx.holdsWithin(() -> b.docVersion() != before, Duration.ofSeconds(10));
+        OnFx.until(() -> b.docVersion() != before, "the lint fixes to be applied");
         FxTestSupport.drainFx();
         assertWholeFileIs(doc.replace("spaces   \n", "spaces\n"), b);
     }
@@ -139,7 +139,7 @@ class NarrowedWholeBufferWritersFxTest {
         });
         long before = FxTestSupport.callOnFx(b::docVersion);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run(ExternalTool.commandIdFor("Upcase"))));
-        OnFx.holdsWithin(() -> b.docVersion() != before, Duration.ofSeconds(10));
+        OnFx.until(() -> b.docVersion() != before, "the tool's output to be applied");
         FxTestSupport.drainFx();
         assertWholeFileIs(DOC.toUpperCase(Locale.ROOT), b);
     }

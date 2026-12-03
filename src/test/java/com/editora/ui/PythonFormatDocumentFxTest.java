@@ -196,10 +196,10 @@ class PythonFormatDocumentFxTest {
             FxTestSupport.runOnFx(() -> registry.run("file.save"));
             // The second save writes the file off the FX thread and marks the buffer clean in a later FX step, so
             // the formatted text on disk alone does not mean the save has finished: wait for both.
-            PulseChecks.holdsWithin(
+            PulseChecks.until(
                     () -> Files.readString(app).equals("b = 2\na = 1\nprint(1)\n")
                             && !FxTestSupport.callOnFx(() -> c.activeBuffer().isDirty()),
-                    Duration.ofSeconds(15));
+                    "the formatted text saved and the buffer clean");
             assertEquals("b = 2\na = 1\nprint(1)\n", Files.readString(app), "formatted, then saved again");
             assertFalse(FxTestSupport.callOnFx(() -> c.activeBuffer().isDirty()));
         }

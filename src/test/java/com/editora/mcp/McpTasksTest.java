@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,6 +34,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * cancelled; and {@link McpTasks} itself (time to live, room, the client's declaration).
  */
 class McpTasksTest {
+
+    /**
+     * A blocking call the test waits on runs on a thread of its own: on the common pool it waited behind whatever
+     * other tests had left parked there.
+     */
+    private static final Executor OWN_THREAD = r -> Thread.ofVirtual().start(r);
 
     private static final String MODERN_META = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
             + "\"io.modelcontextprotocol/clientCapabilities\":{\"extensions\":{\"io.modelcontextprotocol/tasks\":{}}}}";
@@ -197,13 +204,15 @@ class McpTasksTest {
         assertEquals(
                 id, legacy(3, "tasks/list", "").at("/result/tasks/0/taskId").asText());
 
-        CompletableFuture<JsonNode> result = CompletableFuture.supplyAsync(() -> {
-            try {
-                return legacy(4, "tasks/result", "\"taskId\":\"" + id + "\"");
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        });
+        CompletableFuture<JsonNode> result = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return legacy(4, "tasks/result", "\"taskId\":\"" + id + "\"");
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                OWN_THREAD);
         assertThrows(
                 TimeoutException.class,
                 () -> result.get(200, TimeUnit.MILLISECONDS),
@@ -445,13 +454,15 @@ class McpTasksTest {
      */
     @Test
     void aCancelledPlainCallStopsWaitingForTheUser() throws Exception {
-        CompletableFuture<JsonNode> call = CompletableFuture.supplyAsync(() -> {
-            try {
-                return legacy(7, "tools/call", PROPOSE);
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        });
+        CompletableFuture<JsonNode> call = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return legacy(7, "tools/call", PROPOSE);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                OWN_THREAD);
         bridge.asked.get(10, TimeUnit.SECONDS);
         assertEquals(1, server.plainCallCountForTest());
         assertTrue(post(
@@ -485,13 +496,15 @@ class McpTasksTest {
 
         bridge.interrupted = false;
         bridge.asked = new CompletableFuture<>();
-        CompletableFuture<JsonNode> anonymous = CompletableFuture.supplyAsync(() -> {
-            try {
-                return post(toolCall(10), Map.of());
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        });
+        CompletableFuture<JsonNode> anonymous = CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return post(toolCall(10), Map.of());
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                OWN_THREAD);
         bridge.asked.get(10, TimeUnit.SECONDS);
         assertFalse(bridge.interrupted, "a cancel without a session id, before its call, is not kept");
         post(cancelled(10), Map.of());

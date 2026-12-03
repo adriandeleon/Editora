@@ -7,7 +7,6 @@ import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -617,7 +616,7 @@ class LspWorkspaceEditFxTest {
             return LspRefactoringUndo.RefactoringUndoChoice.ALL_FILES;
         });
         assertTrue(FxTestSupport.callOnFx(() -> coordinator.offerRefactoringUndo(use)));
-        Await.holdsWithin(() -> Files.exists(from), Duration.ofSeconds(10));
+        Await.until(() -> Files.exists(from), "the file moved back");
         FxTestSupport.runOnFx(() -> {}); // let the finish step on the FX thread run
         assertTrue(Files.exists(from), "moved back");
         assertFalse(Files.exists(to));
@@ -1604,6 +1603,18 @@ class LspWorkspaceEditFxTest {
         assertTrue(accepted.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(folder));
         assertEquals(LspWorkspaceEdits.MAX_CAPTURED_PER_EDIT, ops.captured.size());
+        // The folder was moved aside before the edit answered; its hidden stage is deleted after, off the FX thread.
+        // The test ended first and JUnit's own delete of the temp folder met that one on Windows ("Failed to close
+        // extension context": AccessDenied on a file of the stage already being deleted).
+        Await.until(
+                () -> {
+                    try (var entries = Files.list(root)) {
+                        return entries.noneMatch(p -> p.getFileName().toString().startsWith(".editora-lsp-"));
+                    } catch (java.io.IOException e) {
+                        return false;
+                    }
+                },
+                "the folder's stage deleted");
     }
 
     /** R16. A folder within the cap is copied whole and not asked about a second time. */
@@ -1875,7 +1886,7 @@ class LspWorkspaceEditFxTest {
 
         FxTestSupport.runOnFx(coordinator::undoRefactoring);
         // the inverse edit commits on the workspace executor
-        Await.holdsWithin(() -> "class Circle {}\n".equals(readOrEmpty(from)), Duration.ofSeconds(10));
+        Await.until(() -> "class Circle {}\n".equals(readOrEmpty(from)), "Undo to move the file back");
         FxTestSupport.drainFx();
         assertTrue(Files.exists(from) && !Files.exists(to), "Undo moves the file back");
         assertEquals("class Circle {}\n", Files.readString(from));
@@ -1988,8 +1999,9 @@ class LspWorkspaceEditFxTest {
 
         FxTestSupport.runOnFx(coordinator::undoRefactoring);
         // The moves back and Canvas's text land separately; under CI load the files were back before the text was.
-        Await.holdsWithin(
-                () -> Files.exists(big) && "class Canvas {}\n".equals(readOrEmpty(canvas)), Duration.ofSeconds(10));
+        Await.until(
+                () -> Files.exists(big) && "class Canvas {}\n".equals(readOrEmpty(canvas)),
+                "the files and Canvas's text back");
         FxTestSupport.drainFx();
         assertTrue(Files.exists(big) && Files.exists(circle), "both files went back");
         assertEquals("class Canvas {}\n", Files.readString(canvas));
@@ -2111,7 +2123,7 @@ class LspWorkspaceEditFxTest {
                 .contains(new WorkspaceEditMapper.FileRename(notes, docs.resolve("notes.txt"), false)));
 
         FxTestSupport.runOnFx(coordinator::undoRefactoring);
-        Await.holdsWithin(() -> Files.exists(notes), Duration.ofSeconds(10));
+        Await.until(() -> Files.exists(notes), "notes.txt moved back with the drag");
         FxTestSupport.drainFx();
         assertTrue(Files.exists(notes) && Files.exists(big), "moved back with the drag");
 

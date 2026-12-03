@@ -80,7 +80,9 @@ class McpBridgeWritesFxTest {
         // Text the client was shown, outside the region, is found.
         assertNull(mcp.editBuffer(path, "foo = 4", "foo = 40", false));
         // an edit outside the region rewrites the whole document off the FX thread (PERF-01): it lands a moment later
-        OnFx.holdsWithin(() -> "foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n".equals(b.getContent()), Duration.ofSeconds(10));
+        OnFx.until(
+                () -> "foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n".equals(b.getContent()),
+                "the edit outside the region to land");
         assertEquals("foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n", content(b));
 
         // replace_all reaches every occurrence, not only the ones in the region.
@@ -88,8 +90,7 @@ class McpBridgeWritesFxTest {
         narrowToLine(all, doc, 1);
         assertNull(mcp.editBuffer(all.getPath().toString(), "=", ":=", true));
         // an edit outside the region rewrites the whole document off the FX thread (PERF-01): it lands a moment later
-        OnFx.holdsWithin(
-                () -> "foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n".equals(all.getContent()), Duration.ofSeconds(10));
+        OnFx.until(() -> "foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n".equals(all.getContent()), "replace_all to land");
         assertEquals("foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n", content(all));
         discard(b, all);
     }

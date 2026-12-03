@@ -77,8 +77,9 @@ class HtmlServerNodeProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "html", text));
-            Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60));
-            assertTrue(manager.supportsDocumentColor(file), "the HTML server did not get ready:\n" + status);
+            assertTrue(
+                    Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60)),
+                    () -> "the HTML server did not get ready:\n" + status);
 
             manager.pullDiagnostics(file);
             List<LspDiagnostic> got = diagnostics.get(30, TimeUnit.SECONDS);

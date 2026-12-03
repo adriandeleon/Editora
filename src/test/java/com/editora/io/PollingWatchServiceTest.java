@@ -49,12 +49,14 @@ class PollingWatchServiceTest {
     }
 
     @Test
-    void createModifyAndDeleteAreReported(@TempDir Path dir) throws Exception {
+    void createModifyAndDeleteAreReported(@TempDir Path dir, @TempDir Path elsewhere) throws Exception {
         try (PollingWatchService ws = new PollingWatchService(30)) {
             WatchKey key = WatchServices.register(dir, ws, ALL);
             assertSame(key, ws.register(dir, ALL), "one key per folder");
             Path file = dir.resolve("a.txt");
-            Files.writeString(file, "1");
+            // Written whole elsewhere and moved in: a writeString creates the file before it writes, and a scan in
+            // between reports the empty file's create and then its first byte as a modify, in the same round.
+            Files.move(Files.writeString(elsewhere.resolve("a.txt"), "1"), file, StandardCopyOption.ATOMIC_MOVE);
             assertEquals(List.of("ENTRY_CREATE a.txt"), next(ws, dir));
             Files.writeString(file, "12345");
             assertEquals(List.of("ENTRY_MODIFY a.txt"), next(ws, dir));

@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -46,7 +45,7 @@ class MarkdownBacklinksFxTest {
      * the previous, finished one — on a loaded machine the list was read empty.
      */
     private static List<String> shownOnce(MarkdownBacklinks backlinks, List<String> expected) throws Exception {
-        Await.holdsWithin(OnFx.checked(() -> shown(backlinks).equals(expected)), Duration.ofSeconds(20));
+        Await.until(OnFx.checked(() -> shown(backlinks).equals(expected)), "the backlinks " + expected);
         return shown(backlinks);
     }
 

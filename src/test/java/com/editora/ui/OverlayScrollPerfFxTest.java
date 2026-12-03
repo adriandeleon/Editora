@@ -534,6 +534,13 @@ class OverlayScrollPerfFxTest {
         int before = renders.get();
         select(first);
         settle();
+        // The witness that nothing is still to come: no render, redraw or settle-after-resize is queued.
+        PulseChecks.untilOnFx(
+                () -> !(boolean) FxTestSupport.field(shown, "renderPending")
+                        && !(boolean) FxTestSupport.field(shown, "redrawPending")
+                        && FxTestSupport.<Animation>field(shown, "resizeRender").getStatus()
+                                != Animation.Status.RUNNING,
+                "the shown tab's minimap to settle");
         assertEquals(0, renders.get() - before, "switching back to an unchanged tab re-blits; it does not render");
         assertNotNull(FxTestSupport.callOnFx(() -> FxTestSupport.field(shown, "contentImage")), "the image is back");
         assertTrue(FxTestSupport.callOnFx(hiddenCanvas::getHeight) > 1.0, "the canvas is the column's size again");

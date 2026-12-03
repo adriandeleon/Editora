@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -72,7 +71,7 @@ class BuildDetectionFxTest {
 
     @Test
     void switchingTabsWithinAProjectStartsNoThreadAndParsesNothingUntilTheBuildFileChanges() throws Exception {
-        assertTrue(await(() -> "demo-one".equals(npm().detectedLabel())), "package.json should be detected");
+        await(() -> "demo-one".equals(npm().detectedLabel()), "package.json should be detected");
         select(first);
         settleDetection();
         long parses = BuildDetection.parses();
@@ -91,7 +90,7 @@ class BuildDetectionFxTest {
         Files.writeString(packageJson, "{\"name\":\"demo-two\",\"scripts\":{\"build\":\"x\",\"test\":\"y\"}}");
         Files.setLastModifiedTime(packageJson, FileTime.fromMillis(System.currentTimeMillis() + 5_000));
         select(second);
-        assertTrue(await(() -> "demo-two".equals(npm().detectedLabel())), "an edited build file is re-parsed");
+        await(() -> "demo-two".equals(npm().detectedLabel()), "an edited build file is re-parsed");
         assertNotEquals(parses, BuildDetection.parses());
         assertEquals(threads, BuildDetection.threadsStarted());
     }
@@ -102,7 +101,7 @@ class BuildDetectionFxTest {
      */
     @Test
     void theTasksTreeIsBuiltOnFirstUseAndShowsWhatWasDetectedMeanwhile() throws Exception {
-        assertTrue(await(() -> npm().isDetected()), "package.json should be detected");
+        await(() -> npm().isDetected(), "package.json should be detected");
         // Maven found nothing here and nobody opened its window: no tree was built for it.
         BuildCoordinator maven = FxTestSupport.callOnFx(() -> (BuildCoordinator)
                 FxTestSupport.invokeWith(fx.controller, "buildCoordinator", BuildTool.class, BuildTool.MAVEN));
@@ -153,8 +152,9 @@ class BuildDetectionFxTest {
         FxTestSupport.drainFx();
     }
 
-    private static boolean await(BooleanSupplier condition) throws Exception {
-        return Await.holdsWithin(holds(() -> FxTestSupport.callOnFx(condition::getAsBoolean)), Duration.ofSeconds(5));
+    /** Waits until {@code condition}, read on the FX thread, holds; the detection behind it runs off that thread. */
+    private static void await(BooleanSupplier condition, String what) throws Exception {
+        Await.until(holds(() -> FxTestSupport.callOnFx(condition::getAsBoolean)), what);
     }
 
     /** {@code condition} for {@link Await}, a checked exception it throws rethrown unchecked. */

@@ -231,13 +231,14 @@ class JavaDebugRealAdapterProbeFxTest {
                             file, List.of(new DapModels.LineBreakpoint(breakpointLine, null, null)))));
             // The Maven import runs after the server is ready: wait until jdtls lists the project's main class.
             List<List<DapManager.MainClassOption>> listed = new ArrayList<>(List.of(List.of()));
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> {
                         CompletableFuture<List<DapManager.MainClassOption>> found = new CompletableFuture<>();
                         FxTestSupport.runOnFx(() -> h.dap.resolveMainClasses(file, found::complete));
                         listed.set(0, found.get(LONG, TimeUnit.SECONDS));
                         return !listed.get(0).isEmpty();
                     }),
+                    "jdtls to list the Maven project's main class",
                     Duration.ofSeconds(LONG));
             List<DapManager.MainClassOption> options = listed.get(0);
             assertFalse(options.isEmpty(), "jdtls never listed the Maven project's main class");

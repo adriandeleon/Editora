@@ -11,7 +11,6 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 
 import com.editora.perf.BlockingSites;
 import com.editora.testkit.Await;
@@ -118,7 +117,7 @@ class LspSyncOverWireFxTest {
         assertEquals(text, rebuilt, "the server holds exactly the text last synced");
         assertEquals(s.documentVersion(URI), version, "the session counts the versions the server saw");
         int want = expectedIdentical;
-        waitFor(() -> identical.get() == want);
+        Await.until(() -> identical.get() == want, "each equal text told back");
         assertEquals(expectedIdentical, identical.get(), "each equal text is told back once");
         assertTrue(
                 heardOn.stream().anyMatch(h -> h.startsWith(LazyChangeEvents.SITE + "@lsp-writer")),
@@ -221,9 +220,5 @@ class LspSyncOverWireFxTest {
             throw new AssertionError("the fake got " + fake.changed.size() + " of " + count + " changes");
         }
         return copy;
-    }
-
-    private static void waitFor(BooleanSupplier done) throws Exception {
-        Await.holdsWithin(done, Duration.ofSeconds(10)); // re-checked after each FX pulse
     }
 }

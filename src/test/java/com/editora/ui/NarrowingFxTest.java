@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.Node;
@@ -126,7 +125,7 @@ class NarrowingFxTest {
                     FxTestSupport.field(fx.controller, "fileWorkflows"), "save", new Class[] {EditorBuffer.class}, b);
         });
         String expected = "one\nXtwo\nthree\nfour\nfive";
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return expected.equals(Files.readString(file));
@@ -134,7 +133,7 @@ class NarrowingFxTest {
                         return false;
                     }
                 },
-                Duration.ofSeconds(10));
+                "the save written to disk");
         FxTestSupport.drainFx();
         assertEquals(
                 expected,
@@ -232,7 +231,7 @@ class NarrowingFxTest {
      * {@code [2, 3]}), so one read can miss a row that the next pulse builds.
      */
     private List<String> settledGutterNumbers(EditorBuffer b, List<String> expected) throws Exception {
-        Await.holdsWithin(OnFx.checked(() -> gutterNumbers(b).equals(expected)), Duration.ofSeconds(5));
+        Await.until(OnFx.checked(() -> gutterNumbers(b).equals(expected)), "the gutter numbers " + expected);
         return gutterNumbers(b);
     }
 

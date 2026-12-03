@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -140,8 +139,7 @@ class TrustBoundaryWiringFxTest {
 
         click(buffer, "smb://attacker/share");
         // the refusal is said when the link's classification lands
-        Await.holdsWithin(() -> echoNow().contains("smb"), Duration.ofSeconds(2));
-        assertTrue(echo().contains("smb"), echo());
+        Await.until(() -> echoNow().contains("smb"), "the refusal of the smb link to be said");
 
         // The window-level opener (tool output URLs, plugin openUrl, update page) has no document: a
         // scheme-less string is refused there rather than handed to the OS to resolve against the cwd.
@@ -155,8 +153,7 @@ class TrustBoundaryWiringFxTest {
             }
         });
         // the refusal is said when the link's classification lands
-        Await.holdsWithin(() -> echoNow().contains("setup.command"), Duration.ofSeconds(2));
-        assertTrue(echo().contains("setup.command"), echo());
+        Await.until(() -> echoNow().contains("setup.command"), "the refusal of the setup.command link to be said");
     }
 
     @Test

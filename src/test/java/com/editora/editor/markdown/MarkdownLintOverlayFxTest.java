@@ -1,6 +1,5 @@
 package com.editora.editor.markdown;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -60,14 +59,14 @@ class MarkdownLintOverlayFxTest {
     private static List<int[]> bands(EditorBuffer buffer) throws Exception {
         // The overlay repaints on a later pulse than the layout that sizes it: read until two looks agree.
         List<List<int[]>> last = new ArrayList<>(List.of(List.of()));
-        Await.holdsWithin(
+        Await.until(
                 EditorFx.check(() -> {
                     List<int[]> now = paintedBands(buffer);
                     boolean agree = !now.isEmpty() && now.size() == last.get(0).size();
                     last.set(0, now);
                     return agree;
                 }),
-                Duration.ofSeconds(3));
+                "two looks at the painted bands to agree");
         return last.get(0);
     }
 
@@ -119,14 +118,14 @@ class MarkdownLintOverlayFxTest {
     }
 
     /**
-     * Re-reads until the squiggle sits where the text starts, for up to three seconds. An overlay that painted for
+     * Re-reads until the squiggle sits where the text starts. An overlay that painted for
      * the old gutter and was never asked to paint again stays wrong however long one waits — which is the failure.
      */
     private static double[] settled(EditorBuffer buffer) throws Exception {
         double[][] now = {squiggleAndText(buffer)};
-        Await.holdsWithin(
+        Await.until(
                 EditorFx.check(() -> Math.abs((now[0] = squiggleAndText(buffer))[0] - now[0][1]) <= 2),
-                Duration.ofSeconds(3));
+                "the squiggle to line up with its text");
         return now[0];
     }
 
@@ -210,7 +209,7 @@ class MarkdownLintOverlayFxTest {
         // has repainted for the settled layout (it never would if it failed to repaint, and the test fails).
         List<List<int[]>> seen = new ArrayList<>(List.of(List.of()));
         double[][] seenBox = {new double[3]};
-        Await.holdsWithin(
+        Await.until(
                 EditorFx.check(() -> {
                     seen.set(0, bands(buffer[0]));
                     seenBox[0] = EditorFx.callFx(() -> {
@@ -224,7 +223,7 @@ class MarkdownLintOverlayFxTest {
                     });
                     return seen.get(0).size() == 1 && Math.abs(seen.get(0).get(0)[2] - seenBox[0][2]) <= 2;
                 }),
-                Await.DEFAULT_TIMEOUT);
+                "one squiggle on the blank line, where its text starts");
         List<int[]> bands = seen.get(0);
         double[] lineBox = seenBox[0];
         assertEquals(1, bands.size(), "one short squiggle on the blank line");
@@ -263,13 +262,13 @@ class MarkdownLintOverlayFxTest {
         // both be of the paint before it: wait for the paint of the rows the line has now, then assert on it.
         List<List<int[]>> painted = new ArrayList<>(List.of(List.of()));
         int[] seenRows = {0};
-        Await.holdsWithin(
+        Await.until(
                 EditorFx.check(() -> {
                     seenRows[0] = EditorFx.callFx(() -> buffer[0].getArea().getParagraphLinesCount(0));
                     painted.set(0, paintedBands(buffer[0]));
                     return painted.get(0).size() == seenRows[0] + 1;
                 }),
-                Duration.ofSeconds(5));
+                "one underline per visual row, plus the short one below");
         List<int[]> bands = painted.get(0);
         int rows = seenRows[0];
         assertTrue(rows >= 3, "the fixture wraps: " + rows);

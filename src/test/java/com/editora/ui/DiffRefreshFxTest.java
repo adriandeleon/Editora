@@ -103,10 +103,10 @@ class DiffRefreshFxTest {
         return new GitService.RepoState(root, status, Map.of(), Map.of());
     }
 
-    /** Polls (off-FX) for the first open diff pane to exist with a non-null leftText, up to ~5s. */
+    /** Waits (off-FX) for the first open diff pane to exist with a non-null leftText. */
     private Object awaitPaneWithLeftText(Object ops) throws Exception {
         Object[] found = new Object[1];
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), () -> {
+        EventuallyFx.until("a diff pane with its left text", () -> {
             Object pane = FxTestSupport.callOnFx(() -> {
                 List<?> panes = (List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
                 return panes.isEmpty() ? null : panes.get(0);

@@ -1,7 +1,6 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.testkit.Await;
@@ -98,7 +97,7 @@ class AdapterStderrTest {
         Process process = new ProcessBuilder(java, "-version").start(); // the version goes to stderr
         AdapterStderr tail = AdapterStderr.drain(process);
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), "java -version exits");
-        Await.holdsWithin(() -> !tail.text().isEmpty(), Duration.ofSeconds(30));
+        Await.until(() -> !tail.text().isEmpty(), "the adapter's stderr drained");
         assertTrue(tail.text().contains("version"), tail.text());
     }
 }

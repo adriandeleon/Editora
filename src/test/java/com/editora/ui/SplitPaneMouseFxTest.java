@@ -148,13 +148,12 @@ class SplitPaneMouseFxTest {
         CodeArea first = b.getArea();
         FxTestSupport.runOnFx(() -> b.setBreakpointsEnabled(true));
         CodeArea second = split(b);
-        Node chevron = null;
-        for (int i = 0; i < 100 && chevron == null; i++) {
+        boolean chevronShown = false;
+        for (int i = 0; i < 100 && !chevronShown; i++) {
             settle();
-            chevron = FxTestSupport.callOnFx(
-                    () -> chevrons(second).stream().findFirst().orElse(null));
+            chevronShown = FxTestSupport.callOnFx(() -> !chevrons(second).isEmpty());
         }
-        assertNotNull(chevron, "pane 2 shows a fold chevron for the function on line 1");
+        assertTrue(chevronShown, "pane 2 shows a fold chevron for the function on line 1");
         int tail = js.indexOf("tail");
         int more = js.indexOf("more");
         int two = js.indexOf("two");
@@ -163,8 +162,10 @@ class SplitPaneMouseFxTest {
             second.selectRange(tail, tail + 4);
             carets2(b).addCaretAt(more);
         });
-        Node target = chevron;
-        FxTestSupport.runOnFx(() -> robotClick(target));
+        // Look the chevron up again in the clicking turn: an asynchronous fold or Git-bar refresh can rebuild the
+        // gutter row after the wait above saw it, and a rebuilt row's old node has no screen bounds.
+        settle();
+        FxTestSupport.runOnFx(() -> robotClick(firstChevron(second)));
         settle();
         assertTrue(FxTestSupport.callOnFx(() -> second.isFolded(1)), "the chevron folds (in both views)");
         assertTrue(FxTestSupport.callOnFx(() -> first.isFolded(1)));
@@ -173,7 +174,7 @@ class SplitPaneMouseFxTest {
         assertEquals("two", FxTestSupport.callOnFx(first::getSelectedText), "and pane 1's selection");
         assertSame(second, FxTestSupport.callOnFx(b::getFocusedArea), "the clicked pane is the one in use");
 
-        FxTestSupport.runOnFx(() -> robotClick(chevrons(second).getFirst()));
+        FxTestSupport.runOnFx(() -> robotClick(firstChevron(second)));
         settle();
         assertFalse(FxTestSupport.callOnFx(() -> second.isFolded(1)), "and unfolds");
         assertEquals("tail", FxTestSupport.callOnFx(second::getSelectedText));
@@ -190,6 +191,10 @@ class SplitPaneMouseFxTest {
         assertEquals(tail + 4, FxTestSupport.callOnFx(second::getCaretPosition));
         assertTrue(FxTestSupport.callOnFx(b::hasMultipleCarets));
         assertEquals("two", FxTestSupport.callOnFx(first::getSelectedText));
+    }
+
+    private static Node firstChevron(CodeArea view) {
+        return chevrons(view).stream().findFirst().orElseThrow(() -> new AssertionError("no fold chevron shown"));
     }
 
     private static List<Node> chevrons(CodeArea view) {

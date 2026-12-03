@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -141,14 +140,14 @@ class SnippetsAcrossWindowsFxTest {
         CommandRegistry registry = FxTestSupport.field(a, "registry");
         assertTrue(FxTestSupport.callOnFx(() -> registry.run("view.toggleSnippetTabExpansion")));
         // The broadcast is pushed now, then every window re-applies the setting on the FX thread.
-        Await.holdsWithin(
+        Await.until(
                 () -> onFx(() -> {
                     fx.windowManager.flushPendingSettingsBroadcast();
                     return FxTestSupport.<Boolean>field(
                                     FxTestSupport.field(bufferB, "snippetKeys"), "snippetTabExpansion")
                             == false;
                 }),
-                Duration.ofSeconds(2));
+                "window B to turn snippet Tab expansion off");
         assertFalse(settings.isSnippetTabExpansion());
         assertFalse(FxTestSupport.callOnFx(() ->
                 FxTestSupport.<Boolean>field(FxTestSupport.field(bufferA, "snippetKeys"), "snippetTabExpansion")));
@@ -158,14 +157,14 @@ class SnippetsAcrossWindowsFxTest {
                 "the other window re-applied the shared setting");
         assertTrue(FxTestSupport.callOnFx(() -> registry.run("view.toggleSnippetTabExpansion")));
         // The broadcast is pushed now, then every window re-applies the setting on the FX thread.
-        Await.holdsWithin(
+        Await.until(
                 () -> onFx(() -> {
                     fx.windowManager.flushPendingSettingsBroadcast();
                     return FxTestSupport.<Boolean>field(
                                     FxTestSupport.field(bufferB, "snippetKeys"), "snippetTabExpansion")
                             == true;
                 }),
-                Duration.ofSeconds(2));
+                "window B to turn snippet Tab expansion on");
         assertTrue(FxTestSupport.callOnFx(() ->
                 FxTestSupport.<Boolean>field(FxTestSupport.field(bufferB, "snippetKeys"), "snippetTabExpansion")));
     }
