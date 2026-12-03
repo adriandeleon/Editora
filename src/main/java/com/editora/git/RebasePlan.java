@@ -149,12 +149,17 @@ public final class RebasePlan {
     }
 
     /**
-     * {@code s} as one single-quoted shell word that {@code printf '%b'} turns back into {@code s}: a backslash doubled
-     * and a line break written {@code \n} (both undone by {@code %b}), a single quote closed, escaped and reopened.
+     * {@code s} as one single-quoted shell word that {@code printf '%b'} turns back into {@code s}: a backslash doubled,
+     * a line break written {@code \n} and a double quote written {@code \0042} (all undone by {@code %b}), a single
+     * quote closed, escaped and reopened. No double quote is left in the word: on Windows the JDK passes one inside an
+     * argument unescaped, and git.exe's command-line parsing drops it.
      */
     static String printfQuoted(String s) {
-        String escaped =
-                s.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "").replace("'", "'\\''");
+        String escaped = s.replace("\\", "\\\\")
+                .replace("\n", "\\n")
+                .replace("\r", "")
+                .replace("\"", "\\0042")
+                .replace("'", "'\\''");
         return "'" + escaped + "'";
     }
 
