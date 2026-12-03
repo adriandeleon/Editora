@@ -803,6 +803,27 @@ public final class MarkdownPreview {
         emptyNote.setManaged(empty);
     }
 
+    /**
+     * Scrolls to the top or ({@code end}) the end of the document and keeps it there. The blocks at the end are
+     * built and measured only when they come into view, and their measured heights differ from the estimates:
+     * left to the next pulse, the reflow kept the block at the top in place and so left the reader short of the
+     * end (Go to End read 94 % down). Here they are measured first, and nothing measured on the way is owed.
+     */
+    public void scrollToEnd(boolean end) {
+        ScrollPane p = pane;
+        if (p == null) {
+            return;
+        }
+        releaseAnchor(); // the reader moves now: a render's held line no longer pulls back
+        for (int i = 0; i < 2; i++) {
+            p.setVvalue(end ? p.getVmax() : p.getVmin());
+            layoutNow();
+        }
+        p.setVvalue(end ? p.getVmax() : p.getVmin());
+        reflowShift = 0;
+        reflowAtV = Double.NaN; // a reflow still queued starts from the end, not from where it was measured
+    }
+
     /** Stops holding the last render's line in place: something else now decides where the document is. */
     public void releaseAnchor() {
         anchorUntil = 0;
@@ -858,6 +879,10 @@ public final class MarkdownPreview {
      */
     public static Plan plan(String markdown, @Nullable Path baseDir, @Nullable Boolean glyphsDark) {
         String md = markdown == null ? "" : markdown;
+        if (baseDir != null && md.contains("[[") && MarkdownRenderer.wikiLinks()) {
+            // The blocks are built on the FX thread, where the resolver only answers what it already knows.
+            WikiLinkTargets.prepare(baseDir);
+        }
         org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md);
         MarkdownRenderer.warmMath(ast, glyphsDark);
         String definitions = definitions(ast);

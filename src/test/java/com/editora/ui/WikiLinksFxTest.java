@@ -9,6 +9,8 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.editor.markdown.MarkdownPreview;
+import com.editora.editor.markdown.WikiLinkTargets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -124,6 +126,24 @@ class WikiLinksFxTest {
             assertEquals(inner, WikiLinks.resolve(doc, "setup"), "the outer folder has two Setup.md; the project one");
         } finally {
             outer.dispose();
+        }
+    }
+
+    /**
+     * The preview draws its blocks on the FX thread, where a folder never listed answers nothing (it is listed
+     * behind). Its plan, made off the thread first, lists the folder, so the first render draws the link
+     * resolved: nothing draws it again when a listing lands later (a CI flake of {@code WikiLinkPreviewFxTest}).
+     */
+    @Test
+    void aPreviewsPlanListsTheFolderSoItsFirstRenderFindsTheNotes(@TempDir Path dir) throws Exception {
+        Path folder = dir.toRealPath();
+        Path note = Files.writeString(folder.resolve("note.md"), "x");
+        WikiLinkTargets.setResolver(WikiLinks.RESOLVER);
+        try {
+            MarkdownPreview.plan("![[pic.png]]\n\n![[note]] and [[note]]\n", folder); // off the FX thread
+            assertEquals(note, FxTestSupport.callOnFx(() -> WikiLinkTargets.resolve(folder, "note")));
+        } finally {
+            WikiLinkTargets.setResolver(null);
         }
     }
 
