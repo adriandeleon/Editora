@@ -615,6 +615,16 @@
     -fx-opacity: 0.55;
 }
 
+/* Interactive Rebase: a dropped commit and the reason the plan cannot run read red; hashes are monospace. */
+.rebase-dialog .list-cell.danger .label,
+.rebase-dialog .rebase-problem {
+    -fx-text-fill: -state-red-emphasis;
+}
+
+.rebase-dialog .rebase-hash {
+    -fx-font-family: "JetBrains Mono", "monospace";
+}
+
 .git-error-text {
     -fx-font-family: "JetBrains Mono", "monospace";
     -fx-font-size: 12px;

@@ -118,6 +118,9 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
 
         void cherryPick(String hash);
 
+        /** Interactively Rebase from Here: rewrite the commits from {@code hash} to the branch's tip. */
+        default void interactiveRebase(String hash) {}
+
         void newBranch(String hash);
 
         /** Opens the working-tree copy of a commit's file in the editor. */
@@ -1532,6 +1535,11 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
                     item(tr("gitlog.menu.revert"), Icons.refresh(), () -> actions.revert(h), "git.log.revert");
             MenuItem cherry = item(
                     tr("gitlog.menu.cherryPick"), Icons.stageAll(), () -> actions.cherryPick(h), "git.log.cherryPick");
+            MenuItem rebase = item(
+                    tr("gitlog.menu.interactiveRebase"),
+                    Icons.git(),
+                    () -> actions.interactiveRebase(h),
+                    "git.log.interactiveRebase");
             MenuItem patch = item(
                     tr("gitlog.menu.createPatch"), Icons.diff(), () -> actions.createPatch(h), "git.log.createPatch");
             Menu reset = new Menu(tr("gitlog.menu.reset"));
@@ -1577,7 +1585,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
                                 deleteTag);
                 menu.getItems().add(tagMenu);
             }
-            menu.getItems().addAll(new SeparatorMenuItem(), revert, cherry, reset);
+            menu.getItems().addAll(new SeparatorMenuItem(), revert, cherry, rebase, reset);
             return menu;
         }
     }
