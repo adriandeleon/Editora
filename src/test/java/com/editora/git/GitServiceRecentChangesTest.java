@@ -3,6 +3,7 @@ package com.editora.git;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * {@link GitService#recentChangesNow} on a small repository with real history (the Kubernetes fixture is a
@@ -69,6 +71,8 @@ public class GitServiceRecentChangesTest {
     @BeforeEach
     void makeRepo() throws Exception {
         repo = history(temp.resolve("project").toAbsolutePath());
+        // The answer is kept per day: a fixed day, so a test running across midnight reads the same cache.
+        service.setActivityDayForTest(() -> 20_000);
     }
 
     @AfterEach
@@ -129,7 +133,7 @@ public class GitServiceRecentChangesTest {
     }
 
     @Test
-    void theAnswerIsKeptForADayAndATimedOutReadIsNotKept() {
+    void theAnswerIsKeptForADay() {
         // Map review 4 B9: "in 90 days" moves with the date; a read cut by a busy machine is tried again.
         long[] day = {20_000};
         service.setActivityDayForTest(() -> day[0]);
@@ -139,16 +143,45 @@ public class GitServiceRecentChangesTest {
         GitRecentChanges.Result tomorrow = service.recentChangesNow(repo);
         assertNotSame(first, tomorrow, "a new day reads the window again");
         assertEquals(first.commits(), tomorrow.commits());
+    }
 
-        day[0]++;
-        service.setRecentChangesBudgetForTest(Duration.ofNanos(1));
-        GitRecentChanges.Result cut = service.recentChangesNow(repo);
-        assertTrue(cut.truncated(), "cut by the budget");
-        service.setRecentChangesBudgetForTest(null);
-        GitRecentChanges.Result again = service.recentChangesNow(repo);
-        assertNotSame(cut, again, "the cut read was not kept");
-        assertFalse(again.truncated());
-        assertEquals(first.commits(), again.commits());
+    /**
+     * A read cut by a busy machine is not kept. The log is held up by a stand-in git, not by a budget of a
+     * nanosecond alone: a log of this small history could end before the budget was first looked at, and then it
+     * was not cut at all.
+     */
+    @Test
+    void aTimedOutReadIsNotKept() throws Exception {
+        assumeFalse(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"), "a /bin/sh git");
+        GitRecentChanges.Result first = service.recentChangesNow(repo);
+        Path slow = temp.resolve("slow");
+        Path wrapper = temp.resolve("git-wrapper");
+        Files.writeString(wrapper, """
+                #!/bin/sh
+                case "$*" in
+                  *" log "*) if [ -e '%s' ]; then exec sleep 600; fi ;;
+                esac
+                exec git "$@"
+                """.formatted(slow));
+        Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwxr-xr-x"));
+        try {
+            service.setCommand(wrapper.toString());
+            service.setActivityDayForTest(() -> 20_001); // not the answer already kept
+            Files.writeString(slow, "");
+            service.setRecentChangesBudgetForTest(Duration.ofMillis(1));
+            GitRecentChanges.Result cut = service.recentChangesNow(repo);
+            assertTrue(cut.truncated(), "cut by the budget");
+
+            Files.delete(slow);
+            service.setRecentChangesBudgetForTest(null);
+            GitRecentChanges.Result again = service.recentChangesNow(repo);
+            assertNotSame(cut, again, "the cut read was not kept");
+            assertFalse(again.truncated());
+            assertEquals(first.commits(), again.commits());
+        } finally {
+            service.setRecentChangesBudgetForTest(null);
+            service.setCommand(""); // the git command is shared by every service in this JVM
+        }
     }
 
     @Test
