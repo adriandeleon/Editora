@@ -91,6 +91,57 @@ the grammar. Many extension-less dotfiles and named config files (e.g.
 `.editorconfig`, `.gitignore` and other `.*ignore` files) are matched by name, so
 they get highlighting too (and the matching language server when enabled).
 
+### Languages of your own
+
+A language Editora doesn't ship can be added with a TextMate grammar, the
+`.tmLanguage.json` files VS Code, Sublime Text and shiki use. Put the grammar in
+the `grammars` folder of the [config folder](/docs/configuration#config-directory).
+A grammar that lists its extensions in its own `fileTypes` is a language as it
+is: its files open in it, and it is in the status bar's language picker.
+
+For more than that, run **Languages: Edit Your Languages**
+(`languages.editUserLanguages`). It opens `languages.json`, written with a
+commented example the first time:
+
+```jsonc
+{
+  "languages": [
+    {
+      "id": "zig",
+      "name": "Zig",
+      "grammar": "grammars/zig.tmLanguage.json",
+      "extensions": ["zig", "zon"],
+      "fileNames": [],
+      "lineComment": "//",
+      "blockComment": ["/*", "*/"],
+      "indentation": "braces"
+    },
+    { "id": "groovy", "fileNames": ["Jenkinsfile"] }
+  ]
+}
+```
+
+- `id` is lower case. It is the language a
+  [language server of your own](/docs/lsp#language-servers-of-your-own) names,
+  and it may not be one of Editora's.
+- `extensions` and `fileNames` are the files that open in the language. Yours win
+  over Editora's, so `"extensions": ["conf"]` on an nginx grammar moves `.conf`
+  files from INI to it.
+- `lineComment` and `blockComment` are what **Toggle Comment** writes.
+- `indentation` is `braces` (the default: Enter indents after `{`, and blocks
+  fold on their braces), `indent` (Enter keeps the line's indentation, and a
+  line folds the lines indented under it), or `none`.
+- An entry with no `grammar` only adds names to a language that has one, Editora's
+  or yours: the second entry above opens a `Jenkinsfile` as Groovy.
+
+Saving `languages.json`, or a grammar in the `grammars` folder, in Editora reads
+them again, and open files take their new language. **Languages: Reload Your
+Languages** (`languages.reloadUserLanguages`) does the same after an edit made
+elsewhere. An entry Editora cannot use is named in the status bar with the
+reason. A grammar may embed Editora's own grammars by scope (`source.js`,
+`text.html.basic`), but it cannot replace one: a grammar whose `scopeName` is
+one of Editora's is refused.
+
 ### When the file name says nothing
 
 A file whose name gives no language (an extension-less script, or a `.txt`

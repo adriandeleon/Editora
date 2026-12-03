@@ -1743,6 +1743,11 @@ public class EditorBuffer implements TabContent {
         return lsp.isLspLanguage();
     }
 
+    /** The languages the user's own language servers serve: they are LSP languages too ({@link #isLspLanguage}). */
+    public static void setUserServerLanguages(Set<String> languages) {
+        BufferLsp.userServerLanguages = Set.copyOf(languages);
+    }
+
     public void setLspChangeListener(Consumer<String> listener) {
         lsp.setLspChangeListener(listener);
     }

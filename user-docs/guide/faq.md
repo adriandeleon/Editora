@@ -117,12 +117,15 @@ are your other preferences, macros, and themes; to move those, copy the
 
 ## How do I add a language, snippet, or dictionary word?
 
-Languages: the grammars ship with Editora, and there is no way to add one of
-your own. A file whose name Editora doesn't know opens as plain text; click the
-language in the status bar, or run **Buffer: Set Language…**
-(`buffer.setLanguage`), to read it as one of the
-[supported languages](/docs/languages#supported-languages). To ask for a
-language, [open an issue](https://github.com/adriandeleon/Editora/issues).
+Languages: put a TextMate grammar (`.tmLanguage.json`) in the config folder's
+`grammars` folder, and its files open in it; `languages.json` gives it more
+extensions, its comment tokens and its indentation
+([languages of your own](/docs/languages#languages-of-your-own)). A language
+server of your own for it goes in `language-servers.json`
+([language servers of your own](/docs/lsp#language-servers-of-your-own)). For
+one file, click the language in the status bar, or run **Buffer: Set
+Language…** (`buffer.setLanguage`). To ask for a language to ship with Editora,
+[open an issue](https://github.com/adriandeleon/Editora/issues).
 
 Snippets: drop a `snippets/<language>.json` in your config folder (they override
 the bundled ones). Spell-check: "Add to Dictionary" saves to `dictionary.txt`,

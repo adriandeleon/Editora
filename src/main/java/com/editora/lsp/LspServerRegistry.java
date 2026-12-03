@@ -350,7 +350,26 @@ public final class LspServerRegistry {
     /** The server id that serves {@code languageId} (e.g. {@code typescript} for {@code javascript}), or null. */
     public static @Nullable String serverIdFor(String languageId) {
         ServerDef d = defFor(languageId);
+        if (d != null) {
+            return d.id;
+        }
+        CustomServers.Server custom = CustomServers.forLanguage(languageId);
+        return custom == null ? null : custom.id();
+    }
+
+    /** Which of Editora's own servers serves {@code languageId} (never one of the user's), or null. */
+    public static @Nullable String builtInServerIdFor(String languageId) {
+        ServerDef d = defFor(languageId);
         return d == null ? null : d.id;
+    }
+
+    /** The ids of Editora's own servers: a user's server ({@link CustomServers}) may not take one. */
+    public static Set<String> builtInServerIds() {
+        Set<String> ids = new java.util.TreeSet<>();
+        for (ServerDef d : ServerDef.values()) {
+            ids.add(d.id);
+        }
+        return ids;
     }
 
     /**
@@ -484,7 +503,8 @@ public final class LspServerRegistry {
                 return d.rootMarkers;
             }
         }
-        return List.of();
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        return custom == null ? List.of() : custom.rootMarkers();
     }
 
     /**
@@ -531,13 +551,17 @@ public final class LspServerRegistry {
 
     /** Whether any registered server serves {@code languageId}. */
     public static boolean isSupported(String languageId) {
-        return defFor(languageId) != null;
+        return defFor(languageId) != null || CustomServers.forLanguage(languageId) != null;
     }
 
     /** Project-root markers for the server serving {@code languageId} (empty if unsupported). */
     public static List<String> rootMarkersFor(String languageId) {
         ServerDef d = defFor(languageId);
-        return d == null ? List.of() : d.rootMarkers;
+        if (d != null) {
+            return d.rootMarkers;
+        }
+        CustomServers.Server custom = CustomServers.forLanguage(languageId);
+        return custom == null ? List.of() : custom.rootMarkers();
     }
 
     /** The default command for a server id (blank if unknown). */
@@ -547,7 +571,8 @@ public final class LspServerRegistry {
                 return d.defaultCommand;
             }
         }
-        return "";
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        return custom == null ? "" : String.join(" ", custom.command()); // shown only: its argv is its command
     }
 
     /**
@@ -558,7 +583,8 @@ public final class LspServerRegistry {
     public static @Nullable ServerSpec specFor(String languageId, Map<String, String> commands) {
         ServerDef d = defFor(languageId);
         if (d == null) {
-            return null;
+            CustomServers.Server custom = CustomServers.forLanguage(languageId);
+            return custom == null ? null : new ServerSpec(custom.id(), custom.command(), custom.rootMarkers());
         }
         String configured = commands == null ? null : commands.get(d.id);
         String cmd = configured == null || configured.isBlank() ? d.defaultCommand : configured;
@@ -574,6 +600,10 @@ public final class LspServerRegistry {
             String serverId, @Nullable String configured, @Nullable String hostTool) {
         if (hostTool != null && !hostTool.isBlank()) {
             return tokenize(hostTool);
+        }
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null) {
+            return custom.command(); // a bare name finds the host's program; a path is the user's to get right
         }
         if (configured != null && !configured.isBlank()) {
             List<String> tokens = tokenize(configured);
@@ -607,6 +637,10 @@ public final class LspServerRegistry {
 
     /** The tokenized argv for {@code serverId} from {@code commands} (blank ⇒ default), or empty if unknown. */
     public static List<String> commandFor(String serverId, Map<String, String> commands) {
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null) {
+            return custom.command(); // the file is its only setting: an argv, quoted words and all
+        }
         String configured = commands == null ? null : commands.get(serverId);
         String def = defaultCommandFor(serverId);
         if (def.isEmpty() && (configured == null || configured.isBlank())) {

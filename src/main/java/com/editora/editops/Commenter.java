@@ -6,6 +6,7 @@ import java.util.Objects;
 
 import com.editora.text.HtmlElements;
 import com.editora.text.HtmlRegions;
+import com.editora.text.UserLanguages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -101,8 +102,16 @@ public final class Commenter {
             case "batchfile" -> new CommentStyle("REM", null, null);
             case "markwhen" -> new CommentStyle("//", null, null);
             case "xml", "html", "markdown", "html-template", "handlebars" -> new CommentStyle(null, "<!--", "-->");
-            default -> new CommentStyle(null, null, null); // plaintext: no comment syntax
+            default -> userStyle(language); // plaintext: no comment syntax
         };
+    }
+
+    /** A user language's comment tokens ({@code languages.json}); none for any other language. */
+    private static CommentStyle userStyle(@Nullable String language) {
+        UserLanguages.Language user = UserLanguages.byId(language);
+        return user == null
+                ? new CommentStyle(null, null, null)
+                : new CommentStyle(user.lineComment(), user.blockStart(), user.blockEnd());
     }
 
     /**

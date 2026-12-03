@@ -14,6 +14,7 @@ import com.editora.process.ProcessRunner;
 import com.editora.run.ReadPromptShim;
 import com.editora.ui.DebugLog;
 import com.editora.ui.FirstWindowPrep;
+import com.editora.ui.UserLanguageFiles;
 import com.editora.wsl.WslExecTarget;
 
 /**
@@ -75,6 +76,8 @@ final class StartupPrep {
      */
     static void apartForFirstWindow(Path configDir) {
         step("build information", AppInfo::load);
+        // the user's languages and servers, before the first window resolves a file's language
+        step("user languages", () -> UserLanguageFiles.loadAtStart(configDir));
         FirstWindowPrep.prepareApart(configDir);
     }
 

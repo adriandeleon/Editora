@@ -72,9 +72,14 @@ final class BufferLsp {
             "astro",
             "dart",
             "elixir");
+    /** The languages the user's own servers serve ({@code language-servers.json}), set by the window side. */
+    static volatile Set<String> userServerLanguages = Set.of();
+
     /** Whether this buffer's language has a language server. */
     boolean isLspLanguage() {
-        return LSP_LANGUAGES.contains(b.language) || HtmlElements.HANDLEBARS_LANGUAGE.equals(b.language);
+        return LSP_LANGUAGES.contains(b.language)
+                || HtmlElements.HANDLEBARS_LANGUAGE.equals(b.language)
+                || userServerLanguages.contains(b.language);
     }
     /** Injects the debounced didChange sink (text → controller → server); null disables change notices. */
     void setLspChangeListener(Consumer<String> listener) {

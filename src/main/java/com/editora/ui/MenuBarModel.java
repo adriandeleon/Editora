@@ -655,6 +655,8 @@ final class MenuBarModel {
                                 submenu("menubar.tools.encryption"),
                                 SEPARATOR,
                                 "install.languageServer",
+                                "languages.editUserLanguages",
+                                "lsp.editCustomServers",
                                 submenu("menubar.tools.javaToolchain"),
                                 "view.doctor",
                                 SEPARATOR,

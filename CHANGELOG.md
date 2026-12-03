@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
+  folder is a language: its files are coloured and it is in the language picker. `languages.json`
+  (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
+  its comment tokens and its indentation (braces, indentation or none, for Enter and folding), or only adds names to one
+  of Editora's languages. `language-servers.json` (**LSP: Edit Language Servers**) starts any stdio language server for
+  the languages Editora has none for, with its root markers, initialization options and settings. Saving either file,
+  or a grammar, in Editora applies it at once (**Languages: Reload Your Languages** after an edit made elsewhere).
 - **GitLab, as an alpha.** Merge requests, issues and pipelines through your own `glab` CLI, with the GitHub
   integration's tool window, review tab, line comments and status-bar checks: review a merge request's diff, check it
   out, create one, comment and approve (pinned to the commit you read), reply to and resolve diff discussions, follow

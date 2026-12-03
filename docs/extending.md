@@ -167,6 +167,12 @@ the latest worked example.
 
 ## Add a language / TextMate grammar
 
+A user can add a language without a build: a grammar in the config folder's `grammars/`, an entry in
+`languages.json` (`text/UserLanguages`), and a server in `language-servers.json` (`lsp/CustomServers`). Both are
+process-wide snapshots the tables below fall back to (`LanguageRegistry`, `GrammarRegistry`, `Commenter`, `Indenter`,
+`FoldRegions`, `LspServerRegistry`), loaded at start by `ui/UserLanguageFiles` and again when one is saved. A language
+that ships with Editora goes through the recipe below instead.
+
 A language is a set of small tables, not one class. Each row below is a place a language's id (the
 `LanguageRegistry` name, e.g. `scala`) or extension has to appear; leaving one out silently drops that
 feature for the language. The Kotlin, Groovy, Scala and Clojure rows are a worked example of the whole
