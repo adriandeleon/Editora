@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -1110,7 +1109,7 @@ class LspCoordinatorCodeActionsFxTest {
         fx.run(() -> fx.lastPrompt().onAccept().accept("public String hello(int n)"));
 
         // B.java has no tab: its text is read off the FX thread before the edit is planned and previewed.
-        OnFx.holdsWithin(fx.host.overlay::isShowing, Duration.ofSeconds(10));
+        OnFx.until(fx.host.overlay::isShowing, "the edit preview to show");
         fx.settle();
         assertEquals(SOURCE, content(), "nothing is applied before the preview is answered");
         List<String> rows = tickedLabels();

@@ -85,10 +85,10 @@ class BackgroundOpenRestoreFxTest {
         EditorBuffer bg = FxTestSupport.callOnFx(() ->
                 (EditorBuffer) FxTestSupport.call(c, "openBackgroundBuffer", new Class<?>[] {Path.class}, helper));
         assertNotNull(bg);
-        Await.holdsWithin(
+        Await.until(
                 () -> onFx(() -> List.copyOf(bg.getBreakpointManager().lines()).equals(List.of(2, 3))
                         && List.copyOf(bg.getBookmarkManager().lines()).equals(List.of(4))),
-                Duration.ofSeconds(10));
+                "the background buffer's breakpoints and bookmark restored");
         assertEquals(
                 List.of(2, 3),
                 FxTestSupport.callOnFx(
@@ -114,7 +114,7 @@ class BackgroundOpenRestoreFxTest {
         Path helper = Files.writeString(work.resolve("Pinned.java"), SOURCE.replace("Helper", "Pinned"));
         EditorBuffer opened = markAndKeepOpen(helper);
         FxTestSupport.runOnFx(() -> registry.run("view.toggleReadOnly"));
-        Await.holdsWithin(() -> onFx(opened::isViewMode), Duration.ofSeconds(10));
+        Await.until(() -> onFx(opened::isViewMode), "view.toggleReadOnly to pin the buffer");
         assertTrue(FxTestSupport.callOnFx(opened::isViewMode), "pinned through the real command");
         closeTab(helper);
 
@@ -255,7 +255,7 @@ class BackgroundOpenRestoreFxTest {
 
     /** Waits until the stored breakpoints and bookmarks of {@code file} are these (their persist is debounced). */
     private static void awaitStored(Path file, List<Integer> breakpoints, List<Integer> bookmarks) throws Exception {
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return storedBreakpointLines(file).equals(breakpoints)
@@ -264,7 +264,7 @@ class BackgroundOpenRestoreFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                Duration.ofSeconds(10));
+                "breakpoints " + breakpoints + " and bookmarks " + bookmarks + " stored for " + file);
     }
 
     /** Lets queued FX work run and every load finish. */

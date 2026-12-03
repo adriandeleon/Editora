@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
@@ -340,7 +339,7 @@ class ExternalToolFlowFxTest {
                 new ProcessRunner.Result(0, "new\n", ""),
                 whole);
         // A whole-document rewrite is prepared off the FX thread (PERF-01): it lands a moment later.
-        OnFx.holdsWithin(() -> "new\n".equals(whole.getContent()), Duration.ofSeconds(10));
+        OnFx.until(() -> "new\n".equals(whole.getContent()), "the whole-document rewrite to land");
         assertEquals("new\n", FxTestSupport.callOnFx(whole::getContent), "a whole-buffer result keeps its newline");
         assertEquals(tr("status.externalTool.done", "Format"), host.last);
 

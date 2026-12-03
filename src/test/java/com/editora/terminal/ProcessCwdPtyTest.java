@@ -116,8 +116,9 @@ class ProcessCwdPtyTest {
                 buffer.unlock();
             }
         };
-        Await.holdsWithin(() -> printed.getAsBoolean() || !session.isRunning(), TIMEOUT);
-        return printed.getAsBoolean();
+        // False when the shell ended (or never printed) instead: the caller asserts on it.
+        return Await.holdsWithin(() -> printed.getAsBoolean() || !session.isRunning(), TIMEOUT)
+                && printed.getAsBoolean();
     }
 
     /** Everything the emulator calls into, doing nothing. */

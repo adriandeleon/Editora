@@ -113,7 +113,7 @@ class CompletionPopupChordsFxTest {
         settle();
         type(prefix);
         // the local list opens on the 280 ms typing pause
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), this::popup);
+        EventuallyFx.until("the snippet popup to open for '" + prefix + "'", this::popup);
         settle();
         ran.clear();
         assertTrue(popup(), "the snippet popup opened for '" + prefix + "'");
@@ -190,7 +190,7 @@ class CompletionPopupChordsFxTest {
         });
         settle();
         ran.clear();
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(buf::codeActionsShowing));
+        EventuallyFx.until("the code-action list to show", () -> FxTestSupport.callOnFx(buf::codeActionsShowing));
         assertTrue(FxTestSupport.callOnFx(buf::codeActionsShowing));
         fire(KeyCode.F, false, true, "f");
         assertEquals(List.of("nav.wordForward"), ran);

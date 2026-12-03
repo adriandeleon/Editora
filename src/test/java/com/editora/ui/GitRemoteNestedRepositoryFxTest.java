@@ -77,7 +77,7 @@ class GitRemoteNestedRepositoryFxTest {
 
             GitPathScope.learnRemote(remoteOuter, true);
             // the scan runs on its own virtual thread and leaves only the answer behind
-            Await.holdsWithin(() -> GitPathScope.knowsRemote(remoteOuter), Duration.ofSeconds(10));
+            Await.until(() -> GitPathScope.knowsRemote(remoteOuter), "the host to answer the scan");
             assertTrue(GitPathScope.knowsRemote(remoteOuter), "the host answered");
             assertEquals(GitPathScope.OTHER, GitPathScope.of(remoteInnerFile, remoteOuter));
             assertEquals(GitPathScope.ACTIVE, GitPathScope.of(sftp.remotePath("proj/a.txt"), remoteOuter));
@@ -92,10 +92,10 @@ class GitRemoteNestedRepositoryFxTest {
 
             FxTestSupport.runOnFx(() -> w.git.gitStagePath(remoteInnerFile)); // the Project tree's Stage
             // the stage runs on the host after a save check and a scope lookup: the index is what tells
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(
                             () -> !git(inner, "diff", "--cached", "--name-only").isBlank()),
-                    Duration.ofSeconds(10));
+                    "the stage in the nested repository");
             String staged = git(inner, "diff", "--cached", "--name-only");
             assertEquals("b.txt", staged.strip(), "staged in the nested repository on the host");
             assertEquals("", git(outer, "diff", "--cached", "--name-only").strip(), "not in the outer one");

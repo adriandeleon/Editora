@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -543,13 +542,12 @@ class LspSuperMethodFxTest {
         fx.caret(b, 2, 10);
         try {
             fx.run(() -> fx.coordinator.gotoSuperMethod());
-            OnFx.holdsWithin(
-                    () -> fx.host.statuses.contains(tr("status.lsp.superMethodSearching")), Duration.ofSeconds(10));
+            OnFx.until(() -> fx.host.statuses.contains(tr("status.lsp.superMethodSearching")), "the searching status");
             assertTrue(fx.host.statuses.contains(tr("status.lsp.superMethodSearching")), fx.host.statuses.toString());
         } finally {
             answer.complete(JsonParser.parseString("[]"));
         }
-        OnFx.holdsWithin(() -> !fx.ops.jumps.isEmpty(), Duration.ofSeconds(10));
+        OnFx.until(() -> !fx.ops.jumps.isEmpty(), "the jump to the super method");
         fx.settle();
         assertEquals(List.of(new LspCoordinatorFixture.Jump(named, 1, 11)), fx.ops.jumps);
         assertTrue(
@@ -566,7 +564,7 @@ class LspSuperMethodFxTest {
         fx.server().failEverything = true; // the outline and findLinks both fail
         fx.caret(b, 2, 12);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
-        OnFx.holdsWithin(() -> fx.host.lastError() != null, Duration.ofSeconds(10));
+        OnFx.until(() -> fx.host.lastError() != null, "the failure said");
         fx.settle();
         assertTrue(fx.host.lastError() != null, fx.host.statuses.toString());
         assertTrue(fx.ops.jumps.isEmpty());

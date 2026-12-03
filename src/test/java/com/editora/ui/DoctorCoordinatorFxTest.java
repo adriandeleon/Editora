@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -403,8 +402,9 @@ class DoctorCoordinatorFxTest {
         assertFalse(rowOf(doctor, "lsp.python").update(), "nothing is said to be newer before anyone asks");
 
         FxTestSupport.runOnFx(doctor::checkNewer);
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10), () -> rowOf(doctor, "lsp.python").update());
+        EventuallyFx.until(
+                "a newer pyright noted on lsp.python",
+                () -> rowOf(doctor, "lsp.python").update());
         FxTestSupport.drainFx();
 
         DoctorCheck row = rowOf(doctor, "lsp.python");

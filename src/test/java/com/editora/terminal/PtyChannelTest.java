@@ -103,7 +103,7 @@ class PtyChannelTest {
         });
         var shell = channel.shell();
         try {
-            Await.holdsWithin(() -> ProcessRegistry.isTracked(shell), Duration.ofSeconds(20));
+            Await.until(() -> ProcessRegistry.isTracked(shell), "the shell tracked once its pid is known");
             assertTrue(ProcessRegistry.isTracked(shell), "tracked once its pid is known");
             assertEquals(channel.pid(), recorded.get(10, TimeUnit.SECONDS), "and recorded for a crash-time reap");
 
@@ -143,8 +143,9 @@ class PtyChannelTest {
     }
 
     private static void await(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(20));
-        assertTrue(seen.toString().contains(needle), () -> "\"" + needle + "\" in: [" + seen + "]");
+        assertTrue(
+                Await.holdsWithin(() -> seen.toString().contains(needle), Await.DEFAULT_TIMEOUT),
+                () -> "\"" + needle + "\" in: [" + seen + "]");
     }
 
     private static boolean waitForEnd(PtyChannel channel) throws InterruptedException {

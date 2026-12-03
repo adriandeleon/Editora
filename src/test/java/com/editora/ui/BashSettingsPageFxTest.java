@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -160,6 +159,6 @@ class BashSettingsPageFxTest {
 
     /** Waits for shfmt's pill to say {@code text}: the tools are looked for off the FX thread (PERF-01). */
     private static void pillShows(Map<String, ToolStatusRow> status, String text) throws Exception {
-        OnFx.holdsWithin(() -> text.equals(status.get("shfmt").pill().getText()), Duration.ofSeconds(10));
+        OnFx.until(() -> text.equals(status.get("shfmt").pill().getText()), "shfmt's pill to say " + text);
     }
 }

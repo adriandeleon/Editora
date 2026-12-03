@@ -399,7 +399,7 @@ class LspProjectOverridesFxTest {
         host.settings.setLspOnTypeFormatting(false);
         FxTestSupport.runOnFx(coordinator::applyOnTypeFormatting);
         // jdtls's push reads the project's style on a thread of its own (PERF-01, Pauta 6.2.0): wait for it
-        Await.holdsWithin(() -> fakes.get(0).configurations.size() >= pushed + 1, Duration.ofSeconds(10));
+        Await.until(() -> fakes.get(0).configurations.size() >= pushed + 1, "jdtls told of the flip");
 
         assertEquals(pushed + 1, fakes.get(0).configurations.size(), "a running jdtls is told when it flips");
         @SuppressWarnings("unchecked")

@@ -173,7 +173,7 @@ class GitRemoteWindowFxTest {
             // origin/main is read again each time a fetch has run and the network lane is free again
             String[] fetchedNow = {""};
             int[] checkedAfter = {0};
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> {
                         boolean[] idle = {false};
                         int ran = FxTestSupport.callOnFx(() -> {
@@ -190,7 +190,7 @@ class GitRemoteWindowFxTest {
                                 .strip();
                         return second.equals(fetchedNow[0]);
                     }),
-                    Duration.ofSeconds(30));
+                    "an auto-fetch to bring origin/main to the second commit");
             String fetched = fetchedNow[0];
             FxTestSupport.runOnFx(autoFetch::stop);
             assertEquals(second, fetched, "origin/main fetched on the host");

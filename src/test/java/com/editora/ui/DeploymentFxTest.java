@@ -4,7 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -456,8 +455,7 @@ class DeploymentFxTest {
     }
 
     private static void await(String what, BooleanSupplier done) throws Exception {
-        Await.holdsWithin(done, Duration.ofSeconds(30));
-        assertTrue(done.getAsBoolean(), what);
+        assertTrue(Await.holdsWithin(done, Await.DEFAULT_TIMEOUT), what);
     }
 
     private static String console(RunCoordinator run) throws Exception {

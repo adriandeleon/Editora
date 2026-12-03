@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -182,7 +181,7 @@ class CsvVisibleRowsFxTest {
     }
 
     private void awaitExport(String exportingStatus) throws Exception {
-        EventuallyFx.holdsWithin(Duration.ofSeconds(20), () -> {
+        EventuallyFx.until("the export written and its status moved on", () -> {
             String last = FxTestSupport.callOnFx(host::last);
             return Files.exists(destination) && last != null && !exportingStatus.equals(last);
         });
@@ -256,8 +255,8 @@ class CsvVisibleRowsFxTest {
         create(EditorBuffer.MarkdownViewMode.PREVIEW);
         filterSortAndSetHeader(true);
         run("csv.print");
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10),
+        EventuallyFx.until(
+                "the Print Preview to open",
                 () -> FxTestSupport.callOnFx(() -> !previews().isEmpty()));
         assertEquals(1, FxTestSupport.callOnFx(() -> previews().size()), "the Print Preview opens");
         assertEquals(1, jobsCreated);

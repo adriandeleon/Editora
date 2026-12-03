@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.control.Label;
@@ -72,21 +71,21 @@ class GitCommandReachabilityFxTest {
             FxTestSupport.runOnFx(() -> registry.run("git.addToGitignore"));
             // which repository the file is in is looked at off the FX thread first: the file is what tells
             Path ignore = repo.root.resolve(".gitignore");
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(
                             () -> Files.exists(ignore) && "/scratch.log\n".equals(Files.readString(ignore))),
-                    Duration.ofSeconds(10));
+                    "git.addToGitignore to write .gitignore");
             assertEquals("/scratch.log\n", Files.readString(ignore));
 
             FxTestSupport.runOnFx(() -> registry.run("git.stageAll"));
             // the stage runs after a save check off the FX thread: the index is what tells
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> repo.git("diff", "--cached", "--name-only")
                                     .text()
                                     .lines()
                                     .count()
                             >= 2),
-                    Duration.ofSeconds(10));
+                    "git.stageAll to stage both files");
             List<String> staged =
                     repo.git("diff", "--cached", "--name-only").text().lines().toList();
             assertEquals(

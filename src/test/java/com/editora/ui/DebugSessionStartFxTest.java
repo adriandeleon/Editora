@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -134,7 +133,7 @@ class DebugSessionStartFxTest {
             assertNotNull(picker);
             picker.hide(); // what Esc does
         });
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(() -> !answers.isEmpty()));
+        EventuallyFx.until("the picker to answer", () -> FxTestSupport.callOnFx(() -> !answers.isEmpty()));
         assertEquals(Arrays.asList((Object) null), answers);
         assertFalse(FxTestSupport.callOnFx(() -> debug.javaLaunch.openMainClassPicker() != null));
     }
