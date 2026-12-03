@@ -334,13 +334,27 @@ final class JvmSessions {
                     true,
                     dap.env,
                     System.getenv());
+            JvmScriptRun.Notice notice = how.notice();
+            if (notice != null && notice.fatal()) {
+                // A plain `clojure` launcher (Debian's) that cannot run this file: what to install, not "-M".
+                dap.fail(epoch, tr(notice.key(), notice.argArray()));
+                return;
+            }
+            if (notice != null) {
+                dap.sessionEvents.onOutput(
+                        epoch, tr(notice.key(), notice.argArray()) + "\n", DapManager.COMMAND_CATEGORY);
+            }
             argv = how.argv();
             launchEnv = how.env();
             directory = how.directory();
-            launch.put("jvmOptionsVariable", JvmScriptRun.jvmOptionsVariable(language, toolName));
-            String prefix = JvmScriptRun.jvmOptionPrefix(toolName);
-            if (prefix != null) {
-                launch.put("jvmOptionPrefix", prefix);
+            if (how.javaFirst()) {
+                launch.put("jvmOptionsInArgv", true); // java … clojure.main: the agent right after java
+            } else {
+                launch.put("jvmOptionsVariable", JvmScriptRun.jvmOptionsVariable(language, toolName));
+                String prefix = JvmScriptRun.jvmOptionPrefix(toolName);
+                if (prefix != null) {
+                    launch.put("jvmOptionPrefix", prefix);
+                }
             }
             if (directory != null) {
                 launch.put("sourceRoots", List.of(directory.toString()));

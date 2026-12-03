@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -89,12 +90,49 @@ public final class JvmScriptRun {
      * @param directory the folder it runs in, or null for the caller's own choice (the file's folder, a run
      *     configuration's)
      * @param env the environment additions, the JVM options included where the tool reads them
+     * @param javaFirst whether {@code argv} is {@code java} itself, which takes JVM options (the debugger's agent)
+     *     right after it ({@link ClojureRun.Direct})
+     * @param notice what the caller says before it starts — or instead of starting, when {@link Notice#fatal}
      */
-    public record Launch(List<String> argv, @Nullable Path directory, Map<String, String> env) {
+    public record Launch(
+            List<String> argv,
+            @Nullable Path directory,
+            Map<String, String> env,
+            boolean javaFirst,
+            @Nullable Notice notice) {
+
+        /** A launch of the tool itself, with nothing to say. */
+        public Launch(List<String> argv, @Nullable Path directory, Map<String, String> env) {
+            this(argv, directory, env, false, null);
+        }
 
         /** A launch in the caller's own folder. */
         public Launch(List<String> argv, Map<String, String> env) {
             this(argv, null, env);
+        }
+
+        /** No launch: {@code notice} says why. */
+        static Launch refused(Notice notice) {
+            return new Launch(List.of(), null, Map.of(), false, notice);
+        }
+    }
+
+    /**
+     * A message for the user about a launch: its key and arguments, and whether it stops the launch.
+     *
+     * @param key the message key
+     * @param args the message's arguments
+     * @param fatal true when nothing is started
+     */
+    public record Notice(String key, List<String> args, boolean fatal) {
+
+        public Notice {
+            args = List.copyOf(args);
+        }
+
+        /** The arguments as {@code tr} takes them. */
+        public Object[] argArray() {
+            return args.toArray();
         }
     }
 
@@ -102,7 +140,8 @@ public final class JvmScriptRun {
      * How {@code file} (named {@code fileArg} where it runs) is started by {@code tool} (its executable is
      * {@code executable}) with {@code args}, the configuration's {@code vmArgs} and, for a debug session, the
      * options that keep a program inspectable. {@code env} is the launch's environment so far, and
-     * {@code inherited} the user's (whose own {@code JAVA_OPTS} still apply). Reads the file's head.
+     * {@code inherited} the user's (whose own {@code JAVA_OPTS} still apply). Reads the file's head, and for the
+     * Clojure CLI whether {@code executable} is a plain launcher ({@link ClojureLauncher}).
      */
     public static Launch launch(
             String language,
@@ -124,9 +163,40 @@ public final class JvmScriptRun {
      * other language.
      */
     public static ClojureRun.@Nullable Plan clojurePlan(String language, @Nullable Path file) {
-        return "clojure".equals(language) && file != null
-                ? ClojureRun.plan(file, head(file), Files::isRegularFile)
-                : null;
+        return clojurePlan(language, file, null);
+    }
+
+    /**
+     * {@link #clojurePlan(String, Path)}, with how the file starts when {@code executable} (the {@code clojure}
+     * found on this machine; null for none, or a file run elsewhere) is a plain launcher rather than the Clojure
+     * CLI ({@link ClojureRun.Direct}). Reads the launcher's head and the project's {@code deps.edn}.
+     */
+    public static ClojureRun.@Nullable Plan clojurePlan(
+            String language, @Nullable Path file, @Nullable String executable) {
+        if (!"clojure".equals(language) || file == null) {
+            return null;
+        }
+        return withLauncher(ClojureRun.plan(file, head(file), Files::isRegularFile), executable);
+    }
+
+    /** {@code plan} with its {@link ClojureRun.Direct} way when {@code executable} is a plain launcher. */
+    private static ClojureRun.Plan withLauncher(ClojureRun.Plan plan, @Nullable String executable) {
+        if (plan.tool() != ClojureRun.Tool.CLI || executable == null) {
+            return plan;
+        }
+        ClojureLauncher.Plain plain = ClojureLauncher.inspect(executable);
+        if (plain == null) {
+            return plan;
+        }
+        String deps = "";
+        if (plan.inProject() && plan.directory() != null) {
+            try {
+                deps = Files.readString(plan.directory().resolve("deps.edn"));
+            } catch (IOException | RuntimeException e) {
+                deps = "";
+            }
+        }
+        return plan.withDirect(ClojureRun.direct(plan, plain.path(), plain.jar(), deps));
     }
 
     /** {@link #launch}, with the Clojure plan {@link #clojurePlan} read already ({@code known}; null: read now). */
@@ -159,13 +229,19 @@ public final class JvmScriptRun {
                     null,
                     withJvmOption(env, inherited, jvmOptionsVariable(language), vm));
         }
-        ClojureRun.Plan plan = known != null ? known : ClojureRun.plan(file, head(file), Files::isRegularFile);
-        plan = new ClojureRun.Plan(clojure, plan.directory(), plan.mainNamespace(), plan.inProject(), plan.extraPath());
+        ClojureRun.Plan plan = known != null
+                ? known.withTool(clojure)
+                : withLauncher(
+                        ClojureRun.plan(file, head(file), Files::isRegularFile).withTool(clojure), executable);
         List<String> options = new ArrayList<>(List.of(ClojureRun.REPORT_TO_STDERR));
         if (debug) {
             options.add(ClojureRun.KEEP_LOCALS);
         }
         Map<String, String> launchEnv = env == null ? new LinkedHashMap<>() : new LinkedHashMap<>(env);
+        ClojureRun.Direct direct = plan.direct();
+        if (direct != null) {
+            return direct(plan, direct, fileArg, options, vm, args, launchEnv);
+        }
         String variable = ClojureRun.jvmOptionsVariable(clojure);
         if (variable != null) {
             if (!vm.isEmpty()) {
@@ -178,6 +254,46 @@ public final class JvmScriptRun {
         }
         return new Launch(ClojureRun.argv(plan, executable, fileArg, options, args), plan.directory(), launchEnv);
     }
+
+    /**
+     * A Clojure CLI launch where {@code clojure} is a plain launcher: {@code java … clojure.main} with the launcher's
+     * jar ({@link ClojureRun#directArgv}), on the launch's JDK ({@code JAVA_HOME} in {@code env}, else PATH's
+     * {@code java}); refused with what is missing when there is no jar, or the project needs libraries only the
+     * CLI fetches.
+     */
+    private static Launch direct(
+            ClojureRun.Plan plan,
+            ClojureRun.Direct direct,
+            String fileArg,
+            List<String> options,
+            String vm,
+            List<String> args,
+            Map<String, String> env) {
+        if (direct.jar() == null) {
+            return Launch.refused(new Notice(CLOJURE_PLAIN_NO_JAR, List.of(direct.launcher()), true));
+        }
+        if (!direct.libraries().isEmpty()) {
+            return Launch.refused(new Notice(
+                    CLOJURE_PLAIN_LIBRARIES, List.of(direct.launcher(), String.join(", ", direct.libraries())), true));
+        }
+        List<String> jvm = new ArrayList<>(options);
+        jvm.addAll(ProgramArgs.tokenize(vm));
+        String home = env.get("JAVA_HOME");
+        String java = JdkToolchain.javaExecutable(home == null ? "" : home);
+        List<String> argv = ClojureRun.directArgv(
+                plan, direct, java.isBlank() ? "java" : java, File.pathSeparator, fileArg, jvm, args);
+        return new Launch(
+                argv, plan.directory(), env, true, new Notice(CLOJURE_PLAIN_DIRECT, List.of(direct.launcher()), false));
+    }
+
+    /** Said when a plain {@code clojure} launcher's file runs on {@code java} and {@code clojure.main} instead. */
+    public static final String CLOJURE_PLAIN_DIRECT = "status.run.clojurePlain.direct";
+
+    /** Said instead of running when a plain {@code clojure} launcher names no Clojure jar Editora can find. */
+    public static final String CLOJURE_PLAIN_NO_JAR = "status.run.clojurePlain.noJar";
+
+    /** Said instead of running when the project's {@code deps.edn} needs libraries only the Clojure CLI fetches. */
+    public static final String CLOJURE_PLAIN_LIBRARIES = "status.run.clojurePlain.libraries";
 
     /**
      * The argument prefix through which {@code tool} passes an option to its JVM — where a debug session puts
