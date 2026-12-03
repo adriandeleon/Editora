@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -133,9 +132,9 @@ class SessionRestoreDeferralFxTest {
         return filled;
     }
 
-    /** Polls {@code condition} on the FX thread until it holds, or ~5 s elapse. */
+    /** Waits for {@code condition}, read on the FX thread, to hold; false only after {@link Await#DEFAULT_TIMEOUT}. */
     private static boolean waitUntil(BooleanSupplier condition) throws Exception {
-        return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Duration.ofSeconds(5));
+        return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Await.DEFAULT_TIMEOUT);
     }
 
     /** Seeds a session whose open files are {@code files}, with the first one active. */

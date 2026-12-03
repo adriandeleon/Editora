@@ -135,6 +135,8 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     private @Nullable List<StructureNode> narrowedRoots;
 
     private int narrowedOutlineGeneration;
+    /** Whole-file outlines {@link #refreshNarrowedOutline} started whose answer has not reached the FX thread (tests). */
+    int narrowedOutlinesPendingForTest;
     /** Whether the selected row was picked by the user, as opposed to left selected by a rebuild. */
     private boolean userPicked;
 
@@ -958,11 +960,13 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         boolean typst = b.isTypst();
         boolean http = b.isHttpFile();
         boolean pom = b.isPom();
+        narrowedOutlinesPendingForTest++;
         Thread.ofVirtual().name("editora-structure-outline").start(() -> {
             BlockingSites.enter(OUTLINE_SITE);
             List<StructureNode> nodes = StructureOutline.build(
                     StructureOutline.Source.file("", text).analyzedAs(language, markdown, typst, http, pom));
             Platform.runLater(() -> {
+                narrowedOutlinesPendingForTest--;
                 if (generation != narrowedOutlineGeneration || buffer != b || !b.isNarrowed()) {
                     return;
                 }

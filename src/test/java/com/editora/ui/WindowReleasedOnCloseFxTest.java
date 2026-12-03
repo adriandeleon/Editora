@@ -133,10 +133,9 @@ class WindowReleasedOnCloseFxTest {
                 () -> onFx(() -> {
                     EditorBuffer b =
                             (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {});
-                    return b != null && file.equals(b.getPath());
+                    return b != null && file.equals(b.getPath()) && !b.isLoading();
                 }),
-                "notes.txt in front",
-                Duration.ofSeconds(5));
+                "notes.txt in front and loaded");
         FxTestSupport.runOnFx(() -> {
             EditorBuffer b = (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {});
             var area = b.getArea();
@@ -236,10 +235,12 @@ class WindowReleasedOnCloseFxTest {
     }
 
     private static void awaitBuffer(MainController controller) throws Exception {
-        // the file loads off the FX thread; this only waits for that hand-back
-        Await.holdsWithin(
-                () -> onFx(() -> FxTestSupport.call(controller, "activeBuffer", new Class<?>[] {}) != null),
-                Duration.ofSeconds(2));
+        // the file loads off the FX thread; this waits for that hand-back, however long a loaded machine takes
+        Await.until(
+                () -> onFx(() ->
+                        FxTestSupport.call(controller, "activeBuffer", new Class<?>[] {}) instanceof EditorBuffer b
+                                && !b.isLoading()),
+                "the window's file to load");
     }
 
     /** Waits, with GC pressure, for the referent to be cleared. Generous: this is a liveness assertion. */
