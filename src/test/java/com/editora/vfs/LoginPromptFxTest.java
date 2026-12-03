@@ -296,16 +296,22 @@ class LoginPromptFxTest {
         assertEquals(1, login.asked.size(), "nothing more is asked once cancelled");
     }
 
+    /**
+     * The answer takes (on the prompt clock) longer than the whole deadline. The deadline itself is generous in real
+     * time: the key exchange and the round trips count against it, and on a loaded machine those alone took most of
+     * a one-second budget. Only the prompt clock's jump past it tells excluded time from counted time.
+     */
     @Test
     void timeSpentAnsweringDoesNotCountAgainstTheLoginDeadline() throws Exception {
         startTwoFactorServer();
+        Duration deadline = Duration.ofSeconds(20);
         Recorder login = new Recorder(c -> {
-            PromptClock.passForTest(Duration.ofMillis(2500)); // reading the code off a phone
+            PromptClock.passForTest(deadline.plusSeconds(5)); // reading the code off a phone
             return answers("secret", "123456");
         });
 
         RemoteFileSystems.Result r =
-                connect(engine(login, Duration.ofSeconds(1)), conn(RemoteConnection.AuthMethod.PASSWORD, ""), null);
+                connect(engine(login, deadline), conn(RemoteConnection.AuthMethod.PASSWORD, ""), null);
 
         assertTrue(r.ok(), "a slow answer timed the login out: " + r.error());
     }
