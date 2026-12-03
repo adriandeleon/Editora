@@ -27,6 +27,8 @@ public final class GuestEndpoint {
     private final PeerSelections peers = new PeerSelections();
     private @Nullable CollabClient client;
     private boolean ended;
+    /** This document as it was when it fell out of step with edits not yet acknowledged; offered back after. */
+    private @Nullable String unsent;
 
     /** Joins {@code doc} as {@code self} over {@code link}; the document arrives with the host's first snapshot. */
     public GuestEndpoint(String doc, String self, DocumentPort port, CollabLink link) {
@@ -89,10 +91,15 @@ public final class GuestEndpoint {
                 throw new IllegalArgumentException("message for another document");
             }
             if (m instanceof CollabMessage.Snapshot s) {
+                String yours = unsent != null ? unsent : unacknowledged();
+                unsent = null;
                 port.reset(s.text());
                 client = new CollabClient(s.revision());
                 peers.clear();
                 port.peers(peers.view());
+                if (yours != null && !yours.equals(s.text())) {
+                    port.unsentEditsLost(yours);
+                }
                 return;
             }
             CollabClient c = client;
@@ -134,10 +141,19 @@ public final class GuestEndpoint {
             }
         } catch (CollabCodec.MalformedMessageException | RuntimeException e) {
             LOG.log(Level.WARNING, "Out of step with the host, asking for the document again: " + e.getMessage());
+            if (unsent == null) {
+                unsent = unacknowledged();
+            }
             client = null;
             port.outOfStep();
             send(new CollabMessage.Resync(doc));
         }
+    }
+
+    /** This document now, if it holds edits the host has not acknowledged; null otherwise. */
+    private @Nullable String unacknowledged() {
+        CollabClient c = client;
+        return c != null && !c.isSynchronized() ? port.text() : null;
     }
 
     private void end() {

@@ -28,4 +28,10 @@ public interface DocumentPort {
      * until the next {@link #reset}.
      */
     default void outOfStep() {}
+
+    /**
+     * The host's copy replaced this guest's ({@link #reset}) while edits made here had not reached it: they are not
+     * in the document. {@code yours} is this document as it was just before, so they can be shown and taken back.
+     */
+    default void unsentEditsLost(String yours) {}
 }

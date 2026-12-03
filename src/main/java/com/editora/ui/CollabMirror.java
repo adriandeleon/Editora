@@ -22,6 +22,25 @@ final class CollabMirror {
 
     private CollabMirror() {}
 
+    /**
+     * The guest's copy was reloaded from the host while edits made in it had not reached the host: a diff of the
+     * shared document now against the copy as it was, so they can be seen and taken back.
+     */
+    static void showUnsent(MainController window, String title, String now, String yours) {
+        String name = Messages.tr("collab.lost.title", title);
+        window.diffCoordinator.openDiff(
+                name,
+                Messages.tr("collab.lost.now"),
+                Messages.tr("collab.lost.yours"),
+                title,
+                title,
+                onText -> onText.accept(DiffCoordinator.DiffContent.text(now)),
+                onText -> onText.accept(DiffCoordinator.DiffContent.text(yours)),
+                DiffViewerPane.EditableSide.NONE,
+                null);
+        window.setStatus(Messages.tr("collab.lost.status", title));
+    }
+
     static void open(MainController mc, @Nullable WindowManager windows) {
         EditorBuffer source = mc.activeBuffer();
         if (source == null) {
@@ -47,7 +66,7 @@ final class CollabMirror {
 
         MainController target = mc;
         if (windows != null) {
-            Stage stage = windows.newWindow();
+            Stage stage = windows.newTransientWindow(); // never restored: it lives as long as the session
             MainController other = windows.controllerOf(stage);
             if (other != null) {
                 target = other;
@@ -66,6 +85,7 @@ final class CollabMirror {
                 guestWindow.setStatus(Messages.tr("collab.mirror.ended"));
             }
         });
+        guest.onUnsentEditsLost((now, yours) -> showUnsent(guestWindow, source.title(), now, yours));
         endpoint.join(name, link.a());
         mc.setStatus(Messages.tr("collab.mirror.started", source.title(), name));
     }

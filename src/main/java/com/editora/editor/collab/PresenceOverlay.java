@@ -20,6 +20,8 @@ import javafx.util.Duration;
 import com.editora.collab.Selection;
 import com.editora.editor.AfterLayoutPaint;
 import com.editora.editor.CanvasGuards;
+import com.editora.editor.SecondaryPane;
+import com.editora.editor.TabSurface;
 import com.editora.editor.ThemeProbes;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
@@ -34,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  * ({@link AfterLayoutPaint}), visible paragraphs only, released to 1×1 while nobody else is in the session. A
  * {@link Timeline} ticks ten times a second only while a flag or a wash is fading.
  */
-public final class PresenceOverlay extends Region {
+public final class PresenceOverlay extends Region implements SecondaryPane.Followed, TabSurface {
 
     /** How long a name flag stays up after its owner last typed or moved. */
     static final long FLAG_MILLIS = 3_000;
@@ -70,8 +72,15 @@ public final class PresenceOverlay extends Region {
     private final ThemeProbes probes;
     private List<Peer> peers = List.of();
     private List<Wash> washes = List.of();
+    /** Lines other people changed this session (a {@link Wash} whose time is when), barred at the text's edge. */
+    private List<Wash> authored = List.of();
+
     private boolean redrawPending;
     private boolean disposed;
+    /** False while this overlay's tab is in the background: the canvas is released then. */
+    private boolean rendering = true;
+    /** The twin over a split's second view, handed everything this one is (see {@link #follower}). */
+    private @Nullable PresenceOverlay follower;
 
     public PresenceOverlay(CodeArea area, LongSupplier clock) {
         this.area = area;
@@ -95,14 +104,26 @@ public final class PresenceOverlay extends Region {
         area.estimatedScrollYProperty().addListener((o, a, b) -> scheduleRedraw());
     }
 
-    /** What to draw now. Empty lists hide the overlay and release its canvas. */
+    /** What to draw now, keeping the lines already attributed. Empty lists hide the overlay. */
     public void show(List<Peer> peers, List<Wash> washes) {
+        show(peers, washes, authored);
+    }
+
+    /**
+     * What to draw now: the others, the text they just typed (fading), and the text they changed this session
+     * ({@code authored}, a bar beside each line of it). Nothing at all hides the overlay and releases its canvas.
+     */
+    public void show(List<Peer> peers, List<Wash> washes, List<Wash> authored) {
         if (disposed) {
             return;
         }
+        if (follower != null) {
+            follower.show(peers, washes, authored);
+        }
         this.peers = List.copyOf(peers);
         this.washes = List.copyOf(washes);
-        boolean show = !this.peers.isEmpty() || !this.washes.isEmpty();
+        this.authored = List.copyOf(authored);
+        boolean show = !this.peers.isEmpty() || !this.washes.isEmpty() || !this.authored.isEmpty();
         setVisible(show);
         if (show) {
             requestLayout();
@@ -118,6 +139,16 @@ public final class PresenceOverlay extends Region {
         return peers;
     }
 
+    /** The text attributed to other people this session (tests). */
+    public List<Wash> authored() {
+        return authored;
+    }
+
+    /** The colour the theme gives {@code lane}: what the minimap marks a participant in, too. */
+    public Color laneColor(int lane) {
+        return color(lane);
+    }
+
     /** The washes drawn now (tests). */
     public List<Wash> washes() {
         return washes;
@@ -128,16 +159,51 @@ public final class PresenceOverlay extends Region {
         return fading.getStatus() == javafx.animation.Animation.Status.RUNNING;
     }
 
+    @Override
+    public PresenceOverlay follower(CodeArea view) {
+        PresenceOverlay twin = new PresenceOverlay(view, clock);
+        twin.setRenderingActive(rendering);
+        twin.show(peers, washes, authored);
+        follower = twin;
+        return twin;
+    }
+
+    @Override
+    public void setRenderingActive(boolean on) {
+        if (follower != null) {
+            follower.setRenderingActive(on);
+        }
+        if (rendering == on) {
+            return;
+        }
+        rendering = on;
+        if (on) {
+            requestLayout();
+            scheduleRedraw();
+        } else {
+            canvas = CanvasGuards.released(canvas, getChildren());
+        }
+    }
+
+    /** The twin over a split's second view, if one was made (tests). */
+    public @Nullable PresenceOverlay twin() {
+        return follower;
+    }
+
     public void dispose() {
+        if (follower != null) {
+            follower.dispose();
+        }
         disposed = true;
         fading.stop();
         peers = List.of();
         washes = List.of();
+        authored = List.of();
         canvas = CanvasGuards.released(canvas, getChildren());
     }
 
     private boolean drawable() {
-        return !disposed && isVisible();
+        return !disposed && rendering && isVisible();
     }
 
     @Override
@@ -164,8 +230,8 @@ public final class PresenceOverlay extends Region {
         if (washes.stream().anyMatch(w -> now - w.bornAt() >= WASH_MILLIS)) {
             washes = washes.stream().filter(w -> now - w.bornAt() < WASH_MILLIS).toList();
         }
-        if (peers.isEmpty() && washes.isEmpty()) {
-            show(peers, washes);
+        if (peers.isEmpty() && washes.isEmpty() && authored.isEmpty()) {
+            show(peers, washes, authored);
             return;
         }
         scheduleRedraw();
@@ -200,6 +266,9 @@ public final class PresenceOverlay extends Region {
             int first = Math.max(0, area.firstVisibleParToAllParIndex());
             int last = Math.min(total - 1, area.lastVisibleParToAllParIndex());
             long now = clock.getAsLong();
+            for (Wash span : authored) {
+                paintAuthorBar(g, span, first, last, h);
+            }
             for (Wash wash : washes) {
                 double fade = 1 - Math.min(1, (now - wash.bornAt()) / (double) WASH_MILLIS);
                 if (fade > 0) {
@@ -318,6 +387,31 @@ public final class PresenceOverlay extends Region {
         g.setFont(FLAG_FONT);
         g.setTextBaseline(VPos.CENTER);
         g.fillText(p.name(), left + 4, top + fh / 2);
+    }
+
+    /**
+     * A thin bar at the text's left edge, beside the gutter, on every visible line of {@code span}: who changed this
+     * line this session, in their colour.
+     */
+    private void paintAuthorBar(GraphicsContext g, Wash span, int first, int last, double h) {
+        int length = area.getLength();
+        int s = Math.min(span.start(), length);
+        int e = Math.min(span.end(), length);
+        if (e <= s) {
+            return;
+        }
+        int startLine = area.offsetToPosition(s, Bias.Forward).getMajor();
+        int endLine = area.offsetToPosition(e - 1, Bias.Forward).getMajor(); // a trailing newline is not the next line
+        g.setFill(color(span.lane()));
+        for (int line = Math.max(startLine, first); line <= Math.min(endLine, last); line++) {
+            if (area.isFolded(line)) {
+                continue;
+            }
+            Bounds b = local(area.getParagraphBoundsOnScreen(line).orElse(null));
+            if (b != null && b.getMaxY() >= 0 && b.getMinY() <= h) {
+                g.fillRect(0, b.getMinY(), 3, b.getHeight());
+            }
+        }
     }
 
     /** A short tick at the right edge on the line the peer's main caret is on: where they are in the file. */

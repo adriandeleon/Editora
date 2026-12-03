@@ -155,6 +155,8 @@ public final class Minimap extends Region {
     /** Markdown-lint warnings drawn as right-edge stripes (Markdown buffers have no LSP diagnostics, so
      *  the right edge is free); never cached. */
     private List<MarkdownLint.Diagnostic> lintMarks = List.of();
+    /** Where the other people of a live-collaboration session are; empty outside one. */
+    private List<PeerMark> peerMarks = List.of();
 
     private boolean lintEnabled;
 
@@ -225,6 +227,7 @@ public final class Minimap extends Region {
         second.todoMarks = todoMarks;
         second.todoEnabled = todoEnabled;
         second.lintMarks = lintMarks;
+        second.peerMarks = peerMarks;
         second.lintEnabled = lintEnabled;
         second.gitMarkSource = gitMarkSource;
         second.gitMarksStale = true;
@@ -392,6 +395,26 @@ public final class Minimap extends Region {
         }
         this.diagnosticsEnabled = enabled;
         repaintStripes();
+    }
+
+    /** Someone else in a live-collaboration session: the line their caret is on, in their colour. */
+    public record PeerMark(int line, Color color) {}
+
+    /** Sets where the other people of a live-collaboration session are, drawn across the column; a cheap repaint. */
+    public void setPeerMarks(List<PeerMark> marks) {
+        if (follower != null) {
+            follower.setPeerMarks(marks);
+        }
+        if (marks.isEmpty() && peerMarks.isEmpty()) {
+            return;
+        }
+        peerMarks = List.copyOf(marks);
+        repaintStripes();
+    }
+
+    /** The marks {@link #setPeerMarks} set (tests). */
+    public List<PeerMark> peerMarks() {
+        return peerMarks;
     }
 
     /** Sets the TODO/highlight matches drawn as left-edge stripes; a cheap stripe-only repaint. */
@@ -929,6 +952,7 @@ public final class Minimap extends Region {
         drawLintStripes(g, w, h, total, rowHeight);
         drawGitStripes(g, h, total, rowHeight);
         drawTodoStripes(g, h, total, rowHeight);
+        drawPeerMarks(g, w, h, total, rowHeight);
     }
 
     /** How many text columns fit a {@code w}-pixel column before the right edge. */
@@ -989,6 +1013,7 @@ public final class Minimap extends Region {
         drawLintStripes(g, w, h, total, rowHeight);
         drawGitStripes(g, h, total, rowHeight);
         drawTodoStripes(g, h, total, rowHeight);
+        drawPeerMarks(g, w, h, total, rowHeight);
     }
 
     /** Vertical pixels per line: a fixed size, but compressed to fit when the document is long. */
@@ -1096,6 +1121,18 @@ public final class Minimap extends Region {
             double y = clamp(m.line(), total) * rowHeight;
             // Beside the Git stripe when there is one, so neither hides the other.
             g.fillRect(gitMarks.length == 0 ? 0 : GIT_STRIPE_WIDTH + 1, Math.min(y, h - markH), STRIPE_WIDTH, markH);
+        }
+    }
+
+    /** Each other participant's line, as a bar across the column in their colour: where they are in the file. */
+    private void drawPeerMarks(GraphicsContext g, double w, double h, int total, double rowHeight) {
+        if (peerMarks.isEmpty() || total == 0) {
+            return;
+        }
+        double markH = Math.max(2.0, rowHeight);
+        for (PeerMark m : peerMarks) {
+            g.setFill(m.color());
+            g.fillRect(0, Math.min(clamp(m.line(), total) * rowHeight, h - markH), w, markH);
         }
     }
 

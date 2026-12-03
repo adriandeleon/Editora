@@ -17,6 +17,8 @@ import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.collab.BufferCollab;
 import com.editora.editor.collab.CollabUndoManager;
+import com.editora.editor.collab.PresenceOverlay;
+import com.editora.editor.minimap.Minimap;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -250,6 +252,15 @@ class CollabBuffersFxTest {
         FxTestSupport.runOnFx(() -> type(p.host(), "hey"));
         pump();
         FxTestSupport.runOnFx(() -> {
+            var authored = p.guestSide().overlay().authored();
+            assertEquals(1, authored.size(), "the line the host changed is barred");
+            Minimap minimap = FxTestSupport.field(p.guest(), "minimap");
+            assertEquals(
+                    List.of(1),
+                    minimap.peerMarks().stream().map(Minimap.PeerMark::line).toList(),
+                    "and the minimap marks the host's line");
+        });
+        FxTestSupport.runOnFx(() -> {
             var washes = p.guestSide().overlay().washes();
             assertEquals(1, washes.size(), "a word typed letter by letter is one wash");
             int start = p.guest().getArea().getAbsolutePosition(1, 2);
@@ -257,6 +268,75 @@ class CollabBuffersFxTest {
                     List.of(start, start + 3),
                     List.of(washes.getFirst().start(), washes.getFirst().end()));
         });
+    }
+
+    /** A split's second view shows the other people too, and loses them with the session. */
+    @Test
+    void aSplitsSecondViewShowsTheOthersToo() throws Exception {
+        Pair p = session();
+        FxTestSupport.runOnFx(() -> p.guest().setSplit(EditorBuffer.Split.SIDE_BY_SIDE));
+        FxTestSupport.runOnFx(() -> p.host().getArea().moveTo(1, 2));
+        pump();
+        PresenceOverlay twin =
+                FxTestSupport.callOnFx(() -> p.guestSide().overlay().twin());
+        assertNotNull(twin, "the second view has its own overlay");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, twin.peers().size());
+            assertEquals("Host", twin.peers().getFirst().name());
+            assertNotNull(twin.getParent(), "laid over the second view");
+        });
+        FxTestSupport.runOnFx(() -> p.host().dispose());
+        pump();
+        FxTestSupport.runOnFx(() -> {
+            assertNull(twin.getParent(), "taken away with the session");
+            assertTrue(twin.peers().isEmpty());
+        });
+    }
+
+    /**
+     * Narrowing makes the area hold part of the document. That must end the session, not reach the others as an
+     * edit deleting everything outside the part shown.
+     */
+    @Test
+    void narrowingASharedBufferEndsTheSessionWithoutTouchingTheOthers() throws Exception {
+        Pair p = session();
+        FxTestSupport.runOnFx(() -> assertTrue(p.host().narrowTo(10, 19), "line one narrowed"));
+        pump();
+        assertTrue(p.hostSide().isClosed(), "the host stopped sharing");
+        assertTrue(p.guestSide().isClosed(), "and the guest was told");
+        assertEquals(TEXT, content(p.guest()), "the guest's copy is whole");
+    }
+
+    /**
+     * A guest that falls out of step while its edit is still on its way asks for the document again, and is
+     * handed back what it had, so the edit can be taken back rather than vanish.
+     */
+    @Test
+    void aGuestReloadedWithUnsentEditsIsHandedThemBack() throws Exception {
+        List<String> lost = new ArrayList<>();
+        List<String> toHost = new ArrayList<>();
+        InMemoryLink.Pair link = InMemoryLink.pair(deliver);
+        EditorBuffer guest = FxTestSupport.callOnFx(() -> {
+            EditorBuffer g = buffer("");
+            BufferCollab side = BufferCollab.guest(g, "doc", "Ana", link.b(), clock::get);
+            side.onUnsentEditsLost((now, yours) -> lost.add(now + "|" + yours));
+            link.a().onReceive(toHost::add); // the test plays the host
+            link.a().send("{\"t\":\"snapshot\",\"d\":\"doc\",\"r\":3,\"text\":\"abc\"}");
+            return g;
+        });
+        pump();
+        FxTestSupport.runOnFx(() -> guest.getArea().insertText(3, "X")); // on its way, not acknowledged
+        pump();
+        assertEquals(1, toHost.size(), "the edit went out");
+        FxTestSupport.runOnFx(() -> link.a().send("{\"t\":\"edit\",\"d\":\"doc\",\"r\":4,\"p\":\"Host\",\"op\":[99]}"));
+        pump();
+        assertTrue(toHost.getLast().contains("resync"), "an edit that does not fit: the guest asks again");
+        assertTrue(FxTestSupport.callOnFx(guest::isLoading), "and takes no edits meanwhile");
+        FxTestSupport.runOnFx(() -> link.a().send("{\"t\":\"snapshot\",\"d\":\"doc\",\"r\":9,\"text\":\"fresh\"}"));
+        pump();
+        assertEquals("fresh", content(guest));
+        assertEquals(List.of("fresh|abcX"), lost, "its unsent X is handed back");
+        assertFalse(FxTestSupport.callOnFx(guest::isLoading));
     }
 
     @Test
@@ -271,6 +351,8 @@ class CollabBuffersFxTest {
             assertNull(BufferCollab.of(p.guest()));
             assertTrue(p.guestSide().overlay().peers().isEmpty());
             assertFalse(p.guestSide().overlay().isFading());
+            Minimap minimap = FxTestSupport.field(p.guest(), "minimap");
+            assertTrue(minimap.peerMarks().isEmpty(), "the minimap's marks go too");
         });
     }
 
@@ -314,6 +396,14 @@ class CollabBuffersFxTest {
             type(copy, "!");
         });
         OnFx.until(() -> ">mirror me\n!".equals(source.getArea().getText()), "the source follows the copy");
+        assertFalse(FxTestSupport.callOnFx(copy::isDirty), "the copy is the host's to save: never unsaved here");
+        MainController copyWindow = FxTestSupport.callOnFx(() -> windowOf(copy));
+        EditorArea copyTabs = FxTestSupport.field(copyWindow, "editorArea");
+        int tabsBefore = FxTestSupport.callOnFx(() -> copyTabs.tabs().size());
+        FxTestSupport.runOnFx(() -> BufferCollab.of(copy).unsentEditsLost(">mirror me\n!lost"));
+        OnFx.until(() -> copyTabs.tabs().size() == tabsBefore + 1, "a diff of the unsent edits opens beside the copy");
+        java.util.Set<String> transientKeys = FxTestSupport.field(fx.windowManager, "transientWindows");
+        assertEquals(1, FxTestSupport.callOnFx(transientKeys::size), "the mirror's window is never restored");
         if (System.getProperty("editora.test.shots") != null) {
             FxTestSupport.runOnFx(() -> {
                 source.getArea().selectRange(1, 7); // "mirror", selected on the host's side
@@ -328,6 +418,7 @@ class CollabBuffersFxTest {
         }
         FxTestSupport.runOnFx(source::dispose);
         OnFx.until(() -> BufferCollab.of(copy) == null, "closing the source ends the copy's session");
+        assertTrue(FxTestSupport.callOnFx(copy::isDirty), "then the text is the copy's own, and unsaved");
     }
 
     /** A screenshot of {@code b}'s window for a human to look at; written only with {@code -Deditora.test.shots=<dir>}. */
@@ -337,6 +428,20 @@ class CollabBuffersFxTest {
             javafx.scene.Scene scene = FxTestSupport.callOnFx(() -> b.getArea().getScene());
             FxTestSupport.writeShot(scene, java.nio.file.Path.of(dir, name + ".png"));
         }
+    }
+
+    /** The window whose tabs hold {@code b}. */
+    private @Nullable MainController windowOf(EditorBuffer b) {
+        for (Object holder : FxTestSupport.<List<?>>field(fx.windowManager, "windows")) {
+            MainController c = (MainController) FxTestSupport.call(holder, "controller", new Class<?>[] {});
+            EditorArea area = FxTestSupport.field(c, "editorArea");
+            for (Tab tab : area.tabs()) {
+                if (tab.getUserData() == b) {
+                    return c;
+                }
+            }
+        }
+        return null;
     }
 
     /** The buffer the mirror command put in another window. */

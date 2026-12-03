@@ -350,19 +350,46 @@ not merged.
      session history surviving an undo-mode reset, carets and washes reaching the overlay, closing the
      host's tab ending the guest's session, the mirror command end to end in two windows). Guard tests,
      `CommandSweepFxTest`, the undo suites, `PerfBudgetFxTest` and `KeystrokeCostFxTest` pass.
-   - Not done in phase 2, carried forward:
-     - Gutter attribution bars and minimap markers (the overlay's right-edge tick stands in).
-     - A split's second view shows no overlay (no follower yet).
-     - The collapsed-caret fix covers the primary caret only, not extra carets.
-     - Completion closes on every remote edit (it treats one like an undo); with two people typing, a popup
-       will keep closing. It should close only when the edit touches its range.
-     - Narrowing or filtering a shared buffer ends the session (checked per local edit; untested).
-     - The mirror's window is an ordinary untitled window: it is restored, empty, on the next launch, and
-       the copy asks to be saved when closed.
-     - A resync drops a guest's unacknowledged edits instead of offering them back.
-     - Typing cost during a session is not measured yet (the `collab` perf mode). With no session there is
-       no listener, and the per-tab budget and keystroke cost tests are unchanged.
-     - User guide page and changelog entry: with the pull request.
+   - **Phase 2's gaps, fixed 2026-12-02** (same branch):
+     - Completion stays open while someone else types on a later line (it used to close on every remote
+       keystroke, as for an undo). An edit on the caret's line or above still closes it: the list's line and
+       column would no longer hold. `editor.undo.RemoteEdits` tells a remote edit from an undo;
+       `CompletionSession.carriedPast` keeps the open list matching. `CollabCompletionFxTest`, with a fake
+       language server: fails without the change.
+     - Extra carets: checked, not a bug. The fork's extra carets move whole past text inserted at them; only the
+       primary needed the fix. `CollabCaretsFxTest` pins it.
+     - A split's second view shows the others too: `PresenceOverlay` is a `SecondaryPane.Followed` (and a
+       `TabSurface`, so a background tab releases its canvas); `SecondaryPane.unfollow` takes the twin away with
+       the session.
+     - Line attribution: a 3 px bar in the author's colour beside each line someone else changed this session
+       (at the left edge of the editor, by the line numbers), kept through every edit, at most 2 000 stretches.
+       The minimap marks each other person's line across its column (`Minimap.setPeerMarks`). The overlay is
+       mouse-transparent, so there is no hover with the name and time yet.
+     - Narrowing a shared buffer ends the session without sending the others a deletion of everything outside
+       the narrowed part — tested now, and the test fails without the guard.
+     - The mirror's window is transient (`WindowManager.newTransientWindow`, as a file-manager launch's): never
+       restored, no session file. A guest's copy is a *session copy*: never unsaved while the session lasts (no
+       tab marker, no save prompt, no crash-recovery copy); when the session ends the text is the guest's own
+       and unsaved.
+     - A guest reloaded from the host with edits the host had not acknowledged is handed them back
+       (`DocumentPort.unsentEditsLost`); the mirror opens a diff of the shared document against the copy as it
+       was. Read-only diff for now: the user copies back what they want.
+     - Typing cost, measured. `perf-ab.sh` cannot compare a session against a build without one, so
+       `CollabTypingCostProbeTest` (opt-in, `-Dgroups=probe`) measures with and without a session in one process,
+       on a 10 000-line Java file, FX-thread time of a typed key (the guest is an endpoint over a string, as if on
+       another machine; the host's handling of its acks is counted):
+
+       | | median | p95 |
+       |---|---:|---:|
+       | a key, no session | 1.12 ms | 1.96 ms |
+       | a key, shared with one guest | 1.24 ms | 1.96 ms |
+       | a remote key applied to the shared buffer | 0.47 ms | 0.78 ms |
+
+       About 0.12 ms a key for the session (the batch made into an operation, its inverse recorded, the JSON
+       written, the ack read). With no session, `PERF_MODES="typing:2000 bare:2000" scripts/perf-ab.sh
+       origin/master 3` found nothing worse (typing `fx_ms_per_key` 7.34 → 7.56, +3 % within a 306 % spread;
+       allocation per key −1 %); the run started on a loaded machine (load 35), so the spreads are wide.
+   - Still to do before the pull request: the user guide page and the changelog entry.
 3. **Over the network** — TLS WebSocket host and client, invites and admit, roles, the `collab:` filesystem
    and the shared project tree, save through the host, the Participants panel, status bar item, tab and tree
    dots, Follow, disconnect and reconnect, the share rules and safety checks, settings (name, colour, port,

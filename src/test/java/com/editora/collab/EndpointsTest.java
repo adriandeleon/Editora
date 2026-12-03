@@ -28,6 +28,7 @@ class EndpointsTest {
         boolean ended;
         boolean outOfStep;
         int remoteEdits;
+        String lost;
 
         StringPort(String text) {
             this.text = text;
@@ -73,6 +74,11 @@ class EndpointsTest {
         @Override
         public void outOfStep() {
             outOfStep = true;
+        }
+
+        @Override
+        public void unsentEditsLost(String yours) {
+            lost = yours;
         }
     }
 
@@ -257,6 +263,7 @@ class EndpointsTest {
         s.assertInStep();
         assertEquals("hhhhh", s.hostPort.text, "ana's edit, too old for the log, was refused; she starts again");
         assertTrue(ana.started());
+        assertTrue(anaPort.lost != null && anaPort.lost.contains("A"), "her edit is offered back: " + anaPort.lost);
     }
 
     /** Random edits and carets from the host and three guests, delivered in a random order across links. */

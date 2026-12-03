@@ -2600,9 +2600,17 @@ public class EditorBuffer implements TabContent {
         return overlays.attachLazyOverlay(overlay, OverlayLayer.PRESENCE);
     }
 
+    /** Where the other people of a live-collaboration session are, for the minimap; empty clears them. */
+    public void setPeerMarks(List<com.editora.editor.minimap.Minimap.PeerMark> marks) {
+        minimap.setPeerMarks(marks);
+    }
+
     /** Takes an overlay put there by {@link #attachPresenceOverlay} away again. */
     public void detachOverlay(Node overlay) {
         root.getChildren().remove(overlay);
+        if (pane2 != null) {
+            pane2.unfollow(overlay); // and its twin over a split's second view
+        }
     }
 
     /**
@@ -3973,6 +3981,19 @@ public class EditorBuffer implements TabContent {
 
     public void markClean() {
         dirtyState.markClean();
+    }
+
+    /**
+     * A live-collaboration guest's copy of the host's document: the host saves it, so here it is never unsaved —
+     * no tab marker, no save prompt on close, no crash-recovery copy. Turned off when the session ends, when the
+     * text becomes the guest's own (and asks to be saved like any untitled buffer).
+     */
+    boolean sessionCopy;
+
+    /** See {@link #sessionCopy}. */
+    public void setSessionCopy(boolean copy) {
+        sessionCopy = copy;
+        dirtyState.dirtyAfterEdit(false);
     }
 
     public void markUnsaved() {

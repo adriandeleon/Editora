@@ -17,9 +17,11 @@ import com.editora.collab.HostEndpoint;
 import com.editora.collab.Selection;
 import com.editora.collab.TextOp;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.minimap.Minimap;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.MultiChangeBuilder;
 import org.fxmisc.richtext.model.PlainTextChange;
+import org.fxmisc.richtext.model.TwoDimensional.Bias;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
 
@@ -50,6 +52,9 @@ public final class BufferCollab implements DocumentPort {
     private static final int HOST_LOG = 10_000;
 
     private static final Map<EditorBuffer, BufferCollab> SESSIONS = new WeakHashMap<>();
+
+    /** The most separate stretches of attributed text kept; the oldest go first (each edit carries them all). */
+    static final int MAX_AUTHORED = 2_000;
 
     /** A message key saying why {@code buffer} cannot be shared, or null when it can. */
     public static @Nullable String cannotShare(EditorBuffer buffer) {
@@ -89,6 +94,7 @@ public final class BufferCollab implements DocumentPort {
             EditorBuffer buffer, String doc, String self, CollabLink link, LongSupplier clock) {
         BufferCollab c = new BufferCollab(buffer, clock);
         buffer.setLoading(true); // not editable, no banner, until the document arrives
+        buffer.setSessionCopy(true); // the host saves it: never unsaved here while the session lasts
         c.start();
         c.guestEnd = new GuestEndpoint(doc, self, c, link);
         return c;
@@ -106,7 +112,11 @@ public final class BufferCollab implements DocumentPort {
     private Map<String, Selection> peers = Map.of();
     private final Map<String, Long> activeAt = new HashMap<>();
     private List<PresenceOverlay.Wash> washes = new ArrayList<>();
+    /** Text the others changed this session, by colour, kept through every edit: the overlay's line bars. */
+    private List<PresenceOverlay.Wash> authored = new ArrayList<>();
+
     private final List<Runnable> onEnded = new ArrayList<>();
+    private final List<java.util.function.BiConsumer<String, String>> onUnsentLost = new ArrayList<>();
     private boolean applying;
     private boolean presencePending;
     private boolean closed;
@@ -162,6 +172,14 @@ public final class BufferCollab implements DocumentPort {
         onEnded.add(r);
     }
 
+    /**
+     * Runs {@code r} with the document now and as it was before, when the host's copy replaced this guest's while
+     * edits made here had not reached it (so they can be shown and taken back).
+     */
+    public void onUnsentEditsLost(java.util.function.BiConsumer<String, String> r) {
+        onUnsentLost.add(r);
+    }
+
     /** Leaves the session (a host stops sharing: every guest is ended). */
     public void close() {
         if (closed) {
@@ -182,8 +200,13 @@ public final class BufferCollab implements DocumentPort {
         area.anchorProperty().removeListener(caretMoved);
         overlay.dispose();
         buffer.detachOverlay(overlay);
+        buffer.setPeerMarks(List.of());
         if (!buffer.isDisposed()) {
             buffer.restoreUndoHistory();
+            if (hostEnd == null) {
+                buffer.setLoading(false);
+                buffer.setSessionCopy(false); // the text is this person's own now: unsaved, like any new buffer
+            }
         }
         for (Runnable r : List.copyOf(onEnded)) {
             r.run();
@@ -214,6 +237,7 @@ public final class BufferCollab implements DocumentPort {
             undo.recordInverse(TextOp.inverseOf(lengthBefore, replacements));
         }
         washes = moved(washes, op);
+        authored = moved(authored, op);
         Selection after = selection();
         if (hostEnd != null) {
             hostEnd.localEdit(op, after);
@@ -293,9 +317,9 @@ public final class BufferCollab implements DocumentPort {
         undo.applyingRemote(true);
         try {
             apply(op);
+            // The multi-change moves the primary caret past text inserted exactly at it but leaves its anchor: that
+            // would select the other person's text, and the next key would replace it. (Extra carets move whole.)
             if (collapsed && area.getAnchor() != area.getCaretPosition()) {
-                // The multi-change moved the caret past text inserted at it but left the anchor: that would select
-                // the other person's text, and the next key would replace it.
                 int at = op.transformPosition(caret, true);
                 area.selectRange(at, at);
             }
@@ -306,8 +330,14 @@ public final class BufferCollab implements DocumentPort {
         undo.rebase(op);
         long now = clock.getAsLong();
         washes = moved(washes, op);
+        authored = moved(authored, op);
         for (int[] r : op.insertedRanges()) {
-            washes = joined(washes, new PresenceOverlay.Wash(r[0], r[1], PresenceOverlay.laneOf(peer), now));
+            PresenceOverlay.Wash fresh = new PresenceOverlay.Wash(r[0], r[1], PresenceOverlay.laneOf(peer), now);
+            washes = joined(washes, fresh);
+            authored = joined(authored, fresh);
+        }
+        if (authored.size() > MAX_AUTHORED) {
+            authored = new ArrayList<>(authored.subList(authored.size() - MAX_AUTHORED, authored.size()));
         }
         activeAt.put(peer, now);
         repaint();
@@ -328,6 +358,7 @@ public final class BufferCollab implements DocumentPort {
         }
         undo.forgetHistory();
         washes = new ArrayList<>();
+        authored = new ArrayList<>();
         if (hostEnd == null) {
             buffer.setLoading(false);
         }
@@ -353,6 +384,14 @@ public final class BufferCollab implements DocumentPort {
     }
 
     @Override
+    public void unsentEditsLost(String yours) {
+        String now = area.getText();
+        for (var r : List.copyOf(onUnsentLost)) {
+            r.accept(now, yours);
+        }
+    }
+
+    @Override
     public void outOfStep() {
         buffer.setLoading(true); // until the host's fresh copy arrives
     }
@@ -373,7 +412,14 @@ public final class BufferCollab implements DocumentPort {
         });
         long now = clock.getAsLong();
         washes.removeIf(w -> now - w.bornAt() >= PresenceOverlay.WASH_MILLIS);
-        overlay.show(drawn, washes);
+        overlay.show(drawn, washes, authored);
+        List<Minimap.PeerMark> marks = new ArrayList<>(drawn.size());
+        for (PresenceOverlay.Peer peer : drawn) {
+            int head = peer.selection().ranges().getFirst().head();
+            marks.add(new Minimap.PeerMark(
+                    area.offsetToPosition(head, Bias.Forward).getMajor(), overlay.laneColor(peer.lane())));
+        }
+        buffer.setPeerMarks(marks);
     }
 
     /**

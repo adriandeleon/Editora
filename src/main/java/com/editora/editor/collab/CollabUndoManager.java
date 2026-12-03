@@ -8,6 +8,7 @@ import javafx.beans.value.ObservableBooleanValue;
 
 import com.editora.collab.LocalUndo;
 import com.editora.collab.TextOp;
+import com.editora.editor.undo.RemoteEdits;
 import com.editora.editor.undo.UndoMerge;
 import org.fxmisc.undo.UndoManager;
 import org.reactfx.value.Val;
@@ -30,7 +31,7 @@ import org.reactfx.value.Var;
  * <p>Edits are grouped as the editor groups them: a pause longer than {@link UndoMerge#PAUSE}, or
  * {@link #preventMerge()} (called at word and line boundaries), starts a new group.
  */
-public final class CollabUndoManager implements UndoManager<TextOp> {
+public final class CollabUndoManager implements UndoManager<TextOp>, RemoteEdits {
 
     private final LocalUndo history;
     private final TextOp.TextSlice document;
@@ -43,6 +44,7 @@ public final class CollabUndoManager implements UndoManager<TextOp> {
     private final ReadOnlyBooleanWrapper performing = new ReadOnlyBooleanWrapper(false);
     private final ReadOnlyBooleanWrapper atMark = new ReadOnlyBooleanWrapper(true);
     private boolean mergeBlocked = true;
+    private boolean remote;
     private long lastRecord;
     /** Bumped by every change to the history; a position is that count. */
     private long version;
@@ -79,7 +81,13 @@ public final class CollabUndoManager implements UndoManager<TextOp> {
 
     /** Marks a remote edit being applied: not typed here (see the class comment). */
     public void applyingRemote(boolean on) {
+        remote = on;
         performing.set(on);
+    }
+
+    @Override
+    public boolean isApplyingRemote() {
+        return remote;
     }
 
     @Override
