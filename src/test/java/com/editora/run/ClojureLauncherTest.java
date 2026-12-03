@@ -79,6 +79,12 @@ class ClojureLauncherTest {
                 ClojureLauncher.jarIn(DEBIAN, Set.of("/usr/share/java/clojure.jar")::contains),
                 "the named one is gone");
         assertNull(ClojureLauncher.jarIn(DEBIAN, p -> false));
+        assertEquals(
+                "C:\\tools\\clojure\\clojure-1.12.jar",
+                ClojureLauncher.jarIn(
+                        "#!/bin/sh\nclasspath=\"C:\\tools\\clojure\\clojure-1.12.jar$classpath\"\nexec java clojure.main\n",
+                        "C:\\tools\\clojure\\clojure-1.12.jar"::equals),
+                "a drive and backslashes, as a Windows path names it");
     }
 
     @Test

@@ -41,8 +41,12 @@ public final class ClojureLauncher {
     /** What only the Clojure CLI's own launcher says: its options and the deps tooling it starts. */
     private static final List<String> CLI_MARKERS = List.of("-Sdeps", "-Sdescribe", "tools.deps", "deps.edn");
 
-    /** An absolute path to a jar whose name starts with {@code clojure}, as a launcher script names it. */
-    private static final Pattern JAR = Pattern.compile("(/[^\\s\"':=$]*/clojure[^\\s\"':=$/]*\\.jar)");
+    /**
+     * An absolute path to a jar whose name starts with {@code clojure}, as a launcher script names it:
+     * {@code /usr/share/java/clojure-1.12.jar}, or with a drive and backslashes ({@code C:\…\clojure.jar}).
+     */
+    private static final Pattern JAR =
+            Pattern.compile("((?:[A-Za-z]:)?[/\\\\][^\\s\"':=$]*[/\\\\]clojure[^\\s\"':=$/\\\\]*\\.jar)");
 
     /** Whether {@code script}, a launcher's text, is a plain {@code clojure.main} launcher. Pure. */
     public static boolean isPlain(@Nullable String script) {
