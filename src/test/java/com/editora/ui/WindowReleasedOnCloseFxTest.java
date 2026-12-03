@@ -16,6 +16,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.spell.SpellDictionaries;
 import com.editora.testkit.Await;
+import com.editora.testkit.HeapPaths;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -243,16 +244,28 @@ class WindowReleasedOnCloseFxTest {
                 "the window's file to load");
     }
 
+    /** Whether a failure here has already printed what held its window: one heap dump per test JVM is enough. */
+    private static boolean explained;
+
     /** Waits, with GC pressure, for the referent to be cleared. Generous: this is a liveness assertion. */
     private static boolean collected(WeakReference<?> ref) throws Exception {
         // A collection after each FX pulse (the drain first: a pending event can hold the last edge).
-        return Await.holdsWithin(
+        boolean cleared = Await.holdsWithin(
                 () -> {
                     FxTestSupport.runOnFxUnchecked(() -> {});
                     System.gc();
                     return ref.get() == null;
                 },
                 Duration.ofSeconds(6));
+        if (!cleared && !explained) {
+            // On CI these failed for the first half minute of a class and then passed: the GitHub availability probe,
+            // still running gh, held the closed window through its console sink (GitHubServiceShutdownTest). Should
+            // something else hold one, the reference chain from a GC root names it.
+            explained = true;
+            System.err.println("WindowReleasedOnCloseFxTest: a closed window is still reachable. "
+                    + HeapPaths.explain(MainController.class.getName(), 3));
+        }
+        return cleared;
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */

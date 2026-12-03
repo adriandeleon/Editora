@@ -13,6 +13,8 @@ import javafx.application.Platform;
 
 import com.editora.editops.LineEndings;
 import com.editora.editops.TextFingerprint;
+import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogQuery;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.testkit.Await;
@@ -224,6 +226,41 @@ class EditorBufferBaselineFxTest {
                 assertTrue(buffer.isDirty());
                 buffer.convertLineEndings(true);
                 assertFalse(buffer.isDirty());
+            } finally {
+                buffer.dispose();
+            }
+        });
+    }
+
+    /**
+     * A filtered log saves the whole log. Its save was acknowledged against a sealed baseline, so the tab showed
+     * modified until a hash made off the FX thread landed, and a followed line appended before that dropped the
+     * hash's answer (the document version had moved): the tab stayed modified for good. On a loaded CI runner
+     * {@code FileRoundTripFxTest.savingAFilteredLogWritesTheWholeLog} failed that way. Here the off-thread work is
+     * held, never run, so nothing but the acknowledgment itself can make the buffer clean.
+     */
+    @Test
+    void aSavedFilteredLogIsCleanAtOnceAndAFollowedLineKeepsItClean() throws Exception {
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        OffFx.runnerForTest((name, task) -> held.add(task));
+        runOnFx(() -> {
+            EditorBuffer buffer = new EditorBuffer();
+            try {
+                String log = "2026-01-01 INFO started\n2026-01-01 ERROR failed\n2026-01-01 INFO stopped\n";
+                buffer.setInitialContent(log);
+                buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE);
+                assertTrue(buffer.isLogFiltered());
+                String content = buffer.getContent();
+                assertEquals(log, content);
+
+                buffer.acknowledgeSavedContent(
+                        buffer.docVersion(), content.length(), TextFingerprint.of(content), buffer.getLineEnding());
+                assertFalse(buffer.isDirty(), "the saved log is the buffer's text: clean without a hash");
+                assertTrue(buffer.baselineHoldsText());
+
+                buffer.appendLogText("2026-01-01 DEBUG ignored\n");
+                assertFalse(buffer.isDirty(), "followed text comes from the file itself");
+                assertTrue(held.isEmpty(), "no hash was needed: " + held.size());
             } finally {
                 buffer.dispose();
             }
