@@ -487,7 +487,7 @@ class GitDestructiveOperationsFxTest {
     }
 
     private static void awaitLogRows(FxWindowFixture fx, List<String> expected) throws Exception {
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return expected.equals(logRows(fx));
@@ -495,7 +495,7 @@ class GitDestructiveOperationsFxTest {
                         throw new RuntimeException(e);
                     }
                 },
-                Duration.ofSeconds(5));
+                "the Git Log rows " + expected);
         assertEquals(expected, logRows(fx));
     }
 

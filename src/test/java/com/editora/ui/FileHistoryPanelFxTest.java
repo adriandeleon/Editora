@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -249,7 +251,13 @@ class FileHistoryPanelFxTest {
     /** Three revisions of Orders.java over two days; the editor holds the newest. Runs on the FX thread. */
     private Fixture fixture() {
         Host host = new Host();
-        long now = System.currentTimeMillis();
+        // A fixed noon, and the panel's clock stopped there: "Today" and "same day" do not depend on when the
+        // test runs (two revisions a second apart used to straddle midnight once a day).
+        long now = LocalDate.of(2026, 10, 8)
+                .atTime(12, 0)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
         List<HistoryRevision> orders = List.of(
                 host.revision(ORDERS, now - 1_000, "one\ntwo\nthree\n", HistoryRevision.REASON_SAVE, ""),
                 host.revision(ORDERS, now - 2_000, "one\ntwo\n", HistoryRevision.REASON_LABEL, "before the fix"),
@@ -257,6 +265,7 @@ class FileHistoryPanelFxTest {
         host.current.put(ORDERS, "one\ntwo\nthree\n");
         host.current.put(NOTES, "notes\n");
         FileHistoryPanel panel = new FileHistoryPanel(host);
+        panel.clockMillis = () -> now;
         panel.setDiffSupport(host);
         stage = new Stage();
         stage.setScene(new Scene(panel, sceneWidth, 400));

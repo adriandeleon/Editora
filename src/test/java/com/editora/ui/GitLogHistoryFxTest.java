@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -186,12 +185,12 @@ class GitLogHistoryFxTest {
             // Eight commits in pages of three all fit on screen, so the end of the loaded rows is always in
             // view: the pages follow one another without a click until the history is exhausted.
             Log log = Log.open(async, repo, repo.root.resolve("work.txt"), 3, true);
-            Await.holdsWithin(
+            Await.until(
                     FxTestSupport.unchecked(() -> {
                         log.settle();
                         return log.subjects().size() >= 8;
                     }),
-                    Duration.ofSeconds(5));
+                    "every page of the history to be loaded");
             assertEquals(commitSubjects(8, 1), log.subjects());
             assertFalse(FxTestSupport.callOnFx(log.panel::hasMore));
         }
@@ -359,14 +358,14 @@ class GitLogHistoryFxTest {
     private static Object awaitTab(MainController controller, Class<?> type) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        Await.holdsWithin(
+        Await.until(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = type.isInstance(data) ? data : null;
                     return found[0] != null;
                 }),
-                Duration.ofSeconds(6));
+                "a " + type.getSimpleName() + " tab to be selected");
         return found[0];
     }
 
@@ -465,14 +464,14 @@ class GitLogHistoryFxTest {
             throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        Await.holdsWithin(
+        Await.until(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = data instanceof DirectoryReviewPane && data != previous ? data : null;
                     return found[0] != null;
                 }),
-                Duration.ofSeconds(6));
+                "another directory review to be selected");
         return (DirectoryReviewPane) found[0];
     }
 

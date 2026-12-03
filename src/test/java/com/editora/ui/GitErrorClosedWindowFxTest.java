@@ -86,13 +86,17 @@ class GitErrorClosedWindowFxTest {
             git(repo, "push", "-q", "-u", "origin", "main");
             Files.writeString(repo.resolve("plain.txt"), "two\n");
             git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "second");
-            // The remote leaves a marker once git really runs, so the window closes mid-push, not before it starts.
+            // The remote leaves a marker once git really runs, and then waits for the test to let it fail: the
+            // window closes mid-push, not before it starts, and not after a slow machine let the push end first.
             Path started = dir.resolve("push-started");
+            Path release = dir.resolve("push-release");
+            async.onClose(() -> Files.writeString(release, ""));
             git(
                     repo,
                     "config",
                     "remote.origin.receivepack",
-                    "touch '" + started + "'; sleep 2; echo 'remote: rejected by policy' >&2; false");
+                    "touch '" + started + "'; while [ ! -e '" + release + "' ]; do sleep 0.02; done; "
+                            + "echo 'remote: rejected by policy' >&2; false");
             MainController other = FxTestSupport.callOnFx(() -> {
                 w.fx.windowManager.newWindow();
                 List<?> holders = FxTestSupport.field(w.fx.windowManager, "windows");
@@ -110,6 +114,7 @@ class GitErrorClosedWindowFxTest {
                 stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST));
                 stage.close();
             });
+            Files.writeString(release, "");
 
             // "<summary> (in the window of project, now closed): <git's output>", in any language
             String marked = tr("status.git.closedWindowErrorDetail", "\u0001", "project", "\u0002");
