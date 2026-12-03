@@ -797,12 +797,12 @@ class ProjectMapCardFlowFxTest {
     }
 
     /**
-     * Waits (up to 10 s) for the connector of {@code key}'s card to start at the row box {@code row}, then asserts it.
+     * Waits for the connector of {@code key}'s card to start at the row box {@code row}, then asserts it.
      * Connectors are redrawn once per frame, a pulse after the row moves, so a check straight after the row is drawn
      * can read the previous frame's connector — or none yet — on a slow machine.
      */
     private static void awaitConnectedTo(Fixture map, Path key, Supplier<double[]> row, String what) throws Exception {
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     try {
                         FxTestSupport.runOnFx(() -> assertConnectedTo(map, key, row.get(), what));
@@ -811,8 +811,8 @@ class ProjectMapCardFlowFxTest {
                         return false;
                     }
                 },
-                Duration.ofSeconds(10));
-        FxTestSupport.runOnFx(() -> assertConnectedTo(map, key, row.get(), what)); // says why, if it never did
+                what + ": the card's connector starts at its row");
+        FxTestSupport.runOnFx(() -> assertConnectedTo(map, key, row.get(), what));
     }
 
     /** Asserts the connector of {@code key}'s card starts at the row box {@code row}, on its middle. */
