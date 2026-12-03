@@ -32,13 +32,13 @@ import com.editora.build.BuildTool;
 import com.editora.config.Settings;
 import com.editora.run.StackTraceLinks;
 import com.editora.test.JavaTestScanner;
-import com.editora.test.JdwpAttachRetry;
 import com.editora.test.TestDebug;
 import com.editora.test.TestNode;
 import com.editora.test.TestNodeKind;
 import com.editora.test.TestRun;
 import com.editora.test.TestStatus;
 import com.editora.testkit.Await;
+import com.editora.testkit.ServerPorts;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -684,7 +684,7 @@ class TestRunCoordinatorActionsFxTest {
         assertEquals(List.of(), launched);
 
         statuses.clear();
-        int port = JdwpAttachRetry.freeLoopbackPort();
+        int port = ServerPorts.free(); // below the ephemeral range: no outgoing connection can take it meanwhile
         coordinator.debugPortPicker = () -> port;
         FxTestSupport.runOnFx(() -> coordinator.debugSingleTest(BuildTool.MAVEN, target, args -> {
             launched.add(args);
@@ -748,7 +748,7 @@ class TestRunCoordinatorActionsFxTest {
     @Test
     void aMavenTestJvmIsAttachedWhenTheChosenPortListensWithoutAnyBanner() throws Exception {
         debugAvailable = true;
-        int port = JdwpAttachRetry.freeLoopbackPort();
+        int port = ServerPorts.free(); // below the ephemeral range: no outgoing connection can take it meanwhile
         coordinator.debugPortPicker = () -> port;
         // What the poller saw, in order: "ACCEPTING ATTACH", "REFUSED KEEP_WAITING", …
         List<String> heard = new CopyOnWriteArrayList<>();
@@ -807,7 +807,7 @@ class TestRunCoordinatorActionsFxTest {
     @Test
     void aMavenTestJvmThatNeverListensIsReportedAfterTheDeadline() throws Exception {
         debugAvailable = true;
-        int port = JdwpAttachRetry.freeLoopbackPort();
+        int port = ServerPorts.free(); // below the ephemeral range: no outgoing connection can take it meanwhile
         coordinator.debugPortPicker = () -> port;
         coordinator.attachDeadlineMs = 400;
         JavaTestScanner.TestTarget target = new JavaTestScanner.TestTarget(4, "demo.CalcTest", "adds", false);

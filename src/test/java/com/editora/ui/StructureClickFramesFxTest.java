@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -70,10 +69,18 @@ class StructureClickFramesFxTest {
             panel.attach(buffer);
             panel.setLspSymbols(buffer, symbols());
         });
+        // The outline is built off the FX thread from the server's symbols, and the fold scan lands later still:
+        // wait until the tree shows every method and the buffer has settled, so no late rebuild replaces the rows
+        // under a test.
+        TreeView<?> tree = FxTestSupport.field(panel, "tree");
+        Await.until(
+                () -> onFx(() -> tree.getExpandedItemCount() >= 1 + METHODS && !buffer.settlingForTest()),
+                "the outline of the class and its " + METHODS + " methods");
         // The minimap's first render (a snapshot) is paced; wait until it has painted its box.
         Object minimap = FxTestSupport.field(buffer, "minimap");
-        Await.holdsWithin(
-                () -> onFx(() -> FxTestSupport.field(minimap, "paintedViewport")) != null, Duration.ofSeconds(3));
+        Await.until(
+                () -> onFx(() -> FxTestSupport.field(minimap, "paintedViewport")) != null,
+                "the minimap to paint its viewport box");
     }
 
     @AfterEach

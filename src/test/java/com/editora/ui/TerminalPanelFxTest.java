@@ -1020,6 +1020,9 @@ class TerminalPanelFxTest {
     void closingARemoteTabAsksItsHostOffTheFxThread() throws Exception {
         CountDownLatch answer = new CountDownLatch(1);
         List<String> asked = new CopyOnWriteArrayList<>();
+        // The witnesses: the host's answer has come back, and the thread it was asked on.
+        AtomicBoolean hostAnswered = new AtomicBoolean();
+        List<Boolean> askedOnFx = new CopyOnWriteArrayList<>();
         TerminalPanel.Shells fake = fakeShells();
         show(
                 (dir, shell) -> (columns, rows) -> {
@@ -1034,27 +1037,33 @@ class TerminalPanelFxTest {
                 Path.of(System.getProperty("java.io.tmpdir")));
         fx(() -> {
             panel.setRemotePrograms((dir, pid) -> {
+                askedOnFx.add(Platform.isFxApplicationThread());
                 try {
                     answer.await(10, TimeUnit.SECONDS); // a slow host
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
+                hostAnswered.set(true);
                 return List.of("vim");
             });
             panel.newTerminal();
             return null;
         });
-        long t0 = System.nanoTime();
         fx(() -> {
             panel.closeActive();
             return null;
         });
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0) < 1_000, "the FX thread did not wait");
+        // The host is held until the latch below is released: had the FX thread waited for it, closeActive would
+        // only have returned once the host's answer was in.
+        assertFalse(hostAnswered.get(), "the FX thread did not wait for the host");
         assertEquals(1, fx(panel::terminalCount), "the tab stays while the host is asked");
         assertTrue(fx(() -> panel.isAskingToClose(panel.activeTab())));
         answer.countDown();
         await(() -> call(() -> panel.terminalCount() == 0), "the close once the host answered");
         assertEquals(List.of("vim"), asked);
+        assertTrue(
+                !askedOnFx.isEmpty() && !askedOnFx.contains(true),
+                "the host was asked off the FX thread: " + askedOnFx);
     }
 
     @Test

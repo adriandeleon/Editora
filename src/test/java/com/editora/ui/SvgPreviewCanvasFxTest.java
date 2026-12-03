@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.function.DoubleUnaryOperator;
 
@@ -15,6 +14,8 @@ import javafx.stage.Stage;
 import com.editora.editor.markdown.SvgImages;
 import com.editora.testkit.Await;
 import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,9 +42,21 @@ class SvgPreviewCanvasFxTest {
     private static final String SVG = "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='50'>"
             + "<rect width='200' height='50' fill='#4c1'/></svg>";
 
+    /** The window the current test laid its preview out in; closed after it, not left showing for the next class. */
+    private @Nullable Stage stage;
+
     @BeforeAll
     void setUp() throws Exception {
         FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void closeStage() throws Exception {
+        Stage shown = stage;
+        stage = null;
+        if (shown != null) {
+            FxTestSupport.runOnFx(shown::close);
+        }
     }
 
     /** Builds the preview node, waits for the async fill, and lays it out in a real scene. */
@@ -54,8 +67,9 @@ class SvgPreviewCanvasFxTest {
             Stage st = new Stage();
             st.setScene(new Scene(root, 800, 600));
             st.show();
+            stage = st;
         });
-        Await.holdsWithin(() -> onFx(() -> canvasIn(host)) != null, Duration.ofSeconds(2));
+        Await.until(() -> onFx(() -> canvasIn(host)) != null, "the preview's async fill with an FXSVGCanvas");
         FxTestSupport.runOnFx(root::applyCss);
         FxTestSupport.runOnFx(root::layout);
         return host;
@@ -122,11 +136,8 @@ class SvgPreviewCanvasFxTest {
     void unparseableSvgShowsAnError() throws Exception {
         Node host = FxTestSupport.callOnFx(() -> SvgImages.node("this is not svg at all", w -> w));
         // the message label, under a "Line N, column M" link when the parser said where
-        if (Await.holdsWithin(() -> onFx(() -> host.lookup(".svg-error") != null), Duration.ofSeconds(2))) {
-            return;
-        }
         assertInstanceOf(StackPane.class, host);
-        throw new AssertionError("expected an .svg-error label for unparseable input");
+        Await.until(() -> onFx(() -> host.lookup(".svg-error") != null), "an .svg-error label for unparseable input");
     }
 
     /**
@@ -145,14 +156,14 @@ class SvgPreviewCanvasFxTest {
         FXSVGCanvas canvas = FxTestSupport.callOnFx(() -> canvasIn(host));
         assertNotNull(canvas, "canvas present");
         // The skin's first paint lands on a later pulse: snapshot on each pulse until most of the box shows the
-        // fill (or a while has passed), then check the last snapshot.
+        // fill, then check that snapshot. A canvas that lays out correctly and draws nothing never gets there.
         WritableImage[] last = new WritableImage[1];
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     last[0] = onFx(() -> canvas.snapshot(new SnapshotParameters(), null));
                     return last[0] != null && greenShare(last[0]) > 0.5;
                 },
-                Duration.ofSeconds(2));
+                "the canvas to paint the SVG's green fill over most of its box");
         WritableImage shot = last[0];
         assertNotNull(shot, "snapshot taken");
         int w = (int) shot.getWidth();
