@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -100,10 +99,26 @@ class IndexCoordinatorFxTest {
         return FxTestSupport.field(c, "index");
     }
 
-    /** Runs the walk + apply synchronously enough to assert on, by pumping the FX queue until it lands. */
+    /**
+     * Rebuilds and waits for that walk to land: a caller queued behind the walk in the same FX turn is answered in
+     * the runnable that applies it. A wait on {@code symbolCount() > 0} saw the first file of the apply, read off the
+     * FX thread while the rest were still being put.
+     */
     private static void buildAndSettle(IndexCoordinator c) throws Exception {
-        FxTestSupport.runOnFx(() -> FxTestSupport.invoke(c, "rebuild"));
-        Await.holdsWithin(FxTestSupport.unchecked(() -> indexOf(c).symbolCount() > 0), Duration.ofSeconds(2));
+        CountDownLatch landed = new CountDownLatch(1);
+        FxTestSupport.runOnFx(() -> {
+            FxTestSupport.invoke(c, "rebuild");
+            c.ensureBuilt(landed::countDown);
+        });
+        assertTrue(landed.await(30, TimeUnit.SECONDS), "the walk landed");
+        FxTestSupport.drainFx(); // the rest of the runnable that applied it (the truncation status)
+    }
+
+    /** The index's symbol names for {@code query}, read on the FX thread that writes the index. */
+    private static List<String> symbolNames(IndexCoordinator c, String query) throws Exception {
+        return FxTestSupport.callOnFx(() -> indexOf(c).search(query).stream()
+                .map(hit -> hit.symbol().name())
+                .toList());
     }
 
     @Test
@@ -118,9 +133,7 @@ class IndexCoordinatorFxTest {
         Files.writeString(project.resolve("B.java"), "class Beta {\n    void run() {\n    }\n}\n");
         Harness h = harness(project);
         buildAndSettle(h.coordinator());
-        List<String> names = indexOf(h.coordinator()).search("beta").stream()
-                .map(hit -> hit.symbol().name())
-                .toList();
+        List<String> names = symbolNames(h.coordinator(), "beta");
         assertTrue(names.contains("Beta"), "expected Beta in " + names);
     }
 
@@ -129,10 +142,10 @@ class IndexCoordinatorFxTest {
         Files.writeString(project.resolve("C.java"), "class Gamma {}\n");
         Harness h = harness(project);
         buildAndSettle(h.coordinator());
-        assertFalse(indexOf(h.coordinator()).search("gamma").isEmpty());
+        assertFalse(symbolNames(h.coordinator(), "gamma").isEmpty());
         FxTestSupport.runOnFx(() -> FxTestSupport.invoke(h.coordinator(), "onProjectChanged"));
         assertTrue(
-                indexOf(h.coordinator()).search("gamma").isEmpty(),
+                symbolNames(h.coordinator(), "gamma").isEmpty(),
                 "answering with the previous project's symbols would send the user to another repository");
     }
 
@@ -154,7 +167,8 @@ class IndexCoordinatorFxTest {
 
         String truncated = Messages.tr("status.index.truncated", 2);
         assertEquals(truncated, h.statuses().get(h.statuses().size() - 1), "statuses: " + h.statuses());
-        assertEquals(2, indexOf(h.coordinator()).fileCount());
+        assertEquals(
+                2, (int) FxTestSupport.callOnFx(() -> indexOf(h.coordinator()).fileCount()));
     }
 
     @Test
@@ -213,7 +227,7 @@ class IndexCoordinatorFxTest {
                     .ensureBuilt(() -> order.add("second:" + h.coordinator().isBuilt()));
             assertTrue(order.isEmpty(), "neither runs before the walk lands");
         });
-        Await.holdsWithin(() -> order.size() >= 2, Duration.ofSeconds(5));
+        Await.until(() -> order.size() >= 2, "both callers answered");
         FxTestSupport.drainFx();
         assertEquals(List.of("first:true", "second:true"), order);
     }

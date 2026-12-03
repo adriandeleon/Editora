@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -62,7 +61,7 @@ class InitialFileLoadFxTest {
 
             EditorBuffer buffer = opened.get();
             assertNotNull(buffer, "the tab shell should be visible immediately");
-            assertTrue(waitUntil(() -> content.equals(buffer.getContent())), "background load did not complete");
+            awaitFx(() -> content.equals(buffer.getContent()), "background load did not complete");
             assertEquals(content, FxTestSupport.callOnFx(buffer::getContent));
             assertTrue(!FxTestSupport.callOnFx(buffer::isDirty), "a freshly loaded document must stay clean");
             assertTrue(FxTestSupport.callOnFx(buffer::isEditable), "the completed small-file load is editable");
@@ -129,7 +128,7 @@ class InitialFileLoadFxTest {
             });
 
             EditorBuffer buffer = opened.get();
-            assertTrue(waitUntil(() -> "configured\n".equals(buffer.getContent())), "background load did not complete");
+            awaitFx(() -> "configured\n".equals(buffer.getContent()), "background load did not complete");
             assertEquals(7, FxTestSupport.callOnFx(buffer::getTabSize));
             assertEquals(
                     7,
@@ -160,7 +159,7 @@ class InitialFileLoadFxTest {
                     file));
             EditorBuffer buffer = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {}));
-            assertTrue(waitUntil(() -> content.equals(buffer.getContent())), "background load did not complete");
+            awaitFx(() -> content.equals(buffer.getContent()), "background load did not complete");
             assertTrue(
                     FxTestSupport.callOnFx(buffer::isLargeFile), "long-line safety mode should disable heavy features");
             assertTrue(
@@ -179,7 +178,8 @@ class InitialFileLoadFxTest {
         }
     }
 
-    private static boolean waitUntil(BooleanSupplier condition) throws Exception {
-        return Await.holdsWithin(FxTestSupport.fxCondition(condition::getAsBoolean), Duration.ofSeconds(6));
+    /** Waits, reading on the FX thread, until {@code condition} holds; fails naming {@code what}. */
+    private static void awaitFx(BooleanSupplier condition, String what) throws Exception {
+        Await.until(FxTestSupport.fxCondition(condition::getAsBoolean), what);
     }
 }
