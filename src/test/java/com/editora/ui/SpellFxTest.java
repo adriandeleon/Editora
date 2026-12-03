@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -66,7 +65,7 @@ class SpellFxTest {
             stage.show();
         });
         open("warmup.txt", "warm up the dictionary\n");
-        Await.holdsWithin(() -> SpellDictionaries.ifReady("en_US").isPresent(), Duration.ofSeconds(10));
+        Await.until(() -> SpellDictionaries.ifReady("en_US").isPresent(), "the en_US dictionary");
         assertTrue(SpellDictionaries.ifReady("en_US").isPresent(), "the en_US dictionary builds");
         settle();
     }

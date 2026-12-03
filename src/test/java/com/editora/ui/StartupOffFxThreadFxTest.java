@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -190,7 +189,9 @@ class StartupOffFxThreadFxTest {
     private void drainRestore() throws Exception {
         for (int i = 0; i < 400 && FxTestSupport.callOnFx(wm::restorePending); i++) {
             // a read still running queues its window's turn when it lands
-            Await.holdsWithin(() -> onFx(() -> !scheduled.isEmpty() || !wm.restorePending()), Duration.ofSeconds(10));
+            Await.until(
+                    () -> onFx(() -> !scheduled.isEmpty() || !wm.restorePending()),
+                    "a window's turn queued, or every window restored");
             Runnable next = FxTestSupport.callOnFx(scheduled::poll);
             if (next != null) {
                 FxTestSupport.runOnFx(next);

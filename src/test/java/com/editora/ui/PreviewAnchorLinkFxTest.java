@@ -81,13 +81,14 @@ class PreviewAnchorLinkFxTest {
                 () -> FxTestSupport.callOnFx(() -> b.scrollPreviewToAnchor("contents")),
                 "the preview never rendered",
                 Duration.ofSeconds(20));
-        PulseChecks.holdsWithin(() -> topLine(b) < 3, Duration.ofSeconds(5)); // laid out
+        PulseChecks.until(() -> topLine(b) < 3, "the preview laid out at the top"); // laid out
         assertTrue(topLine(b) < 3, "starts at the top: " + topLine(b));
 
         // What a click on a rendered link does: the buffer's link handler gets the link's destination.
         Consumer<String> click = FxTestSupport.field(b, "openUrlHandler");
         FxTestSupport.runOnFx(() -> click.accept("#marker-30"));
-        PulseChecks.holdsWithin(() -> Math.abs(topLine(b) - target) <= 1.0, Duration.ofSeconds(5)); // laid out
+        PulseChecks.until(
+                () -> Math.abs(topLine(b) - target) <= 1.0, "the preview scrolled to the heading"); // laid out
         assertEquals(target, topLine(b), 1.0, "the preview is at the heading");
         assertEquals(
                 target,
@@ -96,7 +97,7 @@ class PreviewAnchorLinkFxTest {
 
         FxTestSupport.runOnFx(() -> click.accept("#nowhere"));
         // the refusal is said in the window's message log: what the click ends in
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     try {
                         return tr("status.link.noAnchor", "#nowhere").equals(SaveDecisionsFxTest.lastMessage(fx));
@@ -104,7 +105,7 @@ class PreviewAnchorLinkFxTest {
                         return false; // nothing said yet
                     }
                 },
-                Duration.ofSeconds(5));
+                "the refusal in the message log");
         assertEquals(tr("status.link.noAnchor", "#nowhere"), SaveDecisionsFxTest.lastMessage(fx));
         assertEquals(target, topLine(b), 1.0, "and nothing moved");
         FxTestSupport.runOnFx(b::markClean);

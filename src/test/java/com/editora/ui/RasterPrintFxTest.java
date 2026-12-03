@@ -206,7 +206,8 @@ class RasterPrintFxTest {
                         "the command returns before the tree is snapshotted: the FX thread is not held for it");
             });
             String expected = tr("status.pdf.exportedTruncated", 4000, 4101);
-            PulseChecks.holdsOnFxWithin(() -> host.statuses.contains(expected), Duration.ofSeconds(60));
+            PulseChecks.untilOnFx(
+                    () -> host.statuses.contains(expected), "the truncated export's status", Duration.ofSeconds(60));
             List<String> statuses = FxTestSupport.callOnFx(() -> List.copyOf(host.statuses));
             assertEquals(expected, statuses.get(statuses.size() - 1), statuses.toString());
             assertTrue(statuses.contains(tr("status.preview.snapshotting", 50)), "progress while snapshotting");

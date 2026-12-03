@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -68,7 +67,7 @@ class WikiLinkFollowFxTest {
             throws Exception {
         log.clear();
         FxTestSupport.runOnFx(() -> follow.accept(address));
-        Await.holdsWithin(() -> log.size() >= entries, Duration.ofSeconds(5));
+        Await.until(() -> log.size() >= entries, entries + " log entries");
         FxTestSupport.drainFx();
         synchronized (log) {
             return List.copyOf(log);

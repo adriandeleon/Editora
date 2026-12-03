@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -348,7 +347,7 @@ class XmlLspActionsFxTest {
 
     private static void waitFor(BooleanSupplier done) throws Exception {
         FxTestSupport.drainFx();
-        Await.holdsWithin(done, Duration.ofSeconds(10));
+        Await.until(done, "the awaited state");
         assertTrue(done.getAsBoolean(), "timed out");
     }
 }

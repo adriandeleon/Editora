@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 
 import javafx.scene.control.Label;
@@ -121,14 +120,14 @@ class RemoteReadClosedFxTest {
                 FxTestSupport.call(fx.controller, "setStatus", new Class<?>[] {String.class}, "");
                 panel.openMapWindow(false);
             });
-            PulseChecks.holdsWithin(
+            PulseChecks.until(
                     () -> {
                         async.awaitFx();
                         return FxTestSupport.callOnFx(
                                         () -> panel.mapStatusLine().text())
                                 .endsWith(closed);
                     },
-                    Duration.ofSeconds(20));
+                    "the map's status to end with " + closed);
             String mapStatus =
                     FxTestSupport.callOnFx(() -> panel.mapStatusLine().text());
             assertTrue(mapStatus.endsWith(closed), mapStatus);
@@ -150,22 +149,22 @@ class RemoteReadClosedFxTest {
     }
 
     private static void awaitEcho(AsyncTestScope async, FxWindowFixture fx, String expected) throws Exception {
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     async.awaitFx();
                     return expected.equals(echo(fx));
                 },
-                Duration.ofSeconds(20));
+                "the echo " + expected);
         assertEquals(expected, echo(fx));
     }
 
     private static void awaitEchoEnding(AsyncTestScope async, FxWindowFixture fx, String suffix) throws Exception {
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     async.awaitFx();
                     return echo(fx).endsWith(suffix);
                 },
-                Duration.ofSeconds(20));
+                "an echo ending " + suffix);
         assertTrue(echo(fx).endsWith(suffix), echo(fx));
     }
 

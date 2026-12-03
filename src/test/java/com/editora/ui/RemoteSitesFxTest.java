@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
@@ -37,6 +36,7 @@ import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
 import com.editora.editor.ControlNames;
+import com.editora.testkit.Await;
 import com.editora.vfs.LoginPrompt;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
@@ -281,8 +281,8 @@ class RemoteSitesFxTest {
         FxTestSupport.runOnFx(() -> fromConfig.getItems().getFirst().fire());
 
         // The config is asked about the host once typing pauses (off the FX thread, PERF-01).
-        PulseChecks.holdsWithin(
-                () -> List.of("box", "2222", "ana", "", "").equals(values(form)), Duration.ofSeconds(5));
+        PulseChecks.until(
+                () -> List.of("box", "2222", "ana", "", "").equals(values(form)), "the host's config filled in");
         assertEquals(List.of("box", "2222", "ana", "", ""), values(form));
         String shown = FxTestSupport.callOnFx(() -> {
             StringBuilder text = new StringBuilder();
@@ -296,8 +296,9 @@ class RemoteSitesFxTest {
         List<TextField> fields = fields(form);
         FxTestSupport.runOnFx(() -> fields.get(2).setText("me"));
         FxTestSupport.runOnFx(() -> fields.get(0).setText("plain.example.test"));
-        PulseChecks.holdsWithin(
-                () -> List.of("plain.example.test", "22", "me", "", "").equals(values(form)), Duration.ofSeconds(5));
+        PulseChecks.until(
+                () -> List.of("plain.example.test", "22", "me", "", "").equals(values(form)),
+                "the plain host's defaults");
         assertEquals(List.of("plain.example.test", "22", "me", "", ""), values(form));
     }
 
@@ -482,8 +483,8 @@ class RemoteSitesFxTest {
 
     /**
      * Asks a question from a worker, as SSH does, and leaves it unanswered: it must give up with a refusal
-     * (null, or false for a host key) once its time is up. Returns whether its dialog is still on screen two
-     * seconds later.
+     * (null, or false for a host key) once its time is up. Returns whether its dialog is still on screen
+     * once the wait for it to go gives up.
      */
     private boolean unansweredQuestionLeavesItsDialogShowing(String method, Class<?>[] types, Object... args)
             throws Exception {
@@ -514,8 +515,7 @@ class RemoteSitesFxTest {
             Window dialog = shown.get(30, TimeUnit.SECONDS);
             Object result = answer.get(30, TimeUnit.SECONDS);
             assertTrue(result == null || Boolean.FALSE.equals(result), "an unanswered question was taken as " + result);
-            PulseChecks.holdsOnFxWithin(() -> !dialog.isShowing(), Duration.ofSeconds(2));
-            return FxTestSupport.callOnFx(dialog::isShowing);
+            return !PulseChecks.holdsOnFxWithin(() -> !dialog.isShowing(), Await.DEFAULT_TIMEOUT);
         } finally {
             FxTestSupport.runOnFx(() -> {
                 Window.getWindows().removeListener(watcher);

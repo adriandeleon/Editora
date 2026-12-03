@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -100,7 +99,7 @@ class RemoteRunFxTest {
         }
 
         void awaitLine(String line) throws InterruptedException {
-            Await.holdsWithin(() -> out.contains(line), Duration.ofSeconds(10));
+            Await.until(() -> out.contains(line), "the line '" + line + "'");
             assertTrue(out.contains(line), "never printed '" + line + "': " + out);
         }
     }
@@ -130,7 +129,7 @@ class RemoteRunFxTest {
         FxTestSupport.runOnFx(() ->
                 service.runInDir(remoteDir, List.of("sh", "-c", "sleep 600 & echo child $!; wait"), Map.of(), rec));
         assertTrue(rec.started.await(30, TimeUnit.SECONDS), rec.error.get());
-        Await.holdsWithin(() -> rec.out.stream().anyMatch(l -> l.startsWith("child ")), Duration.ofSeconds(10));
+        Await.until(() -> rec.out.stream().anyMatch(l -> l.startsWith("child ")), "the child's pid");
         long child = Long.parseLong(rec.out.stream()
                 .filter(l -> l.startsWith("child "))
                 .findFirst()
