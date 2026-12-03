@@ -9,6 +9,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import com.editora.testkit.Await;
@@ -178,6 +179,40 @@ class WebSocketServerTest {
             assertEquals(1002, readClose(in), "a protocol error");
             assertEquals(-1, in.read(), "and the connection ends");
             assertArrayEquals(new Object[0], received.toArray(), "no message was let through");
+        }
+    }
+
+    /**
+     * Regression: the connection was added to {@link WebSocketServer#connections} only after the {@code 101} had gone
+     * out, so a client that acted the moment its upgrade completed (Claude Code's first selection) found the server
+     * with no connection, and what it caused was never sent ({@code ClaudeIdeWindowFxTest} flaked on this). Here the
+     * connection's thread is held right after the {@code 101}: the connection must already be listed, and a message
+     * sent to it then must reach the client.
+     */
+    @Test
+    void aConnectionIsListedBeforeTheClientSeesItsUpgrade() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        try (WebSocketServer ws = server(4, 10_000);
+                Socket s = socket(ws.port())) {
+            ws.upgradedForTest = () -> {
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            try {
+                assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+                List<WebSocketServer.Connection> listed = ws.connections();
+                assertEquals(1, listed.size(), "listed by the time the client has its 101");
+                assertTrue(listed.get(0).send("hello"), "and a message can be sent to it");
+                InputStream in = s.getInputStream();
+                byte[] head = in.readNBytes(2);
+                assertEquals(0x81, head[0] & 0xFF, "a final text frame");
+                assertEquals("hello", new String(in.readNBytes(head[1] & 0x7F), StandardCharsets.UTF_8));
+            } finally {
+                release.countDown();
+            }
         }
     }
 }
