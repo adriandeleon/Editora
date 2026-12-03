@@ -1042,6 +1042,11 @@ as `typing.rendered_frames_per_key` and `idle.rendered_frames_per_10s`:
 | live heap and scene nodes per open tab | per-tab memory and scene-graph growth |
 | `EditorBuffer`s reachable, and pulse receivers registered, after closing every tab | leaks: a listener, a static cache, an `AnimationTimer` left running |
 
+`MapCardCostFxTest` budgets the Project Map the same way, at the most cards ⋯ → Most Open Cards offers (24): live
+heap and scene nodes per open code card, root layout passes while the map is idle, and cards reachable after they
+close. It runs in the JVM of its own that `PerfBudgetFxTest` runs in: a heap delta is blurred by what other classes
+left behind.
+
 Each budget is the value measured on master when it was set plus some 15–25 % of headroom (the measured range is in
 the comment beside it). The test prints every value as a `PERF-BUDGET` line. When it fails:
 

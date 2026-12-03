@@ -3401,6 +3401,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 state.get().setProjectMapNoPushAside(!push);
                 save.run();
             });
+            view.setCardLimit(
+                    stored.getProjectMapCardLimit() > 0 ? stored.getProjectMapCardLimit() : MapCards.MAX_OPEN_PREVIEWS);
+            view.setOnCardLimitChanged(limit -> {
+                state.get().setProjectMapCardLimit(limit == MapCards.MAX_OPEN_PREVIEWS ? 0 : limit);
+                save.run();
+            });
             view.setCallerCards(!stored.isProjectMapNoCallerCards());
             view.setOnCallerCardsChanged(show -> {
                 state.get().setProjectMapNoCallerCards(!show);

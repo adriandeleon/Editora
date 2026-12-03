@@ -747,6 +747,7 @@ class ProjectMapLayoutFxTest {
                             tr("project.map.filter.hideOpenNotes"),
                             tr("project.map.navigation.followActiveFile"),
                             tr("project.map.flow.menu"), // the flow selector moved here (Map explore, 17)
+                            tr("project.map.cardLimit.menu"),
                             tr("project.map.revealActiveFile"), // review 3, E9
                             tr("project.map.overview.open"), // the Overview card
                             tr("project.map.deps.projectMenu"), // the Dependencies card (gap 14)

@@ -66,10 +66,39 @@ import static com.editora.i18n.Messages.tr;
  */
 final class MapCards {
 
-    /** Code and note cards together: one bound on what floats over the map, however the eight are split. */
+    /**
+     * Code and note cards together, by default: one bound on what floats over the map, however they are split. ⋯ →
+     * Most Open Cards picks another of {@link #CARD_LIMITS} (Map gaps round 4, item 4).
+     */
     static final int MAX_OPEN_PREVIEWS = 8;
 
+    /**
+     * The bounds ⋯ → Most Open Cards offers. 24 at most: each code card is a live editor of its own (about 2.3 MB of
+     * heap and 275 scene nodes, nothing while idle: {@code MapCardCostFxTest}), and past two dozen they no longer fit a
+     * screen anyway.
+     */
+    static final List<Integer> CARD_LIMITS = List.of(6, 8, 12, 16, 24);
+
+    /** Answer cards opened per question under a bound of {@code maxCards}: room left for the card asked from and one more. Pure. */
+    static int answerCards(int maxCards) {
+        return Math.max(1, maxCards - 2);
+    }
+
+    /** {@code limit} as a bound the Map keeps: the nearest of {@link #CARD_LIMITS} at or below it, or the least. Pure. */
+    static int cardLimit(int limit) {
+        int fit = CARD_LIMITS.get(0);
+        for (int offered : CARD_LIMITS) {
+            if (offered <= limit) {
+                fit = offered;
+            }
+        }
+        return fit;
+    }
+
     private static final double PREVIEW_CASCADE = 28;
+
+    /** The most code and note cards open at once ({@link #setMaxCards}). */
+    private int maxCards = MAX_OPEN_PREVIEWS;
     /** Quiet time after a state or filesystem notification before open cards are brought up to date. */
     private static final Duration CARD_REFRESH_DELAY = Duration.millis(250);
     /** How often a card that mirrors an open buffer looks for edits; nothing else announces a keystroke. */
@@ -412,6 +441,11 @@ final class MapCards {
             @Override
             public boolean callerCards() {
                 return host.callerCards();
+            }
+
+            @Override
+            public int answerCards() {
+                return MapCards.answerCards(maxCards);
             }
 
             @Override
@@ -2425,7 +2459,7 @@ final class MapCards {
         }
         Path file = symbol.file();
         if (!makeRoomForCard(cardGroupOwner(file))) {
-            host.status(tr("status.projectMap.allCardsPinned", MAX_OPEN_PREVIEWS));
+            host.status(tr("status.projectMap.allCardsPinned", maxCards));
             return null;
         }
         ProjectMapPreview preview = createPreview(key);
@@ -2509,7 +2543,7 @@ final class MapCards {
             return preview;
         }
         if (!makeRoomForCard(null)) {
-            host.status(tr("status.projectMap.allCardsPinned", MAX_OPEN_PREVIEWS));
+            host.status(tr("status.projectMap.allCardsPinned", maxCards));
             return null;
         }
         preview = createPreview(selected);
@@ -2552,7 +2586,7 @@ final class MapCards {
             return;
         }
         if (!makeRoomForCard(null)) {
-            host.status(tr("status.projectMap.allCardsPinned", MAX_OPEN_PREVIEWS));
+            host.status(tr("status.projectMap.allCardsPinned", maxCards));
             return;
         }
         ProjectMapNotePreview preview = new ProjectMapNotePreview((note, body) -> {
@@ -3269,6 +3303,24 @@ final class MapCards {
         }
     }
 
+    /** The most code and note cards open at once: ⋯ → Most Open Cards, {@link #MAX_OPEN_PREVIEWS} by default. */
+    int maxCards() {
+        return maxCards;
+    }
+
+    /**
+     * Sets the most code and note cards open at once to {@code limit} ({@link #cardLimit}); lowered below what is
+     * open, the least recently used unpinned cards close until the rest fit, as opening one more would close them.
+     */
+    void setMaxCards(int limit) {
+        int fit = cardLimit(limit);
+        if (fit == maxCards) {
+            return;
+        }
+        maxCards = fit;
+        makeRoom(null, 0);
+    }
+
     /**
      * Closes the least recently used cards, of either kind, until one more fits under the shared limit. Cards go
      * by group: a file card with its Structure column out, and the declaration cards of its file, which the column
@@ -3276,7 +3328,12 @@ final class MapCards {
      * keep} — the file card whose column a new declaration card comes from — never goes.
      */
     private boolean makeRoomForCard(@Nullable ProjectMapPreview keep) {
-        while (previews.size() + notePreviews.size() >= MAX_OPEN_PREVIEWS) {
+        return makeRoom(keep, 1);
+    }
+
+    /** {@link #makeRoomForCard}, until {@code room} more cards fit: 0 to bring what is open down to the bound. */
+    private boolean makeRoom(@Nullable ProjectMapPreview keep, int room) {
+        while (previews.size() + notePreviews.size() + room > maxCards) {
             // A pinned card never goes (Map explore round, position 7).
             // Nor, while an answer opens its result cards, the card it was asked from or its other results (C4).
             Region oldest = oldestCard(card -> card != keep

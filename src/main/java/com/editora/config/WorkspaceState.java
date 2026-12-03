@@ -130,8 +130,11 @@ public class WorkspaceState {
      *
      * <p>v40 → v41 added {@code projectMapNoCallerCards} (the Map's ⋯ "Show Callers as Cards" turned off). Additive;
      * absent means a debugger stop opens its callers' cards too, its default.
+     *
+     * <p>v41 → v42 added {@code projectMapCardLimit} (the Map's ⋯ "Most Open Cards"). Additive; absent or 0 means the
+     * default bound of eight cards.
      */
-    public static final int SCHEMA_VERSION = 41;
+    public static final int SCHEMA_VERSION = 42;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -287,6 +290,9 @@ public class WorkspaceState {
     private boolean projectMapNoPushAside;
 
     private boolean projectMapNoCallerCards;
+
+    /** The Map's ⋯ "Most Open Cards", or 0 for its default. Additive in v42. */
+    private int projectMapCardLimit;
     /** Branch dropdown sections shown folded ("local", "remote", "remote:<name>", "actions"). Additive in v14. */
     private List<String> collapsedBranchSections = new ArrayList<>();
     /** The active HTTP Client environment name (for {@code .http} {@code {{var}}} resolution), or "". */
@@ -930,6 +936,15 @@ public class WorkspaceState {
 
     public void setProjectMapNoCallerCards(boolean projectMapNoCallerCards) {
         this.projectMapNoCallerCards = projectMapNoCallerCards;
+    }
+
+    /** The most code and note cards the Project Map keeps open (its ⋯ "Most Open Cards"), or 0 for its default. */
+    public int getProjectMapCardLimit() {
+        return projectMapCardLimit;
+    }
+
+    public void setProjectMapCardLimit(int projectMapCardLimit) {
+        this.projectMapCardLimit = Math.max(0, projectMapCardLimit);
     }
 
     public List<ProjectMapWorkingSet> getProjectMapWorkingSets() {
