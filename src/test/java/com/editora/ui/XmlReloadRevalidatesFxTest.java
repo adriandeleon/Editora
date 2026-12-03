@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -63,7 +62,7 @@ class XmlReloadRevalidatesFxTest {
         FxTestSupport.runOnFx(() -> coordinator.reloadedFromDisk(buffer));
 
         FakeLanguageServer fake = fakes.get(0);
-        Await.holdsWithin(() -> !fake.saved.isEmpty(), Duration.ofSeconds(5));
+        Await.until(() -> !fake.saved.isEmpty(), "the reloaded schema saved to the server");
         assertEquals(1, fake.saved.size(), "the reloaded schema is saved");
         assertTrue(
                 fake.changed.stream()

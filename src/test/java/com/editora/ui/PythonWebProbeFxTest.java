@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -253,6 +256,16 @@ class PythonWebProbeFxTest {
         }
     }
 
+    /** Whether something on this machine takes a connection on {@code port}. */
+    private static boolean accepts(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 500);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** A request to the server stops on the view's breakpoint; resumed, the request is answered. */
     private static void stopsInTheView(DebugCoordinator debug, Path view, int line, int port, String path, String when)
             throws Exception {
@@ -277,7 +290,11 @@ class PythonWebProbeFxTest {
                             throw new IllegalStateException(e);
                         }
                     }
-                    Await.holdsWithin(() -> false, Duration.ofMillis(300)); // a pause before asking again
+                    // Not a pause: asked again once the port takes a connection (at once, after a reload).
+                    Await.until(
+                            () -> accepts(port),
+                            "the server to listen on port " + port,
+                            Duration.ofNanos(Math.max(0, until - System.nanoTime())));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(e);

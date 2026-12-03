@@ -149,11 +149,11 @@ class PlainFolderDebugProbeFxTest {
             assertEquals(DapManager.State.INACTIVE, FxTestSupport.callOnFx(dap::state));
         } finally {
             FxTestSupport.runOnFx(dap::stop);
-            PulseChecks.holdsOnFxWithin(() -> !dap.isActive(), Duration.ofSeconds(10));
+            PulseChecks.untilOnFx(() -> !dap.isActive(), "the debug session to stop");
             fx.dispose();
             String path = dir.toString();
             // jdtls writes its workspace under dir for a moment after it is asked to stop
-            Await.holdsWithin(() -> !usingFolder(path), Duration.ofSeconds(30));
+            Await.until(() -> !usingFolder(path), "jdtls to let go of the folder");
         }
     }
 
@@ -161,14 +161,14 @@ class PlainFolderDebugProbeFxTest {
     private static void edit(MainController c, CommandRegistry registry, Path file, String from, String to)
             throws Exception {
         FxTestSupport.runOnFx(() -> c.openAndNavigate(file, 1));
-        PulseChecks.holdsOnFxWithin( // the tab's text is read off the FX thread
+        PulseChecks.untilOnFx( // the tab's text is read off the FX thread
                 () -> {
                     EditorBuffer b = c.activeBuffer();
                     return b != null
                             && file.equals(b.getPath())
                             && b.getArea().getText().contains(from);
                 },
-                Duration.ofSeconds(10));
+                "the tab of " + file + " loaded with " + from);
         FxTestSupport.runOnFx(() -> {
             EditorBuffer b = c.activeBuffer();
             int at = b.getArea().getText().indexOf(from);

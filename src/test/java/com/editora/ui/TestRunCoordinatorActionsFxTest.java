@@ -5,7 +5,6 @@ import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -184,9 +183,9 @@ class TestRunCoordinatorActionsFxTest {
         FxTestSupport.drainFx();
     }
 
-    /** Waits up to {@code seconds} for the attach calls to number {@code count}. */
-    private void awaitAttaches(int count, int seconds) throws Exception {
-        Await.holdsWithin(() -> onFx(() -> attaches().size() >= count), Duration.ofSeconds(seconds));
+    /** Waits for the attach calls to number {@code count}. */
+    private void awaitAttaches(int count) throws Exception {
+        Await.until(() -> onFx(() -> attaches().size() >= count), count + " attach calls");
         FxTestSupport.drainFx();
     }
 
@@ -772,7 +771,7 @@ class TestRunCoordinatorActionsFxTest {
         assertEquals(List.of(), attaches(), "nothing listens yet: no attach");
 
         try (ServerSocket fork = new ServerSocket(port, BACKLOG, InetAddress.getLoopbackAddress())) {
-            awaitAttaches(1, 5);
+            awaitAttaches(1);
             assertEquals(List.of("attach demo.CalcTest localhost:" + port), attaches(), "the fork listens");
             sessionActive = true; // the adapter connected …
             awaitHeard(heard, "ACCEPTING KEEP_WAITING"); // a probe with the session on, the fork still listening
@@ -791,7 +790,7 @@ class TestRunCoordinatorActionsFxTest {
         // That JVM exited; a second fork of the same run binds the same port and waits suspended: attached.
         awaitHeard(heard, "REFUSED PORT_CLOSED");
         try (ServerSocket secondFork = new ServerSocket(port, BACKLOG, InetAddress.getLoopbackAddress())) {
-            awaitAttaches(2, 5);
+            awaitAttaches(2);
             assertEquals(
                     List.of("attach demo.CalcTest localhost:" + port, "attach demo.CalcTest localhost:" + port),
                     attaches());
@@ -817,7 +816,7 @@ class TestRunCoordinatorActionsFxTest {
                 args -> coordinator.onTestRunStart(BuildTool.MAVEN, dir, args, List.of(), List.of("mvn"))));
 
         String noAttach = tr("status.testrunner.debugNoAttach", port, 0L);
-        Await.holdsWithin(() -> onFx(() -> statuses.contains(noAttach)), Duration.ofSeconds(5));
+        Await.until(() -> onFx(() -> statuses.contains(noAttach)), "the no-attach status");
         assertEquals(List.of(tr("status.testrunner.debugWaiting"), noAttach), statuses);
         assertEquals(noAttach, header());
         assertEquals(List.of(), attaches());

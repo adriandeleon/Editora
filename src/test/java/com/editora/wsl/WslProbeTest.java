@@ -124,23 +124,23 @@ class WslProbeTest {
             awaitOutput(seen, "40 120");
 
             type(shell, "exec sleep 6010\n");
-            Await.holdsWithin(
+            Await.until(
                     () -> wsl(distro, "pgrep -f '^sleep 6010$' | wc -l")
                             .out()
                             .strip()
                             .equals("1"),
-                    Duration.ofSeconds(10));
+                    "the sleep running");
             assertEquals(
                     "1", wsl(distro, "pgrep -f '^sleep 6010$' | wc -l").out().strip(), "the sleep running");
         } finally {
             shell.close();
         }
-        Await.holdsWithin(
+        Await.until(
                 () -> wsl(distro, "pgrep -f '^sleep 6010$' | wc -l")
                         .out()
                         .strip()
                         .equals("0"),
-                Duration.ofSeconds(10));
+                "the terminal's program to end in the distribution");
         String left = wsl(distro, "pgrep -f '^sleep 6010$' | wc -l").out().strip();
         assertEquals("0", left, "closing the terminal ended its program in the distribution");
     }
@@ -151,7 +151,10 @@ class WslProbeTest {
     }
 
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(60));
+        Await.until(
+                () -> seen.toString().contains(needle),
+                "\"" + needle + "\" in the terminal's output",
+                Duration.ofSeconds(60));
         assertTrue(
                 seen.toString().contains(needle), () -> "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
@@ -177,23 +180,23 @@ class WslProbeTest {
                                 Map.of(),
                                 ExecSpec.Locale.PARSE_STABLE)
                         .withLongLived(true));
-        Await.holdsWithin(
+        Await.until(
                 () -> wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l")
                         .out()
                         .strip()
                         .equals("2"),
-                Duration.ofSeconds(10));
+                "both sleeps running");
         assertEquals("2", wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l").out().strip(), "both sleeps running");
 
         ProcessRegistry.killTree(p);
 
         assertTrue(p.waitFor(30, TimeUnit.SECONDS), "the program did not end");
-        Await.holdsWithin(
+        Await.until(
                 () -> wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l")
                         .out()
                         .strip()
                         .equals("0"),
-                Duration.ofSeconds(10));
+                "no sleep left running");
         String left = wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l").out().strip();
         assertEquals("0", left, "left running in the distribution");
     }
@@ -214,7 +217,7 @@ class WslProbeTest {
         List<String> record = p.orphanRecord();
         assertEquals(WslExecTarget.ORPHAN_KIND, record.get(0), String.valueOf(record));
         List<String> fields = record.subList(1, record.size());
-        Await.holdsWithin(() -> sleeps().equals("2"), Duration.ofSeconds(10));
+        Await.until(() -> sleeps().equals("2"), "both sleeps running");
         assertEquals("2", sleeps(), "both sleeps running");
 
         // The crash: wsl.exe here dies with Editora (the only one still running is the program's).
@@ -227,8 +230,7 @@ class WslProbeTest {
         clients.forEach(ProcessHandle::destroyForcibly);
         assertTrue(p.waitFor(20, TimeUnit.SECONDS), "the launcher ended");
         // Up to a second for them to end with it, if they do (the report says how many were left).
-        Await.holdsWithin(() -> sleeps().equals("0"), Duration.ofSeconds(1));
-        String survived = sleeps();
+        String survived = Await.holdsWithin(() -> sleeps().equals("0"), Duration.ofSeconds(1)) ? "0" : sleeps();
         System.out.println("WSL probe: after its launcher was killed, " + survived + " of 2 sleeps were left running");
 
         if (!survived.equals("0")) {
@@ -238,7 +240,7 @@ class WslProbeTest {
             assertEquals(survived, sleeps());
 
             assertTrue(WslExecTarget.reapOrphan(fields));
-            Await.holdsWithin(() -> sleeps().equals("0"), Duration.ofSeconds(10));
+            Await.until(() -> sleeps().equals("0"), "the group stopped");
             String left = sleeps();
             assertEquals("0", left, "stopped with its group");
         }

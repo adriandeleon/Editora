@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -101,7 +100,7 @@ class MarkdownRendererFxTest {
                     .findFirst()
                     .orElseThrow(() -> new AssertionError(info + " renders as a highlightable code block"));
             // the tokens land from a background thread
-            OnFx.holdsWithin(() -> collect(flow, Text.class).size() > 1, Duration.ofSeconds(10));
+            OnFx.until(() -> collect(flow, Text.class).size() > 1, "the code block's tokens");
             List<Text> runs = FxTestSupport.callOnFx(() -> collect(flow, Text.class));
             List<Text> found = runs;
             Function<String, List<String>> classesOf = text -> found.stream()

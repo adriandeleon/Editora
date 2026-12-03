@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -51,7 +50,7 @@ class SessionRestoreTabHeaderFxTest {
 
         FxWindowFixture fx = FxWindowFixture.create(cfg, false, false, false, List.of(), controller -> {});
         try {
-            Await.holdsWithin(() -> onFx(() -> allLoaded(fx, files)), Duration.ofSeconds(20));
+            Await.until(() -> onFx(() -> allLoaded(fx, files)), "every restored file loaded");
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
                 int seen = 0;
