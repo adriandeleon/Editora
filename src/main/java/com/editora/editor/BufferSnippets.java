@@ -40,6 +40,9 @@ final class BufferSnippets {
     BiFunction<String, String, Snippet> snippetOfferProvider = (lang, prefix) -> null;
 
     boolean snippetTabExpansion = true;
+    /** {@code Settings.emmet}: whether Tab expands an Emmet abbreviation in HTML where no snippet's trigger ends. */
+    boolean emmet = true;
+
     private UnaryOperator<@Nullable Path> snippetWorkspaceRoot = file -> null;
     private Consumer<int[]> snippetProgress = progress -> {};
     private @Nullable SnippetFieldOverlay snippetOverlay; // lazily attached when the first session starts
@@ -217,6 +220,28 @@ final class BufferSnippets {
         this.snippetTabExpansion = on;
     }
 
+    /** {@code Settings.emmet}: whether Tab expands an Emmet abbreviation in HTML ({@link Emmet#expandsOnTab}). */
+    void setEmmet(boolean on) {
+        this.emmet = on;
+    }
+
+    /**
+     * {@code emmet.expandAbbreviation}: expands the Emmet abbreviation that ends at the caret, whatever it names (a word
+     * Tab leaves alone, such as {@code my-card}, too). Returns whether there was one.
+     */
+    boolean expandEmmetAtCaret() {
+        CodeArea a = b.focusedArea;
+        if (!b.isEditable() || a.getSelection().getLength() > 0) {
+            return false;
+        }
+        TabExpansion.Match m = SnippetTyping.emmetAtCaret(a);
+        if (m == null) {
+            return false;
+        }
+        startSnippet(a, m.snippet(), m.start(), a.getCaretPosition());
+        return true;
+    }
+
     /** A file's project root ({@code WORKSPACE_*}), and who hears the active field's {position, count} (null = ended). */
     void setSnippetHooks(UnaryOperator<@Nullable Path> root, Consumer<int[]> progress) {
         this.snippetWorkspaceRoot = root == null ? file -> null : root;
@@ -325,7 +350,7 @@ final class BufferSnippets {
         if (!b.isEditable() || !snippetTabExpansion || a.getSelection().getLength() > 0) {
             return false;
         }
-        TabExpansion.Match m = SnippetTyping.triggerAtCaret(a, b.language, b.isProse(), snippetProvider);
+        TabExpansion.Match m = SnippetTyping.triggerAtCaret(a, b.language, b.isProse(), snippetProvider, false, emmet);
         if (m != null) {
             startSnippet(a, m.snippet(), m.start(), a.getCaretPosition());
         }

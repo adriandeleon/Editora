@@ -171,7 +171,8 @@ final class BufferCompletionHost implements BufferCompletion.Host {
                 b.language,
                 isProse(),
                 tabOnly ? b.snippetKeys.snippetProvider : b.snippetKeys.snippetOfferProvider,
-                !tabOnly);
+                !tabOnly,
+                tabOnly && b.snippetKeys.emmet); // Tab only: a ghost of <div></div> under every tag word typed is noise
     }
 
     @Override

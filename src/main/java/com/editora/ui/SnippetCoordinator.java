@@ -96,6 +96,7 @@ final class SnippetCoordinator {
         buffer.setSnippetProvider((lang, prefix) -> manager.byTabTrigger(buffer.snippetLanguage(lang), prefix));
         buffer.setSnippetOfferProvider((lang, prefix) -> manager.byPrefix(buffer.snippetLanguage(lang), prefix));
         buffer.setSnippetTabExpansion(host.settings().isSnippetTabExpansion());
+        buffer.setEmmet(host.settings().isEmmet());
         buffer.setSnippetHooks(file -> ops.projectRoot(), progress -> sessionMoved(buffer, progress));
         // A Tab before a language's snippets are in memory waits for them rather than missing them.
         buffer.setSnippetLoading(new SnippetLoading() {
@@ -117,6 +118,14 @@ final class SnippetCoordinator {
     void applySettings() {
         boolean on = host.settings().isSnippetTabExpansion();
         host.forEachBuffer(b -> b.setSnippetTabExpansion(on));
+    }
+
+    /** {@code emmet.expandAbbreviation}: the Emmet abbreviation before the caret, expanded; says when there is none. */
+    void expandEmmet() {
+        EditorBuffer b = host.activeBuffer();
+        if (b != null && !b.expandEmmetAtCaret()) {
+            host.setStatus(tr("status.emmet.none"));
+        }
     }
 
     void toggleTabExpansion() {

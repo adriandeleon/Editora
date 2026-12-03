@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Emmet in HTML.** Tab after an abbreviation such as `ul>li.item$*3`, `nav>a{Home}+a{About}` or `.card>h2+p` expands
+  it in HTML files and HTML templates where no snippet matches: elements, `#id`, `.class`, `[attributes]`, `{text}`,
+  `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
+  and elements are tab stops. A plain word is left alone; **Emmet: Expand Abbreviation** expands any abbreviation, and
+  Settings → Snippets turns the Tab expansion off.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,

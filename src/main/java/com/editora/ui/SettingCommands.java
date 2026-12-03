@@ -533,6 +533,7 @@ final class SettingCommands {
                 Settings::getJavaExcludedTypes,
                 ", ",
                 Settings::setJavaExcludedTypes));
+        items.add(new Flag(key("settings.emmet"), Settings::isEmmet, Settings::setEmmet));
         items.add(
                 new Flag(key("settings.lsp.formatOnSave"), Settings::isLspFormatOnSave, Settings::setLspFormatOnSave));
         items.add(list(

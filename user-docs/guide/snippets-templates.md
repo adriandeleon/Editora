@@ -177,8 +177,8 @@ snippets inside a `<style>`, JavaScript snippets inside a `<script>`, and none
 inside a tag, so `col` in a stylesheet offers `color` rather than `<col>`.
 Where you are is read back to the `<script>` or `<style>` start tag, up to
 100,000 characters back, so a long inline script still counts. HTML templates
-(Jinja, Twig, ERB…) and Handlebars files get the HTML snippets. There is no
-Emmet; see [what the HTML server does not do](/docs/html-language-server#what-it-does-not-do).
+(Jinja, Twig, ERB…) and Handlebars files get the HTML snippets. Where no
+snippet matches, Tab expands an [Emmet abbreviation](/docs/html#emmet).
 
 ### XML snippets
 
