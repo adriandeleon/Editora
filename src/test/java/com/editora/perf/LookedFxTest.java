@@ -206,6 +206,30 @@ class LookedFxTest {
         assertEquals(List.of(), onFx);
     }
 
+    /**
+     * Regression: the FX ask read the kept answer back right after starting the probe behind it, so a probe whose
+     * thread landed first made the FX answer the probe's instead of the cold one (CI flake: "the cold answer
+     * meanwhile"). Here the probe's own thread always lands before the ask goes on.
+     */
+    @Test
+    void theColdAnswerHoldsEvenWhenTheProbeBehindLandsFirst() throws Exception {
+        List<String> learned = new CopyOnWriteArrayList<>();
+        ProbeCache<String, Boolean> cache = new ProbeCache<String, Boolean>(
+                        "cold-probe-lands-first", key -> Boolean.FALSE, Boolean.TRUE)
+                .onLearned(learned::add);
+        OffFx.runnerForTest((name, task) -> {
+            Thread probe = Thread.ofVirtual().name(name).start(task);
+            try {
+                probe.join(); // the probe lands before the ask reads on
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertEquals(Boolean.TRUE, onFx(() -> cache.get("k")), "the cold answer meanwhile");
+        waitUntil(() -> learned.contains("k"));
+        assertEquals(Boolean.FALSE, onFx(() -> cache.get("k")), "the probe's answer once it is told");
+    }
+
     @Test
     void allKnownChecksWithoutLookingAndALookOffTheFxThreadFillsIt() throws Exception {
         AtomicInteger looks = new AtomicInteger();

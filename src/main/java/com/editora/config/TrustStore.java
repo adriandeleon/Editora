@@ -87,6 +87,10 @@ public class TrustStore {
                 continue;
             }
             Path trusted = parse(e.getKey());
+            // The key as the folder resolves now: one trusted on the FX thread before its real path was known is
+            // stored as it was spelled (canonical never looks there), and on macOS a temp folder's /var/… spelling
+            // resolves to /private/var/… — every environment in a folder trusted that way was held back.
+            trusted = trusted == null ? null : PathKeys.canonical(trusted);
             // Same filesystem only: a trusted local /srv/app says nothing about /srv/app on a server, and
             // paths of two providers cannot be compared at all.
             if (trusted != null && trusted.getFileSystem() == key.getFileSystem() && key.startsWith(trusted)) {

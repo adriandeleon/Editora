@@ -38,6 +38,16 @@ class PythonInterpreterStatusFxTest {
         return file;
     }
 
+    /**
+     * A folder under {@link #work} reached through a symbolic link, as a macOS temp folder is ({@code /var/…} links to
+     * {@code /private/var/…}): a folder trusted on the FX thread is stored as it was spelled, and its {@code .venv}
+     * was held back as untrusted on every cold macOS shard.
+     */
+    private Path linkedWork() throws Exception {
+        Path real = Files.createDirectories(work.resolve("real"));
+        return Files.createSymbolicLink(work.resolve("linked"), real);
+    }
+
     private static String statusItem(MainController c) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             var node = c.stage.getScene().getRoot().lookup(".status-python");
@@ -62,7 +72,7 @@ class PythonInterpreterStatusFxTest {
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
         FxTestSupport.bootToolkit();
-        Path project = Files.createDirectories(work.resolve("proj"));
+        Path project = Files.createDirectories(linkedWork().resolve("proj"));
         Files.writeString(project.resolve("pyproject.toml"), "[project]\nname = \"p\"\n");
         Files.writeString(Files.createDirectories(project.resolve(".venv")).resolve("pyvenv.cfg"), "home = /usr\n");
         Path venvPython = fakePython(project.resolve(".venv/bin/python"), "3.99.1");
@@ -110,7 +120,7 @@ class PythonInterpreterStatusFxTest {
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
         FxTestSupport.bootToolkit();
-        Path repo = Files.createDirectories(work.resolve("repo"));
+        Path repo = Files.createDirectories(linkedWork().resolve("repo"));
         Path backend = Files.createDirectories(repo.resolve("backend"));
         Files.writeString(backend.resolve("pyproject.toml"), "[project]\nname = \"b\"\n");
         Files.writeString(Files.createDirectories(backend.resolve(".venv")).resolve("pyvenv.cfg"), "home = /usr\n");
