@@ -131,8 +131,7 @@ public final class CoverageReport {
     }
 
     private static boolean caseInsensitiveFileSystem() {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        return os.contains("win") || os.contains("mac");
+        return com.editora.Os.isWindows() || com.editora.Os.isMac();
     }
 
     private static String lastSegment(String p) {
