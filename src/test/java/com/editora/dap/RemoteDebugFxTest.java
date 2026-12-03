@@ -311,7 +311,7 @@ class RemoteDebugFxTest {
 
         debug(sftp.remotePath("my app/main.py"), "python");
 
-        Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(30));
+        Await.until(() -> !errors.isEmpty(), "an error reported");
         assertTrue(errors.stream().anyMatch(e -> e.contains("debugpy is not installed")), errors.toString());
     }
 }

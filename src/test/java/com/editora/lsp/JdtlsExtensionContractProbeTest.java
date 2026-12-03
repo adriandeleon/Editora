@@ -82,9 +82,11 @@ class JdtlsExtensionContractProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
+            Await.until(s::isInitialized, "real handshake", Duration.ofSeconds(70));
             assertTrue(s.isInitialized(), "real handshake");
-            Await.holdsWithin(() -> s.capabilities().getSignatureHelpProvider() != null, Duration.ofSeconds(20));
+            Await.until(
+                    () -> s.capabilities().getSignatureHelpProvider() != null,
+                    "jdtls's dynamic signature-help registration");
             assertNotNull(
                     s.capabilities().getSignatureHelpProvider(),
                     "jdtls dynamic signature-help registration must update effective capabilities");
@@ -202,11 +204,11 @@ class JdtlsExtensionContractProbeTest {
             assertFalse(items.isEmpty());
             record("firstResolvedCompletion", get(s.resolveCompletion(items.get(0))));
             s.didChange(uri, SOURCE.replace("private int count", "private MissingType count"));
-            Await.holdsWithin(
+            Await.until(
                     () -> diagnostics.stream()
                             .anyMatch(d -> d.getDiagnostics().stream()
                                     .anyMatch(x -> x.getMessage().toString().contains("MissingType"))),
-                    Duration.ofSeconds(30));
+                    "live diagnostic after incremental change");
             assertTrue(
                     diagnostics.stream()
                             .anyMatch(d -> d.getDiagnostics().stream()
@@ -267,7 +269,7 @@ class JdtlsExtensionContractProbeTest {
             assertTrue(session.start());
             session.didOpen(api.toUri().toString(), "java", apiText);
             session.didOpen(app.toUri().toString(), "java", appText);
-            Await.holdsWithin(session::isInitialized, Duration.ofSeconds(90));
+            Await.until(session::isInitialized, "Gradle workspace handshake", Duration.ofSeconds(90));
             assertTrue(session.isInitialized(), "Gradle workspace handshake");
             assertFalse(get(session.documentSymbol(api.toUri().toString())).isEmpty());
             assertFalse(get(session.documentSymbol(app.toUri().toString())).isEmpty());

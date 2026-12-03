@@ -81,7 +81,7 @@ class JdtlsJavaScriptShadowProbeTest {
             // Completion offers a type that needs an import; the import goes after the shebang line.
             Position at = new Position(3, "    ArrayLis".length());
             CompletionItem[] offered = new CompletionItem[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> {
                         try {
                             offered[0] =
@@ -100,6 +100,7 @@ class JdtlsJavaScriptShadowProbeTest {
                         }
                         return offered[0] != null;
                     },
+                    "java.util's ArrayList offered through the stand-in",
                     Duration.ofSeconds(60));
             CompletionItem arrayList = offered[0];
             assertNotNull(arrayList, "the script should complete through its stand-in");

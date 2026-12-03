@@ -100,7 +100,7 @@ class JdtlsSuperMethodProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
+            Await.until(s::isInitialized, "real handshake", Duration.ofSeconds(70));
             assertTrue(s.isInitialized(), "real handshake");
             var symbols = get(s.documentSymbol(uri));
             record("documentSymbols", symbols);

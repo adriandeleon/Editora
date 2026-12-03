@@ -110,8 +110,9 @@ class TypeScriptServerNodeProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "typescriptreact", text));
-            Await.holdsWithin(() -> manager.supportsLinkedEditing(file), Duration.ofSeconds(90));
-            assertTrue(manager.supportsLinkedEditing(file), "the TypeScript server did not get ready:\n" + status);
+            assertTrue(
+                    Await.holdsWithin(() -> manager.supportsLinkedEditing(file), Duration.ofSeconds(90)),
+                    () -> "the TypeScript server did not get ready:\n" + status);
 
             LinkedEditRanges div = linked(manager, file, 0, 25);
             assertEquals(

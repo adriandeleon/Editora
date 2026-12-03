@@ -57,8 +57,9 @@ class CssColorPresentationNodeProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "css", text));
-            Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60));
-            assertTrue(manager.supportsDocumentColor(file), "the CSS server did not get ready:\n" + status);
+            assertTrue(
+                    Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60)),
+                    () -> "the CSS server did not get ready:\n" + status);
 
             CompletableFuture<List<ColorSwatch>> colors = new CompletableFuture<>();
             manager.documentColors(file, colors::complete);
