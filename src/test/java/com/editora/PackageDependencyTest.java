@@ -55,6 +55,8 @@ class PackageDependencyTest {
             // The toolkit-free text model the editor shares with lsp, search, crypto, template and editops:
             // LSP value types, fold regions, search matching, language detection.
             "text",
+            // Live collaboration's toolkit-free sync core; editor.collab is its presentation in the buffer.
+            "collab",
             // Pure per-format parsers and detectors behind the gutter Run/Test markers and the previews.
             "cron",
             "csv",

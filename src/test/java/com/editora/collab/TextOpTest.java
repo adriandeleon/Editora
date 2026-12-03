@@ -143,6 +143,28 @@ class TextOpTest {
     }
 
     @Test
+    void anEditorsBatchIsTakenBackWithoutReadingTheDocument() {
+        String doc = "one\ntwo\n";
+        List<TextOp.Replacement> batch =
+                List.of(new TextOp.Replacement(0, "one", "ONE!"), new TextOp.Replacement(5, "two", ""));
+        String after = TextOp.fromReplacements(doc.length(), batch).apply(doc);
+        assertEquals("ONE!\n\n", after);
+        assertEquals(doc, TextOp.inverseOf(doc.length(), batch).apply(after));
+    }
+
+    @Test
+    void insertedRangesAndTheFirstChangeAreInTheResultingDocument() {
+        TextOp a = op(2, "XY", -1, 3, "Z", 1); // "abcdefg" -> "abXYdefZg"
+        assertEquals("abXYdefZg", a.apply("abcdefg"));
+        List<int[]> ranges = a.insertedRanges();
+        assertEquals(2, ranges.size());
+        assertEquals(List.of(2, 4), List.of(ranges.get(0)[0], ranges.get(0)[1]));
+        assertEquals(List.of(7, 8), List.of(ranges.get(1)[0], ranges.get(1)[1]));
+        assertEquals(2, a.firstChange());
+        assertEquals(-1, TextOp.identity(3).firstChange());
+    }
+
+    @Test
     void lengthsThatOverflowAreRefused() {
         assertThrows(
                 ArithmeticException.class,

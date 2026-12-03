@@ -370,6 +370,9 @@ final class WindowCommandRegistrar {
 
         void onNew();
 
+        /** Collaborate: Mirror into New Window (live collaboration's test bed, see {@code CollabMirror}). */
+        void mirrorActiveIntoNewWindow();
+
         void onOpen();
 
         void openActiveAsText();
@@ -540,6 +543,7 @@ final class WindowCommandRegistrar {
                 host.windowManager().newWindow();
             }
         }));
+        host.registry().register(Command.of("collab.mirrorToNewWindow", host::mirrorActiveIntoNewWindow));
         host.registry().register(Command.of("file.open", host::onOpen));
         host.registry()
                 .register(Command.of(

@@ -40,4 +40,7 @@ public sealed interface CollabMessage {
 
     /** Guest → host: send me a {@link Snapshot}; I am too far behind (or out of step). */
     record Resync(String doc) implements CollabMessage {}
+
+    /** Host → guests: {@code peer} left; take their carets away. */
+    record Gone(String doc, String peer) implements CollabMessage {}
 }

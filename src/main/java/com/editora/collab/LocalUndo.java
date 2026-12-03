@@ -54,7 +54,14 @@ public final class LocalUndo {
      * {@code merge}, it joins the newest entry and one Undo takes both back. A new edit clears the redo history.
      */
     public void record(TextOp edit, TextOp.TextSlice before, boolean merge) {
-        TextOp inverse = edit.invert(before);
+        recordInverse(edit.invert(before), merge);
+    }
+
+    /**
+     * As {@link #record}, given the edit's inverse already (an editor that knows what each replacement removed
+     * builds it without reading the document: {@link TextOp#inverseOf}).
+     */
+    public void recordInverse(TextOp inverse, boolean merge) {
         redo.clear();
         if (merge && !undo.isEmpty()) {
             TextOp both = inverse.compose(undo.pop()); // undo the newer edit first, then the older
@@ -70,6 +77,12 @@ public final class LocalUndo {
         if (undo.size() > capacity) {
             undo.removeLast();
         }
+    }
+
+    /** Forgets both histories (a resync replaced the document). */
+    public void clear() {
+        undo.clear();
+        redo.clear();
     }
 
     /** Carries both histories past a remote edit that has just been applied to the current document. */

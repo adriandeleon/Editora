@@ -1252,6 +1252,16 @@ public class WindowManager {
         return stage;
     }
 
+    /** The controller of the window {@code stage} shows, or null if it is not one of this manager's windows. */
+    public @Nullable MainController controllerOf(Stage stage) {
+        for (Holder h : windows) {
+            if (h.stage() == stage) {
+                return h.controller();
+            }
+        }
+        return null;
+    }
+
     /**
      * Opens OS-delivered files (macOS Finder "Open With" → the AppKit {@code openFiles} Apple Event) into the
      * focused window, building the no-project window if none is open. On macOS the path arrives via an Apple

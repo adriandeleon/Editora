@@ -66,6 +66,7 @@ public final class CollabCodec {
             case CollabMessage.Snapshot m ->
                 o.put("t", "snapshot").put("d", m.doc()).put("r", m.revision()).put("text", m.text());
             case CollabMessage.Resync m -> o.put("t", "resync").put("d", m.doc());
+            case CollabMessage.Gone m -> o.put("t", "gone").put("d", m.doc()).put("p", m.peer());
         }
         try {
             return MAPPER.writeValueAsString(o);
@@ -94,6 +95,7 @@ public final class CollabCodec {
             case "presence" -> new CollabMessage.Presence(doc, revision(o), id(o, "p"), readSelection(o.get("sel")));
             case "snapshot" -> new CollabMessage.Snapshot(doc, revision(o), text(o, "text", Integer.MAX_VALUE));
             case "resync" -> new CollabMessage.Resync(doc);
+            case "gone" -> new CollabMessage.Gone(doc, id(o, "p"));
             default -> throw new MalformedMessageException("unknown message type " + type);
         };
     }

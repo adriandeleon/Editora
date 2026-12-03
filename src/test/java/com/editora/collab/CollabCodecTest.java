@@ -25,7 +25,8 @@ class CollabCodecTest {
                 new CollabMessage.Presence("d", 9, "ben", SEL),
                 new CollabMessage.Snapshot("d", 0, ""),
                 new CollabMessage.Snapshot("d", 12, "whole\ntext 😀"),
-                new CollabMessage.Resync("d"));
+                new CollabMessage.Resync("d"),
+                new CollabMessage.Gone("d", "ana"));
         for (CollabMessage m : all) {
             assertEquals(m, CollabCodec.decode(CollabCodec.encode(m)), m.toString());
         }
@@ -66,7 +67,8 @@ class CollabCodecTest {
                 "{\"t\":\"submit\",\"d\":\"d\",\"r\":1,\"op\":[1],\"sel\":[[-1,0]]}",
                 "{\"t\":\"presence\",\"d\":\"d\",\"r\":1,\"p\":\"x\"}",
                 "{\"t\":\"edit\",\"d\":\"d\",\"r\":1,\"op\":[1]}",
-                "{\"t\":\"snapshot\",\"d\":\"d\",\"r\":1}");
+                "{\"t\":\"snapshot\",\"d\":\"d\",\"r\":1}",
+                "{\"t\":\"gone\",\"d\":\"d\"}");
         for (String json : bad) {
             assertThrows(CollabCodec.MalformedMessageException.class, () -> CollabCodec.decode(json), json);
         }

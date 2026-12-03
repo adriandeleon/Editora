@@ -1,0 +1,31 @@
+package com.editora.collab;
+
+import java.util.Map;
+
+/**
+ * What a sync endpoint needs from the editor holding the document. The editor implements it on the FX thread;
+ * tests implement it over a plain string.
+ */
+public interface DocumentPort {
+
+    /** The whole document now: the snapshot a joining guest starts from. */
+    String text();
+
+    /** Applies an edit someone else made, already in this document's terms. Must not be reported back as local. */
+    void applyRemote(TextOp op, String peer);
+
+    /** Replaces the whole document (the first snapshot, or a resync). Must not be reported back as local. */
+    void reset(String text);
+
+    /** The other participants' selections, in this document's terms, after any change to any of them. */
+    void peers(Map<String, Selection> selections);
+
+    /** The session is over for this document: the link closed or the host left. */
+    void ended();
+
+    /**
+     * A guest fell out of step and asked the host for the document again: hold edits (make the document read-only)
+     * until the next {@link #reset}.
+     */
+    default void outOfStep() {}
+}

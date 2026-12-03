@@ -2571,8 +2571,60 @@ public class EditorBuffer implements TabContent {
     }
 
     public void dispose() {
+        List<Runnable> hooks = disposeHooks;
+        if (!disposed && hooks != null) {
+            disposeHooks = null;
+            for (Runnable hook : hooks) {
+                hook.run(); // a live-collaboration session leaves before the buffer is torn down
+            }
+        }
         wiring.dispose();
     }
+
+    /** Run once when this buffer is disposed (its tab closed); made with the first one (most buffers have none). */
+    private @Nullable List<Runnable> disposeHooks;
+
+    /** Runs {@code hook} when this buffer is disposed, before anything of it is torn down. */
+    public void onDispose(Runnable hook) {
+        if (disposeHooks == null) {
+            disposeHooks = new ArrayList<>(1);
+        }
+        disposeHooks.add(hook);
+    }
+
+    /**
+     * Puts a live-collaboration overlay (other people's carets) over this buffer's text, in its layer of the stack.
+     * Returns {@code overlay}.
+     */
+    public <T extends Region> T attachPresenceOverlay(T overlay) {
+        return overlays.attachLazyOverlay(overlay, OverlayLayer.PRESENCE);
+    }
+
+    /** Takes an overlay put there by {@link #attachPresenceOverlay} away again. */
+    public void detachOverlay(Node overlay) {
+        root.getChildren().remove(overlay);
+    }
+
+    /**
+     * Gives the document {@code manager} as its undo history, in both views (a live-collaboration session keeps
+     * each person's own history). {@link #restoreUndoHistory()} puts the editor's own back, empty.
+     */
+    public void useUndoManager(org.fxmisc.undo.UndoManager<?> manager) {
+        sessionUndo = manager;
+        undo.applyUndoMode();
+    }
+
+    /** Puts the editor's own (bounded, empty) undo history back after {@link #useUndoManager}. */
+    public void restoreUndoHistory() {
+        sessionUndo = null;
+        undo.applyUndoMode();
+    }
+
+    /**
+     * The undo history a live-collaboration session gave this document ({@link #useUndoManager}), kept through
+     * anything that re-applies the undo mode while the session lasts; null outside a session.
+     */
+    org.fxmisc.undo.@Nullable UndoManager<?> sessionUndo;
 
     /**
      * Set on {@link #dispose()}; {@link BufferHighlighter#applyHighlighting()} and the TODO scan refuse to dispatch once

@@ -72,6 +72,13 @@ final class BufferUndo {
     }
     /** Picks the undo manager for the current mode: none for large/huge files, bounded otherwise. */
     void applyUndoMode() {
+        if (b.sessionUndo != null) { // a live-collaboration session's own-edits-only history, for as long as it lasts
+            b.area.setUndoManager(b.sessionUndo);
+            if (b.area2 != null) {
+                b.area2.setUndoManager(b.sessionUndo);
+            }
+            return;
+        }
         b.area.setUndoManager(b.largeFile ? UndoUtils.noOpUndoManager() : boundedUndoManager());
         if (b.area2 != null) {
             b.area2.setUndoManager(b.area.getUndoManager());

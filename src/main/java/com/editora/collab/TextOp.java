@@ -335,6 +335,50 @@ public final class TextOp {
     }
 
     /**
+     * The inverse of {@link #fromReplacements}{@code (length, replacements)}, without reading any document: each
+     * replacement taken back, last first. {@code length} is the document's length before the batch.
+     */
+    public static TextOp inverseOf(int length, List<Replacement> replacements) {
+        int after = length;
+        for (Replacement r : replacements) {
+            after += r.inserted().length() - r.removed().length();
+        }
+        List<Replacement> back = new ArrayList<>(replacements.size());
+        for (int i = replacements.size() - 1; i >= 0; i--) {
+            Replacement r = replacements.get(i);
+            back.add(new Replacement(r.position(), r.inserted(), r.removed()));
+        }
+        return fromReplacements(after, back);
+    }
+
+    /** The ranges of the document this operation leaves that it inserted, first to last, as {start, end}. */
+    public List<int[]> insertedRanges() {
+        List<int[]> out = new ArrayList<>();
+        int o = 0;
+        for (Part p : parts) {
+            if (p instanceof Insert s) {
+                out.add(new int[] {o, o + s.length()});
+            }
+            if (!(p instanceof Delete)) {
+                o += p.length();
+            }
+        }
+        return out;
+    }
+
+    /** Where in the document this operation leaves its first change is, or -1 if it changes nothing. */
+    public int firstChange() {
+        int o = 0;
+        for (Part p : parts) {
+            if (!(p instanceof Retain)) {
+                return o;
+            }
+            o += p.length();
+        }
+        return -1;
+    }
+
+    /**
      * This operation as replacements of ranges of its base document, last first: applied in that order, each one's
      * range is still where it was, which is how an editor's multi-change applies them.
      */

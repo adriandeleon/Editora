@@ -321,10 +321,48 @@ not merged.
    undo, redo, caret moves, host edits, messages read in random order, every message through the codec)
    ending with every document equal to the host's; an undo fuzz where undoing everything never removes
    another person's text. Swapping the guest's tie rule makes the simulation fail on its first seed.
-2. **In the editor, one process** — `com.editora.editor.collab`: capture and apply, the `remoteApplying`
-   flag and everything that reads it, undo rebase, the presence overlay, recent-edit tint, gutter bars,
-   scrollbar and minimap markers. A developer command, `Collaborate: Mirror into New Window`, joins two
-   windows of one Editora through the in-memory transport — the test bed for everything after.
+2. **In the editor, one process — done 2026-12-02.** About 1 600 lines, 660 of tests.
+   - Session layer, still toolkit-free (`com.editora.collab`): `HostEndpoint` (guests' links, ordering,
+     forwarding, carets, a protocol-breaking guest disconnected, a stale one re-sent the document),
+     `GuestEndpoint` (snapshot first, then edits; out of step → asks for the document again), `CollabLink` and
+     `InMemoryLink` (two editors in one process, frames still through the codec), `DocumentPort` (what an
+     endpoint needs from an editor), a `Gone` message for someone leaving.
+   - In the buffer (`com.editora.editor.collab`): `BufferCollab` turns each local change batch into one
+     operation and applies remote ones as one multi-change, collapsing a caret an insert landed on;
+     `CollabUndoManager` is the area's undo manager for the session (own edits only, via `LocalUndo`); its
+     `isPerformingAction()` is true while a remote edit is applied, so tag mirroring, auto-close, snippet
+     fields and completion leave a remote edit alone exactly as they leave an undo alone — no echoed edits.
+     `PresenceOverlay` draws other people's selections, carets, name flags (3 s after they last did
+     something), a fading wash over text they just typed (one wash per run of typing), and a tick at the
+     right edge for the line each one is on. Colours are the theme's six categorical `lane` hues
+     (`ThemeProbes`), not fixed ones (ICON-08), and never a state's red, amber or green (ICON-18).
+   - `EditorBuffer` gained `onDispose`, `attachPresenceOverlay`/`detachOverlay` (new `OverlayLayer.PRESENCE`)
+     and `useUndoManager`/`restoreUndoHistory`. While a session lasts, `BufferUndo.applyUndoMode` keeps the
+     session's history: anything that re-applied the undo mode mid-session (leaving read-only, a mode
+     toggle) used to put the editor's own history back. Found by the FX test, which now pins it.
+   - `Collaborate: Mirror into New Window` (`collab.mirrorToNewWindow`, eight catalogs): shares the active
+     buffer and opens a guest copy in a new window. Encrypted, large-file, narrowed, filtered and read-only
+     buffers are refused with the reason.
+   - Tests: `EndpointsTest` (join, both-way edits, carets, late joiner, leaving, host stop, garbage from a
+     guest, a guest behind the log, 300 random sessions with three guests ending in step);
+     `CollabBuffersFxTest` (two real buffers: same text, caret and selection kept through a remote edit, no
+     selection from an insert at the caret, own-only Undo/Redo, remote edits flagged as not typed, the
+     session history surviving an undo-mode reset, carets and washes reaching the overlay, closing the
+     host's tab ending the guest's session, the mirror command end to end in two windows). Guard tests,
+     `CommandSweepFxTest`, the undo suites, `PerfBudgetFxTest` and `KeystrokeCostFxTest` pass.
+   - Not done in phase 2, carried forward:
+     - Gutter attribution bars and minimap markers (the overlay's right-edge tick stands in).
+     - A split's second view shows no overlay (no follower yet).
+     - The collapsed-caret fix covers the primary caret only, not extra carets.
+     - Completion closes on every remote edit (it treats one like an undo); with two people typing, a popup
+       will keep closing. It should close only when the edit touches its range.
+     - Narrowing or filtering a shared buffer ends the session (checked per local edit; untested).
+     - The mirror's window is an ordinary untitled window: it is restored, empty, on the next launch, and
+       the copy asks to be saved when closed.
+     - A resync drops a guest's unacknowledged edits instead of offering them back.
+     - Typing cost during a session is not measured yet (the `collab` perf mode). With no session there is
+       no listener, and the per-tab budget and keystroke cost tests are unchanged.
+     - User guide page and changelog entry: with the pull request.
 3. **Over the network** — TLS WebSocket host and client, invites and admit, roles, the `collab:` filesystem
    and the shared project tree, save through the host, the Participants panel, status bar item, tab and tree
    dots, Follow, disconnect and reconnect, the share rules and safety checks, settings (name, colour, port,
@@ -334,7 +372,7 @@ not merged.
    shared review threads, the SSH relay, the MCP agent as a participant, viewers with a "raise hand" to ask for
    edit.
 
-Rough size: phase 1 came to about 2 100 lines with tests; phase 2 about 2 000, phase 3 about 3 000.
+Rough size: phase 1 came to about 2 100 lines with tests, phase 2 to about 2 300; phase 3 about 3 000.
 
 ## Decisions for adl
 
