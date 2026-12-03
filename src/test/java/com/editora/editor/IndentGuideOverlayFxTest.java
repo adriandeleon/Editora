@@ -1,6 +1,5 @@
 package com.editora.editor;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -148,7 +147,7 @@ class IndentGuideOverlayFxTest {
     }
 
     /**
-     * Asserts that the guides of {@code line} settle on {@code expected} within three seconds. A paint made for
+     * Asserts that the guides of {@code line} settle on {@code expected} in time. A paint made for
      * an old layout that nothing asks to redo stays wrong however long one waits — which is the failure.
      */
     private static void assertGuides(EditorBuffer buffer, int line, Expected expected, String what) throws Exception {
@@ -159,7 +158,7 @@ class IndentGuideOverlayFxTest {
                     last.set(1, expected.get());
                     return matches(last.get(0), last.get(1));
                 }),
-                Duration.ofSeconds(3));
+                Await.DEFAULT_TIMEOUT);
         List<Double> got = last.get(0);
         List<Double> want = last.get(1);
         assertTrue(matches(got, want), what + ": painted " + got + ", the text's columns " + want);
@@ -183,8 +182,7 @@ class IndentGuideOverlayFxTest {
             // 990 -> 1,010 lines, out of view: the line numbers gain a digit, nothing on screen is edited.
             EditorFx.onFx(() -> buffer.getArea().appendText(nested(20)));
             // the gutter is laid out wider in a later pulse
-            Await.holdsWithin(EditorFx.check(() -> columns.get().get(0) > before + 2), Duration.ofSeconds(3));
-            assertTrue(columns.get().get(0) > before + 2, "the fixture widens the gutter");
+            Await.until(EditorFx.check(() -> columns.get().get(0) > before + 2), "the fixture widens the gutter");
             assertGuides(buffer, line, columns, "after the gutter gained a digit");
 
             EditorFx.onFx(() -> buffer.setLineNumbersVisible(false));
@@ -241,7 +239,7 @@ class IndentGuideOverlayFxTest {
                         }
                         return starts.stream().distinct().count() == 1;
                     }),
-                    Duration.ofSeconds(3));
+                    Await.DEFAULT_TIMEOUT);
             assertEquals(1, starts.stream().distinct().count(), "where each line's text starts: " + starts);
         } finally {
             close(buffer, stage[0]);
@@ -266,7 +264,7 @@ class IndentGuideOverlayFxTest {
                         left[0] = now;
                         return same[0] >= 2;
                     }),
-                    Duration.ofSeconds(3));
+                    Await.DEFAULT_TIMEOUT);
             double textLeft = left[0];
 
             EditorFx.onFx(() -> buffer.getArea().scrollXToPixel(60));
@@ -293,7 +291,7 @@ class IndentGuideOverlayFxTest {
                         held[0] = visible.get().size() < all.get().size() ? held[0] + 1 : 0;
                         return held[0] >= 2;
                     }),
-                    Duration.ofSeconds(3));
+                    Await.DEFAULT_TIMEOUT);
             assertGuides(buffer, line, visible, "scrolled sideways");
             List<Double> got = painted(buffer, line);
             assertFalse(got.isEmpty(), "some guides are still on screen");

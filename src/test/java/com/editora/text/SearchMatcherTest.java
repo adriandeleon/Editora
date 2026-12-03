@@ -5,6 +5,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -179,21 +180,20 @@ class SearchMatcherTest {
     void aPathologicalRegexIsAbandonedRatherThanHangingForever() {
         // java.util.regex has no timeout and the pattern is VALID, so regexError() doesn't catch it — it used
         // to spin ~9 s (much longer as the input grows) on the FX thread. The default budget must bound it.
-        long start = System.nanoTime();
-        List<int[]> out = SearchMatcher.matches(EVIL_IN, EVIL_RE, true, true, false);
-        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-        assertTrue(elapsedMs < 4_000, "must abandon the runaway match near the ~1s budget, took " + elapsedMs + "ms");
-        assertNotNull(out); // returned at all — that's the point
+        // Told apart by the answer, not by timing it: a search that ran to the end (~9 s) would be complete.
+        SearchMatcher.Result out = SearchMatcher.search(EVIL_IN, EVIL_RE, true, true, false);
+        assertFalse(out.complete(), "the runaway match is abandoned at the budget, and says so");
+        assertNotNull(out.matches()); // returned at all — that's the point
     }
 
     @Test
     void aTinyBudgetBoundsItAlmostImmediately() {
         // A 1 ms budget aborts the same catastrophic match right away — proves the deadline actually fires,
         // not that the input happened to be tractable.
-        long start = System.nanoTime();
-        List<int[]> out = SearchMatcher.regexMatches(EVIL_IN, EVIL_RE, true, false, 1_000_000L); // 1 ms
-        assertTrue((System.nanoTime() - start) / 1_000_000 < 1_000, "bounded by the tiny budget");
-        assertNotNull(out);
+        SearchMatcher.Result out =
+                SearchMatcher.regexSearch(EVIL_IN, EVIL_RE, true, false, 1_000_000L, Integer.MAX_VALUE); // 1 ms
+        assertFalse(out.complete(), "abandoned by the tiny budget");
+        assertNotNull(out.matches());
     }
 
     @Test

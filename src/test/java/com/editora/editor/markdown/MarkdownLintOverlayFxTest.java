@@ -1,6 +1,5 @@
 package com.editora.editor.markdown;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,7 +66,7 @@ class MarkdownLintOverlayFxTest {
                     last.set(0, now);
                     return agree;
                 }),
-                Duration.ofSeconds(3));
+                Await.DEFAULT_TIMEOUT);
         return last.get(0);
     }
 
@@ -119,14 +118,14 @@ class MarkdownLintOverlayFxTest {
     }
 
     /**
-     * Re-reads until the squiggle sits where the text starts, for up to three seconds. An overlay that painted for
+     * Re-reads until the squiggle sits where the text starts. An overlay that painted for
      * the old gutter and was never asked to paint again stays wrong however long one waits — which is the failure.
      */
     private static double[] settled(EditorBuffer buffer) throws Exception {
         double[][] now = {squiggleAndText(buffer)};
         Await.holdsWithin(
                 EditorFx.check(() -> Math.abs((now[0] = squiggleAndText(buffer))[0] - now[0][1]) <= 2),
-                Duration.ofSeconds(3));
+                Await.DEFAULT_TIMEOUT);
         return now[0];
     }
 
@@ -269,7 +268,7 @@ class MarkdownLintOverlayFxTest {
                     painted.set(0, paintedBands(buffer[0]));
                     return painted.get(0).size() == seenRows[0] + 1;
                 }),
-                Duration.ofSeconds(5));
+                Await.DEFAULT_TIMEOUT);
         List<int[]> bands = painted.get(0);
         int rows = seenRows[0];
         assertTrue(rows >= 3, "the fixture wraps: " + rows);
