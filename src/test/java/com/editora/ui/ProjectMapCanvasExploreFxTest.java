@@ -256,7 +256,8 @@ class ProjectMapCanvasExploreFxTest {
             assertTrue(count > 5 && count < 120, "a screen of rows, not 1,200: " + count);
             System.out.println(
                     "[canvas] accessible rebuild over 1,201 rows: " + count + " items in " + micros[0] + " µs");
-            assertTrue(micros[0] < 2_000, "a rebuild is a small share of a pulse: " + micros[0] + " µs");
+            // The cost is reported, not budgeted (a loaded runner times anything): the count above is the check
+            // that a rebuild covers a screen of rows, not all 1,200.
         }
     }
 
@@ -320,24 +321,29 @@ class ProjectMapCanvasExploreFxTest {
             assertTrue(tooltip.contains(tr("project.map.tooltip.size", "0 B")), tooltip);
 
             // The FX cost: a full paint, and pans across the long column, with 5,900 rows laid out.
+            // The work a pan does is counted (row boxes made), not timed: a loaded runner times anything.
             double[] costs = FxTestSupport.callOnFx(() -> {
                 Region surface = h.surface();
+                MapProjectedRows boxes = FxTestSupport.field(surface, "boxes");
                 long t0 = System.nanoTime();
                 FxTestSupport.invoke(surface, "paintNow");
                 long paint = System.nanoTime() - t0;
                 long pans = 0;
+                long mostMade = 0;
                 for (int i = 0; i < 40; i++) {
                     long t = System.nanoTime();
+                    long made = boxes.made;
                     FxTestSupport.call(surface, "panBy", new Class<?>[] {double.class, double.class}, 0.0, 400.0);
                     FxTestSupport.invoke(surface, "paintNow");
                     pans += System.nanoTime() - t;
+                    mostMade = Math.max(mostMade, boxes.made - made);
                 }
-                return new double[] {paint / 1e6, pans / 40 / 1e6};
+                return new double[] {paint / 1e6, pans / 40 / 1e6, mostMade};
             });
             System.out.printf(
                     "[canvas] 5,000 + 900 rows: listed and shown in %d ms; paint %.2f ms; pan+paint %.2f ms%n",
                     listedMillis, costs[0], costs[1]);
-            assertTrue(costs[1] < 40, "a pan over the long folder stays well inside a frame budget: " + costs[1]);
+            assertTrue(costs[2] < 200, "a pan over the long folder makes the boxes of a screen of rows: " + costs[2]);
         }
     }
 

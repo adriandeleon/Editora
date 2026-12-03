@@ -397,6 +397,7 @@ class ProjectMapCardsExploreFxTest {
         root = Files.createDirectories(temp.resolve("project")).toRealPath();
         Path demo = Files.writeString(root.resolve("Slow.java"), "class Slow {\n}\n");
         List<Consumer<@Nullable List<SymbolNode>>> pending = new CopyOnWriteArrayList<>();
+        List<Boolean> shownWhenAsked = new CopyOnWriteArrayList<>();
         ProjectMapStructure structure = FxTestSupport.callOnFx(() -> new ProjectMapStructure(path -> null));
         try {
             FxTestSupport.runOnFx(() -> {
@@ -408,20 +409,19 @@ class ProjectMapCardsExploreFxTest {
 
                     @Override
                     public void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found) {
+                        // Read in the FX turn that asks, not timed from the test thread: the heuristic outline
+                        // is held back while the server is asked.
+                        shownWhenAsked.add(labels(structure, demo).contains("Slow"));
                         pending.add(found);
                     }
                 });
                 structure.ensure(demo);
             });
             await("asked", () -> !pending.isEmpty());
-            long start = System.nanoTime();
+            assertEquals(List.of(false), shownWhenAsked, "it waits for the server first");
             await(
-                    "the heuristic outline after the wait",
+                    "the heuristic outline after the wait, with no answer from the server",
                     () -> labels(structure, demo).contains("Slow"));
-            assertTrue(
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
-                            >= ProjectMapStructure.SERVER_WAIT_MILLIS - 400,
-                    "it waited for the server first");
             FxTestSupport.runOnFx(
                     () -> pending.getFirst().accept(List.of(new SymbolNode("Late", "", "class", 0, 1, List.of()))));
             await("the server's, when it came", () -> labels(structure, demo).contains("Late"));

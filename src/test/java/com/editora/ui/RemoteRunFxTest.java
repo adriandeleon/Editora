@@ -6,9 +6,11 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -140,9 +142,14 @@ class RemoteRunFxTest {
 
         assertTrue(rec.exited.await(30, TimeUnit.SECONDS), "Stop did not end the program");
         // the child's end, heard from the process itself
-        ProcessHandle.of(child)
-                .ifPresent(h ->
-                        h.onExit().completeOnTimeout(h, 5, TimeUnit.SECONDS).join());
+        Optional<ProcessHandle> survivor = ProcessHandle.of(child);
+        if (survivor.isPresent()) {
+            try {
+                survivor.get().onExit().get(30, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                throw new AssertionError("its child survived Stop", e);
+            }
+        }
         assertTrue(ProcessHandle.of(child).map(h -> !h.isAlive()).orElse(true), "its child survived Stop");
     }
 

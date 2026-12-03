@@ -289,23 +289,27 @@ class ProjectMapCanvasReview4FxTest {
                     rows(h).stream().filter(row -> long_.equals(row.parent())).count());
             double[] costs = FxTestSupport.callOnFx(() -> {
                 Region surface = h.surface();
+                MapProjectedRows boxes = FxTestSupport.field(surface, "boxes");
+                long made = boxes.made;
                 long t0 = System.nanoTime();
                 for (int i = 0; i < 1_000; i++) {
                     assertNotNull(FxTestSupport.call(surface, "nodeBox", new Class<?>[] {Path.class}, last));
                 }
                 long lookups = System.nanoTime() - t0;
+                long madeByLookups = boxes.made - made;
                 FxTestSupport.invoke(surface, "paintNow"); // warm
                 long t1 = System.nanoTime();
                 for (int i = 0; i < 10; i++) {
                     FxTestSupport.invoke(surface, "paintNow");
                 }
-                return new double[] {lookups / 1e6, (System.nanoTime() - t1) / 10 / 1e6};
+                return new double[] {lookups / 1e6, (System.nanoTime() - t1) / 10 / 1e6, madeByLookups};
             });
             System.out.printf(
                     "[canvas5] 20,000 rows: 1,000 lookups of the last row %.2f ms; paint %.2f ms%n",
                     costs[0], costs[1]);
-            // A scan of 20,000 rows per lookup made this a few hundred ms; a lookup in the index takes microseconds.
-            assertTrue(costs[0] < 40, "1,000 lookups took " + costs[0] + " ms");
+            // Counted, not timed (a loaded runner times anything): a scan reads the rows it passes, each read makes
+            // that row's box, so it makes thousands; a lookup in the index reads the one row it answers with.
+            assertTrue(costs[2] <= 1, "boxes made by 1,000 lookups of one row: " + costs[2]);
         }
     }
 
