@@ -14,20 +14,20 @@ import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
 
 import com.editora.collab.Handshake;
-import com.editora.collab.HostEndpoint;
+import com.editora.collab.HostShare;
 import com.editora.collab.Invite;
 import com.editora.collab.InviteBook;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Sharing a document over the network: the listening {@link CollabServer}, the invitations ({@link InviteBook}),
- * who has been let in, and the {@link HostEndpoint} they join.
+ * Sharing a project, or one file, over the network: the listening {@link CollabServer}, the invitations
+ * ({@link InviteBook}), who has been let in, and the {@link HostShare} their connections are handed to.
  *
  * <ul>
  *   <li>A first join needs a fresh invitation token and the host's yes ({@link Admitter}; the application asks the
  *       host, or answers at once for a key the host chose to remember).
  *   <li>A guest whose connection dropped comes back with the resume secret its welcome gave it, signed with the
- *       same key: it is let straight back in, with the same name and role, and replayed what it missed.
+ *       same key: it is let straight back in, with the same name and role, and asks again for its documents.
  *   <li>Names are made unique ("Ana", "Ana (2)") so two people never share a colour and a caret.
  * </ul>
  *
@@ -54,7 +54,8 @@ public final class HostSession {
         CompletableFuture<Answer> ask(Request request);
     }
 
-    private final HostEndpoint endpoint;
+    private final HostShare share;
+    private final String what;
     private final String hostName;
     private final Executor owner;
     private final KeyVerifier verifier;
@@ -70,14 +71,20 @@ public final class HostSession {
     private @Nullable TlsIdentity identity;
     private boolean stopped;
 
+    /**
+     * Shares {@code share} as {@code hostName}; {@code what} is the project's name, or for a share of one file that
+     * file's document id (which a guest opens at once).
+     */
     public HostSession(
-            HostEndpoint endpoint,
+            HostShare share,
+            String what,
             String hostName,
             Executor owner,
             KeyVerifier verifier,
             Admitter admitter,
             LongSupplier clock) {
-        this.endpoint = endpoint;
+        this.share = share;
+        this.what = what;
         this.hostName = hostName;
         this.owner = owner;
         this.verifier = verifier;
@@ -91,7 +98,8 @@ public final class HostSession {
             return;
         }
         identity = TlsIdentity.generate();
-        server = new CollabServer(identity, bind, port, hostName, endpoint.doc(), owner, new Gate(), verifier);
+        server = new CollabServer(
+                identity, bind, port, hostName, what, share.project() != null, owner, new Gate(), verifier);
     }
 
     /** The port listened on. */
@@ -99,8 +107,13 @@ public final class HostSession {
         return server == null ? 0 : server.port();
     }
 
-    public HostEndpoint endpoint() {
-        return endpoint;
+    public HostShare share() {
+        return share;
+    }
+
+    /** The host's name in the session. */
+    public String hostName() {
+        return hostName;
     }
 
     /** A fresh invitation for one guest, to {@code address} (how guests reach this machine). */
@@ -125,6 +138,14 @@ public final class HostSession {
         return stopped;
     }
 
+    /** Sends {@code peer} away for good: disconnected, and its resume secret no longer takes it back. */
+    public void remove(String peer) {
+        participants.remove(peer);
+        links.remove(peer);
+        share.disconnect(peer);
+        changed();
+    }
+
     /** Stops sharing: no more joins, every guest told and disconnected. */
     public void stop() {
         if (stopped) {
@@ -135,7 +156,7 @@ public final class HostSession {
         if (server != null) {
             server.close();
         }
-        endpoint.close();
+        share.stop();
         changed();
     }
 
@@ -220,11 +241,7 @@ public final class HostSession {
                     changed();
                 }
             });
-            if (d.resumed()) {
-                endpoint.rejoin(p.peer(), link, p.viewer());
-            } else {
-                endpoint.join(p.peer(), link, p.viewer());
-            }
+            share.join(p.peer(), link, p.viewer()); // a guest coming back asks again for each of its documents
             changed();
         }
     }

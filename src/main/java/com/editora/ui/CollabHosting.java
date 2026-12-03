@@ -1,0 +1,405 @@
+package com.editora.ui;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.nio.file.ClosedWatchServiceException;
+import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import java.security.GeneralSecurityException;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.util.Duration;
+
+import com.editora.collab.HostEndpoint;
+import com.editora.collab.HostShare;
+import com.editora.collab.SessionMessage;
+import com.editora.collab.net.HostSession;
+import com.editora.collab.net.KeyVerifier;
+import com.editora.editor.EditorBuffer;
+import com.editora.editor.collab.BufferCollab;
+import com.editora.editor.collab.PresenceOverlay;
+import com.editora.io.WatchServices;
+import com.editora.vfs.Vfs;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One thing this window shares over the network: its project, or one file. It answers the guests' requests for the
+ * {@link HostShare} — folder listings (read off the FX thread, through {@link CollabShareRules}), opening a file
+ * (a background tab here, its buffer shared), saving one (the window's own Save, with the host's settings) — and
+ * tells the share what happens here: a shared file's unsaved state, its tab closed, a listed folder changing on
+ * disk, the file the host is looking at.
+ */
+final class CollabHosting {
+
+    private static final Logger LOG = Logger.getLogger(CollabHosting.class.getName());
+
+    private final MainController mc;
+    private final String hostName;
+    private final @Nullable CollabShareRules rules;
+    private final @Nullable String singleDoc;
+    private final HostShare share;
+    private final HostSession session;
+    /** The shared buffers, by document id. */
+    private final Map<String, EditorBuffer> buffers = new LinkedHashMap<>();
+
+    private final Map<EditorBuffer, ChangeListener<Boolean>> dirtyWatch = new LinkedHashMap<>();
+    private final Runnable changed;
+    private final CollabCoordinator owner;
+    private @Nullable WatchService watcher;
+    private final Map<WatchKey, String> watched = new ConcurrentHashMap<>();
+    private final Set<String> pendingChanges = new LinkedHashSet<>();
+    private final PauseTransition settle = new PauseTransition(Duration.millis(300));
+
+    private CollabHosting(
+            MainController mc,
+            String hostName,
+            @Nullable CollabShareRules rules,
+            @Nullable String singleDoc,
+            String what,
+            KeyVerifier verifier,
+            HostSession.Admitter admitter,
+            CollabCoordinator owner) {
+        this.mc = mc;
+        this.owner = owner;
+        this.hostName = hostName;
+        this.rules = rules;
+        this.singleDoc = singleDoc;
+        this.changed = owner::changed;
+        this.share = new HostShare(hostName, rules == null ? null : what, new Files());
+        this.session = new HostSession(
+                share, what, hostName, Platform::runLater, verifier, admitter, System::currentTimeMillis);
+        session.onChange(this.changed);
+        share.onChange(this.changed);
+        settle.setOnFinished(e -> flushChanges());
+    }
+
+    /** Shares the project at {@code root}, listening on {@code bind}. */
+    static CollabHosting project(
+            MainController mc,
+            Path root,
+            String hostName,
+            KeyVerifier verifier,
+            HostSession.Admitter admitter,
+            InetAddress bind,
+            CollabCoordinator owner)
+            throws IOException, GeneralSecurityException {
+        String name = root.getFileName() == null
+                ? root.toString()
+                : root.getFileName().toString();
+        CollabHosting h =
+                new CollabHosting(mc, hostName, new CollabShareRules(root), null, name, verifier, admitter, owner);
+        h.session.listen(bind, 0);
+        return h;
+    }
+
+    /** Shares {@code buffer} alone, as {@code doc}, listening on {@code bind}. */
+    static CollabHosting file(
+            MainController mc,
+            EditorBuffer buffer,
+            String doc,
+            String hostName,
+            KeyVerifier verifier,
+            HostSession.Admitter admitter,
+            InetAddress bind,
+            CollabCoordinator owner)
+            throws IOException, GeneralSecurityException {
+        CollabHosting h = new CollabHosting(mc, hostName, null, doc, doc, verifier, admitter, owner);
+        HostEndpoint endpoint = h.shareBuffer(doc, buffer);
+        if (endpoint == null) {
+            throw new IOException("cannot share");
+        }
+        h.session.listen(bind, 0);
+        return h;
+    }
+
+    HostSession session() {
+        return session;
+    }
+
+    HostShare share() {
+        return share;
+    }
+
+    MainController window() {
+        return mc;
+    }
+
+    String hostName() {
+        return hostName;
+    }
+
+    /** The shared project's root, or null for a shared file. */
+    @Nullable
+    Path root() {
+        return rules == null ? null : rules.root();
+    }
+
+    /** The name guests see: the project's, or the file's. */
+    String title() {
+        return share.project() != null ? share.project() : singleDoc == null ? "" : singleDoc;
+    }
+
+    boolean isStopped() {
+        return session.isStopped();
+    }
+
+    /** The document id of {@code buffer} in this share: shared now, or a file of the project guests may open. */
+    @Nullable
+    String idOf(@Nullable EditorBuffer buffer) {
+        if (buffer == null) {
+            return null;
+        }
+        for (var e : buffers.entrySet()) {
+            if (e.getValue() == buffer) {
+                return e.getKey();
+            }
+        }
+        return rules == null ? null : rules.idOf(buffer.getPath());
+    }
+
+    /** The shared buffer of {@code doc}, if it is shared now. */
+    @Nullable
+    EditorBuffer buffer(String doc) {
+        return buffers.get(doc);
+    }
+
+    boolean holds(EditorBuffer buffer) {
+        return buffers.containsValue(buffer);
+    }
+
+    /** The host is looking at {@code buffer} now (null: none of this window's files). */
+    void focus(@Nullable EditorBuffer buffer) {
+        share.hostFocus(idOf(buffer));
+    }
+
+    /** Puts the participants' colour dots on the shared tabs. */
+    void refreshDots() {
+        List<SessionMessage.Who> people = share.people();
+        for (var e : buffers.entrySet()) {
+            BufferCollab side = BufferCollab.of(e.getValue());
+            if (side == null) {
+                continue;
+            }
+            List<Integer> lanes = people.stream()
+                    .filter(w -> !w.host() && e.getKey().equals(w.doc()))
+                    .map(w -> PresenceOverlay.laneOf(w.name()))
+                    .toList();
+            if (!lanes.equals(side.present())) {
+                side.setPresent(lanes);
+                var tab = mc.tabFor(e.getValue());
+                if (tab != null) {
+                    mc.updateTabMeta(tab, e.getValue());
+                }
+            }
+        }
+    }
+
+    /** Stops sharing: every guest is told and disconnected, every shared buffer is the host's alone again. */
+    void stop() {
+        session.stop();
+        closeWatcher();
+        for (EditorBuffer b : List.copyOf(buffers.values())) {
+            BufferCollab side = BufferCollab.of(b);
+            if (side != null) {
+                side.close();
+            }
+        }
+        buffers.clear();
+        changed.run();
+    }
+
+    // ---- sharing a buffer -----------------------------------------------------------------------------------------
+
+    /** Shares {@code b} as {@code doc}; its endpoint, or null when it cannot be shared. */
+    private @Nullable HostEndpoint shareBuffer(String doc, EditorBuffer b) {
+        BufferCollab side = BufferCollab.of(b);
+        if (side != null) {
+            return buffers.get(doc) == b ? side.hostEndpoint() : null; // in another session: not twice
+        }
+        if (BufferCollab.cannotShare(b) != null) {
+            return null;
+        }
+        side = BufferCollab.host(b, doc, hostName, System::currentTimeMillis);
+        side.onPeers(sel -> owner.peersMoved(b, sel));
+        buffers.put(doc, b);
+        CollabCoordinator.hosted(b, this);
+        ChangeListener<Boolean> dirty = (o, was, is) -> share.dirty(doc, b.isDirty());
+        b.dirtyProperty().addListener(dirty);
+        dirtyWatch.put(b, dirty);
+        side.onEnded(() -> {
+            buffers.remove(doc, b);
+            ChangeListener<Boolean> l = dirtyWatch.remove(b);
+            if (l != null) {
+                b.dirtyProperty().removeListener(l);
+            }
+            CollabCoordinator.unhosted(b);
+            share.closed(doc);
+            if (doc.equals(singleDoc) && !session.isStopped()) {
+                session.stop(); // a shared file's tab closed: nothing is left to share
+            }
+            changed.run();
+        });
+        HostEndpoint endpoint = side.hostEndpoint();
+        if (endpoint != null) {
+            share.shared(doc, endpoint);
+            share.dirty(doc, b.isDirty());
+        }
+        Platform.runLater(changed); // its tab's dots: who asked for it may be in it already
+        return endpoint;
+    }
+
+    /** The guests' requests, answered on the FX thread. */
+    private final class Files implements HostShare.Files {
+
+        @Override
+        public void list(String dir, Consumer<SessionMessage.Listing> answer) {
+            CollabShareRules r = rules;
+            if (r == null) {
+                answer.accept(new SessionMessage.Listing(dir, List.of(), SessionMessage.REFUSED_NOT_SHARED));
+                return;
+            }
+            Thread.ofVirtual().name("collab-list").start(() -> {
+                SessionMessage.Listing listing;
+                try {
+                    List<SessionMessage.Entry> entries = r.list(dir);
+                    listing = entries == null
+                            ? new SessionMessage.Listing(dir, List.of(), SessionMessage.REFUSED_NOT_SHARED)
+                            : new SessionMessage.Listing(dir, entries, null);
+                    if (entries != null) {
+                        watch(dir);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    listing = new SessionMessage.Listing(dir, List.of(), SessionMessage.REFUSED_MISSING);
+                }
+                SessionMessage.Listing done = listing;
+                Platform.runLater(() -> answer.accept(done));
+            });
+        }
+
+        @Override
+        public void open(String doc, Consumer<HostShare.Opened> answer) {
+            CollabShareRules r = rules;
+            if (r == null) {
+                answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_NOT_SHARED));
+                return;
+            }
+            Thread.ofVirtual().name("collab-open").start(() -> {
+                Path file = r.resolve(doc, false);
+                Platform.runLater(() -> {
+                    if (session.isStopped()) {
+                        answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_CLOSED));
+                    } else if (file == null) {
+                        answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_NOT_SHARED));
+                    } else {
+                        EditorBuffer open = mc.openBufferFor(file);
+                        if (open != null) {
+                            answer.accept(opened(doc, open));
+                        } else {
+                            mc.openBackgroundBufferAsync(file, b -> answer.accept(opened(doc, b)));
+                        }
+                    }
+                });
+            });
+        }
+
+        private HostShare.Opened opened(String doc, @Nullable EditorBuffer b) {
+            HostEndpoint e = b == null || session.isStopped() ? null : shareBuffer(doc, b);
+            return e == null ? HostShare.Opened.refused(SessionMessage.REFUSED_CANNOT) : HostShare.Opened.of(e);
+        }
+
+        @Override
+        public void save(String doc, Consumer<Boolean> done) {
+            EditorBuffer b = buffers.get(doc);
+            if (b == null) {
+                done.accept(false);
+                return;
+            }
+            mc.fileWorkflows.saveThen(b, done::accept);
+        }
+    }
+
+    // ---- watching listed folders ----------------------------------------------------------------------------------
+
+    /** Watches folder {@code dir} for files coming and going (a local project only). Off the FX thread. */
+    private void watch(String dir) {
+        CollabShareRules r = rules;
+        if (r == null || !Vfs.isLocal(r.root()) || watched.containsValue(dir) || session.isStopped()) {
+            return;
+        }
+        try {
+            WatchService ws;
+            synchronized (this) {
+                ws = watcher;
+                if (ws == null) {
+                    ws = WatchServices.open();
+                    watcher = ws;
+                    WatchService loop = ws;
+                    Thread.ofVirtual().name("collab-watch").start(() -> watchLoop(loop));
+                }
+            }
+            Path p = dir.isEmpty() ? r.root() : r.root().resolve(dir);
+            WatchKey key = WatchServices.register(
+                    p, ws, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE);
+            watched.put(key, dir);
+        } catch (IOException | RuntimeException e) {
+            LOG.log(Level.FINE, "Not watching " + dir + ": " + e.getMessage());
+        }
+    }
+
+    private void watchLoop(WatchService ws) {
+        try {
+            while (true) {
+                WatchKey key = ws.take();
+                String dir = watched.get(key);
+                key.pollEvents();
+                if (!key.reset()) {
+                    watched.remove(key);
+                }
+                if (dir != null) {
+                    Platform.runLater(() -> {
+                        pendingChanges.add(dir);
+                        settle.playFromStart();
+                    });
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ClosedWatchServiceException done) {
+            // stopped sharing
+        }
+    }
+
+    private void flushChanges() {
+        for (String dir : List.copyOf(pendingChanges)) {
+            share.changed(dir);
+        }
+        pendingChanges.clear();
+    }
+
+    private synchronized void closeWatcher() {
+        settle.stop();
+        WatchService ws = watcher;
+        watcher = null;
+        watched.clear();
+        if (ws != null) {
+            try {
+                ws.close();
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Closing the collaboration watcher: " + e.getMessage());
+            }
+        }
+    }
+}

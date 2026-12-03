@@ -7,6 +7,7 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -35,141 +36,449 @@ import javafx.scene.layout.VBox;
 
 import com.editora.collab.Handshake;
 import com.editora.collab.Invite;
+import com.editora.collab.Selection;
+import com.editora.collab.SessionMessage;
 import com.editora.collab.net.CollabConnector;
 import com.editora.collab.net.GuestSession;
 import com.editora.collab.net.HostSession;
 import com.editora.collab.net.KeySigner;
+import com.editora.collab.net.KeyVerifier;
 import com.editora.config.CollabKeyStore;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.collab.BufferCollab;
 import com.editora.i18n.Messages;
 import com.editora.vfs.SshIdentities;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Live collaboration over the network, for one window: Collaborate: Share (the active file, with an invitation link
- * copied to the clipboard), Join (a link, a name and one of the person's SSH keys), Copy Invitation, Stop, the host's
- * Admit prompt, and the status bar's session item. The sessions themselves are app-wide: a buffer shared or joined
- * in one window stays so wherever its tab goes.
+ * Live collaboration over the network, for one window: Collaborate: Share Project (the project, browsed by guests),
+ * Share (the active file alone), Join (a link, a name and one of the person's SSH keys), Copy Invitation, Stop, the
+ * host's Admit prompt, the status bar's session item, the Collaboration tool window, and Follow.
  *
  * <p>The host listens on every interface ({@code -Deditora.collab.bind} narrows it) on a free port, and invites to
  * this machine's first site-local IPv4 address ({@code -Deditora.collab.address} overrides it — a VPN or Tailscale
  * address, say) until the settings page of the plan's step 3e exists.
  */
-final class CollabCoordinator {
+final class CollabCoordinator implements CollabPanel.Actions {
 
     private static final Logger LOG = Logger.getLogger(CollabCoordinator.class.getName());
 
-    /** The network sessions, by buffer: a host's or a guest's. */
-    private static final Map<EditorBuffer, HostSession> HOSTING = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Shared buffers and guests' copies, by buffer, whichever window their tab is in now. */
+    private static final Map<EditorBuffer, CollabHosting> HOSTED = Collections.synchronizedMap(new WeakHashMap<>());
 
-    private static final Map<EditorBuffer, GuestSession> JOINED = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<EditorBuffer, CollabJoined> COPIES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /** Answers the Admit prompt in tests (null: ask the person). */
     static HostSession.@Nullable Admitter admitForTest;
 
     private final MainController mc;
+    private final List<CollabHosting> hostings = new ArrayList<>();
+    private final List<CollabJoined> joins = new ArrayList<>();
+    private @Nullable CollabPanel panel;
+    /** Who this window follows: a session ({@link CollabHosting} or {@link CollabJoined}) and a name in it. */
+    private @Nullable Object followSession;
+
+    private @Nullable String followPeer;
+    private boolean followFilterInstalled;
 
     CollabCoordinator(MainController mc) {
         this.mc = mc;
     }
 
+    static void hosted(EditorBuffer b, CollabHosting h) {
+        HOSTED.put(b, h);
+    }
+
+    static void unhosted(EditorBuffer b) {
+        HOSTED.remove(b);
+    }
+
+    static void joined(EditorBuffer b, CollabJoined j) {
+        COPIES.put(b, j);
+    }
+
     /** The host session sharing {@code buffer}, if any (tests). */
     static @Nullable HostSession hosting(EditorBuffer buffer) {
-        return HOSTING.get(buffer);
+        CollabHosting h = HOSTED.get(buffer);
+        return h == null ? null : h.session();
+    }
+
+    /** This window's project share, if it shares its project (tests). */
+    @Nullable
+    CollabHosting projectHosting() {
+        for (CollabHosting h : hostings) {
+            if (h.root() != null && !h.isStopped()) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List<CollabHosting> hostings() {
+        hostings.removeIf(CollabHosting::isStopped);
+        return List.copyOf(hostings);
+    }
+
+    @Override
+    public List<CollabJoined> joins() {
+        joins.removeIf(CollabJoined::isEnded);
+        return List.copyOf(joins);
+    }
+
+    /** The Collaboration tool window's content, built on first use. */
+    CollabPanel panel() {
+        if (panel == null) {
+            panel = new CollabPanel(this);
+        }
+        return panel;
+    }
+
+    /** Something about a session changed: the status item, the tool window, the tabs' dots, Follow. */
+    void changed() {
+        for (CollabHosting h : hostings()) {
+            h.refreshDots();
+        }
+        for (CollabJoined j : joins()) {
+            j.refreshDots();
+        }
+        if (panel != null) {
+            panel.refresh();
+        }
+        if (mc.collabToolWindow != null && mc.toolWindows != null) {
+            mc.toolWindows.setAvailable(mc.collabToolWindow, !hostings.isEmpty() || !joins.isEmpty());
+        }
+        follow();
+        refreshStatus();
+    }
+
+    /** The active tab changed: the others are told which shared file is in front here; the status item follows. */
+    void activeChanged() {
+        EditorBuffer active = mc.activeBuffer();
+        for (CollabHosting h : hostings()) {
+            h.focus(active);
+        }
+        for (CollabJoined j : joins()) {
+            j.focus(active);
+        }
+        refreshStatus();
     }
 
     // ---- sharing -------------------------------------------------------------------------------------------------
 
-    /** Collaborate: Share: shares the active file (once) and copies a fresh invitation for one guest. */
+    /** Collaborate: Share Project: shares this window's project and copies a fresh invitation for one guest. */
+    void shareProject() {
+        CollabHosting h = projectHosting();
+        if (h == null) {
+            Path root = mc.projectRoot();
+            if (root == null) {
+                mc.setStatus(Messages.tr("collab.share.noProject"));
+                return;
+            }
+            if (!Vfs.isLocal(root)) {
+                mc.setStatus(Messages.tr("collab.share.remoteProject"));
+                return;
+            }
+            try {
+                h = CollabHosting.project(mc, root, hostName(), verifier(), admitter(), bindAddress(), this);
+            } catch (IOException | GeneralSecurityException e) {
+                LOG.log(Level.WARNING, "Could not start sharing", e);
+                mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
+                return;
+            }
+            hostings.add(h);
+            h.focus(mc.activeBuffer());
+            openToolWindow();
+        }
+        copyInvite(h);
+        changed();
+    }
+
+    /** Collaborate: Share: shares the active file alone (once) and copies a fresh invitation for one guest. */
     void share() {
         EditorBuffer buffer = mc.activeBuffer();
         if (buffer == null) {
             mc.setStatus(Messages.tr("collab.mirror.noBuffer"));
             return;
         }
-        HostSession session = HOSTING.get(buffer);
-        if (session == null || session.isStopped()) {
+        CollabHosting h = HOSTED.get(buffer);
+        if (h == null || h.isStopped()) {
             BufferCollab side = BufferCollab.of(buffer);
-            if (side == null) {
-                String reason = BufferCollab.cannotShare(buffer);
-                if (reason != null) {
-                    mc.setStatus(Messages.tr(reason));
-                    return;
-                }
-                side = BufferCollab.host(buffer, docName(buffer), hostName(), System::currentTimeMillis);
-            }
-            if (side.hostEndpoint() == null) {
-                mc.setStatus(Messages.tr("collab.mirror.isGuest"));
+            if (side != null) {
+                mc.setStatus(Messages.tr(side.hostEndpoint() == null ? "collab.mirror.isGuest" : "collab.share.busy"));
                 return;
             }
-            session = new HostSession(
-                    side.hostEndpoint(),
-                    side.hostEndpoint().self(),
-                    Platform::runLater,
-                    (key, algorithm, signature, data) ->
-                            SshIdentities.verify(key, algorithm, signature, data) ? fingerprintOf(key) : null,
-                    admitter(),
-                    System::currentTimeMillis);
+            String reason = BufferCollab.cannotShare(buffer);
+            if (reason != null) {
+                mc.setStatus(Messages.tr(reason));
+                return;
+            }
             try {
-                session.listen(bindAddress(), 0);
+                h = CollabHosting.file(
+                        mc, buffer, docName(buffer), hostName(), verifier(), admitter(), bindAddress(), this);
             } catch (IOException | GeneralSecurityException e) {
                 LOG.log(Level.WARNING, "Could not start sharing", e);
                 mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
                 return;
             }
-            HostSession started = session;
-            HOSTING.put(buffer, started);
-            started.onChange(this::refreshStatus);
-            BufferCollab hostSide = side;
-            hostSide.onEnded(() -> {
-                started.stop();
-                HOSTING.remove(buffer);
-                refreshStatus();
-            });
+            hostings.add(h);
         }
-        copyInvite(buffer, session);
-        refreshStatus();
+        copyInvite(h);
+        changed();
     }
 
-    /** Collaborate: Copy Invitation: another invitation for one more guest to the active shared file. */
+    /** Collaborate: Copy Invitation: another invitation to the active file's share, or to this window's project. */
     void copyInvite() {
         EditorBuffer buffer = mc.activeBuffer();
-        HostSession session = buffer == null ? null : HOSTING.get(buffer);
-        if (buffer == null || session == null || session.isStopped()) {
+        CollabHosting h = buffer == null ? null : HOSTED.get(buffer);
+        if (h == null || h.isStopped()) {
+            h = projectHosting();
+        }
+        if (h == null) {
             mc.setStatus(Messages.tr("collab.notSharing"));
             return;
         }
-        copyInvite(buffer, session);
+        copyInvite(h);
     }
 
-    private void copyInvite(EditorBuffer buffer, HostSession session) {
-        Invite invite = session.invite(inviteAddress());
+    @Override
+    public void copyInvite(CollabHosting h) {
+        if (h.isStopped()) {
+            return;
+        }
+        Invite invite = h.session().invite(inviteAddress());
         ClipboardContent content = new ClipboardContent();
         content.putString(invite.toLink());
         Clipboard.getSystemClipboard().setContent(content);
-        mc.setStatus(Messages.tr("collab.share.copied", buffer.title(), invite.host() + ":" + invite.port()));
+        mc.setStatus(Messages.tr("collab.share.copied", h.title(), invite.host() + ":" + invite.port()));
     }
 
-    /** Collaborate: Stop: stops sharing the active file, or leaves the session it is a copy of. */
+    /**
+     * Collaborate: Stop: stops the share the active file is in (or this window's project share), or leaves the
+     * session the active file is a copy of.
+     */
     void stop() {
         EditorBuffer buffer = mc.activeBuffer();
+        CollabJoined j = buffer == null ? null : COPIES.get(buffer);
+        if (j != null && !j.isEnded()) {
+            leave(j);
+            return;
+        }
+        CollabHosting h = buffer == null ? null : HOSTED.get(buffer);
+        if (h == null || h.isStopped()) {
+            h = projectHosting();
+        }
+        if (h != null) {
+            stop(h);
+            return;
+        }
         BufferCollab side = buffer == null ? null : BufferCollab.of(buffer);
-        if (buffer == null || side == null) {
+        if (buffer != null && side != null) { // a mirror
+            side.close();
+            mc.setStatus(Messages.tr("collab.stopped", buffer.title()));
+            changed();
+            return;
+        }
+        if (!joins().isEmpty()) {
+            leave(joins().getFirst());
+            return;
+        }
+        mc.setStatus(Messages.tr("collab.notSharing"));
+    }
+
+    @Override
+    public void stop(CollabHosting h) {
+        h.stop();
+        hostings.remove(h);
+        if (followSession == h) {
+            follow(null, null);
+        }
+        mc.setStatus(Messages.tr("collab.stopped", h.title()));
+        changed();
+    }
+
+    /** The window is closing: every session it shares stops, every session it joined is left. */
+    void closeAll() {
+        for (CollabHosting h : List.copyOf(hostings)) {
+            h.stop();
+        }
+        for (CollabJoined j : List.copyOf(joins)) {
+            j.leave();
+        }
+        hostings.clear();
+        joins.clear();
+        followSession = null;
+        followPeer = null;
+    }
+
+    @Override
+    public void remove(CollabHosting h, String peer) {
+        h.session().remove(peer);
+        mc.setStatus(Messages.tr("collab.removed", peer));
+        changed();
+    }
+
+    @Override
+    public void leave(CollabJoined j) {
+        j.leave();
+        joins.remove(j);
+        if (followSession == j) {
+            follow(null, null);
+        }
+        changed();
+    }
+
+    private void openToolWindow() {
+        if (mc.collabToolWindow != null && mc.toolWindows != null) {
+            mc.toolWindows.setAvailable(mc.collabToolWindow, true);
+            mc.toolWindows.open(mc.collabToolWindow);
+        }
+    }
+
+    /** Tool Window: Collaboration. */
+    void toggleToolWindow() {
+        if (mc.collabToolWindow == null || mc.toolWindows == null) {
+            return;
+        }
+        if (hostings().isEmpty() && joins().isEmpty()) {
             mc.setStatus(Messages.tr("collab.notSharing"));
             return;
         }
-        HostSession session = HOSTING.remove(buffer);
-        if (session != null) {
-            session.stop();
+        mc.toolWindows.toggle(mc.collabToolWindow);
+    }
+
+    // ---- Follow --------------------------------------------------------------------------------------------------
+
+    @Override
+    public void follow(@Nullable Object session, @Nullable String peer) {
+        followSession = session;
+        followPeer = session == null ? null : peer;
+        if (session != null && peer != null) {
+            installFollowFilter();
+            mc.setStatus(Messages.tr("collab.follow.started", peer));
+            follow();
         }
-        GuestSession joined = JOINED.remove(buffer);
-        if (joined != null) {
-            joined.leave();
+        if (panel != null) {
+            panel.refresh();
         }
-        side.close();
-        mc.setStatus(Messages.tr("collab.stopped", buffer.title()));
-        refreshStatus();
+    }
+
+    @Override
+    public boolean following(Object session, String peer) {
+        return followSession == session && peer.equals(followPeer);
+    }
+
+    /** Goes where the followed person is: their file in front, their caret in view. */
+    private void follow() {
+        Object session = followSession;
+        String peer = followPeer;
+        if (session == null || peer == null) {
+            return;
+        }
+        String doc = null;
+        boolean present = false;
+        List<SessionMessage.Who> people = session instanceof CollabHosting h
+                ? h.share().people()
+                : session instanceof CollabJoined j ? j.share().people() : List.of();
+        for (SessionMessage.Who w : people) {
+            if (w.name().equals(peer)) {
+                doc = w.doc();
+                present = true;
+            }
+        }
+        if (!present
+                || session instanceof CollabHosting h0 && h0.isStopped()
+                || session instanceof CollabJoined j0 && j0.isEnded()) {
+            followSession = null;
+            followPeer = null;
+            mc.setStatus(Messages.tr("collab.follow.lost", peer));
+            return;
+        }
+        if (doc == null) {
+            return;
+        }
+        EditorBuffer target = null;
+        if (session instanceof CollabHosting h) {
+            target = h.buffer(doc);
+        } else if (session instanceof CollabJoined j) {
+            target = j.copyOf(doc);
+            if (target == null) {
+                j.open(doc, true);
+                return;
+            }
+        }
+        if (target != null && target != mc.activeBuffer()) {
+            var tab = mc.tabFor(target);
+            if (tab != null) {
+                mc.editorArea.select(tab);
+            }
+        }
+        if (target != null) {
+            reveal(target, peer);
+        }
+    }
+
+    /** Scrolls {@code buffer} to {@code peer}'s caret if it is out of view; the caret here stays where it is. */
+    private void reveal(EditorBuffer buffer, String peer) {
+        BufferCollab side = BufferCollab.of(buffer);
+        Selection sel = side == null ? null : side.peers().get(peer);
+        if (sel == null || sel.ranges().isEmpty()) {
+            return;
+        }
+        var area = buffer.getArea();
+        int at = Math.min(sel.ranges().getFirst().head(), area.getLength());
+        int par = area.offsetToPosition(at, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                .getMajor();
+        area.showParagraphInViewport(par);
+    }
+
+    /** Someone's caret moved in {@code buffer}: if it is the person followed, keep it in view. */
+    void peersMoved(EditorBuffer buffer, Map<String, Selection> selections) {
+        String peer = followPeer;
+        if (peer != null && selections.containsKey(peer) && buffer == mc.activeBuffer()) {
+            reveal(buffer, peer);
+        }
+    }
+
+    /** Typing or clicking in the editor stops following: the person has taken over. */
+    private void installFollowFilter() {
+        if (followFilterInstalled || mc.stage == null || mc.stage.getScene() == null) {
+            return;
+        }
+        followFilterInstalled = true;
+        javafx.event.EventHandler<javafx.scene.input.InputEvent> stopper = e -> {
+            if (followSession == null) {
+                return;
+            }
+            if (e.getTarget() instanceof javafx.scene.Node n && panel != null && isInside(n, panel)) {
+                return;
+            }
+            if (e instanceof javafx.scene.input.KeyEvent k && k.getCode().isModifierKey()) {
+                return;
+            }
+            String was = followPeer;
+            follow(null, null);
+            if (was != null) {
+                mc.setStatus(Messages.tr("collab.follow.stopped", was));
+            }
+        };
+        mc.stage.getScene().addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, stopper::handle);
+        mc.stage.getScene().addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, stopper::handle);
+    }
+
+    private static boolean isInside(javafx.scene.Node n, javafx.scene.Node parent) {
+        for (javafx.scene.Node p = n; p != null; p = p.getParent()) {
+            if (p == parent) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private KeyVerifier verifier() {
+        return (key, algorithm, signature, data) ->
+                SshIdentities.verify(key, algorithm, signature, data) ? fingerprintOf(key) : null;
     }
 
     /** The host's answer for a guest knocking: a remembered key at once, else the Admit prompt. */
@@ -324,34 +633,17 @@ final class CollabCoordinator {
     }
 
     private void opened(GuestSession session, CollabConnector.Joined joined) {
+        CollabJoined j = new CollabJoined(mc, session, joined, this);
+        joins.add(j);
         Handshake.Welcome w = joined.welcome();
-        EditorBuffer copy = new EditorBuffer();
-        mc.addBuffer(copy);
-        copy.setDisplayName(Messages.tr("collab.join.tabTitle", w.doc(), joined.hostName()));
-        BufferCollab side = BufferCollab.guest(copy, w.doc(), w.peer(), joined.link(), System::currentTimeMillis, true);
         boolean viewer = Handshake.VIEWER.equals(w.role());
-        if (viewer) {
-            copy.setViewMode(true, Messages.tr("collab.join.viewer", joined.hostName()));
-        }
-        JOINED.put(copy, session);
-        side.onDisconnected(() -> {
-            refreshStatus();
-            if (side.guestEndpoint() != null) {
-                session.reconnect(side.guestEndpoint(), state -> refreshStatus());
-            }
-        });
-        side.onReconnected(this::refreshStatus);
-        side.onEnded(() -> {
-            session.leave();
-            JOINED.remove(copy);
-            if (!copy.isDisposed()) {
-                mc.setStatus(Messages.tr("collab.join.ended", joined.hostName()));
-            }
-            refreshStatus();
-        });
         mc.setStatus(
                 Messages.tr(viewer ? "collab.join.joinedViewer" : "collab.join.joined", w.doc(), joined.hostName()));
-        refreshStatus();
+        if (w.project()) {
+            openToolWindow();
+        }
+        j.focus(mc.activeBuffer());
+        changed();
     }
 
     /** {@code id} as a signer: through the agent, or its key file (asking for the passphrase on the FX thread). */
@@ -400,28 +692,34 @@ final class CollabCoordinator {
 
     // ---- status --------------------------------------------------------------------------------------------------
 
-    /** Puts the active buffer's session, if any, in the status bar. */
+    /** Puts the session of the active file, or else of this window, in the status bar. */
     void refreshStatus() {
         if (mc.statusBar == null) {
             return;
         }
         EditorBuffer buffer = mc.activeBuffer();
-        HostSession hosting = buffer == null ? null : HOSTING.get(buffer);
-        BufferCollab side = buffer == null ? null : BufferCollab.of(buffer);
-        if (hosting != null && !hosting.isStopped()) {
-            long connected = hosting.participants().stream()
+        CollabHosting h = buffer == null ? null : HOSTED.get(buffer);
+        if (h == null || h.isStopped()) {
+            h = projectHosting();
+        }
+        CollabJoined j = buffer == null ? null : COPIES.get(buffer);
+        if (j == null || j.isEnded()) {
+            j = joins().isEmpty() || h != null ? null : joins().getFirst();
+        }
+        if (h != null && !h.isStopped()) {
+            long connected = h.session().participants().stream()
                     .filter(HostSession.Participant::connected)
                     .count();
+            CollabHosting shown = h;
             mc.statusBar.setCollab(
                     Messages.tr("collab.status.sharing", connected),
                     Messages.tr("collab.status.sharingTip"),
-                    this::copyInvite);
-        } else if (buffer != null && side != null && JOINED.containsKey(buffer) && side.guestEndpoint() != null) {
-            boolean down = side.guestEndpoint().isDisconnected();
+                    () -> copyInvite(shown));
+        } else if (j != null) {
             mc.statusBar.setCollab(
-                    Messages.tr(down ? "collab.status.reconnecting" : "collab.status.joined"),
+                    j.status() != null ? j.status() : Messages.tr("collab.status.joined"),
                     Messages.tr("collab.status.joinedTip"),
-                    null);
+                    this::toggleToolWindow);
         } else {
             mc.statusBar.setCollab(null, null, null);
         }

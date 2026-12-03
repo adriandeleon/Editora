@@ -49,7 +49,12 @@ public sealed interface Handshake {
 
     record Proof(String algorithm, String signature) implements Handshake {}
 
-    record Welcome(String peer, String role, String doc, String resume, boolean resumed) implements Handshake {}
+    /**
+     * The guest is in: the name the host gave it, its role, what is shared — a project's name when {@code project},
+     * else the one shared file's document id — and the secret to come back with after a dropped connection.
+     */
+    record Welcome(String peer, String role, String doc, boolean project, String resume, boolean resumed)
+            implements Handshake {}
 
     /** Why a join was refused: one of the {@code REFUSED_*} codes. */
     record Refused(String reason) implements Handshake {}
@@ -110,6 +115,7 @@ public sealed interface Handshake {
                         .put("peer", w.peer())
                         .put("role", w.role())
                         .put("d", w.doc())
+                        .put("project", w.project())
                         .put("resume", w.resume())
                         .put("resumed", w.resumed());
             case Refused r -> o.put("t", "refused").put("reason", r.reason());
@@ -154,8 +160,9 @@ public sealed interface Handshake {
             case "proof" -> new Proof(text(o, "alg", 64, false), base64(o, "sig"));
             case "welcome" -> {
                 JsonNode resumed = o.get("resumed");
-                if (resumed == null || !resumed.isBoolean()) {
-                    throw new CollabCodec.MalformedMessageException("no resumed flag");
+                JsonNode project = o.get("project");
+                if (resumed == null || !resumed.isBoolean() || project == null || !project.isBoolean()) {
+                    throw new CollabCodec.MalformedMessageException("no resumed or project flag");
                 }
                 String role = text(o, "role", 16, false);
                 if (!role.equals(EDITOR) && !role.equals(VIEWER)) {
@@ -165,6 +172,7 @@ public sealed interface Handshake {
                         text(o, "peer", CollabMessage.MAX_ID, false),
                         role,
                         text(o, "d", CollabMessage.MAX_ID, false),
+                        project.booleanValue(),
                         base64(o, "resume"),
                         resumed.booleanValue());
             }

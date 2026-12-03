@@ -62,6 +62,8 @@ public final class HostEndpoint {
     private final PeerSelections peers = new PeerSelections();
     private @Nullable Selection own;
     private boolean closed;
+    /** What happens to a guest that breaks the protocol; by default its link is closed. */
+    private java.util.function.@Nullable Consumer<String> misbehaving;
 
     /**
      * Shares {@code port}'s document as {@code doc}, the host known to guests as {@code self}, remembering
@@ -94,6 +96,14 @@ public final class HostEndpoint {
 
     public boolean isClosed() {
         return closed;
+    }
+
+    /**
+     * What to do with a guest that breaks the protocol here, instead of closing its link: a shared project closes
+     * the guest's whole connection, since its link here is only this document's channel.
+     */
+    public void onMisbehaving(java.util.function.Consumer<String> r) {
+        misbehaving = r;
     }
 
     /** Lets {@code peer} in as an editor over {@code link}: it gets the document, then everyone's carets. */
@@ -229,7 +239,12 @@ public final class HostEndpoint {
             resync(peer, link);
         } catch (CollabCodec.MalformedMessageException | RuntimeException e) {
             LOG.log(Level.WARNING, "Disconnecting " + peer + ": " + e.getMessage());
-            link.close();
+            var m = misbehaving;
+            if (m != null) {
+                m.accept(peer);
+            } else {
+                link.close();
+            }
         }
     }
 

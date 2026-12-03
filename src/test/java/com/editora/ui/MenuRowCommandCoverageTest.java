@@ -41,6 +41,10 @@ class MenuRowCommandCoverageTest {
                     "DebugEvaluateWindow",
                     3,
                     "the history's placeholders; a past expression names it (debug.evaluateHistory opens them)"),
+            allow(
+                    "CollabPanel",
+                    2,
+                    "a joined project's tree: Open is Enter on the row, Refresh asks the host to list the folder again"),
             allow("DebugPanel", 1, "a placeholder, replaced as the menu shows"),
             allow(
                     "DeploymentsWindow",

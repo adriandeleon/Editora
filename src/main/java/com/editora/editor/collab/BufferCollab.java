@@ -128,9 +128,16 @@ public final class BufferCollab implements DocumentPort {
     private final List<Runnable> onDisconnected = new ArrayList<>();
     private final List<Runnable> onReconnected = new ArrayList<>();
     private final List<java.util.function.BiConsumer<String, String>> onUnsentLost = new ArrayList<>();
+    private final List<java.util.function.Consumer<Map<String, Selection>>> onPeers = new ArrayList<>();
     private boolean applying;
     private boolean presencePending;
     private boolean closed;
+    /** A guest's copy: whether the host's copy has unsaved changes (shown on the tab as the copy's own would be). */
+    private boolean hostDirty;
+    /** The colours of the people looking at this file now, for the tab's dots. */
+    private List<Integer> present = List.of();
+    /** What Save does for a guest's copy (asks the host to save), or null: the editor's own Save. */
+    private @Nullable Runnable saver;
 
     private BufferCollab(EditorBuffer buffer, LongSupplier clock) {
         if (SESSIONS.containsKey(buffer)) {
@@ -199,6 +206,38 @@ public final class BufferCollab implements DocumentPort {
     /** Runs {@code r} each time a guest is back in step after a drop. */
     public void onReconnected(Runnable r) {
         onReconnected.add(r);
+    }
+
+    /** Runs {@code r} with the other participants' selections each time any of them changes. */
+    public void onPeers(java.util.function.Consumer<Map<String, Selection>> r) {
+        onPeers.add(r);
+    }
+
+    /** A guest's copy: whether the host's copy has unsaved changes. */
+    public boolean hostDirty() {
+        return hostDirty;
+    }
+
+    public void setHostDirty(boolean dirty) {
+        hostDirty = dirty;
+    }
+
+    /** The colours ({@link PresenceOverlay#laneOf}) of the people looking at this file now. */
+    public List<Integer> present() {
+        return present;
+    }
+
+    public void setPresent(List<Integer> lanes) {
+        present = List.copyOf(lanes);
+    }
+
+    /** What Save does for this buffer instead of writing it, or null (a guest's copy asks the host). */
+    public @Nullable Runnable saver() {
+        return closed ? null : saver;
+    }
+
+    public void setSaver(@Nullable Runnable saver) {
+        this.saver = saver;
     }
 
     /** Leaves the session (a host stops sharing: every guest is ended). */
@@ -397,6 +436,9 @@ public final class BufferCollab implements DocumentPort {
         activeAt.keySet().retainAll(selections.keySet());
         peers = selections;
         repaint();
+        for (var r : List.copyOf(onPeers)) {
+            r.accept(selections);
+        }
     }
 
     @Override

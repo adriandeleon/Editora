@@ -106,7 +106,8 @@ class HandshakeAndInviteTest {
                 new Handshake.Hello(1, "Ana", "ssh-ed25519 AAAA", null, "c2VjcmV0"),
                 new Handshake.Challenge("bm9uY2U=", "Hana"),
                 new Handshake.Proof("ssh-ed25519", "c2ln"),
-                new Handshake.Welcome("Ana (2)", Handshake.VIEWER, "notes.txt", "c2VjcmV0", true),
+                new Handshake.Welcome("Ana (2)", Handshake.VIEWER, "notes.txt", false, "c2VjcmV0", true),
+                new Handshake.Welcome("Ana", Handshake.EDITOR, "editora", true, "c2VjcmV0", false),
                 new Handshake.Refused(Handshake.REFUSED_TOKEN));
         for (Handshake m : all) {
             assertEquals(m, Handshake.decode(Handshake.encode(m)), m.toString());
@@ -127,6 +128,7 @@ class HandshakeAndInviteTest {
                 "{\"t\":\"proof\",\"alg\":\"ssh-ed25519\"}",
                 "{\"t\":\"welcome\",\"peer\":\"p\",\"role\":\"owner\",\"d\":\"d\",\"resume\":\"cg==\",\"resumed\":false}",
                 "{\"t\":\"welcome\",\"peer\":\"p\",\"role\":\"editor\",\"d\":\"d\",\"resume\":\"cg==\"}",
+                "{\"t\":\"welcome\",\"peer\":\"p\",\"role\":\"editor\",\"d\":\"d\",\"resume\":\"cg==\",\"resumed\":false}", // no project flag
                 "{\"t\":\"nope\"}");
         for (String json : bad) {
             assertThrows(CollabCodec.MalformedMessageException.class, () -> Handshake.decode(json), json);

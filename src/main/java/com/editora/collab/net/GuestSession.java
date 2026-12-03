@@ -9,19 +9,19 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.editora.collab.GuestEndpoint;
 import com.editora.collab.Handshake;
 import com.editora.collab.Invite;
+import com.editora.collab.Resumable;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A guest's connection to a host over the network: the first join, and coming back after the connection drops.
  *
  * <p>{@link #join()} connects with the invitation (blocking: call it off the FX thread). Once the application has
- * built its {@link GuestEndpoint} on the link, {@link #reconnectWhenDropped} keeps it going: when the endpoint
- * reports the connection gone, this tries again — after 1, 2, 4, 8 and then every 15 seconds, for up to
- * {@link #GIVE_UP_MILLIS} — with the resume secret and the same key, and hands the new link to the endpoint, which
- * replays what it missed. A refusal, or the time running out, ends the session for this guest.
+ * built its session on the link (a {@link Resumable}: the shared project's {@code GuestShare}), {@link #reconnect}
+ * keeps it going: when the session reports the connection gone, this tries again — after 1, 2, 4, 8 and then every 15 seconds, for up to
+ * {@link #GIVE_UP_MILLIS} — with the resume secret and the same key, and hands the new link to the session, which
+ * takes each of its documents back. A refusal, or the time running out, ends the session for this guest.
  */
 public final class GuestSession {
 
@@ -66,10 +66,10 @@ public final class GuestSession {
     }
 
     /**
-     * Starts trying to come back, as {@code endpoint} lost its connection; {@code status} hears each attempt's
+     * Starts trying to come back, as {@code endpoint} (the session) lost its connection; {@code status} hears each attempt's
      * outcome on the owner thread (for the status bar). Does nothing if a try is already running.
      */
-    public void reconnect(GuestEndpoint endpoint, Consumer<String> status) {
+    public void reconnect(Resumable endpoint, Consumer<String> status) {
         Handshake.@Nullable Welcome w = welcome;
         if (w == null || left || !reconnecting.compareAndSet(false, true)) {
             return;

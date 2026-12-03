@@ -319,6 +319,9 @@ public class MainController implements McpBridge {
     ToolWindow structureToolWindow;
     ToolWindow bookmarksToolWindow;
     ToolWindow notesToolWindow;
+    /** Live collaboration: the sessions of this window, who is in them, a joined project's files. */
+    ToolWindow collabToolWindow;
+
     ToolWindow reviewsToolWindow;
     ToolWindow fileInfoToolWindow;
 
@@ -1244,6 +1247,8 @@ public class MainController implements McpBridge {
                 "bookmarks", ToolWindow.Side.RIGHT, Icons::bookmark, bookmarkCoordinator::panel);
         notesToolWindow =
                 WindowPanels.toolWindow("notes", ToolWindow.Side.RIGHT, Icons::notes, notesCoordinator::panel);
+        collabToolWindow =
+                WindowPanels.toolWindow("collaboration", ToolWindow.Side.RIGHT, Icons::account, collab::panel);
         reviewsToolWindow =
                 WindowPanels.toolWindow("reviews", ToolWindow.Side.RIGHT, Icons::review, reviewCoordinator::panel);
         fileInfoToolWindow = WindowPanels.toolWindow(
@@ -1354,6 +1359,8 @@ public class MainController implements McpBridge {
         toolWindows.register(bookmarksToolWindow);
         toolWindows.register(notesToolWindow);
         toolWindows.register(reviewsToolWindow, false); // stripe off by default: opened from its command or a thread
+        toolWindows.register(collabToolWindow, false); // available while this window shares or has joined
+        toolWindows.setAvailable(collabToolWindow, false);
         toolWindows.register(commitToolWindow);
         toolWindows.register(gitLogToolWindow);
         toolWindows.register(githubToolWindow, false); // stripe off by default; available inside a GitHub repo

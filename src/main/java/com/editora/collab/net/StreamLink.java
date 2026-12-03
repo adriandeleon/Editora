@@ -130,7 +130,7 @@ public final class StreamLink implements CollabLink {
             }
             closeSocket();
         });
-        delivery.execute(this::closedOnOwner);
+        deliver(this::closedOnOwner);
     }
 
     private void closeSocket() {
@@ -168,7 +168,7 @@ public final class StreamLink implements CollabLink {
                 if (frame.isEmpty()) {
                     continue; // heartbeat
                 }
-                delivery.execute(() -> arrive(frame));
+                deliver(() -> arrive(frame));
             }
         } catch (IOException e) {
             if (open.get()) {
@@ -234,5 +234,14 @@ public final class StreamLink implements CollabLink {
     /** UTF-8 bytes of {@code s} (tests). */
     static int bytes(String s) {
         return s.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /** Hands {@code r} to the owner thread; an owner already shut down (the window closed) has nothing to hear. */
+    private void deliver(Runnable r) {
+        try {
+            delivery.execute(r);
+        } catch (java.util.concurrent.RejectedExecutionException ownerGone) {
+            // nobody is left to tell
+        }
     }
 }

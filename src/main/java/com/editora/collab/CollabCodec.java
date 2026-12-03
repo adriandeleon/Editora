@@ -1,9 +1,13 @@
 package com.editora.collab;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -107,6 +111,205 @@ public final class CollabCodec {
             case "ended" -> new CollabMessage.Ended(doc);
             default -> throw new MalformedMessageException("unknown message type " + type);
         };
+    }
+
+    // ---- the session's messages ----------------------------------------------------------------------------------
+
+    private static final Set<String> SESSION_TYPES =
+            Set.of("part", "list", "listing", "changed", "open", "refused", "save", "state", "focus", "people", "bye");
+
+    /**
+     * Where {@code frame} goes: the id of the document whose channel it belongs to, or null for a
+     * {@link SessionMessage}. Reads only the type and the document id, not the rest (an edit's operation can be
+     * long); the frame is read in full, strictly, where it goes.
+     */
+    public static @Nullable String route(String frame) throws MalformedMessageException {
+        String type = null;
+        String doc = null;
+        try (JsonParser p = MAPPER.getFactory().createParser(frame)) {
+            if (p.nextToken() != JsonToken.START_OBJECT) {
+                throw new MalformedMessageException("not a JSON object");
+            }
+            while (p.nextToken() == JsonToken.FIELD_NAME) {
+                String field = p.currentName();
+                JsonToken value = p.nextToken();
+                if ("t".equals(field) && value == JsonToken.VALUE_STRING) {
+                    type = p.getText();
+                    if (SESSION_TYPES.contains(type)) {
+                        return null;
+                    }
+                } else if ("d".equals(field) && value == JsonToken.VALUE_STRING) {
+                    doc = p.getText();
+                } else {
+                    p.skipChildren();
+                }
+                if (type != null && doc != null) {
+                    break;
+                }
+            }
+        } catch (IOException e) {
+            throw new MalformedMessageException("not JSON: " + e.getMessage());
+        }
+        if (type == null || doc == null || doc.isEmpty() || doc.length() > CollabMessage.MAX_ID) {
+            throw new MalformedMessageException("no type or document");
+        }
+        return doc;
+    }
+
+    public static String encode(SessionMessage message) {
+        ObjectNode o = MAPPER.createObjectNode();
+        switch (message) {
+            case SessionMessage.Part m -> o.put("t", "part").put("d", m.doc());
+            case SessionMessage.ListDir m -> o.put("t", "list").put("d", m.dir());
+            case SessionMessage.Listing m -> {
+                o.put("t", "listing").put("d", m.dir());
+                ArrayNode a = o.putArray("e");
+                for (SessionMessage.Entry e : m.entries()) {
+                    a.addArray().add(e.name()).add(e.folder());
+                }
+                if (m.refused() != null) {
+                    o.put("why", m.refused());
+                }
+            }
+            case SessionMessage.Changed m -> o.put("t", "changed").put("d", m.dir());
+            case SessionMessage.Open m -> o.put("t", "open").put("d", m.doc());
+            case SessionMessage.Refused m ->
+                o.put("t", "refused").put("d", m.doc()).put("why", m.reason());
+            case SessionMessage.Save m -> o.put("t", "save").put("d", m.doc());
+            case SessionMessage.State m -> o.put("t", "state").put("d", m.doc()).put("dirty", m.dirty());
+            case SessionMessage.Focus m -> {
+                o.put("t", "focus");
+                if (m.doc() != null) {
+                    o.put("d", m.doc());
+                }
+            }
+            case SessionMessage.Participants m -> {
+                o.put("t", "people");
+                ArrayNode a = o.putArray("p");
+                for (SessionMessage.Who w : m.people()) {
+                    ObjectNode who = a.addObject()
+                            .put("n", w.name())
+                            .put("host", w.host())
+                            .put("viewer", w.viewer());
+                    if (w.doc() != null) {
+                        who.put("d", w.doc());
+                    }
+                }
+            }
+            case SessionMessage.Bye m -> o.put("t", "bye");
+        }
+        try {
+            return MAPPER.writeValueAsString(o);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("a tree of strings and numbers always writes", e);
+        }
+    }
+
+    public static SessionMessage decodeSession(String json) throws MalformedMessageException {
+        JsonNode o;
+        try {
+            o = MAPPER.readTree(json);
+        } catch (JsonProcessingException e) {
+            throw new MalformedMessageException("not JSON: " + e.getOriginalMessage());
+        }
+        if (o == null || !o.isObject()) {
+            throw new MalformedMessageException("not a JSON object");
+        }
+        String type = text(o, "t", 32);
+        return switch (type) {
+            case "part" -> new SessionMessage.Part(path(o, false));
+            case "list" -> new SessionMessage.ListDir(path(o, true));
+            case "listing" -> {
+                JsonNode e = o.get("e");
+                if (e == null || !e.isArray() || e.size() > SessionMessage.MAX_ENTRIES) {
+                    throw new MalformedMessageException("e is not a list of entries");
+                }
+                List<SessionMessage.Entry> entries = new ArrayList<>(e.size());
+                for (JsonNode entry : e) {
+                    if (!entry.isArray()
+                            || entry.size() != 2
+                            || !entry.get(0).isTextual()
+                            || !entry.get(1).isBoolean()
+                            || !isName(entry.get(0).textValue())) {
+                        throw new MalformedMessageException("an entry is not [name, folder]");
+                    }
+                    entries.add(new SessionMessage.Entry(
+                            entry.get(0).textValue(), entry.get(1).booleanValue()));
+                }
+                JsonNode why = o.get("why");
+                String refused = why == null || why.isNull() ? null : text(o, "why", 32);
+                yield new SessionMessage.Listing(path(o, true), List.copyOf(entries), refused);
+            }
+            case "changed" -> new SessionMessage.Changed(path(o, true));
+            case "open" -> new SessionMessage.Open(path(o, false));
+            case "refused" -> new SessionMessage.Refused(path(o, false), text(o, "why", 32));
+            case "save" -> new SessionMessage.Save(path(o, false));
+            case "state" -> {
+                JsonNode dirty = o.get("dirty");
+                if (dirty == null || !dirty.isBoolean()) {
+                    throw new MalformedMessageException("no dirty flag");
+                }
+                yield new SessionMessage.State(path(o, false), dirty.booleanValue());
+            }
+            case "focus" -> new SessionMessage.Focus(o.hasNonNull("d") ? path(o, false) : null);
+            case "people" -> {
+                JsonNode p = o.get("p");
+                if (p == null || !p.isArray() || p.size() > SessionMessage.MAX_PARTICIPANTS) {
+                    throw new MalformedMessageException("p is not a list of participants");
+                }
+                List<SessionMessage.Who> people = new ArrayList<>(p.size());
+                for (JsonNode who : p) {
+                    if (!who.isObject()
+                            || !who.path("host").isBoolean()
+                            || !who.path("viewer").isBoolean()) {
+                        throw new MalformedMessageException("a participant is not {n, host, viewer}");
+                    }
+                    people.add(new SessionMessage.Who(
+                            id(who, "n"),
+                            who.get("host").booleanValue(),
+                            who.get("viewer").booleanValue(),
+                            who.hasNonNull("d") ? path(who, false) : null));
+                }
+                yield new SessionMessage.Participants(List.copyOf(people));
+            }
+            case "bye" -> new SessionMessage.Bye();
+            default -> throw new MalformedMessageException("unknown session message " + type);
+        };
+    }
+
+    /**
+     * A file's or folder's path under the shared root ({@code d}): names joined by {@code /}, none of them empty,
+     * {@code .} or {@code ..}, no backslash or NUL, never starting with {@code /}. The root is {@code ""}, allowed
+     * only where a folder is meant.
+     */
+    private static String path(JsonNode o, boolean rootOk) throws MalformedMessageException {
+        String s = text(o, "d", CollabMessage.MAX_ID);
+        if (s.isEmpty()) {
+            if (rootOk) {
+                return s;
+            }
+            throw new MalformedMessageException("d is empty");
+        }
+        for (String name : s.split("/", -1)) {
+            if (!isName(name)) {
+                throw new MalformedMessageException("d is not a path under the shared root");
+            }
+        }
+        return s;
+    }
+
+    /** Whether {@code name} is one file or folder name: not empty, not {@code .} or {@code ..}, no separators. */
+    public static boolean isName(String name) {
+        if (name.isEmpty() || name.equals(".") || name.equals("..") || name.length() > 255) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '/' || c == '\\' || c == 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static ArrayNode op(TextOp op) {

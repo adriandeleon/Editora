@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Single-threaded: driven from the thread the link delivers on.
  */
-public final class GuestEndpoint {
+public final class GuestEndpoint implements Resumable {
 
     private static final Logger LOG = Logger.getLogger(GuestEndpoint.class.getName());
 
@@ -66,6 +66,7 @@ public final class GuestEndpoint {
     }
 
     /** Whether the session is over for this guest. */
+    @Override
     public boolean isEnded() {
         return ended;
     }
@@ -73,6 +74,11 @@ public final class GuestEndpoint {
     /** Whether the connection dropped and a {@link #resume} is awaited. */
     public boolean isDisconnected() {
         return disconnected;
+    }
+
+    /** Whether the host's text has arrived (edits made now are kept, even while the connection is down). */
+    public boolean hasDocument() {
+        return client != null && !ended;
     }
 
     /** Whether nothing is in flight to the host. */
@@ -103,6 +109,7 @@ public final class GuestEndpoint {
     }
 
     /** Takes up the session again over {@code newLink} after the connection dropped (the host welcomed us back). */
+    @Override
     public void resume(CollabLink newLink) {
         if (ended || !disconnected) {
             throw new IllegalStateException("not waiting to resume");
@@ -115,6 +122,7 @@ public final class GuestEndpoint {
     }
 
     /** Gives up on a dropped connection: the session is over for this guest. */
+    @Override
     public void abandon() {
         if (disconnected) {
             end();

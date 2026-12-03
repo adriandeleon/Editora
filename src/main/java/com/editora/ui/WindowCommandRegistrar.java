@@ -548,6 +548,10 @@ final class WindowCommandRegistrar {
         }));
         host.registry().register(Command.of("collab.mirrorToNewWindow", host::mirrorActiveIntoNewWindow));
         host.registry().register(Command.of("collab.share", () -> host.collab().share()));
+        host.registry()
+                .register(Command.of("collab.shareProject", () -> host.collab().shareProject()));
+        host.registry()
+                .register(Command.of("tool.collaboration", () -> host.collab().toggleToolWindow()));
         host.registry().register(Command.of("collab.join", () -> host.collab().join()));
         host.registry()
                 .register(Command.of("collab.copyInvite", () -> host.collab().copyInvite()));

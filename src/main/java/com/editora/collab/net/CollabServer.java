@@ -75,6 +75,7 @@ public final class CollabServer implements AutoCloseable {
     private final SSLServerSocket server;
     private final String hostName;
     private final String doc;
+    private final boolean project;
     private final Executor owner;
     private final Gate gate;
     private final KeyVerifier verifier;
@@ -88,6 +89,7 @@ public final class CollabServer implements AutoCloseable {
             int port,
             String hostName,
             String doc,
+            boolean project,
             Executor owner,
             Gate gate,
             KeyVerifier verifier)
@@ -95,6 +97,7 @@ public final class CollabServer implements AutoCloseable {
         this.identity = identity;
         this.hostName = hostName;
         this.doc = doc;
+        this.project = project;
         this.owner = owner;
         this.gate = gate;
         this.verifier = verifier;
@@ -207,7 +210,7 @@ public final class CollabServer implements AutoCloseable {
             write(
                     out,
                     new Handshake.Welcome(
-                            decision.peer(), decision.role(), doc, decision.resume(), decision.resumed()));
+                            decision.peer(), decision.role(), doc, project, decision.resume(), decision.resumed()));
             StreamLink link = new StreamLink(s, owner, Frames.MAX_FRAME).start();
             handedOver = true;
             Decision admitted = decision;

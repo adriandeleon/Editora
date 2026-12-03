@@ -22,10 +22,13 @@ import java.util.concurrent.TimeUnit;
 
 import com.editora.collab.DocumentPort;
 import com.editora.collab.GuestEndpoint;
+import com.editora.collab.GuestShare;
 import com.editora.collab.Handshake;
 import com.editora.collab.HostEndpoint;
+import com.editora.collab.HostShare;
 import com.editora.collab.Invite;
 import com.editora.collab.Selection;
+import com.editora.collab.SessionMessage;
 import com.editora.collab.TextOp;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -181,7 +184,10 @@ class NetworkSessionTest {
         StringPort port = new StringPort(text);
         HostEndpoint endpoint = new HostEndpoint("notes.txt", "Hana", port, 10_000);
         HostSession session = on(() -> {
-            HostSession s = new HostSession(endpoint, "Hana", owner, VERIFIER, admitter, System::currentTimeMillis);
+            HostShare share = new HostShare("Hana", null, ONE_FILE);
+            share.shared("notes.txt", endpoint);
+            HostSession s =
+                    new HostSession(share, "notes.txt", "Hana", owner, VERIFIER, admitter, System::currentTimeMillis);
             s.listen(InetAddress.getLoopbackAddress(), 0);
             return s;
         });
@@ -189,20 +195,51 @@ class NetworkSessionTest {
         return new Host(port, endpoint, session);
     }
 
+    /** A share of one file: nothing to list, nothing else to open, saving not asked for here. */
+    static final HostShare.Files ONE_FILE = new HostShare.Files() {
+        @Override
+        public void list(String dir, java.util.function.Consumer<SessionMessage.Listing> answer) {
+            answer.accept(new SessionMessage.Listing(dir, List.of(), SessionMessage.REFUSED_NOT_SHARED));
+        }
+
+        @Override
+        public void open(String doc, java.util.function.Consumer<HostShare.Opened> answer) {
+            answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_NOT_SHARED));
+        }
+
+        @Override
+        public void save(String doc, java.util.function.Consumer<Boolean> done) {
+            done.accept(false);
+        }
+    };
+
     private static HostSession.Admitter answer(HostSession.Answer a) {
         return r -> CompletableFuture.completedFuture(a);
     }
 
-    private record Guest(StringPort port, GuestEndpoint endpoint, GuestSession session, Handshake.Welcome welcome) {}
+    private record Guest(
+            StringPort port,
+            GuestEndpoint endpoint,
+            GuestShare share,
+            GuestSession session,
+            Handshake.Welcome welcome) {}
 
     private Guest guest(Invite invite, String name, KeySigner key) throws Exception {
         GuestSession session = new GuestSession(invite, name, key, owner);
         CollabConnector.Joined joined = session.join();
         StringPort port = new StringPort("");
-        GuestEndpoint endpoint = on(
-                () -> new GuestEndpoint(joined.welcome().doc(), joined.welcome().peer(), port, joined.link(), true));
+        Handshake.Welcome w = joined.welcome();
+        GuestShare share = on(() -> new GuestShare(
+                w.peer(),
+                Handshake.VIEWER.equals(w.role()),
+                null,
+                joined.link(),
+                (doc, channel) -> new GuestEndpoint(doc, w.peer(), port, channel, true),
+                new GuestShare.Listener() {}));
+        assertFalse(w.project(), "one file is shared");
+        GuestEndpoint endpoint = on(() -> share.open(w.doc()));
         Await.until(() -> holds(endpoint::started), "the guest has the document");
-        return new Guest(port, endpoint, session, joined.welcome());
+        return new Guest(port, endpoint, share, session, joined.welcome());
     }
 
     @Test
@@ -326,7 +363,7 @@ class NetworkSessionTest {
         g.session().sleeper = millis -> {}; // retry at once
         on(() -> {
             // The network goes: the host's side of the connection breaks.
-            h.endpoint().disconnect("Ana");
+            h.session().share().disconnect("Ana");
             return null;
         });
         Await.until(() -> g.port().disconnected, "the guest notices");
@@ -335,7 +372,7 @@ class NetworkSessionTest {
             TextOp mine = TextOp.builder().retain(3).insert("H").build();
             h.port().edit(mine);
             h.endpoint().localEdit(mine, null); // the host goes on meanwhile
-            g.session().reconnect(g.endpoint(), s -> {});
+            g.session().reconnect(g.share(), s -> {});
             return null;
         });
         Await.until(() -> holds(() -> g.endpoint().started()), "back");

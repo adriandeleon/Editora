@@ -655,7 +655,8 @@ public final class LivePreviewServer {
         return isSecretName(segments.length == 0 ? "" : segments[segments.length - 1]);
     }
 
-    private static boolean isSecretName(String fileName) {
+    /** Whether {@code fileName} looks like a key, a credential store, a state file or an encrypted file. */
+    public static boolean isSecretName(String fileName) {
         String name = fileName.toLowerCase(Locale.ROOT);
         for (String ext :
                 List.of(".pem", ".key", ".p12", ".pfx", ".kdbx", ".tfstate", ".tfvars", ".sqlite", ".sqlite3", ".db")) {

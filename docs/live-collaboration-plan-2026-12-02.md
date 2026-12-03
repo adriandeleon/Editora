@@ -467,11 +467,60 @@ not merged.
        Participants panel is 3b). Bugs the tests found and fixed on the way: a rejoining guest was sent live
        edits before its replay and then the same edits again in it; a guest that dropped before its first
        document waited for one forever; closing a link threw away the "session ended" still queued.
-   - **3b. The whole project.** Several documents per session (the id is the path under the project root);
-     list, open, close and save requests, and file created/deleted/renamed notices; the share rules (ignored,
-     `.env*`, secrets, encrypted, links leaving the root); the guest's "Shared: <project>" tree; save through
-     the host and its dirty state broadcast; a file the host closes turning read-only for guests; the
-     Participants panel, tab and tree dots, Follow.
+   - **3b. The whole project — done 2026-12-03.** About 2 250 lines of code, 840 of new tests.
+     - *One connection, many documents* (`collab/LinkMux`): each document a guest has open gets a channel of its
+       own over the guest's one connection — a `CollabLink` that the document's `HostEndpoint` or
+       `GuestEndpoint` runs on unchanged. A frame is routed by its type and document id
+       (`CollabCodec.route`, a streaming read of two fields: about 0.4 µs against 1 µs for a full decode).
+       Closing a channel tells the other side (`Part`); the connection closing closes them all. A document id is
+       the path under the shared root, checked name by name on arrival (no `..`, `.`, empty names, backslashes,
+       leading `/`).
+     - *The session's messages* (`collab/SessionMessage`): list a folder / its listing, a folder changed, open /
+       refused (not shared, missing, cannot be shared, closed, viewer, save failed), save, the host's unsaved
+       state, a guest's focus (the file in front), everyone and where they are, bye.
+     - *Host and guest* (`collab/HostShare`, `collab/GuestShare`): the host keeps an endpoint per open document
+       and answers through its editor (`HostShare.Files`: list, open, save); two guests asking for a file while
+       the host opens it both get it, opened once. A guest coming back after a drop asks again for each document
+       on a fresh channel (`Rejoin`, or `Resync` for one it had no text for yet) and is taken back if the host
+       still shares it, or told it is closed. A guest that breaks the protocol in one document loses its whole
+       connection (`HostEndpoint.onMisbehaving`), not just that channel. One shared file is a project of one: the
+       welcome says which (`Handshake.Welcome.project`), and the guest opens that file at once.
+     - *What is shared* (`ui/CollabShareRules`): every file and folder under the root except what Git ignores
+       (the project's `.gitignore` files, nested ones too, and `node_modules`), `.git`/`.hg`/`.svn`/`.ssh`/
+       `.gnupg`, `.env` and `.env.*`, key/credential/state files and encrypted files (the Live Preview server's
+       rule, now public as `LivePreviewServer.isSecretName`), and links — never listed, and a path that a link
+       takes outside the root is refused. Checked again on disk (real path under the real root) for every open.
+     - *In the window*: **Collaborate: Share Project** (`ui/CollabHosting`): a guest's open opens the file on the
+       host as a background tab and shares its buffer; Save from a guest is the host's own Save (encoding, line
+       ending, format on save); the host's unsaved state goes to guests, whose tab shows it; the host closing the
+       tab ends the guests' copies of that file only (they become the guest's own text); folders guests have
+       listed are watched (create/delete, debounced 300 ms) and guests re-list them. **Joining** (`ui/CollabJoined`)
+       a project opens the **Collaboration** tool window (`ui/CollabPanel`, `tool.collaboration`; available only
+       while the window shares or has joined): each session with its people — colour dot, name, role, the file
+       they are in — **Follow** (opens the followed person's file and keeps their caret in view; typing or
+       clicking in the window stops it), **Remove** for the host (the guest's resume secret stops working),
+       Copy Invitation / Stop Sharing / Leave, and a joined project's folders as the host lists them (lazy, Enter
+       or double-click opens, right-click Open/Refresh) with a dot on each file someone is in. Shared tabs carry
+       a dot per other person in that file. Copies are named by the file, with the language from its name.
+     - *Departures from the sketch above*: the guest's files are not a `collab:` filesystem: a copy is a
+       pathless session copy (the editor already turns off what needs a local path for those), and the shared
+       tree lives in the tool window rather than as a "Shared: <project>" project. Only a local project can be
+       shared (an SFTP project is refused: share it from that machine). The host's own Project tree has no dots
+       (the tabs and the tool window show where everyone is).
+     - *Tests:* `ShareTest` (16: two files over one connection, two guests opening a file at once, a refusal,
+       listings and change notices, save and the unsaved state, a viewer's save refused, a file opened dirty, the
+       host closing one file, a guest closing and reopening, who is where, a guest coming back to every file with
+       nothing lost, a file closed while away refused on return, stop, a guest sending a host's message, routing
+       and a frame that cannot be routed, every session message round-tripping and paths leaving the root
+       refused, and 200 random sessions over three files with opens, closes, drops and returns ending in step);
+       `CollabShareRulesTest` (ignored, nested `.gitignore`, secrets, `.git`, links out of the root);
+       `CollabProjectFxTest` (Share Project and Join over TLS in a window: the listing without `.env` or ignored
+       files, open, edit, the host's unsaved marker on the guest's tab, Save through the host to disk, refusals,
+       the host closing a file, Follow, the tool window and the tab dots). The 3a tests moved onto the share.
+     - *Bugs the tests found on the way:* a guest's copy was put in front before it was known as a copy, so its
+       focus never went out; the host's tab got no dot when the guest's focus arrived before the host had opened
+       the file; a stream reader handing a frame to an owner thread already shut down threw.
+
    - **3c. Language features for guests.** Diagnostics broadcast; the read-only LSP allow-list answered by
      the host (hover, completion and resolve, signature help, definition/declaration/type
      definition/implementation, references, highlights, symbols, folding, semantic tokens, inlay hints),
