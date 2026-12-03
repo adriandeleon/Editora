@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `>`, `+`, `^`, `*N` with `$` numbering, groups, the children a parent implies, and `!` for a page. Empty attributes
   and elements are tab stops. A plain word is left alone; **Emmet: Expand Abbreviation** expands any abbreviation, and
   Settings → Snippets turns the Tab expansion off.
+- **An agent reviews any repository with no step of yours.** Over MCP, a tool that names a file now acts in the
+  window that shows it, or whose project holds it, rather than only the window that started the server, and
+  `list_open_files` lists every window's files. `open_file` and `add_review_comment` on a file of a Git repository no
+  window has open it: the repository becomes a project in a window of its own, which comes forward, as Open Folder
+  would make it. An agent reviewing another worktree no longer needs you to open the folder and close a window first.
+  Opening it trusts nothing; a file in no repository and no open project, in a repository that holds the home folder,
+  in `.git/` or in the config folder is still refused. `git_status`, `find_in_files`, `todo_scan`,
+  `list_review_comments` and the `review_changes` / `fix_open_comments` prompts take a `root`, the repository the agent
+  works in, and answer for it (opening its window when none has it) instead of for the server's window;
+  `get_selection` reads the window you were in last.
 - **Your own language servers in Doctor and Settings.** Doctor checks each server of `language-servers.json` as it
   checks Editora's own (its program found, a server that keeps failing), named for the server and its languages, and
   its Settings… opens the file. Settings → LSP lists your servers and your languages at the top, with Edit… to open

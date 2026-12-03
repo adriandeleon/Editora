@@ -1483,6 +1483,40 @@ public class WindowManager {
         return null;
     }
 
+    /** The window that had focus last, for an MCP client's {@code get_selection}; FX thread. */
+    private @Nullable MainController lastFocused;
+
+    /** {@code controller}'s window gained focus. FX thread. */
+    void windowFocused(MainController controller) {
+        lastFocused = controller;
+    }
+
+    /** The live window that had focus last (or has it now); null when none has had it. FX thread. */
+    @Nullable
+    MainController lastFocusedController() {
+        MainController c = lastFocused;
+        return c != null && liveControllers().contains(c) ? c : null;
+    }
+
+    /** Every live window's controller, in the order the windows were built. FX thread. */
+    List<MainController> liveControllers() {
+        List<MainController> out = new ArrayList<>();
+        for (Holder h : windows) {
+            if (h.controller() != null) {
+                out.add(h.controller());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * {@link #openOrFocus(Project, Consumer)} for a caller outside this class: {@code then} hears the window's
+     * controller once it is built and shown (or brought forward), or {@code null} when it could not be built.
+     */
+    void openProjectWindow(Project project, Consumer<@Nullable MainController> then) {
+        openOrFocus(project, holder -> then.accept(holder == null ? null : holder.controller()));
+    }
+
     /** All open document owners at or below a resource path, across every live window. */
     List<EditorBuffer> buffersAtOrUnder(Path path) {
         List<EditorBuffer> out = new ArrayList<>();
@@ -1751,6 +1785,9 @@ public class WindowManager {
      * app keeps running) lives long enough for the timer to fire and forget that one window.
      */
     public void onWindowClosed(MainController controller) {
+        if (lastFocused == controller) {
+            lastFocused = null; // never keeps a closed window alive
+        }
         Holder holder = null;
         for (Holder h : windows) {
             if (h.controller == controller) {
