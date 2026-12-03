@@ -3,7 +3,6 @@ package com.editora.editor.markdown;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import javax.imageio.ImageIO;
@@ -457,12 +456,15 @@ class MarkdownPreviewFxTest {
             layout(buffer);
             // The editor's scroll offset can still settle on a later pulse (its estimate jitters while it lays out,
             // to 0 and back), and the preview follows it a turn after it does: wait for the preview to get there.
-            Await.holdsWithin(EditorFx.checkOnFx(() -> markerAtTop(pane(buffer), marker)), Duration.ofSeconds(10));
+            // A miss is reported by the asserts below, which name the state that decided it.
+            boolean reached = Await.holdsWithin(
+                    EditorFx.checkOnFx(() -> markerAtTop(pane(buffer), marker)), Await.DEFAULT_TIMEOUT);
             EditorFx.onFx(() -> {
                 ScrollPane pane = pane(buffer);
                 Text heading = textNode(pane.getContent(), "Marker " + marker);
                 // What decides whether the preview follows the editor, for a failure to name the cause.
-                String state = " (hover=" + pane.isHover() + ", sync=" + PreviewScrollSync.enabled() + ", showing="
+                String state = " (reached=" + reached + ", hover=" + pane.isHover() + ", sync="
+                        + PreviewScrollSync.enabled() + ", showing="
                         + preview(buffer).isShowing() + ", renders since open="
                         + (preview(buffer).showsProperty().get() - shown) + ", editor top line="
                         + buffer.getArea().firstVisibleParToAllParIndex() + ", editor y="
