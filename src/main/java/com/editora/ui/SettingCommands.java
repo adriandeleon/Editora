@@ -533,6 +533,13 @@ final class SettingCommands {
                 Settings::getJavaExcludedTypes,
                 ", ",
                 Settings::setJavaExcludedTypes));
+        items.add(
+                new Flag(key("settings.lsp.formatOnSave"), Settings::isLspFormatOnSave, Settings::setLspFormatOnSave));
+        items.add(list(
+                key("settings.lsp.formatOnSaveOff"),
+                Settings::getLspFormatOnSaveOff,
+                ", ",
+                Settings::setLspFormatOnSaveOff));
         items.add(new Flag(
                 under("Python", "settings.lsp.pythonFormatOnSave"),
                 Settings::isPythonFormatOnSave,

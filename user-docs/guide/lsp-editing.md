@@ -158,6 +158,19 @@ already looks the way saving writes it; the XML server adds the final newline
 only when asked. In a language whose server supports range formatting, **Tab** also snaps
 the current line's indentation to the server's convention.
 
+<a id="format-on-save"></a>**Format on save with the language server** (Settings → LSP, off by default) runs
+**Format Document** after each save you make, for every file whose server formats: Go through gopls, Rust,
+C and C++, shell scripts through shfmt, TOML, YAML, XML, HTML, CSS, JSON, Lua, Dart, C#, Terraform and the
+others. The format and your save are one Undo step, and the file is saved again with the format. Auto-save
+never formats, and typing while the server answers drops the format rather than saving what you typed.
+**LSP: Toggle Format on Save for This Language** (`lsp.toggleFormatOnSaveForLanguage`) leaves the active
+file's language out, or takes it back in; the languages left out are the setting *Languages not formatted on
+save* (`lspFormatOnSaveOff` in `settings.json`), which the palette edits too. Java,
+JavaScript and TypeScript, and Python have format on save of their own, on their cards, which this setting
+leaves alone: [Java](/docs/java#java-only-assists),
+[JavaScript and TypeScript](/docs/javascript-typescript#actions-on-save) and
+[Python](/docs/python#formatting-python).
+
 ## Folding and selection
 
 Where a server is running, **code folding comes from the server's own
