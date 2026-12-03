@@ -1,9 +1,11 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
@@ -125,7 +127,7 @@ class PreviewOnlyFxTest {
         EditorBuffer b = open(md.toString());
         FxTestSupport.runOnFx(() -> b.setMarkdownViewMode(MarkdownViewMode.PREVIEW));
         ScrollPane[] pane = new ScrollPane[1];
-        PulseChecks.holdsOnFxWithin(
+        PulseChecks.untilOnFx(
                 () -> {
                     pane[0] = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewPane");
                     b.getNode().applyCss();
@@ -135,20 +137,38 @@ class PreviewOnlyFxTest {
                             && pane[0].getContent().getLayoutBounds().getHeight()
                                     > pane[0].getViewportBounds().getHeight() + 500;
                 },
-                Duration.ofSeconds(10));
+                "the preview never rendered taller than its pane");
         int caret = FxTestSupport.callOnFx(() -> b.getArea().getCaretPosition());
+        // Every move of the preview, and what made it, for a failure to name the cause.
+        List<String> moves = Collections.synchronizedList(new ArrayList<>());
+        FxTestSupport.runOnFx(() -> pane[0].vvalueProperty()
+                .addListener((o, was, now) -> moves.add(was + "->" + now
+                        + " by "
+                        + Arrays.stream(new Throwable().getStackTrace())
+                                .filter(f -> f.getClassName().startsWith("com.editora")
+                                        && !f.getClassName().startsWith("com.editora.ui.PreviewOnlyFxTest"))
+                                .limit(3)
+                                .map(StackTraceElement::toString)
+                                .toList())));
+        Supplier<String> why = () -> " (content "
+                + pane[0].getContent().getLayoutBounds().getHeight() + " in a viewport of "
+                + pane[0].getViewportBounds().getHeight() + "; moves: " + moves + ")";
         // To the top the way a reader gets there (a key): that also ends the render's hold on the line it opened at,
         // which a bare setVvalue does not, so a re-anchor after blocks are measured could pull the view back.
         run("nav.docStart");
         run("nav.lineDown");
         double line = FxTestSupport.callOnFx(() -> pane[0].getVvalue());
-        assertTrue(line > 0, "line-down scrolls the preview a little");
+        assertTrue(line > 0, () -> "line-down scrolls the preview a little" + why.get());
         run("nav.lineUp");
-        assertEquals(0.0, FxTestSupport.callOnFx(() -> pane[0].getVvalue()), 1e-6);
+        assertEquals(0.0, FxTestSupport.callOnFx(() -> pane[0].getVvalue()), 1e-6, why);
         run("nav.docEnd");
-        assertEquals(1.0, FxTestSupport.callOnFx(() -> pane[0].getVvalue()), 1e-6, "end of document: end of preview");
+        assertEquals(
+                1.0,
+                FxTestSupport.callOnFx(() -> pane[0].getVvalue()),
+                1e-6,
+                () -> "end of document: end of preview" + why.get());
         run("nav.docStart");
-        assertEquals(0.0, FxTestSupport.callOnFx(() -> pane[0].getVvalue()), 1e-6);
+        assertEquals(0.0, FxTestSupport.callOnFx(() -> pane[0].getVvalue()), 1e-6, why);
         assertEquals(caret, FxTestSupport.callOnFx(() -> b.getArea().getCaretPosition()), "the hidden caret stayed");
         FxTestSupport.runOnFx(() -> b.setMarkdownViewMode(MarkdownViewMode.EDITOR));
         run("nav.docEnd");
@@ -181,23 +201,20 @@ class PreviewOnlyFxTest {
         EditorBuffer b = ref[0];
         FindReplaceBar bar = barRef[0];
         // (the render lands from the preview pool)
-        PulseChecks.holdsOnFxWithin(() -> b.previewFind() != null, Duration.ofSeconds(10));
+        PulseChecks.untilOnFx(() -> b.previewFind() != null, "the preview never rendered");
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
             bar.show(false);
             FxTestSupport.<TextField>field(bar, "findField").setText("needle");
             FxTestSupport.invoke(bar, "recompute");
         });
-        // The marks sit on the rendered blocks, and a loaded machine may not have built them all yet.
-        PulseChecks.holdsOnFxWithin(
-                () -> {
-                    if (b.getNode().lookupAll(".md-find-match").size() >= 4) {
-                        return true;
-                    }
-                    FxTestSupport.invoke(bar, "recompute");
-                    return false;
-                },
-                Duration.ofSeconds(5));
+        // The preview's text is searched off the FX thread, and the marks sit on the blocks as they are built: wait
+        // for both. (Not by searching again while waiting: each search drops the answer of the one still out, so
+        // on a loaded machine none ever landed.)
+        PulseChecks.untilOnFx(
+                () -> b.previewFind().count() == 4
+                        && b.getNode().lookupAll(".md-find-match").size() >= 4,
+                "the search of the preview never landed");
         FxTestSupport.runOnFx(() -> {
             PreviewFind find = b.previewFind();
             // "needle" + "Needle" in the paragraph, the inline code and the plain code block (one each).

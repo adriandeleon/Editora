@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -502,13 +501,13 @@ class PreviewCommandsFxTest {
     /** The buffer's diagnostics once the debounced re-lint after an edit has left {@code expected} of them. */
     private List<MarkdownLint.Diagnostic> diagnosticsAfterRelint(EditorBuffer b, int expected) throws Exception {
         List<List<MarkdownLint.Diagnostic>> now = new ArrayList<>(List.of(List.of()));
-        PulseChecks.holdsWithin(
+        PulseChecks.until(
                 () -> {
                     lintSettled();
                     now.set(0, FxTestSupport.callOnFx(b::markdownLintDiagnostics));
                     return now.get(0).size() == expected;
                 },
-                Duration.ofSeconds(5));
+                "the debounced re-lint to leave " + expected + " diagnostics");
         return now.get(0);
     }
 
@@ -773,7 +772,7 @@ class PreviewCommandsFxTest {
 
             first.run(); // the look, off the FX thread
             List<List<String>> codes = new ArrayList<>(List.of(List.of()));
-            PulseChecks.holdsWithin(
+            PulseChecks.until(
                     () -> {
                         for (Runnable more; (more = looks.poll()) != null; ) {
                             more.run();
@@ -786,7 +785,7 @@ class PreviewCommandsFxTest {
                                         .toList());
                         return codes.get(0).equals(List.of("MD012"));
                     },
-                    Duration.ofSeconds(5));
+                    "the lint once the config is known");
             assertEquals(List.of("MD012"), codes.get(0), "linted once the config is known: MD009 is the project's off");
             assertEquals(List.of(), heardOnFx, "the config is never looked at on the FX thread");
         } finally {
@@ -993,8 +992,7 @@ class PreviewCommandsFxTest {
         assertEquals("# T\n\ntext\nmore\n", text(b));
         // The write happens on the save executor: wait for it to be acknowledged before reading the file. Read
         // straight away, the file still held the old text on the macOS runner.
-        PulseChecks.holdsOnFxWithin(() -> !b.isDirty(), Duration.ofSeconds(10));
-        assertFalse(FxTestSupport.callOnFx(b::isDirty), "the save was acknowledged");
+        PulseChecks.untilOnFx(() -> !b.isDirty(), "the save to be acknowledged");
         assertEquals("# T\n\ntext\nmore\n", Files.readString(b.getPath()), "what was written is what was fixed");
         FxTestSupport.runOnFx(() -> b.getArea().undo());
         assertEquals("# T\n\ntext   \nmore   \n", text(b), "the fix is one undo step");

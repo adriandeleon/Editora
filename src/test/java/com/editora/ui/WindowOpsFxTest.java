@@ -394,6 +394,9 @@ class WindowOpsFxTest {
             debug.openToolWindow();
             assertTrue(tools().isOpen(window));
         });
+        // Saved from the FX thread, the session is queued and written on the config writer's thread: wait for it,
+        // or the file is read before it is there (NoSuchFile) or before it has the watches.
+        assertTrue(fx.shared.awaitWrites(), "the session written");
         assertTrue(
                 Files.readString(fx.configDir.resolve("workspace-state.json")).contains("list.size()"));
     }

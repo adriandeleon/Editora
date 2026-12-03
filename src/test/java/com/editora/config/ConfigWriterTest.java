@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.io.DelegatingFileOperations;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -97,14 +98,15 @@ class ConfigWriterTest {
             writer.afterBatchClaimedForTest = () -> {
                 claimed.countDown();
                 try {
-                    new CountDownLatch(1).await(30, TimeUnit.SECONDS);
+                    new CountDownLatch(1).await(); // held for good: a hook that waited for it would never end
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             };
             Runtime.getRuntime().addShutdownHook(new Thread(writer::flush, "test-config-flush"));
             writer.enqueue(Path.of(args[0]), bytes("pending"));
-            if (!claimed.await(5, TimeUnit.SECONDS) || writer.shutdown()) {
+            claimed.await();
+            if (writer.shutdown()) {
                 System.exit(2);
             }
             System.exit(0);
@@ -411,7 +413,9 @@ class ConfigWriterTest {
             assertFalse(Files.exists(file), "flush must not bypass the active writer");
 
             release.countDown();
-            writer.flushTimeoutMillis = 5_000;
+            // Released: the flush now only waits for the two writes to reach the disk, which a busy shared disk can
+            // take seconds to fsync. Its deadline is not what is tested here.
+            writer.flushTimeoutMillis = Await.DEFAULT_TIMEOUT.toMillis();
             assertTrue(writer.flush());
             assertEquals("new", Files.readString(file), "the queued newer state must be the final write");
         } finally {
@@ -429,7 +433,7 @@ class ConfigWriterTest {
         writer.afterBatchClaimedForTest = () -> {
             claimed.countDown();
             try {
-                release.await(5, TimeUnit.SECONDS);
+                release.await(); // held until the test ends: a call that waited for it would never return
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -443,11 +447,13 @@ class ConfigWriterTest {
 
             Path late = dir.resolve("late.json");
             Future<?> enqueue = hook.submit(() -> writer.enqueue(late, bytes("late")));
-            enqueue.get(500, TimeUnit.MILLISECONDS);
+            // The claimed batch is held until the finally, so returning at all shows neither call blocked on it;
+            // the waits below only bound a failure (a fresh thread on a busy machine can take a while to start).
+            enqueue.get(Await.DEFAULT_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertFalse(Files.exists(late), "shutdown must reject a late write instead of blocking to perform it");
 
             Future<Boolean> result = hook.submit(writer::flush);
-            assertFalse(result.get(500, TimeUnit.MILLISECONDS));
+            assertFalse(result.get(Await.DEFAULT_TIMEOUT.toSeconds(), TimeUnit.SECONDS));
         } finally {
             release.countDown();
             hook.shutdownNow();
@@ -466,7 +472,9 @@ class ConfigWriterTest {
                         dir.resolve("blocked.json").toString())
                 .start();
         try {
-            assertTrue(helper.waitFor(5, TimeUnit.SECONDS));
+            // The batch is held for good, so only a hook that gave up at its deadline lets the JVM end; this wait
+            // just has to outlast the start of a JVM on a busy machine.
+            assertTrue(helper.waitFor(Await.DEFAULT_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the helper JVM hung");
             assertEquals(0, helper.exitValue());
         } finally {
             helper.destroyForcibly();

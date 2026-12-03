@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -115,8 +114,8 @@ class ExportCoordinatorPrintFxTest {
     }
 
     private void awaitPreviews(int count) throws Exception {
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10),
+        EventuallyFx.until(
+                count + " Print Preview windows open and prepared",
                 () -> FxTestSupport.callOnFx(() -> previews().size()) == count && !preparing());
         // A second, wrongly-opened preview would arrive right behind the first: its preparation queued on the print
         // worker behind the first, and its answer posted to the FX thread. Let both run.

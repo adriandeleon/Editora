@@ -191,15 +191,23 @@ final class BufferDirty {
      * length and {@link TextFingerprint fingerprint}, never the text. When the document has not changed since
      * the save was captured, the current snapshot <em>is</em> the saved text and is shared as the baseline;
      * otherwise the baseline starts sealed and the comparison is by hash.
+     *
+     * <p>A filtered log saves the whole log, which the filter holds as one text: that text is shared the same way.
+     * Sealed, the check after the save had to hash it off the FX thread and showed the tab modified until the hash
+     * landed; a followed line appended meanwhile moved the document version, the hash's answer was dropped, and
+     * the tab stayed modified though nothing but the file's own text had changed.
      */
     void acknowledgeSavedContent(
             long savedVersion, int savedLength, String savedTextFingerprint, String savedLineEnding) {
-        SavedBaseline saved = savedVersion == eb.docVersion
-                        && eb.narrowing.narrowHeld == null
-                        && !eb.logView.filtered()
-                        && eb.area.getLength() == savedLength
-                ? SavedBaseline.of(eb.documentTextSnapshot(), savedTextFingerprint)
-                : SavedBaseline.sealed(savedLength, savedTextFingerprint);
+        boolean unchanged = savedVersion == eb.docVersion && eb.narrowing.narrowHeld == null;
+        SavedBaseline saved;
+        if (unchanged && eb.logView.filtered() && eb.logView.fullLength() == savedLength) {
+            saved = SavedBaseline.of(eb.logView.fullText(), savedTextFingerprint);
+        } else if (unchanged && !eb.logView.filtered() && eb.area.getLength() == savedLength) {
+            saved = SavedBaseline.of(eb.documentTextSnapshot(), savedTextFingerprint);
+        } else {
+            saved = SavedBaseline.sealed(savedLength, savedTextFingerprint);
+        }
         acknowledgeSavedBaseline(saved, savedLineEnding);
     }
 

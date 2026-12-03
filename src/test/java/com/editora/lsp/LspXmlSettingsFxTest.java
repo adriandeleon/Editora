@@ -2,7 +2,6 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -116,11 +115,11 @@ class LspXmlSettingsFxTest {
         manager.setXmlSettings(XmlServerSettings.of(wrap, config));
         Integer width = wrap.getFillColumn();
         // the push is a notification: it lands on another thread
-        Await.holdsWithin(
+        Await.until(
                 () -> FakeLanguageServer.last(fakes.get(0).configurations) != null
                         && width.equals(
                                 ((Map<String, Object>) pushedXml(fakes.get(0)).get("format")).get("maxLineWidth")),
-                Duration.ofSeconds(10));
+                "the XML settings pushed with the new width");
         Map<String, Object> format =
                 (Map<String, Object>) pushedXml(fakes.get(0)).get("format");
         assertEquals(width, format.get("maxLineWidth"));

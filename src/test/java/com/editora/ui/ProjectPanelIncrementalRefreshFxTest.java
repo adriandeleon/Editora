@@ -67,6 +67,12 @@ class ProjectPanelIncrementalRefreshFxTest {
         return value.get(0);
     }
 
+    /** Waits until the watcher has registered {@code dir}: from then on a change there sends an event. */
+    private static void awaitWatched(ProjectPanel panel, Path dir) throws Exception {
+        java.util.Map<?, Path> keys = FxTestSupport.field(panel, "watchKeys");
+        await(() -> keys.containsValue(dir) ? true : null);
+    }
+
     private static TreeItem<Path> child(TreeItem<Path> parent, Path path) {
         return parent.getChildren().stream()
                 .filter(item -> path.equals(item.getValue()))
@@ -74,11 +80,16 @@ class ProjectPanelIncrementalRefreshFxTest {
                 .orElse(null);
     }
 
-    /** Hands the debounce handler one synthetic watcher batch, as the watch loop would. */
+    /**
+     * Hands the debounce handler one synthetic watcher batch, as the watch loop would, and ends the debounce as its
+     * tick does. The real watcher sees the test's own write too: when its batch had already started the debounce,
+     * that tick came after this one had drained everything, found nothing recorded and refreshed the whole tree.
+     */
     private static void deliver(ProjectPanel panel, Path dir, List<FsChange> batch) {
         ProjectWatchChanges changes = FxTestSupport.field(panel, "watchChanges");
         changes.add(dir, batch, false);
         PauseTransition debounce = FxTestSupport.field(panel, "watchDebounce");
+        debounce.stop();
         debounce.getOnFinished().handle(new ActionEvent());
     }
 
@@ -146,14 +157,23 @@ class ProjectPanelIncrementalRefreshFxTest {
             TreeItem<Path> rootItem = FxTestSupport.callOnFx(tree::getRoot);
             TreeItem<Path> fileItem = await(() -> child(rootItem, file));
             PauseTransition debounce = FxTestSupport.field(panel, "watchDebounce");
+            // Each tick that came and went, seen as it ends: a status read now and then can miss a whole tick.
+            AtomicInteger ticks = new AtomicInteger();
+            FxTestSupport.runOnFx(() -> debounce.statusProperty().addListener((o, was, now) -> {
+                if (was == Animation.Status.RUNNING && now == Animation.Status.STOPPED) {
+                    ticks.incrementAndGet();
+                }
+            }));
+            // The tree lists the folder before the watch on it is registered (off the FX thread): a write before
+            // that sends no event at all.
+            awaitWatched(panel, root);
 
             // What a save does on disk: a sibling temporary file renamed over the target.
             FxTestSupport.runOnFx(() -> panel.noteLocalWrite(file));
             Path tmp = Files.writeString(root.resolve(".open.txt.123.editora-tmp"), "v2");
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             // The watcher reports the rename as open.txt being created; wait for that tick to come and go.
-            await(() -> debounce.getStatus() == Animation.Status.RUNNING ? true : null);
-            await(() -> debounce.getStatus() == Animation.Status.STOPPED ? true : null);
+            await(() -> ticks.get() > 0 && debounce.getStatus() == Animation.Status.STOPPED ? true : null);
 
             assertEquals(0, FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest));
             assertEquals(0, FxTestSupport.callOnFx(() -> panel.directoryListCountForTest));

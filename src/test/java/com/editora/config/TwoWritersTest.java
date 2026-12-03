@@ -4,7 +4,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -285,7 +284,7 @@ class TwoWritersTest {
         sharedA.saveHistory();
         assertTrue(sharedA.flushWrites());
         // The collection runs on the history worker. A body nothing references is the witness that it ran.
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return blobCount() == 4;
@@ -298,7 +297,7 @@ class TwoWritersTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                Duration.ofSeconds(10));
+                "the history collection to leave 4 bodies");
 
         String index = read("history/index.json");
         assertTrue(index.contains("/x/b.txt"), "the other process's revisions are still listed: " + index);

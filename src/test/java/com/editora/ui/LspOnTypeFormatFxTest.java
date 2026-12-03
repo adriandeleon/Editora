@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -60,7 +59,7 @@ class LspOnTypeFormatFxTest {
             });
             FxTestSupport.drainFx();
             // the answer comes back on a later pulse and is applied
-            OnFx.holdsWithin(() -> "class A {\n    foo();\n}\n".equals(b.getContent()), Duration.ofSeconds(10));
+            OnFx.until(() -> "class A {\n    foo();\n}\n".equals(b.getContent()), "the on-type format applied");
             FxTestSupport.drainFx();
 
             assertEquals("            foo();", lineAtRequest.get(), "the server is asked about the line as typed");

@@ -51,7 +51,7 @@ class RemoteSessionTabsFxTest {
 
             Tab tab = awaitTab(async, fx, sftp.remotePath("app/A.java"));
             EditorBuffer buffer = (EditorBuffer) tab.getUserData();
-            PulseChecks.holdsOnFxWithin(() -> !buffer.isLoading(), Duration.ofSeconds(5));
+            PulseChecks.untilOnFx(() -> !buffer.isLoading(), "the tab's file loaded");
             async.awaitFx();
             assertEquals(
                     "class A {}\n",
@@ -59,7 +59,7 @@ class RemoteSessionTabsFxTest {
             assertEquals(6, (int) FxTestSupport.callOnFx(() -> buffer.getArea().getCaretPosition()), "its caret");
             Set<Tab> pinned = FxTestSupport.field(fx.controller, "pinned");
             assertTrue(FxTestSupport.callOnFx(() -> pinned.contains(tab)), "and its pin");
-            PulseChecks.holdsOnFxWithin(waiting::isEmpty, Duration.ofSeconds(5));
+            PulseChecks.untilOnFx(waiting::isEmpty, "nothing left waiting to be restored");
             assertEquals(
                     List.of(),
                     FxTestSupport.callOnFx(() -> waiting.stream()

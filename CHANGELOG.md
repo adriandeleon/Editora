@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
   todo and the messages are written by Editora, whatever `GIT_EDITOR` says — and uncommitted changes are carried
   across. A conflict stops the rebase for the Commit window, as any rebase does; a range with a merge is refused.
+- **Your own language servers in Doctor and Settings.** Doctor checks each server of `language-servers.json` as it
+  checks Editora's own (its program found, a server that keeps failing), named for the server and its languages, and
+  its Settings… opens the file. Settings → LSP lists your servers and your languages at the top, with Edit… to open
+  `language-servers.json` and `languages.json`.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
@@ -68,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
+  arbitrary order.
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
   external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
   could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
@@ -76,6 +82,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   console, Loaded Sources, View as JSON, an eval source and Mark Object) showed only the editor, because the capture ran
   before the debugger had stopped. The screenshot runner now waits for the debugger to report that it is suspended,
   and fails the picture when it never does; it also shows the home folder as `/home/ada` in trees and consoles.
+
+- **A trusted folder reached through a symbolic link is trusted.** A folder trusted before Editora had resolved its
+  path (on macOS, anything under `/var/folders` or `/tmp`) was stored as spelled, and its contents, resolved, did not
+  match: a project's `.venv` was held back and Python's status showed the PATH interpreter instead.
+- **A cold `.editorconfig` or tool look answers the same way every time.** A file opened before its `.editorconfig`
+  was read, or a configured command looked at for the first time, could take the background answer or the cold one
+  depending on which thread finished first.
+- **Saving a filtered log leaves its tab saved.** A followed log that grew while the saved text was hashed stayed
+  marked modified until the next save.
+- **The HTTP client's ■ stays on a request run before the file was scanned.**
+- **The terminal's link tip hides when the pointer leaves a link while output streams in.**
+- **Claude Code hears the selection from its first moment.** A connected IDE client could miss the first selection,
+  because the connection was listed only after it had been answered.
+- **A closed window is freed while a GitHub or GitLab probe still runs.** The probe's command log held the window.
+- **Find Next straight after typing keeps its place.** The typed query's late search ran anyway and went back to the
+  first match, undoing the Find Next (and a Replace made from it).
+- **A Markdown preview's wiki links and embeds are right on its first render** in a folder Editora had not listed yet,
+  instead of showing as missing.
+- **Find in a rendered preview always shows its count**, also when the preview re-renders while it searches.
+- **Go to End in a Markdown preview reaches the end**, and the split preview follows the editor's settled scroll
+  position rather than a value read mid-layout.
 
 ## [0.30.1] - 2026-12-01
 

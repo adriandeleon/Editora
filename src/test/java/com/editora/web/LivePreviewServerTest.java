@@ -755,7 +755,8 @@ class LivePreviewServerTest {
                     "the stalled clients hold every permit",
                     Duration.ofSeconds(10));
             long t0 = System.nanoTime();
-            HttpResponse<String> busy = getOrDumpThreads(url, permits);
+            server.bufferedWaitStartedForTest = 0;
+            HttpResponse<String> busy = getOrDumpThreads(url, permits, t0);
             long waited = (System.nanoTime() - t0) / 1_000_000;
             assertEquals(503, busy.statusCode(), "a page that cannot be built in time is refused, not left hanging");
             assertEquals("1", busy.headers().firstValue("Retry-After").orElse(null));
@@ -894,10 +895,17 @@ class LivePreviewServerTest {
      * {@link #clientsThatStopReadingCannotStallEveryPage} sometimes got no answer at all (three tries in one fork,
      * then fine on a fresh runner) and nothing here reproduces it: the dump says where the request's handler was.
      */
-    private HttpResponse<String> getOrDumpThreads(String url, Semaphore permits) throws Exception {
+    private HttpResponse<String> getOrDumpThreads(String url, Semaphore permits, long sentAt) throws Exception {
         try {
             return get(url);
         } catch (HttpTimeoutException timedOut) {
+            // Whether the request reached its handler late, or reached it in time and its bounded wait overslept.
+            long began = server.bufferedWaitStartedForTest;
+            System.err.println("LivePreviewServerTest: the handler "
+                    + (began == 0
+                            ? "never began waiting for a permit"
+                            : "began waiting for a permit " + (began - sentAt) / 1_000_000 + " ms after the send")
+                    + ", " + (System.nanoTime() - sentAt) / 1_000_000 + " ms ago now");
             Path dump = Files.createTempFile("live-preview-threads", ".txt");
             Files.delete(dump); // dumpThreads makes the file itself
             ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)

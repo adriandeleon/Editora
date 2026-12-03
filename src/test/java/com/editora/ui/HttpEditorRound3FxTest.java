@@ -175,6 +175,9 @@ class HttpEditorRound3FxTest {
             }
             c().onWindowFocusGained();
         });
+        // The read the focus asked for, answered on the FX thread: that answer lists the environments. The marks
+        // can clear a turn before it, from the snapshot the read keeps as it ends, so they alone do not say it came.
+        HttpEnvCache.awaitIdleForTest();
         await("the mark is gone", () -> marks(b).isEmpty());
         assertTrue(FxTestSupport.callOnFx(
                 () -> c().httpClient.environmentNamesForTest(b).contains("staging")));

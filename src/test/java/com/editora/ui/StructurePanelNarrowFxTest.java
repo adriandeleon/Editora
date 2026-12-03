@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
@@ -16,12 +17,15 @@ import javafx.scene.text.Text;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.fold.NarrowLines;
 import com.editora.lsp.SymbolNode;
+import com.editora.testkit.Await;
 import com.editora.text.FoldRegions.Region;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * muted); a mere selection never narrows; the toggle follows the buffer whatever narrowed or widened it.
  */
 @Tag("fx")
+@ExtendWith(OffFxInPlace.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StructurePanelNarrowFxTest {
 
@@ -111,13 +116,37 @@ class StructurePanelNarrowFxTest {
             }
             return new Rig(p, b, actions);
         });
+        RIGS.add(r);
         settle();
         return r;
     }
 
-    /** Lets the deferred work land: the fold scan, and the whole-file outline a narrowed buffer computes off-thread. */
+    /** The rigs this test built, whose deferred work {@link #settle} waits for. */
+    private static final List<Rig> RIGS = new CopyOnWriteArrayList<>();
+
+    @BeforeEach
+    void forgetRigs() {
+        RIGS.clear();
+    }
+
+    /**
+     * Lets the deferred work land: the outline builds ({@link OffFxInPlace} runs them in place), the buffer's
+     * settled-edit milestones (the fold scan), and the whole-file outline a narrowed buffer computes on its own
+     * thread; then the pulse the layout and focus a step changed land on.
+     */
     private static void settle() throws Exception {
-        FxPulses.await(2); // the layout and focus a step changed land on the next pulse
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> RIGS.stream()
+                                .allMatch(r -> !r.buffer().settlingForTest()
+                                        && r.panel().narrowedOutlinesPendingForTest == 0));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                "the fold scan and the narrowed buffer's whole-file outline to land");
+        FxPulses.await(2);
     }
 
     @SuppressWarnings("unchecked")

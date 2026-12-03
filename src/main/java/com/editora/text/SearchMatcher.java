@@ -469,16 +469,10 @@ public final class SearchMatcher {
      * editor with no way out ({@code regexError} only catches <em>syntax</em> errors, and a pathological pattern
      * compiles fine). The input is wrapped in a {@link Deadline} sequence whose {@code charAt} aborts the match
      * once the budget passes — the engine touches {@code charAt} on every backtrack step, so it unwinds
-     * promptly — and we return whatever was found so far rather than hang. Package-visible budget overload for
-     * tests.
+     * promptly — and we return whatever was found so far, marked incomplete, rather than hang. Package-visible
+     * so a test can give it a tiny budget.
      */
-    static List<int[]> regexMatches(
-            String text, String query, boolean caseSensitive, boolean wholeWord, long budgetNanos) {
-        return regexSearch(text, query, caseSensitive, wholeWord, budgetNanos, Integer.MAX_VALUE)
-                .matches();
-    }
-
-    private static Result regexSearch(
+    static Result regexSearch(
             String text, String query, boolean caseSensitive, boolean wholeWord, long budgetNanos, int limit) {
         if (limit <= 0 || Thread.currentThread().isInterrupted()) {
             return new Result(List.of(), true);

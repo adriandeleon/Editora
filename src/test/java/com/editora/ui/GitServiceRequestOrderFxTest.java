@@ -73,19 +73,22 @@ class GitServiceRequestOrderFxTest {
                 Duration.ofSeconds(20));
     }
 
-    /** A stand-in git that records when {@code slow} starts and ends, taking {@code seconds} over it. */
-    private static Path slowGit(Path dir, Path log, String slow, String seconds) throws Exception {
+    /**
+     * A stand-in git that records when {@code slow} starts and ends, and holds {@code slow} until the test creates
+     * {@code release} (the hold the test lets go of, not a guess at how long the rest takes).
+     */
+    private static Path slowGit(Path dir, Path log, String slow, Path release) throws Exception {
         return GitTestRepo.script(dir.resolve("gitw"), """
                 case "$1" in
                   %1$s|push|add) echo "start $1" >> '%2$s' ;;
                 esac
-                if [ "$1" = "%1$s" ]; then sleep %3$s; fi
+                if [ "$1" = "%1$s" ]; then while [ ! -e '%3$s' ]; do sleep 0.02; done; fi
                 git "$@"
                 code=$?
                 case "$1" in
                   %1$s|push|add) echo "end $1" >> '%2$s' ;;
                 esac
-                exit $code""".formatted(slow, log, seconds));
+                exit $code""".formatted(slow, log, release));
     }
 
     // --- B2-2: a push requested after a commit runs after it ------------------------------------------
@@ -104,9 +107,11 @@ class GitServiceRequestOrderFxTest {
 
         Path log = dir.resolve("order.log");
         GitService service = new GitService();
-        service.setCommand(slowGit(dir, log, "commit", "1").toString()); // a commit still in its hooks
+        Path release = dir.resolve("release");
+        service.setCommand(slowGit(dir, log, "commit", release).toString()); // a commit still in its hooks
         try (AsyncTestScope async = new AsyncTestScope()) {
             async.onClose(service::shutdown);
+            async.onClose(() -> Files.writeString(release, ""));
             CountDownLatch both = new CountDownLatch(2);
             AtomicReference<ProcessRunner.Result> pushed = new AtomicReference<>();
             service.runWorktreeMutation(repo.root, r -> both.countDown(), "commit", "-q", "-m", "second");
@@ -117,6 +122,8 @@ class GitServiceRequestOrderFxTest {
                         both.countDown();
                     },
                     "push");
+            awaitLine(log, "start commit");
+            Files.writeString(release, ""); // the push was asked for while the commit was still running
             async.await(both, "commit and push");
 
             assertEquals(List.of("start commit", "end commit", "start push", "end push"), Files.readAllLines(log));
@@ -139,9 +146,11 @@ class GitServiceRequestOrderFxTest {
 
         Path log = dir.resolve("order.log");
         GitService service = new GitService();
-        service.setCommand(slowGit(dir, log, "pull", "3").toString()); // a remote that does not answer
+        Path release = dir.resolve("release");
+        service.setCommand(slowGit(dir, log, "pull", release).toString()); // a remote that does not answer
         try (AsyncTestScope async = new AsyncTestScope()) {
             async.onClose(service::shutdown);
+            async.onClose(() -> Files.writeString(release, ""));
             CountDownLatch pulled = new CountDownLatch(1);
             CountDownLatch staged = new CountDownLatch(1);
             AtomicReference<ProcessRunner.Result> stageResult = new AtomicReference<>();
@@ -159,8 +168,10 @@ class GitServiceRequestOrderFxTest {
             CountDownLatch status = new CountDownLatch(1);
             service.status(file, state -> status.countDown());
 
-            assertTrue(status.await(1500, TimeUnit.MILLISECONDS), "status answers while the pull is still running");
+            // The pull is held until the test lets it go: status answering at all is the proof it did not wait.
+            async.await(status, "status while the pull is still running");
             assertEquals(1, pulled.getCount(), "the pull is still running");
+            Files.writeString(release, "");
             async.await(staged, "the staged file");
             assertTrue(stageResult.get().ok(), stageResult.get().message());
             // The working tree still has one writer at a time, in request order.
@@ -177,18 +188,24 @@ class GitServiceRequestOrderFxTest {
         repo.commitAll("init");
 
         Path log = dir.resolve("argv.log");
+        Path release = dir.resolve("release");
+        // Every status is held until the test lets go, so the one already running cannot finish (and let a second
+        // start) while the others are still being queued, however slowly the test thread queues them.
         Path wrapper = GitTestRepo.script(
                 dir.resolve("gitw"),
-                "case \" $* \" in *\" status \"*) echo status >> '" + log + "'; sleep 0.3 ;; esac\nexec git \"$@\"");
+                "case \" $* \" in *\" status \"*) echo status >> '" + log + "'; while [ ! -e '" + release
+                        + "' ]; do sleep 0.02; done ;; esac\nexec git \"$@\"");
         GitService service = new GitService();
         service.setCommand(wrapper.toString());
         try (AsyncTestScope async = new AsyncTestScope()) {
             async.onClose(service::shutdown);
+            async.onClose(() -> Files.writeString(release, ""));
             CountDownLatch last = new CountDownLatch(1);
             for (int i = 0; i < 9; i++) {
                 service.refresh(file, file, state -> {});
             }
             service.refresh(file, file, state -> last.countDown());
+            Files.writeString(release, "");
             async.await(last, "the last refresh");
 
             // The one already running when the others arrived, and the last: not all ten.

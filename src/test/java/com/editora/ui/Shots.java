@@ -395,11 +395,11 @@ public final class Shots {
                             FxTestSupport.runOnFx(() -> FxTestSupport.call(
                                     ctl, "openProjectRoot", new Class<?>[] {Path.class}, Path.of(arg)));
                             // The project opens in a window of its own, or in this one when it was empty.
-                            PulseChecks.holdsOnFxWithin(
+                            PulseChecks.untilOnFx(
                                     () -> FxTestSupport.<List<?>>field(fx.windowManager, "windows")
                                                     .size()
                                             > before,
-                                    Duration.ofSeconds(10));
+                                    "the project's window");
                             settle(2500);
                             int fw = w, fh = h;
                             FxTestSupport.runOnFx(() -> {

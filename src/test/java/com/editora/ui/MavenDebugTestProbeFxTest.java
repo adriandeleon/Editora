@@ -116,7 +116,10 @@ class MavenDebugTestProbeFxTest {
                 assertEquals("checkoutStopsAtTheLimit", target.methodName());
                 navigation.debugSingleTest(target);
             });
-            OnFx.holdsWithin(() -> dap.state() == DapManager.State.SUSPENDED, Duration.ofSeconds(180));
+            OnFx.until(
+                    () -> dap.state() == DapManager.State.SUSPENDED,
+                    "the debugged test to stop at the breakpoint",
+                    Duration.ofSeconds(180));
             DapManager.State state = FxTestSupport.callOnFx(dap::state);
             long took = System.currentTimeMillis() - t0;
             System.out.println("[MavenDebugTestProbe] state=" + state + " after " + took + " ms");
@@ -131,7 +134,7 @@ class MavenDebugTestProbeFxTest {
                     .findFirst()
                     .orElseThrow();
             FxTestSupport.runOnFx(debug::stop);
-            OnFx.holdsWithin(() -> !dap.isActive() && !maven.isRunning(), Duration.ofSeconds(30));
+            OnFx.until(() -> !dap.isActive() && !maven.isRunning(), "Stop to end the session and the Maven run");
             boolean running = FxTestSupport.callOnFx(() -> dap.isActive() || maven.isRunning());
             assertFalse(running, "Stop ended the session and the Maven run");
         } finally {

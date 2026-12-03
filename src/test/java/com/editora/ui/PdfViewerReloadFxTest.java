@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 
 import javafx.scene.control.Tab;
 
@@ -53,7 +52,7 @@ class PdfViewerReloadFxTest {
     }
 
     private static void awaitPages(PdfViewerPane pane, int pages) throws Exception {
-        PulseChecks.holdsOnFxWithin(() -> pane.pageCount() == pages, Duration.ofSeconds(10));
+        PulseChecks.untilOnFx(() -> pane.pageCount() == pages, pages + " pages shown");
         assertEquals(pages, FxTestSupport.callOnFx(pane::pageCount));
     }
 

@@ -117,9 +117,15 @@ public final class AfterLayoutPaint {
         return origin.measures;
     }
 
+    /** The pulses the area's overlays have asked for so far (tests: one per paint asked for, none for a check). */
+    int pulseRequestsForTest() {
+        return origin.pulseRequests;
+    }
+
     /** Joins the area's listener for the next post-layout pulse, and asks for one. */
     private void arm() {
         origin.join(this, owner.getScene());
+        origin.pulseRequests++;
         Platform.requestNextPulse();
     }
 
@@ -186,6 +192,8 @@ public final class AfterLayoutPaint {
         private @Nullable Node textFlow;
         /** Looks taken (tests: one per pulse, however many overlays read it). */
         private int measures;
+        /** Pulses asked for by the area's overlays (tests). */
+        private int pulseRequests;
 
         private Origin(CodeArea area) {
             this.area = area;

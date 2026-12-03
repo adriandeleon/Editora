@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Callable;
 
 import com.editora.command.CommandRegistry;
@@ -40,8 +39,8 @@ class XmlFormatDocumentFxTest {
             String expected =
                     "<note>\n    <to>Tove</to>\n    <from>\n        <name>Jani</name>\n    </from>\n</note>\n";
             // It formats off the FX thread, then applies the result there.
-            Await.holdsWithin(
-                    () -> expected.equals(onFx(() -> c.activeBuffer().getArea().getText())), Duration.ofSeconds(10));
+            Await.until(
+                    () -> expected.equals(onFx(() -> c.activeBuffer().getArea().getText())), "the formatted text");
             assertEquals(
                     expected,
                     FxTestSupport.callOnFx(() -> c.activeBuffer().getArea().getText()));

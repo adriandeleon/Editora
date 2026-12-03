@@ -74,14 +74,19 @@ public final class EditorConfig {
             return rawNow(abs);
         }
         Kept kept = RESOLVED.get(abs);
+        Map<String, String> answer;
+        if (kept != null) {
+            answer = kept.raw();
+        } else {
+            Map<String, String> fromMemory = fromMemory(abs);
+            answer = fromMemory == null ? Map.of() : fromMemory;
+        }
+        // Worked out before the look behind starts: started first, it could land before the folders were read here,
+        // and the answer then depended on which thread won (a cold file had its rules at once, or none).
         if (kept == null || System.nanoTime() - kept.at() > FRESH_NANOS) {
             lookBehind(abs);
         }
-        if (kept != null) {
-            return kept.raw();
-        }
-        Map<String, String> fromMemory = fromMemory(abs);
-        return fromMemory == null ? Map.of() : fromMemory;
+        return answer;
     }
 
     /** Looks at {@code file}'s rules now, on this thread (never the FX thread), and keeps the answer. */
@@ -144,8 +149,16 @@ public final class EditorConfig {
     private static final List<WeakReference<Consumer<Path>>> LISTENERS = new CopyOnWriteArrayList<>();
 
     /** Where a look behind an FX answer runs. TEST SEAM: a test may run it in place. */
-    static volatile Consumer<Runnable> looker =
-            r -> Thread.ofVirtual().name("editorconfig-look").start(r);
+    static volatile Consumer<Runnable> looker = EditorConfig::lookOnItsOwnThread;
+
+    private static void lookOnItsOwnThread(Runnable r) {
+        Thread.ofVirtual().name("editorconfig-look").start(r);
+    }
+
+    /** TEST SEAM: where a look behind runs ({@code null} restores its own thread). */
+    public static void lookerForTest(@Nullable Consumer<Runnable> where) {
+        looker = where == null ? EditorConfig::lookOnItsOwnThread : where;
+    }
 
     private static void lookBehind(Path abs) {
         if (!LOOKING.add(abs)) {

@@ -103,11 +103,33 @@ final class FxTestSupport {
             }
         });
         if (!latch.await(20, SECONDS)) {
-            throw new IllegalStateException("FX task timed out");
+            throw new IllegalStateException("FX task timed out; the FX thread is busy in:" + fxThreadStack());
         }
         if (error.get() != null) {
             throw new RuntimeException(error.get());
         }
+    }
+
+    /**
+     * Where the FX thread is now, for a timeout to name what held it: the application's and RichTextFX's frames
+     * (the JDK's and JavaFX's own in between are left out), at most 40 of them.
+     */
+    static String fxThreadStack() {
+        StringBuilder out = new StringBuilder();
+        Thread.getAllStackTraces().forEach((thread, frames) -> {
+            if (!"JavaFX Application Thread".equals(thread.getName())) {
+                return;
+            }
+            int shown = 0;
+            for (StackTraceElement frame : frames) {
+                String c = frame.getClassName();
+                if (shown < 40 && (shown < 3 || c.startsWith("com.editora") || c.startsWith("org.fxmisc"))) {
+                    out.append("\n\tat ").append(frame);
+                    shown++;
+                }
+            }
+        });
+        return out.isEmpty() ? " (no FX thread found)" : out.toString();
     }
 
     /** Wait until all FX work queued before this call has completed. */

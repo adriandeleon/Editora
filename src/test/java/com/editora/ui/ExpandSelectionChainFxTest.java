@@ -2,11 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -144,22 +144,20 @@ class ExpandSelectionChainFxTest {
         // about the ladder, not about when a root lands.
         EditorBuffer b = open(coordinator, file);
         OffFxTracked.awaitIdle();
-        Await.holdsWithin(() -> manager.supportsSelectionRanges(file), Duration.ofSeconds(5));
+        Supplier<String> attached = () -> "the fake server is attached (held for install: "
+                + LspManager.isHeldForInstall(LspServerRegistry.JAVA_SERVER_ID)
+                + ", sessions: "
+                + FxTestSupport.<Map<String, ?>>field(manager, "sessionsByRoot").keySet() + ")";
+        assertTrue(Await.holdsWithin(() -> manager.supportsSelectionRanges(file), Await.DEFAULT_TIMEOUT), attached);
         OffFxTracked.awaitIdle();
-        assertTrue(
-                manager.supportsSelectionRanges(file),
-                () -> "the fake server is attached (held for install: "
-                        + LspManager.isHeldForInstall(LspServerRegistry.JAVA_SERVER_ID)
-                        + ", sessions: "
-                        + FxTestSupport.<Map<String, ?>>field(manager, "sessionsByRoot")
-                                .keySet() + ")");
+        assertTrue(manager.supportsSelectionRanges(file), attached);
 
         // Ladder 1 in method a(): the first press is local, the second uses the fetched chain.
         FxTestSupport.runOnFx(() -> b.getArea().moveTo(SRC.indexOf("alpha") + 2));
         expand(registry, b);
         // let the chain for ladder 1 arrive
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10),
+        EventuallyFx.until(
+                "the chain for ladder 1",
                 () -> !FxTestSupport.<List<?>>callOnFx(() -> (List<?>) FxTestSupport.call(
                                 coordinator, "selectionChain", new Class<?>[] {EditorBuffer.class}, b))
                         .isEmpty());
@@ -179,8 +177,8 @@ class ExpandSelectionChainFxTest {
     private static void expand(CommandRegistry registry, EditorBuffer b) throws Exception {
         String before = FxTestSupport.callOnFx(() -> b.getArea().getSelectedText());
         FxTestSupport.runOnFx(() -> registry.run("edit.expandSelection"));
-        EventuallyFx.holdsWithin(
-                Duration.ofSeconds(10),
+        EventuallyFx.until(
+                "edit.expandSelection to change the selection",
                 () -> !before.equals(FxTestSupport.callOnFx(() -> b.getArea().getSelectedText())));
         FxTestSupport.drainFx();
     }

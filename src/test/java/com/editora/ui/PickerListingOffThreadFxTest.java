@@ -3,11 +3,13 @@ package com.editora.ui;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
@@ -63,11 +65,13 @@ class PickerListingOffThreadFxTest {
             AtomicBoolean readOnFx = new AtomicBoolean();
             CountDownLatch slowStarted = new CountDownLatch(1);
             CountDownLatch releaseSlow = new CountDownLatch(1);
+            AtomicReference<Thread> slowReader = new AtomicReference<>();
             async.onClose(releaseSlow::countDown);
             finder.directoryReader = (dir, directoriesOnly) -> {
                 reads.add(dir);
                 readOnFx.compareAndSet(false, Platform.isFxApplicationThread());
                 if (dir.equals(slow)) {
+                    slowReader.set(Thread.currentThread());
                     slowStarted.countDown();
                     try {
                         releaseSlow.await(20, TimeUnit.SECONDS);
@@ -96,7 +100,9 @@ class PickerListingOffThreadFxTest {
 
             // The slow read finally lands — for a directory the field no longer names. It changes nothing.
             releaseSlow.countDown();
-            async.awaitFx();
+            // The witness that it landed: its reader thread has ended, which it does right after posting its
+            // answer to the FX thread, and the FX thread has run what was posted.
+            assertTrue(slowReader.get().join(Duration.ofSeconds(30)), "the slow read ended");
             async.awaitFx();
             assertEquals(List.of(beta), FxTestSupport.callOnFx(() -> List.copyOf(items)));
             assertFalse(readOnFx.get(), "no directory was read on the FX thread");

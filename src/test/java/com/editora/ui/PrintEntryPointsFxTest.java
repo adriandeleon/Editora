@@ -124,7 +124,7 @@ class PrintEntryPointsFxTest {
     }
 
     private static void awaitFile(Path file) throws Exception {
-        Await.holdsWithin(() -> Files.exists(file), Duration.ofSeconds(15));
+        Await.until(() -> Files.exists(file), "the export to write " + file);
         FxTestSupport.drainFx();
         assertTrue(Files.exists(file), "the export should have written " + file);
     }
@@ -184,8 +184,7 @@ class PrintEntryPointsFxTest {
             try {
                 if (c.viewer() == HexViewerPane.class) {
                     run(fx.controller, "view.openAsHex");
-                    PulseChecks.holdsWithin(
-                            () -> tabContent(fx.controller) instanceof HexViewerPane, Duration.ofSeconds(5));
+                    PulseChecks.until(() -> tabContent(fx.controller) instanceof HexViewerPane, "the hex viewer tab");
                 }
                 assertInstanceOf(c.viewer(), tabContent(fx.controller), "the test must be looking at a viewer tab");
                 Map<String, Boolean> v = verdicts(
@@ -343,7 +342,7 @@ class PrintEntryPointsFxTest {
                 panel.setRoot(project);
                 panel.openMapWindow(false); // its own window: the Project tool window need not be open
             });
-            PulseChecks.holdsOnFxWithin(panel::isMapOutputAvailable, Duration.ofSeconds(10));
+            PulseChecks.untilOnFx(panel::isMapOutputAvailable, "the map on screen with a column");
             assertTrue(FxTestSupport.callOnFx(panel::isMapOutputAvailable), "the map is on screen with a column");
             Map<String, Boolean> map = verdicts(fx.controller, "projectMap.print", "projectMap.exportPdf");
             assertTrue(map.get("projectMap.print"), "the map is showing");
@@ -361,7 +360,7 @@ class PrintEntryPointsFxTest {
             });
             FxTestSupport.drainFx();
             run(fx.controller, "projectMap.exportPdf");
-            Await.holdsWithin(() -> Files.exists(out), Duration.ofSeconds(15));
+            Await.until(() -> Files.exists(out), "the map export to write " + out);
             FxTestSupport.drainFx();
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
             List<String> said =

@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -182,7 +181,7 @@ class SettingsRemoteSitesFxTest {
             String expanded = System.getProperty("user.home") + "/.ssh/editora-test-no-such-key";
             assertEquals(expanded, fx.shared.getConnections().get(0).keyPath());
             assertEquals(expanded, f.get(4).getText());
-            Await.holdsWithin(() -> onFx(() -> ControlNames.tipText(f.get(4))) != null, Duration.ofSeconds(10));
+            Await.until(() -> onFx(() -> ControlNames.tipText(f.get(4))) != null, "the key field's tooltip");
             assertEquals(
                     Messages.tr("settings.remote.check.keyMissing", expanded),
                     FxTestSupport.callOnFx(() -> ControlNames.tipText(f.get(4))));

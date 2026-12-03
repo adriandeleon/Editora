@@ -3,6 +3,7 @@ package com.editora.mermaid;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -52,15 +53,19 @@ class MermaidServiceMaidTest {
     void anUninstalledDefaultMaidIsAbsentWithoutRunningNpx() {
         MermaidService service = new MermaidService();
         try {
-            service.setMaidLocator(node -> Optional.empty());
+            AtomicInteger looked = new AtomicInteger();
+            service.setMaidLocator(node -> {
+                looked.incrementAndGet();
+                return Optional.empty();
+            });
             service.setPaths(NO_MMDC, "");
-            long start = System.nanoTime();
             MermaidService.Availability a = service.probe();
-            long ms = (System.nanoTime() - start) / 1_000_000;
             assertFalse(a.maid());
             assertNull(a.maidInstall());
-            // `npx -y @probelabs/maid --version` takes seconds (and can download); a failed launch and a lookup don't.
-            assertTrue(ms < 3_000, "probe took " + ms + " ms");
+            // `npx -y @probelabs/maid --version` takes seconds (and can download): the default command is looked up
+            // by its files, and the lookup's answer is the whole answer (a command run instead is the user's own).
+            assertTrue(service.maidIsDefault());
+            assertEquals(1, looked.get(), "found by its files, once");
         } finally {
             service.shutdown();
         }

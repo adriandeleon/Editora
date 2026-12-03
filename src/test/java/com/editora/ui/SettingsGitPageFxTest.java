@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -51,7 +50,7 @@ class SettingsGitPageFxTest {
                 path.fireEvent(new ActionEvent());
             });
             String expected = tr("settings.git.notFoundAt", "/nonexistent/editora-test/git");
-            Await.holdsWithin(() -> expected.equals(onFx(status::getText)), Duration.ofSeconds(30));
+            Await.until(() -> expected.equals(onFx(status::getText)), "the status " + expected);
             assertEquals(expected, FxTestSupport.callOnFx(status::getText));
             CheckBox git = SettingsRig.control(w, "gitCheck");
             assertFalse(git.isDisabled(), "the switch can still be turned off");

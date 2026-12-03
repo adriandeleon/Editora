@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Callable;
 
 import javafx.scene.control.Label;
@@ -34,10 +33,10 @@ class SurroundWithFxTest {
             MainController c = fx.controller;
             FxTestSupport.runOnFx(() -> c.openAndNavigate(file, 2));
             EditorBuffer[] b = new EditorBuffer[1];
-            Await.holdsWithin(
+            Await.until(
                     () -> onFx(() ->
                             (b[0] = c.activeBuffer()) != null && !b[0].isLoading() && file.equals(b[0].getPath())),
-                    Duration.ofSeconds(5));
+                    "the file's tab loaded");
             EditorBuffer buffer = b[0];
             String text = FxTestSupport.callOnFx(buffer::getContent);
             int aStart = text.indexOf("int a");

@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -99,11 +98,9 @@ class DiffConvenienceWorkflowFxTest {
     private static List<DiffViewerPane> awaitPanes(Object ops, int count) throws Exception {
         Callable<List<DiffViewerPane>> open =
                 () -> (List<DiffViewerPane>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
-        if (EventuallyFx.holdsWithin(
-                Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(open).size() >= count)) {
-            return FxTestSupport.callOnFx(open);
-        }
-        return List.of();
+        EventuallyFx.until(
+                count + " diff panes", () -> FxTestSupport.callOnFx(open).size() >= count);
+        return FxTestSupport.callOnFx(open);
     }
 
     private static DiffViewerPane paneWithLeftHeader(List<DiffViewerPane> panes, String header) {
@@ -114,8 +111,7 @@ class DiffConvenienceWorkflowFxTest {
     }
 
     private static void awaitCondition(CheckedBoolean condition) throws Exception {
-        EventuallyFx.holdsWithin(Duration.ofSeconds(5), condition::get);
-        assertTrue(condition.get(), "condition did not become true");
+        EventuallyFx.until("the condition", condition::get);
     }
 
     @FunctionalInterface

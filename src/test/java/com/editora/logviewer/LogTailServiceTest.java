@@ -3,8 +3,8 @@ package com.editora.logviewer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
@@ -67,7 +67,7 @@ class LogTailServiceTest {
     }
 
     private static void await(BooleanSupplier condition, String what) throws InterruptedException {
-        assertTrue(Await.holdsWithin(condition, Duration.ofSeconds(5)), "timed out waiting for " + what);
+        Await.until(condition, what);
     }
 
     private static void append(Path file, String text) throws Exception {
@@ -157,7 +157,10 @@ class LogTailServiceTest {
 
         Files.move(file, dir.resolve("a.log.1"));
         await(() -> events.seen.contains("missing"), "the gap to be noticed");
-        Files.writeString(file, "new file, already longer than the old offset\n");
+        // Written whole under another name and moved in: a writeString creates the file before it writes, and a poll
+        // in between would see an empty new file (a rotation with no text, the text then arriving as an append).
+        Path next = Files.writeString(dir.resolve("a.log.new"), "new file, already longer than the old offset\n");
+        Files.move(next, file, StandardCopyOption.ATOMIC_MOVE);
         await(() -> events.seen.stream().anyMatch(e -> e.startsWith("R ")), "the new file");
 
         assertEquals("R new file, already longer than the old offset\n", events.seen.get(events.seen.size() - 1));

@@ -83,8 +83,8 @@ class McpProposeEditFxTest {
     private record Asked(ProposalPane pane, Tab tab, CompletableFuture<McpBridge.ProposalOutcome> answer) {}
 
     private Asked propose(String path, String oldText, String newText, String why) throws Exception {
-        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
-                () -> mcp.proposeEdit(path, oldText, newText, false, false, why, "Claude Code"));
+        CompletableFuture<McpBridge.ProposalOutcome> answer =
+                onOwnThread(() -> mcp.proposeEdit(path, oldText, newText, false, false, why, "Claude Code"));
         Await.until(
                 () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
                         && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
@@ -116,7 +116,7 @@ class McpProposeEditFxTest {
     @Test
     void anAcceptedReviewOnlyAnswersAndLeavesTheBufferAlone() throws Exception {
         EditorBuffer b = open("Review.java");
-        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
+        CompletableFuture<McpBridge.ProposalOutcome> answer = onOwnThread(
                 () -> mcp.reviewProposal(b.getPath().toString(), "// new\n" + TEXT, "edit A", "Claude Code"));
         Await.until(
                 () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
@@ -185,8 +185,8 @@ class McpProposeEditFxTest {
     @Test
     void anEditedReviewIsAnsweredWithTheUsersTextAndLeavesTheBufferAlone() throws Exception {
         EditorBuffer b = open("EditedReview.java");
-        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
-                () -> mcp.reviewProposal(b.getPath().toString(), "// new\n" + TEXT, null, "Claude Code"));
+        CompletableFuture<McpBridge.ProposalOutcome> answer =
+                onOwnThread(() -> mcp.reviewProposal(b.getPath().toString(), "// new\n" + TEXT, null, "Claude Code"));
         Await.until(
                 () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
                         && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
@@ -207,7 +207,7 @@ class McpProposeEditFxTest {
     @Test
     void aProposalNamedByTheAgentIsClosedByThatNameAndAFileNotOpenNeedsTheProject() throws Exception {
         EditorBuffer b = open("Tagged.java");
-        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
+        CompletableFuture<McpBridge.ProposalOutcome> answer = onOwnThread(
                 () -> mcp.reviewProposal(b.getPath().toString(), "// x\n" + TEXT, null, "Claude Code", "edit 1"));
         Await.until(
                 () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
@@ -286,10 +286,17 @@ class McpProposeEditFxTest {
     void noAnswerInTimeChangesNothingAndClosesTheTab() throws Exception {
         EditorBuffer b = open("Late.java");
         fx.controller.mcpBridge.setProposalWaitMillisForTest(300);
-        Asked asked = propose(b.getPath().toString(), "int a = 1;", "int a = 10;", null);
-        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
+        // Not through propose(): its wait to see the tab raced the 300 ms the tab is open for. The "timeout" outcome
+        // is given only to a proposal whose tab was shown and waited on.
+        String path = b.getPath().toString();
+        McpBridge.ProposalOutcome o = onOwnThread(
+                        () -> mcp.proposeEdit(path, "int a = 1;", "int a = 10;", false, false, null, "Claude Code"))
+                .get(30, TimeUnit.SECONDS);
         assertEquals("timeout", o.outcome());
-        Await.until(() -> gone(asked.tab()), "the tab closed");
+        Await.until(
+                () -> onFx(() -> fx.controller.editorArea.tabs().stream()
+                        .noneMatch(t -> t.getUserData() instanceof ProposalPane)),
+                "the tab closed");
         assertEquals(TEXT, onFx(b::getContent));
     }
 
@@ -337,9 +344,8 @@ class McpProposeEditFxTest {
                     }),
                     "the file opened");
             McpBridge bridge = other.controller;
-            CompletableFuture<McpBridge.ProposalOutcome> answer =
-                    CompletableFuture.supplyAsync(() -> bridge.proposeEdit(
-                            file.toString(), "int a = 1;", "int a = 10;", false, false, null, "Claude Code"));
+            CompletableFuture<McpBridge.ProposalOutcome> answer = onOwnThread(() -> bridge.proposeEdit(
+                    file.toString(), "int a = 1;", "int a = 10;", false, false, null, "Claude Code"));
             Await.until(
                     () -> onFx(() -> other.controller.editorArea.selectedTab() != null
                             && other.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
@@ -363,5 +369,21 @@ class McpProposeEditFxTest {
         CompletableFuture<ProposalPane.Decision> open = new CompletableFuture<>();
         assertTrue(WindowMcpBridge.settle(open, ProposalPane.Decision.timeout()).timedOut());
         assertTrue(open.join().timedOut(), "the timeout closes the tab");
+    }
+
+    /**
+     * Runs {@code call} on a virtual thread of its own: it blocks until the user answers, and on the common pool such
+     * waits could hold every worker another test needs.
+     */
+    private static <T> CompletableFuture<T> onOwnThread(java.util.function.Supplier<T> call) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Thread.ofVirtual().name("mcp-test-call").start(() -> {
+            try {
+                result.complete(call.get());
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
+        return result;
     }
 }

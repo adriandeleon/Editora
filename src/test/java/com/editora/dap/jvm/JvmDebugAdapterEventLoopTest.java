@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -369,7 +370,10 @@ class JvmDebugAdapterEventLoopTest {
             s.socket().close(); // no disconnect: the adapter is disposed as its connection ends
             // The adapter is disposed once its server sees the connection end; an exit would end the program within
             // this wait. Then the program is let go.
-            Await.holdsWithin(() -> !program.isAlive(), java.time.Duration.ofSeconds(2));
+            // No witness that the disposal is over: this can only false-pass (an exit later than the wait).
+            assertFalse(
+                    Await.holdsWithin(() -> !program.isAlive(), java.time.Duration.ofSeconds(2)),
+                    "the program ended with the debugger's connection");
             try {
                 program.getOutputStream().write('\n');
                 program.getOutputStream().flush();

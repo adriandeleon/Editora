@@ -2,7 +2,6 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
@@ -14,9 +13,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Switching a build tool back on in Settings must re-detect its marker file.
@@ -68,32 +64,34 @@ class BuildToolReenableFxTest {
     @Test
     void reEnablingMavenInSettingsRedetectsThePom() throws Exception {
         Settings settings = fx.shared.getSettings();
-        assertTrue(awaitDetected(true), "the opened pom.xml should be detected to begin with");
+        awaitDetected(true, "the opened pom.xml should be detected to begin with");
 
         // Off, then the kind of refresh a tab switch does: the cached detection is dropped.
         FxTestSupport.runOnFx(() -> {
             settings.setMavenSupport(false);
             FxTestSupport.invoke(fx.controller, "refreshBuildTools");
         });
-        assertFalse(awaitDetected(false), "a disabled tool reports nothing detected");
+        awaitDetected(false, "a disabled tool reports nothing detected");
 
         // Back on, applied the way the Settings checkbox applies it.
         FxTestSupport.runOnFx(() -> {
             settings.setMavenSupport(true);
             fx.controller.reapplyAfterSharedSettingsChange(settings);
         });
-        assertTrue(awaitDetected(true), "re-enabling in Settings must re-detect, not wait for a tab switch");
+        awaitDetected(true, "re-enabling in Settings must re-detect, not wait for a tab switch");
     }
 
-    /** Polls until the coordinator's cached detection reaches {@code want}, then reports what it settled on. */
-    private static boolean awaitDetected(boolean want) throws Exception {
+    /**
+     * Waits until the coordinator's cached detection is {@code want}, failing with {@code what}. The detection runs
+     * off the FX thread, behind whatever the window queued as it opened: a deadline of a few seconds was a guess.
+     */
+    private static void awaitDetected(boolean want, String what) throws Exception {
         Callable<Boolean> detected = () -> FxTestSupport.callOnFx(() -> {
             BuildCoordinator c = (BuildCoordinator)
                     FxTestSupport.invokeWith(fx.controller, "buildCoordinator", BuildTool.class, BuildTool.MAVEN);
             return c != null && c.isDetected();
         });
-        Await.holdsWithin(holds(() -> detected.call() == want), Duration.ofSeconds(5));
-        return detected.call();
+        Await.until(holds(() -> detected.call() == want), what);
     }
 
     /** {@code condition} for {@link Await}, a checked exception it throws rethrown unchecked. */

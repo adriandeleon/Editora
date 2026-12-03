@@ -278,12 +278,20 @@ class LocalHistoryMaintenanceFxTest {
         });
     }
 
+    /**
+     * Presses a button of the purge question. The dialog is picked by its title, so a dialog another test left
+     * showing is passed over (asserting the title of whichever came first threw on the FX thread and left the
+     * latch waiting); none found leaves {@code pressed} at one, which the caller's wait reports.
+     */
     private static void pressDialog(ButtonBar.ButtonData buttonData, CountDownLatch pressed) {
         for (Window window : new ArrayList<>(Window.getWindows())) {
-            if (window.getScene() == null || !(window.getScene().getRoot() instanceof DialogPane pane)) {
+            if (!window.isShowing()
+                    || !(window instanceof Stage stage)
+                    || !tr("dialog.history.purge.title").equals(stage.getTitle())
+                    || window.getScene() == null
+                    || !(window.getScene().getRoot() instanceof DialogPane pane)) {
                 continue;
             }
-            assertEquals(tr("dialog.history.purge.title"), ((Stage) window).getTitle());
             pane.getButtonTypes().stream()
                     .filter(type -> type.getButtonData() == buttonData)
                     .findFirst()
