@@ -377,7 +377,10 @@ final class ServerInitOptions {
                         XmlServer.extendedClientCapabilities(),
                         "settings",
                         Map.of("xml", Map.of("maven", Map.of("central", Map.of("skip", !mavenCentralIndex)))));
-            default -> null;
+            default -> {
+                CustomServers.Server custom = CustomServers.byId(serverId);
+                yield custom == null ? null : custom.initializationOptions(); // language-servers.json
+            }
         };
     }
 

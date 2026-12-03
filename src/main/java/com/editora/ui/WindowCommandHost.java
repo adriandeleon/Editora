@@ -1009,6 +1009,16 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void editUserLanguageFile(String fileName, String example) {
+        mc.editUserLanguageFile(fileName, example);
+    }
+
+    @Override
+    public void reloadUserLanguages() {
+        mc.reloadUserLanguages();
+    }
+
+    @Override
     public void openPautaDocs() {
         mc.openExternalUrl(AppInfo.pautaDocsUrl());
     }

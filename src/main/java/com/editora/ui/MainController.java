@@ -1044,6 +1044,49 @@ public class MainController implements McpBridge {
         }
     }
 
+    /**
+     * Opens the config folder's {@code fileName} ({@code languages.json}, {@code language-servers.json}), written with
+     * {@code example} the first time (off the FX thread).
+     */
+    void editUserLanguageFile(String fileName, String example) {
+        Path file = config.getConfigDir().resolve(fileName);
+        com.editora.perf.OffFx.then("user-languages-edit", () -> UserLanguageFiles.ensure(file, example), answer -> {
+            if (answer.ok()) {
+                fileWorkflows.openPath(file);
+            } else {
+                setStatus(tr("status.userLanguages.failed", answer.why()));
+            }
+        });
+    }
+
+    /** Languages: Reload Your Languages: reads them again in every window. */
+    void reloadUserLanguages() {
+        if (windowManager != null) {
+            windowManager.userLanguageFileSaved(this::setStatus);
+        }
+    }
+
+    /**
+     * The user's languages or language servers changed ({@link WindowManager#userLanguageFileSaved}): a tab whose file
+     * now maps to another language, or is in one of the user's, takes its language and grammar again, and the language
+     * servers are applied again (a new server starts, a removed one stops).
+     */
+    void userLanguagesChanged() {
+        coordinatorHost.forEachBuffer(b -> {
+            Path p = b.getPath();
+            if (p == null) {
+                return;
+            }
+            String want = com.editora.text.LanguageRegistry.forFileName(p.toString());
+            if (!want.equals(b.getLanguage())
+                    || com.editora.text.UserLanguages.byId(want) != null
+                    || com.editora.text.UserLanguages.byId(b.getLanguage()) != null) {
+                b.setPath(p);
+            }
+        });
+        lspCoordinator.applySupport();
+    }
+
     /** Re-applies preferences + the editor theme to this window after a Settings change in any window. */
     public void reapplyAfterSharedSettingsChange(Settings settings) {
         settingsReapply.run(settings); // only what the changed settings reach (SettingsReapply)

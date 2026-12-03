@@ -205,6 +205,8 @@ change the same setting or entry, the one saved last wins.
 | `reviews.json` | [Code review](/docs/code-review) threads (per repository) |
 | `breakpoints.json` | Debugger breakpoints (per project) |
 | `debug-adapters.json` | Your own [debug adapters](/docs/debugging-adapters#debug-adapters-of-your-own), opened by **Debug: Edit Debug Adapters** |
+| `languages.json`, `grammars/*.json` | Your own [languages](/docs/languages#languages-of-your-own) and their TextMate grammars, opened by **Languages: Edit Your Languages** |
+| `language-servers.json` | Your own [language servers](/docs/lsp#language-servers-of-your-own), opened by **LSP: Edit Language Servers** |
 | `connections.json` | Saved SFTP connections (no secrets), with whether each host may [run commands](/docs/remote) and its tool commands, and which containers and WSL distributions may run a project's tools |
 | `plugins.json` + `plugins/<id>/` | Enabled plugins and their folders |
 | `dictionary.txt` | Your added spell-check words |

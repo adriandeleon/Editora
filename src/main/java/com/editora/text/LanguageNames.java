@@ -50,7 +50,10 @@ public final class LanguageNames {
             case "batchfile" -> "Batch";
             case "systemd" -> "systemd"; // its own spelling, lower-case
             case "desktop" -> "Desktop Entry";
-            default -> id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+            default -> {
+                UserLanguages.Language user = UserLanguages.byId(id); // its "name" in languages.json
+                yield user != null ? user.name() : id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+            }
         };
     }
 }

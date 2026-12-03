@@ -20,6 +20,7 @@ import com.editora.text.ConfigFileType;
 import com.editora.text.HtmlElements;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.ShellFiles;
+import com.editora.text.UserLanguages;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.eclipse.tm4e.core.registry.IGrammarSource;
 import org.eclipse.tm4e.core.registry.IRegistryOptions;
@@ -73,7 +74,9 @@ public final class GrammarRegistry {
     /** Language name (== resource base name, e.g. {@code "java"}) -> TextMate scope name. */
     private final Map<String, String> languageNameToScope = new HashMap<>();
 
-    private final Registry registry;
+    /** tm4e's registry; replaced (under {@link #loadLock}) when the user's grammars change, as it keeps what it loaded. */
+    private volatile Registry registry;
+
     private final Map<String, IGrammar> grammarCache = new ConcurrentHashMap<>();
     private final Set<String> failedScopes = ConcurrentHashMap.newKeySet();
     /**
@@ -99,16 +102,51 @@ public final class GrammarRegistry {
         languageNameToScope.remove("html-derivative"); // only ever embedded; not a language to pick for a file
         languageNameToScope.remove("eex"); // EEx in plain text: only embedded (sigils, HTML EEx)
         languageNameToScope.remove("javadoc");
-        registry = new Registry(new IRegistryOptions() {
+        registry = newRegistry();
+    }
+
+    /**
+     * A tm4e registry that reads a bundled grammar from the resources and a user grammar ({@link UserLanguages}) from
+     * its file. A bundled scope wins: a user grammar declaring {@code source.java} does not replace Java's.
+     */
+    private Registry newRegistry() {
+        return new Registry(new IRegistryOptions() {
             @Override
             public @Nullable IGrammarSource getGrammarSource(String scopeName) {
                 String resource = scopeToResource.get(scopeName);
-                if (resource == null) {
-                    return null;
+                if (resource != null) {
+                    return IGrammarSource.fromResource(
+                            GrammarRegistry.class, RESOURCE_DIR + resource + ".tmLanguage.json");
                 }
-                return IGrammarSource.fromResource(GrammarRegistry.class, RESOURCE_DIR + resource + ".tmLanguage.json");
+                for (UserLanguages.Language l : UserLanguages.withGrammars()) {
+                    if (scopeName.equals(l.scopeName()) && l.grammar() != null) {
+                        return IGrammarSource.fromFile(l.grammar());
+                    }
+                }
+                return null;
             }
         });
+    }
+
+    /**
+     * Forgets every loaded grammar after the user's languages changed ({@link UserLanguages#install}), so the next
+     * ask reads a user grammar again from its file. Bundled grammars load again on demand. Off the FX thread: it
+     * waits for a load in progress.
+     */
+    public void userLanguagesChanged() {
+        loadLock.lock();
+        try {
+            registry = newRegistry();
+            grammarCache.clear();
+            failedScopes.clear();
+        } finally {
+            loadLock.unlock();
+        }
+    }
+
+    /** Whether {@code scope} is a bundled grammar's (a user grammar may not take one). */
+    public boolean isBundledScope(String scope) {
+        return scopeToResource.containsKey(scope);
     }
 
     public static GrammarRegistry shared() {
@@ -141,11 +179,7 @@ public final class GrammarRegistry {
      * or {@code null} if no grammar is bundled for it.
      */
     public @Nullable IGrammar forLanguageName(String name) {
-        if (name == null) {
-            return null;
-        }
-        String lower = name.toLowerCase(Locale.ROOT);
-        String scope = languageNameToScope.getOrDefault(lower, LANGUAGE_ALIASES.get(lower));
+        String scope = scopeForLanguageName(name);
         return scope == null ? null : grammarForScope(scope);
     }
 
@@ -170,7 +204,9 @@ public final class GrammarRegistry {
 
     /** Language names that have a bundled grammar file (the grammar's resource name), sorted alphabetically. */
     public Set<String> availableLanguageNames() {
-        return new TreeSet<>(languageNameToScope.keySet());
+        Set<String> names = new TreeSet<>(languageNameToScope.keySet());
+        UserLanguages.withGrammars().forEach(l -> names.add(l.id()));
+        return names;
     }
 
     /** {@link #availableLanguageNames} plus the languages that reuse another's grammar: what a picker offers. */
@@ -202,7 +238,12 @@ public final class GrammarRegistry {
             return null;
         }
         String lower = name.toLowerCase(Locale.ROOT);
-        return languageNameToScope.getOrDefault(lower, LANGUAGE_ALIASES.get(lower));
+        String builtIn = languageNameToScope.getOrDefault(lower, LANGUAGE_ALIASES.get(lower));
+        if (builtIn != null) {
+            return builtIn;
+        }
+        UserLanguages.Language user = UserLanguages.byId(lower);
+        return user == null ? null : user.scopeName();
     }
 
     /**
@@ -286,6 +327,11 @@ public final class GrammarRegistry {
         int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
         if (slash >= 0) {
             base = base.substring(slash + 1);
+        }
+        // A name the user maps (UserLanguages) wins, as in LanguageRegistry: to their grammar, or to Editora's.
+        String user = UserLanguages.languageFor(base);
+        if (user != null) {
+            return scopeForLanguageName(user);
         }
         // Name/location-determined config files (Dockerfile, dotenv, ssh/git config, hosts, ...).
         String special = ConfigFileType.resolve(fileName);
