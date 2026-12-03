@@ -499,7 +499,9 @@ final class FxWindowFixture implements AutoCloseable {
         // seconds, rather than racing it (QUAL-07: no sleep).
         if (!deleted.getAsBoolean() && !Platform.isFxApplicationThread()) {
             try {
-                Await.holdsWithin(deleted, Duration.ofSeconds(5));
+                if (Await.holdsWithin(deleted, Duration.ofSeconds(5))) {
+                    return;
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

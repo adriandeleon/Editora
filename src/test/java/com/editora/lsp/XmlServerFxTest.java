@@ -3,7 +3,6 @@ package com.editora.lsp;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -288,7 +287,7 @@ class XmlServerFxTest {
         note.commands = List.of(new Command(
                 "Bind…", XmlServer.BINDING_WIZARD, List.of(file.toUri().toString())));
         s.xmlActionableNotification(note);
-        Await.holdsWithin(() -> asked.size() >= 3, Duration.ofSeconds(10));
+        Await.until(() -> asked.size() >= 3, "three requests asked of the client");
 
         assertEquals(
                 List.of("xml:" + XmlServer.OPEN_URI + ":1", "choose:Bind…", "xml:" + XmlServer.BINDING_WIZARD + ":1"),

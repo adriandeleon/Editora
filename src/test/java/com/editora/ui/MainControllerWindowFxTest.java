@@ -375,10 +375,10 @@ class MainControllerWindowFxTest {
 
     /** Waits, off the FX thread, for the server's start or stop made in the background to land. */
     private void awaitRunning(McpServer server, boolean running) throws Exception {
-        Await.holdsWithin(() -> server.isRunning() == running, Duration.ofSeconds(10));
+        Await.until(() -> server.isRunning() == running, running ? "the server to start" : "the server to stop");
         assertEquals(running, server.isRunning(), running ? "the server started" : "the server stopped");
         if (running) { // the status bar is told on the FX thread just after
-            OnFx.holdsWithin(() -> statusSegment("mcp").isVisible(), Duration.ofSeconds(10));
+            OnFx.until(() -> statusSegment("mcp").isVisible(), "the MCP status segment to show");
         }
         FxTestSupport.drainFx();
     }

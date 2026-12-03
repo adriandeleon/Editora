@@ -31,7 +31,7 @@ public final class PatientTempDirDeletion implements TempDirDeletionStrategy {
             return last[0];
         }
         try {
-            Await.holdsWithin(
+            if (Await.holdsWithin(
                     () -> {
                         try {
                             last[0] = Standard.INSTANCE.delete(tempDir, element, extension);
@@ -40,10 +40,12 @@ public final class PatientTempDirDeletion implements TempDirDeletionStrategy {
                         }
                         return last[0].isSuccessful() || !Files.exists(tempDir);
                     },
-                    PATIENCE);
+                    PATIENCE)) {
+                return last[0];
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        return last[0];
+        return last[0]; // still held after PATIENCE (or interrupted): the last attempt's failure
     }
 }

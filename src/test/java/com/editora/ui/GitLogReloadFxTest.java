@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -73,7 +72,7 @@ class GitLogReloadFxTest {
     }
 
     private static void awaitSubjects(FxWindowFixture fx, List<String> expected) throws Exception {
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return expected.equals(subjects(fx));
@@ -81,7 +80,7 @@ class GitLogReloadFxTest {
                         throw new RuntimeException(e);
                     }
                 },
-                Duration.ofSeconds(10));
+                "the log to show " + expected);
         assertEquals(expected, subjects(fx));
     }
 

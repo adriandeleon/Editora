@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -177,7 +176,7 @@ class DiffCharsetFxTest {
     /** The diff pane opened since {@code before} panes were open (the fixture's window is shared). */
     private Object awaitNewPane(Object ops, int before) throws Exception {
         Object[] found = new Object[1];
-        EventuallyFx.holdsWithin(Duration.ofSeconds(6), () -> {
+        EventuallyFx.until("a new diff pane with its text", () -> {
             Object pane = FxTestSupport.callOnFx(() -> {
                 List<?> panes = (List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
                 return panes.size() > before ? panes.get(panes.size() - 1) : null;

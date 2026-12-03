@@ -96,7 +96,7 @@ class ProcessRegistryOrphansTest {
         assertEquals(RECORD, rows.get(0).remote());
 
         p.exit(0);
-        Await.holdsWithin(
+        Await.until(
                 () -> {
                     try {
                         return rows(mine()).isEmpty();
@@ -104,7 +104,7 @@ class ProcessRegistryOrphansTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                Duration.ofSeconds(5));
+                "the ended process's ledger row removed");
         assertEquals(List.of(), rows(mine()), "it ended: nothing left to reap");
     }
 

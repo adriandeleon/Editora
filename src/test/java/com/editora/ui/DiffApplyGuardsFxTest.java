@@ -339,7 +339,7 @@ class DiffApplyGuardsFxTest {
                     blocks.get(0),
                     false));
             // The closed file is opened into a background buffer on the file-load worker first.
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the reverted hunk gone from the diff", () -> {
                 settle(async, fx);
                 return blockStarts(pane).size() == 1;
             });
@@ -352,7 +352,7 @@ class DiffApplyGuardsFxTest {
             FxTestSupport.runOnFx(save::fire);
             // The save is written off the FX thread (PERF-01): wait for it to land on disk.
             String saved = "a\nb\nc\nd\ne\nf\ng\nh\ni\nJ\n";
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the save on disk", () -> {
                 settle(async, fx);
                 return saved.equals(Files.readString(file));
             });
@@ -437,7 +437,7 @@ class DiffApplyGuardsFxTest {
             FxTestSupport.runOnFx(
                     () -> FxTestSupport.<CodeArea>field(pane, "resultArea").replaceText(draft));
             // The draft re-diff is debounced by a 250 ms timer; wait until the pane shows the draft.
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the pane to show the draft", () -> {
                 settle(async, fx);
                 return draft.equals(FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightText")));
             });
@@ -673,7 +673,7 @@ class DiffApplyGuardsFxTest {
 
             FxTestSupport.runOnFx(() -> buffer.getArea().appendText("typed since\n"));
             // the panel waits for the typing to pause before it re-reads the file
-            EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
+            EventuallyFx.until("the panel to re-read the typed file", () -> {
                 settle(async, fx);
                 return !blockStarts(FxTestSupport.callOnFx(
                                 () -> FxTestSupport.<DiffViewerPane>field(history.panel(), "pane")))
