@@ -415,6 +415,47 @@ class TerminalPanelFxTest {
         assertEquals(null, fx(() -> panel.activeView().linkTipText()), "and hides off it");
     }
 
+    /**
+     * A hover is looked up only if the emulator's lock is free at once; otherwise the last answer stood, so a pointer
+     * moved off a link while output was being written kept the link's tip (and hand cursor) until it moved again. On a
+     * loaded CI runner {@link #anOsc8LinkOpensItsTargetNotItsTextAndOnlySafeSchemesAreLinks} saw the tip "hides off
+     * it" fail that way. Here the test holds the lock while the pointer leaves the link.
+     */
+    @Test
+    void aHoverAnsweredWhileTheEmulatorHeldItsLockIsAskedAgain() throws Exception {
+        show(fakeShells(), (title, programs) -> true, null);
+        fx(() -> {
+            panel.setLinkActions(new LinkActions() {
+                @Override
+                public void openUrl(String url) {}
+
+                @Override
+                public void openFile(Path f, int line, int column) {}
+            });
+            panel.newTerminal();
+            return null;
+        });
+        String st = "\u001b\\";
+        shells.get(0).emit("\u001b]8;;https://example.com/manual" + st + "the manual\u001b]8;;" + st + " end\r\n");
+        await(() -> call(() -> screen().contains("end")), "the output on screen");
+        await(
+                () -> call(() ->
+                        panel.activeView().getWidth() > 0 && panel.activeView().getHeight() > 0),
+                "a layout");
+        mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
+        assertEquals("https://example.com/manual", fx(() -> panel.activeView().linkTipText()));
+
+        com.jediterm.terminal.model.TerminalTextBuffer buffer = FxTestSupport.field(panel.activeView(), "buffer");
+        buffer.lock(); // as the emulator's thread does while it writes output
+        try {
+            // Only this event while the lock is held: other FX work may wait for it, as it waits for the emulator.
+            mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 12, 0);
+        } finally {
+            buffer.unlock();
+        }
+        await(() -> call(() -> panel.activeView().linkTipText() == null), "the tip hides once the lock is free");
+    }
+
     @Test
     void aRemoteShellsLinkIsCheckedOffTheFxThread(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         // A file system other than this machine's stands in for SFTP, where every check asks the host.
