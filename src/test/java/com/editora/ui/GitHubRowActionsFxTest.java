@@ -5,6 +5,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.MenuItem;
+import javafx.stage.Stage;
+
+import com.editora.github.IssueListParser.Issue;
 import com.editora.github.PrListParser.PullRequest;
 import com.editora.github.RunListParser.WorkflowRun;
 import com.editora.ui.GitHubPanel.RowAction;
@@ -13,8 +20,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -126,6 +135,83 @@ class GitHubRowActionsFxTest {
             panel.perform(RowAction.REVIEW_PR); // not a pull request: nothing
             assertEquals(List.of("viewRunLog [37562222495, CI]", "openUrl [https://x/run]"), calls);
         });
+    }
+
+    /**
+     * A row's right-click menu is built by its cell as it is drawn: a failed run offers its log and both re-runs, a
+     * running one Cancel, an issue Open and Copy; each item asks the window for its own row.
+     */
+    @Test
+    void eachRowsMenuOffersWhatItsRowCanDoAndActsOnThatRow() throws Exception {
+        WorkflowRun running = new WorkflowRun(
+                37562222496L, "build", "Release", "main", "in_progress", "", "push", "", "https://x/run2");
+        Issue issue = new Issue(3, "Crash", "bob", "OPEN", List.of(), "", "https://x/issues/3");
+        FxTestSupport.runOnFx(() -> {
+            GitHubPanel panel = panel();
+            Stage stage = new Stage();
+            stage.setScene(new Scene(panel, 640, 480));
+            stage.show();
+            try {
+                panel.select(GitHubPanel.Mode.RUNS);
+                panel.setRuns(List.of(FAILED, running));
+                calls.clear();
+                assertEquals(
+                        List.of(
+                                tr("github.panel.menu.viewLog"),
+                                tr("github.panel.menu.rerunFailed"),
+                                tr("github.panel.menu.rerun"),
+                                tr("github.panel.menu.open"),
+                                tr("github.panel.menu.copyUrl")),
+                        fireAll(panel, 0),
+                        "a failed run");
+                assertEquals(
+                        List.of(
+                                "viewRunLog [37562222495, CI]",
+                                "rerunRun [37562222495, true]",
+                                "rerunRun [37562222495, false]",
+                                "openUrl [https://x/run]",
+                                "copyUrl [https://x/run]"),
+                        calls);
+                calls.clear();
+                assertEquals(
+                        List.of(
+                                tr("github.panel.menu.cancel"),
+                                tr("github.panel.menu.open"),
+                                tr("github.panel.menu.copyUrl")),
+                        fireAll(panel, 1),
+                        "a running run is cancelled, not re-run");
+                assertEquals(
+                        List.of("cancelRun [37562222496]", "openUrl [https://x/run2]", "copyUrl [https://x/run2]"),
+                        calls);
+
+                panel.select(GitHubPanel.Mode.ISSUES);
+                panel.setIssues(List.of(issue));
+                calls.clear();
+                assertEquals(List.of(tr("github.panel.menu.open"), tr("github.panel.menu.copyUrl")), fireAll(panel, 0));
+                assertEquals(List.of("openUrl [https://x/issues/3]", "copyUrl [https://x/issues/3]"), calls);
+            } finally {
+                stage.hide();
+            }
+        });
+    }
+
+    /** Lays the panel out, then fires every item of row {@code index}'s menu; returns the items' labels. FX thread. */
+    private static List<String> fireAll(GitHubPanel panel, int index) {
+        panel.applyCss();
+        panel.layout();
+        ListCell<?> cell = panel.lookupAll(".list-cell").stream()
+                .filter(n -> n instanceof ListCell<?> c && c.getIndex() == index && !c.isEmpty())
+                .map(n -> (ListCell<?>) n)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("row " + index + " is not drawn"));
+        ContextMenu menu = cell.getContextMenu();
+        assertNotNull(menu, "row " + index + " has a menu");
+        List<String> labels = new ArrayList<>();
+        for (MenuItem item : menu.getItems()) {
+            labels.add(item.getText());
+            item.fire();
+        }
+        return labels;
     }
 
     @Test

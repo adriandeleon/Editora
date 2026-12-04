@@ -2,14 +2,20 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.git.GitFormat;
 import com.editora.git.RebasePlan.Action;
 import com.editora.git.RebasePlan.Commit;
 import com.editora.git.RebasePlan.Step;
@@ -65,6 +71,87 @@ class InteractiveRebaseFxTest {
                     form.steps());
             assertFalse(form.changesNothing());
         });
+    }
+
+    /**
+     * The rows as the form draws them, and the action box. Both are drawn only once the form is laid out in a scene,
+     * as the window's pulse lays it out: here that is done on purpose, so what is read does not hang on a pulse.
+     */
+    @Test
+    void theRowsSayTheirActionAndTheActionBoxSetsIt() throws Exception {
+        List<Commit> commits = List.of(
+                new Commit("a".repeat(40), "add a", "add a"),
+                new Commit("b".repeat(40), "add b", "add b"),
+                new Commit("c".repeat(40), "add c", "add c"));
+        FxTestSupport.runOnFx(() -> {
+            InteractiveRebaseDialog form = new InteractiveRebaseDialog(commits);
+            new Scene(form.body(), 640, 480);
+            key(form, KeyCode.R, "r", false);
+            form.message.setText("A, reworded\n\nwith a body");
+            form.list.getSelectionModel().select(1);
+            key(form, KeyCode.D, "d", false);
+            layOut(form);
+
+            assertEquals(
+                    List.of(
+                            List.of(
+                                    InteractiveRebaseDialog.actionName(Action.REWORD),
+                                    GitFormat.shortHash("a".repeat(40)),
+                                    "A, reworded"),
+                            List.of(
+                                    InteractiveRebaseDialog.actionName(Action.DROP),
+                                    GitFormat.shortHash("b".repeat(40)),
+                                    "add b"),
+                            List.of(
+                                    InteractiveRebaseDialog.actionName(Action.PICK),
+                                    GitFormat.shortHash("c".repeat(40)),
+                                    "add c")),
+                    List.of(cellLabels(form, 0), cellLabels(form, 1), cellLabels(form, 2)),
+                    "each row: its action, its short hash, and its subject (a reword's new first line)");
+            assertTrue(cell(form, 1).getStyleClass().contains("danger"), "a dropped commit reads red");
+            assertFalse(cell(form, 2).getStyleClass().contains("danger"));
+            assertEquals(
+                    InteractiveRebaseDialog.actionName(Action.DROP),
+                    form.action.getConverter().toString(form.action.getValue()),
+                    "the action box names the selected row's action");
+
+            // The action box sets the selected row's action, as its keys do; choosing the action it has is no change.
+            form.list.getSelectionModel().select(2);
+            form.action.setValue(Action.FIXUP);
+            assertEquals(Action.FIXUP, form.steps().get(2).action());
+            form.set(Action.FIXUP);
+            assertEquals(Action.FIXUP, form.steps().get(2).action());
+            layOut(form);
+            assertEquals(
+                    InteractiveRebaseDialog.actionName(Action.FIXUP),
+                    cellLabels(form, 2).get(0));
+        });
+    }
+
+    private static void layOut(InteractiveRebaseDialog form) {
+        form.body().applyCss();
+        form.body().layout();
+    }
+
+    private static ListCell<?> cell(InteractiveRebaseDialog form, int index) {
+        for (Node node : form.list.lookupAll(".list-cell")) {
+            if (node instanceof ListCell<?> c && c.getIndex() == index && !c.isEmpty()) {
+                return c;
+            }
+        }
+        throw new AssertionError("no cell shows row " + index);
+    }
+
+    private static List<String> cellLabels(InteractiveRebaseDialog form, int index) {
+        List<String> texts = new ArrayList<>();
+        if (cell(form, index).getGraphic() instanceof Parent line) {
+            for (Node child : line.getChildrenUnmodifiable()) {
+                if (child instanceof Label label) {
+                    texts.add(label.getText());
+                }
+            }
+        }
+        return texts;
     }
 
     @Test
@@ -132,7 +219,7 @@ class InteractiveRebaseFxTest {
             assertEquals(null, FxTestSupport.callOnFx(() -> windows.rebaseForm));
             String echo = FxTestSupport.callOnFx(() -> {
                 StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
-                javafx.scene.control.Label label = FxTestSupport.field(statusBar, "echo");
+                Label label = FxTestSupport.field(statusBar, "echo");
                 return label.getText();
             });
             assertEquals(tr("status.git.rebasePlan.notOnBranch"), echo);

@@ -87,6 +87,34 @@ class GitCommitOptionsFxTest {
                     tr("gitpanel.amendPushed", "origin/main"),
                     FxTestSupport.callOnFx(() -> label(panel, "amendWarning").getText()));
             assertNoDialog();
+
+            // Unticked with the filled-in message untouched: the message goes with it, and the box is a commit's again.
+            FxTestSupport.runOnFx(() -> check(panel, "amendCheck").fire());
+            assertEquals(
+                    "",
+                    FxTestSupport.callOnFx(() -> message(panel).getText()),
+                    "the message Amend put in is taken out again");
+            assertFalse(FxTestSupport.callOnFx(() -> amendBox(panel).isVisible()));
+            assertEquals(
+                    tr("gitpanel.commit"),
+                    FxTestSupport.callOnFx(() -> commitButton(panel).getText()));
+            // Ticked and unticked before the commit is read: the read lands after, finds Amend off, and is dropped.
+            FxTestSupport.runOnFx(() -> {
+                check(panel, "amendCheck").fire();
+                check(panel, "amendCheck").fire();
+            });
+            async.awaitWorker(FxTestSupport.field(w.git.service(), "exec")); // the read, and its answer posted
+            async.awaitFx();
+            assertFalse(FxTestSupport.callOnFx(() -> amendBox(panel).isVisible()), "the late read is dropped");
+            assertEquals("", FxTestSupport.callOnFx(() -> message(panel).getText()));
+            // On again, for the amend below: the message is filled in once more.
+            FxTestSupport.runOnFx(() -> check(panel, "amendCheck").fire());
+            GitFeatureFx.await(
+                    "the commit to amend, again", () -> amendBox(panel).isVisible());
+            assertEquals(
+                    "base\n\nwith a body",
+                    FxTestSupport.callOnFx(() -> message(panel).getText()));
+
             assertFalse(
                     FxTestSupport.callOnFx(() -> commitButton(panel).isDisable()),
                     "a message-only amend needs nothing staged");
@@ -397,6 +425,9 @@ class GitCommitOptionsFxTest {
         repo.git("mv", "old-name.txt", "new-name.txt");
         repo.git("add", "work.txt", "added.txt");
         repo.write("scratch.txt", "untracked\n");
+        // A wholly untracked folder is one row of the status: Git is asked which files deleting it removes.
+        repo.write("notes/a.txt", "untracked\n");
+        repo.write("notes/b.txt", "untracked\n");
 
         try (AsyncTestScope async = new AsyncTestScope()) {
             GitFeatureFx w = GitFeatureFx.create(async);
@@ -419,19 +450,18 @@ class GitCommitOptionsFxTest {
             GitFeatureFx.await("the status", () -> groups(panel).contains("STAGED"));
             GitCoordinator.DiscardAll plan = FxTestSupport.callOnFx(() -> GitCoordinator.DiscardAll.of(w.git.status()));
 
-            CountDownLatch discarded = w.watchStatus(tr(
-                    "status.git.discardedAll", plan.tracked(), plan.untracked().size())::equals);
+            assertTrue(plan.untracked().contains("notes/"), "the folder is one row: " + plan);
+            int untrackedFiles = plan.untracked().size() - 1 + 2; // the folder row counts as its two files
+            CountDownLatch discarded =
+                    w.watchStatus(tr("status.git.discardedAll", plan.tracked(), untrackedFiles)::equals);
             Platform.runLater(w.git::gitDiscardAll);
             String prompt = answerDialog(ButtonBar.ButtonData.OK_DONE);
             async.await(discarded, "Discard All");
 
             assertEquals(
-                    tr(
-                            "dialog.discardAll.message",
-                            plan.tracked(),
-                            plan.untracked().size()),
+                    tr("dialog.discardAll.message", plan.tracked(), untrackedFiles),
                     prompt,
-                    "the confirmation counts what is lost");
+                    "the confirmation counts what is lost, an untracked folder's files one by one");
             assertTrue(plan.tracked() >= 3, "tracked paths: " + plan);
             assertTrue(plan.untracked().size() >= 1, "untracked paths: " + plan);
             assertEquals("", repo.git("status", "--porcelain=v1").text(), "the working tree is clean");
@@ -439,6 +469,15 @@ class GitCommitOptionsFxTest {
             assertFalse(Files.exists(repo.root.resolve("scratch.txt")), "untracked files are deleted");
             assertFalse(Files.exists(repo.root.resolve("added.txt")), "a newly added file is gone too");
             assertTrue(Files.exists(repo.root.resolve("old-name.txt")), "an unstaged rename is undone");
+            assertFalse(Files.exists(repo.root.resolve("notes")), "the untracked folder went with its files");
+
+            // Clean now: a second Discard All has nothing to throw away, and says so without asking.
+            FxTestSupport.runOnFx(w.git::refresh);
+            GitFeatureFx.await("the clean status", () -> w.git.status().files().isEmpty());
+            CountDownLatch nothing = w.watchStatus(tr("status.git.nothingToDiscard")::equals);
+            FxTestSupport.runOnFx(w.git::gitDiscardAll);
+            async.await(nothing, "the refusal on a clean tree");
+            assertNoDialog();
         }
     }
 

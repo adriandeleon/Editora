@@ -207,6 +207,35 @@ class FoldLevelsFxTest {
         closeActiveTab(b);
     }
 
+    /**
+     * Narrow to Fold Region takes the innermost region around the caret, from the fold scan; narrowed, the regions
+     * are those of the whole document, so it narrows to the same block again. Before this test the command was
+     * only reached by the command sweep, which ran it before or after the scan landed, as timing had it.
+     */
+    @Test
+    void narrowToFoldRegionTakesTheInnermostRegionAroundTheCaret() throws Exception {
+        EditorBuffer b = addJavaBuffer();
+        caretTo(b, 3); // in y(): inside the class, the method and the if
+        String ifBlock = "        if (x) {\n            y();\n        }";
+
+        run("edit.narrowToFoldRegion");
+        assertTrue(FxTestSupport.callOnFx(b::isNarrowed));
+        assertEquals(ifBlock, FxTestSupport.callOnFx(() -> b.getArea().getText()), "the if, the innermost");
+        assertEquals(2, FxTestSupport.callOnFx(b::narrowFirstLine).intValue());
+
+        caretTo(b, 1); // "y();", document line 3 again
+        run("edit.narrowToFoldRegion");
+        assertEquals(
+                ifBlock,
+                FxTestSupport.callOnFx(() -> b.getArea().getText()),
+                "narrowed, the whole document's regions are asked: the same block");
+
+        run("edit.widen");
+        assertFalse(FxTestSupport.callOnFx(b::isNarrowed));
+        assertEquals(SRC, FxTestSupport.callOnFx(() -> b.getArea().getText()));
+        closeActiveTab(b);
+    }
+
     private void closeActiveTab(EditorBuffer b) throws Exception {
         FxTestSupport.runOnFx(() -> {
             b.markClean();
