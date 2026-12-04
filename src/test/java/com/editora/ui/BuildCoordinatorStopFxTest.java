@@ -109,7 +109,9 @@ class BuildCoordinatorStopFxTest {
         }
 
         @Override
-        public void onTestOutput(String line, boolean stderr) {}
+        public void onTestOutput(String line, boolean stderr) {
+            events.add("output " + line); // on the FX thread, through the default prepareTestOutput
+        }
 
         @Override
         public void onTestExit(int code) {
@@ -178,12 +180,15 @@ class BuildCoordinatorStopFxTest {
 
         FxTestSupport.runOnFx(() -> c.runTask(List.of("test"), List.of()));
         waitUntil(c::isRunning, "the test run started");
+        // The claimed run's output goes to the hook. Stopped before the script's first line was read, the line
+        // never came, and whether the run's output path was exercised at all was a matter of timing.
+        waitUntil(() -> hook.events.contains("output started"), "the hook to be handed the run's output");
         FxTestSupport.runOnFx(c::stop);
         waitUntil(() -> !c.isRunning(), "the test run's exit was delivered");
 
-        assertEquals("start", hook.events.get(0));
-        assertTrue(hook.events.get(1).startsWith("stopped "), "the hook hears 'stopped', not 'exit': " + hook.events);
-        assertEquals(2, hook.events.size(), hook.events.toString());
+        assertEquals(List.of("start", "output started"), hook.events.subList(0, 2));
+        assertTrue(hook.events.get(2).startsWith("stopped "), "the hook hears 'stopped', not 'exit': " + hook.events);
+        assertEquals(3, hook.events.size(), hook.events.toString());
     }
 
     @Test

@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -9,12 +12,15 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.Clipboard;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorStatus;
+import com.editora.editor.MenuChords;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -439,5 +445,79 @@ class DoctorPaneBehaviorFxTest {
         } finally {
             FxTestSupport.runOnFx(s.stage()::hide);
         }
+    }
+
+    /**
+     * A row's menu (right-click, or its commands from the keyboard): Copy the row; for a row whose detail names a
+     * file, Copy Path and Reveal; for a row with settings, Settings. Each acts on that row.
+     */
+    @Test
+    void aRowsMenuCopiesTheRowAndItsPathRevealsThePathAndOpensItsSettings() throws Exception {
+        List<String> asked = new ArrayList<>();
+        DoctorPane.Actions recording = new DoctorPane.Actions() {
+            @Override
+            public void refresh() {}
+
+            @Override
+            public void install(DoctorCheck check) {}
+
+            @Override
+            public void openSettings(String settingsKey) {
+                asked.add("settings " + settingsKey);
+            }
+
+            @Override
+            public void reveal(Path path) {
+                asked.add("reveal " + path);
+            }
+        };
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java").toAbsolutePath();
+        // Rows that need attention: a section of OK rows is folded away.
+        DoctorCheck withPath = DoctorCheck.checking("git", "vcs", "Git", "git")
+                .withSettings("git")
+                .warn("2.47.3 — " + java, "doctor.tip.serverFailing");
+        DoctorCheck plain = DoctorCheck.checking("lsp.lua", "lsp", "Lua", "lua-language-server")
+                .warn("3.0", "doctor.tip.serverFailing");
+        List<String> seen = FxTestSupport.callOnFx(() -> {
+            DoctorPane pane = new DoctorPane(recording);
+            pane.setChecks(List.of(withPath, plain));
+            pane.applyCss();
+            pane.layout();
+            List<String> out = new ArrayList<>();
+            for (MenuItem item : rowMenu(row(pane, "git"))) {
+                out.add(item.getText());
+                item.fire();
+                if (item.getText().equals(tr("doctor.menu.copyRow"))
+                        || item.getText().equals(tr("doctor.menu.copyPath"))) {
+                    out.add("copied " + Clipboard.getSystemClipboard().getString());
+                }
+            }
+            out.add("|");
+            rowMenu(row(pane, "lsp.lua")).forEach(item -> out.add(item.getText()));
+            return out;
+        });
+        assertEquals(
+                List.of(
+                        tr("doctor.menu.copyRow"),
+                        "copied " + DoctorPane.rowText(withPath),
+                        tr("doctor.menu.copyPath"),
+                        "copied " + java,
+                        tr("menu.revealInFileManager"),
+                        tr("doctor.action.settings"),
+                        "|",
+                        tr("doctor.menu.copyRow")),
+                seen,
+                "a row with no path and no settings offers only Copy");
+        assertEquals(List.of("reveal " + java, "settings git"), asked);
+    }
+
+    /** The rows a Doctor row offers its commands and its right-click menu. FX thread. */
+    @SuppressWarnings("unchecked")
+    private static List<MenuItem> rowMenu(Node row) {
+        assertNotNull(row);
+        Supplier<List<MenuItem>> rows =
+                (Supplier<List<MenuItem>>) row.getProperties().get(MenuChords.ROWS);
+        assertNotNull(rows, "the row offers its menu to the keyboard");
+        return rows.get();
     }
 }
