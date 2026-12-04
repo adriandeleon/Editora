@@ -2571,8 +2571,68 @@ public class EditorBuffer implements TabContent {
     }
 
     public void dispose() {
+        List<Runnable> hooks = disposeHooks;
+        if (!disposed && hooks != null) {
+            disposeHooks = null;
+            for (Runnable hook : hooks) {
+                hook.run(); // a live-collaboration session leaves before the buffer is torn down
+            }
+        }
         wiring.dispose();
     }
+
+    /** Run once when this buffer is disposed (its tab closed); made with the first one (most buffers have none). */
+    private @Nullable List<Runnable> disposeHooks;
+
+    /** Runs {@code hook} when this buffer is disposed, before anything of it is torn down. */
+    public void onDispose(Runnable hook) {
+        if (disposeHooks == null) {
+            disposeHooks = new ArrayList<>(1);
+        }
+        disposeHooks.add(hook);
+    }
+
+    /**
+     * Puts a live-collaboration overlay (other people's carets) over this buffer's text, in its layer of the stack.
+     * Returns {@code overlay}.
+     */
+    public <T extends Region> T attachPresenceOverlay(T overlay) {
+        return overlays.attachLazyOverlay(overlay, OverlayLayer.PRESENCE);
+    }
+
+    /** Where the other people of a live-collaboration session are, for the minimap; empty clears them. */
+    public void setPeerMarks(List<com.editora.editor.minimap.Minimap.PeerMark> marks) {
+        minimap.setPeerMarks(marks);
+    }
+
+    /** Takes an overlay put there by {@link #attachPresenceOverlay} away again. */
+    public void detachOverlay(Node overlay) {
+        root.getChildren().remove(overlay);
+        if (pane2 != null) {
+            pane2.unfollow(overlay); // and its twin over a split's second view
+        }
+    }
+
+    /**
+     * Gives the document {@code manager} as its undo history, in both views (a live-collaboration session keeps
+     * each person's own history). {@link #restoreUndoHistory()} puts the editor's own back, empty.
+     */
+    public void useUndoManager(org.fxmisc.undo.UndoManager<?> manager) {
+        sessionUndo = manager;
+        undo.applyUndoMode();
+    }
+
+    /** Puts the editor's own (bounded, empty) undo history back after {@link #useUndoManager}. */
+    public void restoreUndoHistory() {
+        sessionUndo = null;
+        undo.applyUndoMode();
+    }
+
+    /**
+     * The undo history a live-collaboration session gave this document ({@link #useUndoManager}), kept through
+     * anything that re-applies the undo mode while the session lasts; null outside a session.
+     */
+    org.fxmisc.undo.@Nullable UndoManager<?> sessionUndo;
 
     /**
      * Set on {@link #dispose()}; {@link BufferHighlighter#applyHighlighting()} and the TODO scan refuse to dispatch once
@@ -3921,6 +3981,19 @@ public class EditorBuffer implements TabContent {
 
     public void markClean() {
         dirtyState.markClean();
+    }
+
+    /**
+     * A live-collaboration guest's copy of the host's document: the host saves it, so here it is never unsaved —
+     * no tab marker, no save prompt on close, no crash-recovery copy. Turned off when the session ends, when the
+     * text becomes the guest's own (and asks to be saved like any untitled buffer).
+     */
+    boolean sessionCopy;
+
+    /** See {@link #sessionCopy}. */
+    public void setSessionCopy(boolean copy) {
+        sessionCopy = copy;
+        dirtyState.dirtyAfterEdit(false);
     }
 
     public void markUnsaved() {

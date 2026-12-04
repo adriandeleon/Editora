@@ -532,7 +532,8 @@ final class LspNavigation {
                     return;
                 }
                 int line = found.or(t.line());
-                EditorBuffer opened = ops.openReadOnlyDoc(LspManager.classFileTitle(uri), content, "java");
+                EditorBuffer opened =
+                        ops.openReadOnlyDoc(LspManager.classFileTitle(uri), content, LspManager.classFileLanguage(uri));
                 if (opened != null) {
                     libraryBuffers.put(uri, new WeakReference<>(opened));
                     librarySources.put(opened, new LibrarySource(uri, anchorPath)); // chain point (#684)

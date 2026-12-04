@@ -269,6 +269,10 @@ public class MainController implements McpBridge {
     CommandPalette palette;
     FindReplaceBar findBar;
     StatusBar statusBar;
+
+    /** Live collaboration over the network for this window: Share, Join, the Admit prompt, the status item. */
+    final CollabCoordinator collab = new CollabCoordinator(this);
+
     FileBreadcrumb breadcrumb;
     SettingsWindow settingsWindow;
     final DebugLogWindow debugLogWindow = new DebugLogWindow();
@@ -315,6 +319,9 @@ public class MainController implements McpBridge {
     ToolWindow structureToolWindow;
     ToolWindow bookmarksToolWindow;
     ToolWindow notesToolWindow;
+    /** Live collaboration: the sessions of this window, who is in them, a joined project's files. */
+    ToolWindow collabToolWindow;
+
     ToolWindow reviewsToolWindow;
     ToolWindow fileInfoToolWindow;
 
@@ -1241,6 +1248,8 @@ public class MainController implements McpBridge {
                 "bookmarks", ToolWindow.Side.RIGHT, Icons::bookmark, bookmarkCoordinator::panel);
         notesToolWindow =
                 WindowPanels.toolWindow("notes", ToolWindow.Side.RIGHT, Icons::notes, notesCoordinator::panel);
+        collabToolWindow =
+                WindowPanels.toolWindow("collaboration", ToolWindow.Side.RIGHT, Icons::account, collab::panel);
         reviewsToolWindow =
                 WindowPanels.toolWindow("reviews", ToolWindow.Side.RIGHT, Icons::review, reviewCoordinator::panel);
         fileInfoToolWindow = WindowPanels.toolWindow(
@@ -1351,6 +1360,8 @@ public class MainController implements McpBridge {
         toolWindows.register(bookmarksToolWindow);
         toolWindows.register(notesToolWindow);
         toolWindows.register(reviewsToolWindow, false); // stripe off by default: opened from its command or a thread
+        toolWindows.register(collabToolWindow, false); // available while this window shares or has joined
+        toolWindows.setAvailable(collabToolWindow, false);
         toolWindows.register(commitToolWindow);
         toolWindows.register(gitLogToolWindow);
         toolWindows.register(githubToolWindow, false); // stripe off by default; available inside a GitHub repo
@@ -1842,6 +1853,9 @@ public class MainController implements McpBridge {
 
     /** Opens {@code file} (if needed) and moves the caret to a 0-based LSP line/column. */
     void openAndGoto(@Nullable Path file, int line0, int col0) {
+        if (file != null && collab.openShared(file, line0, col0)) {
+            return; // a guest's copy of a shared file: the host sends it
+        }
         NavigationHistory.Location origin = navigation.navigating ? null : navigation.captureCurrent();
         fileWorkflows.openPath(file, true); // a jump says no "Already open"
         Platform.runLater(() -> navigation.landJump(origin, file, line0, col0));

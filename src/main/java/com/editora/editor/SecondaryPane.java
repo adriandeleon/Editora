@@ -87,6 +87,14 @@ public final class SecondaryPane {
         }
     }
 
+    /** Takes away the twin of {@code primary} (a primary-pane node that is being removed), if there is one. */
+    void unfollow(Node primary) {
+        Node twin = twins.remove(primary);
+        if (twin != null) {
+            pane.getChildren().remove(twin);
+        }
+    }
+
     /** Keeps {@code overlay} lying exactly over {@code text} (the scroll pane, wherever a minimap leaves it). */
     private static void over(Region text, Region overlay) {
         overlay.setManaged(false);

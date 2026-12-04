@@ -513,6 +513,46 @@ public final class StatusBar extends HBox {
         return seg;
     }
 
+    /** Live collaboration's item: the active file's session (null hides it). */
+    private @Nullable StatusSegment collab;
+
+    private @Nullable Runnable collabAction;
+
+    /**
+     * Shows the active file's live-collaboration session ({@code text} null hides the item). With {@code onClick}
+     * the item is a keyboard-reachable button (the host's: another invitation); without, a plain label.
+     */
+    public void setCollab(@Nullable String text, @Nullable String hint, @Nullable Runnable onClick) {
+        if (text == null) {
+            if (collab != null) {
+                collab.setVisible(false);
+                collab.setManaged(false);
+            }
+            collabAction = null;
+            return;
+        }
+        if (collab == null) {
+            StatusSegment seg = new StatusSegment(() -> {
+                Runnable a = collabAction;
+                if (a != null) {
+                    a.run();
+                }
+            });
+            seg.getStyleClass().add("status-segment");
+            getChildren().add(seg);
+            collab = seg;
+        }
+        collabAction = onClick;
+        collab.setText(text);
+        collab.setFocusTraversable(onClick != null);
+        if (hint != null) {
+            collab.setAccessibleHelp(hint);
+            ControlNames.tip(collab, hint);
+        }
+        collab.setVisible(true);
+        collab.setManaged(true);
+    }
+
     /** Takes back a segment {@link #addPluginSegment} added (its plugin failed to start). */
     public void removePluginSegment(Node segment) {
         getChildren().remove(segment);

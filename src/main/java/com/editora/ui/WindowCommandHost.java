@@ -734,6 +734,16 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public CollabCoordinator collab() {
+        return mc.collab;
+    }
+
+    @Override
+    public void mirrorActiveIntoNewWindow() {
+        CollabMirror.open(mc, windowManager());
+    }
+
+    @Override
     public void onOpen() {
         mc.onOpen();
     }

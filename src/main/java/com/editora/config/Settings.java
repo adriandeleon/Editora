@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 200;
+    public static final int SCHEMA_VERSION = 201;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -706,6 +706,20 @@ public class Settings {
      * the gutter and the file's percentage in the status bar. On; nothing shows where no report is found.
      */
     private boolean coverage = true;
+    /** Your name in live-collaboration sessions; blank: {@link #authorName}, else "Host". */
+    private String collabName = "";
+    /** The SHA-256 fingerprint of the SSH key Collaborate: Join selects first; blank: the first one found. */
+    private String collabKey = "";
+    /** The port a shared session listens on (1–65535); 0: any free port. */
+    private int collabPort = 0;
+    /** The address a shared session listens on; blank: every interface. */
+    private String collabBindAddress = "";
+    /** The address invitations point guests to; blank: this machine's first site-local IPv4 address. */
+    private String collabInviteAddress = "";
+    /** How long a participant's name flag stays up after they last typed or moved, in milliseconds (0–30,000). */
+    private int collabFlagMillis = 3_000;
+    /** How long text someone else typed stays tinted in their colour, in milliseconds (0–30,000). */
+    private int collabWashMillis = 2_500;
     /** Seconds one HTTP response handler may run before it is stopped (1–600). */
     private int httpScriptTimeoutSeconds = 10;
     /**
@@ -1580,6 +1594,62 @@ public class Settings {
 
     public boolean isCoverage() {
         return coverage;
+    }
+
+    public String getCollabName() {
+        return collabName;
+    }
+
+    public void setCollabName(String collabName) {
+        this.collabName = collabName == null ? "" : collabName.strip();
+    }
+
+    public String getCollabKey() {
+        return collabKey;
+    }
+
+    public void setCollabKey(String collabKey) {
+        this.collabKey = collabKey == null ? "" : collabKey.strip();
+    }
+
+    public int getCollabPort() {
+        return collabPort;
+    }
+
+    public void setCollabPort(int collabPort) {
+        this.collabPort = collabPort < 0 || collabPort > 65_535 ? 0 : collabPort;
+    }
+
+    public String getCollabBindAddress() {
+        return collabBindAddress;
+    }
+
+    public void setCollabBindAddress(String collabBindAddress) {
+        this.collabBindAddress = collabBindAddress == null ? "" : collabBindAddress.strip();
+    }
+
+    public String getCollabInviteAddress() {
+        return collabInviteAddress;
+    }
+
+    public void setCollabInviteAddress(String collabInviteAddress) {
+        this.collabInviteAddress = collabInviteAddress == null ? "" : collabInviteAddress.strip();
+    }
+
+    public int getCollabFlagMillis() {
+        return collabFlagMillis;
+    }
+
+    public void setCollabFlagMillis(int millis) {
+        this.collabFlagMillis = Math.max(0, Math.min(30_000, millis));
+    }
+
+    public int getCollabWashMillis() {
+        return collabWashMillis;
+    }
+
+    public void setCollabWashMillis(int millis) {
+        this.collabWashMillis = Math.max(0, Math.min(30_000, millis));
     }
 
     public void setCoverage(boolean coverage) {

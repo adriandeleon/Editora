@@ -81,28 +81,9 @@ final class LspAssists {
         request.whenCompleteAsync((result, error) -> {
             if (cancelled.get()) return;
             long mapping = CompletionTrace.now();
-            var items = error == null ? CompletionMapper.itemsOf(result) : List.<CompletionItem>of();
-            if (BashCompletions.SERVER_ID.equals(session.serverId())) {
-                // ranked by the server's own categories, and variables only after `$`
-                items = BashCompletions.adjust(
-                        items,
-                        BashCompletions.lineBefore(session.documentSnapshot(LspManager.uri(file)), line, character));
-            }
-            var options = session.capabilities() == null
-                    ? null
-                    : session.capabilities().getCompletionProvider();
-            if (options != null && options.getAllCommitCharacters() != null) {
-                for (var item : items) {
-                    if (item != null && item.getCommitCharacters() == null)
-                        item.setCommitCharacters(options.getAllCommitCharacters());
-                }
-            }
+            var items = error == null ? serverItems(session, file, line, character, result) : List.<CompletionItem>of();
             var mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(items, onAccept));
-            boolean incomplete = error == null
-                    && result != null
-                    && result.isRight()
-                    && result.getRight() != null
-                    && result.getRight().isIncomplete();
+            boolean incomplete = error == null && incomplete(result);
             var batch = new CompletionResult(mapped, incomplete);
             CompletionTrace.elapsed("map-and-rank", mapping);
             Platform.runLater(() -> {
@@ -113,6 +94,74 @@ final class LspAssists {
             cancelled.set(true);
             request.cancel(true);
         };
+    }
+
+    /**
+     * The server's completion items at a position, as the server sent them (Bash's ranked, every item given the
+     * server's commit characters), and whether the list is incomplete — what a guest of a shared file is sent, to map
+     * on its side as {@link #completion} maps them here. FX thread; returns what cancels the request.
+     */
+    public Runnable completionItems(
+            Path file,
+            int line,
+            int character,
+            int triggerKind,
+            @Nullable String triggerCharacter,
+            java.util.function.BiConsumer<List<CompletionItem>, Boolean> cb) {
+        LanguageServerSession session = m.sessionFor(file);
+        if (session == null) {
+            cb.accept(List.of(), false);
+            return () -> {};
+        }
+        var context = new CompletionContext(CompletionTriggerKind.forValue(triggerKind));
+        context.setTriggerCharacter(triggerCharacter);
+        var request = session.completion(LspManager.uri(file), new Position(line, character), context);
+        var cancelled = new AtomicBoolean();
+        request.whenCompleteAsync((result, error) -> {
+            if (cancelled.get()) return;
+            var items = error == null ? serverItems(session, file, line, character, result) : List.<CompletionItem>of();
+            boolean incomplete = error == null && incomplete(result);
+            Platform.runLater(() -> {
+                if (!cancelled.get()) cb.accept(items, incomplete);
+            });
+        });
+        return () -> {
+            cancelled.set(true);
+            request.cancel(true);
+        };
+    }
+
+    /** The items of a completion answer: Bash's ranked, and each given the server's commit characters. */
+    private static List<CompletionItem> serverItems(
+            LanguageServerSession session,
+            Path file,
+            int line,
+            int character,
+            org.eclipse.lsp4j.jsonrpc.messages.Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList> result) {
+        var items = CompletionMapper.itemsOf(result);
+        if (BashCompletions.SERVER_ID.equals(session.serverId())) {
+            // ranked by the server's own categories, and variables only after `$`
+            items = BashCompletions.adjust(
+                    items, BashCompletions.lineBefore(session.documentSnapshot(LspManager.uri(file)), line, character));
+        }
+        var options =
+                session.capabilities() == null ? null : session.capabilities().getCompletionProvider();
+        if (options != null && options.getAllCommitCharacters() != null) {
+            for (var item : items) {
+                if (item != null && item.getCommitCharacters() == null)
+                    item.setCommitCharacters(options.getAllCommitCharacters());
+            }
+        }
+        return items;
+    }
+
+    private static boolean incomplete(
+            org.eclipse.lsp4j.jsonrpc.messages.@Nullable Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList>
+                    result) {
+        return result != null
+                && result.isRight()
+                && result.getRight() != null
+                && result.getRight().isIncomplete();
     }
 
     /**

@@ -2308,6 +2308,11 @@ final class FileWorkflowCoordinator {
     }
 
     boolean save(EditorBuffer buffer) {
+        Runnable elsewhere = savedElsewhere(buffer);
+        if (elsewhere != null) {
+            elsewhere.run(); // a live-collaboration guest's copy: the host saves it
+            return true;
+        }
         if (refuseUnsavable(buffer)) {
             return false;
         }
@@ -2323,6 +2328,12 @@ final class FileWorkflowCoordinator {
             return true;
         }
         return saveFixed(buffer);
+    }
+
+    /** What saves {@code buffer} instead of writing it here (a live-collaboration guest's copy), or null. */
+    private static @Nullable Runnable savedElsewhere(EditorBuffer buffer) {
+        com.editora.editor.collab.BufferCollab side = com.editora.editor.collab.BufferCollab.of(buffer);
+        return side == null ? null : side.saver();
     }
 
     /** {@link #save} once the fixes on save, if any, are in the buffer. */
@@ -2582,6 +2593,12 @@ final class FileWorkflowCoordinator {
      * 6.2.0).
      */
     void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
+        Runnable elsewhere = savedElsewhere(buffer);
+        if (elsewhere != null) {
+            elsewhere.run();
+            then.accept(true);
+            return;
+        }
         if (refuseUnsavable(buffer)) {
             then.accept(false);
             return;

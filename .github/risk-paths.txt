@@ -59,3 +59,9 @@ src/main/java/module-info.java
 .github/risk-paths.txt
 scripts/release/**
 packaging/**
+
+[live collaboration: network, guest keys, edits from other machines]
+src/main/java/com/editora/collab/**
+src/main/java/com/editora/editor/collab/**
+src/main/java/com/editora/ui/Collab*.java
+src/main/java/com/editora/config/CollabKeyStore.java

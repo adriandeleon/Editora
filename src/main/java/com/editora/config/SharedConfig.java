@@ -158,6 +158,9 @@ public class SharedConfig {
     private PluginStore pluginStore = new PluginStore();
     /** Trusted workspace roots, stored in {@code trusted-folders.json} — see {@link TrustStore}. */
     private TrustStore trustStore = new TrustStore();
+
+    /** Guest SSH keys let in to live-collaboration sessions, in {@code collab-keys.json}. */
+    private CollabKeyStore collabKeyStore = new CollabKeyStore();
     /** Saved keyboard macros (app-global, not per-project), stored in {@code macros.json} — see {@link MacroStore}. */
     private MacroStore macroStore = new MacroStore();
     /** User abbreviation dictionary (app-global), stored in {@code abbreviations.json} — see {@link AbbrevStore}. */
@@ -430,6 +433,7 @@ public class SharedConfig {
         loadConnections();
         loadPlugins();
         loadTrust();
+        loadCollabKeys();
         loadMacros();
         loadAbbreviations();
         loadUserDictionary();
@@ -1476,6 +1480,24 @@ public class SharedConfig {
     public void saveTrust() {
         TrustStore.publish(trustStore); // what Git's background commands go by (RepoFilters)
         writeStore(getTrustFile(), trustStore, ConfigSchema.TRUST);
+    }
+
+    // --- live collaboration: guest keys let in ---
+
+    public Path getCollabKeysFile() {
+        return configDir.resolve(ConfigManager.COLLAB_KEYS_FILE_NAME);
+    }
+
+    public CollabKeyStore getCollabKeyStore() {
+        return collabKeyStore;
+    }
+
+    private void loadCollabKeys() {
+        collabKeyStore = read(getCollabKeysFile(), new CollabKeyStore(), ConfigSchema.COLLAB_KEYS);
+    }
+
+    public void saveCollabKeys() {
+        writeStore(getCollabKeysFile(), collabKeyStore, ConfigSchema.COLLAB_KEYS);
     }
 
     // --- keyboard macros (app-global) ---

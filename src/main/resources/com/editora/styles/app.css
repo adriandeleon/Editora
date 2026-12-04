@@ -2708,6 +2708,15 @@
 .ink-probe-lane-3 { -fx-fill: -lane-3; }
 .ink-probe-lane-4 { -fx-fill: -lane-4; }
 .ink-probe-lane-5 { -fx-fill: -lane-5; }
+.collab-dot.collab-lane-0 { -fx-fill: -lane-0; }
+.collab-dot.collab-lane-1 { -fx-fill: -lane-1; }
+.collab-dot.collab-lane-2 { -fx-fill: -lane-2; }
+.collab-dot.collab-lane-3 { -fx-fill: -lane-3; }
+.collab-dot.collab-lane-4 { -fx-fill: -lane-4; }
+.collab-dot.collab-lane-5 { -fx-fill: -lane-5; }
+.collab-section-title { -fx-font-weight: bold; }
+.collab-person-where, .collab-status { -fx-text-fill: -color-fg-muted; }
+.collab-sections { -fx-padding: 8; }
 .ink-probe-print-ground { -fx-fill: -print-ground; }
 .ink-probe-print-surface { -fx-fill: -print-surface; }
 .ink-probe-print-border { -fx-fill: -print-border; }

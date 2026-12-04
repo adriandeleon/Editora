@@ -48,6 +48,7 @@ public class ConfigManager {
     static final String MACROS_FILE_NAME = "macros.json";
     static final String ABBREVIATIONS_FILE_NAME = "abbreviations.json";
     static final String TRUST_FILE_NAME = "trusted-folders.json";
+    static final String COLLAB_KEYS_FILE_NAME = "collab-keys.json";
     static final String PROJECTS_DIR_NAME = "projects";
     /** Local File History lives under {@code history/}: a small {@code index.json} + {@code blobs/} bodies. */
     static final String HISTORY_DIR_NAME = "history";
@@ -174,6 +175,16 @@ public class ConfigManager {
     /** Persists the trusted workspace roots. */
     public void saveTrust() {
         shared.saveTrust();
+    }
+
+    /** The guest SSH keys let in to live-collaboration sessions ({@code collab-keys.json}). */
+    public CollabKeyStore getCollabKeyStore() {
+        return shared.getCollabKeyStore();
+    }
+
+    /** Persists the guest keys let in. */
+    public void saveCollabKeys() {
+        shared.saveCollabKeys();
     }
 
     /** The shared keyboard-macro store ({@code macros.json}). */

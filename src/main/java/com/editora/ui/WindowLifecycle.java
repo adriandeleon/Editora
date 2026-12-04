@@ -86,6 +86,7 @@ final class WindowLifecycle {
         mc.sessionClosed = true; // no further session writes from this window (see requestSave)
         mc.removalUndo.clear(); // its restores hold this window's buffers, panels and pages
         WindowDisposal.runAll(() -> mc.recovery.dispose()); // stops copying; deletes nothing (see closedByUser)
+        WindowDisposal.runAll(mc.collab::closeAll); // guests are told the session is over; nothing listens after
         // Every step is isolated (WindowDisposal): one shutdown that throws used to skip all the later ones.
         WindowDisposal.runAll(() -> mc.sessions.flushPendingMarks()); // while the buffers still hold their marks
         for (Tab tab : mc.editorArea.tabs()) {
