@@ -3724,6 +3724,7 @@ final class FileWorkflowCoordinator {
             EditorConfig.forget(request.target()); // a remote folder's rules are kept a minute: not this one's
             host.editorConfigSaved(); // its rules reach the files already open, in every window
         }
+        host.previews().lint().configSaved(request.target()); // a markdownlint config's rules apply now, remote too
         host.editorSettings().spell().fileSaved(request.target()); // dictionary.txt edited by hand applies now
         ProjectPanel.noteLocalWriteIfAny(host.projectPanel(), request.target()); // ours: not an external change
         host.fileSaved(request.target());

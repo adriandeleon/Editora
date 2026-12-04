@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Markdown lint configs on remote hosts.** A Markdown file opened over SFTP is linted by the markdownlint config
+  above it on its host (`.markdownlint.json` and the rest), as a local file is: the rules it turns off or on and
+  their options. What a host's folders hold is kept for a minute; a config saved in Editora applies at once.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
