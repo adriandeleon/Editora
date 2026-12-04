@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import javafx.scene.control.Tab;
+
 import com.editora.collab.Invite;
 import com.editora.collab.SessionMessage;
 import com.editora.collab.net.HostSession;
@@ -156,8 +158,92 @@ class CollabProjectFxTest {
         OnFx.until(() -> j.copyOf("src/Main.java") != null, "the guest followed the host there");
         OnFx.until(() -> fx.controller.activeBuffer() == j.copyOf("src/Main.java"), "and has it in front");
         assertTrue(FxTestSupport.callOnFx(() -> fx.controller.collab.following(j, h.hostName())));
+        // Its copy's tab coming to the front moves the host's focus off Main.java, which re-entered Follow while
+        // the copy was being made and opened a second, orphaned copy beside it.
+        assertEquals(
+                1L,
+                FxTestSupport.callOnFx(() -> fx.controller.editorArea.tabs().stream()
+                        .map(MainController::bufferOf)
+                        .filter(b -> b != null && b.getPath() == null && "Main.java".equals(b.title()))
+                        .count()),
+                "following the host opens one copy of the file, not two");
         FxTestSupport.runOnFx(() -> fx.controller.collab.follow(null, null));
         assertFalse(FxTestSupport.callOnFx(() -> fx.controller.collab.following(j, h.hostName())));
+    }
+
+    /** The host's tab on {@code rel} as {@code openTextBufferAsync} puts it up, with its read held: an empty shell. */
+    private record Shell(EditorBuffer buffer, Tab tab) {}
+
+    private Shell hostOpensWithTheReadHeld(String rel) throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(root.resolve(rel)); // what openTextBufferAsync's shell is until the read lands
+            b.setHeavyFile(true);
+            b.setLoading(true);
+            fx.controller.fileWorkflows.loadingBuffers.add(b);
+            return new Shell(b, fx.controller.addBuffer(b, true, false));
+        });
+    }
+
+    /** The guest asks for {@code doc}; its copy, made at once and filled when the host's answer comes. */
+    private EditorBuffer guestAsksFor(CollabJoined j, String doc) throws Exception {
+        EditorBuffer copy = FxTestSupport.callOnFx(() -> {
+            j.open(doc, false);
+            return j.copyOf(doc);
+        });
+        assertNotNull(copy, "the guest's copy is made when it asks");
+        return copy;
+    }
+
+    /**
+     * Waits until the host has dealt with the guest's request for a file whose tab is still {@code shell}: it is
+     * waiting for the load to land, or (before the fix) refused the empty shell, which ends the guest's copy.
+     */
+    private void hostAnswersOrWaits(Shell shell, EditorBuffer copy) throws Exception {
+        OnFx.until(
+                () -> BufferCollab.of(copy) == null
+                        || fx.controller.fileWorkflows.afterBufferLoad.containsKey(shell.buffer()),
+                "the host has the guest's request");
+    }
+
+    /**
+     * The race behind the flaky follow test: following the host to a file they just opened asks for it while the
+     * host's tab is still the empty, read-only shell of an open whose read has not landed. The host used to refuse
+     * it as read-only, ending the guest's copy (and the follow with nothing left to follow). It waits for the text.
+     */
+    @Test
+    void aFileTheHostIsStillOpeningReachesTheGuestOnceItLands() throws Exception {
+        CollabJoined j = shareAndJoin();
+        Shell shell = hostOpensWithTheReadHeld("src/Main.java");
+        EditorBuffer copy = guestAsksFor(j, "src/Main.java");
+        hostAnswersOrWaits(shell, copy);
+        assertNotNull(
+                FxTestSupport.callOnFx(() -> BufferCollab.of(copy)),
+                "a file the host is opening is not refused as read-only: the guest's copy waits");
+
+        Path file = root.resolve("src/Main.java");
+        FileWorkflowCoordinator.PreparedLoad load =
+                fx.controller.fileWorkflows.prepareLoad(file, true).preparedFor(shell.buffer());
+        FxTestSupport.runOnFx(() -> fx.controller.finishAsyncOpen(shell.tab(), shell.buffer(), load));
+        OnFx.until(() -> copy.isEditable(), "the text reaches the guest once the host's read lands");
+        assertEquals(
+                "class Main {}\n", FxTestSupport.callOnFx(() -> copy.getArea().getText()));
+        assertTrue(
+                FxTestSupport.callOnFx(() -> BufferCollab.of(shell.buffer()) != null),
+                "the host shares the tab it opened, not a second one");
+    }
+
+    /** A file whose open fails on the host while the guest waits for it is refused then, not left waiting. */
+    @Test
+    void aFileWhoseOpenFailsOnTheHostIsRefusedNotLeftWaiting() throws Exception {
+        CollabJoined j = shareAndJoin();
+        Shell shell = hostOpensWithTheReadHeld("README.md");
+        EditorBuffer copy = guestAsksFor(j, "README.md");
+        hostAnswersOrWaits(shell, copy);
+        FxTestSupport.runOnFx(() -> fx.controller.failAsyncOpen(
+                shell.tab(), shell.buffer(), root.resolve("README.md"), new java.io.IOException("unreadable")));
+        OnFx.until(() -> BufferCollab.of(copy) == null, "the guest hears the file cannot be opened");
+        assertTrue(FxTestSupport.callOnFx(() -> j.share().documents().isEmpty()));
     }
 
     @Test
