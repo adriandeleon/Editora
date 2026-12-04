@@ -1563,9 +1563,9 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void theWholeProblemAtTheCaretLeadsTheHoverCard() throws Exception {
+        // No wait for the first highlighting pass: Show Problem at Caret just after a file opens is the case (the
+        // pass's restyle swings the scroll estimate and closed the card; HoverCardFxTest).
         EditorBuffer b = fx.open("A.java", PROBLEMS);
-        // The first highlighting pass nudges the scroll estimate, which closes a caret popup: let it land first.
-        fx.awaitHighlighted(b);
         String message = "Invalid element name:\n - from\n\nOne of the following is expected:\n - to";
         var x = new LspDiagnostic(1, 12, 1, 13, LspDiagnostic.Severity.ERROR, message, "cvc-complex-type.2.4.a", "xml");
         publish(b.getPath(), List.of(x));
