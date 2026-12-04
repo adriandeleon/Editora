@@ -8,6 +8,7 @@ import java.util.List;
 
 import javafx.geometry.Orientation;
 import javafx.scene.control.Button;
+import javafx.scene.control.ListView;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -107,6 +108,12 @@ class DiffUiStartupFxTest {
             assertEquals(0.4, FxTestSupport.callOnFx(() -> split.getDividerPositions()[0]), 0.02);
 
             DiffViewerPane active = awaitActiveDirectoryDiff(review);
+            // The rows as drawn, laid out here rather than left to a pulse: the loaded (first) file says its added
+            // and removed lines, the others their sizes, a changed file both sides'.
+            ListView<DirectoryReviewPane.Entry> files = FxTestSupport.field(review, "files");
+            assertEquals(
+                    List.of("← left.txt +0  −1", "≠ nested/changed.txt 7 B / 6 B", "→ right.txt 6 B"),
+                    FxTestSupport.callOnFx(() -> OverlayDriver.rowTexts(files)));
             Button reviewExit = FxTestSupport.field(review, "exitDiffUiButton");
             Button childExit = FxTestSupport.field(active, "exitDiffUiButton");
             assertTrue(FxTestSupport.callOnFx(reviewExit::isVisible), "the directory review owns the full-UI control");
