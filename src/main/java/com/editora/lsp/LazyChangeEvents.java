@@ -37,7 +37,8 @@ final class LazyChangeEvents extends AbstractList<TextDocumentContentChangeEvent
     /**
      * @param old the text the server held before, or null when it is to be sent whole
      * @param incremental whether the change is sent as a splice of {@code old} (otherwise the whole text)
-     * @param wire the rewrite of the whole text the server is sent instead of it (an alias), or null
+     * @param wire the rewrite of the whole text the server is sent instead of it (an alias, a template's mask), or
+     *     null; a splice is then worked out between the rewrites of {@code old} and {@code text}
      */
     LazyChangeEvents(
             @Nullable String old,
@@ -47,7 +48,7 @@ final class LazyChangeEvents extends AbstractList<TextDocumentContentChangeEvent
             Runnable onIdentical) {
         this.old = old;
         this.text = text;
-        this.incremental = incremental && old != null && wire == null;
+        this.incremental = incremental && old != null;
         this.wire = wire;
         this.onIdentical = onIdentical;
     }
@@ -92,12 +93,15 @@ final class LazyChangeEvents extends AbstractList<TextDocumentContentChangeEvent
         if (!incremental || before == null) {
             return List.of(whole());
         }
-        TextSyncDiff.Delta d = TextSyncDiff.diff(before, text);
+        UnaryOperator<String> w = wire;
+        String held = w == null ? before : w.apply(before); // what the server holds
+        String now = w == null ? text : w.apply(text);
+        TextSyncDiff.Delta d = TextSyncDiff.diff(held, now);
         if (d == null) {
             return List.of(noChange());
         }
         return List.of(
-                new TextDocumentContentChangeEvent(TextSyncDiff.rangeOf(before, d.start(), d.end()), d.replacement()));
+                new TextDocumentContentChangeEvent(TextSyncDiff.rangeOf(held, d.start(), d.end()), d.replacement()));
     }
 
     private TextDocumentContentChangeEvent whole() {

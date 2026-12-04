@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **HTML Templates on the HTML language server.** Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS, EEx and
+  HEEx pages now get the server's element and attribute completion, hover, tag pairs, outline, links, colours and
+  `<script>`/`<style>` checks. The server reads the page with its template tags blanked out where they stand: a
+  value (`{{ x }}`, `<%= x %>`) as a word of underscores, so the script or style around it still parses, and a
+  statement or comment as spaces. Templates are never formatted by the server, since that would replace the
+  template code.
 - **Fold code in Project Map cards.** A card's gutter has the editor's fold chevrons, and your Toggle Fold, Fold,
   Unfold, Fold All and Unfold All keys act on the card. **Fold Bodies** in the card menu (or Fold All) folds the
   methods of a class or the functions of a script and keeps the declaration around them open, so more of a file fits

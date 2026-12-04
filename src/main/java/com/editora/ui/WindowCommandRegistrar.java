@@ -47,6 +47,7 @@ import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
 import com.editora.plugin.PluginRegistry;
 import com.editora.snippet.SnippetManager;
+import com.editora.text.HtmlElements;
 import com.editora.text.UserLanguages;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
@@ -3060,8 +3061,11 @@ final class WindowCommandRegistrar {
             if (host.lspCoordinator().formatPythonExternally()) {
                 return;
             }
-            if (active != null && !LspServerRegistry.isSupported(active.getLanguage())) {
-                host.setStatus(tr("status.lsp.formatUnavailable")); // no server would: not "LSP is off" (C110)
+            if (active != null
+                    && (!LspServerRegistry.isSupported(active.getLanguage())
+                            || HtmlElements.TEMPLATE_LANGUAGE.equals(active.getLanguage()))) {
+                // No server would (an HTML Template's is never asked: TemplateMask): not "LSP is off" (C110)
+                host.setStatus(tr("status.lsp.formatUnavailable"));
             } else {
                 host.ifLsp(host.lspCoordinator()::formatDocument);
             }

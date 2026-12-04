@@ -1951,6 +1951,21 @@ final class LanguageServerSession implements LanguageClient {
         aliasTexts.put(key, wireText);
     }
 
+    /**
+     * Sends document {@code key} to the server as {@code wireText} makes it, under its own name: an HTML Template
+     * with its template tags blanked out ({@link com.editora.text.TemplateMask}). The rewrite keeps every
+     * character's offset, so positions need no mapping, and a change still goes out as a splice (of the rewritten
+     * texts) where the server takes splices. Call before {@link #didOpen}; lasts until {@link #didClose}.
+     */
+    void rewrite(String key, UnaryOperator<String> wireText) {
+        aliasTexts.put(key, wireText);
+    }
+
+    /** Whether {@code key} is sent rewritten under its own name ({@link #rewrite}). */
+    boolean isRewritten(String key) {
+        return aliasTexts.containsKey(key) && !aliasUris.containsKey(key);
+    }
+
     /** Whether {@code key} is shown to the server as another file ({@link #alias}). */
     boolean isAliased(String key) {
         return aliasUris.containsKey(key);
@@ -2522,19 +2537,19 @@ final class LanguageServerSession implements LanguageClient {
     private @Nullable LazyChangeEvents changeEventsFor(String uri, String text, Runnable onIdentical) {
         String old = shadows.put(uri, text);
         if (text == old) return null;
-        var alias = aliasTexts.get(uri);
-        if (alias != null) {
-            return new LazyChangeEvents(old, text, false, alias, onIdentical); // see alias()
+        var rewrite = aliasTexts.get(uri);
+        if (rewrite != null && aliasUris.containsKey(uri)) {
+            return new LazyChangeEvents(old, text, false, rewrite, onIdentical); // see alias()
         }
         if (old == null || changeSyncKind(capabilities) != TextDocumentSyncKind.Incremental) {
-            return new LazyChangeEvents(old, text, false, null, onIdentical);
+            return new LazyChangeEvents(old, text, false, rewrite, onIdentical);
         }
         int count = sendsSinceResync.merge(uri, 1, Integer::sum);
         if (count >= RESYNC_EVERY) {
             sendsSinceResync.put(uri, 0);
-            return new LazyChangeEvents(old, text, false, null, onIdentical); // periodic full re-convergence
+            return new LazyChangeEvents(old, text, false, rewrite, onIdentical); // periodic full re-convergence
         }
-        return new LazyChangeEvents(old, text, true, null, onIdentical);
+        return new LazyChangeEvents(old, text, true, rewrite, onIdentical); // a rewrite: a splice of both rewrites
     }
 
     /** Pure: the server's declared change-sync kind, or null when unspecified (either capability form). */
