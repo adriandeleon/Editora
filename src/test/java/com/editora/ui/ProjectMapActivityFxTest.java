@@ -12,6 +12,7 @@ import javafx.scene.control.CheckMenuItem;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.stage.Popup;
 import javafx.stage.Stage;
 
 import com.editora.git.GitRecentChanges;
@@ -67,6 +68,21 @@ class ProjectMapActivityFxTest {
             stages.forEach(Stage::close);
         });
         git.shutdown();
+    }
+
+    /** The ? button ({@code projectMap.help}): a popover under it spells out the mouse and keys; again, it goes. */
+    @Test
+    void theHelpButtonShowsHowTheMapIsDrivenAndASecondPressPutsItAway() throws Exception {
+        Fixture map = openMap(root, "Editora Light");
+        FxTestSupport.runOnFx(() -> {
+            map.view().toggleHelp();
+            Popup help = FxTestSupport.field(map.view(), "helpPopup");
+            assertTrue(help.isShowing(), "the popover is up");
+            assertFalse(help.getContent().isEmpty(), "and holds the help");
+            assertTrue(help.isAutoHide(), "a click elsewhere puts it away");
+            map.view().toggleHelp();
+            assertFalse(help.isShowing(), "a second press hides it");
+        });
     }
 
     @Test
