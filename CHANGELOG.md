@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A GitHub run's jobs and artifacts.** A workflow run's row menu has **Show Jobs…**, which lists its jobs with
+  their state and duration and shows the whole log of the one you pick in the CI tab (a job that passed, or one
+  of a run still going, too), and **Download Artifacts…**, which lists what the run uploaded, with sizes, and
+  downloads and unpacks the one you pick into a folder you choose (`gh run download`). Expired artifacts are
+  listed but not downloaded. Also from the palette: **GitHub: Show Jobs of Selected Run** and **GitHub: Download
+  Artifacts of Selected Run**.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
