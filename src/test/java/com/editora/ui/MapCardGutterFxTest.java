@@ -181,8 +181,10 @@ class MapCardGutterFxTest {
                 HBox row = row(c, 5);
                 assertTrue(row.getStyleClass().contains("fold-gutter"), "it looks like the editor's gutter");
                 assertEquals("6", MapCardGutter.numberOf(row));
-                // breakpoint strip, bookmark column, ▶ column, number, bar
+                // breakpoint strip, bookmark column, ▶ column, number (padded for the fold column: item 6), bar
                 assertEquals(5, row.getChildren().size());
+                assertTrue(row.getChildren().get(3).getStyleClass().contains("fold-pad"), "no fold at 5");
+                assertTrue(row(c, 4).getChildren().get(4).getStyleClass().contains("fold-chevron"), "adds() folds");
                 StackPane strip = (StackPane) row.getChildren().getFirst();
                 assertEquals(tr("project.map.gutter.breakpoint", 6), strip.getAccessibleText());
                 assertEquals(1, strip.getChildren().size(), "the breakpoint's glyph");
@@ -282,7 +284,7 @@ class MapCardGutterFxTest {
                 late[0] = (StackPane) row(c, 4).getChildren().getFirst();
                 late[1] = (StackPane) row(c, 4).getChildren().get(2); // main, line 8 of the file
 
-                // Nothing to show: numbers only.
+                // Nothing to show: numbers only (padded where a text folds, but no node more).
                 stub.marks = MapCardGutter.Marks.NONE;
                 stub.changes = null;
                 c.refreshGutter();

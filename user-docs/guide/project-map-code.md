@@ -147,6 +147,15 @@ does; each follows its editor setting.
   title, numbered as the file numbers its lines, so a declaration card keeps
   its file's line numbers; the matching bracket and Beginning / End of Defun
   work too.
+- **Folding.** A card folds as the editor does, to fit more of a file: the
+  gutter has the editor's chevrons (▾ open, ▸ folded; click one to toggle its
+  block), and your keymap's Toggle Fold, Fold, Unfold, Fold All and Unfold All
+  keys act on the card (`view.toggleFold`, `view.fold`, `view.unfold`,
+  `view.foldAll`, `view.unfoldAll`). **Fold Bodies** (the card menu, or Fold
+  All) folds the bodies — a class's methods, a script's functions — and keeps
+  the declaration around them open, so what is left is the shape of the code;
+  **Unfold All** opens them again. A debugger stop inside a folded body opens
+  that fold.
 - **Jumping.** In a file card, `Alt+Page Up` / `Alt+Page Down` move the caret
   to the declaration before or after it. Next Problem and Previous Problem
   (`lsp.nextProblem`, `lsp.previousProblem`) go through the card's problems.
@@ -157,7 +166,8 @@ does; each follows its editor setting.
 
 **The card's right-click menu** has, in order:
 
-- Copy, Select All, **Find in Card…** and **Go to Line…** (a declaration card
+- Copy, Select All, **Find in Card…** and **Go to Line…**, then **Fold
+  Bodies** and **Unfold All** when the card's text folds (a declaration card
   puts **Open Narrowed** first);
 - the code questions: **Go to Definition** and **Show References as Cards**, a
   **Navigate** ▸ submenu (Go to Declaration, Go to Type Definition, Show

@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value (`{{ x }}`, `<%= x %>`) as a word of underscores, so the script or style around it still parses, and a
   statement or comment as spaces. Templates are never formatted by the server, since that would replace the
   template code.
+- **Fold code in Project Map cards.** A card's gutter has the editor's fold chevrons, and your Toggle Fold, Fold,
+  Unfold, Fold All and Unfold All keys act on the card. **Fold Bodies** in the card menu (or Fold All) folds the
+  methods of a class or the functions of a script and keeps the declaration around them open, so more of a file fits
+  in a card; **Unfold All** opens them. A debugger stop inside a folded body opens that fold.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
