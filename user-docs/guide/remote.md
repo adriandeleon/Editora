@@ -354,8 +354,7 @@ These work only on files on this machine, whatever a host allows:
 - following a growing [log file](/docs/log-viewer) opened from the host; to
   follow one on a host, use **Log: Open Log Stream…** with
   [File over SSH](/docs/log-viewer#live-logs-from-other-places)
-- a project's committed `.editora/settings.json` and a Markdown lint
-  configuration file
+- a project's committed `.editora/settings.json`
 - Go to Symbol in Project, which would have to read every source file over the
   network
 - the Astro language server, and debugging languages other than Python,
@@ -386,6 +385,10 @@ on the host too.
   [encoding chosen](/docs/workspace#file-encodings) with *Buffer: Reopen with
   Encoding…* or *Save with Encoding…*. The choice is remembered for that file,
   as for a local one.
+- A remote Markdown file is linted by the
+  [markdownlint config](/docs/markdown#project-configuration) above it on the
+  host, as a local file is. What a host's folders hold is kept for a minute; a
+  config saved in Editora applies at once.
 
 Personal notes on a remote file are stored under the path you opened it by, not
 the target of a symlink, so a file opened through a symlink and by its real

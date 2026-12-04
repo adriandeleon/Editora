@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
   local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
   nothing; an `.editorconfig` saved in Editora applies at once.
+- **Markdown lint configs on remote hosts.** A Markdown file opened over SFTP is linted by the markdownlint config
+  above it on its host (`.markdownlint.json` and the rest), as a local file is: the rules it turns off or on and
+  their options. What a host's folders hold is kept for a minute; a config saved in Editora applies at once.
 - **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
   the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
   fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the

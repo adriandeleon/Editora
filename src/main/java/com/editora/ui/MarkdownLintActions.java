@@ -122,6 +122,13 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     /** How old an answer the FX thread takes before it looks again behind it. TEST SEAM: 0 looks every time. */
     static volatile long hitFreshNanos = 2_000_000_000L;
 
+    /**
+     * How long a remote folder's answer is kept: each look stats every config name in every folder up to the
+     * project's root over SFTP, so it is not done at each lint. A config saved in Editora is forgotten at once
+     * ({@link #configSaved}); one edited on the host by other means is seen within this.
+     */
+    static final long REMOTE_FRESH_NANOS = 60_000_000_000L;
+
     private static final Executor CONFIG_LOOK =
             r -> Thread.ofVirtual().name("markdown-lint-config").start(r);
 
@@ -165,7 +172,8 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             return null;
         }
         Looked known = hits.get(key);
-        if (known == null || System.nanoTime() - known.at() > hitFreshNanos) {
+        long fresh = hitFreshNanos > 0 && com.editora.vfs.Vfs.isRemote(file) ? REMOTE_FRESH_NANOS : hitFreshNanos;
+        if (known == null || System.nanoTime() - known.at() > fresh) {
             lookBehind(file, key, whenKnown);
             known = hits.get(key); // a look run in place (a test) has answered already
         }
@@ -249,7 +257,11 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
 
     private static boolean isHomeOrRoot(Path dir) {
         String home = System.getProperty("user.home");
-        return dir.getParent() == null || (home != null && dir.equals(Path.of(home)));
+        // This machine's home only stops a walk on this machine's disk: an SFTP path's equals throws on a local one.
+        return dir.getParent() == null
+                || (home != null
+                        && dir.getFileSystem() == java.nio.file.FileSystems.getDefault()
+                        && dir.equals(Path.of(home)));
     }
 
     private static final CacheEntry NOTHING =
@@ -302,7 +314,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     MarkdownLintOptions options(EditorBuffer buffer) {
         Path path = buffer == null ? null : buffer.getPath();
-        ConfigHit hit = path != null && Vfs.isLocal(path) ? configFor(path) : null;
+        ConfigHit hit = path != null ? configFor(path) : null; // on a remote host too: its own config, read there
         return MarkdownLintRules.withSeverities(
                 host.config().getSettings(), hit == null ? MarkdownLintOptions.DEFAULT : hit.options());
     }
@@ -411,7 +423,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     String configNote(EditorBuffer buffer) {
         Path path = buffer == null ? null : buffer.getPath();
-        if (path == null || !Vfs.isLocal(path)) {
+        if (path == null) {
             return "";
         }
         ConfigHit hit = configFor(path);
@@ -493,7 +505,6 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         Path path = b.getPath();
         boolean[] askedAgain = {false};
         if (path != null
-                && Vfs.isLocal(path)
                 && !configKnown(path, () -> {
                     askedAgain[0] = true;
                     fixThen(b, scope, tries, then);
@@ -1121,6 +1132,22 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
                 }
             });
         });
+    }
+
+    /**
+     * A file was saved in Editora: when it is a markdownlint config, what was read for its folder and the folders
+     * under it is forgotten and the open buffers lint again by it. A remote folder's answer is otherwise kept a
+     * minute ({@link #REMOTE_FRESH_NANOS}); nothing watches a remote folder for changes.
+     */
+    void configSaved(Path file) {
+        Path name = file.getFileName();
+        Path folder = file.getParent();
+        if (name == null || folder == null || !MarkdownLintConfig.FILE_NAMES.contains(name.toString())) {
+            return;
+        }
+        cache.remove(file);
+        hits.keySet().removeIf(key -> key.folder().startsWith(folder));
+        previews.applyMarkdownLint();
     }
 
     /** The project's file watcher saw changes: a touched markdownlint config re-lints the open buffers. */
