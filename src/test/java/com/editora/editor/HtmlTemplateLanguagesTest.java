@@ -41,8 +41,10 @@ class HtmlTemplateLanguagesTest {
         assertEquals("HTML Template", LanguageNames.display("html-template"));
         assertEquals("Handlebars", LanguageNames.display("handlebars"));
         assertNotNull(GRAMMARS.forLanguageName("html-template"), "pickable in the language menu");
-        // Never the HTML server for template syntax, except Handlebars, which it serves (as VS Code does).
-        assertEquals(null, LspServerRegistry.serverIdFor("html-template"));
+        // The HTML server: a template as HTML with its template tags blanked out (TemplateMask); Handlebars as it
+        // is, which the server serves (as VS Code does).
+        assertEquals("html", LspServerRegistry.serverIdFor("html-template"));
+        assertEquals("html", LspServerRegistry.protocolLanguageId("html-template"));
         assertEquals("html", LspServerRegistry.serverIdFor("handlebars"));
     }
 

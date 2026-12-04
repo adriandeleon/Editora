@@ -87,13 +87,22 @@ class LazyChangeEventsFxTest {
         assertEquals("abc", first.getText());
 
         TextDocumentContentChangeEvent aliased =
-                only(new LazyChangeEvents("ab", "abc", true, s -> s.toUpperCase(Locale.ROOT), NOT_IDENTICAL));
-        assertNull(aliased.getRange(), "a text the server is sent rewritten goes whole");
+                only(new LazyChangeEvents("ab", "abc", false, s -> s.toUpperCase(Locale.ROOT), NOT_IDENTICAL));
+        assertNull(aliased.getRange(), "an alias's text goes whole (the session asks for no splice)");
         assertEquals("ABC", aliased.getText(), "rewritten");
 
         TextDocumentContentChangeEvent full = only(new LazyChangeEvents("ab", "abc", false, null, NOT_IDENTICAL));
         assertNull(full.getRange());
         assertEquals("abc", full.getText());
+    }
+
+    @Test
+    void aRewrittenTextGoesAsASpliceOfBothRewrites() {
+        // A template's mask: the server holds the rewrite of the old text, so the splice is between the rewrites.
+        TextDocumentContentChangeEvent splice = only(new LazyChangeEvents(
+                "a{{ x }}b", "a{{ xy }}b", true, com.editora.text.TemplateMask::mask, NOT_IDENTICAL));
+        assertEquals(new Range(new Position(0, 8), new Position(0, 8)), splice.getRange());
+        assertEquals("_", splice.getText());
     }
 
     @Test

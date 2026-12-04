@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **HTML Templates on the HTML language server.** Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS, EEx and
+  HEEx pages now get the server's element and attribute completion, hover, tag pairs, outline, links, colours and
+  `<script>`/`<style>` checks. The server reads the page with its template tags blanked out where they stand: a
+  value (`{{ x }}`, `<%= x %>`) as a word of underscores, so the script or style around it still parses, and a
+  statement or comment as spaces. Templates are never formatted by the server, since that would replace the
+  template code.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
