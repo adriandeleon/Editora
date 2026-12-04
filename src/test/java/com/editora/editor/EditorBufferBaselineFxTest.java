@@ -238,11 +238,21 @@ class EditorBufferBaselineFxTest {
      * hash's answer (the document version had moved): the tab stayed modified for good. On a loaded CI runner
      * {@code FileRoundTripFxTest.savingAFilteredLogWritesTheWholeLog} failed that way. Here the off-thread work is
      * held, never run, so nothing but the acknowledgment itself can make the buffer clean.
+     *
+     * <p>Only the hash is held. The runner is the whole JVM's: work another thread starts meanwhile (a window or a
+     * server an earlier test class left behind) comes here too, and counting it failed the test with "no hash was
+     * needed: 1" (or 2, or 3) on CI. That work runs as the app runs it.
      */
     @Test
     void aSavedFilteredLogIsCleanAtOnceAndAFollowedLineKeepsItClean() throws Exception {
-        List<Runnable> held = new CopyOnWriteArrayList<>();
-        OffFx.runnerForTest((name, task) -> held.add(task));
+        List<String> held = new CopyOnWriteArrayList<>();
+        OffFx.runnerForTest((name, task) -> {
+            if (name.equals(EditorBuffer.DIRTY_HASH_SITE)) {
+                held.add(name + " from " + Thread.currentThread().getName());
+            } else {
+                Thread.ofVirtual().name(name).start(task);
+            }
+        });
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             try {
@@ -260,7 +270,18 @@ class EditorBufferBaselineFxTest {
 
                 buffer.appendLogText("2026-01-01 DEBUG ignored\n");
                 assertFalse(buffer.isDirty(), "followed text comes from the file itself");
-                assertTrue(held.isEmpty(), "no hash was needed: " + held.size());
+                // What a window an earlier test left behind does meanwhile, from a thread of its own: not this
+                // buffer's.
+                CountDownLatch elsewhere = new CountDownLatch(1);
+                try {
+                    Thread.ofPlatform()
+                            .start(() -> OffFx.start("another window's work", elsewhere::countDown))
+                            .join();
+                    assertTrue(elsewhere.await(30, TimeUnit.SECONDS), "other work runs as the app runs it");
+                } catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+                assertTrue(held.isEmpty(), "no hash was needed: " + held);
             } finally {
                 buffer.dispose();
             }
