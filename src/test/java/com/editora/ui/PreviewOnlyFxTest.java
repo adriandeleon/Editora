@@ -67,8 +67,12 @@ class PreviewOnlyFxTest {
         }
     }
 
+    /**
+     * A buffer showing {@code content}, its edit settled: the settled edit asks for a render of its own, which landed
+     * in the middle of a test and moved or re-searched the preview under it (two CI-flaky tests here).
+     */
     private EditorBuffer open(String content) throws Exception {
-        return FxTestSupport.callOnFx(() -> {
+        EditorBuffer opened = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setContent(content);
             b.setLanguageOverride("markdown");
@@ -76,6 +80,9 @@ class PreviewOnlyFxTest {
             b.getArea().moveTo(0);
             return b;
         });
+        OnFx.untilEditsSettled(opened);
+        FxTestSupport.drainFx();
+        return opened;
     }
 
     private void run(String id) throws Exception {
@@ -240,10 +247,12 @@ class PreviewOnlyFxTest {
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new VBox(bar, b.getNode()), 700, 500));
             stage[0].show();
-            b.setMarkdownViewMode(MarkdownViewMode.PREVIEW);
             ref[0] = b;
             barRef[0] = bar;
         });
+        // The content's edit settles first: the render it asks for re-searched the preview after the wait below.
+        OnFx.untilEditsSettled(ref[0]);
+        FxTestSupport.runOnFx(() -> ref[0].setMarkdownViewMode(MarkdownViewMode.PREVIEW));
         EditorBuffer b = ref[0];
         FindReplaceBar bar = barRef[0];
         // (the render lands from the preview pool)

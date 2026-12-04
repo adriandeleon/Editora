@@ -431,7 +431,12 @@ public final class MarkdownPreview {
                 Platform.runLater(() -> {
                     reanchorQueued = false;
                     if (holdsAnchor()) {
-                        setScrollY(yOfLine(anchorLine));
+                        ScrollPane p = pane;
+                        if (p != null && p.getVvalue() >= p.getVmax()) {
+                            p.setVvalue(p.getVmax()); // at the end: the end, not the held line (see reflow)
+                        } else {
+                            setScrollY(yOfLine(anchorLine));
+                        }
                     }
                 });
             }
@@ -475,10 +480,10 @@ public final class MarkdownPreview {
             reflowShift = 0;
             column.requestLayout();
             p.layout();
-            if (holdsAnchor()) {
+            if (atEnd) {
+                p.setVvalue(p.getVmax()); // before a render's held line too: one taller block in view moved it off
+            } else if (holdsAnchor()) {
                 setScrollY(yOfLine(anchorLine));
-            } else if (atEnd) {
-                p.setVvalue(p.getVmax());
             } else {
                 setScrollY(Math.max(0, from + by));
             }

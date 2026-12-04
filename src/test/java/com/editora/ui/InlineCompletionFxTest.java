@@ -66,6 +66,12 @@ class InlineCompletionFxTest {
         });
         Await.until(() -> fxv(() -> b.getArea().isFocused()), "the editor has the keyboard");
         fx.layout();
+        // The opened text's edit settles first: its pause asks the server on its own (an automatic request), which
+        // otherwise raced a test's invoked one (CI: "expected Invoked but was Automatic").
+        OnFx.untilEditsSettled(b);
+        Await.until(() -> !server.inlineCompletions.isEmpty(), "the settled edit's own automatic request");
+        FxTestSupport.drainFx();
+        server.inlineCompletions.clear(); // each test counts the requests it makes itself
     }
 
     @AfterEach

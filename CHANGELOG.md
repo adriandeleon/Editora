@@ -147,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
+- **A Markdown preview read to its end stays at its end** when blocks there turn out taller, even just after a re-render:
+  it kept the line at the top in place and so stopped just short of the end.
 - **A preview re-render keeps a first ↓ from the top.** A scroll that stayed in the space above the preview's first block
   was taken back to the very top by the next re-render (an edit settling, a setting changed).
 - **Moving the caret on a very long line no longer stalls the window.** Each caret or selection move on a line made

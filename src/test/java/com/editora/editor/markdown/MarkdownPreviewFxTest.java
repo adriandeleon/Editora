@@ -537,7 +537,8 @@ class MarkdownPreviewFxTest {
     /**
      * A reader at the end stays there when blocks in view are measured taller: the reflow kept the line at the top
      * in place, which left the end just out of reach (goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured on macOS CI:
-     * 0.99989). Driven directly: the document grows below the top while the pane is at its end, then a reflow runs.
+     * 0.99989). Driven directly: the document grows below the top while the pane is at its end, then a reflow runs,
+     * with a render's hold on its top line, which kept that line in place and so left the end (1 in 10 locally).
      */
     @Test
     void aReflowAtTheEndStaysAtTheEnd() throws Exception {
@@ -558,6 +559,10 @@ class MarkdownPreviewFxTest {
         EditorFx.onFx(() -> {
             ScrollPane pane = pane(buffer);
             assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9, "at the end before the reflow");
+            // A render that lands at the end holds its top line for a while (CI: the buffer's settled-edit render).
+            MarkdownPreview preview = preview(buffer);
+            EditorFx.setField(preview, "anchorLine", preview.topLine());
+            EditorFx.setField(preview, "anchorUntil", System.nanoTime() + 60_000_000_000L);
             // What a block in view measured taller does: the document grows, nothing above the top moved.
             StackPane root = EditorFx.field(preview(buffer), "root");
             root.setPadding(new Insets(0, 0, 300, 0));
