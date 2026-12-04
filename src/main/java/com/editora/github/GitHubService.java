@@ -167,6 +167,16 @@ public final class GitHubService {
     private @Nullable List<Consumer<Availability>> probeWaiters;
 
     /**
+     * The probe of {@link #probeWaiters} has started: {@code gh} may already have answered about the world as it
+     * was. A {@link #redetect} from then on asks about the world as it is now (the user ran {@code gh auth logout},
+     * then Refresh), so it waits in {@link #nextProbeWaiters} for a probe of its own.
+     */
+    private boolean probeStarted;
+
+    /** The {@link #redetect}s made while a probe was running: one more probe answers them all once it ends. */
+    private @Nullable List<Consumer<Availability>> nextProbeWaiters;
+
+    /**
      * Set by {@link #shutdown()}: the window is closed, so no probe answer is posted to it any more. A probe
      * running then (a {@code gh auth status} that takes seconds) used to hold its waiters, and through them the
      * closed window, until {@code gh} answered — and then still enabled the closed window's GitHub tool window and
@@ -413,28 +423,59 @@ public final class GitHubService {
      * Probes {@code gh} off the FX thread ({@link #probe}) and posts an {@link Availability} on the FX thread,
      * caching it. The previous answer stays in place while the probe runs, and an inconclusive probe (gh did
      * not answer in time) never replaces it — it posts the previous answer, or {@link Availability#UNKNOWN}
-     * with nothing cached, so the next command probes again. Concurrent requests share one probe.
+     * with nothing cached, so the next command probes again. Concurrent requests share one probe, even one
+     * already running: this is "what does gh say", for a caller with no answer yet. One that asks because
+     * something may have changed uses {@link #redetect}.
      */
     public void detect(Consumer<Availability> onResult) {
+        detect(onResult, false);
+    }
+
+    /**
+     * {@link #detect}, answered by a probe that starts after this call: GitHub: Refresh, or a command that met a
+     * cached "not installed / not signed in". A probe already running may have read the sign-in before the user
+     * changed it — a Refresh just after {@code gh auth logout} joined one and still said "ready" — so this
+     * shares only a probe that has not started, and otherwise gets the next one, which starts as soon as the
+     * running one ends (and answers every request made meanwhile).
+     */
+    public void redetect(Consumer<Availability> onResult) {
+        detect(onResult, true);
+    }
+
+    private void detect(Consumer<Availability> onResult, boolean afresh) {
         synchronized (probeLock) {
             if (shutDown) {
                 return; // the window is closed: nothing is waiting for the answer
             }
             if (probeWaiters != null) {
-                probeWaiters.add(onResult);
+                if (!afresh || !probeStarted) {
+                    probeWaiters.add(onResult);
+                } else {
+                    if (nextProbeWaiters == null) {
+                        nextProbeWaiters = new ArrayList<>();
+                    }
+                    nextProbeWaiters.add(onResult); // runDetect queues their probe when the running one ends
+                }
                 return;
             }
             probeWaiters = new ArrayList<>(List.of(onResult));
+            probeStarted = false;
         }
+        submitDetect();
+    }
+
+    /** Queues {@link #runDetect} for {@link #probeWaiters}. */
+    private void submitDetect() {
         if (!submit(probes, this::runDetect)) {
             synchronized (probeLock) {
                 probeWaiters = null; // shut down meanwhile: no probe will run to answer them
+                nextProbeWaiters = null;
             }
         }
     }
 
     /**
-     * {@link #detect} unless a probe finished less than {@code age} ago — how a command that meets a cached
+     * {@link #redetect} unless a probe finished less than {@code age} ago — how a command that meets a cached
      * "not installed / not signed in" asks again without starting {@code gh} on every keystroke. Returns
      * whether a probe was requested ({@code onResult} is called only then).
      */
@@ -444,13 +485,16 @@ public final class GitHubService {
                 return false;
             }
         }
-        detect(onResult);
+        redetect(onResult);
         return true;
     }
 
     private void runDetect() {
         Availability posted = Availability.UNKNOWN;
         List<Consumer<Availability>> waiters = List.of();
+        synchronized (probeLock) {
+            probeStarted = true; // a redetect from now on is answered by a probe of its own
+        }
         try {
             while (true) {
                 List<String> configured = command;
@@ -487,11 +531,19 @@ public final class GitHubService {
             }
         } finally {
             lastProbeNanos = System.nanoTime();
+            boolean again;
             synchronized (probeLock) {
                 if (probeWaiters != null) {
                     waiters = probeWaiters;
-                    probeWaiters = null;
                 }
+                // Those who asked while gh ran get a probe that starts after their question.
+                probeWaiters = nextProbeWaiters;
+                nextProbeWaiters = null;
+                probeStarted = false;
+                again = probeWaiters != null;
+            }
+            if (again) {
+                submitDetect();
             }
         }
         if (shutDown || waiters.isEmpty()) {
@@ -1375,6 +1427,7 @@ public final class GitHubService {
         shutDown = true;
         synchronized (probeLock) {
             probeWaiters = null; // a probe still running holds the service, not the window
+            nextProbeWaiters = null;
         }
         // ...nor through the console it logged to: the window's sink held the window for as long as a probe or a
         // read still ran after it closed (up to the probe's 10 s timeout, longer on a slow runner).

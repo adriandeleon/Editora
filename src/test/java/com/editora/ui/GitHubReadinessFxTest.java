@@ -251,24 +251,42 @@ class GitHubReadinessFxTest {
         }
     }
 
-    /** G1: a cached "not signed in" is asked again by the command that meets it — no github.refresh needed. */
+    /**
+     * G1: a cached "not signed in" is asked again by the command that meets it — no github.refresh needed.
+     *
+     * <p>GitHub answers here: the re-probe that finds the login reloads the tool window, and with {@code pr.fail} left
+     * by the set-up (test 1 removes it, a rerun of this test alone does not) that list failed and its error replaced
+     * "GitHub is ready" within one {@code gh} call, before the wait below saw it (macOS CI, both reruns). The sign-in
+     * is put back however the test ends, or {@link #anOldGhIsNotAskedForChecksAndTheCommandSaysWhy} met "not signed
+     * in" instead of the reason it waits for.
+     */
     @Test
     @Order(4)
     void aCommandReprobesACachedNegative() throws Exception {
+        Files.deleteIfExists(bin.resolve("pr.fail"));
         Files.writeString(bin.resolve("auth.json"), SIGNED_OUT);
-        FxTestSupport.runOnFx(github::refresh);
-        await("the signed-out probe", () -> !github.service().availability().ready());
-        await("the reason", () -> tr("status.github.notAuthenticated").equals(echo.getText()));
+        try {
+            FxTestSupport.runOnFx(github::refresh);
+            await("the signed-out probe", () -> !github.service().availability().ready());
+            await("the reason", () -> tr("status.github.notAuthenticated").equals(echo.getText()));
 
-        Files.writeString(bin.resolve("auth.json"), SIGNED_IN); // the user ran `gh auth login` in a terminal
-        AtomicReference<String> refused = new AtomicReference<>();
-        FxTestSupport.runOnFx(() -> github.fetchPrs(GitHubListQuery.open(50), prs -> {}, refused::set));
-        assertEquals(tr("status.github.notAuthenticated"), refused.get(), "answered from the cache this once");
+            Files.writeString(bin.resolve("auth.json"), SIGNED_IN); // the user ran `gh auth login` in a terminal
+            AtomicReference<String> refused = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> github.fetchPrs(GitHubListQuery.open(50), prs -> {}, refused::set));
+            assertEquals(tr("status.github.notAuthenticated"), refused.get(), "answered from the cache this once");
 
-        await(
-                "the re-probe to find the login",
-                () -> github.service().availability().ready());
-        await("the status to say so", () -> tr("status.github.ready").equals(echo.getText()));
+            await(
+                    "the re-probe to find the login",
+                    () -> github.service().availability().ready());
+            await("the status to say so", () -> tr("status.github.ready").equals(echo.getText()));
+        } finally {
+            Files.writeString(bin.resolve("auth.json"), SIGNED_IN);
+            if (!FxTestSupport.callOnFx(() -> github.service().availability().ready())) {
+                FxTestSupport.runOnFx(github::refresh);
+                await("the sign-in again", () -> github.service().availability().ready());
+            }
+            GitFeatureFx.settleGitHub(github); // nothing this test started answers during the next one
+        }
     }
 
     /** G18: with Git support off, every GitHub command says so and names the command that turns it on. */

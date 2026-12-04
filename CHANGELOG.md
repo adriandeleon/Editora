@@ -103,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **GitHub: Refresh asks `gh` again even while a check is running.** A refresh (or a command that met "not signed
+  in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
+  `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
+  running one ends.
 - **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
   it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
   message for a moment and took it away. The card still closes when the editor really scrolls.
