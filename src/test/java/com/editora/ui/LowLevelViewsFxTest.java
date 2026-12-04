@@ -470,6 +470,15 @@ class LowLevelViewsFxTest {
             assertEquals(
                     new DapModels.InstructionConditions("count > 3", ">= 2"),
                     call(() -> manager.instructionConditions().get(address)));
+            // The adapter's answer marks the row's dot in the conditional colour. Not waited for before, the answer
+            // could land after the removal below, and the view's conditional marks went untested in some runs.
+            await(
+                    "the row's dot in the conditional colour",
+                    () -> call(() -> {
+                        OverlayDriver.layOut(v.list());
+                        return v.list().lookupAll(".debug-disassembly-breakpoint-conditional").stream()
+                                .anyMatch(javafx.scene.Node::isVisible);
+                    }));
 
             // The Breakpoints list has it, with what it asks; Remove takes it off.
             BreakpointsPicker picker = call(debug.breakpointMenus::breakpointsPicker);
