@@ -49,6 +49,7 @@ final class BufferWiring {
      */
     void install() {
         b.refreshGutter();
+        LongLineCulling.install(b.area); // a frame draws only what is on screen of a line of megabytes
         TabStops.apply(b.viewHost, b.tabSize); // JavaFX's own tab stop is 8 columns; ours starts at the default 4
         // Gutter click: route to the injectable handler (the controller adds, or confirms a removal);
         // defaults to a plain toggle so the editor works standalone (and in tests).

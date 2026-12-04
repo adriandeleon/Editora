@@ -37,7 +37,13 @@ public record InitialDocument(
         @Nullable String textFingerprint) {
 
     /** A paragraph wider than this is installed as several style segments (see {@link #segmented}). */
-    private static final int LONG_LINE_SEGMENT_CHARS = 4 * 1024;
+    static final int LONG_LINE_SEGMENT_CHARS = 4 * 1024;
+
+    /** Whether {@code node} is one piece of a long line laid out in pieces (see {@link LongLineCulling}). */
+    static boolean isLongLineSegment(javafx.scene.Node node) {
+        var classes = node.getStyleClass();
+        return classes.contains("long-line-segment-a") || classes.contains("long-line-segment-b");
+    }
 
     private static final Collection<String> LONG_LINE_SEGMENT_A = List.of("long-line-segment-a");
     private static final Collection<String> LONG_LINE_SEGMENT_B = List.of("long-line-segment-b");

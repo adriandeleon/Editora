@@ -66,6 +66,12 @@ class InlineCompletionFxTest {
         });
         Await.until(() -> fxv(() -> b.getArea().isFocused()), "the editor has the keyboard");
         fx.layout();
+        // The opened text's edit settles first: its pause asks the server on its own (an automatic request), which
+        // otherwise raced a test's invoked one (CI: "expected Invoked but was Automatic").
+        OnFx.untilEditsSettled(b);
+        Await.until(() -> !server.inlineCompletions.isEmpty(), "the settled edit's own automatic request");
+        FxTestSupport.drainFx();
+        server.inlineCompletions.clear(); // each test counts the requests it makes itself
     }
 
     @AfterEach
@@ -103,6 +109,22 @@ class InlineCompletionFxTest {
 
     private String ghost() {
         return fxv(() -> b.inlineSuggestionShowing() ? b.ghostText() : null);
+    }
+
+    /** What the ghost looks like when its block is missing: a macOS CI run found the first line but no block. */
+    private String ghostBlockState() {
+        return fxv(() -> {
+            StringBuilder out =
+                    new StringBuilder("ghost=" + (b.inlineSuggestionShowing() ? b.ghostText() : null) + " blocks=[");
+            for (Node n : b.getNode().lookupAll(".completion-ghost-block")) {
+                out.append(n.isVisible() ? "visible " : "hidden ")
+                        .append(((Label) n).getText().replace("\n", "\\n"));
+                out.append(' ');
+            }
+            return out.append("] text column x=")
+                    .append(com.editora.editor.AfterLayoutPaint.textColumnOnScreen(b.getArea()))
+                    .toString();
+        });
     }
 
     private void awaitGhost(String expected) throws Exception {
@@ -315,7 +337,7 @@ class InlineCompletionFxTest {
             }
             return null;
         });
-        assertTrue(block != null, "the lines after the first are drawn below");
+        assertTrue(block != null, () -> "the lines after the first are drawn below; " + ghostBlockState());
         assertEquals("            run();\n        }", FxTestSupport.callOnFx(block::getText));
         assertEquals(SOURCE, FxTestSupport.callOnFx(b::text), "nothing of it is in the document");
         assertFalse(FxTestSupport.callOnFx(b::isDirty), "nor does it make the file modified");
@@ -339,7 +361,7 @@ class InlineCompletionFxTest {
             }
             return null;
         });
-        assertTrue(block != null, "the lines after the first are drawn below");
+        assertTrue(block != null, () -> "the lines after the first are drawn below; " + ghostBlockState());
         int tab = FxTestSupport.callOnFx(b::getTabSize);
         assertEquals(" ".repeat(tab) + "run();\n}", FxTestSupport.callOnFx(block::getText), "a tab is spaces there");
         FxTestSupport.runOnFx(b::acceptInlineCompletion); // edit.inlineCompletion.accept, as Tab

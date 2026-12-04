@@ -61,9 +61,23 @@ class CssColorPresentationNodeProbeFxTest {
                     Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60)),
                     () -> "the CSS server did not get ready:\n" + status);
 
-            CompletableFuture<List<ColorSwatch>> colors = new CompletableFuture<>();
-            manager.documentColors(file, colors::complete);
-            List<ColorSwatch> swatches = colors.get(30, TimeUnit.SECONDS);
+            // Ready to answer colours is not the same as having parsed this file: an ask that comes first is answered
+            // with none. Ask again until the swatch is there.
+            List<List<ColorSwatch>> asked = new java.util.ArrayList<>();
+            boolean found = Await.holdsWithin(
+                    () -> {
+                        CompletableFuture<List<ColorSwatch>> colors = new CompletableFuture<>();
+                        manager.documentColors(file, colors::complete);
+                        try {
+                            asked.add(colors.get(30, TimeUnit.SECONDS));
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                        return !asked.getLast().isEmpty();
+                    },
+                    Duration.ofSeconds(30));
+            assertTrue(found, "the CSS server never found the colour: " + asked);
+            List<ColorSwatch> swatches = asked.getLast();
             assertEquals(1, swatches.size(), swatches.toString());
             ColorSwatch red = swatches.getFirst();
             assertEquals("1:9-1:16", red.line() + ":" + red.column() + "-" + red.endLine() + ":" + red.endColumn());
