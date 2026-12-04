@@ -11,8 +11,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.input.Clipboard;
@@ -527,6 +531,43 @@ class GitHubCommandsFxTest {
         return (Notification) FxTestSupport.callOnFx(() -> panel.rows().get(row));
     }
 
+    /** What row {@code row} shows, built by the list's own cell factory (no layout pass needed). */
+    private record Shown(List<Label> labels, List<MenuItem> menu) {
+        Label label(String styleClass) {
+            return labels.stream()
+                    .filter(l -> l.getStyleClass().contains(styleClass))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no ." + styleClass + " in " + texts()));
+        }
+
+        List<String> texts() {
+            return labels.stream().map(Label::getText).toList();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Shown rendered(GitHubPanel panel, int row) throws Exception {
+        ListView<Object> list = FxTestSupport.field(panel, "list");
+        return FxTestSupport.callOnFx(() -> {
+            ListCell<Object> cell = list.getCellFactory().call(list);
+            cell.updateListView(list);
+            cell.updateIndex(row);
+            List<Label> labels = new ArrayList<>();
+            collectLabels(cell.getGraphic(), labels);
+            ContextMenu menu = cell.getContextMenu();
+            return new Shown(labels, menu == null ? List.of() : List.copyOf(menu.getItems()));
+        });
+    }
+
+    private static void collectLabels(javafx.scene.Node node, List<Label> out) {
+        if (node instanceof Label l) {
+            out.add(l);
+        }
+        if (node instanceof javafx.scene.Parent parent) {
+            parent.getChildrenUnmodifiable().forEach(child -> collectLabels(child, out));
+        }
+    }
+
     @Test
     void theNotificationsSegmentListsTheThreadsAndAPullRequestOpensLikeItsOwnRow() throws Exception {
         answer("api", NotificationListParserTest.FOUR);
@@ -535,6 +576,41 @@ class GitHubCommandsFxTest {
             assertEquals(4, FxTestSupport.callOnFx(() -> panel.rows().size()));
             assertEquals(List.of("api repos/{owner}/{repo}/notifications?per_page=50"), calls("api"));
             assertEquals("101", notification(panel, 0).id());
+
+            // A row shows its unread mark, its kind and title, and why it was sent; its menu offers Mark as Read only
+            // while it is unread.
+            Shown unread = rendered(panel, 0);
+            assertEquals("●", unread.label("github-unread").getText());
+            assertTrue(
+                    unread.texts().contains(tr("notifications.type.PullRequest")),
+                    unread.texts().toString());
+            assertTrue(unread.texts().contains("Add the thing"), unread.texts().toString());
+            assertTrue(
+                    unread.label("github-notification-meta")
+                            .getText()
+                            .startsWith(tr("notifications.reason.review_requested")),
+                    unread.texts().toString());
+            assertTrue(unread.labels().stream().anyMatch(l -> l.getStyleClass().contains("github-unread-title")));
+            assertEquals(
+                    List.of(
+                            tr("notifications.menu.markRead"),
+                            tr("github.panel.menu.open"),
+                            tr("github.panel.menu.copyUrl")),
+                    unread.menu().stream().map(MenuItem::getText).toList());
+            Shown read = rendered(panel, 1);
+            assertEquals(" ", read.label("github-unread").getText());
+            assertTrue(
+                    read.texts().contains(tr("notifications.type.Issue")),
+                    read.texts().toString());
+            assertFalse(read.labels().stream().anyMatch(l -> l.getStyleClass().contains("github-unread-title")));
+            assertEquals(2, read.menu().size(), "nothing to mark read");
+            FxTestSupport.runOnFx(() -> read.menu().get(1).fire()); // Copy URL
+            String copied =
+                    FxTestSupport.callOnFx(() -> Clipboard.getSystemClipboard().getString());
+            assertTrue(copied != null && copied.endsWith("/issues/12"), copied);
+            assertTrue(
+                    rendered(panel, 3).texts().contains(tr("notifications.type.Release")),
+                    rendered(panel, 3).texts().toString());
 
             // The filter box matches the words a row shows, not only GitHub's own names for them.
             FxTestSupport.runOnFx(() -> panel.typeFilter(tr("notifications.reason.review_requested")));
