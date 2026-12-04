@@ -331,6 +331,8 @@ final class WindowCommandRegistrar {
 
         void toggleLsp();
 
+        void runTestsWithCoverage();
+
         void runTestsForContext();
 
         void runTestAtCaret(boolean classLevel, boolean debug);
@@ -2436,6 +2438,7 @@ final class WindowCommandRegistrar {
         // Test Results (IntelliJ-style test runner): intercepts a build tool's `test` run. Gated by the
         // "Enable Test Results" setting (default on) + suppressed in Simple UI mode.
         host.registry().register(Command.of("test.run", host::runTestsForContext));
+        host.registry().register(Command.of("test.runWithCoverage", host::runTestsWithCoverage));
         host.registry().register(Command.of("test.runAtCaret", () -> host.runTestAtCaret(false, false)));
         // IntelliJ's Run Context Configuration (Ctrl+Shift+F10): the test at the caret, else the file (fourth
         // review E1). The chord started Maven's Rerun Last.

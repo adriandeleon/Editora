@@ -639,6 +639,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void runTestsWithCoverage() {
+        mc.testNavigation.runTestsWithCoverage();
+    }
+
+    @Override
     public void runTestAtCaret(boolean classLevel, boolean debug) {
         mc.testNavigation.runTestAtCaret(classLevel, debug);
     }

@@ -349,6 +349,7 @@ final class MenuBarModel {
                                 submenu("menubar.run.debugger"),
                                 SEPARATOR,
                                 "test.run",
+                                "test.runWithCoverage",
                                 "test.rerunFailed",
                                 SEPARATOR,
                                 submenu("menubar.run.build"),
