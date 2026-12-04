@@ -24,7 +24,9 @@ import com.editora.editor.EditorBuffer;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.perf.OffFx;
 import com.editora.run.StackTraceLinks;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -149,6 +151,7 @@ class DebugJavaLaunchFxTest {
     }
 
     private Host host;
+    private LspCoordinator lsp;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -166,7 +169,7 @@ class DebugJavaLaunchFxTest {
             // The pom.xml marks a Maven project for routing only; nothing here can be built, so the
             // build-before-launch step (tested in RunCoordinatorFlowsFxTest) stays off.
             host.settings.setBuildBeforeRun(false);
-            LspCoordinator lsp = new LspCoordinator(host, lspManager, new LspOpsStub());
+            lsp = new LspCoordinator(host, lspManager, new LspOpsStub());
             lsp.setServerAvailableForTest("java", true);
             dap.configure(true, project.resolve("no-plugin-here").toString());
             dap.setServerProvidesJavaDebug(true);
@@ -382,5 +385,81 @@ class DebugJavaLaunchFxTest {
                 "Restart stayed disabled for a launched session", Duration.ofSeconds(10), () -> !restart.isDisabled());
         assertTrue(FxTestSupport.callOnFx(debug::restartAvailable));
         assertNull(FxTestSupport.callOnFx(() -> holder.getProperties().get("javafx.scene.control.Tooltip")));
+    }
+
+    /**
+     * F5 on a Java tab whose server root is still being looked for off the FX thread (PERF-01): the tab is not open
+     * on jdtls yet, and every jdtls command of the launch was answered "no language server for file" — the session
+     * ended before it began ("resolveMainClass failed"). TriggeredBreakpointsProbeFxTest pressed F5 as soon as Java
+     * debugging read available, which is before the new tab's root is known, and timed out on CI (2026-12-04,
+     * "INACTIVE, no frames"). The launch now waits for the tab to be opened on jdtls, then goes on.
+     */
+    @Test
+    void debugStartWaitsForATabWhoseServerRootIsStillLookedFor() throws Exception {
+        List<Runnable> rootLooks = new CopyOnWriteArrayList<>();
+        // The root look is held until the test releases it; every other piece of off-FX work runs as usual.
+        OffFx.runnerForTest((name, task) -> {
+            if ("lsp-root-look".equals(name)) {
+                rootLooks.add(task);
+            } else {
+                Thread.ofVirtual().name(name).start(task);
+            }
+        });
+        try {
+            Path file = project.resolve("src/main/java/demo/Args.java");
+            Files.createDirectories(file.getParent());
+            String source = "package demo;\npublic class Args {\n}\n";
+            Files.writeString(file, source);
+            classpath();
+            replies.put(
+                    "vscode.java.resolveMainClass",
+                    List.of(Map.of("mainClass", "demo.Args", "projectName", "proj", "filePath", file.toString())));
+            // The tab's session is made when its root lands, and the launch asks it at once: answers set beforehand.
+            LspTestHooks.useFakeSessions(
+                    lspManager,
+                    LspTestHooks.caps(),
+                    fake -> fake.executeCommandHandler = params -> replies.get(params.getCommand()));
+            EditorBuffer b = FxTestSupport.callOnFx(EditorBuffer::new);
+            FxTestSupport.runOnFx(() -> {
+                b.setPath(file);
+                b.setContent(source);
+                buffers.add(b);
+                active = b;
+                lsp.syncBuffer(b); // opened on its server as a new tab is: once its root is known
+            });
+            assertFalse(lspManager.isManaged(file), "not open on jdtls while its root is looked for");
+            assertFalse(rootLooks.isEmpty(), "its root is being looked for");
+
+            FxTestSupport.runOnFx(() -> debug.debugStart());
+            // The launch goes as far as it can without jdtls: refused (before the fix), or waiting for the tab to be
+            // opened there. The wait is read reflectively, so that this test also runs, and fails, on the code before.
+            String refused = "no language server for file";
+            Await.until(
+                    () -> statuses.stream().anyMatch(m -> m.contains(refused)) || waitsToOpen(file),
+                    "the launch refused, or waiting for its tab to open on jdtls");
+            assertFalse(statuses.stream().anyMatch(m -> m.contains(refused)), "refused: " + statuses);
+
+            rootLooks.forEach(look -> Thread.ofVirtual().name("lsp-root-look").start(look));
+            assertEquals("demo.Args", request("launch").get("mainClass"));
+            assertTrue(lspManager.isManaged(file));
+        } finally {
+            OffFx.runnerForTest(null);
+        }
+    }
+
+    /** Whether a launch waits for {@code file} to be opened on its server ({@code LspCoordinator.whenManaged}). */
+    private boolean waitsToOpen(Path file) {
+        java.lang.reflect.Field field;
+        try {
+            field = LspCoordinator.class.getDeclaredField("afterOpen");
+        } catch (NoSuchFieldException e) {
+            return false; // the code before the fix: nothing waits
+        }
+        field.setAccessible(true);
+        try {
+            return FxTestSupport.callOnFx(() -> ((Map<?, ?>) field.get(lsp)).containsKey(file));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

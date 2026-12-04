@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
 import org.eclipse.lsp4j.MessageParams;
@@ -50,9 +51,19 @@ public final class LspTestHooks {
     }
 
     public static List<FakeLanguageServer> useFakeSessions(LspManager manager, ServerCapabilities capabilities) {
+        return useFakeSessions(manager, capabilities, fake -> {});
+    }
+
+    /**
+     * As above, with {@code setup} given each fake before its session is attached: canned answers in place before a
+     * request the code under test sends as soon as the session exists.
+     */
+    public static List<FakeLanguageServer> useFakeSessions(
+            LspManager manager, ServerCapabilities capabilities, Consumer<FakeLanguageServer> setup) {
         List<FakeLanguageServer> created = new CopyOnWriteArrayList<>();
         manager.setSessionStarterForTest(session -> {
             FakeLanguageServer fake = new FakeLanguageServer();
+            setup.accept(fake);
             created.add(fake);
             session.attachForTest(fake, capabilities);
         });
