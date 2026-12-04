@@ -350,6 +350,7 @@ public class SettingsWindow {
     private CheckBox fstabPreviewCheck;
     private CheckBox systemdPreviewCheck;
     private CheckBox sshConfigPreviewCheck;
+    private CheckBox notebookPreviewCheck;
     private CheckBox dockerfilePreviewCheck;
     private CheckBox githubActionsPreviewCheck;
     private CheckBox pomPreviewCheck;
@@ -1402,6 +1403,7 @@ public class SettingsWindow {
         fstabPreviewCheck = viewCheck(tr("settings.fstabPreview"), Settings::setFstabPreview);
         systemdPreviewCheck = viewCheck(tr("settings.systemdPreview"), Settings::setSystemdPreview);
         sshConfigPreviewCheck = viewCheck(tr("settings.sshConfigPreview"), Settings::setSshConfigPreview);
+        notebookPreviewCheck = viewCheck(tr("settings.notebookPreview"), Settings::setNotebookPreview);
         dockerfilePreviewCheck = viewCheck(tr("settings.dockerfilePreview"), Settings::setDockerfilePreview);
         githubActionsPreviewCheck = viewCheck(tr("settings.githubActionsPreview"), Settings::setGithubActionsPreview);
         pomPreviewCheck = viewCheck(tr("settings.pomPreview"), Settings::setPomPreview);
@@ -2139,6 +2141,12 @@ public class SettingsWindow {
                 null,
                 "systemd unit service timer preview oncalendar schedule decode");
         checkRow(previews, Category.EDITOR, sshConfigPreviewCheck, null, "ssh config host connection preview decode");
+        checkRow(
+                previews,
+                Category.EDITOR,
+                notebookPreviewCheck,
+                null,
+                "jupyter notebook ipynb cells outputs python preview");
         checkRow(
                 previews,
                 Category.EDITOR,
@@ -4654,6 +4662,7 @@ public class SettingsWindow {
             fstabPreviewCheck.setSelected(settings.isFstabPreview());
             systemdPreviewCheck.setSelected(settings.isSystemdPreview());
             sshConfigPreviewCheck.setSelected(settings.isSshConfigPreview());
+            notebookPreviewCheck.setSelected(settings.isNotebookPreview());
             dockerfilePreviewCheck.setSelected(settings.isDockerfilePreview());
             githubActionsPreviewCheck.setSelected(settings.isGithubActionsPreview());
             pomPreviewCheck.setSelected(settings.isPomPreview());
@@ -5201,6 +5210,7 @@ public class SettingsWindow {
             fstabPreviewCheck.setSelected(s.isFstabPreview());
             systemdPreviewCheck.setSelected(s.isSystemdPreview());
             sshConfigPreviewCheck.setSelected(s.isSshConfigPreview());
+            notebookPreviewCheck.setSelected(s.isNotebookPreview());
             dockerfilePreviewCheck.setSelected(s.isDockerfilePreview());
             githubActionsPreviewCheck.setSelected(s.isGithubActionsPreview());
             pomPreviewCheck.setSelected(s.isPomPreview());

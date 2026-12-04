@@ -320,7 +320,8 @@ The other files of a Python project open with a format too:
   Toggle Comment uses `#`, and only comments are spell-checked.
 - **TOML:** `Pipfile`, `poetry.lock`, `uv.lock` and `pdm.lock`.
 - **JSON:** `Pipfile.lock` and Jupyter notebooks (`.ipynb`). A notebook opens as
-  its JSON text; there is no notebook view.
+  its JSON text, and its preview shows its cells and outputs; see
+  [Jupyter notebooks](/docs/previews#jupyter-notebooks).
 
 ### JavaScript and TypeScript
 

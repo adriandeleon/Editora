@@ -118,7 +118,7 @@ public final class LanguageRegistry {
             Map.entry("cts", "typescript"),
             Map.entry("tsx", "typescriptreact"),
             Map.entry("json", "json"),
-            Map.entry("ipynb", "json"), // Jupyter notebooks: JSON until there is a notebook view
+            Map.entry("ipynb", "json"), // Jupyter notebooks: JSON text, previewed as their cells (Notebook)
             Map.entry("jsonc", "json"),
             Map.entry("code-workspace", "json"), // VS Code workspace files: JSONC
             Map.entry("json5", "json"),

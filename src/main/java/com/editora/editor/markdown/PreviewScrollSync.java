@@ -51,6 +51,17 @@ public final class PreviewScrollSync {
     private boolean queuedFollowForced;
 
     /**
+     * Whether the preview's blocks are this buffer's own lines. A notebook's preview is a Markdown document made
+     * from its JSON, whose lines are not the editor's: nothing is synced, handed over or jumped to then.
+     */
+    private java.util.function.BooleanSupplier syncs = () -> true;
+
+    /** See {@link #syncs}. */
+    public void setSyncs(java.util.function.BooleanSupplier syncs) {
+        this.syncs = syncs;
+    }
+
+    /**
      * @param pane the preview scroll pane, or null while it has not been created
      * @param document the Markdown document rendered in that pane, or null when the buffer has none
      */
@@ -76,6 +87,9 @@ public final class PreviewScrollSync {
      * Editor no preview). Called when the caret changes <em>line</em>, not on every keystroke.
      */
     void markCaretBlock() {
+        if (!syncs.getAsBoolean()) {
+            return;
+        }
         MarkdownPreview doc = document.get();
         if (doc != null) {
             doc.markLine(mode.get() == MarkdownViewMode.SPLIT ? area.getCurrentParagraph() : -1);
@@ -88,6 +102,9 @@ public final class PreviewScrollSync {
      * the editor in beside it (Split), so the reader sees where they landed without losing the rendering.
      */
     public void jumpToSource(int line, Runnable showEditor) {
+        if (!syncs.getAsBoolean()) {
+            return;
+        }
         if (mode.get() == MarkdownViewMode.PREVIEW) {
             showEditor.run();
         }
@@ -115,13 +132,14 @@ public final class PreviewScrollSync {
     /** Split, with the mouse anywhere but over the preview: the editor's position is the one that counts. */
     private boolean editorDrives() {
         ScrollPane p = pane.get();
-        return enabled && mode.get() == MarkdownViewMode.SPLIT && p != null && !p.isHover();
+        // The notebook check last: the rest decide first, on every scroll event.
+        return enabled && mode.get() == MarkdownViewMode.SPLIT && p != null && !p.isHover() && syncs.getAsBoolean();
     }
 
     /** Wires the preview → editor half onto the (just created) preview pane. */
     public void install(ScrollPane p) {
         p.vvalueProperty().addListener((o, ov, nv) -> {
-            if (syncing) {
+            if (syncing || !syncs.getAsBoolean()) {
                 return; // our own programmatic set
             }
             // A ScrollPane's vvalue moves for two quite different reasons: the user wheeling, and the pane
@@ -313,6 +331,9 @@ public final class PreviewScrollSync {
      * what the reader is looking at. -1 when neither is known yet.
      */
     public double anchorLine() {
+        if (!syncs.getAsBoolean()) {
+            return MarkdownPreview.KEEP_VIEW;
+        }
         ScrollPane p = pane.get();
         MarkdownPreview doc = document.get();
         if (pendingLine >= 0) {
@@ -333,6 +354,10 @@ public final class PreviewScrollSync {
 
     /** Call before the view mode changes from {@code from}: remembers which source line the reader is at. */
     public void leaving(MarkdownViewMode from) {
+        if (!syncs.getAsBoolean()) {
+            carriedLine = -1;
+            return;
+        }
         MarkdownPreview doc = lines();
         if (from == MarkdownViewMode.PREVIEW) {
             carriedLine = doc == null ? -1 : doc.topLine();
@@ -352,6 +377,11 @@ public final class PreviewScrollSync {
      * leaving it put the editor back where it was before — pages away from what had just been read.
      */
     public void entered(MarkdownViewMode from, MarkdownViewMode to) {
+        if (!syncs.getAsBoolean()) {
+            carriedLine = -1;
+            pendingLine = -1;
+            return;
+        }
         markCaretBlock(); // shown in Split only
         double line = carriedLine;
         carriedLine = -1;

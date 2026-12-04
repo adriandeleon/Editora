@@ -499,7 +499,10 @@ public enum ConfigSchema {
                     Map.entry(197, (Migration) ConfigMigrations::identity),
                     // v198→199: + coverage (on) — code coverage from the project's reports in the gutter and the
                     // status bar. Additive: absent is the default.
-                    Map.entry(198, (Migration) ConfigMigrations::identity)),
+                    Map.entry(198, (Migration) ConfigMigrations::identity),
+                    // v199→200: + notebookPreview (on) — a Jupyter notebook's cells and outputs in the 3-mode
+                    // preview. Additive: absent is the default.
+                    Map.entry(199, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

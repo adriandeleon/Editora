@@ -45,6 +45,8 @@ final class BufferPreviewKinds {
     private boolean githubActionsPreviewEnabled;
     /** Maven pom.xml summary preview: on when the feature is enabled (pushed from settings). */
     private boolean pomPreviewEnabled;
+    /** Jupyter notebook preview for .ipynb files: on when the feature is enabled (pushed from settings). */
+    private boolean notebookPreviewEnabled;
     /** Sets the Markwhen preview renderer (restore path — no callback/re-render side effects here beyond
      *  a re-render when a preview is showing). */
     void setMarkwhenView(MarkwhenView view) {
@@ -104,6 +106,7 @@ final class BufferPreviewKinds {
                 || hasSshConfigPreview()
                 || hasDockerfilePreview()
                 || hasGithubActionsPreview()
+                || hasNotebookPreview()
                 || (hasTypstPreview() && !b.encryption.isEncrypted());
     }
     /** Whether the SVG image preview should be offered (feature on + a .svg buffer + not a huge file). */
@@ -132,7 +135,22 @@ final class BufferPreviewKinds {
     }
     /** Whether the structured tree/OpenAPI preview should be offered (feature on, and not a huge file). */
     boolean hasStructuredPreview() {
-        return structuredPreviewEnabled && b.isStructured() && !b.hugeFile;
+        return structuredPreviewEnabled && b.isStructured() && !b.hugeFile && !hasNotebookPreview();
+    }
+    /**
+     * Whether the notebook preview should be offered (feature on + a .ipynb buffer + not huge). It takes the place
+     * of the JSON tree a notebook (JSON) would otherwise get.
+     */
+    boolean hasNotebookPreview() {
+        return notebookPreviewEnabled && b.isNotebook() && !b.hugeFile;
+    }
+    /** Pushes the notebook-preview feature gate (from Settings); drops back to source when turned off. */
+    void setNotebookPreviewEnabled(boolean enabled) {
+        if (this.notebookPreviewEnabled == enabled) {
+            return;
+        }
+        this.notebookPreviewEnabled = enabled;
+        reconcilePreviewMode();
     }
     /** Whether the XML DOM-tree preview should be offered (structured-preview feature on, XML, not huge). */
     boolean hasXmlPreview() {

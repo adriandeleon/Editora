@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 199;
+    public static final int SCHEMA_VERSION = 200;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -737,6 +737,8 @@ public class Settings {
     private boolean systemdPreview = true;
     /** SSH client-config preview (per-Host connection summary) in the 3-mode view: on by default. */
     private boolean sshConfigPreview = true;
+    /** Jupyter notebook preview (cells, outputs) of .ipynb files in the 3-mode view: on by default. */
+    private boolean notebookPreview = true;
     /** Dockerfile stage preview (per-stage digest) in the 3-mode view: on by default. */
     private boolean dockerfilePreview = true;
     /** GitHub Actions workflow preview (triggers + jobs digest, content-detected YAML): on by default. */
@@ -1670,6 +1672,14 @@ public class Settings {
 
     public void setSshConfigPreview(boolean sshConfigPreview) {
         this.sshConfigPreview = sshConfigPreview;
+    }
+
+    public boolean isNotebookPreview() {
+        return notebookPreview;
+    }
+
+    public void setNotebookPreview(boolean notebookPreview) {
+        this.notebookPreview = notebookPreview;
     }
 
     public boolean isDockerfilePreview() {

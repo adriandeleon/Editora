@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
+  rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
+  text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
+  HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
+  Editor → File previews → **Jupyter notebook preview** (on).
 - **HTML Templates on the HTML language server.** Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS, EEx and
   HEEx pages now get the server's element and attribute completion, hover, tag pairs, outline, links, colours and
   `<script>`/`<style>` checks. The server reads the page with its template tags blanked out where they stand: a
