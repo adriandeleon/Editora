@@ -138,6 +138,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
+  file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
+  window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
+  takes its waiting highlight out of the line.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
