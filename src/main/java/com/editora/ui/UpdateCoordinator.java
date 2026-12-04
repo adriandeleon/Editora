@@ -5,6 +5,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.stage.Window;
+
 import com.editora.AppInfo;
 import com.editora.config.Settings;
 import com.editora.update.ReleaseInfo;
@@ -30,6 +32,10 @@ final class UpdateCoordinator implements AboutDialog.Updates {
     private final BiConsumer<Boolean, String> showNotice;
 
     private final Consumer<String> openUrl;
+    /** The window the update panel opens over. */
+    private final Supplier<@Nullable Window> owner;
+    /** The newer release the last check in this session found, with its notes (null when none, or not this session). */
+    private @Nullable ReleaseInfo found;
 
     UpdateCoordinator(
             Supplier<Settings> settings,
@@ -37,13 +43,15 @@ final class UpdateCoordinator implements AboutDialog.Updates {
             Runnable requestSave,
             Consumer<String> setStatus,
             BiConsumer<Boolean, String> showNotice,
-            Consumer<String> openUrl) {
+            Consumer<String> openUrl,
+            Supplier<@Nullable Window> owner) {
         this.settings = settings;
         this.windowClosed = windowClosed;
         this.requestSave = requestSave;
         this.setStatus = setStatus;
         this.showNotice = showNotice;
         this.openUrl = openUrl;
+        this.owner = owner;
     }
 
     /** What the last check that got an answer found, for the About panel. */
@@ -98,6 +106,7 @@ final class UpdateCoordinator implements AboutDialog.Updates {
             s.setLastUpdateCheckOkEpoch(System.currentTimeMillis());
             requestSave.run();
         }
+        found = outcome.available() ? latest : null;
         if (outcome.available() && latest != null) {
             refreshNotice();
             setStatus.accept(tr("status.update.available", latest.version()));
@@ -125,6 +134,35 @@ final class UpdateCoordinator implements AboutDialog.Updates {
             requestSave.run();
         }
         refreshNotice();
+    }
+
+    /**
+     * Help: Update Editora — the panel with the newer release's notes and the steps for this install; the status-bar
+     * notice and About's "Update available" open it too, and seeing it dismisses that version's notice. Notes this
+     * session has not fetched (the release was found by an earlier launch) are asked for first.
+     */
+    @Override
+    public void showUpdate() {
+        ReleaseInfo known = knownUpdate();
+        if (known != null && (found == null || !found.version().equals(known.version()))) {
+            setStatus.accept(tr("status.update.checking"));
+            service.check(AppInfo.VERSION, o -> {
+                apply(o, false);
+                ReleaseInfo latest = o.ok() && o.available() ? o.latest() : null;
+                open(latest != null ? latest : knownUpdate());
+            });
+            return;
+        }
+        open(known == null ? null : found);
+    }
+
+    private void open(@Nullable ReleaseInfo update) {
+        if (update != null) {
+            settings.get().setDismissedUpdateVersion(update.version());
+            requestSave.run();
+            refreshNotice();
+        }
+        UpdateDialog.show(owner.get(), update, openUrl);
     }
 
     /** Stops the check worker (window close). */

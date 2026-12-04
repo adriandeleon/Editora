@@ -269,6 +269,9 @@ class SettingsDataLossFxTest {
                 assertEquals(1, backups.size(), "one backup beside settings.json");
                 assertTrue(
                         Files.readString(backups.get(0)).contains("Grace Hopper"), "holding the settings as they were");
+                // The reset saves from the FX thread: the save is queued there and written on the config writer's
+                // thread a moment later, so the settings in memory are reset before the file is.
+                assertTrue(fx.shared.awaitWrites(), "the reset settings written");
                 assertFalse(
                         Files.readString(fx.configDir.resolve("settings.json")).contains("Grace Hopper"));
                 StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");

@@ -17,6 +17,8 @@ import com.editora.externaltool.ExternalTool;
 import com.editora.externaltool.ExternalToolService;
 import com.editora.externaltool.ToolContext;
 import com.editora.externaltool.ToolInvocation;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.StackTraceLinks;
 import org.jspecify.annotations.Nullable;
@@ -208,15 +210,17 @@ final class ExternalToolCoordinator {
         if (!plaintextOut.test(host.activeBuffer())) {
             return;
         }
-        // A remote (SFTP) buffer's path/dir can't feed a local subprocess: ProcessRunner does
-        // workingDir.toFile(), and SftpPath.toFile() throws UnsupportedOperationException on the service
-        // thread — the "Running…" status would hang forever with no output. Gate on the active buffer.
+        // A tool runs where the file is: on its host for a remote file (ProcessRunner starts it on the working
+        // folder's ExecTarget), with that host's paths in its macros. Where nothing may run (running commands
+        // on remote hosts is off, the host was not allowed, or the connection is gone) it says so and stops.
         EditorBuffer active = host.activeBuffer();
-        if (active != null && active.getPath() != null && !host.isLocalBuffer(active)) {
-            host.setStatus(tr("status.externalTool.remoteUnsupported"));
+        Path dir = defaultDir();
+        if (!RemoteExec.runsFor(dir)) {
+            host.setStatus(tr("status.externalTool.hostCannotRun", tool.getName()));
             return;
         }
-        ToolInvocation inv = ToolInvocation.of(tool, buildContext(), defaultDir());
+        ExecTarget target = ExecTargets.forPath(dir);
+        ToolInvocation inv = ToolInvocation.of(tool, buildContext(target), dir, target::toPath);
         if (inv.isEmpty()) {
             host.setStatus(tr("status.externalTool.noCommand", tool.getName()));
             return;
@@ -254,12 +258,20 @@ final class ExternalToolCoordinator {
         }
     }
 
-    /** Captures the macro/stdin context from the active buffer (file fields empty for an unsaved buffer). */
-    private ToolContext buildContext() {
+    /**
+     * Captures the macro/stdin context from the active buffer (file fields empty for an unsaved buffer), with its
+     * paths as {@code target}, the machine the tool runs on, sees them: a remote file's are paths on its host.
+     */
+    private ToolContext buildContext(ExecTarget target) {
         EditorBuffer b = host.activeBuffer();
         Path projectRoot = ops.projectRoot();
+        // The project's folder only when the tool runs on the same machine as the project: a remote file opened
+        // beside a local project gets its own folder for $ProjectFileDir$.
+        String proj =
+                projectRoot != null && ExecTargets.forPath(projectRoot).id().equals(target.id())
+                        ? onTarget(target, projectRoot)
+                        : "";
         if (b == null) {
-            String proj = projectRoot != null ? projectRoot.toString() : "";
             return new ToolContext("", "", "", "", "", 1, 1, proj, "");
         }
         Path path = b.getPath();
@@ -268,15 +280,16 @@ final class ExternalToolCoordinator {
         String fileName = "";
         String baseName = "";
         if (path != null) {
-            filePath = path.toAbsolutePath().toString();
+            filePath = onTarget(target, path);
             Path parent = path.toAbsolutePath().getParent();
-            fileDir = parent == null ? "" : parent.toString();
-            fileName = path.getFileName().toString();
+            fileDir = parent == null ? "" : onTarget(target, parent);
+            Path name = path.getFileName();
+            fileName = name == null ? "" : name.toString();
             int dot = fileName.lastIndexOf('.');
             baseName = dot > 0 ? fileName.substring(0, dot) : fileName;
         }
         var area = b.getArea();
-        String projectFileDir = projectRoot != null ? projectRoot.toString() : fileDir;
+        String projectFileDir = !proj.isEmpty() ? proj : fileDir;
         return new ToolContext(
                 filePath,
                 fileDir,
@@ -287,6 +300,11 @@ final class ExternalToolCoordinator {
                 area.getCaretColumn() + 1,
                 projectFileDir,
                 b.getContent());
+    }
+
+    /** {@code path} as {@code target} names it: the host's path for a remote file, the local one otherwise. */
+    private static String onTarget(ExecTarget target, Path path) {
+        return target.toTargetPath(path.toAbsolutePath());
     }
 
     /** Default working dir for a tool with a blank workingDir: the file's parent, else the project root. */

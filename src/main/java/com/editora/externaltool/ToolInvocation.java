@@ -3,6 +3,7 @@ package com.editora.externaltool;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +13,9 @@ import org.jspecify.annotations.Nullable;
  * {@link ToolContext} (unit-tested). The {@code command} and {@code arguments} are <b>tokenized first</b>
  * (quote-aware, via {@link ProgramArgs#tokenize}) and each token is then macro-expanded, so one macro always
  * yields exactly one {@code argv} element; {@code workingDir} is the expanded directory or the supplied
- * default; {@code stdin} is the text to feed the process (or {@code null}).
+ * default; {@code stdin} is the text to feed the process (or {@code null}). A tool run for a file on another host
+ * gets that host's paths in its macros, so a configured working directory is a folder there: {@code dirOnTarget}
+ * turns it back into a path Editora can reach.
  *
  * <p>Expanding before tokenizing — as this did — tokenized the <b>user's data</b>: a
  * {@code $FilePath$} of {@code /Users/me/My Docs/a.txt} became two argv elements, and no quoting could fix
@@ -32,12 +35,22 @@ public record ToolInvocation(
         String displayCommand) {
 
     public static ToolInvocation of(ExternalTool tool, ToolContext ctx, @Nullable Path defaultDir) {
+        return of(tool, ctx, defaultDir, Path::of);
+    }
+
+    /**
+     * As {@link #of(ExternalTool, ToolContext, Path)}, where a configured working directory is a path on the
+     * machine the tool runs on, turned into one Editora can reach by {@code dirOnTarget} ({@code
+     * ExecTarget.toPath}).
+     */
+    public static ToolInvocation of(
+            ExternalTool tool, ToolContext ctx, @Nullable Path defaultDir, Function<String, Path> dirOnTarget) {
         List<String> argv = new ArrayList<>();
         argv.addAll(expandTokens(tool.getCommand(), ctx));
         argv.addAll(expandTokens(tool.getArguments(), ctx));
 
         String dir = ToolMacros.expand(tool.getWorkingDir(), ctx);
-        Path workingDir = (dir != null && !dir.isBlank()) ? Path.of(dir.trim()) : defaultDir;
+        Path workingDir = (dir != null && !dir.isBlank()) ? dirOnTarget.apply(dir.trim()) : defaultDir;
 
         String stdin = switch (tool.getStdin()) {
             case NONE -> null;

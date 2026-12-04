@@ -10,6 +10,7 @@ import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
 import com.editora.run.PythonInterpreters;
 import org.junit.jupiter.api.Tag;
@@ -35,6 +36,23 @@ class PythonFormatDocumentFxTest {
         Files.createDirectories(file.getParent());
         Files.writeString(file, body);
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+
+    /**
+     * Opens {@code file} and waits for its document. The tab is an empty read-only shell until the read lands, and
+     * Format Document on it says "This file is read-only": run before that, a test's format was refused, and the
+     * later "Opened …" was all the status bar showed.
+     */
+    private static void openLoaded(MainController c, Path file) throws Exception {
+        FxTestSupport.runOnFx(() -> c.openAndNavigate(file, 1));
+        FxTestSupport.awaitFxCondition(
+                () -> {
+                    EditorBuffer b = c.activeBuffer();
+                    return b != null && file.equals(b.getPath()) && !b.isLoading();
+                },
+                "the load of " + file.getFileName(),
+                Duration.ofSeconds(15));
+        FxTestSupport.drainFx(); // the open's own follow-up (the caret on line 1) has run too
     }
 
     private static String waitForText(MainController c, String expected) throws Exception {
@@ -65,8 +83,7 @@ class PythonFormatDocumentFxTest {
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
-            FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            FxTestSupport.drainFx();
+            openLoaded(c, app);
             CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
@@ -120,8 +137,7 @@ class PythonFormatDocumentFxTest {
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
-            FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            FxTestSupport.drainFx();
+            openLoaded(c, app);
             CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
@@ -149,8 +165,7 @@ class PythonFormatDocumentFxTest {
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
-            FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            FxTestSupport.drainFx();
+            openLoaded(c, app);
             CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
@@ -179,8 +194,7 @@ class PythonFormatDocumentFxTest {
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
-            FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            FxTestSupport.drainFx();
+            openLoaded(c, app);
             CommandRegistry registry = FxTestSupport.field(c, "registry");
 
             FxTestSupport.runOnFx(() -> c.activeBuffer().getArea().insertText(0, "a=1\n"));
@@ -225,8 +239,7 @@ class PythonFormatDocumentFxTest {
         Path app = Files.writeString(project.resolve("app.py"), "x=1\n");
         try (FxWindowFixture fx = FxWindowFixture.create(Files.createDirectories(work.resolve("cfg")), shared -> {})) {
             MainController c = fx.controller;
-            FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
-            FxTestSupport.drainFx();
+            openLoaded(c, app);
             CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
             String expected = Messages.tr("status.python.formatNeedsTrust", ".venv");
