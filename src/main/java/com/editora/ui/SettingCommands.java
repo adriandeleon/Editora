@@ -592,6 +592,7 @@ final class SettingCommands {
                 flag("settings.fstabPreview", Settings::isFstabPreview, Settings::setFstabPreview),
                 flag("settings.systemdPreview", Settings::isSystemdPreview, Settings::setSystemdPreview),
                 flag("settings.sshConfigPreview", Settings::isSshConfigPreview, Settings::setSshConfigPreview),
+                flag("settings.notebookPreview", Settings::isNotebookPreview, Settings::setNotebookPreview),
                 flag("settings.dockerfilePreview", Settings::isDockerfilePreview, Settings::setDockerfilePreview),
                 flag(
                         "settings.githubActionsPreview",

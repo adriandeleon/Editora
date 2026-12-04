@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
+  rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
+  text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
+  HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
+  Editor → File previews → **Jupyter notebook preview** (on).
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never

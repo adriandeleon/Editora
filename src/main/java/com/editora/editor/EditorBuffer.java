@@ -784,6 +784,7 @@ public class EditorBuffer implements TabContent {
         wiring.install();
         scrollSync = new PreviewScrollSync(
                 area, () -> markdownViewMode, () -> previewPanes.previewPane, () -> previewPanes.markdownPreview);
+        scrollSync.setSyncs(() -> !hasNotebookPreview()); // a notebook's preview lines are not its JSON's
         wiring.installOverlays();
     }
 
@@ -1520,6 +1521,20 @@ public class EditorBuffer implements TabContent {
 
     public boolean hasSvgPreview() {
         return previewKinds.hasSvgPreview();
+    }
+
+    /** A Jupyter notebook ({@code .ipynb}): JSON text, previewed as its cells. */
+    public boolean isNotebook() {
+        String name = path != null ? path.getFileName().toString() : (displayName == null ? "" : displayName);
+        return name.toLowerCase(Locale.ROOT).endsWith(".ipynb");
+    }
+
+    public boolean hasNotebookPreview() {
+        return previewKinds.hasNotebookPreview();
+    }
+
+    public void setNotebookPreviewEnabled(boolean enabled) {
+        previewKinds.setNotebookPreviewEnabled(enabled);
     }
 
     public void setSvgPreviewEnabled(boolean enabled) {

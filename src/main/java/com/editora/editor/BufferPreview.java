@@ -54,6 +54,7 @@ import com.editora.editor.structured.FstabPreview;
 import com.editora.editor.structured.GithubActionsPreview;
 import com.editora.editor.structured.MarkwhenCalendar;
 import com.editora.editor.structured.MarkwhenTimeline;
+import com.editora.editor.structured.NotebookPreviewText;
 import com.editora.editor.structured.OpenApiDoc;
 import com.editora.editor.structured.ParseErrorView;
 import com.editora.editor.structured.PomPreview;
@@ -673,7 +674,8 @@ final class BufferPreview {
             });
             return;
         }
-        String md = b.documentTextSnapshot();
+        String source = b.documentTextSnapshot();
+        boolean notebook = b.hasNotebookPreview(); // its JSON made one Markdown document, off the FX thread
         Path baseDir = b.path == null ? null : b.path.getParent();
         long gen = ++previewGen;
         Boolean glyphsDark = previewThemeMode.isEmpty() ? null : Boolean.valueOf("dark".equals(previewThemeMode));
@@ -683,6 +685,7 @@ final class BufferPreview {
             // fall back to plain text instead). Unguarded, submit() parks that in a Future nobody reads, so
             // the preview would sit blank with nothing logged and no way to tell it apart from a slow render.
             try {
+                String md = notebook ? NotebookPreviewText.of(source) : source;
                 MarkdownPreview.Plan plan = MarkdownPreview.plan(md, baseDir, glyphsDark); // parse, keys, formulas
                 Platform.runLater(() -> {
                     if (gen != previewGen) {
@@ -692,7 +695,9 @@ final class BufferPreview {
                         markdownPreview = new MarkdownPreview();
                         markdownPreview.attach(previewPane());
                         markdownPreview.onRerender(this::scheduleRenderPreview);
-                        markdownPreview.onTaskToggle(l -> b.isEditable() && MarkdownPreview.toggleTask(b.area, l));
+                        // A notebook's preview lines are not its JSON's: its task boxes are not toggled from here.
+                        markdownPreview.onTaskToggle(l ->
+                                b.isEditable() && !b.hasNotebookPreview() && MarkdownPreview.toggleTask(b.area, l));
                         markdownPreview.onJumpToSource(l -> b.scrollSync.jumpToSource(
                                 l, () -> setMarkdownViewMode(EditorBuffer.MarkdownViewMode.SPLIT)));
                     }

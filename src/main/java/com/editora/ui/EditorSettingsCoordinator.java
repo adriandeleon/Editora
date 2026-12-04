@@ -1283,6 +1283,7 @@ final class EditorSettingsCoordinator {
         buffer.setFstabPreviewEnabled(s.isFstabPreview()); // per-line mount decode for /etc/fstab files
         buffer.setSystemdPreviewEnabled(s.isSystemdPreview()); // directive glosses + OnCalendar decode
         buffer.setSshConfigPreviewEnabled(s.isSshConfigPreview()); // per-Host connection summary
+        buffer.setNotebookPreviewEnabled(s.isNotebookPreview()); // a notebook's cells (wins over its JSON tree)
         buffer.setDockerfilePreviewEnabled(s.isDockerfilePreview()); // per-stage build digest
         buffer.setGithubActionsPreviewEnabled(s.isGithubActionsPreview()); // workflow triggers + jobs digest
         buffer.setPomPreviewEnabled(s.isPomPreview()); // Maven pom.xml summary (wins over the XML tree)
