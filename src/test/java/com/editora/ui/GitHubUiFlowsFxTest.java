@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -11,12 +12,14 @@ import java.util.function.Consumer;
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
@@ -32,6 +35,8 @@ import com.editora.command.CommandRegistry;
 import com.editora.diff.DiffModels.DiffModel;
 import com.editora.diff.PatchParser.FilePatch;
 import com.editora.github.GitHubListQuery;
+import com.editora.github.IssueListParser;
+import com.editora.github.RunListParser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,7 +76,7 @@ class GitHubUiFlowsFxTest {
             esac
             case "$1 $2" in
               "pr list") cat "$D/prlist.json"; exit 0;;
-              "issue list") echo "[]"; exit 0;;
+              "issue list") cat "$D/issuelist.json"; exit 0;;
               "run list") cat "$D/runlist.json"; exit 0;;
               "repo view") cat "$D/repo.json"; exit 0;;
               "pr view")
@@ -152,6 +157,15 @@ class GitHubUiFlowsFxTest {
                 "[{\"databaseId\":" + RUN_ID + ",\"displayTitle\":\"Build\",\"workflowName\":\"CI\","
                         + "\"headBranch\":\"main\",\"status\":\"in_progress\",\"conclusion\":\"\",\"event\":\"push\","
                         + "\"createdAt\":\"2026-01-01T00:00:00Z\",\"url\":\"https://github.com/upstream-org/r/actions/runs/1\"}]");
+        // An open issue with a label, and a closed one without: each row says what the other does not.
+        Files.writeString(
+                bin.resolve("issuelist.json"),
+                "[{\"number\":3,\"title\":\"Crash on open\",\"author\":{\"login\":\"bob\"},\"state\":\"OPEN\","
+                        + "\"labels\":[{\"name\":\"bug\",\"color\":\"d73a4a\"}],\"updatedAt\":\"2026-01-01T00:00:00Z\","
+                        + "\"url\":\"https://github.com/upstream-org/r/issues/3\"},"
+                        + "{\"number\":2,\"title\":\"Old crash\",\"author\":{\"login\":\"bob\"},\"state\":\"CLOSED\","
+                        + "\"labels\":[],\"updatedAt\":\"2026-01-01T00:00:00Z\","
+                        + "\"url\":\"https://github.com/upstream-org/r/issues/2\"}]");
         Files.writeString(
                 bin.resolve("repo.json"),
                 "{\"nameWithOwner\":\"upstream-org/r\",\"defaultBranchRef\":{\"name\":\"main\"},"
@@ -337,6 +351,11 @@ class GitHubUiFlowsFxTest {
 
         List<Object> rows = FxTestSupport.callOnFx(panel::rows);
         assertInstanceOf(GitHubPanel.MoreRow.class, rows.get(rows.size() - 1), "the last row says more exist");
+        assertEquals(List.of("#51", "Change 51"), cellLabels(0), "a pull request's row: its number, then its title");
+        assertEquals(
+                List.of(tr("github.panel.more", GitHubListQuery.DEFAULT_LIMIT)),
+                cellLabels(rows.size() - 1),
+                "the last row reads as the link it is, with how many are shown");
         await(
                 "the resolved repository",
                 () -> "upstream-org/r"
@@ -386,6 +405,12 @@ class GitHubUiFlowsFxTest {
     void everySegmentHasACommandAndIsFocusable() throws Exception {
         FxTestSupport.runOnFx(() -> registry.run("github.showIssues"));
         await("the Issues segment", () -> panel.mode() == GitHubPanel.Mode.ISSUES);
+        await("the issue list", () -> panel.rows().size() == 2 && panel.rows().get(0) instanceof IssueListParser.Issue);
+        assertEquals(List.of("#3", "Crash on open  [bug]"), cellLabels(0), "an open issue's row names its labels");
+        assertEquals(
+                List.of("#2", "Old crash  [" + tr("github.panel.state.closed") + "]"),
+                cellLabels(1),
+                "a closed one says so");
         FxTestSupport.runOnFx(() -> registry.run("github.showPrs"));
         await("the Pull Requests segment", () -> panel.mode() == GitHubPanel.Mode.PRS);
 
@@ -403,6 +428,12 @@ class GitHubUiFlowsFxTest {
         await(
                 "the run list",
                 () -> panel.mode() == GitHubPanel.Mode.RUNS && panel.rows().size() == 1);
+        RunListParser.WorkflowRun run = (RunListParser.WorkflowRun)
+                FxTestSupport.callOnFx(() -> panel.rows().get(0));
+        assertEquals(
+                List.of(run.state().glyph(), "CI", "Build"),
+                cellLabels(0),
+                "a run's row: its state, its workflow, then its title");
         FxTestSupport.runOnFx(() -> panel.selectRow(0));
 
         // Closed: the selection is not on screen, so the command opens the window and asks instead.
@@ -727,6 +758,40 @@ class GitHubUiFlowsFxTest {
         } finally {
             Files.deleteIfExists(bin.resolve("branch.fail"));
             FxTestSupport.runOnFx(() -> github.windowFocusedForTest = () -> true);
+        }
+    }
+
+    /**
+     * The labels the list's cell for row {@code index} draws, in order. The window is laid out first, as a pulse
+     * would: the list makes and fills its cells only then, so a test that reads them must not leave it to the pulse.
+     */
+    private List<String> cellLabels(int index) throws Exception {
+        ListView<Object> list = FxTestSupport.field(panel, "list");
+        return FxTestSupport.callOnFx(() -> {
+            list.scrollTo(index);
+            for (int pass = 0; pass < 3; pass++) { // scrollTo lands on the next layout; a cell may need another
+                Parent root = list.getScene().getRoot();
+                root.applyCss();
+                root.layout();
+                for (Node node : list.lookupAll(".list-cell")) {
+                    if (node instanceof ListCell<?> cell && cell.getIndex() == index && !cell.isEmpty()) {
+                        List<String> texts = new ArrayList<>();
+                        collectLabels(cell.getGraphic(), texts);
+                        return texts;
+                    }
+                }
+            }
+            throw new AssertionError("no cell shows row " + index);
+        });
+    }
+
+    private static void collectLabels(Node node, List<String> into) {
+        if (node instanceof Labeled labeled) {
+            into.add(labeled.getText());
+        } else if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                collectLabels(child, into);
+            }
         }
     }
 
