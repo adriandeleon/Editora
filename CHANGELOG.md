@@ -158,6 +158,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not the Clojure CLI, and `clojure -M -m my-app.core` failed with "FileNotFoundException … -M". Such a file now runs
   on `java` with the package's Clojure jar and `clojure.main`; a `deps.edn` project that needs libraries says to
   install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
+- **The Project Map no longer brings back a file deleted since the last session.** When the Map was shown before
+  its look at the remembered places had finished (a slow disk, a busy machine), a file that was gone counted as
+  there: it came back as a Back/Forward place, the selection or a card. The Map now waits for the look, then
+  restores.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
 - **A Markdown preview read to its end stays at its end** when blocks there turn out taller, even just after a re-render:

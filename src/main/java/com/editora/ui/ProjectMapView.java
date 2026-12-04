@@ -1996,7 +1996,8 @@ final class ProjectMapView extends VBox {
      */
     void setRememberedPlace(com.editora.config.@Nullable ProjectMapState stored, Consumer<ProjectMapState> onChanged) {
         bearingsStored = stored;
-        bearingsLookAt(stored);
+        bearingsRestoreWaits = false;
+        bearingsLooking = stored != null && bearingsLookAt(stored, () -> bearingsLooked(stored)) ? stored : null;
         bearingsSink = onChanged == null ? state -> {} : onChanged;
         bearingsDebounce.setOnFinished(event -> {
             bearingsDebounceArmed = false;
@@ -2131,31 +2132,69 @@ final class ProjectMapView extends VBox {
     private static final Looked<Path, Boolean> BEARINGS_EXIST =
             new Looked<>("ProjectMapView.bearingsExists", Files::exists, Boolean.TRUE);
 
-    /** Looks at every place {@code stored} names, off the FX thread, for {@link #bearingsExists}. */
-    private static void bearingsLookAt(com.editora.config.@Nullable ProjectMapState stored) {
-        if (stored == null || stored.getRoot() == null || stored.getRoot().isBlank()) {
-            return;
+    /**
+     * Looks at every place {@code stored} names, off the FX thread, for {@link #bearingsExists}, then runs
+     * {@code landed} on the FX thread. False when nothing is looked at (no state, or a remote folder's).
+     */
+    private static boolean bearingsLookAt(com.editora.config.ProjectMapState stored, Runnable landed) {
+        if (stored.getRoot() == null || stored.getRoot().isBlank()) {
+            return false;
         }
         Path base;
         try {
             base = Path.of(stored.getRoot());
         } catch (RuntimeException invalid) {
-            return;
+            return false;
         }
         if (!Vfs.isLocal(base)) {
-            return;
+            return false;
         }
         List<String> named = new ArrayList<>(stored.getHistory());
         named.add(stored.getSelected());
         stored.getCards().forEach(card -> named.add(card.getPath()));
         Thread.ofVirtual().name("map-bearings-look").start(() -> {
-            for (String relative : named) {
-                Path p = bearingsResolve(base, relative);
-                if (p != null) {
-                    BEARINGS_EXIST.get(bearingsFile(p));
+            try {
+                for (String relative : named) {
+                    Path p = bearingsResolve(base, relative);
+                    if (p != null) {
+                        BEARINGS_EXIST.get(bearingsFile(p));
+                    }
                 }
+            } finally {
+                Platform.runLater(landed);
             }
         });
+        return true;
+    }
+
+    /**
+     * The remembered state whose places are being looked at off the FX thread ({@link #bearingsLookAt}), or null.
+     * Its restore waits for the look: asked before it lands, a place nothing had looked at yet answered "it exists"
+     * (the memo's cold answer), so a file deleted since the last session came back as a Back/Forward place, the
+     * selection or a card.
+     */
+    private com.editora.config.@Nullable ProjectMapState bearingsLooking;
+
+    /** Whether a restore was asked for while {@link #bearingsLooking}: it runs when the look lands. */
+    private boolean bearingsRestoreWaits;
+
+    /** The look at {@code stored}'s places has landed: a restore that waited for it runs now, as a view switch's. */
+    private void bearingsLooked(com.editora.config.ProjectMapState stored) {
+        if (bearingsLooking != stored) {
+            return; // another state was handed over since
+        }
+        bearingsLooking = null;
+        if (!bearingsRestoreWaits) {
+            return;
+        }
+        bearingsRestoreWaits = false;
+        if (disposed || !active || bearingsReady || bearingsStored != stored) {
+            return; // hidden: the next show restores it
+        }
+        surface.viewsRefit(); // the next rows apply its zoom and pan, then open its cards
+        bearingsRestore();
+        reload();
+        onExpandedChanged.run();
     }
 
     /**
@@ -2169,6 +2208,10 @@ final class ProjectMapView extends VBox {
         }
         Path current = root;
         if (current == null) {
+            return;
+        }
+        if (bearingsLooking != null && bearingsLooking == bearingsStored) {
+            bearingsRestoreWaits = true; // what is gone is known once the look lands (bearingsLooked)
             return;
         }
         bearingsReady = true;

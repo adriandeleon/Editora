@@ -7,12 +7,15 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.event.EventHandler;
 import javafx.scene.Node;
@@ -34,6 +37,7 @@ import com.editora.config.ProjectMapState;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -565,6 +569,55 @@ class ProjectMapBearingsReview3FxTest {
     }
 
     // --- B6: what the Map keeps across a restart -----------------------------------------------------------
+
+    /**
+     * The Map shown before the look at its remembered places has landed (a slow disk, a loaded machine): it waits
+     * for the look, then restores. Asked first, a place nothing had looked at yet answered "it exists", so a file
+     * deleted since the last session came back as a Back place (the B6 test failed that way on CI). Here the look is
+     * held until the map is showing.
+     */
+    @Test
+    void aPlaceGoneSinceTheLastSessionIsDroppedWhenTheMapShowsBeforeItsLookLands() throws Exception {
+        Path project = project();
+        ProjectMapState stored = new ProjectMapState();
+        stored.setRoot(project.toString());
+        stored.setExpanded(List.of("a", "b"));
+        stored.setHistory(List.of("a/f9.txt", "b", "b/x.txt"));
+        stored.setHistoryIndex(2);
+        stored.setSelected("b/x.txt");
+        Files.delete(project.resolve("a/f9.txt"));
+        CountDownLatch lookHeld = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        // Every look at whether a place exists is held, the map's own and any a cold ask starts behind it: nothing
+        // can know that a/f9.txt is gone until the map is showing.
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.equals("ProjectMapView.bearingsExists") && !Platform.isFxApplicationThread()) {
+                lookHeld.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        Harness h;
+        try {
+            h = open(project, stored, state -> {});
+            assertTrue(lookHeld.await(30, TimeUnit.SECONDS), "the look at the remembered places started");
+        } finally {
+            release.countDown();
+            BlockingSites.listenForTest(null);
+        }
+        try (Harness shown = h) {
+            waitForFx(() -> shown.history().contains(shown.b().resolve("x.txt"))
+                    && shown.b().resolve("x.txt").equals(selected(shown.surface())));
+            FxTestSupport.runOnFx(() -> {
+                assertFalse(shown.history().contains(shown.file(9)), "a place that is gone is dropped");
+                assertTrue(
+                        shown.history().containsAll(List.of(shown.b(), shown.b().resolve("x.txt"))));
+            });
+        }
+    }
 
     @Test
     void theOpenFoldersSelectionPlacesZoomAndCardsComeBackAfterARestartWithoutWhatIsGone() throws Exception {
