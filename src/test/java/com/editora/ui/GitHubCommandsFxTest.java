@@ -11,14 +11,23 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.github.Forge;
 import com.editora.github.GitHubListQuery;
+import com.editora.github.NotificationListParser.Notification;
+import com.editora.github.NotificationListParserTest;
 import com.editora.github.PrListParser;
 import com.editora.github.RunListParser;
 import org.fxmisc.richtext.CodeArea;
@@ -558,6 +567,269 @@ class GitHubCommandsFxTest {
         } finally {
             Confirm.answerWith(null);
         }
+    }
+
+    // --- notifications -----------------------------------------------------------------------------
+
+    /** The GitHub window's panel on its Notifications segment, fetched as the segment's button fetches it. */
+    private GitHubPanel showNotifications() throws Exception {
+        return showNotifications(false);
+    }
+
+    /** As {@link #showNotifications()}; {@code viaButton} presses the segment's own button instead. */
+    private GitHubPanel showNotifications(boolean viaButton) throws Exception {
+        GitHubPanel panel = FxTestSupport.field(w.fx.controller, "githubPanel");
+        GitWindowCoordinator windows = FxTestSupport.field(w.fx.controller, "gitWindows");
+        FxTestSupport.runOnFx(() -> {
+            if (viaButton) {
+                ToggleButton button = FxTestSupport.field(panel, "notificationsToggle");
+                button.fire();
+                return;
+            }
+            panel.select(GitHubPanel.Mode.NOTIFICATIONS);
+            windows.fetchForge(Forge.GITHUB, GitHubPanel.Mode.NOTIFICATIONS);
+        });
+        OverlayTestKit.await(
+                async,
+                "the notifications to be listed",
+                () -> panel.mode() == GitHubPanel.Mode.NOTIFICATIONS && panel.placeholderText() != null);
+        return panel;
+    }
+
+    /**
+     * Leaves the panel on Pull Requests, so that a later test's reload of the panel (after a rerun, say) asks gh for
+     * pull requests as before, not for notifications through {@code gh api}.
+     */
+    private void leaveNotifications() throws Exception {
+        GitHubPanel panel = FxTestSupport.field(w.fx.controller, "githubPanel");
+        FxTestSupport.runOnFx(() -> panel.select(GitHubPanel.Mode.PRS));
+    }
+
+    private static Notification notification(GitHubPanel panel, int row) throws Exception {
+        return (Notification) FxTestSupport.callOnFx(() -> panel.rows().get(row));
+    }
+
+    /** What row {@code row} shows, built by the list's own cell factory (no layout pass needed). */
+    private record Shown(List<Label> labels, List<MenuItem> menu) {
+        Label label(String styleClass) {
+            return labels.stream()
+                    .filter(l -> l.getStyleClass().contains(styleClass))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no ." + styleClass + " in " + texts()));
+        }
+
+        List<String> texts() {
+            return labels.stream().map(Label::getText).toList();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Shown rendered(GitHubPanel panel, int row) throws Exception {
+        ListView<Object> list = FxTestSupport.field(panel, "list");
+        return FxTestSupport.callOnFx(() -> {
+            ListCell<Object> cell = list.getCellFactory().call(list);
+            cell.updateListView(list);
+            cell.updateIndex(row);
+            List<Label> labels = new ArrayList<>();
+            collectLabels(cell.getGraphic(), labels);
+            ContextMenu menu = cell.getContextMenu();
+            return new Shown(labels, menu == null ? List.of() : List.copyOf(menu.getItems()));
+        });
+    }
+
+    private static void collectLabels(javafx.scene.Node node, List<Label> out) {
+        if (node instanceof Label l) {
+            out.add(l);
+        }
+        if (node instanceof javafx.scene.Parent parent) {
+            parent.getChildrenUnmodifiable().forEach(child -> collectLabels(child, out));
+        }
+    }
+
+    @Test
+    void theNotificationsSegmentListsTheThreadsAndAPullRequestOpensLikeItsOwnRow() throws Exception {
+        answer("api", NotificationListParserTest.FOUR);
+        try {
+            GitHubPanel panel = showNotifications(true);
+            assertEquals(4, FxTestSupport.callOnFx(() -> panel.rows().size()));
+            assertEquals(List.of("api repos/{owner}/{repo}/notifications?per_page=50"), calls("api"));
+            assertEquals("101", notification(panel, 0).id());
+
+            // A row shows its unread mark, its kind and title, and why it was sent; its menu offers Mark as Read only
+            // while it is unread.
+            Shown unread = rendered(panel, 0);
+            assertEquals("●", unread.label("github-unread").getText());
+            assertTrue(
+                    unread.texts().contains(tr("notifications.type.PullRequest")),
+                    unread.texts().toString());
+            assertTrue(unread.texts().contains("Add the thing"), unread.texts().toString());
+            assertTrue(
+                    unread.label("github-notification-meta")
+                            .getText()
+                            .startsWith(tr("notifications.reason.review_requested")),
+                    unread.texts().toString());
+            assertTrue(unread.labels().stream().anyMatch(l -> l.getStyleClass().contains("github-unread-title")));
+            assertEquals(
+                    List.of(
+                            tr("notifications.menu.markRead"),
+                            tr("github.panel.menu.open"),
+                            tr("github.panel.menu.copyUrl")),
+                    unread.menu().stream().map(MenuItem::getText).toList());
+            Shown read = rendered(panel, 1);
+            assertEquals(" ", read.label("github-unread").getText());
+            assertTrue(
+                    read.texts().contains(tr("notifications.type.Issue")),
+                    read.texts().toString());
+            assertFalse(read.labels().stream().anyMatch(l -> l.getStyleClass().contains("github-unread-title")));
+            assertEquals(2, read.menu().size(), "nothing to mark read");
+            FxTestSupport.runOnFx(() -> read.menu().get(1).fire()); // Copy URL
+            String copied =
+                    FxTestSupport.callOnFx(() -> Clipboard.getSystemClipboard().getString());
+            assertTrue(copied != null && copied.endsWith("/issues/12"), copied);
+            assertTrue(
+                    rendered(panel, 3).texts().contains(tr("notifications.type.Release")),
+                    rendered(panel, 3).texts().toString());
+
+            // The filter box matches the words a row shows, not only GitHub's own names for them.
+            FxTestSupport.runOnFx(() -> panel.typeFilter(tr("notifications.reason.review_requested")));
+            assertEquals(
+                    List.of("101"),
+                    FxTestSupport.callOnFx(() -> panel.rows().stream()
+                            .map(r -> ((Notification) r).id())
+                            .toList()));
+            FxTestSupport.runOnFx(() -> panel.typeFilter(""));
+
+            // Enter on a pull request's notification does what Enter on its row in Pull Requests does, and marks it
+            // read on GitHub.
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(0);
+                panel.activate();
+            });
+            awaitMessage(tr("status.github.prDiffEmpty", 7));
+            assertTrue(calls("pr diff").contains("pr diff 7"), calls("pr diff").toString());
+            OverlayTestKit.await(
+                    async,
+                    "the row to be shown read",
+                    () -> !notification(panel, 0).unread());
+            assertEquals(List.of("api -X PATCH notifications/threads/101"), calls("api -X PATCH"));
+            assertEquals(4, FxTestSupport.callOnFx(() -> panel.rows().size()), "the row stays until a refresh");
+
+            // Anything else opens in the browser, and is marked read if it was unread; a read one is only opened.
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(3); // the release's, unread
+                panel.activate();
+            });
+            OverlayTestKit.await(
+                    async,
+                    "the release's row to be shown read",
+                    () -> !notification(panel, 3).unread());
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(1); // the issue's, already read
+                panel.activate();
+            });
+            FxTestSupport.runOnFx(() -> {});
+            assertEquals(
+                    List.of("api -X PATCH notifications/threads/101", "api -X PATCH notifications/threads/104"),
+                    calls("api -X PATCH"));
+        } finally {
+            leaveNotifications();
+        }
+    }
+
+    @Test
+    void markReadMarksTheSelectedThreadAndMarkAllTheRepositorysThenListsThemAgain() throws Exception {
+        answer("api", NotificationListParserTest.FOUR);
+        try {
+            GitHubPanel panel = showNotifications();
+            FxTestSupport.runOnFx(() -> panel.selectRow(2)); // the check suite's, unread
+            assertEquals(
+                    GitHubPanel.RowAnswer.RUN,
+                    FxTestSupport.callOnFx(() -> panel.rowAnswer(GitHubPanel.RowAction.MARK_READ, true)));
+            FxTestSupport.runOnFx(() -> panel.perform(GitHubPanel.RowAction.MARK_READ));
+            awaitMessage(tr("status.notifications.markedRead"));
+            assertEquals(List.of("api -X PATCH notifications/threads/103"), calls("api -X PATCH"));
+            assertFalse(notification(panel, 2).unread());
+            assertEquals(
+                    GitHubPanel.RowAnswer.ALREADY_READ,
+                    FxTestSupport.callOnFx(() -> panel.rowAnswer(GitHubPanel.RowAction.MARK_READ, true)),
+                    "the row is still the one selected, and read now");
+
+            FxTestSupport.runOnFx(github::markAllNotificationsRead);
+            awaitMessage(tr("status.notifications.allRead"));
+            List<String> put = calls("api -X PUT");
+            assertEquals(1, put.size());
+            assertTrue(
+                    put.get(0).matches("api -X PUT repos/\\{owner}/\\{repo}/notifications -f last_read_at=\\d{4}-.+Z"),
+                    put.get(0));
+            // The list is fetched again; wait for it, so that its answer does not land in the next test.
+            OverlayTestKit.await(
+                    async,
+                    "the list to be fetched again",
+                    () -> calls("api repos/").size() == 2
+                            && panel.placeholderText() != null
+                            && panel.rows().size() == 4);
+
+            refuse("api", "gh: Server Error (HTTP 500)\n");
+            OverlayTestKit.Shown error =
+                    errorDialog(tr("status.notifications.markAllFailed"), github::markAllNotificationsRead);
+            assertTrue(error.content().contains("HTTP 500"), error.content());
+
+            // A token without the scope is told how to add it, from either command.
+            String scope = tr("notifications.scopeNeeded", GitHubCoordinator.SCOPE_COMMAND);
+            refuse("api", "gh: Resource not accessible by personal access token (HTTP 403)\n");
+            OverlayTestKit.Shown scoped =
+                    errorDialog(tr("status.notifications.markAllFailed"), github::markAllNotificationsRead);
+            assertTrue(scoped.content().contains(scope), scoped.content());
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(0);
+                panel.perform(GitHubPanel.RowAction.MARK_READ);
+            });
+            awaitMessage(scope);
+            assertTrue(notification(panel, 0).unread(), "a refused mark leaves the row unread");
+        } finally {
+            leaveNotifications();
+        }
+    }
+
+    @Test
+    void aTokenWithoutTheScopeIsToldHowToAddItAndAnEmptyListSaysSo() throws Exception {
+        try {
+            refuse("api", "gh: Resource not accessible by personal access token (HTTP 403)\n");
+            GitHubPanel panel = showNotifications();
+            String scope = tr("notifications.scopeNeeded", GitHubCoordinator.SCOPE_COMMAND);
+            assertEquals(scope, FxTestSupport.callOnFx(panel::placeholderText));
+            assertTrue(scope.contains("gh auth refresh -s notifications"), scope);
+            assertEquals(List.of(), FxTestSupport.callOnFx(panel::rows));
+
+            Files.delete(bin.resolve("fail.api"));
+            answer("api", "[]");
+            showNotifications();
+            assertEquals(tr("notifications.panel.noUnread"), FxTestSupport.callOnFx(panel::placeholderText));
+        } finally {
+            leaveNotifications();
+        }
+    }
+
+    @Test
+    void theNotificationsAreGitHubsOnly() throws Exception {
+        CommandRegistry registry = FxTestSupport.field(w.fx.controller, "registry");
+        List<String> ids = List.of("showNotifications", "markNotificationRead", "markAllNotificationsRead");
+        for (String id : ids) {
+            assertTrue(registry.get("github." + id).isPresent(), "github." + id);
+            assertFalse(registry.get("gitlab." + id).isPresent(), "gitlab." + id + " is not registered");
+        }
+        assertTrue(registry.get("gitlab.showRuns").isPresent(), "GitLab's own commands are registered");
+
+        GitWindowCoordinator windows = FxTestSupport.field(w.fx.controller, "gitWindows");
+        GitHubPanel gitHub = FxTestSupport.field(w.fx.controller, "githubPanel");
+        boolean[] shown = FxTestSupport.callOnFx(() -> {
+            GitHubPanel gitLab = new GitHubPanel(Forge.GITLAB, windows.forgeActions(Forge.GITLAB));
+            ToggleButton gitLabs = FxTestSupport.field(gitLab, "notificationsToggle");
+            ToggleButton gitHubs = FxTestSupport.field(gitHub, "notificationsToggle");
+            return new boolean[] {gitHubs.isVisible(), gitLabs.isVisible() || gitLabs.isManaged()};
+        });
+        assertTrue(shown[0], "GitHub's window has the segment");
+        assertFalse(shown[1], "GitLab's has none");
     }
 
     // --- links -------------------------------------------------------------------------------------

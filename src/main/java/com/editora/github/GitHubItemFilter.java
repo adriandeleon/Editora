@@ -3,6 +3,7 @@ package com.editora.github;
 import java.util.Locale;
 
 import com.editora.github.IssueListParser.Issue;
+import com.editora.github.NotificationListParser.Notification;
 import com.editora.github.PrListParser.PullRequest;
 import com.editora.github.RunListParser.WorkflowRun;
 
@@ -18,8 +19,9 @@ public final class GitHubItemFilter {
     private GitHubItemFilter() {}
 
     /**
-     * Whether {@code item} (a {@link PullRequest}, {@link Issue} or {@link WorkflowRun}) matches
-     * {@code query}. A blank query matches everything; an unknown item type is kept rather than hidden.
+     * Whether {@code item} (a {@link PullRequest}, {@link Issue}, {@link WorkflowRun} or {@link Notification}) matches
+     * {@code query}. A notification's type and reason match as GitHub writes them; the window adds the words it
+     * shows. A blank query matches everything; an unknown item type is kept rather than hidden.
      */
     public static boolean matches(Object item, String query) {
         String q = normalize(query);
@@ -48,6 +50,13 @@ public final class GitHubItemFilter {
                     || contains(run.event(), q)
                     || contains(run.status(), q)
                     || contains(run.conclusion(), q);
+        }
+        if (item instanceof Notification n) {
+            int number = n.number();
+            return (number > 0 && contains(String.valueOf(number), q))
+                    || contains(n.title(), q)
+                    || contains(n.type(), q)
+                    || contains(n.reason(), q);
         }
         return true;
     }

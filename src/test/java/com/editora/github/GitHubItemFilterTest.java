@@ -81,6 +81,24 @@ class GitHubItemFilterTest {
         assertFalse(GitHubItemFilter.matches(run(), "success"));
     }
 
+    @Test
+    void notificationsMatchOnTitleNumberTypeAndReason() {
+        NotificationListParser.Notification n = new NotificationListParser.Notification(
+                "9",
+                true,
+                "Crash on save",
+                "Issue",
+                "https://api.github.com/repos/o/r/issues/77",
+                "review_requested",
+                "",
+                "");
+        assertTrue(GitHubItemFilter.matches(n, "crash"));
+        assertTrue(GitHubItemFilter.matches(n, "#77"));
+        assertTrue(GitHubItemFilter.matches(n, "issue"));
+        assertTrue(GitHubItemFilter.matches(n, "review_req"));
+        assertFalse(GitHubItemFilter.matches(n, "9"), "the thread id is not shown, so it does not match");
+    }
+
     /** A row type the filter doesn't model must stay visible rather than silently vanish. */
     @Test
     void unknownItemTypesAreKept() {

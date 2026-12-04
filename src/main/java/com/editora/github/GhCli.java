@@ -216,6 +216,51 @@ final class GhCli implements ForgeCli {
     }
 
     @Override
+    public boolean supportsNotifications() {
+        return true;
+    }
+
+    /**
+     * {@code gh api repos/{owner}/{repo}/notifications?per_page=50[&all=true][&page=n]}, page after page until
+     * {@code limit} rows are in or a page comes back short: gh has no command for notifications, and
+     * {@code --paginate} would read every page there is.
+     */
+    @Override
+    public GitHubService.NotificationListResult listNotifications(Calls c, boolean all, int limit) {
+        List<NotificationListParser.Notification> out = new java.util.ArrayList<>();
+        for (int page = 1; ; page++) {
+            ProcessRunner.Result r = c.logged(NETWORK, "api", NotificationListParser.endpoint(all, page));
+            if (!r.ok()) {
+                return new GitHubService.NotificationListResult(false, List.of(), false, r.message());
+            }
+            List<NotificationListParser.Notification> got = NotificationListParser.parse(r.out());
+            out.addAll(got);
+            if (got.size() < NotificationListParser.PAGE_SIZE) {
+                return new GitHubService.NotificationListResult(true, out, false, "");
+            }
+            if (out.size() >= limit || c.cancelled()) {
+                return new GitHubService.NotificationListResult(true, out, true, "");
+            }
+        }
+    }
+
+    /** {@code gh api -X PATCH notifications/threads/<id>}: GitHub answers 205 and nothing else. */
+    @Override
+    public ProcessRunner.Result markNotificationRead(Calls c, String threadId) {
+        if (!threadId.matches("\\d{1,20}")) {
+            return new ProcessRunner.Result(1, "", "not a notification thread: " + threadId); // never a path or option
+        }
+        return c.logged(NETWORK, "api", "-X", "PATCH", "notifications/threads/" + threadId);
+    }
+
+    /** {@code gh api -X PUT repos/{owner}/{repo}/notifications -f last_read_at=<time>}: this repository's only. */
+    @Override
+    public ProcessRunner.Result markAllNotificationsRead(Calls c, String lastReadAt) {
+        return c.logged(
+                NETWORK, "api", "-X", "PUT", "repos/{owner}/{repo}/notifications", "-f", "last_read_at=" + lastReadAt);
+    }
+
+    @Override
     public boolean supportsRunJobs() {
         return true;
     }

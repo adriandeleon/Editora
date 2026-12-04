@@ -602,6 +602,7 @@ final class MenuBarModel {
                                                 "github.showPrs",
                                                 "github.showIssues",
                                                 "github.showRuns",
+                                                "github.showNotifications",
                                                 SEPARATOR,
                                                 "github.createPr",
                                                 "github.viewPrDiff",

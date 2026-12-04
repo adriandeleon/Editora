@@ -54,6 +54,7 @@ import com.editora.github.GitHubListQuery;
 import com.editora.github.GitHubRemote;
 import com.editora.github.GitHubService;
 import com.editora.github.IssueListParser;
+import com.editora.github.NotificationListParser;
 import com.editora.github.PrCreateArgs;
 import com.editora.github.PrDraft;
 import com.editora.github.PrFilesParser;
@@ -1189,6 +1190,103 @@ final class GitHubCoordinator {
         if (refused != null) {
             onError.accept(refused);
         }
+    }
+
+    // --- notifications (GitHub's) ----------------------------------------------------------------
+
+    /** What a notification message names as the way to give gh's token the scope notifications need. */
+    static final String SCOPE_COMMAND = "gh auth refresh -s notifications";
+
+    /** Whether this forge's notifications can be shown here: GitHub's. */
+    boolean supportsNotifications() {
+        return service.supportsNotifications();
+    }
+
+    /**
+     * Fetches the repository's notifications for the tool window: the unread ones, or all of them when {@code query}'s
+     * state is {@link GitHubListQuery.State#ALL}, at least its limit of them. As {@link #fetchPrs}, exactly one of the
+     * callbacks runs; a token without the scope to read notifications gets a message that says which scope and how
+     * to add it, not gh's bare "HTTP 403".
+     */
+    void fetchNotifications(
+            GitHubListQuery query,
+            Consumer<GitHubListQuery.Page<NotificationListParser.Notification>> onResult,
+            Consumer<String> onError) {
+        if (!service.supportsNotifications()) {
+            onError.accept(tr("status.notifications.unsupported"));
+            return;
+        }
+        String refused = readyIn(null, dir -> {
+            panelDir = dir;
+            service.listNotifications(dir, query.state() == GitHubListQuery.State.ALL, query.limit(), res -> {
+                if (res.ok()) {
+                    onResult.accept(new GitHubListQuery.Page<>(res.notifications(), res.more()));
+                } else if (NotificationListParser.scopeMissing(res.error())) {
+                    String message = tr("notifications.scopeNeeded", SCOPE_COMMAND);
+                    host.setStatus(message);
+                    onError.accept(message);
+                } else {
+                    listFailed(tr("status.notifications.listFailed"), res.error(), onError);
+                }
+            });
+        });
+        if (refused != null) {
+            onError.accept(refused);
+        }
+    }
+
+    /**
+     * Marks notification thread {@code threadId} read on GitHub, then runs {@code onRead} (the window shows the row
+     * read). {@code say} reports it on the status line: the Mark as Read command does; opening a notification, which
+     * marks it read too, leaves the status line to what it opened. A refusal is said either way.
+     */
+    void markNotificationRead(String threadId, boolean say, Runnable onRead) {
+        if (!service.supportsNotifications()) {
+            host.setStatus(tr("status.notifications.unsupported"));
+            return;
+        }
+        readyIn(
+                panelDir,
+                dir -> service.markNotificationRead(dir, threadId, r -> {
+                    if (r.ok()) {
+                        onRead.run();
+                        if (say) {
+                            host.setStatus(tr("status.notifications.markedRead"));
+                        }
+                    } else {
+                        host.setStatus(
+                                NotificationListParser.scopeMissing(r.message())
+                                        ? tr("notifications.scopeNeeded", SCOPE_COMMAND)
+                                        : failureLine(tr("status.notifications.markReadFailed"), r.message()));
+                    }
+                }));
+    }
+
+    /**
+     * Marks every notification of the repository read, up to now ({@code github.markAllNotificationsRead}), then
+     * fetches the tool window's list again.
+     */
+    void markAllNotificationsRead() {
+        if (!service.supportsNotifications()) {
+            host.setStatus(tr("status.notifications.unsupported"));
+            return;
+        }
+        readyIn(panelDir, dir -> {
+            host.setStatus(tr("status.notifications.markingAll"));
+            String now = java.time.Instant.now()
+                    .truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                    .toString();
+            service.markAllNotificationsRead(dir, now, r -> {
+                if (r.ok()) {
+                    host.setStatus(tr("status.notifications.allRead"));
+                    ops.reloadGitHubPanel();
+                } else if (NotificationListParser.scopeMissing(r.message())) {
+                    ghError(tr("status.notifications.markAllFailed"), tr("notifications.scopeNeeded", SCOPE_COMMAND));
+                } else {
+                    ghError(tr("status.notifications.markAllFailed"), r.message());
+                }
+            });
+        });
     }
 
     /** Most working directories whose repository is remembered; the least recently shown goes first. */

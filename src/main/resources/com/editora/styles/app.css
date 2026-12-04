@@ -2934,6 +2934,10 @@
 .git-tree .github-run-cancelled { -fx-text-fill: -color-fg-muted; }
 .git-tree .github-run-skipped { -fx-text-fill: -color-fg-muted; }
 .git-tree .github-run-unknown { -fx-text-fill: -color-fg-muted; }
+/* The Notifications segment: an unread thread's dot and title stand out; why it came and when are quieter. */
+.git-tree .github-unread { -fx-text-fill: -color-accent-fg; }
+.git-tree .github-unread-title { -fx-font-weight: bold; }
+.git-tree .github-notification-meta { -fx-text-fill: -color-fg-muted; }
 /* PR review tab (GitHub "Files changed" style): a centered scrolling column of file rows. Font sizes are
    em-relative so setFontScale scales the whole tree with the editor text zoom. */
 .pr-review-pane { -fx-background-color: -color-bg-default; }

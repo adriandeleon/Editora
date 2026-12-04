@@ -96,6 +96,33 @@ public interface ForgeCli {
     ProcessRunner.Result runCancel(Calls c, long id);
 
     /**
+     * Whether this forge's notifications of the repository can be listed and marked read here ({@link
+     * #listNotifications}, {@link #markNotificationRead}, {@link #markAllNotificationsRead}). GitHub's; GitLab's
+     * To-Dos are not wired.
+     */
+    default boolean supportsNotifications() {
+        return false;
+    }
+
+    /**
+     * The repository's notifications, unread ones or {@code all}, at least {@code limit} of them when there are that
+     * many: whole pages, so a full last page says there may be more.
+     */
+    default GitHubService.NotificationListResult listNotifications(Calls c, boolean all, int limit) {
+        return new GitHubService.NotificationListResult(false, List.of(), false, UNSUPPORTED);
+    }
+
+    /** Marks notification thread {@code threadId} read. */
+    default ProcessRunner.Result markNotificationRead(Calls c, String threadId) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /** Marks the repository's notifications up to {@code lastReadAt} (ISO-8601) read. */
+    default ProcessRunner.Result markAllNotificationsRead(Calls c, String lastReadAt) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /**
      * Whether a run can be drilled into here: its jobs, one job's log, and the artifacts it uploaded ({@link #runJobs},
      * {@link #jobLog}, {@link #runArtifacts}, {@link #downloadArtifact}). GitHub's; GitLab's are not wired yet.
      */

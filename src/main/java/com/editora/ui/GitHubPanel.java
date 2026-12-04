@@ -46,21 +46,25 @@ import com.editora.github.Forge;
 import com.editora.github.GitHubItemFilter;
 import com.editora.github.GitHubListQuery;
 import com.editora.github.IssueListParser.Issue;
+import com.editora.github.NotificationListParser;
+import com.editora.github.NotificationListParser.Notification;
 import com.editora.github.PrListParser.PullRequest;
 import com.editora.github.RunListParser.RunState;
 import com.editora.github.RunListParser.WorkflowRun;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The GitHub tool window: a segmented <b>Pull Requests | Issues | Runs</b> list. Selecting a segment asks the
- * controller (via {@link Actions}) to fetch that list lazily; double-click / Enter reviews a PR's diff, opens
- * an issue on GitHub, or — for a <em>failed</em> workflow run — dumps its failure log into the shared Build
- * Output console (where the stack frames are clickable). A row's context menu offers check-out / review-diff
- * for a PR and view-log / rerun / rerun-failed / cancel for a run, plus open-on-GitHub / copy-URL. Purely a
- * view — the controller (through {@code GitHubCoordinator}) runs {@code gh}. Registered default-hidden and
- * available only inside a GitHub repo that has open PRs/issues or workflow runs.
+ * The GitHub tool window: a segmented <b>Pull Requests | Issues | Runs | Notifications</b> list (Notifications,
+ * the repository's notification threads, on GitHub only). Selecting a segment asks the controller (via
+ * {@link Actions}) to fetch that list lazily; double-click / Enter reviews a PR's diff, opens an issue on
+ * GitHub, or — for a <em>failed</em> workflow run — dumps its failure log into the shared Build Output console
+ * (where the stack frames are clickable); a notification opens what it is about and is marked read. A row's context
+ * menu offers check-out / review-diff for a PR, view-log / rerun / rerun-failed / cancel for a run and mark-as-read
+ * for a notification, plus open-on-GitHub / copy-URL. Purely a view — the controller (through
+ * {@code GitHubCoordinator}) runs {@code gh}. Registered default-hidden and available only inside a GitHub repo
+ * that has open PRs/issues or workflow runs.
  *
- * <p>All three segments share one filter field and one keyboard flow (the {@link GitLogPanel} shape): typing
+ * <p>All the segments share one filter field and one keyboard flow (the {@link GitLogPanel} shape): typing
  * narrows the visible rows via {@link GitHubItemFilter}, {@code C-n}/{@code C-p} (and bare {@code n}/{@code p},
  * which are free — the list holds no text input) move the selection, and Enter activates.
  *
@@ -73,11 +77,13 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitHubPanel extends VBox implements ToolWindowContent {
 
-    /** Which segment is showing (a boolean can't hold three states). */
+    /** Which segment is showing (a boolean can't hold four states). */
     public enum Mode {
         PRS,
         ISSUES,
-        RUNS
+        RUNS,
+        /** The repository's GitHub notifications; the segment is not shown for GitLab. */
+        NOTIFICATIONS
     }
 
     /** Operations the panel asks the controller to perform. */
@@ -104,6 +110,15 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         void rerunRun(long runId, boolean failedOnly);
 
         void cancelRun(long runId);
+
+        /** Lists the repository's notifications (the Notifications segment, GitHub's). */
+        default void showNotifications() {}
+
+        /** Mark as Read: notification thread {@code threadId}, said on the status line. */
+        default void markNotificationRead(String threadId) {}
+
+        /** A notification was opened: it is marked read on GitHub too, quietly. */
+        default void notificationOpened(String threadId) {}
 
         /** Whether a run can be drilled into here: its jobs and its artifacts (GitHub's runs). */
         default boolean supportsRunJobs() {
@@ -147,6 +162,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         CHECKOUT_PR,
         /** Review the selected pull request's changes. */
         REVIEW_PR,
+        /** Mark the selected notification read. */
+        MARK_READ,
         /** Show Jobs… of the selected run. */
         JOBS,
         /** Download Artifacts… of the selected run. */
@@ -166,7 +183,9 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         STILL_ACTIVE("status.github.row.stillActive"),
         /** The run waits for approval on GitHub: there is nothing to re-run here. */
         AWAITING_APPROVAL("status.github.row.awaitingApproval"),
-        NO_URL("status.github.noUrl");
+        NO_URL("status.github.noUrl"),
+        NOT_A_NOTIFICATION("status.notifications.row.notANotification"),
+        ALREADY_READ("status.notifications.row.alreadyRead");
 
         private final String messageKey;
 
@@ -198,6 +217,12 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         if (action == RowAction.CHECKOUT_PR || action == RowAction.REVIEW_PR) {
             return selected instanceof PullRequest ? RowAnswer.RUN : RowAnswer.NOT_A_PR;
         }
+        if (action == RowAction.MARK_READ) {
+            if (!(selected instanceof Notification n)) {
+                return RowAnswer.NOT_A_NOTIFICATION;
+            }
+            return n.unread() ? RowAnswer.RUN : RowAnswer.ALREADY_READ;
+        }
         if (!(selected instanceof WorkflowRun run)) {
             return RowAnswer.NOT_A_RUN;
         }
@@ -209,7 +234,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                         : state.awaitingApproval() ? RowAnswer.AWAITING_APPROVAL : RowAnswer.RUN;
             case RERUN_FAILED, VIEW_LOG -> state.failed() ? RowAnswer.RUN : RowAnswer.NOT_FAILED;
             case CANCEL -> state.active() ? RowAnswer.RUN : RowAnswer.NOT_ACTIVE;
-            case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR, JOBS, ARTIFACTS -> RowAnswer.RUN;
+            case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR, MARK_READ, JOBS, ARTIFACTS -> RowAnswer.RUN;
         };
     }
 
@@ -218,6 +243,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             case PullRequest pr -> pr.url();
             case Issue issue -> issue.url();
             case WorkflowRun run -> run.url();
+            case Notification n -> n.htmlUrl();
             default -> "";
         };
         return url == null ? "" : url;
@@ -227,6 +253,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     private final ToggleButton prsToggle = new ToggleButton();
     private final ToggleButton issuesToggle = new ToggleButton();
     private final ToggleButton runsToggle = new ToggleButton();
+    private final ToggleButton notificationsToggle = new ToggleButton();
     private final TextField filterField = new TextField();
     /**
      * Unfiltered rows for the showing segment; {@link #list} renders a {@link FilteredList} view over this,
@@ -281,6 +308,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     private final Map<Mode, Integer> limits = new EnumMap<>(Mode.class);
     /** Set while the filter controls are being synchronized to a segment, so that is not taken for a choice. */
     private boolean syncingFilter;
+    /** The segment the state filter's choices are for: the notifications' are named Unread / All. */
+    private Mode filterMode = Mode.PRS;
     /** After "load more": the index of the first new row, selected when the longer list arrives. */
     private int selectAfterLoad = -1;
 
@@ -303,6 +332,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         prsToggle.setText(forge.tr("github.panel.prs"));
         issuesToggle.setText(forge.tr("github.panel.issues"));
         runsToggle.setText(forge.tr("github.panel.runs"));
+        notificationsToggle.setText(forge.tr("notifications.panel.segment"));
         placeholder.setText(forge.tr("github.panel.noPrs"));
         mineToggle.setText(forge.tr("github.panel.mine"));
         this.loading = buildLoading();
@@ -315,8 +345,13 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         prsToggle.setToggleGroup(group);
         issuesToggle.setToggleGroup(group);
         runsToggle.setToggleGroup(group);
+        notificationsToggle.setToggleGroup(group);
         prsToggle.setSelected(true);
-        for (ToggleButton t : List.of(prsToggle, issuesToggle, runsToggle)) {
+        // GitHub's notifications; GitLab's To-Dos are not wired, so its window has no such segment.
+        boolean notifications = forge == Forge.GITHUB;
+        notificationsToggle.setVisible(notifications);
+        notificationsToggle.setManaged(notifications);
+        for (ToggleButton t : List.of(prsToggle, issuesToggle, runsToggle, notificationsToggle)) {
             t.getStyleClass().add("github-tab");
             // Reachable with Tab (and Space selects): the segments were mouse-only, with a palette command
             // for Runs alone, so Issues could not be reached from the keyboard at all.
@@ -334,6 +369,10 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         runsToggle.setOnAction(e -> {
             selectSegment(Mode.RUNS);
             actions.showRuns();
+        });
+        notificationsToggle.setOnAction(e -> {
+            selectSegment(Mode.NOTIFICATIONS);
+            actions.showNotifications();
         });
 
         Button createPr = commandButton(Icons.newFile(), forge.cmd("createPr"), actions::createPr);
@@ -373,9 +412,13 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         stateFilter.setConverter(new StringConverter<>() {
             @Override
             public String toString(GitHubListQuery.State state) {
-                return state == null
-                        ? ""
-                        : forge.tr("github.panel.state." + state.name().toLowerCase(Locale.ROOT));
+                if (state == null) {
+                    return "";
+                }
+                if (filterMode == Mode.NOTIFICATIONS && state == GitHubListQuery.State.OPEN) {
+                    return forge.tr("notifications.panel.unread"); // the notifications' "open" is "unread"
+                }
+                return forge.tr("github.panel.state." + state.name().toLowerCase(Locale.ROOT));
             }
 
             @Override
@@ -419,7 +462,17 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         syncFilterControls(Mode.PRS);
 
         HBox toolbar = UiZoom.spacing(
-                new HBox(prsToggle, issuesToggle, runsToggle, spacer, busy, stateFilter, mineToggle, createPr, refresh),
+                new HBox(
+                        prsToggle,
+                        issuesToggle,
+                        runsToggle,
+                        notificationsToggle,
+                        spacer,
+                        busy,
+                        stateFilter,
+                        mineToggle,
+                        createPr,
+                        refresh),
                 2);
         toolbar.getStyleClass().add("git-toolbar");
         toolbar.setAlignment(Pos.CENTER_LEFT);
@@ -485,7 +538,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         // The "load more" row is not an item to filter: it stays, so a filtered list still says it is partial.
         visibleItems.setPredicate(item -> item instanceof MoreRow
                 || (item instanceof SearchRow s && s.text().equals(q))
-                || GitHubItemFilter.matches(item, query));
+                || GitHubItemFilter.matches(item, query)
+                || (item instanceof Notification n && wordsMatch(n, q)));
         offerSearch(q);
     }
 
@@ -496,7 +550,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     private void offerSearch(String q) {
         boolean more = allItems.stream().anyMatch(i -> i instanceof MoreRow);
         boolean anyMatch = visibleItems.stream().anyMatch(i -> !(i instanceof MoreRow) && !(i instanceof SearchRow));
-        boolean offer = !q.isEmpty() && more && !anyMatch && mode() != Mode.RUNS;
+        boolean offer = !q.isEmpty() && more && !anyMatch && searchable(mode());
         boolean offered = allItems.stream()
                 .anyMatch(i -> i instanceof SearchRow s && s.text().equals(q));
         if (offer == offered
@@ -526,37 +580,55 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     // --- the server-side filter (state / mine / limit) -------------------------------------------
 
     private static int defaultLimit(Mode mode) {
-        return mode == Mode.RUNS ? GitHubListQuery.DEFAULT_RUN_LIMIT : GitHubListQuery.DEFAULT_LIMIT;
+        return switch (mode) {
+            case RUNS -> GitHubListQuery.DEFAULT_RUN_LIMIT;
+            case NOTIFICATIONS -> NotificationListParser.PAGE_SIZE; // a page of GitHub's
+            case PRS, ISSUES -> GitHubListQuery.DEFAULT_LIMIT;
+        };
+    }
+
+    /** Whether GitHub can be searched for {@code mode}'s items: pull requests and issues only. */
+    private static boolean searchable(Mode mode) {
+        return mode == Mode.PRS || mode == Mode.ISSUES;
     }
 
     /** What {@code mode}'s list asks {@code gh} for — the controller passes it to the fetch. */
     public GitHubListQuery query(Mode mode) {
         return new GitHubListQuery(
                 states.getOrDefault(mode, GitHubListQuery.State.OPEN),
-                mode != Mode.RUNS && mineToggle.isSelected(),
+                searchable(mode) && mineToggle.isSelected(),
                 limits.getOrDefault(mode, defaultLimit(mode)),
-                mode == Mode.RUNS ? "" : serverSearch);
+                searchable(mode) ? serverSearch : "");
     }
 
-    /** Shows the filter controls that apply to {@code mode}: runs have neither a state nor "mine" here. */
+    /**
+     * Shows the filter controls that apply to {@code mode}: runs have neither a state nor "mine" here, and
+     * notifications a state (unread or all) but no "mine".
+     */
     private void syncFilterControls(Mode mode) {
         syncingFilter = true;
         try {
+            filterMode = mode;
             boolean filterable = mode != Mode.RUNS;
             stateFilter.setVisible(filterable);
             stateFilter.setManaged(filterable);
-            mineToggle.setVisible(filterable);
-            mineToggle.setManaged(filterable);
+            mineToggle.setVisible(searchable(mode));
+            mineToggle.setManaged(searchable(mode));
             if (filterable) {
+                stateFilter.setValue(null); // the same value under another name (Open / Unread) is still relabelled
                 stateFilter
                         .getItems()
                         .setAll(
-                                mode == Mode.PRS
-                                        ? List.of(GitHubListQuery.State.values())
-                                        : List.of(
+                                switch (mode) {
+                                    case PRS -> List.of(GitHubListQuery.State.values());
+                                    case NOTIFICATIONS ->
+                                        List.of(GitHubListQuery.State.OPEN, GitHubListQuery.State.ALL);
+                                    case ISSUES, RUNS ->
+                                        List.of(
                                                 GitHubListQuery.State.OPEN,
                                                 GitHubListQuery.State.CLOSED,
-                                                GitHubListQuery.State.ALL));
+                                                GitHubListQuery.State.ALL);
+                                });
                 stateFilter.setValue(states.getOrDefault(mode, GitHubListQuery.State.OPEN));
             }
         } finally {
@@ -585,12 +657,19 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             case PRS -> actions.showPrs();
             case ISSUES -> actions.showIssues();
             case RUNS -> actions.showRuns();
+            case NOTIFICATIONS -> actions.showNotifications();
         }
     }
 
     /** The empty-list text of {@code mode} under its current filter. */
     private String emptyText(Mode mode) {
         GitHubListQuery q = query(mode);
+        if (mode == Mode.NOTIFICATIONS) {
+            return forge.tr(
+                    q.state() == GitHubListQuery.State.ALL
+                            ? "notifications.panel.none"
+                            : "notifications.panel.noUnread");
+        }
         if (mode != Mode.RUNS
                 && (q.state() != GitHubListQuery.State.OPEN
                         || q.mine()
@@ -602,6 +681,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                     case PRS -> "github.panel.noPrs";
                     case ISSUES -> "github.panel.noIssues";
                     case RUNS -> "github.panel.noRuns";
+                    case NOTIFICATIONS -> "notifications.panel.noUnread"; // answered above
                 });
     }
 
@@ -662,6 +742,11 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             actions.copyUrl(urlOf(sel));
         } else if (action == RowAction.OPEN_URL) {
             actions.openUrl(urlOf(sel));
+            if (sel instanceof Notification n && n.unread()) {
+                actions.notificationOpened(n.id());
+            }
+        } else if (action == RowAction.MARK_READ && sel instanceof Notification n) {
+            actions.markNotificationRead(n.id());
         } else if (sel instanceof PullRequest pr) {
             if (action == RowAction.CHECKOUT_PR) {
                 actions.checkoutPr(pr.number());
@@ -676,7 +761,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 case VIEW_LOG -> actions.viewRunLog(run.databaseId(), run.workflowName());
                 case JOBS -> actions.showRunJobs(run.databaseId(), run.workflowName());
                 case ARTIFACTS -> actions.downloadRunArtifacts(run.databaseId(), run.workflowName());
-                case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR -> {}
+                case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR, MARK_READ -> {}
             }
         }
     }
@@ -811,6 +896,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             case PRS -> prsToggle.setSelected(true);
             case ISSUES -> issuesToggle.setSelected(true);
             case RUNS -> runsToggle.setSelected(true);
+            case NOTIFICATIONS -> notificationsToggle.setSelected(true);
         }
         syncFilterControls(mode);
         serverSearch = ""; // a search of the previous segment's items is no search of these
@@ -843,6 +929,9 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     public Mode mode() {
         if (issuesToggle.isSelected()) {
             return Mode.ISSUES;
+        }
+        if (notificationsToggle.isSelected()) {
+            return Mode.NOTIFICATIONS;
         }
         return runsToggle.isSelected() ? Mode.RUNS : Mode.PRS;
     }
@@ -919,6 +1008,32 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         }
     }
 
+    /** Replaces the list with the repository's notifications; {@code more} adds the "load more" row. */
+    public void setNotifications(List<Notification> notifications, boolean more) {
+        if (accept(Mode.NOTIFICATIONS)) {
+            notificationsToggle.setSelected(true);
+            setRows(Mode.NOTIFICATIONS, notifications, more);
+        }
+    }
+
+    /**
+     * Shows notification thread {@code threadId} read, once GitHub has marked it so. The row stays where it is,
+     * selected if it was, until the list is fetched again: a row that vanished under the caret would be a surprise.
+     */
+    public void notificationRead(String threadId) {
+        for (int i = 0; i < allItems.size(); i++) {
+            if (allItems.get(i) instanceof Notification n && n.id().equals(threadId) && n.unread()) {
+                Object selected = list.getSelectionModel().getSelectedItem();
+                Notification read = n.read();
+                allItems.set(i, read);
+                if (selected == n) {
+                    list.getSelectionModel().select(read);
+                }
+                return;
+            }
+        }
+    }
+
     private void setRows(Mode mode, List<?> rows, boolean more) {
         placeholder.setText(emptyText(mode)); // may still hold an earlier failure's message
         List<Object> all = new ArrayList<>(rows);
@@ -955,6 +1070,24 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             } else {
                 actions.openUrl(run.url());
             }
+        } else if (sel instanceof Notification n) {
+            openNotification(n);
+        }
+    }
+
+    /**
+     * Opens what a notification is about: a pull request as its row in Pull Requests does (its review tab), anything
+     * else on GitHub (an issue, as its row in Issues does). Opening it marks it read on GitHub.
+     */
+    private void openNotification(Notification n) {
+        int number = n.number();
+        if (n.isPullRequest() && number > 0) {
+            actions.reviewPr(number);
+        } else {
+            actions.openUrl(n.htmlUrl());
+        }
+        if (n.unread()) {
+            actions.notificationOpened(n.id());
         }
     }
 
@@ -1037,7 +1170,57 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 renderIssue(issue);
             } else if (item instanceof WorkflowRun run) {
                 renderRun(run);
+            } else if (item instanceof Notification n) {
+                renderNotification(n);
             }
+        }
+
+        /**
+         * A notification: its unread mark, its kind, its title, then why it was sent and how long ago — those two on
+         * the right, at their own width, as the title ellipsizes.
+         */
+        private void renderNotification(Notification n) {
+            Label mark = new Label(n.unread() ? "●" : " ");
+            mark.getStyleClass().add("github-unread");
+            mark.setAccessibleText(n.unread() ? forge.tr("notifications.panel.unread") : "");
+            Label kind = new Label(typeWord(n.type()));
+            kind.getStyleClass().add("git-log-hash");
+            String ago = relative(n.updatedAt());
+            Label meta = new Label(ago.isEmpty() ? reasonWord(n.reason()) : reasonWord(n.reason()) + " · " + ago);
+            meta.getStyleClass().add("github-notification-meta");
+            meta.setMinWidth(Region.USE_PREF_SIZE);
+            Label title = new Label(n.title());
+            if (n.unread()) {
+                title.getStyleClass().add("github-unread-title");
+            }
+            setRow(title, mark, kind);
+            ((HBox) getGraphic()).getChildren().add(meta);
+            setTooltip(ControlNames.tooltip(n.title() + "\n" + reasonWord(n.reason()) + " · " + when(n.updatedAt())));
+
+            List<MenuItem> items = new ArrayList<>();
+            if (n.unread()) {
+                items.add(item(
+                        forge.tr("notifications.menu.markRead"),
+                        Icons.check(),
+                        () -> actions.markNotificationRead(n.id()),
+                        forge.cmd("markNotificationRead")));
+            }
+            items.add(item(
+                    forge.tr("github.panel.menu.open"),
+                    forgeIcon(),
+                    () -> {
+                        actions.openUrl(n.htmlUrl());
+                        if (n.unread()) {
+                            actions.notificationOpened(n.id());
+                        }
+                    },
+                    forge.cmd("openSelected")));
+            items.add(item(
+                    forge.tr("github.panel.menu.copyUrl"),
+                    Icons.copy(),
+                    () -> actions.copyUrl(n.htmlUrl()),
+                    forge.cmd("copyUrl")));
+            setContextMenu(new ContextMenu(items.toArray(new MenuItem[0])));
         }
 
         private void renderRun(WorkflowRun run) {
@@ -1156,6 +1339,42 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                     () -> actions.copyUrl(issue.url()),
                     forge.cmd("copyUrl"));
             setContextMenu(new ContextMenu(open, copy));
+        }
+    }
+
+    /** GitHub's name for a notification's type or reason: a word, which a catalog key can be made from. */
+    private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("\\w+");
+
+    /**
+     * A notification subject's type in words ({@code PullRequest} → "pull request"); a type GitHub adds later is shown
+     * as GitHub writes it. The key is made from GitHub's own name for the type.
+     */
+    String typeWord(String type) {
+        String key = "notifications.type." + type;
+        return WORD.matcher(type).matches() && com.editora.i18n.Messages.has(key) ? forge.tr(key) : type;
+    }
+
+    /** Why a notification was sent, in words ({@code review_requested} → "review requested"); an unknown one as is. */
+    String reasonWord(String reason) {
+        String key = "notifications.reason." + reason;
+        return WORD.matcher(reason).matches() && com.editora.i18n.Messages.has(key) ? forge.tr(key) : reason;
+    }
+
+    /** Whether the filter text {@code q} is in the words a notification's row shows for its type or reason. */
+    private boolean wordsMatch(Notification n, String q) {
+        String lower = q.toLowerCase(Locale.ROOT);
+        return !lower.isEmpty()
+                && (typeWord(n.type()).toLowerCase(Locale.ROOT).contains(lower)
+                        || reasonWord(n.reason()).toLowerCase(Locale.ROOT).contains(lower));
+    }
+
+    /** {@code iso} as "3 days ago"; {@code ""} when it is no timestamp. */
+    private static String relative(String iso) {
+        try {
+            long at = Instant.parse(iso.strip()).getEpochSecond();
+            return GitBlameCoordinator.relativeTimeLabel(at, Instant.now().getEpochSecond());
+        } catch (RuntimeException notATimestamp) {
+            return "";
         }
     }
 

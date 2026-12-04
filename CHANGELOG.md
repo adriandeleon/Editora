@@ -88,6 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks Editora's own (its program found, a server that keeps failing), named for the server and its languages, and
   its Settings… opens the file. Settings → LSP lists your servers and your languages at the top, with Edit… to open
   `language-servers.json` and `languages.json`.
+- **GitHub notifications.** The GitHub tool window has a **Notifications** segment: your notifications for this
+  repository, each with an unread dot, what it is about, its title, why you got it and when. **Unread** (the default)
+  or **All**; the filter box narrows them. Opening one opens the pull request's review tab, or its page on GitHub,
+  and marks it read. **GitHub: Show Notifications**, **GitHub: Mark Selected Notification as Read** (also in the row
+  menu) and **GitHub: Mark All Notifications as Read**. A `gh` token without the `notifications` scope gets a message
+  that says how to add it (`gh auth refresh -s notifications`). GitHub only; no polling or badge.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
