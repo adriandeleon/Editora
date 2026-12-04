@@ -147,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
+- **A preview re-render keeps a first ↓ from the top.** A scroll that stayed in the space above the preview's first block
+  was taken back to the very top by the next re-render (an edit settling, a setting changed).
 - **Moving the caret on a very long line no longer stalls the window.** Each caret or selection move on a line made
   the editor measure that line again, which lays out its whole text two to five times. On a minified file with a
   multi-megabyte line that was seconds per move, and on macOS opening such a file could hold the window for more than

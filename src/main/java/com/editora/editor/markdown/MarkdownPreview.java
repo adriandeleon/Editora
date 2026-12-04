@@ -1086,8 +1086,10 @@ public final class MarkdownPreview {
         // What is at the top now, as a unit: text typed above it renumbers its lines but does not replace it.
         Entry topEntry = null;
         double topOffset = 0;
+        double keptY = 0;
         if (line < 0 && isShowing()) {
             double y = scrollY();
+            keptY = y;
             int i = column.indexAt(y - column.getBoundsInParent().getMinY());
             if (i >= 0) {
                 topEntry = entries.get(i);
@@ -1186,7 +1188,11 @@ public final class MarkdownPreview {
             root.applyCss(); // only the column's own style: its blocks are styled one by one as they enter
         }
         Entry keepEntry = topEntry == null ? null : moved.get(topEntry);
-        boolean anchored = line >= 0 || keepEntry != null;
+        // Scrolled into the space above the first block (the column's top padding): that is a place no source line
+        // names, so it is kept as it is. Through a line it became line 0, the very top, and a re-render undid a
+        // first ↓ from the start of the document (PreviewOnlyFxTest on CI).
+        boolean aboveFirstBlock = line < 0 && keepEntry != null && topOffset < 0;
+        boolean anchored = line >= 0 || (keepEntry != null && !aboveFirstBlock);
         if (anchored) {
             anchorLine = line >= 0 || keepEntry == null ? line : lineAtY(top(keepEntry.index) + topOffset);
             anchorUntil = System.nanoTime() + ANCHOR_HOLD_NANOS;
@@ -1200,6 +1206,9 @@ public final class MarkdownPreview {
         layoutNow(); // builds what the viewport shows, and only that
         if (anchored) {
             setScrollY(yOfLine(anchorLine)); // measured now: the line is exact
+            layoutNow();
+        } else if (aboveFirstBlock) {
+            setScrollY(keptY); // nothing above the first block is re-measured: the same offset is the same place
             layoutNow();
         }
         find.reapply(); // rebuilt blocks lost their marks

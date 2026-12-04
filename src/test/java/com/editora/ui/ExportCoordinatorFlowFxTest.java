@@ -237,7 +237,8 @@ class ExportCoordinatorFlowFxTest {
                 List.of(tr("status.pdf.exporting"), tr("status.pdf.exporting"), tr("status.pdf.queued", 1)),
                 List.copyOf(host.statuses),
                 "the second export says it is queued behind one");
-        assertEquals(List.of(tr("status.pdf.exporting")), List.copyOf(host.taskLabels));
+        // The indicator starts with the plain label; the first page's progress may already have followed it.
+        assertEquals(tr("status.pdf.exporting"), host.taskLabels.get(0), () -> "labels: " + host.taskLabels);
         await("page progress in the status bar", this::pageProgressShown);
         release.countDown();
         await("both exports", () -> host.statuses.size() >= 5);
