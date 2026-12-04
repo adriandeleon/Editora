@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import javafx.event.Event;
 import javafx.stage.Stage;
@@ -14,9 +16,11 @@ import com.editora.command.CommandRegistry;
 import com.editora.completion.DictionaryWords;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.completion.BufferCompletion;
+import com.editora.editor.highlight.HighlightPass;
 import com.editora.editor.spell.SpellDictionaries;
 import com.editora.testkit.Await;
 import com.editora.testkit.HeapPaths;
+import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -124,6 +128,57 @@ class WindowReleasedOnCloseFxTest {
             assertTrue(hold.waiting() > 0, "the prose buffer is waiting for the word list");
             assertTrue(collected(closed), "a window closed while its completion words loaded is still reachable");
         }
+    }
+
+    /**
+     * A buffer's highlight pass waits in its grammar's lane, one pass per language at a time, and the waiting pass
+     * held the buffer. A window closed while a long file of the same language was being tokenized (another tab's,
+     * another window's) stayed in memory until that file was done: on CI, behind the Java files earlier test classes
+     * left highlighting, the first project window of this class was still held after its 6 s.
+     */
+    @Test
+    void aWindowClosedWhileItsHighlightWaitsIsReleased(@TempDir Path dir) throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            WeakReference<MainController> closed =
+                    openAndClose(dir, false, fx -> queueAHighlightBehindABusyLane(fx, release));
+            assertTrue(collected(closed), "a window closed while its highlight pass waited is still reachable");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    /**
+     * Holds the Java grammar's lane with a pass that runs until {@code release}, then has the window's Java file
+     * dispatch a pass of its own, which waits behind it.
+     */
+    private static void queueAHighlightBehindABusyLane(FxWindowFixture fx, CountDownLatch release) throws Exception {
+        Await.until(
+                () -> onFx(() -> FxTestSupport.field(activeBuffer(fx), "grammar") != null),
+                "the Java file's grammar to load");
+        IGrammar grammar = FxTestSupport.callOnFx(() -> FxTestSupport.field(activeBuffer(fx), "grammar"));
+        CountDownLatch started = new CountDownLatch(1);
+        HighlightPass.submit(
+                task -> Thread.ofPlatform().daemon().name("test-java-lane").start(task), grammar, () -> {
+                    started.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+        assertTrue(started.await(30, TimeUnit.SECONDS), "the Java lane is busy");
+        boolean dispatched = FxTestSupport.callOnFx(() -> {
+            Object highlighter = FxTestSupport.field(activeBuffer(fx), "highlighter");
+            int before = FxTestSupport.field(highlighter, "passesInFlight");
+            FxTestSupport.call(highlighter, "applyHighlighting", new Class<?>[] {});
+            return FxTestSupport.<Integer>field(highlighter, "passesInFlight") == before + 1;
+        });
+        assertTrue(dispatched, "the file's pass was dispatched, and waits behind the busy lane");
+    }
+
+    private static EditorBuffer activeBuffer(FxWindowFixture fx) {
+        return (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {});
     }
 
     /** Opens {@code file}, a prose file ending in a word, and asks for completion at its end. */
@@ -244,8 +299,8 @@ class WindowReleasedOnCloseFxTest {
                 "the window's file to load");
     }
 
-    /** Whether a failure here has already printed what held its window: one heap dump per test JVM is enough. */
-    private static boolean explained;
+    /** How many failures here may still print what held their window: each is a heap dump, read in a JVM of its own. */
+    private static int explanationsLeft = 3;
 
     /** Waits, with GC pressure, for the referent to be cleared. Generous: this is a liveness assertion. */
     private static boolean collected(WeakReference<?> ref) throws Exception {
@@ -257,13 +312,13 @@ class WindowReleasedOnCloseFxTest {
                     return ref.get() == null;
                 },
                 Duration.ofSeconds(6));
-        if (!cleared && !explained) {
+        if (!cleared && explanationsLeft-- > 0) {
             // On CI these failed for the first half minute of a class and then passed: the GitHub availability probe,
             // still running gh, held the closed window through its console sink (GitHubServiceShutdownTest). Should
-            // something else hold one, the reference chain from a GC root names it.
-            explained = true;
+            // something else hold one, the reference chain from a GC root names it: to this window, not to the first
+            // MainController the walk meets, which may be another test's.
             System.err.println("WindowReleasedOnCloseFxTest: a closed window is still reachable. "
-                    + HeapPaths.explain(MainController.class.getName(), 3));
+                    + HeapPaths.explainReferent(ref));
         }
         return cleared;
     }

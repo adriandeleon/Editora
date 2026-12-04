@@ -524,9 +524,12 @@ public final class HighlightPass {
 
     /** Passes waiting for a grammar, and whether one of them currently holds a pool thread. */
     private static final class Lane {
-        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        final ArrayDeque<Queued> queue = new ArrayDeque<>();
         boolean running;
     }
+
+    /** A pass waiting in its lane, with what submitted it, so {@link #withdraw} can take it out again. */
+    private record Queued(Object owner, Runnable pass) {}
 
     private static final ConcurrentHashMap<IGrammar, Lane> LANES = new ConcurrentHashMap<>();
 
@@ -540,9 +543,14 @@ public final class HighlightPass {
      * a long lane still interleaves with the rest of the pool's work.
      */
     public static void submit(Executor pool, IGrammar grammar, Runnable pass) {
+        submit(pool, grammar, pass, pass);
+    }
+
+    /** As {@link #submit(Executor, IGrammar, Runnable)}, for {@code owner}: {@link #withdraw} takes it back. */
+    public static void submit(Executor pool, IGrammar grammar, Object owner, Runnable pass) {
         Lane lane = LANES.computeIfAbsent(grammar, g -> new Lane());
         synchronized (lane) {
-            lane.queue.add(pass);
+            lane.queue.add(new Queued(owner, pass));
             if (lane.running) {
                 return;
             }
@@ -551,14 +559,32 @@ public final class HighlightPass {
         pool.execute(() -> runNext(pool, lane));
     }
 
+    /**
+     * Takes back every pass {@code owner} submitted that has not started, and returns how many. A closed buffer's
+     * waiting pass would only find itself cancelled when its turn came, but until then it held the buffer, and
+     * through it the window: behind a long file of the same language, a closed window stayed in memory for as long
+     * as that file took to tokenize.
+     */
+    public static int withdraw(Object owner) {
+        int withdrawn = 0;
+        for (Lane lane : LANES.values()) {
+            synchronized (lane) {
+                int before = lane.queue.size();
+                lane.queue.removeIf(q -> q.owner() == owner);
+                withdrawn += before - lane.queue.size();
+            }
+        }
+        return withdrawn;
+    }
+
     private static void runNext(Executor pool, Lane lane) {
-        Runnable pass;
+        Queued next;
         synchronized (lane) {
-            pass = lane.queue.poll();
+            next = lane.queue.poll();
         }
         try {
-            if (pass != null) {
-                pass.run();
+            if (next != null) {
+                next.pass().run();
             }
         } finally {
             boolean more;

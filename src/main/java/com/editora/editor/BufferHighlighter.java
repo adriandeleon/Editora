@@ -272,6 +272,14 @@ final class BufferHighlighter {
         });
     }
 
+    /**
+     * The buffer closed: its passes still waiting for their grammar's lane are taken out, so they no longer hold it
+     * (and its window) until the passes ahead of them, other tabs' or another window's, are done. FX thread.
+     */
+    void withdrawWaitingPasses() {
+        passesInFlight -= HighlightPass.withdraw(this);
+    }
+
     /** The CSV colours the document shows (the last pass applied), or null when it shows something else. */
     private @Nullable StyleSpans<Collection<String>> csvApplied;
 
@@ -336,7 +344,7 @@ final class BufferHighlighter {
         boolean brackets = bracketColors;
         int previewLines = Math.max(ScrollAnchor.firstVisibleLine(b.area), b.area.getCurrentParagraph()) + 150;
         passesInFlight++;
-        HighlightPass.submit(EditorBuffer.HIGHLIGHT_POOL, b.grammar, () -> {
+        HighlightPass.submit(EditorBuffer.HIGHLIGHT_POOL, b.grammar, this, () -> {
             HighlightPass.Result r;
             try {
                 HighlightPass.Request request = new HighlightPass.Request(
