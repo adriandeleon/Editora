@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   There is no account and no server of ours: guests connect to the host over TLS, pinned by the invitation, or through
   an SSH host everyone can log in to (**Collaborate: Share Project Through SSH Host…**), with nothing installed there.
   **Collaborate: Mirror into New Window** shows the same session in one Editora. Settings → Collaboration.
+- **Run Tests with Coverage.** A new command (Run → Build, and the palette) runs the project's tests through its build tool with
+  coverage measured and no change to the project: Maven with JaCoCo named in full around `test`, Gradle with JaCoCo
+  applied by an init script, `go test -coverprofile=coverage.out`, and `npm run test -- --coverage` for Jest. Test
+  Results fills as usual, and the gutter shows the coverage when the run ends.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never

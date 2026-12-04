@@ -175,8 +175,8 @@ Toggle the whole feature under **Settings → Build Tools**
 
 ## Code coverage
 
-Editora shows the coverage your own tools measure. It reads the reports they
-write; it does not run the tests with coverage itself. Each file a report covers
+Editora shows the coverage your own tools measure: it reads the reports they
+write, and **Run Tests with Coverage** can have them write one. Each file a report covers
 gets a thin stripe in the gutter, before the Git change bars:
 
 - **green**: the tests ran the line;
@@ -211,6 +211,30 @@ report that hasn't changed isn't read again. The stripes move with lines you
 insert or delete. A line you typed after the report has no stripe. After you
 save a file that is newer than the report, its stripes fade until the tests
 run again.
+
+### Run Tests with Coverage
+
+**Run Tests with Coverage** (`test.runWithCoverage`, in **Run → Build**) runs the
+project's tests through its build tool with coverage measured, needing no
+change to the project. Their results fill Test Results as usual, and the gutter
+shows the coverage when the run ends.
+
+| Build tool | How | Report |
+|---|---|---|
+| Maven | JaCoCo named in full around `test` (`org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test …:report`) | `target/site/jacoco/jacoco.xml` |
+| Gradle (7 or newer) | JaCoCo applied by an init script Editora writes to its config folder, for every project with the Java plugin | `build/reports/jacoco/test/jacocoTestReport.xml` |
+| Go | `go test ./... -coverprofile=coverage.out` | `coverage.out` |
+| npm | `npm run test -- --coverage`, which Jest takes | `coverage/lcov.info` |
+
+- **Vitest** writes LCOV only when its configuration asks for it:
+  `coverage: { reporter: ['text', 'lcov'] }`.
+- **Other tools** can't do it without project changes, and the command says so.
+  For Cargo, `cargo llvm-cov --lcov --output-path lcov.info` writes a report
+  Editora reads.
+- **Python:** run pytest with pytest-cov (`pytest --cov --cov-report=xml`).
+- **Gradle on a remote host** isn't offered, since the init script is on this
+  machine.
+- **Coverage turned off:** the command asks you to turn it on first.
 
 Turn coverage off under **Settings → Build Tools → Show code coverage**, or with
 **Coverage: Toggle Coverage** (`coverage.toggle`). Coverage needs an open
