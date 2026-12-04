@@ -118,6 +118,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
+  the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
+  of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
+  launch is given: the page never opened and the session ended with "The debugger did not answer within 30 s".
+  Editora now starts the Chrome or Edge it found, as F5 on a page does; a configuration's own `runtimeExecutable` wins.
 - **GitHub: Refresh asks `gh` again even while a check is running.** A refresh (or a command that met "not signed
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the

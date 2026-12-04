@@ -333,8 +333,27 @@ class BrowserDebugWindowFxTest {
         assertEquals("http://localhost:4200", launch.get("url"));
         assertEquals(site + "/src", launch.get("webRoot"), "what the configuration says wins");
         assertEquals(fx.configDir.resolve("browser-debug").resolve("edge").toString(), launch.get("userDataDir"));
+        // The program found, not left to js-debug: its own search for it read /usr/bin and more first, and on a cold
+        // CI runner outlasted the launch's wait (ServerReadyProbeFxTest's debugWithChrome, which names none either).
+        assertEquals("/opt/edge/edge", launch.get("runtimeExecutable"));
         assertFalse(launch.containsKey("presentation"), "VS Code's own fields are left out");
         assertEquals("Edge page", sessionName());
+        FxTestSupport.runOnFx(manager::stop);
+        await("ended", () -> !call(manager::isActive));
+
+        // A program the configuration names is its own.
+        Files.writeString(launchJson, """
+                {"configurations": [
+                  {"name": "Canary page", "type": "chrome", "request": "launch", "url": "http://localhost:4200",
+                   "runtimeExecutable": "canary"}
+                ]}
+                """);
+        LaunchJson.File canary = LaunchJson.parse(Files.readString(launchJson));
+        FxTestSupport.runOnFx(() -> debug.launchJson.runLaunchConfiguration(
+                launchJson, site, canary, canary.configurations().getFirst(), js));
+        launch = session("launch").launchArgs;
+        assertEquals(BrowserLaunch.CHROME, launch.get("type"), launch.toString());
+        assertEquals("canary", launch.get("runtimeExecutable"));
         Files.delete(launchJson);
     }
 }

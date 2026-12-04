@@ -80,6 +80,31 @@ final class BrowserDebugLaunch {
     /** A browser's program, for the debugger to start ({@link com.editora.web.Browsers#executable}). */
     Function<String, @Nullable String> browserExecutable = Browsers::executable;
 
+    /**
+     * Hands {@code then} the program of browser {@code id} ({@link #browserExecutable}, looked up off the FX thread)
+     * when {@code needed}, else null at once; {@code then} runs on the FX thread as this session's, unless the session
+     * was stopped meanwhile. A launch.json browser launch that names no program gets the one found here, as F5 on a page
+     * does: left to js-debug, it searched the disk first, which on a cold CI runner outlasted the launch's wait.
+     */
+    void programFor(String id, boolean needed, Consumer<@Nullable String> then) {
+        if (!needed) {
+            then.accept(null);
+            return;
+        }
+        Consumer<Runnable> back = d.laterUntilStopped();
+        Function<String, @Nullable String> lookup = browserExecutable;
+        Thread.ofVirtual().name("editora-debug-browser").start(() -> {
+            String program;
+            try {
+                program = lookup.apply(id);
+            } catch (RuntimeException e) {
+                program = null; // js-debug looks for it then, as before
+            }
+            String found = program;
+            back.accept(() -> then.accept(found));
+        });
+    }
+
     /** More command-line arguments for a debugged browser (a test runs it headless). */
     List<String> browserArgs = List.of();
 

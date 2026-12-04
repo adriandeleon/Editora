@@ -637,13 +637,18 @@ final class LaunchJsonSessions {
                 if (!d.debugEffectiveFor("javascript")) {
                     d.host.setStatus(d.unavailableMessage("javascript", null));
                 } else {
-                    boolean edge = BrowserLaunch.EDGE.equals(route.request().get("type"));
-                    Map<String, Object> request = BrowserLaunch.configured(
-                            route.request(), workspace, d.browser.browserProfile(edge ? "edge" : "chrome"));
+                    Map<String, Object> config = route.request();
+                    String browser = BrowserLaunch.browserFor(String.valueOf(config.get("type")));
                     d.ops.openToolWindow();
                     d.nameSession(name);
                     d.s().relaunch = null;
-                    d.withClosedBreakpoints(() -> d.dap().startBrowser(workspace, request));
+                    // The browser's program, found here when the configuration names none, so that js-debug does not
+                    // search the disk for it (serverReadyAction's debugWithChrome names none either).
+                    d.browser.programFor(browser, BrowserLaunch.needsProgram(config), exe -> {
+                        Map<String, Object> request =
+                                BrowserLaunch.configured(config, workspace, d.browser.browserProfile(browser), exe);
+                        d.withClosedBreakpoints(() -> d.dap().startBrowser(workspace, request));
+                    });
                 }
             }
             case FIREFOX -> d.browser.startConfigured(workspace, name, anchor, route.request());
