@@ -129,6 +129,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Project Map no longer brings back a file deleted since the last session.** When the Map was shown before
+  its look at the remembered places had finished (a slow disk, a busy machine), a file that was gone counted as
+  there: it came back as a Back/Forward place, the selection or a card. The Map now waits for the look, then
+  restores.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
