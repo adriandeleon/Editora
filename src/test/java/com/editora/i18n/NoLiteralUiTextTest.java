@@ -65,6 +65,7 @@ class NoLiteralUiTextTest {
             Map.entry("git-diff-tooltip", "a style class LazyTooltip.install gives the tooltip, not its text"),
             Map.entry("blame-tooltip", "a style class LazyTooltip.install gives the tooltip, not its text"),
             Map.entry("ripgrep", "the name of a program"),
+            Map.entry("editora://collab/join?…", "the shape of an invitation link, as a prompt in its field"),
             Map.entry("gdb", "the name of a program, as a prompt in its path field"),
             Map.entry("flutter", "the name of a program, as a prompt in its path field"),
             Map.entry("git", "the name of a program, as a prompt in its path field"),

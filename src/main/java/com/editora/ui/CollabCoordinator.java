@@ -621,7 +621,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
             ButtonType admit = new ButtonType(Messages.tr("collab.admit.editor"), ButtonBar.ButtonData.OK_DONE);
             ButtonType viewer = new ButtonType(Messages.tr("collab.admit.viewer"), ButtonBar.ButtonData.OTHER);
             ButtonType refuse = new ButtonType(Messages.tr("collab.admit.refuse"), ButtonBar.ButtonData.CANCEL_CLOSE);
-            Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "", admit, viewer, refuse);
+            Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION, "", admit, viewer, refuse));
             alert.initOwner(mc.stage);
             alert.setTitle(Messages.tr("collab.admit.title"));
             alert.setHeaderText(Messages.tr("collab.admit.header", request.name()));
@@ -673,7 +673,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
     }
 
     private @Nullable JoinRequest askJoin(List<SshIdentities.Identity> keys) {
-        Dialog<ButtonType> dialog = new Dialog<>();
+        Dialog<ButtonType> dialog = Dialogs.styled(new Dialog<>());
         dialog.initOwner(mc.stage);
         dialog.setTitle(Messages.tr("collab.join.title"));
         ButtonType join = new ButtonType(Messages.tr("collab.join.button"), ButtonBar.ButtonData.OK_DONE);
@@ -817,7 +817,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
             return null;
         }
         FutureTask<@Nullable String> ask = new FutureTask<>(() -> {
-            Dialog<ButtonType> dialog = new Dialog<>();
+            Dialog<ButtonType> dialog = Dialogs.styled(new Dialog<>());
             dialog.initOwner(mc.stage);
             dialog.setTitle(Messages.tr("collab.passphrase.title"));
             dialog.setHeaderText(
