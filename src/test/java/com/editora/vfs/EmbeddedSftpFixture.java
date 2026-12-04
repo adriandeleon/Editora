@@ -11,6 +11,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +56,12 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     }
 
     public record StageBlock(CountDownLatch staged, CountDownLatch release) {}
+
+    /** A held {@code stat} request: {@code arrived} once the server has it, answered once {@code release} opens. */
+    public record StatHold(CountDownLatch arrived, CountDownLatch release) {}
+
+    /** The holds the next {@code stat} requests take, in order (see {@link #holdNextStats}). */
+    private final Queue<StatHold> statHolds = new ConcurrentLinkedQueue<>();
 
     private final Path serverRoot;
     private final SshServer server;
@@ -217,6 +225,21 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         fault.set(next == null ? Fault.NONE : next);
     }
 
+    /**
+     * Holds each of the next {@code count} {@code stat} requests before the server answers it, until its own
+     * {@link StatHold#release} opens. The server answers one connection's requests in order, so a held one also holds
+     * those behind it.
+     */
+    public List<StatHold> holdNextStats(int count) {
+        List<StatHold> holds = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            StatHold hold = new StatHold(new CountDownLatch(1), new CountDownLatch(1));
+            holds.add(hold);
+            statHolds.add(hold);
+        }
+        return holds;
+    }
+
     public StageBlock holdAfterNextStagedWrite() {
         StageBlock block = new StageBlock(new CountDownLatch(1), new CountDownLatch(1));
         stageHeld.set(false);
@@ -304,6 +327,9 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         StageBlock block = stageBlock.getAndSet(null);
         if (block != null) {
             block.release().countDown();
+        }
+        for (StatHold hold; (hold = statHolds.poll()) != null; ) {
+            hold.release().countDown();
         }
         fileSystems.shutdown();
         server.stop(true);
@@ -445,6 +471,26 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     }
 
     private final class FaultListener implements SftpEventListener {
+
+        @Override
+        public void received(ServerSession session, int type, int id) throws IOException {
+            if (type != SftpConstants.SSH_FXP_STAT && type != SftpConstants.SSH_FXP_LSTAT) {
+                return;
+            }
+            StatHold hold = statHolds.poll();
+            if (hold == null) {
+                return;
+            }
+            hold.arrived().countDown();
+            try {
+                if (!hold.release().await(30, TimeUnit.SECONDS)) {
+                    throw new IOException("timed out holding a stat request");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("held stat request interrupted", e);
+            }
+        }
 
         @Override
         public void opening(ServerSession session, String remoteHandle, Handle localHandle) throws IOException {
