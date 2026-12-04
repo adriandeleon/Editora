@@ -173,11 +173,21 @@ public final class BrowserLaunch {
     /**
      * A launch.json browser configuration ({@code body}, already without VS Code's own fields) as js-debug is sent
      * it: the type js-debug knows, {@code webRoot} defaulting to {@code workspace}, and a launch's profile defaulting
-     * to Editora's ({@code userDataDir}) and its {@code timeout} to {@link #LAUNCH_TIMEOUT_MILLIS} — what the
+     * to Editora's ({@code userDataDir}) and its {@code timeout} to {@link #LAUNCH_TIMEOUT_MILLIS} (and, in the
+     * overload below, its {@code runtimeExecutable} to the program Editora found) — what the
      * configuration says wins.
      */
     public static Map<String, Object> configured(
             Map<String, Object> body, @Nullable Path workspace, @Nullable Path userDataDir) {
+        return configured(body, workspace, userDataDir, null);
+    }
+
+    /**
+     * As {@link #configured(Map, Path, Path)}; a launch that names no {@code runtimeExecutable} starts {@code program}
+     * (the browser's program Editora found, {@link #browserFor}), when there is one.
+     */
+    public static Map<String, Object> configured(
+            Map<String, Object> body, @Nullable Path workspace, @Nullable Path userDataDir, @Nullable String program) {
         Map<String, Object> m = new LinkedHashMap<>(body);
         m.put("type", adapterType(String.valueOf(body.get("type"))));
         if (workspace != null) {
@@ -190,10 +200,34 @@ public final class BrowserLaunch {
                 m.putIfAbsent("userDataDir", userDataDir.toString());
             }
             m.putIfAbsent("timeout", LAUNCH_TIMEOUT_MILLIS);
+            if (program != null && !program.isBlank() && needsProgram(body)) {
+                m.put("runtimeExecutable", program);
+            }
         } else {
             m.putIfAbsent("port", DEFAULT_PORT);
         }
         return m;
+    }
+
+    /**
+     * Whether launch.json browser configuration {@code body} leaves the browser's program to js-debug: a launch with no
+     * {@code runtimeExecutable}. js-debug then looks for "stable" Chrome or Edge itself, and on Linux that search runs
+     * {@code grep -ER} over {@code /usr/bin}, {@code /opt/google} and the desktop launchers, and {@code which} eight
+     * times, synchronously, before the browser is even started: thousands of files read, which on a cold disk (a
+     * fresh CI runner) took longer than the launch is waited for. Editora names the program it found instead, as
+     * F5 on a page does ({@link #launch}).
+     */
+    public static boolean needsProgram(Map<String, Object> body) {
+        return !"attach".equals(body.get("request"))
+                && !(body.get("runtimeExecutable") instanceof String named && !named.isBlank());
+    }
+
+    /**
+     * The {@link com.editora.web.Browsers} id of the browser a launch.json configuration of {@code type} starts when
+     * it names no program: Edge for {@code msedge}, else Chrome — what js-debug's "stable" finds.
+     */
+    public static String browserFor(@Nullable String type) {
+        return EDGE.equals(adapterType(String.valueOf(type))) ? "edge" : "chrome";
     }
 
     /** A site Editora serves: its URL's first path segment ({@code /token}) and the folder behind it. */
