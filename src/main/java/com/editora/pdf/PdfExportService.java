@@ -91,6 +91,11 @@ public final class PdfExportService {
 
     private volatile boolean shutdown;
     private volatile IntConsumer progress = pages -> {};
+    /**
+     * Runs on the export thread as each page starts, with its number, before the cancel check. Tests set it to hold
+     * an export at a page, so it is still running when they act, however fast or slow the machine is.
+     */
+    volatile IntConsumer beforePage = page -> {};
 
     /** Whether {@code result} is that of an export stopped by {@link #cancelAll()} or {@link #shutdown()}. */
     public static boolean cancelled(Result result) {
@@ -129,6 +134,7 @@ public final class PdfExportService {
     }
 
     private void pageStarted(Ticket ticket) {
+        beforePage.accept(ticket.pages + 1);
         if (ticket.cancelled || shutdown) {
             throw new CancellationException("export cancelled");
         }

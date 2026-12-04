@@ -45,6 +45,7 @@ final class BufferViews {
         }
         b.area2 = b.tagRename.newArea(b.area.getContent()); // shares the EditableStyledDocument
         b.area2.getStyleClass().add("editor-area");
+        LongLineCulling.install(b.area2); // as the main view: only the on-screen pieces of a long line are drawn
         b.area2.wrapTextProperty().bind(b.area.wrapTextProperty()); // one Word Wrap setting, two views
         b.area2.setLineHighlighterOn(b.area.isLineHighlighterOn());
         b.area2.setUndoManager(b.area.getUndoManager()); // one history for the shared document

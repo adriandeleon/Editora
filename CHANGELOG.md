@@ -160,6 +160,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
+- **A Markdown preview read to its end stays at its end** when blocks there turn out taller, even just after a re-render:
+  it kept the line at the top in place and so stopped just short of the end.
+- **A preview re-render keeps a first ↓ from the top.** A scroll that stayed in the space above the preview's first block
+  was taken back to the very top by the next re-render (an edit settling, a setting changed).
+- **Moving the caret on a very long line no longer stalls the window.** Each caret or selection move on a line made
+  the editor measure that line again, which lays out its whole text two to five times. On a minified file with a
+  multi-megabyte line that was seconds per move, and on macOS opening such a file could hold the window for more than
+  20 s. A move now redraws only the caret and selection (RichTextFX fork 0.11.7-inlay.5). And a frame draws only
+  the part of such a line near the screen: a full repaint (the first frame, a resize, closing the window) drew every
+  glyph of it, which with software rendering held the window for more than 20 s.
+
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
   external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
   could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.

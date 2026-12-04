@@ -47,6 +47,7 @@ import com.editora.completion.JavaCompletionInsertion;
 import com.editora.completion.ShellBufferNames;
 import com.editora.editops.Abbrev;
 import com.editora.editops.HtmlCaretRegion;
+import com.editora.editor.AfterLayoutPaint;
 import com.editora.editor.DocumentText;
 import com.editora.editor.EditorBuffer.AiCompletionProvider;
 import com.editora.editor.http.HttpCompletions;
@@ -1737,7 +1738,17 @@ public final class BufferCompletion {
                 : caretAnchorBounds(a);
         Bounds left = start == null ? null : target.screenToLocal(start);
         if (left == null) {
-            return;
+            // The line's first character could not be measured (its cell not laid out yet, say): the block was not
+            // drawn at all while the ghost's first line was (InlineCompletionFxTest on macOS CI). Without wrapping a
+            // line starts where the text column does, which is a plain transform, not a range query.
+            double columnX = AfterLayoutPaint.textColumnOnScreen(a);
+            Bounds caret = caretAnchorBounds(a);
+            left = Double.isNaN(columnX) || caret == null
+                    ? null
+                    : target.screenToLocal(new javafx.geometry.BoundingBox(columnX, caret.getMinY(), 0, 0));
+            if (left == null) {
+                return;
+            }
         }
         if (ghostBlock == null) {
             ghostBlock = new Label();
