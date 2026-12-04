@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -195,6 +196,56 @@ class DebugLaunchedLinesFxTest {
         // after a hot code replace the program runs the edited text: its numbering is used from then on
         FxTestSupport.runOnFx(() -> debug.rebaselineLines(file));
         await("re-sent in the new numbering", () -> lastSent(session).equals(List.of(1, 6, 9, 11)));
+    }
+
+    /**
+     * A stop that comes while the edited file's line mapping is still being worked out is held: the window says
+     * Suspended, and the stop is painted once the mapping lands, on the line the program is at. The test above
+     * reached this only when its stop beat the mapping, a few CI runs in twenty; here the mapping is held until the
+     * stop has come.
+     */
+    @Test
+    void aStopThatComesBeforeTheEditedFilesMappingIsShownOnceItLands() throws Exception {
+        Path file = fx.configDir.resolve("app.py");
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            text.append("line").append(i).append("()\n");
+        }
+        Files.writeString(file, text);
+        EditorBuffer b = open(file);
+        FxTestSupport.runOnFx(() -> b.toggleBreakpoint(7));
+        FakeDebugAdapter.Session session = connect(file);
+        // A change made live sends the file's set, as in the test above. Waiting for the set sent while the session
+        // was configured instead is not safe: this test's session is joined by hand, not launched, and that set did
+        // not always reach the adapter in time.
+        FxTestSupport.runOnFx(() -> b.toggleBreakpoint(9));
+        await("the set was sent", () -> lastSent(session).equals(List.of(8, 10)));
+
+        List<Runnable> held = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+            if (LaunchedLines.SITE.equals(name)) {
+                held.add(task);
+            } else {
+                Thread.ofVirtual().name(name).start(task);
+            }
+        });
+        try {
+            FxTestSupport.runOnFx(() -> b.getArea().insertText(0, "added()\n"));
+            session.framePath = file.toString();
+            session.frameLine = 8;
+            session.stop(1, "breakpoint");
+            await("the stop to wait for the mapping", () -> FxTestSupport.callOnFx(() -> debug.s().stopDeferred));
+            assertFalse(held.isEmpty(), "the mapping is being worked out");
+            assertEquals(DapManager.State.SUSPENDED, FxTestSupport.callOnFx(manager::state));
+            assertEquals(-1, execLine(b), "not painted while the line it is on is not known");
+        } finally {
+            com.editora.perf.OffFx.runnerForTest(null);
+        }
+        Thread release = Thread.ofVirtual().start(() -> held.forEach(Runnable::run));
+        release.join();
+        await("the stop was shown", () -> execLine(b) >= 0);
+        assertEquals(8, execLine(b), "painted on line8(), where the program is (0-based 8 after the insert)");
+        assertFalse(FxTestSupport.callOnFx(() -> debug.s().stopDeferred));
     }
 
     @Test

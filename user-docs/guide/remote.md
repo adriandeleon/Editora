@@ -15,7 +15,8 @@ it.
 
 On a host you allow to run commands, the tools Editora drives run **on that
 host**, over the same SSH connection: Git and `gh`, ripgrep, builds, tests and
-Run, language servers, debuggers, and the watch for outside changes. See
+Run, [external tools](/docs/external-tools), language servers, debuggers, and
+the watch for outside changes. See
 [What works remotely, and what doesn't](#what-works-remotely-and-what-doesnt).
 
 A project on this machine can have its tools run elsewhere too, while you edit
@@ -349,7 +350,6 @@ These work only on files on this machine, whatever a host allows:
 - the [HTTP client](/docs/http-client) and the
   [HTML live preview](/docs/html-live-preview): a remote HTML file has no globe,
   and the HTML Preview commands say it is on a remote host
-- [external tools](/docs/external-tools)
 - *Reveal in File Manager* and *Save as Administrator*
 - following a growing [log file](/docs/log-viewer) opened from the host; to
   follow one on a host, use **Log: Open Log Stream…** with

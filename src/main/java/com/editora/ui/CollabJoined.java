@@ -173,6 +173,12 @@ final class CollabJoined implements GuestShare.Listener {
 
     /** Opens {@code doc} here (or brings its tab forward); {@code select} puts it in front. */
     void open(String doc, boolean select) {
+        if (doc.equals(making)) {
+            // Asked again while its copy is being made: putting the copy's tab in front moves the host's focus,
+            // which runs Follow, which asks for the file it is following into. A second copy would share the
+            // first one's channel and be left behind, orphaned.
+            return;
+        }
         EditorBuffer have = copies.get(doc);
         if (have != null && !have.isDisposed() && BufferCollab.of(have) != null) {
             if (select) {
@@ -191,8 +197,21 @@ final class CollabJoined implements GuestShare.Listener {
 
     private boolean selectNext = true;
 
+    /** The document whose copy {@link #copy} is making now, or null. */
+    private @Nullable String making;
+
     /** The copy of {@code doc}: a tab of this window, filled in when the host's text arrives. */
     private GuestEndpoint copy(String doc, CollabLink channel) {
+        String was = making;
+        making = doc;
+        try {
+            return makeCopy(doc, channel);
+        } finally {
+            making = was;
+        }
+    }
+
+    private GuestEndpoint makeCopy(String doc, CollabLink channel) {
         EditorBuffer copy = new EditorBuffer();
         String name = doc.substring(doc.lastIndexOf('/') + 1);
         copy.setLanguageOverride(LanguageRegistry.forFileName(name));

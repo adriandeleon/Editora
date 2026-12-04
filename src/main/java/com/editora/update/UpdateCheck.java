@@ -16,6 +16,9 @@ public final class UpdateCheck {
     /** Default background-check interval: once a day. */
     public static final long DEFAULT_INTERVAL_MS = 24L * 60 * 60 * 1000;
 
+    /** The most of a release's notes kept for the update panel. */
+    static final int MAX_NOTES_CHARS = 64_000;
+
     private UpdateCheck() {}
 
     /**
@@ -39,7 +42,11 @@ public final class UpdateCheck {
             String version = normalizeVersion(tag);
             String url = root.path("html_url").asText("").strip();
             String name = root.path("name").asText("").strip();
-            return new ReleaseInfo(version, url, name);
+            String notes = root.path("body").asText("").strip();
+            if (notes.length() > MAX_NOTES_CHARS) {
+                notes = notes.substring(0, MAX_NOTES_CHARS); // the update panel shows them; a release page has all
+            }
+            return new ReleaseInfo(version, url, name, notes);
         } catch (Exception e) {
             return null;
         }

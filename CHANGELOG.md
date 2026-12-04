@@ -9,17 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
+  a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
+  the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
+  command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
+  installed or run for you, and files a package manager owns are never replaced.
+- **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
+  rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
+  text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
+  HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
+  Editor → File previews → **Jupyter notebook preview** (on).
 - **A GitHub run's jobs and artifacts.** A workflow run's row menu has **Show Jobs…**, which lists its jobs with
   their state and duration and shows the whole log of the one you pick in the CI tab (a job that passed, or one
   of a run still going, too), and **Download Artifacts…**, which lists what the run uploaded, with sizes, and
   downloads and unpacks the one you pick into a folder you choose (`gh run download`). Expired artifacts are
   listed but not downloaded. Also from the palette: **GitHub: Show Jobs of Selected Run** and **GitHub: Download
   Artifacts of Selected Run**.
-- **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
-  rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
-  text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
-  HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
-  Editor → File previews → **Jupyter notebook preview** (on).
 - **HTML Templates on the HTML language server.** Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS, EEx and
   HEEx pages now get the server's element and attribute completion, hover, tag pairs, outline, links, colours and
   `<script>`/`<style>` checks. The server reads the page with its template tags blanked out where they stand: a
@@ -116,6 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card shows its local variables' values at the ends of its lines, as the editor does. A card a step leaves behind
   stays as an earlier stop's — dimmed, its line grey and its values as they were — the latest three of them. ⋯ **Show callers as cards** (`projectMap.toggleCallerCards`) turns it off; it
   is on by default and remembered per workspace.
+- **External tools on remote files.** A tool run on a file in a remote folder runs on that file's host, over the same
+  SSH connection, like Git and builds do: `$FilePath$`, `$FileDir$` and `$ProjectFileDir$` are the host's paths, a
+  configured working directory is a folder on the host, and the selection or buffer is still its input. With running
+  commands on remote hosts turned off, the status line says so. Tools used to refuse every remote file.
 
 ### Changed
 
@@ -135,6 +144,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
+  file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
+  window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
+  takes its waiting highlight out of the line.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the

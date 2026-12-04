@@ -2,6 +2,7 @@ package com.editora.testkit;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.lang.ref.Reference;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -15,8 +16,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongPredicate;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Names what keeps an object in memory: the shortest chain of strong references from a GC root (a thread's stack,
@@ -37,6 +40,33 @@ public final class HeapPaths {
      * a.b.Outer$Inner}), as text; what went wrong instead when the dump could not be made or read.
      */
     public static String explain(String className, int max) {
+        return dumpAndRead(className, Integer.toString(max));
+    }
+
+    /**
+     * The path from a GC root to the object {@code ref} still refers to, as text; what went wrong instead when the
+     * dump could not be made or read. Where {@link #explain(String, int)} names the first live instances of a class
+     * it meets, which in a test JVM may be another test's object, this names the one the test is waiting for.
+     */
+    public static String explainReferent(Reference<?> ref) {
+        watched = ref;
+        try {
+            return dumpAndRead(WATCHED, "1");
+        } finally {
+            watched = null;
+        }
+    }
+
+    /** What {@link #explainReferent} asks the reader for in place of a class name. */
+    private static final String WATCHED = "--watched";
+
+    /**
+     * The reference {@link #explainReferent} is explaining, while it does: the reader finds it here, by this class's
+     * static field, and follows its referent. The reference itself does not keep the referent in memory.
+     */
+    private static volatile @Nullable Reference<?> watched;
+
+    private static String dumpAndRead(String wanted, String max) {
         Path dump = null;
         try {
             Path dir = Files.createDirectories(Path.of("target", "heap-paths"));
@@ -51,8 +81,8 @@ public final class HeapPaths {
                             System.getProperty("java.class.path"),
                             HeapPaths.class.getName(),
                             dump.toString(),
-                            className,
-                            Integer.toString(max))
+                            wanted,
+                            max)
                     .redirectErrorStream(true)
                     .redirectOutput(out.toFile())
                     .start();
@@ -83,6 +113,10 @@ public final class HeapPaths {
     public static void main(String[] args) throws IOException {
         Reader r = new Reader(Path.of(args[0]));
         r.read();
+        if (WATCHED.equals(args[1])) {
+            System.out.println(r.pathToWatched());
+            return;
+        }
         String wanted = args[1].replace('.', '/');
         int max = args.length > 2 ? Integer.parseInt(args[2]) : 3;
         System.out.println(r.paths(wanted, max));
@@ -340,14 +374,86 @@ public final class HeapPaths {
         }
 
         String paths(String wanted, int max) {
-            long wantedClass = classNames.entrySet().stream()
-                    .filter(e -> wanted.equals(e.getValue()))
-                    .map(Map.Entry::getKey)
-                    .findFirst()
-                    .orElse(-1L);
+            long wantedClass = classId(wanted);
             if (wantedClass < 0) {
                 return "heap paths: no class " + wanted + " is loaded";
             }
+            StringBuilder out = new StringBuilder();
+            int found = search(
+                    object -> {
+                        long off = offsets.get(object);
+                        return off >= 0 && u1(off) == 0x21 && id(off + 1 + idSize + 4) == wantedClass;
+                    },
+                    max,
+                    out);
+            if (found == 0) {
+                out.append("heap paths: no strongly reachable ").append(wanted).append(" in the dump\n");
+            }
+            return out.toString();
+        }
+
+        /** The path to the referent of {@link HeapPaths#watched}, read from this class's static field in the dump. */
+        String pathToWatched() {
+            long self = classId(HeapPaths.class.getName().replace('.', '/'));
+            ClassInfo info = self < 0 ? null : classes.get(self);
+            long ref = -1;
+            if (info != null) {
+                for (long[] s : info.statics()) {
+                    if ("watched".equals(strings.get(s[0]))) {
+                        ref = s[1];
+                    }
+                }
+            }
+            long target = ref <= 0 ? -1 : referent(ref);
+            if (target <= 0) {
+                return "heap paths: the watched object was collected before the dump";
+            }
+            StringBuilder out = new StringBuilder();
+            if (search(object -> object == target, 1, out) == 0) {
+                out.append("heap paths: ")
+                        .append(describe(target))
+                        .append(" is not strongly reachable in the dump (only weakly: it is on its way out)\n");
+            }
+            return out.toString();
+        }
+
+        private long classId(String name) {
+            return classNames.entrySet().stream()
+                    .filter(e -> name.equals(e.getValue()))
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElse(-1L);
+        }
+
+        /** The {@code referent} of the {@link Reference} {@code ref}, which {@link #eachReference} leaves out. */
+        private long referent(long ref) {
+            long off = offsets.get(ref);
+            if (off < 0 || u1(off) != 0x21) {
+                return -1;
+            }
+            long pos = off + 1 + idSize + 4 + idSize + 4;
+            for (long c = id(off + 1 + idSize + 4); c != 0; ) {
+                ClassInfo info = classes.get(c);
+                if (info == null) {
+                    return -1;
+                }
+                boolean reference = "java/lang/ref/Reference".equals(classNames.get(c));
+                for (int i = 0; i < info.fieldNames().length; i++) {
+                    if (reference && "referent".equals(strings.get(info.fieldNames()[i]))) {
+                        return id(pos);
+                    }
+                    pos += size(info.fieldTypes()[i]);
+                }
+                c = info.superId();
+            }
+            return -1;
+        }
+
+        /**
+         * Walks the strong references breadth-first from every GC root and describes the shortest path to each object
+         * {@code wanted} accepts, up to {@code max} of them. Returns how many it found.
+         */
+        private int search(LongPredicate wanted, int max, StringBuilder out) {
             LongMap parent = new LongMap(1 << 22);
             Map<Long, String> via = new HashMap<>();
             Map<Long, long[]> rootOf = new HashMap<>();
@@ -359,12 +465,10 @@ public final class HeapPaths {
                     queue.add(root[0]);
                 }
             }
-            StringBuilder out = new StringBuilder();
             int found = 0;
             while (!queue.isEmpty() && found < max) {
                 long object = queue.poll();
-                long off = offsets.get(object);
-                if (off >= 0 && u1(off) == 0x21 && id(off + 1 + idSize + 4) == wantedClass) {
+                if (wanted.test(object)) {
                     found++;
                     describePath(object, parent, via, rootOf, out);
                 }
@@ -376,10 +480,7 @@ public final class HeapPaths {
                     }
                 });
             }
-            if (found == 0) {
-                out.append("heap paths: no strongly reachable ").append(wanted).append(" in the dump\n");
-            }
-            return out.toString();
+            return found;
         }
 
         private void describePath(

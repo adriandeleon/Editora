@@ -307,6 +307,10 @@ class BreakpointGroupsWindowFxTest {
         };
         run("debug.exportBreakpoints");
         assertEquals(List.of("", "Setup"), call(() -> OverlayDriver.choices(fx.controller)));
+        assertEquals(
+                List.of(tr("debug.export.all", 4), tr("debug.breakpoints.groupRow", "Setup", 2)),
+                call(() -> OverlayDriver.rowTexts(fx.controller)),
+                "every breakpoint, then each group with its count");
         FxTestSupport.runOnFx(() -> OverlayDriver.pick(fx.controller, ""));
         assertEquals("breakpoints.json", suggested.get());
         assertEquals(tr("status.debug.exported", 4, "all.json"), status());
