@@ -89,6 +89,45 @@ class ProjectMapDataReview3Test {
         }
     }
 
+    /**
+     * The count above is of listings, not of busy pool threads: a listing that has answered stops counting before its
+     * waiters wake. Counted by the pool, the worker of a listing that had just answered still counted while it
+     * finished up, so on a loaded machine the test above saw two running listings for one (flaky in a full run).
+     */
+    @Test
+    void aListingThatHasAnsweredNoLongerCountsAsRunning() throws Exception {
+        Path root = root();
+        Path slow = folderWithFiles(root, "slow", 2);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch recovering = new CountDownLatch(1);
+        CountDownLatch holdRecovery = new CountDownLatch(1);
+        AtomicInteger slowListings = new AtomicInteger();
+        try (ListingService listings = new ListingService(300, directory -> {
+            if (directory.equals(slow)) {
+                slowListings.incrementAndGet();
+                awaitQuietly(release);
+            }
+        })) {
+            // The worker tells the view after it answered: held there, it is still on its thread.
+            listings.setOnRecovered(() -> {
+                recovering.countDown();
+                awaitQuietly(holdRecovery);
+            });
+            listings.overdueForTest =
+                    directory -> directory.equals(slow) && slowListings.get() > 0 && release.getCount() > 0;
+            listings.setWatched(Set.of(root, slow));
+            Snapshot snapshot = ProjectMapModel.load(new Request(root, Set.of(root, slow), false), listings);
+            assertEquals(
+                    PlaceholderKind.NOT_RESPONDING,
+                    childrenOf(snapshot, slow).getFirst().placeholder().kind());
+            assertEquals(1, listings.runningForTest(), "the hung listing");
+            release.countDown();
+            assertTrue(recovering.await(5, TimeUnit.SECONDS));
+            assertEquals(0, listings.runningForTest(), "it answered: no longer running, though its thread is busy");
+            holdRecovery.countDown();
+        }
+    }
+
     @Test
     void aLoadAfterAnInvalidationJoinsTheRunningListingAndListsAgainWhenItEnds() throws Exception {
         Path root = root();

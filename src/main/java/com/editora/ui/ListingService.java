@@ -346,13 +346,15 @@ final class ListingService implements AutoCloseable {
         return unread;
     }
 
-    /** How many listings are running now (a hung one runs until its folder answers); for tests. */
+    /** Listings running now: counted from a task's start until it has its answer ({@link #runningForTest}). */
+    private final AtomicInteger listing = new AtomicInteger();
+
+    /**
+     * How many listings are running now (a hung one runs until its folder answers); for tests. Counted here, not as
+     * the pool's busy threads: a listing stops counting before its waiters wake, while its thread still finishes up.
+     */
     int runningForTest() {
-        ThreadPoolExecutor pool;
-        synchronized (this) {
-            pool = workers;
-        }
-        return pool == null ? 0 : pool.getActiveCount();
+        return listing.get();
     }
 
     Listed list(Path directory, boolean showHidden, BooleanSupplier cancelled) {
@@ -462,12 +464,14 @@ final class ListingService implements AutoCloseable {
     private void start(Key key, InFlight running) {
         CompletableFuture<Outcome> future = running.future;
         workers().execute(() -> {
+            listing.incrementAndGet();
             Outcome outcome = new Outcome(null, -1, clockMillis.getAsLong(), false);
             try {
                 outcome = listOrConfirm(key, running.known);
             } catch (RuntimeException failed) {
                 ProjectMapLog.unexpected("listing a folder", failed);
             } finally {
+                listing.decrementAndGet();
                 // Dropped before the waiters wake, so a load right after this one never joins a finished listing.
                 inFlight.remove(key, running);
                 future.complete(outcome);

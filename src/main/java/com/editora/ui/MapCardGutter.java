@@ -111,6 +111,41 @@ final class MapCardGutter {
         default void run(Path file, Run run) {}
     }
 
+    /** A card's folds as its gutter draws them: a chevron on each fold's first line, ▸ folded, ▾ open (item 6). */
+    interface Folds {
+        Folds NONE = new Folds() {
+            @Override
+            public boolean any() {
+                return false;
+            }
+
+            @Override
+            public boolean header(int paragraph) {
+                return false;
+            }
+
+            @Override
+            public boolean folded(int paragraph) {
+                return false;
+            }
+
+            @Override
+            public void toggle(int paragraph) {}
+        };
+
+        /** Whether the card has a fold at all: the chevron column is there only then. */
+        boolean any();
+
+        /** Whether a fold starts on {@code paragraph}. */
+        boolean header(int paragraph);
+
+        /** Whether the fold starting on {@code paragraph} is folded. */
+        boolean folded(int paragraph);
+
+        /** A click on the chevron of the fold starting on {@code paragraph}. */
+        void toggle(int paragraph);
+    }
+
     /** The ▶ lines of {@code text} (a Java file): its JUnit tests when {@code tests}, its mains when {@code mains}. */
     static Map<Integer, Run> runs(String text, boolean tests, boolean mains) {
         Map<Integer, Run> out = new HashMap<>();
@@ -155,6 +190,21 @@ final class MapCardGutter {
             int executionLine,
             IntConsumer onBreakpoint,
             Consumer<Run> onRun) {
+        return rows(firstLine, lastLine, marks, changes, runs, executionLine, Folds.NONE, onBreakpoint, onRun);
+    }
+
+    /** As above, with {@code folds}' chevrons after the line numbers, as the editor's gutter has them. */
+    static IntFunction<Node> rows(
+            int firstLine,
+            int lastLine,
+            Marks marks,
+            @Nullable Changes changes,
+            Map<Integer, Run> runs,
+            int executionLine,
+            Folds folds,
+            IntConsumer onBreakpoint,
+            Consumer<Run> onRun) {
+        boolean folding = folds.any();
         String format = "%" + String.valueOf(Math.max(1, lastLine + 1)).length() + "d";
         boolean bookmarks = !marks.bookmarks().isEmpty();
         boolean running = !runs.isEmpty();
@@ -184,6 +234,15 @@ final class MapCardGutter {
             number.setAlignment(Pos.TOP_RIGHT);
             number.setFont(Font.font("monospace", 12));
             row.getChildren().add(number);
+            if (folding) {
+                if (folds.header(paragraph)) {
+                    row.getChildren().add(chevron(paragraph, folds));
+                } else {
+                    // The chevron's width as the number's padding, not a node per row: a card of 24 has its
+                    // gutter rows on screen at once (MapCardCostFxTest counts the nodes).
+                    number.getStyleClass().add("fold-pad");
+                }
+            }
             if (changes != null) {
                 row.getChildren()
                         .add(bar(changes.bars().get(line), changes.tooltips().get(line)));
@@ -223,6 +282,25 @@ final class MapCardGutter {
         }
         ownPointer(slot);
         return slot;
+    }
+
+    /**
+     * The chevron of the fold starting on {@code paragraph}, which toggles it. A row with no fold pads its number as
+     * wide instead ({@code fold-pad}), so the text does not shift between rows.
+     */
+    private static Node chevron(int paragraph, Folds folds) {
+        boolean folded = folds.folded(paragraph);
+        Label chevron = new Label(folded ? "▸" : "▾");
+        chevron.getStyleClass().add("fold-chevron");
+        chevron.setCursor(Cursor.HAND);
+        String tip = tr(folded ? "project.map.fold.unfoldTip" : "project.map.fold.foldTip");
+        LazyTooltip.install(chevron, () -> tip, null);
+        ownPointer(chevron);
+        chevron.setOnMouseClicked(event -> {
+            folds.toggle(paragraph);
+            event.consume(); // a fold click is not a text click
+        });
+        return chevron;
     }
 
     private static StackPane runSlot(@Nullable Run run, Consumer<Run> onRun) {
