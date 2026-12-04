@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
   HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
   Editor → File previews → **Jupyter notebook preview** (on).
+- **Fold code in Project Map cards.** A card's gutter has the editor's fold chevrons, and your Toggle Fold, Fold,
+  Unfold, Fold All and Unfold All keys act on the card. **Fold Bodies** in the card menu (or Fold All) folds the
+  methods of a class or the functions of a script and keeps the declaration around them open, so more of a file fits
+  in a card; **Unfold All** opens them. A debugger stop inside a folded body opens that fold.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
