@@ -73,6 +73,105 @@ class LongLineCaretLayoutFxTest {
         }
     }
 
+    /**
+     * Only the pieces of a long line near the screen are drawn: a full repaint (the first frame, a resize, a window
+     * closing) drew every glyph of a 5 MiB line, and in software rendering on a macOS CI runner that held the render
+     * lock past the 20 s an FX task may take. Scrolling along the line moves which pieces show, and hiding them does
+     * not measure the line's cell again (a jump along the line does, on its own).
+     */
+    @Test
+    void onlyThePiecesOfALongLineNearTheScreenAreDrawn() throws Exception {
+        String content = "x".repeat(256 * 1024) + "\nshort line\n";
+        EditorBuffer[] buffer = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            buffer[0] = new EditorBuffer();
+            buffer[0].setLargeFile(true);
+            buffer[0].wrap().setSuppressed(true);
+            buffer[0].setWordWrap(false);
+            buffer[0].setInitialContent(content, true);
+            stage[0] = EditorFx.show(buffer[0], 900, 400);
+        });
+        try {
+            EditorFx.awaitPulses(3);
+            int pieces = EditorFx.callFx(() -> pieces(buffer[0], false));
+            assertEquals(64, pieces, "the line is laid out in 4 KiB pieces");
+            int shown = EditorFx.callFx(() -> pieces(buffer[0], true));
+            assertTrue(shown >= 1 && shown <= 3, "only the pieces near the screen are shown, not " + shown);
+            assertTrue(EditorFx.callFx(() -> firstShown(buffer[0])) == 0, "at the start of the line, its first piece");
+
+            EditorFx.onFx(() -> {
+                buffer[0].getArea().moveTo(256 * 1024);
+                buffer[0].getArea().requestFollowCaret();
+            });
+            EditorFx.awaitPulses(3);
+
+            assertEquals(63, EditorFx.callFx(() -> lastShown(buffer[0])), "at the end of the line, its last piece");
+            shown = EditorFx.callFx(() -> pieces(buffer[0], true));
+            assertTrue(shown >= 1 && shown <= 3, "still only the pieces near the screen, not " + shown);
+
+            // Every piece drawn again, and one layout pass hides the far ones: that must not measure the cell.
+            int measured = EditorFx.callFx(() -> measures(buffer[0]));
+            EditorFx.onFx(() -> {
+                pieceNodes(buffer[0]).forEach(piece -> piece.setOpacity(1));
+                buffer[0].getArea().requestLayout();
+            });
+            EditorFx.awaitPulses(3);
+            shown = EditorFx.callFx(() -> pieces(buffer[0], true));
+            assertTrue(shown >= 1 && shown <= 3, "hidden again after a layout pass, not " + shown + " shown");
+            assertEquals(
+                    measured,
+                    EditorFx.callFx(() -> measures(buffer[0])),
+                    "hiding pieces does not measure the line's cell again");
+        } finally {
+            EditorFx.onFx(() -> stage[0].close());
+        }
+    }
+
+    /** The pieces of paragraph 0's text, all of them or only those shown. FX thread. */
+    private static int pieces(EditorBuffer buffer, boolean shownOnly) {
+        int n = 0;
+        for (Node piece : pieceNodes(buffer)) {
+            if (!shownOnly || piece.getOpacity() > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int firstShown(EditorBuffer buffer) {
+        java.util.List<Node> all = pieceNodes(buffer);
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getOpacity() > 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int lastShown(EditorBuffer buffer) {
+        java.util.List<Node> all = pieceNodes(buffer);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).getOpacity() > 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static java.util.List<Node> pieceNodes(EditorBuffer buffer) {
+        for (Node node : buffer.getArea().lookupAll(".paragraph-text")) {
+            java.util.List<Node> pieces = ((Parent) node)
+                    .getChildrenUnmodifiable().stream()
+                            .filter(InitialDocument::isLongLineSegment)
+                            .toList();
+            if (!pieces.isEmpty()) {
+                return pieces;
+            }
+        }
+        throw new AssertionError("the long line has no pieces on screen");
+    }
+
     /** How often the cell of paragraph 0 has computed its preferred height (the fork counts it). FX thread. */
     private static int measures(EditorBuffer buffer) throws ReflectiveOperationException {
         for (Node node : buffer.getArea().lookupAll(".paragraph-box")) {

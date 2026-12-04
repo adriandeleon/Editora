@@ -467,12 +467,21 @@ public final class MarkdownPreview {
                 return;
             }
             double from = scrollY(); // what the reader sees now, before the pane learns the new height
+            // At the end, the reader stays there: blocks in view measured taller would otherwise leave them just
+            // short of it (a CI flake of goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.99989).
+            boolean atEnd = p.getVvalue() >= p.getVmax();
             // Scrolled elsewhere since (a key, a command, the scroll sync): the shift was for the place left.
             double by = p.getVvalue() == reflowAtV ? reflowShift : 0;
             reflowShift = 0;
             column.requestLayout();
             p.layout();
-            setScrollY(holdsAnchor() ? yOfLine(anchorLine) : Math.max(0, from + by));
+            if (holdsAnchor()) {
+                setScrollY(yOfLine(anchorLine));
+            } else if (atEnd) {
+                p.setVvalue(p.getVmax());
+            } else {
+                setScrollY(Math.max(0, from + by));
+            }
             layoutNow(); // the blocks now in view, built before the next frame is drawn
         });
     }

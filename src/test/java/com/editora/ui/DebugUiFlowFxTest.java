@@ -1196,6 +1196,27 @@ class DebugUiFlowFxTest {
         });
     }
 
+    /**
+     * The gutter draws {@code expected} (see {@link #gutterGlyphs}). A CI run on macOS once found no breakpoint glyph
+     * at all where the breakpoints' states were already right; a miss says what the gutter looked like then.
+     */
+    private void assertGutter(EditorBuffer b, List<String> expected) throws Exception {
+        List<String> drawn = gutterGlyphs(b);
+        if (!expected.equals(drawn)) {
+            String state = FxTestSupport.callOnFx(() -> "debugEnabled=" + b.isBreakpointsEnabled()
+                    + " breakpoint lines=" + b.getBreakpointManager().lines()
+                    + " slots=" + b.getNode().lookupAll(".breakpoint-slot").size()
+                    + " gutters=" + b.getNode().lookupAll(".paragraph-box").size()
+                    + " visible lines=" + b.getArea().firstVisibleParToAllParIndex() + ".."
+                    + b.getArea().lastVisibleParToAllParIndex()
+                    + " in a window="
+                    + (b.getNode().getScene() != null
+                            && b.getNode().getScene().getWindow() != null
+                            && b.getNode().getScene().getWindow().isShowing()));
+            assertEquals(expected, drawn, "the gutter's breakpoint glyphs; " + state);
+        }
+    }
+
     /** The style classes of the breakpoint glyphs the gutter is actually drawing, top to bottom. */
     private List<String> gutterGlyphs(EditorBuffer b) throws Exception {
         FxTestSupport.drainFx();
@@ -1259,19 +1280,19 @@ class DebugUiFlowFxTest {
                     "Waiting for code to be loaded to verify breakpoint.",
                     live(b, 4).tooltip(),
                     "the adapter's own words are what the hover shows");
-            assertEquals(List.of("", "breakpoint-unverified", "breakpoint-unverified"), gutterGlyphs(b));
+            assertGutter(b, List.of("", "breakpoint-unverified", "breakpoint-unverified"));
             assertFalse(
                     statusLog().toString().contains(tr("debug.breakpoint.rejected")),
                     "waiting for a class to load is not reported as a refusal");
 
             session.breakpointChanged(FakeDebugAdapter.Session.breakpoint(13, true, 3, ""));
             awaitLive(b, 2, LiveState.VERIFIED);
-            assertEquals(List.of("", "", "breakpoint-unverified"), gutterGlyphs(b));
+            assertGutter(b, List.of("", "", "breakpoint-unverified"));
 
             FxTestSupport.runOnFx(manager::stop);
             await("the session never ended", () -> manager.state() == DapManager.State.INACTIVE);
             assertNull(live(b, 4), "with no session a breakpoint is not 'unverified'");
-            assertEquals(List.of("", "", ""), gutterGlyphs(b));
+            assertGutter(b, List.of("", "", ""));
         }
     }
 
@@ -1306,8 +1327,7 @@ class DebugUiFlowFxTest {
             assertEquals("Breakpoint added to invalid line.", live(b, 4).tooltip());
             assertEquals(
                     tr("status.debug.breakpointInvalid", "util.py:5", "Breakpoint added to invalid line."), status());
-            assertEquals(
-                    List.of("breakpoint-conditional", "breakpoint-rejected breakpoint-unverified"), gutterGlyphs(b));
+            assertGutter(b, List.of("breakpoint-conditional", "breakpoint-rejected breakpoint-unverified"));
 
             String notice = "Breakpoint condition 'nosuch > 1' error: nosuch cannot be resolved to a variable.";
             session.userNotification("ERROR", notice);
