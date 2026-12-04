@@ -129,6 +129,32 @@ half-typed file still shows the rest.
 - The **Markwhen Timeline** [file template](/docs/snippets-templates#file-templates)
   starts a year with groups, ranges and coloured tags.
 
+## Jupyter notebooks
+
+A Jupyter notebook (`.ipynb`) opens as its JSON text. Its preview shows the
+notebook as Jupyter does, in place of the JSON tree:
+
+- **Markdown cells** are rendered as Markdown, with images attached to the
+  cell.
+- **Code cells** are highlighted in the notebook's language under their
+  `In [n]:`. `In [ ]:` marks a cell that never ran.
+- **Outputs** come after their cell:
+  - printed text, and what went to `stderr`;
+  - each value in its text form, which is how a pandas table shows;
+  - images (PNG, JPEG, GIF and SVG);
+  - an error's traceback, without its colour codes.
+
+Nothing in a notebook is run. An output that is only HTML shows its text, and
+an interactive widget is named rather than drawn. The preview is read-only:
+edit the JSON in the editor, or the notebook in Jupyter, and the preview
+follows. Its lines are not the JSON's, so it doesn't scroll along with the
+editor, and a double-click doesn't jump to the source. It prints and exports
+to PDF like a Markdown file.
+
+A notebook in nbformat 3 or older, or one that is not valid JSON, shows why it
+can't be read. Turn the preview off with **Jupyter notebook preview** in the
+**File previews** card; a notebook then gets the JSON tree.
+
 ## Viewers
 
 - `.pdf` files open in a read-only **page viewer** (rasterized via PDFBox). Its

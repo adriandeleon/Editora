@@ -18,6 +18,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.JavaSourceRootFix;
 import com.editora.dap.LooseJavaLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspManager;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.BuildBeforeLaunch;
@@ -83,24 +84,29 @@ final class JavaDebugLaunch {
      * root, and javac's errors — only those the program reaches — stop it ({@link JavaLaunchPrep#afterBuild}).
      */
     void looseBuildThenLaunch(Path routing, Runnable launch) {
-        d.lsp.ensureManaged(routing);
         Object token = new Object();
         d.s().pendingBuild = token;
         showPreparing(routing); // from the first moment: the source-folder step can wait seconds on jdtls (C203)
         DebugSession session = d.s();
-        d.planOffFx( // the file's package clause is read off the FX thread (PERF-01)
-                "debug-loose-package",
-                () -> JavaSourceRootFix.declaredPackage(readQuietly(routing)),
-                a -> JavaSourceRootFix.correct(
-                        d.lspManager,
-                        routing,
-                        a.value() == null ? "" : a.value(),
-                        () -> session.pendingBuild == token,
-                        d.asThisSession(fixed -> {
-                            if (d.s().pendingBuild == token) {
-                                buildThenLaunch(routing, launch, true);
-                            }
-                        })));
+        // Every step below asks jdtls about the file: not before it is open there (its root may still be looked for).
+        d.lsp.whenManaged(routing, d.bound(() -> {
+            if (session.pendingBuild != token) {
+                return; // stopped, or replaced by another launch
+            }
+            d.planOffFx( // the file's package clause is read off the FX thread (PERF-01)
+                    "debug-loose-package",
+                    () -> JavaSourceRootFix.declaredPackage(readQuietly(routing)),
+                    a -> JavaSourceRootFix.correct(
+                            d.lspManager,
+                            routing,
+                            a.value() == null ? "" : a.value(),
+                            () -> session.pendingBuild == token,
+                            d.asThisSession(fixed -> {
+                                if (d.s().pendingBuild == token) {
+                                    buildThenLaunch(routing, launch, true);
+                                }
+                            })));
+        }));
     }
 
     /**
@@ -164,9 +170,9 @@ final class JavaDebugLaunch {
     private void buildThenLaunch(Path routing, Runnable launch, boolean loose) {
         Object token = new Object();
         d.s().pendingBuild = token;
-        d.lsp.ensureManaged(routing);
         showPreparing(routing);
-        d.lspManager.buildJavaWorkspaceForLaunch(routing, d.asThisSession(result -> {
+        DebugSession session = d.s();
+        Consumer<LspManager.BuildResult> built = d.asThisSession(result -> {
             if (d.s().pendingBuild != token) {
                 return; // stopped, or replaced by another launch
             }
@@ -183,6 +189,12 @@ final class JavaDebugLaunch {
                 d.dap().setLooseClassesBuilt(next == JavaLaunchPrep.AfterBuild.LAUNCH_BUILT);
             }
             launch.run();
+        });
+        // jdtls builds the file's project only once the file is open there (see looseBuildThenLaunch).
+        d.lsp.whenManaged(routing, d.bound(() -> {
+            if (session.pendingBuild == token) {
+                d.lspManager.buildJavaWorkspaceForLaunch(routing, built);
+            }
         }));
     }
 
@@ -389,30 +401,33 @@ final class JavaDebugLaunch {
         boolean plainFolder = buildRoot == null;
         Runnable launch = () -> {
             // routing may be a background tab whose server start was deferred; open it on jdtls first, or the
-            // resolve below comes back "no language server for file" while jdtls is running perfectly.
-            d.lsp.ensureManaged(routing);
-            d.dap().resolveMainClasses(routing, options -> {
-                DapManager.MainClassOption match =
-                        DebugLaunchArgs.matchConfiguredClass(options, cfg.mainClass(), plainFolder);
-                if (match == null) {
-                    d.host.setStatus(
-                            options.isEmpty()
-                                    ? tr("status.debug.noMainClassYet")
-                                    : tr("status.debug.configClassNotFound", cfg.name(), cfg.mainClass()));
-                    return;
-                }
-                d.ops.openToolWindow();
-                d.nameSession(shortName(match.mainClass()));
-                d.dap().setProgramArgs(plan.args());
-                d.dap().setVmArgs(plan.vmArgs());
-                d.dap().setEnv(plan.environment());
-                // On a remote host the plan names the host's configured JDK, as Run uses it.
-                boolean onHost = !ExecTargets.runsHere(routing);
-                d.dap().setHostJavaExec(onHost ? plan.javaExecutable() : "");
-                String java = onHost ? "" : plainFolder ? looseJava(plan.javaExecutable()) : plan.javaExecutable();
-                d.withClosedBreakpoints(
-                        () -> d.dap().startLaunchMainClass(routing, match, plan.cwd(), java, plainFolder));
-            });
+            // resolve below comes back "no language server for file" while jdtls is running perfectly. The same
+            // when its server root is still being looked for: the resolve waits until it is open there.
+            d.lsp.whenManaged(
+                    routing,
+                    d.bound(() -> d.dap().resolveMainClasses(routing, options -> {
+                        DapManager.MainClassOption match =
+                                DebugLaunchArgs.matchConfiguredClass(options, cfg.mainClass(), plainFolder);
+                        if (match == null) {
+                            d.host.setStatus(
+                                    options.isEmpty()
+                                            ? tr("status.debug.noMainClassYet")
+                                            : tr("status.debug.configClassNotFound", cfg.name(), cfg.mainClass()));
+                            return;
+                        }
+                        d.ops.openToolWindow();
+                        d.nameSession(shortName(match.mainClass()));
+                        d.dap().setProgramArgs(plan.args());
+                        d.dap().setVmArgs(plan.vmArgs());
+                        d.dap().setEnv(plan.environment());
+                        // On a remote host the plan names the host's configured JDK, as Run uses it.
+                        boolean onHost = !ExecTargets.runsHere(routing);
+                        d.dap().setHostJavaExec(onHost ? plan.javaExecutable() : "");
+                        String java =
+                                onHost ? "" : plainFolder ? looseJava(plan.javaExecutable()) : plan.javaExecutable();
+                        d.withClosedBreakpoints(
+                                () -> d.dap().startLaunchMainClass(routing, match, plan.cwd(), java, plainFolder));
+                    })));
         };
         // A before-launch step builds the project the user's way, in the project root; without
         // one, jdtls builds it. A plain folder is built by jdtls after any step.
@@ -780,65 +795,71 @@ final class JavaDebugLaunch {
             return;
         }
         boolean plainFolder = buildRoot == null;
-        d.dap().resolveMainClasses(routing, options -> {
-            if (options.isEmpty()) {
-                d.host.setStatus(tr("status.debug.noMainClass"));
-                return;
-            }
-            Consumer<DapManager.@Nullable MainClassOption> launch = opt -> {
-                if (opt == null) {
-                    return;
-                }
-                // The configuration for this class is how the project runs it, as for Run ▶.
-                RunConfiguration configured = plainFolder || opt.className() == null
-                        ? null
-                        : JavaLaunchPlan.configurationFor(opt.className(), d.ops.runConfigurations());
-                if (configured != null) {
-                    debugConfig(configured);
-                    return;
-                }
-                List<String> mainArgs = d.debugArgs(programArgsForMain(opt, routing));
-                if (mainArgs == null) {
-                    return;
-                }
-                d.ops.openToolWindow();
-                d.nameSession(shortName(opt.mainClass()));
-                d.dap().setProgramArgs(mainArgs);
-                d.dap().setVmArgs(""); // the gutter/command debug carries no VM args/env
-                d.dap().setHostJavaExec("");
-                d.dap().setEnv(configuredJdkEnvironment(buildRoot, null));
-                d.lsp.ensureManaged(routing); // see above
-                d.s().relaunch = () -> relaunchFor(routing, again -> startMainClassDebug(again, opt.className()));
-                String javaExec = configuredJavaExecutable(buildRoot, null);
-                Runnable go = () -> d.withClosedBreakpoints(
-                        () -> d.dap().startLaunchMainClass(routing, opt, root, javaExec, plainFolder));
-                if (plainFolder) {
-                    looseBuildThenLaunch(routing, go); // built like a loose file
-                } else {
-                    Path source =
-                            opt.filePath() == null || opt.filePath().isBlank() ? routing : Path.of(opt.filePath());
-                    buildToolThenLaunch(
-                            buildRoot,
-                            source,
-                            shortName(opt.mainClass()),
-                            configuredJdkEnvironment(buildRoot, null),
-                            go);
-                }
-            };
-            if (targetFqn != null) {
-                DapManager.MainClassOption match =
-                        DebugLaunchArgs.matchConfiguredClass(options, targetFqn, plainFolder);
-                if (match == null) {
-                    d.host.setStatus(tr("status.debug.noMainClass"));
-                    return;
-                }
-                launch.accept(match);
-            } else if (options.size() == 1) {
-                launch.accept(options.get(0));
-            } else {
-                pickMainClass(options, launch);
-            }
-        });
+        // jdtls lists the main classes once the file is open there (its server root may still be looked for).
+        d.lsp.whenManaged(
+                routing,
+                d.bound(() -> d.dap().resolveMainClasses(routing, options -> {
+                    if (options.isEmpty()) {
+                        d.host.setStatus(tr("status.debug.noMainClass"));
+                        return;
+                    }
+                    Consumer<DapManager.@Nullable MainClassOption> launch = opt -> {
+                        if (opt == null) {
+                            return;
+                        }
+                        // The configuration for this class is how the project runs it, as for Run ▶.
+                        RunConfiguration configured = plainFolder || opt.className() == null
+                                ? null
+                                : JavaLaunchPlan.configurationFor(opt.className(), d.ops.runConfigurations());
+                        if (configured != null) {
+                            debugConfig(configured);
+                            return;
+                        }
+                        List<String> mainArgs = d.debugArgs(programArgsForMain(opt, routing));
+                        if (mainArgs == null) {
+                            return;
+                        }
+                        d.ops.openToolWindow();
+                        d.nameSession(shortName(opt.mainClass()));
+                        d.dap().setProgramArgs(mainArgs);
+                        d.dap().setVmArgs(""); // the gutter/command debug carries no VM args/env
+                        d.dap().setHostJavaExec("");
+                        d.dap().setEnv(configuredJdkEnvironment(buildRoot, null));
+                        d.lsp.ensureManaged(routing); // see above
+                        d.s().relaunch =
+                                () -> relaunchFor(routing, again -> startMainClassDebug(again, opt.className()));
+                        String javaExec = configuredJavaExecutable(buildRoot, null);
+                        Runnable go = () -> d.withClosedBreakpoints(
+                                () -> d.dap().startLaunchMainClass(routing, opt, root, javaExec, plainFolder));
+                        if (plainFolder) {
+                            looseBuildThenLaunch(routing, go); // built like a loose file
+                        } else {
+                            Path source =
+                                    opt.filePath() == null || opt.filePath().isBlank()
+                                            ? routing
+                                            : Path.of(opt.filePath());
+                            buildToolThenLaunch(
+                                    buildRoot,
+                                    source,
+                                    shortName(opt.mainClass()),
+                                    configuredJdkEnvironment(buildRoot, null),
+                                    go);
+                        }
+                    };
+                    if (targetFqn != null) {
+                        DapManager.MainClassOption match =
+                                DebugLaunchArgs.matchConfiguredClass(options, targetFqn, plainFolder);
+                        if (match == null) {
+                            d.host.setStatus(tr("status.debug.noMainClass"));
+                            return;
+                        }
+                        launch.accept(match);
+                    } else if (options.size() == 1) {
+                        launch.accept(options.get(0));
+                    } else {
+                        pickMainClass(options, launch);
+                    }
+                })));
     }
 
     /** Per-main-class program args, reusing the per-file store keyed by the main class's own source file. */

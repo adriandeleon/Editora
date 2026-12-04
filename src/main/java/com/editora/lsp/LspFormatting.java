@@ -68,7 +68,15 @@ final class LspFormatting {
     /** True if {@code file}'s server is ready and advertises whole-document formatting. */
     public boolean supportsFormatting(Path file) {
         LanguageServerSession s = m.sessionFor(file);
-        return s != null && formattingProvider(s.capabilities());
+        return s != null && !masked(s, file) && formattingProvider(s.capabilities());
+    }
+
+    /**
+     * Whether the server holds {@code file} masked (an HTML Template, its template tags blanked out): formatting the
+     * masked text would replace the template code with the blanks, so such a file is never formatted by its server.
+     */
+    private static boolean masked(LanguageServerSession s, Path file) {
+        return s.isRewritten(LspManager.uri(file));
     }
 
     /** Pure: whether a server's capabilities include {@code documentFormattingProvider} (null-safe). */
@@ -83,7 +91,7 @@ final class LspFormatting {
     /** True if {@code file}'s server is ready and advertises range formatting (for Tab line re-indent). */
     public boolean supportsRangeFormatting(Path file) {
         LanguageServerSession s = m.sessionFor(file);
-        return s != null && rangeFormattingProvider(s.capabilities());
+        return s != null && !masked(s, file) && rangeFormattingProvider(s.capabilities());
     }
 
     /** Pure: whether a server's capabilities include {@code documentRangeFormattingProvider} (null-safe). */
@@ -195,7 +203,7 @@ final class LspFormatting {
             FormattingIndent indent,
             Consumer<List<LspTextEdit>> cb) {
         LanguageServerSession s = m.sessionFor(file);
-        if (s == null) {
+        if (s == null || masked(s, file)) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
         }
@@ -257,6 +265,10 @@ final class LspFormatting {
         if (s == null) {
             noteFormatOutcome(file, new IllegalStateException("language server not available"));
             Platform.runLater(() -> cb.accept(List.of()));
+            return;
+        }
+        if (masked(s, file)) {
+            Platform.runLater(() -> cb.accept(List.of())); // supportsFormatting said no: never the masked text
             return;
         }
         String sent = htmlText(s, file);

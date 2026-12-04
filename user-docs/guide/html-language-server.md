@@ -18,8 +18,8 @@ If language servers are off, the first HTML (or CSS) file a window opens asks
 switch is **Enable LSP (language servers)** in Settings → LSP. See
 [Language servers](/docs/lsp).
 
-The server reads `.html`, `.htm` and `.xhtml` files and Handlebars files, not
-HTML Templates. It runs once per workspace root: the project, else the nearest
+The server reads `.html`, `.htm` and `.xhtml` files, Handlebars files and
+HTML Templates (see [HTML Templates](#html-templates)). It runs once per workspace root: the project, else the nearest
 folder with a `package.json` or `.git` (one in your home folder or above it
 does not count). A loose page of a static site with neither is rooted at its
 [site root](/docs/html-live-preview#what-is-served), the same folder the live preview serves. Which
@@ -192,6 +192,37 @@ only to the project's own files: a page from another folder opened in the same
 window keeps your settings. A file's EditorConfig `max_line_length` and
 `insert_final_newline` still win.
 
+## HTML Templates
+
+An HTML Template (Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS,
+EEx and HEEx; see [HTML](/docs/html)) goes to the server as HTML, with its
+template tags blanked out and every character left in its place:
+
+- A tag that puts a value in the page (`{{ user.name }}`, `{{{ html }}}`,
+  `<%= @title %>`, `<%- raw %>`) becomes a word of underscores. Inside
+  `<script>` and `<style>` the code around it still parses, so
+  `var count = {{ items|length }};` is not reported as an error, and
+  `class="{{ cls }}"` is still an attribute value.
+- A statement or comment (`{% for %}`, `{# note #}`, `<% if %>`,
+  `<%# note %>`, `{{#each}}`, `{{! note }}`) becomes spaces.
+
+So the HTML around the template code works as in a page:
+- completion of elements and attributes, even inside a `{% for %}` or an
+  `<% if %>`;
+- hover;
+- the element pairs that **Rename Tag** edits together;
+- the outline in Structure;
+- links and colours;
+- the server's checks of the page's `<script>` and `<style>`.
+
+The template language itself is not understood. There is no completion of
+template variables or filters, and an element opened in one `{% if %}` branch
+and closed in another reads as two separate elements.
+
+**Templates are never formatted by the server.** It sees only the blanked text,
+so formatting would replace the template code with blanks. **Format Document**
+and format on save leave a template as it is.
+
 ## What it does not do
 
 - **No markup validation.** The server reports no unknown elements or
@@ -201,5 +232,4 @@ window keeps your settings. A file's EditorConfig `max_line_length` and
   missing local files.
 - **No Emmet from the server.** Editora expands Emmet abbreviations itself; see
   [Emmet](/docs/html#emmet).
-- **No templates.** HTML Templates (Jinja, Twig, ERB…) are not sent to the
-  server.
+- **No formatting of HTML Templates.** See [HTML Templates](#html-templates).

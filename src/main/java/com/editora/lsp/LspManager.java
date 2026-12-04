@@ -57,11 +57,13 @@ import com.editora.process.ProcessRunner;
 import com.editora.process.TargetCache;
 import com.editora.text.ColorSwatch;
 import com.editora.text.FoldRegions;
+import com.editora.text.HtmlElements;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
 import com.editora.text.SemanticToken;
+import com.editora.text.TemplateMask;
 import com.editora.vfs.Vfs;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
@@ -1570,6 +1572,9 @@ public final class LspManager {
                 });
             });
             return;
+        }
+        if (HtmlElements.TEMPLATE_LANGUAGE.equals(routeLanguageId)) {
+            session.rewrite(uri, TemplateMask::mask); // the server sees the HTML, its template tags blanked out
         }
         session.didOpen(uri, languageId, text, this);
     }

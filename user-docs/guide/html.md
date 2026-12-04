@@ -35,9 +35,12 @@ Both get the HTML colours, tag auto-close and rename, folding, Structure,
 spell checking, the HTML snippets and `<!-- -->` comments (a line of template
 code gets the engine's own comment; see
 [Comments and indentation](#comments-and-indentation)). The HTML language
-server is never started for an HTML Template, so template syntax is not
-reported as errors or reformatted; Handlebars files do get the server's
-completion, hover and formatting. A template named after the file it renders,
+server reads an HTML Template with its template tags blanked out, so the
+HTML around them gets completion, hover, tag pairs and the outline, and the
+template syntax is never reported as an error. Templates are not formatted
+(see [HTML Templates on the server](/docs/html-language-server#html-templates)).
+Handlebars files get the server's completion, hover and formatting as they
+are. A template named after the file it renders,
 such as `nginx.conf.j2`, `config.yml.erb` or `theme.css.liquid`, opens in that
 file's language instead, so an Ansible or Chef template is not called HTML.
 `page.html.erb` stays an HTML Template. To pick a language yourself, click the

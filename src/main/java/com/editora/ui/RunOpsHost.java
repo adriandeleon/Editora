@@ -162,25 +162,27 @@ final class RunOpsHost implements RunCoordinator.Ops {
 
     @Override
     public void resolveJavaMainClasses(Path routingFile, Consumer<List<JavaMainClass>> cb) {
-        // The routing file may be a background tab whose server start was deferred; open it first or
-        // jdtls has never seen it and answers "no language server for file".
-        mc.lspCoordinator.ensureManaged(routingFile);
-        mc.dapManager.resolveMainClasses(
+        // The routing file may be a background tab whose server start was deferred, or one whose server root is
+        // still being looked for; open it first or jdtls has never seen it and answers "no language server for file".
+        mc.lspCoordinator.whenManaged(
                 routingFile,
-                opts -> cb.accept(opts.stream()
-                        .map(o -> new JavaMainClass(
-                                Objects.requireNonNullElse(o.mainClass(), ""), o.projectName(), o.filePath()))
-                        .toList()));
+                () -> mc.dapManager.resolveMainClasses(
+                        routingFile,
+                        opts -> cb.accept(opts.stream()
+                                .map(o -> new JavaMainClass(
+                                        Objects.requireNonNullElse(o.mainClass(), ""), o.projectName(), o.filePath()))
+                                .toList())));
     }
 
     @Override
     public void resolveJavaLaunch(Path routingFile, JavaMainClass main, Consumer<JavaLaunchInfo> cb) {
-        mc.lspCoordinator.ensureManaged(routingFile); // see resolveJavaMainClasses
-        mc.dapManager.resolveLaunch(
+        mc.lspCoordinator.whenManaged( // see resolveJavaMainClasses
                 routingFile,
-                new DapManager.MainClassOption(main.fqn(), main.projectName(), main.filePath()),
-                r -> cb.accept(new JavaLaunchInfo(
-                        r.javaExec(), r.modulePaths(), r.classPaths(), r.error(), r.enablePreview())));
+                () -> mc.dapManager.resolveLaunch(
+                        routingFile,
+                        new DapManager.MainClassOption(main.fqn(), main.projectName(), main.filePath()),
+                        r -> cb.accept(new JavaLaunchInfo(
+                                r.javaExec(), r.modulePaths(), r.classPaths(), r.error(), r.enablePreview()))));
     }
 
     @Override

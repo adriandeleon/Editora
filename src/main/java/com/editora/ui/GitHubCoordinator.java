@@ -647,7 +647,8 @@ final class GitHubCoordinator {
         remoteStale = true;
         activityStale = true;
         SshHosts.invalidate(); // an edited ~/.ssh/config, or a slow ssh answered for: ask again
-        ifEnabled(() -> service.detect(a -> {
+        // A probe that starts now: one already running may have read gh before the change this refresh is for.
+        ifEnabled(() -> service.redetect(a -> {
             applyGating();
             host.setStatus(
                     !a.ready()

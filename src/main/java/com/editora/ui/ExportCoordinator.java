@@ -42,6 +42,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
 import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.editor.structured.NotebookPreviewText;
 import com.editora.i18n.Messages;
 import com.editora.io.StagedExport;
 import com.editora.markdown.CsvTableDocument;
@@ -992,7 +993,12 @@ final class ExportCoordinator {
      * drawn whatever the parse says. Parses the text, so it is asked when a command runs — never to gate a menu.
      */
     static boolean previewUnparsable(EditorBuffer b) {
-        if (b.isTypst() || b.isMarkdown() || b.isDiagram() || b.isRenderedDiagram() || b.isSvg()) {
+        if (b.isTypst()
+                || b.isMarkdown()
+                || b.hasNotebookPreview()
+                || b.isDiagram()
+                || b.isRenderedDiagram()
+                || b.isSvg()) {
             return false; // rendered from the source by their own pipeline, not from a snapshot
         }
         if (b.hasGithubActionsPreview()) {
@@ -1008,7 +1014,21 @@ final class ExportCoordinator {
     /** Renders {@code b}'s preview as a PDF at {@code out} (a staging path — see {@link #stagedPdf}). */
     private void exportPreviewPdfTo(
             EditorBuffer b, String pageSize, Path out, Consumer<PdfExportService.Result> report) {
-        if (b.isMarkdown()) {
+        if (b.hasNotebookPreview()) { // its cells as Markdown, made off the FX thread, then as a Markdown file
+            Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
+            String json = b.getContent();
+            OffFx.then(
+                    "notebook-markdown",
+                    () -> NotebookPreviewText.of(json),
+                    md -> pdfService.exportMarkdown(
+                            md.or(""),
+                            baseDir,
+                            pdfPage(),
+                            pdfMeta(bufferBaseName(b)),
+                            mermaid.mmdcCommandOrNull(),
+                            out,
+                            report));
+        } else if (b.isMarkdown()) {
             Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
             pdfService.exportMarkdown(
                     b.getContent(),
@@ -1509,7 +1529,19 @@ final class ExportCoordinator {
     /** Starts the preparation for {@code b}'s kind of preview; every branch ends in {@link #openPrintPreview}. */
     private void preparePreviewPrint(EditorBuffer b, PrintPreview.Job job) {
         Consumer<PrintService.Prepared> open = prepared -> openPrintPreview(job, prepared);
-        if (b.isMarkdown()) {
+        if (b.hasNotebookPreview()) { // its cells as Markdown, made off the FX thread, then as a Markdown file
+            Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
+            String json = b.getContent();
+            OffFx.then(
+                    "notebook-markdown",
+                    () -> NotebookPreviewText.of(json),
+                    md -> printService.prepareMarkdown(
+                            md.or(""),
+                            baseDir,
+                            bufferBaseName(b),
+                            host.settings().isPdfPageFooter(),
+                            open));
+        } else if (b.isMarkdown()) {
             Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
             printService.prepareMarkdown(
                     b.getContent(), baseDir, bufferBaseName(b), host.settings().isPdfPageFooter(), open);
