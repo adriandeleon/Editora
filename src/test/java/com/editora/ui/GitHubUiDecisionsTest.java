@@ -10,6 +10,7 @@ import com.editora.github.ChecksParser.CheckRun;
 import com.editora.github.ChecksParser.ChecksSummary;
 import com.editora.github.GitHubService;
 import com.editora.github.IssueListParser.Issue;
+import com.editora.github.NotificationListParser.Notification;
 import com.editora.github.PrListParser.PullRequest;
 import com.editora.github.PrViewParser;
 import com.editora.github.RunListParser.WorkflowRun;
@@ -97,6 +98,22 @@ class GitHubUiDecisionsTest {
         assertEquals(RowAnswer.RUN, GitHubPanel.decide(RowAction.REVIEW_PR, true, PR));
         assertEquals(RowAnswer.NOT_A_PR, GitHubPanel.decide(RowAction.CHECKOUT_PR, true, run("completed", "success")));
         assertEquals(RowAnswer.NOT_A_PR, GitHubPanel.decide(RowAction.REVIEW_PR, true, blank));
+    }
+
+    @Test
+    void markAsReadActsOnAnUnreadNotificationOnly() {
+        Notification unread = new Notification(
+                "5", true, "Fix", "PullRequest", "https://api.github.com/repos/o/r/pulls/7", "mention", "", "");
+        assertEquals(RowAnswer.RUN, GitHubPanel.decide(RowAction.MARK_READ, true, unread));
+        assertEquals(RowAnswer.ALREADY_READ, GitHubPanel.decide(RowAction.MARK_READ, true, unread.read()));
+        assertEquals(RowAnswer.NOT_A_NOTIFICATION, GitHubPanel.decide(RowAction.MARK_READ, true, PR));
+        assertEquals(RowAnswer.NO_SELECTION, GitHubPanel.decide(RowAction.MARK_READ, true, null));
+        // Open and Copy URL take the page the notification is about, not its API address.
+        assertEquals(RowAnswer.RUN, GitHubPanel.decide(RowAction.COPY_URL, true, unread));
+        assertEquals(RowAnswer.NOT_A_RUN, GitHubPanel.decide(RowAction.RERUN, true, unread));
+        assertEquals(RowAnswer.NOT_A_PR, GitHubPanel.decide(RowAction.REVIEW_PR, true, unread));
+        assertEquals(
+                "status.notifications.row.alreadyRead", RowAnswer.ALREADY_READ.messageKey(), "a message of its own");
     }
 
     // --- G19: times --------------------------------------------------------------------------------

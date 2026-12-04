@@ -207,6 +207,7 @@ public final class GitHubService {
 
     private final AtomicReference<ProcessRunner.Cancellation> issueListCall = new AtomicReference<>();
     private final AtomicReference<ProcessRunner.Cancellation> runListCall = new AtomicReference<>();
+    private final AtomicReference<ProcessRunner.Cancellation> notificationListCall = new AtomicReference<>();
     private final AtomicReference<ProcessRunner.Cancellation> branchChecksCall = new AtomicReference<>();
 
     /** What is known about {@code gh}'s sign-in; see {@link GhAuthStatus.State}. */
@@ -975,6 +976,40 @@ public final class GitHubService {
     /** Cancels an in-flight workflow run ({@code gh run cancel <id>}); posts the raw result. */
     public void runCancel(Path dir, long id, Consumer<ProcessRunner.Result> onResult) {
         run(dir, onResult, c -> cli.runCancel(c, id));
+    }
+
+    // --- notifications (GitHub's) ------------------------------------------------------------------
+
+    /**
+     * A repository's notifications, or why they could not be listed.
+     *
+     * @param more whether the last page read was full, so that there may be more of them
+     */
+    public record NotificationListResult(
+            boolean ok, List<NotificationListParser.Notification> notifications, boolean more, String error) {}
+
+    /** Whether this forge's notifications can be listed here: GitHub's. */
+    public boolean supportsNotifications() {
+        return cli.supportsNotifications();
+    }
+
+    /**
+     * Lists the repository's notifications, the unread ones or {@code all}, {@code limit} of them at least when there
+     * are that many; a newer request supersedes an older one, as a list of pull requests does.
+     */
+    public ProcessRunner.Cancellation listNotifications(
+            Path dir, boolean all, int limit, Consumer<NotificationListResult> onResult) {
+        return read(notificationListCall, cancel -> cli.listNotifications(calls(dir, cancel), all, limit), onResult);
+    }
+
+    /** Marks notification thread {@code threadId} read; posts the raw result. */
+    public void markNotificationRead(Path dir, String threadId, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.markNotificationRead(c, threadId));
+    }
+
+    /** Marks the repository's notifications up to {@code lastReadAt} read; posts the raw result. */
+    public void markAllNotificationsRead(Path dir, String lastReadAt, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.markAllNotificationsRead(c, lastReadAt));
     }
 
     // --- availability probe (does the repo have anything to review?) -----------------------------

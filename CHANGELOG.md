@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GitHub notifications.** The GitHub tool window has a **Notifications** segment: your notifications for this
+  repository, each with an unread dot, what it is about, its title, why you got it and when. **Unread** (the default)
+  or **All**; the filter box narrows them. Opening one opens the pull request's review tab, or its page on GitHub,
+  and marks it read. **GitHub: Show Notifications**, **GitHub: Mark Selected Notification as Read** (also in the row
+  menu) and **GitHub: Mark All Notifications as Read**. A `gh` token without the `notifications` scope gets a message
+  that says how to add it (`gh auth refresh -s notifications`). GitHub only; no polling or badge.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:

@@ -4159,6 +4159,15 @@ final class WindowCommandRegistrar {
                         Command.of(f.cmd("rerunFailedJobs"), () -> onForgeRow(f, GitHubPanel.RowAction.RERUN_FAILED)));
         host.registry().register(Command.of(f.cmd("cancelRun"), () -> onForgeRow(f, GitHubPanel.RowAction.CANCEL)));
         host.registry().register(Command.of(f.cmd("copyUrl"), () -> onForgeRow(f, GitHubPanel.RowAction.COPY_URL)));
+        if (f == Forge.GITHUB) { // the repository's notifications: GitHub's; GitLab's To-Dos are not wired
+            host.registry()
+                    .register(Command.of(
+                            f.cmd("showNotifications"), () -> showForgeSegment(f, GitHubPanel.Mode.NOTIFICATIONS)));
+            host.registry()
+                    .register(Command.of(
+                            f.cmd("markNotificationRead"), () -> onForgeRow(f, GitHubPanel.RowAction.MARK_READ)));
+            host.registry().register(Command.of(f.cmd("markAllNotificationsRead"), c::markAllNotificationsRead));
+        }
         // The rest of the list's right-click rows, on the selected row as those are.
         host.registry()
                 .register(Command.of(f.cmd("openSelected"), () -> onForgeRow(f, GitHubPanel.RowAction.OPEN_URL)));
