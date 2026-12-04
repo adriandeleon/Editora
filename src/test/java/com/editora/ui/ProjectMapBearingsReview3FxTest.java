@@ -15,6 +15,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.event.EventHandler;
 import javafx.scene.Node;
@@ -587,8 +588,10 @@ class ProjectMapBearingsReview3FxTest {
         Files.delete(project.resolve("a/f9.txt"));
         CountDownLatch lookHeld = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        // Every look at whether a place exists is held, the map's own and any a cold ask starts behind it: nothing
+        // can know that a/f9.txt is gone until the map is showing.
         BlockingSites.listenForTest((site, thread) -> {
-            if (thread.getName().equals("map-bearings-look")) {
+            if (site.equals("ProjectMapView.bearingsExists") && !Platform.isFxApplicationThread()) {
                 lookHeld.countDown();
                 try {
                     release.await(30, TimeUnit.SECONDS);
