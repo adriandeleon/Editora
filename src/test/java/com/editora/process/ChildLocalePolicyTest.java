@@ -84,6 +84,7 @@ class ChildLocalePolicyTest {
             "ui/GitPathScope.java", // `find` on a remote host: where a project's .git entries are
             "ui/PythonTestRunner.java", // `python -c "import pytest"`: whether pytest is there (exit code)
             "ui/TerminalCoordinator.java", // `ps -A -o ppid=,comm=` on a target: what a remote shell is running
+            "update/InstallKind.java", // `rpm -q editora`: whether the rpm owns this install (exit code)
             "process/ProcessRegistry.java", // `kill -INT` before Stop escalates (exit code)
             "container/ContainerEngine.java", // the engine's inspect / ps output
             "deploy/Deployer.java", // a deployment folder's file listing on its host, and removing files there

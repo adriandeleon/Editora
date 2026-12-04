@@ -242,6 +242,89 @@ class ProjectMapDataReviewFxTest {
         }
     }
 
+    /**
+     * The Map's filter with "Hide unmatched" takes rows out of a column, which counts them under its rows; a column's
+     * own filter that matches nothing leaves the column saying so in place of them; a selected placeholder row
+     * ("Empty folder") is outlined. Drawn by {@code paintNow}, not
+     * left to a pulse, so these draws run in every run (before, whether a pulse drew them before the test ended was
+     * a matter of timing).
+     */
+    @Test
+    void aColumnFilterCountsTheRowsItHidesAndAnEmptiedColumnSaysSo() throws Exception {
+        Path pick = Files.createDirectory(root.resolve("pick"));
+        for (String name : List.of("alpha.txt", "beta.txt", "gamma.txt")) {
+            Files.createFile(pick.resolve(name));
+        }
+        Path empty = Files.createDirectory(root.resolve("empty"));
+        Fixture map = openMap();
+        try {
+            waitForRow(map, pick);
+            FxTestSupport.runOnFx(() -> toggle(map.view(), pick));
+            waitForRow(map, pick.resolve("alpha.txt"));
+            MapSurface surface = (MapSurface) map.surface();
+
+            // The Map's own filter with "Hide unmatched": the rows it takes out are counted under the column's rows.
+            ProjectMapModel.Filters alp = new ProjectMapModel.Filters(
+                    "alp", false, false, false, false, false, ProjectMapModel.TypeFilter.ALL);
+            FxTestSupport.runOnFx(() -> {
+                surface.setFilters(alp);
+                surface.setHideUnmatched(true);
+            });
+            ProjectMapModel.Column narrowed = FxTestSupport.callOnFx(() -> paintedColumn(surface, pick));
+            assertEquals(
+                    List.of("alpha.txt"),
+                    narrowed.entries().stream().map(ProjectMapModel.Entry::name).toList());
+            assertEquals(2, narrowed.narrowed(), "beta and gamma are hidden, and counted under the rows");
+            FxTestSupport.runOnFx(() -> {
+                surface.setHideUnmatched(false);
+                surface.setFilters(new ProjectMapModel.Filters(
+                        "", false, false, false, false, false, ProjectMapModel.TypeFilter.ALL));
+            });
+
+            // The column's own filter matching nothing: the column says so in place of its rows.
+            FxTestSupport.runOnFx(() -> columnFilter(surface, pick).setText("zzz"));
+            ProjectMapModel.Column emptied = FxTestSupport.callOnFx(() -> paintedColumn(surface, pick));
+            assertTrue(emptied.entries().isEmpty(), "no row matches: the column says so in their place");
+            assertEquals(0, emptied.narrowed(), "its own filter, not the Map's: nothing is counted as narrowed");
+
+            FxTestSupport.runOnFx(() -> toggle(map.view(), empty));
+            waitFor(
+                    () -> rows(surface).stream()
+                            .anyMatch(row -> row.isPlaceholder()
+                                    && empty.equals(row.path().getParent())),
+                    "the empty folder's placeholder row");
+            FxTestSupport.runOnFx(() -> {
+                ProjectMapModel.Entry placeholder = rows(surface).stream()
+                        .filter(row ->
+                                row.isPlaceholder() && empty.equals(row.path().getParent()))
+                        .findFirst()
+                        .orElseThrow();
+                surface.setSelected(placeholder.path());
+                surface.paintNow();
+                assertEquals(
+                        ProjectMapModel.PlaceholderKind.EMPTY,
+                        java.util.Objects.requireNonNull(placeholder.placeholder())
+                                .kind(),
+                        "the row an empty folder shows");
+            });
+        } finally {
+            map.close();
+        }
+    }
+
+    /** Draws {@code surface} now and returns the column of {@code parent} it drew. */
+    private static ProjectMapModel.Column paintedColumn(MapSurface surface, Path parent) {
+        surface.paintNow();
+        Object laid = FxTestSupport.field(surface, "cachedColumns");
+        @SuppressWarnings("unchecked")
+        List<ProjectMapModel.Column> columns =
+                (List<ProjectMapModel.Column>) FxTestSupport.call(laid, "columns", new Class<?>[0]);
+        return columns.stream()
+                .filter(column -> parent.equals(column.parent()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no column for " + parent + " in " + columns));
+    }
+
     // --- A10 --------------------------------------------------------------------------------------------
 
     @Test

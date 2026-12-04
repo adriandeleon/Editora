@@ -215,6 +215,9 @@ final class WindowCommandRegistrar {
 
         void openUpdateDownloadPage();
 
+        /** Help: Update Editora — the release's notes and how to update this install. */
+        void showUpdate();
+
         void showDoctor();
 
         void showWelcome();
@@ -2199,6 +2202,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("help.onlineDocumentation", host::openOnlineDocumentation));
         host.registry().register(Command.of("help.checkForUpdates", host::checkForUpdatesNow));
         host.registry().register(Command.of("update.openDownloadPage", host::openUpdateDownloadPage));
+        host.registry().register(Command.of("help.updateEditora", host::showUpdate));
         host.registry()
                 .register(Command.of(
                         "view.toggleUpdateCheck",
