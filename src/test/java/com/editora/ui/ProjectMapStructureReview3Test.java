@@ -181,6 +181,32 @@ class ProjectMapStructureReview3Test {
         }
     }
 
+    /** A file on disk past the card's read cap: its card counts every line of the file, not of the part it read. */
+    @Test
+    void aClosedFilePastTheReadCapIsCountedToItsLastLine() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("disk")).toRealPath();
+        int lines = 200_000; // 2.2 MB: twice the card's read cap
+        Path file = Files.writeString(root.resolve("big.txt"), "0123456789\n".repeat(lines));
+        Fixture map = openMap(root, path -> {}, path -> ProjectMapPreview.Content.closed(null));
+        try {
+            waitFor(
+                    () -> rows(map.surface()).stream()
+                            .anyMatch(row -> row.path().equals(file)),
+                    "the row");
+            FxTestSupport.runOnFx(() -> openPreview(map, file));
+            ProjectMapPreview card = waitForCard(map, file);
+            Label status = FxTestSupport.callOnFx(() -> FxTestSupport.field(card, "status"));
+            // The trailing newline starts a last, empty line, as the editor counts it.
+            String total = String.format(Locale.getDefault(), "%,d", lines + 1);
+            waitFor(
+                    () -> status.getText().startsWith("Showing lines 1–")
+                            && status.getText().contains(total),
+                    "the card counts the whole file: " + status.getText());
+        } finally {
+            map.close();
+        }
+    }
+
     @Test
     void theOutlineReadIsFourMegabytesWhileTheCardsStaysAtItsCap() throws Exception {
         Path file = Files.writeString(temp.resolve("types.go"), bigGo(800));

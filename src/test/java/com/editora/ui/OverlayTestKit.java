@@ -164,7 +164,11 @@ final class OverlayTestKit {
         return headers;
     }
 
-    /** The in-scene picker card showing in {@code scene}, or {@code null}. Call on the FX thread. */
+    /**
+     * The in-scene picker card showing in {@code scene}, or {@code null}. Call on the FX thread. The scene is laid
+     * out first, as the next pulse would: the rows' text is drawn by the list's cells only then (see
+     * {@link OverlayDriver#card(OverlayHost)}).
+     */
     static Node picker(Scene scene) {
         Node found = null;
         for (Node card : scene.getRoot().lookupAll(".command-palette")) {
@@ -173,6 +177,9 @@ final class OverlayTestKit {
                     && !card.getStyleClass().contains("overlay-form")) {
                 found = card;
             }
+        }
+        if (found != null) {
+            OverlayDriver.layOut(found);
         }
         return found;
     }
