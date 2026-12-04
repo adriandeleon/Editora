@@ -140,7 +140,7 @@ public final class StatusBar extends HBox {
 
     /** "Update available" indicator; clickable → open the release page (and dismiss the notice). Hidden unless a
      *  newer, non-dismissed release is known. */
-    private final Label update = segment("update.openDownloadPage", tr("statusbar.tip.update"));
+    private final Label update = segment("help.updateEditora", tr("statusbar.tip.update"));
     /** "Sync" problem marker; clickable → Settings ▸ Sync. Hidden unless the last settings sync failed. */
     private final Label syncProblem = segment("sync.setup", tr("statusbar.tip.syncProblem"));
     /** MCP server running indicator; clickable → copy the connection command. Hidden when the server is off. */

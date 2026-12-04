@@ -4437,6 +4437,18 @@
 /* About panel (native-About layout: icon + name/version/tagline, the update status, copyright, a stack of
    links, then a monospace environment block). Sizes are absolute rather than em-derived so the block stays a fixed
    ratio to the name whatever the chrome font size is. */
+/* Help: Update Editora (UpdateDialog): a headline, then "What's new" (the release notes, rendered, in a framed
+   scroll) and "How to update" (what to do, the command to copy, the file to download). */
+.update-content { -fx-padding: 6 8 2 8; }
+.update-headline { -fx-font-size: 16px; -fx-font-weight: bold; }
+.update-section { -fx-font-weight: bold; -fx-padding: 4 0 0 0; }
+.update-notes {
+    -fx-background-color: transparent;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+.update-command { -fx-font-family: "JetBrains Mono", monospace; }
 .about-content { -fx-padding: 6 8 2 8; }
 .about-name { -fx-font-size: 26px; -fx-font-weight: bold; }
 .about-version { -fx-font-size: 14px; -fx-text-fill: -color-fg-muted; }

@@ -32,6 +32,20 @@ class UpdateCheckTest {
     }
 
     @Test
+    void theReleaseNotesAreKeptForTheUpdatePanel() {
+        ReleaseInfo r = parse("{\"tag_name\":\"v1.2.0\",\"body\":\"## Added\\n\\n- Notebooks\\n\"}");
+        assertNotNull(r);
+        assertEquals("## Added\n\n- Notebooks", r.notes());
+        ReleaseInfo none = parse("{\"tag_name\":\"v1.2.0\"}");
+        assertNotNull(none);
+        assertEquals("", none.notes());
+        String huge = "x".repeat(UpdateCheck.MAX_NOTES_CHARS + 10);
+        ReleaseInfo capped = parse("{\"tag_name\":\"v1.2.0\",\"body\":\"" + huge + "\"}");
+        assertNotNull(capped);
+        assertEquals(UpdateCheck.MAX_NOTES_CHARS, capped.notes().length());
+    }
+
+    @Test
     void draftsAndPrereleasesAreIgnored() {
         assertNull(parse("{\"tag_name\":\"v2.0.0\",\"draft\":true}"), "draft → null");
         assertNull(parse("{\"tag_name\":\"v2.0.0-rc1\",\"prerelease\":true}"), "prerelease → null");

@@ -82,8 +82,9 @@ package.
 ### Package managers
 
 A package manager downloads Editora, checks the download for you and installs
-new releases with your other updates. Editora's own update check only tells you
-a newer version exists, so the package manager does the updating.
+new releases with your other updates. Editora's own update check tells you a
+newer version exists, and **Update Editora** shows the package manager's
+command; the package manager does the updating.
 
 **Homebrew (Mac with Apple Silicon).** Editora is a cask in its own tap. Intel
 Macs use the `macos-x64` `.dmg` above.
@@ -209,8 +210,18 @@ Use the name of the file you downloaded; the command is the same for the
 ### Updating and removing
 
 Editora checks for a newer release at most once a day, and the status bar then
-shows **Update: X.Y.Z**; click it to open the download page. Editora does not
-update itself: download the new package and install it the same way.
+shows **Update: X.Y.Z**. Click it, or **Update available** in About, or run
+**Update Editora** (`help.updateEditora`) from the palette, to see the release notes and how to
+update this copy of Editora. Editora tells how it was installed (Homebrew, the
+`.dmg`, the `.msi`, the apt repository, a `.deb`, an `.rpm`, the AppImage, a
+tarball or a jar) and shows the matching row of the table below:
+
+- **For a package manager,** the command, with **Copy Command**.
+- **For a download,** a **Download** button for the file made for your system
+  and processor.
+
+Editora doesn't install anything or run the command for you, and it never
+replaces files a package manager owns.
 
 | Package | Update | Remove |
 | --- | --- | --- |

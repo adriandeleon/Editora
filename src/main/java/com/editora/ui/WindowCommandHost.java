@@ -354,6 +354,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void showUpdate() {
+        mc.updates.showUpdate();
+    }
+
+    @Override
     public void openUpdateDownloadPage() {
         mc.updates.openDownloadPage();
     }

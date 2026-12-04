@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
+  a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
+  the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
+  command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
+  installed or run for you, and files a package manager owns are never replaced.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:

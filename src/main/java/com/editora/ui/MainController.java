@@ -404,7 +404,8 @@ public class MainController implements McpBridge {
             this::requestSave,
             this::setStatus,
             (show, version) -> this.statusBar.setUpdateAvailable(show, version),
-            this::openExternalUrl);
+            this::openExternalUrl,
+            () -> this.stage);
 
     ToolWindow agentToolWindow;
 
