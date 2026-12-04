@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The live Markdown preview of a real {@link EditorBuffer}: which nodes a re-render keeps, where it scrolls,
@@ -403,6 +404,11 @@ class MarkdownPreviewFxTest {
 
     // --- A7 / A8: lines, not fractions -------------------------------------------------------------
 
+    /** Whether the scroll sync has a follow queued: the preview is still on its way to where the editor is. */
+    private static boolean followQueued(Object sync) {
+        return Boolean.TRUE.equals(EditorFx.field(sync, "followQueued"));
+    }
+
     /** Whether the heading "Marker {@code marker}" is built and at the top of {@code pane}. */
     private static boolean markerAtTop(ScrollPane pane, int marker) {
         Text heading = textNode(pane.getContent(), "Marker " + marker);
@@ -455,11 +461,20 @@ class MarkdownPreviewFxTest {
             });
             layout(buffer);
             // The editor's scroll offset can still settle on a later pulse (its estimate jitters while it lays out,
-            // to 0 and back), and the preview follows it a turn after it does: wait for the preview to get there.
-            // A miss is reported by the asserts below, which name the state that decided it.
+            // to 0 and back), and the preview follows it a turn after it does: wait for the preview to get there
+            // with no follow still queued. A jitter read as "the editor is at its top" moves the preview to its top at
+            // once and queues the follow that corrects it a pulse later; checked in between (CI: "y=4471.0", the
+            // preview at 0, "follow queued: true"), the preview was caught on its way back. The check is made in one
+            // FX step, so no pulse comes between its two halves. A miss is reported by the asserts, which name the
+            // state that decided it.
+            Object sync = EditorFx.callFx(() -> EditorFx.field(buffer, "scrollSync"));
             boolean reached = Await.holdsWithin(
-                    EditorFx.checkOnFx(() -> markerAtTop(pane(buffer), marker)), Await.DEFAULT_TIMEOUT);
+                    EditorFx.checkOnFx(() -> !followQueued(sync) && markerAtTop(pane(buffer), marker)),
+                    Await.DEFAULT_TIMEOUT);
             EditorFx.onFx(() -> {
+                if (reached) {
+                    return; // seen settled with the marker at the top, in one FX step: what the asserts check
+                }
                 ScrollPane pane = pane(buffer);
                 Text heading = textNode(pane.getContent(), "Marker " + marker);
                 // What decides whether the preview follows the editor, for a failure to name the cause.
@@ -476,6 +491,8 @@ class MarkdownPreviewFxTest {
                 assertTrue(
                         y >= -2 && y < 60,
                         "Marker " + marker + " is at the top of the preview too, not a fraction away: y=" + y + state);
+                fail("the preview never settled with Marker " + marker + " at its top (a follow stayed queued)"
+                        + state);
             });
         }
         // The other way: the preview scrolled (mouse over it) to a heading brings the editor to that line.
