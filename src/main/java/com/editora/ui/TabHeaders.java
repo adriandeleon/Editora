@@ -90,7 +90,9 @@ final class TabHeaders {
      * (italic when {@code preview}: the tab will be reused), the state style classes and the full-path tooltip.
      */
     void bufferHeader(Tab tab, EditorBuffer buffer, boolean preview) {
-        boolean dirty = buffer.isDirty();
+        com.editora.editor.collab.BufferCollab shared = com.editora.editor.collab.BufferCollab.of(buffer);
+        // A live-collaboration guest's copy shows the host's unsaved state: the host saves it.
+        boolean dirty = buffer.isDirty() || shared != null && shared.hostDirty();
         boolean isPinned = pinned.test(tab);
         // The graphic header supports drag reordering and optional state/file icons.
         String shownTitle = titleFor(buffer);
@@ -127,6 +129,13 @@ final class TabHeaders {
             header.getChildren().add(Icons.lock()); // beside the type glyph: what is inside, and that it is encrypted
         }
         header.getChildren().add(title);
+        if (shared != null) {
+            for (int lane : shared.present()) { // who else is looking at this file, in their caret's colour
+                javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(3.5);
+                dot.getStyleClass().addAll("collab-dot", "collab-lane-" + lane);
+                header.getChildren().add(dot);
+            }
+        }
         enableTabDrag(header, tab);
         tab.setText("");
         tab.setGraphic(header);

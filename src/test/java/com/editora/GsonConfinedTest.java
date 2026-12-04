@@ -25,6 +25,8 @@ class GsonConfinedTest {
             "com/editora/dap/",
             "com/editora/install/JvmLspSmoke.java",
             "com/editora/ui/LspRefactorings.java",
+            // relays LSP4J's completion items and signature help between a shared file's host and guests
+            "com/editora/ui/CollabLanguage.java",
             "com/editora/ui/XmlLspActions.java");
 
     @Test

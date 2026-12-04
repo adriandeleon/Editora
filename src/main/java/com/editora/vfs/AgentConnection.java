@@ -13,6 +13,7 @@ import org.apache.sshd.agent.common.AbstractAgentProxy;
 import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.common.util.buffer.ByteArrayBuffer;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A connection to the user's SSH agent — {@code ssh-agent}, 1Password, Secretive, gpg-agent, Windows' OpenSSH
@@ -39,16 +40,17 @@ final class AgentConnection extends AbstractAgentProxy {
     }
 
     private final Transport transport;
-    private final PromptClock clock;
+    /** Times a signature as answering time for a login; null outside one (live collaboration's proofs). */
+    private final @Nullable PromptClock clock;
 
-    AgentConnection(Transport transport, PromptClock clock) {
+    AgentConnection(Transport transport, @Nullable PromptClock clock) {
         super(null);
         this.transport = transport;
         this.clock = clock;
     }
 
     /** Connects to the agent at {@code location}; throws if nothing answers there. */
-    static AgentConnection open(AgentLocation location, PromptClock clock) throws IOException {
+    static AgentConnection open(AgentLocation location, @Nullable PromptClock clock) throws IOException {
         Transport transport = switch (location.kind()) {
             case UNIX_SOCKET -> unixSocket(location.where());
             case NAMED_PIPE -> namedPipe(location.where());
@@ -74,7 +76,7 @@ final class AgentConnection extends AbstractAgentProxy {
     }
 
     @Override
-    public Map.Entry<String, byte[]> sign(SessionContext session, PublicKey key, String algo, byte[] data)
+    public Map.Entry<String, byte[]> sign(@Nullable SessionContext session, PublicKey key, String algo, byte[] data)
             throws IOException {
         IOException[] failed = new IOException[1];
         Map.Entry<String, byte[]> signed = clock == null

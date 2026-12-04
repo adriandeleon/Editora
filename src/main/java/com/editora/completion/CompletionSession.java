@@ -44,6 +44,16 @@ public final class CompletionSession {
         this.version = version;
     }
 
+    /**
+     * Someone else's edit on a later line moved the document to {@code version} without touching anything this
+     * session's coordinates refer to (its line, the prefix, the caret): it still matches at the new version.
+     */
+    public void carriedPast(long version) {
+        if (valid) {
+            this.version = version;
+        }
+    }
+
     public boolean matches(int caret, long version) {
         return valid && this.caret == caret && this.version == version;
     }

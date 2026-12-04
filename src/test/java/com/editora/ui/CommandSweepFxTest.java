@@ -151,6 +151,12 @@ class CommandSweepFxTest {
         m.put("toolchain.jkit.upgrade", jkit);
         m.put("toolchain.jkit.setDefault", jkit);
         m.put("toolchain.jkit.remove", jkit);
+        m.put("collab.share", "listens on the network for guests (NetworkSessionTest and CollabNetworkFxTest share)");
+        m.put("collab.join", "reads the person's SSH keys and agent (CollabNetworkFxTest joins with a test key)");
+        m.put("collab.shareProject", "listens on the network for guests (CollabProjectFxTest shares a project)");
+        m.put(
+                "collab.shareProjectSsh",
+                "asks for an SSH host and logs in to it (CollabRelayFxTest shares through one)");
         return Collections.unmodifiableMap(m);
     }
 

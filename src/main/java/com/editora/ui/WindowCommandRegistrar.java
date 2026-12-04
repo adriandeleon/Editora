@@ -370,6 +370,12 @@ final class WindowCommandRegistrar {
 
         void onNew();
 
+        /** Collaborate: Mirror into New Window (live collaboration's test bed, see {@code CollabMirror}). */
+        void mirrorActiveIntoNewWindow();
+
+        /** Live collaboration over the network, for this window. */
+        CollabCoordinator collab();
+
         void onOpen();
 
         void openActiveAsText();
@@ -540,6 +546,19 @@ final class WindowCommandRegistrar {
                 host.windowManager().newWindow();
             }
         }));
+        host.registry().register(Command.of("collab.mirrorToNewWindow", host::mirrorActiveIntoNewWindow));
+        host.registry().register(Command.of("collab.share", () -> host.collab().share()));
+        host.registry()
+                .register(Command.of("collab.shareProject", () -> host.collab().shareProject()));
+        host.registry()
+                .register(
+                        Command.of("collab.shareProjectSsh", () -> host.collab().shareProjectThroughSsh()));
+        host.registry()
+                .register(Command.of("tool.collaboration", () -> host.collab().toggleToolWindow()));
+        host.registry().register(Command.of("collab.join", () -> host.collab().join()));
+        host.registry()
+                .register(Command.of("collab.copyInvite", () -> host.collab().copyInvite()));
+        host.registry().register(Command.of("collab.stop", () -> host.collab().stop()));
         host.registry().register(Command.of("file.open", host::onOpen));
         host.registry()
                 .register(Command.of(

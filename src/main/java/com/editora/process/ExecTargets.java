@@ -150,6 +150,50 @@ public final class ExecTargets {
                 : new Unavailable(path, "running commands on remote hosts is turned off");
     }
 
+    /**
+     * What forwards ports over the connection that owns {@code path}, and nothing else: no command can be run with
+     * it, so it is not gated on running commands elsewhere being allowed (a live-collaboration session through an
+     * SSH host forwards a port and runs nothing there). Null for a local path or one no connection owns.
+     */
+    public static @Nullable Forwarding forwardingFor(@Nullable Path path) {
+        if (path == null || path.getFileSystem() == FileSystems.getDefault()) {
+            return null;
+        }
+        for (Resolver resolver : RESOLVERS) {
+            ExecTarget target = resolver.forPath(path);
+            if (target != null && !target.isLocal()) {
+                return new Forwarding() {
+                    @Override
+                    public String id() {
+                        return target.id();
+                    }
+
+                    @Override
+                    public PortForward forwardLocal(String host, int port) throws IOException {
+                        return target.forwardLocal(host, port);
+                    }
+
+                    @Override
+                    public PortForward forwardFromTarget(int localPort, int wanted) throws IOException {
+                        return target.forwardFromTarget(localPort, wanted);
+                    }
+                };
+            }
+        }
+        return null;
+    }
+
+    /** Port forwarding over a connection, and nothing more ({@link #forwardingFor}). */
+    public interface Forwarding {
+        String id();
+
+        /** See {@link ExecTarget#forwardLocal}. */
+        PortForward forwardLocal(String host, int port) throws IOException;
+
+        /** See {@link ExecTarget#forwardFromTarget}. */
+        PortForward forwardFromTarget(int localPort, int wanted) throws IOException;
+    }
+
     /** {@code target}, while the user lets commands run elsewhere at all and on it in particular. */
     private static ExecTarget gated(Path path, ExecTarget target) {
         if (!remoteEnabled.getAsBoolean()) {

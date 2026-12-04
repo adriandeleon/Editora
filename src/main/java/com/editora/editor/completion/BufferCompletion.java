@@ -55,6 +55,7 @@ import com.editora.editor.lsp.CodeActionPopup;
 import com.editora.editor.lsp.LspEditShift;
 import com.editora.editor.markdown.MarkdownCompletions;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.editor.undo.RemoteEdits;
 import com.editora.http.HttpVariableIndex;
 import com.editora.i18n.Messages;
 import com.editora.markdown.MarkdownCompletionContext;
@@ -1977,6 +1978,16 @@ public final class BufferCompletion {
 
     /** Called once per shared-document change, after the version advances, before the caret settles. */
     public void documentChanged(PlainTextChange change) {
+        CodeArea focused = host.getFocusedArea();
+        if (focused != null && RemoteEdits.applying(focused) && remoteEditBelowCaretLine(focused, change)) {
+            // Someone else typed further down: nothing the list or the quick fixes refer to moved. Closing them on
+            // every keystroke of another person's would make completion unusable while two people type.
+            queueLocalSync();
+            long version = host.docVersion();
+            if (session != null) session.carriedPast(version);
+            if (shownSession != null && shownSession != session) shownSession.carriedPast(version);
+            return;
+        }
         if (codeActionsShowing()) hideCodeActions(); // computed for the text as it was
         queueLocalSync();
         if (!autocompleteEnabled || !host.lspActive()) return;
@@ -2004,6 +2015,12 @@ public final class BufferCompletion {
                 if (a != null && a.isFocused() && host.lspActive()) updateCompletion(a, false);
             });
         }
+    }
+
+    private static boolean remoteEditBelowCaretLine(CodeArea a, PlainTextChange change) {
+        int line = a.getCurrentParagraph();
+        int lineEnd = a.getAbsolutePosition(line, a.getParagraph(line).length());
+        return RemoteEdits.belowCaretLine(lineEnd, change.getPosition());
     }
 
     void requestLspCompletion(CodeArea a, int caret, String prefix, List<Completion> localItems, boolean manual) {

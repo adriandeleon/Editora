@@ -65,9 +65,10 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.MACROS, MacroStore.class);
         ROOTS.put(ConfigSchema.ABBREVIATIONS, AbbrevStore.class);
         ROOTS.put(ConfigSchema.TRUST, TrustStore.class);
+        ROOTS.put(ConfigSchema.COLLAB_KEYS, CollabKeyStore.class);
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "200:082855bff8c5dcf9");
+        PINNED.put(ConfigSchema.SETTINGS, "201:cc93a88076b455e6");
         PINNED.put(ConfigSchema.WORKSPACE, "42:75b222cf4838be80");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "12:9d8d9091fbbd3b8c");
@@ -83,6 +84,7 @@ class StoreShapeGuardTest {
         PINNED.put(ConfigSchema.MACROS, "2:659c0d0ea97b3b12");
         PINNED.put(ConfigSchema.ABBREVIATIONS, "1:37b204a82fd27de2");
         PINNED.put(ConfigSchema.TRUST, "1:97df8267c8a7cf79");
+        PINNED.put(ConfigSchema.COLLAB_KEYS, "1:df968719e3ae6bd2");
         PINNED.put(ConfigSchema.HTTP_HISTORY, "5:0fa7c56855a1a291");
     }
 

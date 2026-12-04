@@ -1253,6 +1253,35 @@ public class WindowManager {
     }
 
     /**
+     * A new window kept out of the saved layout and writing no session of its own, so it never comes back on the
+     * next launch: the copy Collaborate: Mirror into New Window opens, which lives only as long as its session.
+     */
+    public Stage newTransientWindow() {
+        String key = WindowKeys.UNTITLED_PREFIX + UUID.randomUUID().toString().substring(0, 8);
+        boolean restoreNoSession = noSession;
+        noSession = true; // as an external launch's window: no session file of its own
+        readForBuild = freshConfig(key);
+        try {
+            Stage stage = buildWindow(key, null, untitledStateFile(key), List.of(), false, false, null, false);
+            transientWindows.add(key);
+            return stage;
+        } finally {
+            readForBuild = null;
+            noSession = restoreNoSession;
+        }
+    }
+
+    /** The controller of the window {@code stage} shows, or null if it is not one of this manager's windows. */
+    public @Nullable MainController controllerOf(Stage stage) {
+        for (Holder h : windows) {
+            if (h.stage() == stage) {
+                return h.controller();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Opens OS-delivered files (macOS Finder "Open With" → the AppKit {@code openFiles} Apple Event) into the
      * focused window, building the no-project window if none is open. On macOS the path arrives via an Apple
      * Event rather than a command-line argument, so {@code App.installMacOpenFilesHandler} routes it here.

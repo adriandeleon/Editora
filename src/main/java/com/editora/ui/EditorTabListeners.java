@@ -68,6 +68,7 @@ final class EditorTabListeners {
                     buffer); // upgrade the outline to LSP symbols when the server supports them
             mc.statusBar.attach(buffer);
             mc.coverage.activeChanged(buffer); // this file's coverage marks and percentage
+            mc.collab.activeChanged(); // the others see which shared file is in front; the status item follows
             mc.mcpSupport.followSelection(buffer); // Claude Code's IDE connection is told what you select
             mc.breadcrumb.setActiveBuffer(buffer);
             // Sort the Problems / TODO tool windows so the active file's group is on top (IDE convention).

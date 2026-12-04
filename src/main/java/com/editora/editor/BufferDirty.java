@@ -36,6 +36,9 @@ final class BufferDirty {
     }
     /** Exact: an edit that left a dirty buffer at its saved length is compared here if it has not been yet. */
     boolean isDirty() {
+        if (eb.sessionCopy) {
+            return false;
+        }
         resolveDirty();
         return dirtyUnresolved ? differsFromSaved() : eb.dirty.get(); // off the FX thread: answer, publish later
     }
@@ -54,6 +57,11 @@ final class BufferDirty {
      * Against a sealed baseline the comparison is a hash, worked out off the FX thread ({@link #textMatchesSaved}).
      */
     void dirtyAfterEdit(boolean sameLength) {
+        if (eb.sessionCopy) { // a session guest's copy: the host saves it
+            dirtyUnresolved = false;
+            eb.dirty.set(false);
+            return;
+        }
         dirtyUnresolved = sameLength
                 && eb.dirty.get()
                 && !forcedDirty

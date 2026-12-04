@@ -209,6 +209,12 @@ final class SettingsIcons {
                 + "M4.6 4.75h.25M4.6 11.25h.25M9 4.75h2.6M9 11.25h2.6");
     }
 
+    /** Two people side by side — live collaboration. */
+    static Node collaboration() {
+        return line("M3.6 5.2a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M1.6 13.5c0 -2.4 1.7 -4 4 -4s4 1.6 4 4"
+                + "M9.4 4.6a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0M10.3 9.3c2.3 -.3 4.1 1.2 4.1 3.6");
+    }
+
     /** A padlock. */
     static Node encryption() {
         return line("M4.2 7.2h7.6a1.2 1.2 0 0 1 1.2 1.2v4.4a1.2 1.2 0 0 1 -1.2 1.2H4.2a1.2 1.2 0 0 1 -1.2 -1.2"

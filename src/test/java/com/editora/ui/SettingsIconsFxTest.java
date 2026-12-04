@@ -43,7 +43,7 @@ class SettingsIconsFxTest {
                 glyphs.add(m);
             }
         }
-        assertEquals(37, glyphs.size(), "one glyph per Settings category");
+        assertEquals(38, glyphs.size(), "one glyph per Settings category");
         for (Method m : glyphs) {
             FxTestSupport.runOnFx(() -> {
                 Node box;
