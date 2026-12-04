@@ -52,6 +52,12 @@ in-project `m2-repo/`** (source: github.com/adriandeleon/RichTextFX). It adds VS
   frames per key when typing on a long line, 1.57 → 1.29 on a short one). The path's bounds now map to the screen
   through its layout offset without entering the scene. Source: branch `perf/bounds-off-scene`, cut from
   `fix/paste-bytebuffer` (`inlay.3`).
+- **0.11.7-inlay.5** is `inlay.4` plus one layout fix. `ParagraphText` answered every caret and selection move with
+  `requestLayout()`, which reaches the cell; Flowless re-measures a cell whose layout is dirty, and `TextFlow` measures
+  by laying out its whole text again, with the wrapping width set to 0 and back (two to five full layouts per move).
+  On a multi-megabyte line that was seconds per caret move. The listeners now call `setNeedsLayout(true)`, which lays
+  out the flow's caret and selection shapes and leaves the cell's size alone. `LongLineCaretLayoutFxTest` holds it.
+  Source: branch `perf/caret-layout-local`, cut from `perf/bounds-off-scene` (`inlay.4`).
 
 **To update the fork:** rebuild it (**with JDK 21** — see
 [packaging-notes.md](reference/packaging-notes.md); `./gradlew :richtextfx:test` then

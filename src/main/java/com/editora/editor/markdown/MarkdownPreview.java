@@ -431,7 +431,12 @@ public final class MarkdownPreview {
                 Platform.runLater(() -> {
                     reanchorQueued = false;
                     if (holdsAnchor()) {
-                        setScrollY(yOfLine(anchorLine));
+                        ScrollPane p = pane;
+                        if (p != null && p.getVvalue() >= p.getVmax()) {
+                            p.setVvalue(p.getVmax()); // at the end: the end, not the held line (see reflow)
+                        } else {
+                            setScrollY(yOfLine(anchorLine));
+                        }
                     }
                 });
             }
@@ -467,12 +472,21 @@ public final class MarkdownPreview {
                 return;
             }
             double from = scrollY(); // what the reader sees now, before the pane learns the new height
+            // At the end, the reader stays there: blocks in view measured taller would otherwise leave them just
+            // short of it (a CI flake of goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.99989).
+            boolean atEnd = p.getVvalue() >= p.getVmax();
             // Scrolled elsewhere since (a key, a command, the scroll sync): the shift was for the place left.
             double by = p.getVvalue() == reflowAtV ? reflowShift : 0;
             reflowShift = 0;
             column.requestLayout();
             p.layout();
-            setScrollY(holdsAnchor() ? yOfLine(anchorLine) : Math.max(0, from + by));
+            if (atEnd) {
+                p.setVvalue(p.getVmax()); // before a render's held line too: one taller block in view moved it off
+            } else if (holdsAnchor()) {
+                setScrollY(yOfLine(anchorLine));
+            } else {
+                setScrollY(Math.max(0, from + by));
+            }
             layoutNow(); // the blocks now in view, built before the next frame is drawn
         });
     }
@@ -1077,8 +1091,10 @@ public final class MarkdownPreview {
         // What is at the top now, as a unit: text typed above it renumbers its lines but does not replace it.
         Entry topEntry = null;
         double topOffset = 0;
+        double keptY = 0;
         if (line < 0 && isShowing()) {
             double y = scrollY();
+            keptY = y;
             int i = column.indexAt(y - column.getBoundsInParent().getMinY());
             if (i >= 0) {
                 topEntry = entries.get(i);
@@ -1177,7 +1193,11 @@ public final class MarkdownPreview {
             root.applyCss(); // only the column's own style: its blocks are styled one by one as they enter
         }
         Entry keepEntry = topEntry == null ? null : moved.get(topEntry);
-        boolean anchored = line >= 0 || keepEntry != null;
+        // Scrolled into the space above the first block (the column's top padding): that is a place no source line
+        // names, so it is kept as it is. Through a line it became line 0, the very top, and a re-render undid a
+        // first ↓ from the start of the document (PreviewOnlyFxTest on CI).
+        boolean aboveFirstBlock = line < 0 && keepEntry != null && topOffset < 0;
+        boolean anchored = line >= 0 || (keepEntry != null && !aboveFirstBlock);
         if (anchored) {
             anchorLine = line >= 0 || keepEntry == null ? line : lineAtY(top(keepEntry.index) + topOffset);
             anchorUntil = System.nanoTime() + ANCHOR_HOLD_NANOS;
@@ -1191,6 +1211,9 @@ public final class MarkdownPreview {
         layoutNow(); // builds what the viewport shows, and only that
         if (anchored) {
             setScrollY(yOfLine(anchorLine)); // measured now: the line is exact
+            layoutNow();
+        } else if (aboveFirstBlock) {
+            setScrollY(keptY); // nothing above the first block is re-measured: the same offset is the same place
             layoutNow();
         }
         find.reapply(); // rebuilt blocks lost their marks

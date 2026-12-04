@@ -803,12 +803,12 @@ jobs:
             **/pom.xml
             .mvn/maven.config
 
-      - name: Install typescript-language-server, TypeScript 5.9, Pyright and vscode-js-debug
+      - name: Install typescript-language-server, TypeScript 5.9, Pyright, the HTML/CSS/JSON servers and vscode-js-debug
         env:
           JS_DEBUG_VERSION: v1.117.0
         run: |
           node --version
-          npm install -g --no-fund --no-audit typescript@5.9.3 typescript-language-server@5.3.0 pyright@1.1.411
+          npm install -g --no-fund --no-audit typescript@5.9.3 typescript-language-server@5.3.0 pyright@1.1.411 vscode-langservers-extracted@4.10.0
           typescript-language-server --version
           command -v pyright-langserver
           test -f "$(npm root -g)/typescript/lib/tsserver.js"
@@ -872,4 +872,4 @@ jobs:
       # ElectronDebugProbeFxTest: headless Electron, F5 on an app's main file stops in the main process, then in its
       # window's script, and Stop ends the app; Run File starts the app.
       - name: Test the TypeScript server, JavaScript debugging and Pyright
-        run: ./mvnw -B --no-transfer-progress -Dtest=TypeScriptServerNodeProbeFxTest,LspMultiRootNodeProbeFxTest,RevisionDocumentServersProbeFxTest#typescript+python,JsDebugProbeFxTest,PyrightProbeFxTest,AttachToProcessProbeFxTest#aNode*,DebugHistoryProbeFxTest#javascript*,JsColumnBreakpointsProbeFxTest,StepFiltersProbeFxTest#javascript,WatchSetValueProbeFxTest#javascript,ValueFormatsProbeFxTest#javascript,TriggeredBreakpointsProbeFxTest#javascript,LoadedSourcesProbeFxTest#javascript*,SourcelessFramesProbeFxTest,BrowserDebugProbeFxTest,FirefoxDebugProbeFxTest,ServerReadyProbeFxTest,ElectronDebugProbeFxTest -Dgroups=node,probe -Dnode.probe=true -Dlsp.probe=true -Djacoco.skip=true test
+        run: ./mvnw -B --no-transfer-progress -Dtest=TypeScriptServerNodeProbeFxTest,HtmlServerNodeProbeFxTest,HtmlServerFormatNodeProbeFxTest,HtmlTemplateNodeProbeFxTest,CssColorPresentationNodeProbeFxTest,LspMultiRootNodeProbeFxTest,RevisionDocumentServersProbeFxTest#typescript+python,JsDebugProbeFxTest,PyrightProbeFxTest,AttachToProcessProbeFxTest#aNode*,DebugHistoryProbeFxTest#javascript*,JsColumnBreakpointsProbeFxTest,StepFiltersProbeFxTest#javascript,WatchSetValueProbeFxTest#javascript,ValueFormatsProbeFxTest#javascript,TriggeredBreakpointsProbeFxTest#javascript,LoadedSourcesProbeFxTest#javascript*,SourcelessFramesProbeFxTest,BrowserDebugProbeFxTest,FirefoxDebugProbeFxTest,ServerReadyProbeFxTest,ElectronDebugProbeFxTest -Dgroups=node,probe -Dnode.probe=true -Dlsp.probe=true -Djacoco.skip=true test

@@ -28,6 +28,7 @@ import com.editora.perf.OffFx;
 import com.editora.run.RunnerPaths;
 import com.editora.run.StackTraceLinks;
 import com.editora.search.SourceFileFinder;
+import com.editora.test.CoverageRuns;
 import com.editora.test.JavaTestScanner;
 import com.editora.test.PytestScanner;
 import com.editora.test.TestNode;
@@ -578,6 +579,65 @@ final class TestNavigationCoordinator {
                 host.setStatus(tr("status.testrunner.noBuildTool"));
             }
         });
+    }
+
+    /**
+     * Run Tests with Coverage: the project's tests through its build tool, with coverage measured ({@link
+     * CoverageRuns}); the report is read when the run ends (the coverage marks look again then) and the gutter shows
+     * it. A tool with no way that needs no project changes says so; a Python file in front says how pytest does it.
+     */
+    void runTestsWithCoverage() {
+        Settings settings = host.config().getSettings();
+        if (!settings.isCoverage()) {
+            host.setStatus(tr("status.coverage.offForRun"));
+            return;
+        }
+        EditorBuffer active = host.activeBuffer();
+        for (BuildCoordinator c : host.buildCoordinators()) {
+            if (!c.isEnabled() || !c.isDetected()) {
+                continue;
+            }
+            BuildTool tool = c.tool();
+            if (tool == BuildTool.GRADLE) {
+                Path root = c.markerRoot();
+                if (root != null && Vfs.isRemote(root)) {
+                    host.setStatus(tr("status.coverage.gradleRemote")); // the init script would be on this machine
+                    return;
+                }
+                Path script = host.config().getConfigDir().resolve("coverage").resolve(CoverageRuns.GRADLE_INIT_NAME);
+                // Written off the FX thread (PERF-01, Pauta 6.2.0), every time: an older Editora's script is replaced.
+                OffFx.then(
+                        "TestNavigationCoordinator.gradleCoverageScript",
+                        () -> {
+                            Files.createDirectories(script.getParent());
+                            Files.writeString(script, CoverageRuns.GRADLE_INIT_SCRIPT);
+                            return script;
+                        },
+                        written -> {
+                            List<String> args = written.ok() ? CoverageRuns.taskArgs(tool, written.value()) : null;
+                            if (args == null) {
+                                host.setStatus(tr("status.coverage.runFailed", written.why()));
+                                return;
+                            }
+                            startCoverageRun(c, args);
+                        });
+                return;
+            }
+            List<String> args = CoverageRuns.taskArgs(tool, null);
+            if (args == null) {
+                host.setStatus(tr("status.coverage.unsupportedTool", tool.displayName()));
+                return;
+            }
+            startCoverageRun(c, args);
+            return;
+        }
+        host.setStatus(
+                tr(active != null && active.isPython() ? "status.coverage.python" : "status.testrunner.noBuildTool"));
+    }
+
+    private void startCoverageRun(BuildCoordinator c, List<String> args) {
+        host.setStatus(tr("status.coverage.running"));
+        c.runTask(args, List.of());
     }
 
     /** Whether a JVM build tool (Maven/Gradle) is detected + enabled — the JUnit test gutter's build-side gate. */

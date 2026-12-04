@@ -123,9 +123,19 @@ final class FxTestSupport {
             int shown = 0;
             for (StackTraceElement frame : frames) {
                 String c = frame.getClassName();
-                if (shown < 40 && (shown < 3 || c.startsWith("com.editora") || c.startsWith("org.fxmisc"))) {
+                if (shown < 40 && (shown < 8 || c.startsWith("com.editora") || c.startsWith("org.fxmisc"))) {
                     out.append("\n\tat ").append(frame);
                     shown++;
+                }
+            }
+        });
+        // The FX thread can be waiting on the render thread (closing a window takes its lock): show what that
+        // one is doing too.
+        Thread.getAllStackTraces().forEach((thread, frames) -> {
+            if (thread.getName().startsWith("QuantumRenderer")) {
+                out.append("\n  ").append(thread.getName()).append(" is in:");
+                for (int i = 0; i < Math.min(30, frames.length); i++) {
+                    out.append("\n\tat ").append(frames[i]);
                 }
             }
         });

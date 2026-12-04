@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -66,8 +67,12 @@ class PreviewOnlyFxTest {
         }
     }
 
+    /**
+     * A buffer showing {@code content}, its edit settled: the settled edit asks for a render of its own, which landed
+     * in the middle of a test and moved or re-searched the preview under it (two CI-flaky tests here).
+     */
     private EditorBuffer open(String content) throws Exception {
-        return FxTestSupport.callOnFx(() -> {
+        EditorBuffer opened = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setContent(content);
             b.setLanguageOverride("markdown");
@@ -75,6 +80,9 @@ class PreviewOnlyFxTest {
             b.getArea().moveTo(0);
             return b;
         });
+        OnFx.untilEditsSettled(opened);
+        FxTestSupport.drainFx();
+        return opened;
     }
 
     private void run(String id) throws Exception {
@@ -116,6 +124,51 @@ class PreviewOnlyFxTest {
         run("edit.killLine");
         assertNotEquals(text, FxTestSupport.callOnFx(b::getContent));
         FxTestSupport.runOnFx(() -> b.setMarkdownViewMode(MarkdownViewMode.EDITOR));
+    }
+
+    /**
+     * A re-render keeps a first ↓ from the top of the document. That scroll stays inside the space above the first
+     * block (the column's top padding), which the re-render turned into line 0 and so back to the top: the nav test
+     * below failed on CI when the render of the buffer's settled edit landed after its ↓.
+     */
+    @Test
+    void aRerenderKeepsAScrollIntoTheSpaceAboveTheFirstBlock() throws Exception {
+        StringBuilder md = new StringBuilder();
+        for (int i = 0; i < 200; i++) {
+            md.append("Paragraph ").append(i).append(".\n\n");
+        }
+        EditorBuffer b = open(md.toString());
+        FxTestSupport.runOnFx(() -> b.setMarkdownViewMode(MarkdownViewMode.PREVIEW));
+        ScrollPane[] pane = new ScrollPane[1];
+        PulseChecks.untilOnFx(
+                () -> {
+                    pane[0] = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewPane");
+                    b.getNode().applyCss();
+                    b.getNode().layout();
+                    return pane[0] != null
+                            && pane[0].getContent() != null
+                            && pane[0].getContent().getLayoutBounds().getHeight()
+                                    > pane[0].getViewportBounds().getHeight() + 500;
+                },
+                "the preview never rendered taller than its pane");
+        FxTestSupport.drainFx();
+        run("nav.docStart");
+        run("nav.lineDown");
+        Object preview = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "markdownPreview");
+        // In px: the re-render can measure blocks further down, so the same place is another fraction of the whole.
+        double y = FxTestSupport.callOnFx(() -> (Double) FxTestSupport.call(preview, "scrollY", new Class<?>[] {}));
+        ReadOnlyIntegerProperty shows =
+                (ReadOnlyIntegerProperty) FxTestSupport.call(preview, "showsProperty", new Class<?>[] {});
+        int before = shows.get();
+        FxTestSupport.runOnFx(b::refreshPreview);
+        PulseChecks.untilOnFx(() -> shows.get() > before, "the preview never re-rendered");
+        FxTestSupport.drainFx();
+        assertTrue(y > 0, "line-down scrolled the preview");
+        assertEquals(
+                y,
+                FxTestSupport.callOnFx(() -> (Double) FxTestSupport.call(preview, "scrollY", new Class<?>[] {})),
+                0.5,
+                "and the re-render kept it there");
     }
 
     @Test
@@ -194,10 +247,12 @@ class PreviewOnlyFxTest {
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new VBox(bar, b.getNode()), 700, 500));
             stage[0].show();
-            b.setMarkdownViewMode(MarkdownViewMode.PREVIEW);
             ref[0] = b;
             barRef[0] = bar;
         });
+        // The content's edit settles first: the render it asks for re-searched the preview after the wait below.
+        OnFx.untilEditsSettled(ref[0]);
+        FxTestSupport.runOnFx(() -> ref[0].setMarkdownViewMode(MarkdownViewMode.PREVIEW));
         EditorBuffer b = ref[0];
         FindReplaceBar bar = barRef[0];
         // (the render lands from the preview pool)

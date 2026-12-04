@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   There is no account and no server of ours: guests connect to the host over TLS, pinned by the invitation, or through
   an SSH host everyone can log in to (**Collaborate: Share Project Through SSH Host…**), with nothing installed there.
   **Collaborate: Mirror into New Window** shows the same session in one Editora. Settings → Collaboration.
+- **Run Tests with Coverage.** A new command (Run → Build, and the palette) runs the project's tests through its build tool with
+  coverage measured and no change to the project: Maven with JaCoCo named in full around `test`, Gradle with JaCoCo
+  applied by an init script, `go test -coverprofile=coverage.out`, and `npm run test -- --coverage` for Jest. Test
+  Results fills as usual, and the gutter shows the coverage when the run ends.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project
   and its modules and shown in the gutter: green where the tests ran a line, amber where some of its branches never
@@ -62,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
   local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
   nothing; an `.editorconfig` saved in Editora applies at once.
+- **Markdown lint configs on remote hosts.** A Markdown file opened over SFTP is linted by the markdownlint config
+  above it on its host (`.markdownlint.json` and the rest), as a local file is: the rules it turns off or on and
+  their options. What a host's folders hold is kept for a minute; a config saved in Editora applies at once.
 - **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
   the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
   fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
@@ -164,8 +171,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not the Clojure CLI, and `clojure -M -m my-app.core` failed with "FileNotFoundException … -M". Such a file now runs
   on `java` with the package's Clojure jar and `clojure.main`; a `deps.edn` project that needs libraries says to
   install the Clojure CLI instead, and Doctor flags the launcher under Build Tools.
+- **The Project Map no longer brings back a file deleted since the last session.** When the Map was shown before
+  its look at the remembered places had finished (a slow disk, a busy machine), a file that was gone counted as
+  there: it came back as a Back/Forward place, the selection or a card. The Map now waits for the look, then
+  restores.
 - **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
   arbitrary order.
+- **A Markdown preview read to its end stays at its end** when blocks there turn out taller, even just after a re-render:
+  it kept the line at the top in place and so stopped just short of the end.
+- **A preview re-render keeps a first ↓ from the top.** A scroll that stayed in the space above the preview's first block
+  was taken back to the very top by the next re-render (an edit settling, a setting changed).
+- **Moving the caret on a very long line no longer stalls the window.** Each caret or selection move on a line made
+  the editor measure that line again, which lays out its whole text two to five times. On a minified file with a
+  multi-megabyte line that was seconds per move, and on macOS opening such a file could hold the window for more than
+  20 s. A move now redraws only the caret and selection (RichTextFX fork 0.11.7-inlay.5). And a frame draws only
+  the part of such a line near the screen: a full repaint (the first frame, a resize, closing the window) drew every
+  glyph of it, which with software rendering held the window for more than 20 s.
+
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
   external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
   could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
