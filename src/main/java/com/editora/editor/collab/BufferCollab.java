@@ -526,7 +526,7 @@ public final class BufferCollab implements DocumentPort {
             }
         });
         long now = clock.getAsLong();
-        washes.removeIf(w -> now - w.bornAt() >= PresenceOverlay.WASH_MILLIS);
+        washes.removeIf(w -> now - w.bornAt() >= PresenceOverlay.washMillis());
         overlay.show(drawn, washes, authored);
         List<Minimap.PeerMark> marks = new ArrayList<>(drawn.size());
         for (PresenceOverlay.Peer peer : drawn) {

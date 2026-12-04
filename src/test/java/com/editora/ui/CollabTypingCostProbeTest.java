@@ -24,7 +24,8 @@ import org.junit.jupiter.api.Test;
  * What a live-collaboration session adds to typing, measured on the FX thread in one process: a key typed into a
  * 10,000-line Java buffer with no session, the same with the buffer shared with one guest, and one remote edit
  * applied to it. The guest is an endpoint over a plain string, as if on another machine, so its own work is not
- * counted; the host's handling of the guest's acks is. Opt-in ({@code -Dgroups=probe}); prints a table, asserts
+ * counted; the host's handling of the guest's acks is. Then the same over TLS on the loopback interface: a host's key
+ * with a networked guest, and a guest's key's trip to the host's buffer. Opt-in ({@code -Dgroups=probe}); prints a table, asserts
  * nothing. Not a substitute for {@code scripts/perf-ab.sh}, which cannot run a session against a build without one.
  */
 @Tag("probe")
@@ -122,6 +123,87 @@ class CollabTypingCostProbeTest {
             rows.add("in step afterwards: " + hostText.equals(guestText.text));
             rows.forEach(r -> System.out.println("COLLAB-COST " + r));
         } finally {
+            fx.dispose();
+        }
+    }
+
+    /**
+     * The same over the network: the project shared and joined over TLS on the loopback interface, in one window. A
+     * key typed by the host (its cost on the FX thread, sending included), and a guest's key arriving in the host's
+     * buffer (wall time from the guest's edit to the host's text changing: encode, TLS both ways, decode, apply).
+     */
+    @Test
+    void typingCostOverTheNetwork(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        FxTestSupport.bootToolkit();
+        StringBuilder text = new StringBuilder("class Big {\n");
+        for (int i = 0; i < LINES; i++) {
+            text.append("    int field").append(i).append(" = ").append(i).append("; // a comment\n");
+        }
+        java.nio.file.Files.writeString(
+                root.resolve("Big.java"), text.append("}\n").toString());
+        FxWindowFixture fx = FxWindowFixture.create();
+        System.setProperty("editora.collab.bind", "127.0.0.1");
+        CollabCoordinator.admitForTest = r -> java.util.concurrent.CompletableFuture.completedFuture(
+                com.editora.collab.net.HostSession.Answer.EDITOR);
+        try {
+            FxTestSupport.runOnFx(() -> FxTestSupport.call(
+                    fx.controller, "setProjectRoot", new Class<?>[] {java.nio.file.Path.class}, root));
+            com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            FxTestSupport.runOnFx(() -> registry.run("collab.shareProject"));
+            CollabHosting h = FxTestSupport.callOnFx(() -> fx.controller.collab.projectHosting());
+            com.editora.collab.Invite invite =
+                    FxTestSupport.callOnFx(() -> h.session().invite("127.0.0.1"));
+            CollabNetworkFxTest.Ed25519Key key = new CollabNetworkFxTest.Ed25519Key();
+            FxTestSupport.runOnFx(() -> fx.controller.collab.joinWith(invite, "Ana", key));
+            OnFx.until(() -> !fx.controller.collab.joins().isEmpty(), "joined");
+            CollabJoined j =
+                    FxTestSupport.callOnFx(() -> fx.controller.collab.joins().getFirst());
+            FxTestSupport.runOnFx(() -> j.open("Big.java", true));
+            OnFx.until(
+                    () -> j.copyOf("Big.java") != null && j.copyOf("Big.java").isEditable(), "the copy");
+            EditorBuffer copy = FxTestSupport.callOnFx(() -> j.copyOf("Big.java"));
+            EditorBuffer host = FxTestSupport.callOnFx(() -> fx.controller.openBufferFor(root.resolve("Big.java")));
+            FxTestSupport.runOnFx(() -> {
+                fx.controller.editorArea.select(fx.controller.tabFor(host));
+                host.getArea().moveTo(LINES / 2, 10);
+                host.getArea().requestFocus();
+            });
+            OnFx.pulses(5);
+            List<String> rows = new ArrayList<>();
+            typeTimed(host, WARM, null);
+            rows.add(row("over TLS: a host key", typeTimed(host, KEYS, null)));
+
+            List<Long> trip = new ArrayList<>();
+            for (int i = 0; i < KEYS / 4; i++) {
+                java.util.concurrent.CountDownLatch arrived = new java.util.concurrent.CountDownLatch(1);
+                long[] t0 = new long[1];
+                FxTestSupport.runOnFx(() -> {
+                    int before = host.getArea().getLength();
+                    host.getArea().lengthProperty().addListener(new javafx.beans.value.ChangeListener<>() {
+                        @Override
+                        public void changed(
+                                javafx.beans.value.ObservableValue<? extends Integer> o, Integer was, Integer now) {
+                            if (now > before) {
+                                o.removeListener(this);
+                                arrived.countDown();
+                            }
+                        }
+                    });
+                    t0[0] = System.nanoTime();
+                    copy.getArea().insertText(copy.getArea().getAbsolutePosition(LINES / 2 + 3, 4), "y");
+                });
+                if (!arrived.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new AssertionError("a guest's key never reached the host");
+                }
+                trip.add(System.nanoTime() - t0[0]);
+            }
+            rows.add(row("over TLS: a guest key to the host", trip));
+            OnFx.until(() -> host.getArea().getText().equals(copy.getArea().getText()), "in step afterwards");
+            rows.forEach(r -> System.out.println("COLLAB-COST " + r));
+        } finally {
+            CollabCoordinator.admitForTest = null;
+            System.clearProperty("editora.collab.bind");
+            FxTestSupport.runOnFx(() -> fx.controller.collab.closeAll());
             fx.dispose();
         }
     }

@@ -1,6 +1,5 @@
 package com.editora.ui;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -80,10 +79,10 @@ class CollabCompletionFxTest {
         scope.awaitFx();
         OnFx.until(() -> "os\n\nbelow\n".equals(guest.getArea().getText()), "the guest has the document");
         FxTestSupport.runOnFx(() -> host.typeString("."));
-        EventuallyFx.holdsWithin(Duration.ofSeconds(2), () -> !pending.isEmpty());
+        OnFx.until(() -> !pending.isEmpty(), "the host asked for completions");
         FxTestSupport.runOnFx(() -> pending.getLast()
                 .accept(new CompletionResult(List.of(Completion.lsp("getcwd", "getcwd", "function")), false)));
-        EventuallyFx.holdsWithin(Duration.ofSeconds(2), () -> FxTestSupport.callOnFx(host::completionShowing));
+        OnFx.until(host::completionShowing, "the completion list shows");
     }
 
     @AfterEach

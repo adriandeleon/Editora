@@ -93,7 +93,7 @@ final class CollabHosting {
         settle.setOnFinished(e -> flushChanges());
     }
 
-    /** Shares the project at {@code root}, listening on {@code bind}. */
+    /** Shares the project at {@code root}, listening on {@code bind} and {@code port} (0: any free one). */
     static CollabHosting project(
             MainController mc,
             Path root,
@@ -101,6 +101,7 @@ final class CollabHosting {
             KeyVerifier verifier,
             HostSession.Admitter admitter,
             InetAddress bind,
+            int port,
             CollabCoordinator owner)
             throws IOException, GeneralSecurityException {
         String name = root.getFileName() == null
@@ -108,11 +109,11 @@ final class CollabHosting {
                 : root.getFileName().toString();
         CollabHosting h =
                 new CollabHosting(mc, hostName, new CollabShareRules(root), null, name, verifier, admitter, owner);
-        h.session.listen(bind, 0);
+        h.session.listen(bind, port);
         return h;
     }
 
-    /** Shares {@code buffer} alone, as {@code doc}, listening on {@code bind}. */
+    /** Shares {@code buffer} alone, as {@code doc}, listening on {@code bind} and {@code port} (0: any free one). */
     static CollabHosting file(
             MainController mc,
             EditorBuffer buffer,
@@ -121,6 +122,7 @@ final class CollabHosting {
             KeyVerifier verifier,
             HostSession.Admitter admitter,
             InetAddress bind,
+            int port,
             CollabCoordinator owner)
             throws IOException, GeneralSecurityException {
         CollabHosting h = new CollabHosting(mc, hostName, null, doc, doc, verifier, admitter, owner);
@@ -128,7 +130,7 @@ final class CollabHosting {
         if (endpoint == null) {
             throw new IOException("cannot share");
         }
-        h.session.listen(bind, 0);
+        h.session.listen(bind, port);
         return h;
     }
 

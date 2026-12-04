@@ -596,9 +596,25 @@ not merged.
      - *Found on the way:* forwarding went through the command runner, which is off unless running commands
        elsewhere is allowed; MINA's client refused every forwarded connection by default; and one JVM keeps a
        single SFTP connection per host, port and user, so the test's guest logs in as another user.
-   - **3e. Finishing.** Settings page (name, key, port, bind address, flag and wash timing), all eight message
-     catalogs, the user guide page, `docs/subsystems/collaboration.md`, an ADR for host plus OT, the changelog,
-     the perf probe extended to a network session.
+   - **3e. Finishing — done 2026-12-03.**
+     - *Rebased on master* (schema 200 → 201 for the new settings, after master's notebook preview took 200): message-catalog conflicts only, plus one line in
+       `EditorTabListeners` (coverage's and collaboration's calls both kept). Master's new guard against discarded
+       waits found `CollabCompletionFxTest` ending on a `holdsWithin` whose answer was ignored — the test checked
+       nothing; it now waits with `until`.
+     - *Settings → Collaboration* (`ui/SettingsCollabPage`, beta): your name (blank: the author name), the SSH key Join
+       selects first, the port and the address a shared session listens on, the address invitations give, how long
+       name flags and the wash stay up (`PresenceOverlay.setTimings`). `-Deditora.collab.bind` and
+       `-Deditora.collab.address` still override the two addresses.
+     - *Docs*: the user guide page (`user-docs/guide/live-collaboration.md`), `docs/subsystems/collaboration.md`,
+       [ADR 0020](decisions/0020-live-collaboration.md), the changelog entry.
+     - *The perf probe over the network* (`CollabTypingCostProbeTest#typingCostOverTheNetwork`, `-Dgroups=probe`): a
+       host's key with a guest joined over TLS on loopback, and a guest's key's trip into the host's buffer.
+       First run (2026-12-03, a shared machine at load 40 on 24 cores, so every number is inflated; the comparison
+       is what counts): a key in a 10,000-line buffer, median 10.4 ms with no session, 10.3 ms shared with a guest
+       in one process, 8.2 ms with a guest over TLS; a guest's key reached the host's buffer in 20 ms median over
+       loopback (both ends on one FX thread here). Sharing adds nothing measurable to the host's typing.
+     - All eight catalogs were filled phase by phase; the translations need a native speaker's review, like every
+       other string.
 4. **After v1** — rename, code actions and formatting from guests (they write files: they need their own
    review), shared review threads, the MCP agent as a participant, viewers with a "raise hand" to ask for edit,
    hover on the attribution bars.

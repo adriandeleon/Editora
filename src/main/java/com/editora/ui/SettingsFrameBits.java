@@ -59,6 +59,7 @@ final class SettingsFrameBits {
             Map.entry("KEYMAPS", "keymaps"),
             Map.entry("MACROS", "macros"),
             Map.entry("REMOTE", "remote"),
+            Map.entry("COLLABORATION", "live-collaboration"),
             Map.entry("PLUGINS", "plugins"),
             Map.entry("SYNC", "settings-sync"),
             Map.entry("MCP", "mcp"),

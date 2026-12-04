@@ -38,10 +38,24 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PresenceOverlay extends Region implements SecondaryPane.Followed, TabSurface {
 
-    /** How long a name flag stays up after its owner last typed or moved. */
-    static final long FLAG_MILLIS = 3_000;
-    /** How long text someone else typed stays washed in their colour. */
-    static final long WASH_MILLIS = 2_500;
+    /** How long a name flag stays up after its owner last typed or moved (Settings → Collaboration). */
+    private static volatile long flagMillis = 3_000;
+    /** How long text someone else typed stays washed in their colour (Settings → Collaboration). */
+    private static volatile long washMillis = 2_500;
+
+    /** Sets how long name flags stay up and the wash lasts, in milliseconds, for every overlay. */
+    public static void setTimings(long flag, long wash) {
+        flagMillis = Math.max(0, flag);
+        washMillis = Math.max(0, wash);
+    }
+
+    static long flagMillis() {
+        return flagMillis;
+    }
+
+    static long washMillis() {
+        return washMillis;
+    }
 
     private static final Font FLAG_FONT = Font.font(11);
 
@@ -227,8 +241,8 @@ public final class PresenceOverlay extends Region implements SecondaryPane.Follo
     /** Drops expired washes; keeps the timer running only while something is still fading. */
     private void fadeTick() {
         long now = clock.getAsLong();
-        if (washes.stream().anyMatch(w -> now - w.bornAt() >= WASH_MILLIS)) {
-            washes = washes.stream().filter(w -> now - w.bornAt() < WASH_MILLIS).toList();
+        if (washes.stream().anyMatch(w -> now - w.bornAt() >= washMillis)) {
+            washes = washes.stream().filter(w -> now - w.bornAt() < washMillis).toList();
         }
         if (peers.isEmpty() && washes.isEmpty() && authored.isEmpty()) {
             show(peers, washes, authored);
@@ -241,7 +255,7 @@ public final class PresenceOverlay extends Region implements SecondaryPane.Follo
     private void updateFading() {
         long now = clock.getAsLong();
         boolean needed =
-                !disposed && (!washes.isEmpty() || peers.stream().anyMatch(p -> now - p.activeAt() < FLAG_MILLIS));
+                !disposed && (!washes.isEmpty() || peers.stream().anyMatch(p -> now - p.activeAt() < flagMillis));
         if (needed && !isFading()) {
             fading.play();
         } else if (!needed && isFading()) {
@@ -270,7 +284,7 @@ public final class PresenceOverlay extends Region implements SecondaryPane.Follo
                 paintAuthorBar(g, span, first, last, h);
             }
             for (Wash wash : washes) {
-                double fade = 1 - Math.min(1, (now - wash.bornAt()) / (double) WASH_MILLIS);
+                double fade = 1 - Math.min(1, (now - wash.bornAt()) / (double) washMillis);
                 if (fade > 0) {
                     fillRange(
                             g, wash.start(), wash.end(), withAlpha(color(wash.lane()), 0.35 * fade), first, last, w, h);
@@ -292,7 +306,7 @@ public final class PresenceOverlay extends Region implements SecondaryPane.Follo
                         g.setStroke(color(p.lane()));
                         g.setLineWidth(2);
                         g.strokeLine(x, caret.getMinY() + 1, x, caret.getMaxY() - 1);
-                        if (primary && now - p.activeAt() < FLAG_MILLIS) {
+                        if (primary && now - p.activeAt() < flagMillis) {
                             paintFlag(g, p, x, caret.getMinY(), caret.getMaxY());
                         }
                     }

@@ -1591,6 +1591,9 @@ final class EditorSettingsCoordinator {
         host.fileWorkflows().applyAutoSave();
         applyAutocomplete();
         applyMultiCaret();
+        com.editora.editor.collab.PresenceOverlay.setTimings( // live collaboration's name flags and wash
+                host.config().getSettings().getCollabFlagMillis(),
+                host.config().getSettings().getCollabWashMillis());
         host.lspCoordinator().applySupport(); // (re)configure LSP: command/enabled change re-detects + re-gates buffers
         host.debugCoordinator().applySupport(); // (re)configure DAP after LSP (it layers on jdtls)
         host.coordinatorHost()

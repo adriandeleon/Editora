@@ -202,6 +202,11 @@ public class SettingsWindow {
         KEYMAPS(tr("settings.cat.keymaps"), Group.SYSTEM, SettingsIcons::keymaps),
         MACROS(tr("settings.cat.macros"), Group.SYSTEM, SettingsIcons::macros),
         REMOTE(tr("settings.cat.remote"), Group.SYSTEM, SettingsIcons::remote, SettingsFrameBits.Stage.BETA),
+        COLLABORATION(
+                tr("settings.cat.collaboration"),
+                Group.SYSTEM,
+                SettingsIcons::collaboration,
+                SettingsFrameBits.Stage.BETA),
         ENCRYPTION(tr("settings.cat.encryption"), Group.SYSTEM, SettingsIcons::encryption),
         PLUGINS(tr("settings.cat.plugins"), Group.SYSTEM, SettingsIcons::plugins, SettingsFrameBits.Stage.ALPHA),
         SYNC(tr("settings.cat.sync"), Group.SYSTEM, SettingsIcons::sync, SettingsFrameBits.Stage.BETA),
@@ -529,6 +534,7 @@ public class SettingsWindow {
         this.renderPages = new SettingsRenderToolPages(this, config, mermaidService, diagramService, typstService);
         this.spellPage = new SettingsSpellPage(this, config);
         this.webPage = new SettingsWebPage(this, config);
+        this.collabPage = new SettingsCollabPage(this, config);
         if (AppInfo.isSnapshot()) {
             // Start the (background, bounded) branch lookup now, so About has it without ever waiting on git.
             AppInfo.gitBranchAsync();
@@ -733,6 +739,7 @@ public class SettingsWindow {
             case "buildTools" -> Category.BUILD_TOOLS;
             case "editor" -> Category.EDITOR;
             case "remote" -> Category.REMOTE;
+            case "collaboration" -> Category.COLLABORATION;
             case "encryption" -> Category.ENCRYPTION;
             case "plugins" -> Category.PLUGINS;
             default -> null;
@@ -1557,6 +1564,7 @@ public class SettingsWindow {
         });
 
         webPage.buildControls();
+        collabPage.buildControls();
 
         aiPages.buildControls();
 
@@ -1728,6 +1736,7 @@ public class SettingsWindow {
         pages.put(Category.KEYMAPS, keymapsPage.keymapsPage());
         pages.put(Category.MACROS, keymapsPage.macrosPage());
         pages.put(Category.REMOTE, remotePage());
+        pages.put(Category.COLLABORATION, collabPage.build());
         pages.put(Category.ENCRYPTION, encryptionPage());
         pages.put(Category.PLUGINS, pluginsPage.build());
         pages.put(Category.SYNC, syncPage.build());
@@ -2497,6 +2506,9 @@ public class SettingsWindow {
     /** Settings → Web; see {@link SettingsWebPage}. */
     final SettingsWebPage webPage;
 
+    /** Settings → Collaboration; see {@link SettingsCollabPage}. */
+    private final SettingsCollabPage collabPage;
+
     /** Settings → Spell Check; see {@link SettingsSpellPage}. */
     private final SettingsSpellPage spellPage;
 
@@ -2947,7 +2959,8 @@ public class SettingsWindow {
                 gitPages,
                 renderPages,
                 spellPage,
-                webPage);
+                webPage,
+                collabPage);
     }
 
     /** Settings → AI, AI Agent, AI Actions and MCP Server; see {@link SettingsAiPages}. */
@@ -4727,6 +4740,7 @@ public class SettingsWindow {
             ripgrepCommandField.setText(settings.getRipgrepCommand());
             refreshRipgrepStatus();
             webPage.load(settings);
+            collabPage.load(settings);
             aiPages.load(settings);
             pluginsPage.load(settings);
             debugPage.load(settings);

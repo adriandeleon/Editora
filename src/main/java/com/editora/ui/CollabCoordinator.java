@@ -242,7 +242,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
         try {
             // Loopback only: guests come through the SSH host's forward, never straight to this machine.
             h = CollabHosting.project(
-                    mc, root, hostName(), verifier(), admitter(), InetAddress.getLoopbackAddress(), this);
+                    mc, root, hostName(), verifier(), admitter(), InetAddress.getLoopbackAddress(), 0, this);
         } catch (IOException | GeneralSecurityException e) {
             LOG.log(Level.WARNING, "Could not start sharing", e);
             mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
@@ -290,7 +290,8 @@ final class CollabCoordinator implements CollabPanel.Actions {
                 return;
             }
             try {
-                h = CollabHosting.project(mc, root, hostName(), verifier(), admitter(), bindAddress(), this);
+                h = CollabHosting.project(
+                        mc, root, hostName(), verifier(), admitter(), bindAddress(), listenPort(), this);
             } catch (IOException | GeneralSecurityException e) {
                 LOG.log(Level.WARNING, "Could not start sharing", e);
                 mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
@@ -325,7 +326,15 @@ final class CollabCoordinator implements CollabPanel.Actions {
             }
             try {
                 h = CollabHosting.file(
-                        mc, buffer, docName(buffer), hostName(), verifier(), admitter(), bindAddress(), this);
+                        mc,
+                        buffer,
+                        docName(buffer),
+                        hostName(),
+                        verifier(),
+                        admitter(),
+                        bindAddress(),
+                        listenPort(),
+                        this);
             } catch (IOException | GeneralSecurityException e) {
                 LOG.log(Level.WARNING, "Could not start sharing", e);
                 mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
@@ -675,9 +684,14 @@ final class CollabCoordinator implements CollabPanel.Actions {
             link.setText(clip.strip());
         }
         link.setPromptText("editora://collab/join?…");
-        TextField name = new TextField(mc.config.getSettings().getAuthorName());
+        TextField name = new TextField(yourName());
         ComboBox<SshIdentities.Identity> key = new ComboBox<>(FXCollections.observableArrayList(keys));
-        key.getSelectionModel().selectFirst();
+        String preferred = mc.config.getSettings().getCollabKey();
+        key.getSelectionModel()
+                .select(keys.stream()
+                        .filter(k -> k.fingerprint().equals(preferred))
+                        .findFirst()
+                        .orElse(keys.getFirst()));
         key.setConverter(new javafx.util.StringConverter<>() {
             @Override
             public String toString(SshIdentities.@Nullable Identity id) {
@@ -868,8 +882,18 @@ final class CollabCoordinator implements CollabPanel.Actions {
     }
 
     private String hostName() {
-        String name = mc.config.getSettings().getAuthorName();
-        return name == null || name.isBlank() ? "Host" : name.strip();
+        String name = yourName();
+        return name.isBlank() ? "Host" : name;
+    }
+
+    /** Your name in sessions: Settings → Collaboration's, else the author name; blank when neither is set. */
+    private String yourName() {
+        String own = mc.config.getSettings().getCollabName();
+        if (own != null && !own.isBlank()) {
+            return own.strip();
+        }
+        String author = mc.config.getSettings().getAuthorName();
+        return author == null ? "" : author.strip();
     }
 
     private static @Nullable String fingerprintOf(String key) {
@@ -880,14 +904,26 @@ final class CollabCoordinator implements CollabPanel.Actions {
         }
     }
 
-    private static InetAddress bindAddress() throws IOException {
+    /** Where a shared session listens: {@code -Deditora.collab.bind}, else the setting, else every interface. */
+    private InetAddress bindAddress() throws IOException {
         String bind = System.getProperty("editora.collab.bind");
-        return bind == null || bind.isBlank() ? InetAddress.getByName("0.0.0.0") : InetAddress.getByName(bind);
+        if (bind == null || bind.isBlank()) {
+            bind = mc.config.getSettings().getCollabBindAddress();
+        }
+        return bind == null || bind.isBlank() ? InetAddress.getByName("0.0.0.0") : InetAddress.getByName(bind.strip());
+    }
+
+    /** The port a shared session listens on (Settings → Collaboration); 0: any free one. */
+    private int listenPort() {
+        return mc.config.getSettings().getCollabPort();
     }
 
     /** How guests reach this machine: the override, else the first site-local IPv4 address, else loopback. */
-    static String inviteAddress() {
+    String inviteAddress() {
         String forced = System.getProperty("editora.collab.address");
+        if (forced == null || forced.isBlank()) {
+            forced = mc.config.getSettings().getCollabInviteAddress();
+        }
         if (forced != null && !forced.isBlank()) {
             return forced.strip();
         }
