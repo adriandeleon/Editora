@@ -132,7 +132,8 @@ public final class PreviewScrollSync {
     /** Split, with the mouse anywhere but over the preview: the editor's position is the one that counts. */
     private boolean editorDrives() {
         ScrollPane p = pane.get();
-        return enabled && syncs.getAsBoolean() && mode.get() == MarkdownViewMode.SPLIT && p != null && !p.isHover();
+        // The notebook check last: the rest decide first, on every scroll event.
+        return enabled && mode.get() == MarkdownViewMode.SPLIT && p != null && !p.isHover() && syncs.getAsBoolean();
     }
 
     /** Wires the preview → editor half onto the (just created) preview pane. */

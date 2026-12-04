@@ -44,6 +44,14 @@ class NotebookPreviewFxTest {
         return EditorFx.call(EditorFx.field(buffer, "previewPanes"), "previewPane");
     }
 
+    /**
+     * {@code text} with its runs joined: a highlighted code block is one text node per token ({@code df}, {@code .},
+     * {@code head}, {@code ()}), each its own line in {@link EditorFx#textOf}, once its colours land.
+     */
+    private static String runs(String text) {
+        return text.replace("\n", "");
+    }
+
     private static String shown(EditorBuffer buffer) {
         buffer.getNode().applyCss();
         buffer.getNode().layout();
@@ -72,14 +80,14 @@ class NotebookPreviewFxTest {
         Await.until(
                 EditorFx.checkOnFx(() -> {
                     String t = shown(buffer);
-                    return t.contains("loaded 12 rows") && t.contains("df.head()");
+                    return t.contains("loaded 12 rows") && runs(t).contains("df.head()");
                 }),
                 "the code cell and its output shown");
         EditorFx.onFx(() -> {
             String text = shown(buffer);
             assertTrue(text.contains("Sales"), "the Markdown cell's heading: " + text);
             assertTrue(text.contains("In [3]:"), text);
-            assertTrue(text.contains("df.head()"), "the code cell: " + text);
+            assertTrue(runs(text).contains("df.head()"), "the code cell: " + text);
             assertTrue(text.contains("loaded 12 rows"), "its printed output: " + text);
             assertFalse(text.contains("cell_type"), "not the JSON: " + text);
 

@@ -1526,7 +1526,7 @@ public class EditorBuffer implements TabContent {
     /** A Jupyter notebook ({@code .ipynb}): JSON text, previewed as its cells. */
     public boolean isNotebook() {
         String name = path != null ? path.getFileName().toString() : (displayName == null ? "" : displayName);
-        return name.toLowerCase(Locale.ROOT).endsWith(".ipynb");
+        return name.regionMatches(true, name.length() - 6, ".ipynb", 0, 6); // no copy: asked on every scroll
     }
 
     public boolean hasNotebookPreview() {
