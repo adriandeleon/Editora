@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -13,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -41,6 +43,7 @@ import com.editora.dap.ExceptionFilterCatalog;
 import com.editora.dap.ExitCodeWrappers;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.EditorFx;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
@@ -535,11 +538,26 @@ class DebugCoordinatorCommandsFxTest {
             EditorBuffer b = new EditorBuffer();
             b.setPath(file);
             b.setContent(source);
+            // Its Run scan landed: it runs on the editors' shared pool, and Debug File waits for it (whenRunScanned),
+            // so with the pool busy the launch ran after a test had read what it did, and only the configuration's
+            // trust question had been asked.
+            b.settleRunScanForTest();
             buffers.add(b);
             active = b;
             made[0] = b;
         });
         return made[0];
+    }
+
+    /**
+     * Holds every worker of the editors' scan pool (where a tab's Run scan runs) until the returned release runs: what
+     * a loaded run of many test classes does to it by chance.
+     */
+    private static Runnable holdEditorScanPool() throws Exception {
+        Field poolField = EditorBuffer.class.getDeclaredField("HIGHLIGHT_POOL");
+        poolField.setAccessible(true);
+        ThreadPoolExecutor pool = (ThreadPoolExecutor) poolField.get(null);
+        return EditorFx.holdPool(pool, pool.getMaximumPoolSize());
     }
 
     /** A saved Java tab on the fake jdtls, in front. */
@@ -1509,13 +1527,20 @@ class DebugCoordinatorCommandsFxTest {
     void aDeclinedTrustDebugsNoClojureFileOrConfigurationOfALeiningenProject() throws Exception {
         windowProject = project;
         Files.writeString(project.resolve("project.clj"), "(defproject demo \"0.1.0\")\n");
-        buffer(project.resolve("src/demo/core.clj"), "(ns demo.core)\n\n(defn -main [& args]\n  (println args))\n");
-        refuseTrust = true;
+        // The editors' scan pool busy, as in a loaded run of many classes: the new tab's Run scan waits behind other
+        // work, and Debug File waits for that scan (whenRunScanned) unless the tab was made with it landed.
+        Runnable release = holdEditorScanPool();
+        try {
+            buffer(project.resolve("src/demo/core.clj"), "(ns demo.core)\n\n(defn -main [& args]\n  (println args))\n");
+            refuseTrust = true;
 
-        FxTestSupport.runOnFx(debug::debugStart);
-        FxTestSupport.runOnFx(() -> debug.debugConfig(
-                new RunConfiguration("Lein", "clojure", "src/demo/core.clj", "", "", "", "", "", "", "", "")));
-        FxTestSupport.drainFx();
+            FxTestSupport.runOnFx(debug::debugStart);
+            FxTestSupport.runOnFx(() -> debug.debugConfig(
+                    new RunConfiguration("Lein", "clojure", "src/demo/core.clj", "", "", "", "", "", "", "", "")));
+            FxTestSupport.drainFx();
+        } finally {
+            release.run();
+        }
 
         String lein = "lein@" + project.getFileName();
         assertEquals(List.of(lein, lein), trustAsked);
