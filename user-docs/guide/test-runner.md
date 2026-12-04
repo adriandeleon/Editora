@@ -214,7 +214,7 @@ run again.
 
 ### Run Tests with Coverage
 
-**Run Tests with Coverage** (`test.runWithCoverage`, in the Run menu) runs the
+**Run Tests with Coverage** (`test.runWithCoverage`, in **Run → Build**) runs the
 project's tests through its build tool with coverage measured, needing no
 change to the project. Their results fill Test Results as usual, and the gutter
 shows the coverage when the run ends.

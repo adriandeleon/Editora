@@ -349,7 +349,6 @@ final class MenuBarModel {
                                 submenu("menubar.run.debugger"),
                                 SEPARATOR,
                                 "test.run",
-                                "test.runWithCoverage",
                                 "test.rerunFailed",
                                 SEPARATOR,
                                 submenu("menubar.run.build"),
@@ -360,6 +359,9 @@ final class MenuBarModel {
                                 new MenuSpec(
                                         "menubar.run.build",
                                         List.of(
+                                                // a test run through the build tool, measured (Run is at its 20)
+                                                "test.runWithCoverage",
+                                                SEPARATOR,
                                                 "maven.showActions",
                                                 "maven.runCustom",
                                                 "maven.rerunLast",

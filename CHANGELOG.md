@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Run Tests with Coverage.** A new command, in the Run menu, runs the project's tests through its build tool with
+- **Run Tests with Coverage.** A new command (Run → Build, and the palette) runs the project's tests through its build tool with
   coverage measured and no change to the project: Maven with JaCoCo named in full around `test`, Gradle with JaCoCo
   applied by an init script, `go test -coverprofile=coverage.out`, and `npm run test -- --coverage` for Jest. Test
   Results fills as usual, and the gutter shows the coverage when the run ends.
