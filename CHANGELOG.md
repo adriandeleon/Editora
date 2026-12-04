@@ -129,6 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Opening a file on a remote (SFTP) host no longer fails now and then with "not properly nested".** The file's read
+  and the tab's own checks (may it be written? does a save need the administrator?) ask the host about the same file
+  at the same moment, and Apache MINA's SFTP path keeps the count behind its attribute cache in a field that is not
+  safe for that: once in a while the open failed with "Failed to open: SftpPathImpl.cacheAttributes(boolean) not
+  properly nested", or the path kept answering old attributes. Reads of one remote path now take turns.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the

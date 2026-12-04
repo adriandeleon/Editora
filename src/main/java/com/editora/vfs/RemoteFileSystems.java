@@ -42,7 +42,6 @@ import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.core.CoreModuleProperties;
-import org.apache.sshd.sftp.client.SftpClientFactory;
 import org.apache.sshd.sftp.client.fs.SftpFileSystem;
 import org.jspecify.annotations.Nullable;
 
@@ -529,7 +528,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         try {
             authenticate(session, conn, secret, authTimeout, promptClock::elapsedNanos);
             // On success the SftpFileSystem owns the session (closing the FS closes it).
-            return SftpClientFactory.instance().createSftpFileSystem(session);
+            return SharedPathSftpProvider.open(session); // one path read on several threads at once
         } catch (IOException | RuntimeException e) {
             ConnectFailure.Kind refused = session.getAttribute(HOST_KEY_REFUSED); // read first: close clears it
             session.close(true); // failed auth / FS creation: close the session so it isn't leaked
