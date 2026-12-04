@@ -348,6 +348,23 @@ whole-word matches of the name in the card's text (`MapCardMoves.usesOf`, at mos
 or numbers (by the card's own colouring), nor when something other than the name is selected, nor for a name used
 once. It is by name, not by the language server, so a card answers at once and for any file.
 
+**Folding in a card** (Map gaps round 4, item 6). `MapCardFolds` folds the card's `CodeArea` with its own fold API
+(`foldParagraphs` / `unfoldParagraphs`, the `collapse` paragraph style), over the regions `FoldRegions.detect` finds
+in the text the card shows (more than one line each; found again only when the text or language changes, under a
+millisecond for a 20–60 KB source). The editor's `FoldManager` is not used: it owns the editor's gutter. The editor's
+fold commands typed in a card (`view.toggleFold`, `view.fold`, `view.unfold`, `view.foldAll`, `view.unfoldAll`) reach
+it through the card's `HANDLED_COMMANDS` predicate, which the dispatcher asks before running any bound command, and
+are taken even with nothing to fold. The card's gutter (`MapCardGutter.Folds`) has the editor's chevrons after the
+line numbers, smaller, only while the card has a region; a line with no fold pads its number by the chevron's width
+(`fold-pad`) rather than holding an empty slot node, so the cards' scene nodes stay where `MapCardCostFxTest` measured
+them. Fold All is **Fold Bodies** (`MapCardFolds.bodies`, pure):
+an outermost region that holds others and is a type's body (`TYPE_BODY_LANGUAGES`, as the editor's Fold All keeps) or
+spans the card (a declaration card's own declaration) stays open and its direct children fold; any other outermost
+region folds. Folding is a styled replace that moves the caret, so the caret goes back (or to the fold's first line
+when it would be hidden) and the first visible line stays. The execution line reveals its fold before the card styles
+it, and clearing that style keeps `collapse` (`keepCollapse`). When the card's text changes the folds whose first
+lines still start a region fold again; the rest are forgotten. Folds are not saved with the card.
+
 **Title bar.** Title, lock, status, then a declaration card's ‹ ›, −/+, the pin, Structure (file cards), Notes,
 Open and ×. The title keeps room for the file's name (a declaration card's: up to its parameters), at most half
 the card (review 3, C11), and takes whatever the buttons leave up to its whole text before the status gets any;

@@ -232,6 +232,19 @@
     -fx-text-fill: -primer-link;
 }
 
+/* A Project Map card's chevrons (Map gaps round 4, item 6): the editor's, smaller, as the card's text is. A line with
+   no fold pads its number by the chevron's width instead of holding an empty slot node. */
+.editor-area .project-map-card-gutter .fold-chevron {
+    -fx-font-size: 13px;
+    -fx-min-width: 13;
+    -fx-pref-width: 13;
+    -fx-max-width: 13;
+}
+
+.editor-area .project-map-card-gutter .lineno.fold-pad {
+    -fx-padding: 0 17 0 4; /* the number's own 4, and the chevron's 13 */
+}
+
 /* Bookmark glyph in the gutter: the accent, a place the user marked (amber means "not durable yet", ICON-18).
    A node is only created for bookmarked lines, so this rule never touches unbookmarked rows. Each editor theme
    restates it in its own accent. */

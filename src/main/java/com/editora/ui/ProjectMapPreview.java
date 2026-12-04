@@ -559,6 +559,30 @@ final class ProjectMapPreview extends StackPane {
             return !disposed && frame.getCenter() == textPane;
         }
     });
+    /** Folding in the card's text: the editor's fold commands, the gutter's chevrons (Map gaps round 4, item 6). */
+    private final MapCardFolds folds = new MapCardFolds(editor, new MapCardFolds.Card() {
+        @Override
+        public String text() {
+            return shownText;
+        }
+
+        @Override
+        public String language() {
+            Path file = path;
+            Path name = file == null ? null : file.getFileName();
+            return LanguageRegistry.forFileName(name == null ? "" : name.toString());
+        }
+
+        @Override
+        public boolean textShown() {
+            return !disposed && frame.getCenter() == textPane && !shownText.isEmpty();
+        }
+
+        @Override
+        public void foldsChanged() {
+            installGutter();
+        }
+    });
     /** The notes stuck on the card, whose text {@link #noteMarks} paints (see {@link #markNotes}). */
     private List<PersonalNote> marked = List.of();
 
@@ -1079,6 +1103,9 @@ final class ProjectMapPreview extends StackPane {
             return runFindCommand(commandId);
         }
         if (moves.run(commandId)) {
+            return true;
+        }
+        if (folds.run(commandId)) {
             return true;
         }
         if (problemRunsCommand(commandId)) {
@@ -2109,8 +2136,37 @@ final class ProjectMapPreview extends StackPane {
                 gutterChanges,
                 gutterRuns,
                 executionLine,
+                gutterFolds,
                 this::gutterBreakpoint,
                 this::gutterRun));
+    }
+
+    /** The card's folds as its gutter draws them. */
+    private final MapCardGutter.Folds gutterFolds = new MapCardGutter.Folds() {
+        @Override
+        public boolean any() {
+            return folds.textShownWithRegions();
+        }
+
+        @Override
+        public boolean header(int paragraph) {
+            return folds.isHeader(paragraph);
+        }
+
+        @Override
+        public boolean folded(int paragraph) {
+            return folds.isFolded(paragraph);
+        }
+
+        @Override
+        public void toggle(int paragraph) {
+            folds.toggleHeader(paragraph);
+        }
+    };
+
+    /** The card's folds. For tests. */
+    MapCardFolds folds() {
+        return folds;
     }
 
     // --- The debugger's stop ---
@@ -2253,7 +2309,10 @@ final class ProjectMapPreview extends StackPane {
     private void applyExecutionStyle() {
         int paragraphs = editor.getParagraphs().size();
         if (executionParagraph >= 0 && executionParagraph < paragraphs) {
-            editor.setParagraphStyle(executionParagraph, List.of());
+            editor.setParagraphStyle(
+                    executionParagraph,
+                    MapCardFolds.keepCollapse(
+                            editor.getParagraph(executionParagraph).getParagraphStyle(), List.of()));
         }
         executionParagraph = -1;
         if (executionLine < 0) {
@@ -2262,6 +2321,7 @@ final class ProjectMapPreview extends StackPane {
         Range shown = range;
         int at = executionLine - (shown == null ? 0 : shown.startLine());
         if (at >= 0 && at < paragraphs && !shownText.isEmpty()) {
+            folds.reveal(at); // the line the debugger stopped on is never hidden in a fold
             editor.setParagraphStyle(
                     at,
                     executionCaller
@@ -3106,6 +3166,17 @@ final class ProjectMapPreview extends StackPane {
         RowReasons.when(goToLine, !empty, "row.unavailable.emptyView");
         goToLine.setOnAction(ignored -> moves.showLineBar());
         List<MenuItem> items = new ArrayList<>(List.of(copy, selectAll, find, goToLine));
+        // Folding (Map gaps round 4, item 6), on a card whose text folds: the bodies fold to their first lines, the
+        // declarations around them stay.
+        if (!empty && folds.textShownWithRegions()) {
+            MenuItem foldBodies = MenuChords.tag(new MenuItem(tr("project.map.fold.bodies")), MapCardFolds.FOLD_ALL);
+            foldBodies.setOnAction(ignored -> folds.foldBodies());
+            MenuItem unfoldAll =
+                    MenuChords.tag(new MenuItem(tr("project.map.fold.unfoldAll")), MapCardFolds.UNFOLD_ALL);
+            RowReasons.when(unfoldAll, !folds.foldedHeaders().isEmpty(), "row.unavailable.nothingFolded");
+            unfoldAll.setOnAction(ignored -> folds.unfoldAll());
+            items.addAll(List.of(foldBodies, unfoldAll));
+        }
         Path selected = path;
         Range shown = range;
         Runnable narrowed = onOpenNarrowed;
@@ -5229,6 +5300,7 @@ final class ProjectMapPreview extends StackPane {
         }
         status.setText(idleStatus(truncated));
         if (changed) {
+            folds.textChanged();
             refreshGutter(true);
             applyExecutionStyle();
             onTextShown.run();
