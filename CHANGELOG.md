@@ -115,6 +115,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card shows its local variables' values at the ends of its lines, as the editor does. A card a step leaves behind
   stays as an earlier stop's — dimmed, its line grey and its values as they were — the latest three of them. ⋯ **Show callers as cards** (`projectMap.toggleCallerCards`) turns it off; it
   is on by default and remembered per workspace.
+- **External tools on remote files.** A tool run on a file in a remote folder runs on that file's host, over the same
+  SSH connection, like Git and builds do: `$FilePath$`, `$FileDir$` and `$ProjectFileDir$` are the host's paths, a
+  configured working directory is a folder on the host, and the selection or buffer is still its input. With running
+  commands on remote hosts turned off, the status line says so. Tools used to refuse every remote file.
 
 ### Changed
 

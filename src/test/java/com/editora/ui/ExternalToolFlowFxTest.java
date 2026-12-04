@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,14 +24,19 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.externaltool.ExternalTool;
 import com.editora.externaltool.ToolInvocation;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.StackTraceLinks;
+import com.editora.vfs.EmbeddedSftpFixture;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
@@ -240,20 +246,77 @@ class ExternalToolFlowFxTest {
     }
 
     @Test
-    void aToolIsNotStartedOnARemoteFileOrWithoutACommand(@TempDir Path dir) throws Exception {
-        host.settings.setExternalTools(List.of(
-                tool("Java Version", JAVA, "-version", ExternalTool.OutputTarget.CONSOLE),
-                tool("Empty", "   ", "", ExternalTool.OutputTarget.CONSOLE)));
+    void aToolIsNotStartedWithoutACommand(@TempDir Path dir) throws Exception {
+        host.settings.setExternalTools(List.of(tool("Empty", "   ", "", ExternalTool.OutputTarget.CONSOLE)));
         FxTestSupport.runOnFx(() -> coordinator.registerCommands(registry));
-        host.active = buffer(dir.resolve("remote.txt"), "x");
-        host.local = false;
-        FxTestSupport.runOnFx(() -> registry.run(ExternalTool.commandIdFor("Java Version")));
-        assertEquals(tr("status.externalTool.remoteUnsupported"), host.last);
-
-        host.local = true;
+        host.active = buffer(dir.resolve("a.txt"), "x");
         FxTestSupport.runOnFx(() -> registry.run(ExternalTool.commandIdFor("Empty")));
         assertEquals(tr("status.externalTool.noCommand", "Empty"), host.last);
         assertEquals(0, ops.consoleOpened);
+    }
+
+    /**
+     * A tool run on a remote file runs on the file's host, over the same SSH connection: its macros are the host's
+     * paths, its working folder is there (the file's, or a configured one, which names a folder on the host), and
+     * the buffer is its input. It used to be refused outright.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // the fixture's shell is /bin/sh
+    void aToolOnARemoteFileRunsOnItsHost(@TempDir Path base) throws Exception {
+        ExecTargets.setRemoteEnabled(() -> true);
+        try (EmbeddedSftpFixture sftp = EmbeddedSftpFixture.startWithShell(base)) {
+            Files.createDirectories(sftp.serverPath("app/sub"));
+            Files.writeString(sftp.serverPath("app/notes.txt"), "saved\n");
+            Path remoteFile = sftp.remotePath("app/notes.txt");
+            ExternalTool report = new ExternalTool(
+                    "Report",
+                    "sh",
+                    "-c 'echo \"dir=$(pwd -P)\"; echo \"file=$1\"; echo \"name=$2\"; cat \"$1\"; echo; tr a-z A-Z' tool"
+                            + " $FilePath$ $FileNameWithoutExtension$",
+                    "",
+                    ExternalTool.StdinSource.BUFFER,
+                    ExternalTool.OutputTarget.CONSOLE,
+                    true);
+            ExternalTool inSub = new ExternalTool(
+                    "In Sub",
+                    "pwd",
+                    "-P",
+                    "$FileDir$/sub",
+                    ExternalTool.StdinSource.NONE,
+                    ExternalTool.OutputTarget.CONSOLE,
+                    true);
+            host.settings.setExternalTools(List.of(report, inSub));
+            FxTestSupport.runOnFx(() -> coordinator.registerCommands(registry));
+            host.active = buffer(remoteFile, "unsaved edit\n");
+
+            FxTestSupport.runOnFx(() -> registry.run(ExternalTool.commandIdFor("Report")));
+            assertEquals(tr("status.externalTool.running", "Report"), host.await());
+            assertEquals(tr("status.externalTool.done", "Report"), host.await());
+            String console = consoleText();
+            String hostPath = ExecTargets.forPath(remoteFile).toTargetPath(remoteFile);
+            assertTrue(console.contains("dir=" + sftp.serverPath("app").toRealPath()), console);
+            assertTrue(console.contains("file=" + hostPath), console);
+            assertTrue(console.contains("name=notes"), console);
+            assertTrue(console.contains("saved"), "the tool read the file on the host: " + console);
+            assertTrue(console.contains("UNSAVED EDIT"), "the buffer was its input: " + console);
+
+            FxTestSupport.runOnFx(() -> registry.run(ExternalTool.commandIdFor("In Sub")));
+            host.await();
+            assertEquals(tr("status.externalTool.done", "In Sub"), host.await());
+            assertTrue(
+                    consoleText()
+                            .contains(sftp.serverPath("app/sub").toRealPath().toString()),
+                    consoleText());
+
+            // With running commands on remote hosts turned off, nothing runs, and the status says why.
+            ExecTargets.setRemoteEnabled(() -> false);
+            int opened = ops.consoleOpened;
+            FxTestSupport.runOnFx(() -> registry.run(ExternalTool.commandIdFor("Report")));
+            assertEquals(tr("status.externalTool.hostCannotRun", "Report"), host.last);
+            assertEquals(opened, ops.consoleOpened);
+        } finally {
+            ExecTargets.setRemoteEnabled(null);
+        }
     }
 
     @Test
@@ -362,7 +425,6 @@ class ExternalToolFlowFxTest {
         final BlockingQueue<String> statuses = new LinkedBlockingQueue<>();
         final List<String> errors = new CopyOnWriteArrayList<>();
         volatile EditorBuffer active;
-        volatile boolean local = true;
         volatile boolean simple;
         volatile String last;
 
@@ -383,7 +445,7 @@ class ExternalToolFlowFxTest {
 
         @Override
         public boolean isLocalBuffer(EditorBuffer buffer) {
-            return local;
+            return buffer != null && Vfs.isLocal(buffer.getPath());
         }
 
         @Override
