@@ -160,12 +160,7 @@ class TriggeredBreakpointsWindowFxTest {
 
     @Test
     void aTriggeredBreakpointIsSentOnlyOnceItsTriggerIsHit() throws Exception {
-        FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(script));
-        await(
-                "gate.rb in front",
-                () -> call(() -> fx.controller.activeBuffer() != null
-                        && script.equals(fx.controller.activeBuffer().getPath())));
-        EditorBuffer b = FxTestSupport.callOnFx(fx.controller::activeBuffer);
+        EditorBuffer b = openLoaded(script);
         BreakpointManager mgr = b.getBreakpointManager();
 
         // No breakpoint to wait for yet.
@@ -238,12 +233,7 @@ class TriggeredBreakpointsWindowFxTest {
     void deletingTheLastTriggersLineSendsTheBreakpointThatWaitedForIt() throws Exception {
         Path cut = Files.writeString(script.resolveSibling("cut.rb"), "a = 1\nb = 2\nc = 3\n");
         EditorBuffer gate = openScript();
-        FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(cut));
-        await(
-                "cut.rb in front",
-                () -> call(() -> fx.controller.activeBuffer() != null
-                        && cut.equals(fx.controller.activeBuffer().getPath())));
-        EditorBuffer c = FxTestSupport.callOnFx(fx.controller::activeBuffer);
+        EditorBuffer c = openLoaded(cut);
         FxTestSupport.runOnFx(() -> c.toggleBreakpoint(0)); // the trigger: "a = 1"
         BreakpointsPicker.Entry trigger = call(() ->
                 BreakpointsPicker.lineEntries(FxTestSupport.field(debug, "host"), FxTestSupport.field(debug, "ops"))
@@ -275,11 +265,22 @@ class TriggeredBreakpointsWindowFxTest {
     }
 
     private EditorBuffer openScript() throws Exception {
-        FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(script));
+        return openLoaded(script);
+    }
+
+    /**
+     * Opens {@code file} and returns its buffer once the document has arrived. The tab is in front at once, as an
+     * empty shell, while the file is read on a load thread: a caret moved or a breakpoint toggled on that shell lands
+     * in a one-line empty document ("[0, 3) is not a valid range within [0, 1)").
+     */
+    private EditorBuffer openLoaded(Path file) throws Exception {
+        FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(file));
         await(
-                "gate.rb in front",
-                () -> call(() -> fx.controller.activeBuffer() != null
-                        && script.equals(fx.controller.activeBuffer().getPath())));
+                file.getFileName() + " in front and loaded",
+                () -> call(() -> {
+                    EditorBuffer active = fx.controller.activeBuffer();
+                    return active != null && file.equals(active.getPath()) && !active.isLoading();
+                }));
         return FxTestSupport.callOnFx(fx.controller::activeBuffer);
     }
 
