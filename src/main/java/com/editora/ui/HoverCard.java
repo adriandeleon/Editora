@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.Map;
 
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.scene.Node;
@@ -10,6 +11,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
+import javafx.stage.PopupWindow;
 import javafx.stage.Window;
 
 import com.editora.command.KeyDispatcher;
@@ -26,6 +28,9 @@ import org.jspecify.annotations.Nullable;
  * the card's right edge.
  */
 final class HoverCard {
+
+    /** How far the settled scroll may sit from where the card was shown, in pixels, and still count as still. */
+    private static final double SCROLLED = 0.5;
 
     private HoverCard() {}
 
@@ -212,17 +217,18 @@ final class HoverCard {
         // keymap hands over while it shows: C7) — all detached again when the popup hides.
         EventHandler<KeyEvent> esc = keys(scroll, popup::hide);
         ChangeListener<Object> dismiss = (o, a, b) -> popup.hide();
+        ChangeListener<Double> scrolled = closeOnceScrolled(area, popup);
         boolean ownChords = area.getProperties().putIfAbsent(KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS) == null;
         area.addEventFilter(KeyEvent.KEY_PRESSED, esc);
         area.caretPositionProperty().addListener(dismiss);
-        area.estimatedScrollYProperty().addListener(dismiss);
+        area.estimatedScrollYProperty().addListener(scrolled);
         popup.setOnHidden(ev -> {
             area.removeEventFilter(KeyEvent.KEY_PRESSED, esc);
             if (ownChords) {
                 area.getProperties().remove(KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS);
             }
             area.caretPositionProperty().removeListener(dismiss);
-            area.estimatedScrollYProperty().removeListener(dismiss);
+            area.estimatedScrollYProperty().removeListener(scrolled);
             onHidden.run();
         });
 
@@ -233,5 +239,35 @@ final class HoverCard {
         }
         scroll.setVvalue(0); // from its first line, whatever layout scrolled to
         return popup;
+    }
+
+    /**
+     * A listener on {@code area}'s scroll estimate that closes {@code popup} once the view has scrolled: where the
+     * estimate settles, a turn later, not each value on the way. Restyling the text (every highlighting pass)
+     * rebuilds the restyled cells, and the virtual flow's estimate swings a line away and back
+     * inside that update and again in the next layout pass while nothing on screen moves (measured 0 → 18 → 0 →
+     * -18 → 0 on a five-line file). Closing on any change closed the card under the first highlighting pass: Show
+     * Problem at Caret just after a file opened flashed the whole message and took it away.
+     */
+    static ChangeListener<Double> closeOnceScrolled(CodeArea area, PopupWindow popup) {
+        double shownAt = scrollY(area);
+        boolean[] pending = {false};
+        return (o, was, now) -> {
+            if (pending[0]) {
+                return;
+            }
+            pending[0] = true;
+            Platform.runLater(() -> {
+                pending[0] = false;
+                if (popup.isShowing() && Math.abs(scrollY(area) - shownAt) > SCROLLED) {
+                    popup.hide();
+                }
+            });
+        };
+    }
+
+    private static double scrollY(CodeArea area) {
+        Double y = area.estimatedScrollYProperty().getValue();
+        return y == null ? 0 : y;
     }
 }

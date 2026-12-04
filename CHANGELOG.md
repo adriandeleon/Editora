@@ -103,6 +103,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
+  it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
+  message for a moment and took it away. The card still closes when the editor really scrolls.
 - **Clojure Run and Debug work with Debian's `clojure` package.** Its `clojure` is a plain `clojure.main` launcher,
   not the Clojure CLI, and `clojure -M -m my-app.core` failed with "FileNotFoundException … -M". Such a file now runs
   on `java` with the package's Clojure jar and `clojure.main`; a `deps.edn` project that needs libraries says to
