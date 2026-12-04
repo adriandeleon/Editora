@@ -649,6 +649,27 @@ final class SettingCommands {
                 flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings));
     }
 
+    private static List<Item> collab() {
+        return List.of(
+                text(key("settings.collab.name"), Settings::getCollabName, Settings::setCollabName),
+                text(key("settings.collab.key"), Settings::getCollabKey, Settings::setCollabKey),
+                number(key("settings.collab.port"), Settings::getCollabPort, 0, 65_535, Settings::setCollabPort),
+                text(key("settings.collab.bind"), Settings::getCollabBindAddress, Settings::setCollabBindAddress),
+                text(key("settings.collab.invite"), Settings::getCollabInviteAddress, Settings::setCollabInviteAddress),
+                number(
+                        key("settings.collab.flag"),
+                        Settings::getCollabFlagMillis,
+                        0,
+                        30_000,
+                        Settings::setCollabFlagMillis),
+                number(
+                        key("settings.collab.wash"),
+                        Settings::getCollabWashMillis,
+                        0,
+                        30_000,
+                        Settings::setCollabWashMillis));
+    }
+
     private static List<Item> web() {
         return List.of(
                 flag("settings.httpClient.scripts", Settings::isHttpScriptsEnabled, Settings::setHttpScriptsEnabled),
@@ -730,6 +751,7 @@ final class SettingCommands {
                 new Entry("crypto.changeSetting", encryption()),
                 new Entry("sync.changeSetting", sync()),
                 new Entry("web.changeSetting", web()),
+                new Entry("collab.changeSetting", collab()),
                 new Entry("editor.changePdfSetting", pdf()),
                 new Entry("markdownLint.setRuleSeverity", lintSeverities()),
                 new Entry(
