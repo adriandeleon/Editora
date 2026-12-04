@@ -50,6 +50,9 @@ class GitHubRowActionsFxTest {
     private GitHubPanel panel() {
         return new GitHubPanel((GitHubPanel.Actions) Proxy.newProxyInstance(
                 GitHubPanel.Actions.class.getClassLoader(), new Class<?>[] {GitHubPanel.Actions.class}, (p, m, a) -> {
+                    if (m.getReturnType() == boolean.class) {
+                        return false; // a question (supportsRunJobs), answered as its default does: not an action
+                    }
                     calls.add(m.getName() + (a == null ? "" : " " + Arrays.toString(a)));
                     return null;
                 }));

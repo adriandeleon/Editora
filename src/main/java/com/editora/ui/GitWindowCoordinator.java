@@ -610,6 +610,21 @@ final class GitWindowCoordinator {
             }
 
             @Override
+            public boolean supportsRunJobs() {
+                return coordinator(forge).supportsRunJobs();
+            }
+
+            @Override
+            public void showRunJobs(long runId, String workflowName) {
+                coordinator(forge).showRunJobs(runId, workflowName);
+            }
+
+            @Override
+            public void downloadRunArtifacts(long runId, String workflowName) {
+                coordinator(forge).downloadRunArtifacts(runId, workflowName);
+            }
+
+            @Override
             public void checkoutPr(int number) {
                 coordinator(forge).checkoutNumber(number);
             }

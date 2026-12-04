@@ -4166,6 +4166,12 @@ final class WindowCommandRegistrar {
                         Command.of(f.cmd("rerunFailedJobs"), () -> onForgeRow(f, GitHubPanel.RowAction.RERUN_FAILED)));
         host.registry().register(Command.of(f.cmd("cancelRun"), () -> onForgeRow(f, GitHubPanel.RowAction.CANCEL)));
         host.registry().register(Command.of(f.cmd("copyUrl"), () -> onForgeRow(f, GitHubPanel.RowAction.COPY_URL)));
+        if (f == Forge.GITHUB) { // a run's jobs and artifacts: GitHub's (gh); GitLab's are not wired yet
+            host.registry().register(Command.of(f.cmd("showRunJobs"), () -> onForgeRow(f, GitHubPanel.RowAction.JOBS)));
+            host.registry()
+                    .register(Command.of(
+                            f.cmd("downloadRunArtifacts"), () -> onForgeRow(f, GitHubPanel.RowAction.ARTIFACTS)));
+        }
         // The rest of the list's right-click rows, on the selected row as those are.
         host.registry()
                 .register(Command.of(f.cmd("openSelected"), () -> onForgeRow(f, GitHubPanel.RowAction.OPEN_URL)));

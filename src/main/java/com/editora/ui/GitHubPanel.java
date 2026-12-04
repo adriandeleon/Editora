@@ -105,6 +105,17 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
 
         void cancelRun(long runId);
 
+        /** Whether a run can be drilled into here: its jobs and its artifacts (GitHub's runs). */
+        default boolean supportsRunJobs() {
+            return false;
+        }
+
+        /** Show Jobs…: the run's jobs, each one's log a pick away. */
+        default void showRunJobs(long runId, String workflowName) {}
+
+        /** Download Artifacts…: the run's artifacts, one downloaded into a chosen folder. */
+        default void downloadRunArtifacts(long runId, String workflowName) {}
+
         void openUrl(String url);
 
         void copyUrl(String url);
@@ -135,7 +146,11 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         /** Check Out the selected pull request's branch. */
         CHECKOUT_PR,
         /** Review the selected pull request's changes. */
-        REVIEW_PR
+        REVIEW_PR,
+        /** Show Jobs… of the selected run. */
+        JOBS,
+        /** Download Artifacts… of the selected run. */
+        ARTIFACTS
     }
 
     /** Whether a {@link RowAction} can run on the selection, or why not ({@link #messageKey}). */
@@ -194,7 +209,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                         : state.awaitingApproval() ? RowAnswer.AWAITING_APPROVAL : RowAnswer.RUN;
             case RERUN_FAILED, VIEW_LOG -> state.failed() ? RowAnswer.RUN : RowAnswer.NOT_FAILED;
             case CANCEL -> state.active() ? RowAnswer.RUN : RowAnswer.NOT_ACTIVE;
-            case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR -> RowAnswer.RUN;
+            case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR, JOBS, ARTIFACTS -> RowAnswer.RUN;
         };
     }
 
@@ -659,6 +674,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 case RERUN_FAILED -> actions.rerunRun(run.databaseId(), true);
                 case CANCEL -> actions.cancelRun(run.databaseId());
                 case VIEW_LOG -> actions.viewRunLog(run.databaseId(), run.workflowName());
+                case JOBS -> actions.showRunJobs(run.databaseId(), run.workflowName());
+                case ARTIFACTS -> actions.downloadRunArtifacts(run.databaseId(), run.workflowName());
                 case COPY_URL, OPEN_URL, CHECKOUT_PR, REVIEW_PR -> {}
             }
         }
@@ -1044,6 +1061,18 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                         Icons.refresh(),
                         () -> actions.rerunRun(run.databaseId(), true),
                         forge.cmd("rerunFailedJobs")));
+            }
+            if (actions.supportsRunJobs()) {
+                items.add(item(
+                        forge.tr("runJobs.menu.jobs"),
+                        Icons.terminal(),
+                        () -> actions.showRunJobs(run.databaseId(), run.workflowName()),
+                        forge.cmd("showRunJobs")));
+                items.add(item(
+                        forge.tr("runJobs.menu.artifacts"),
+                        Icons.arrowDown(),
+                        () -> actions.downloadRunArtifacts(run.databaseId(), run.workflowName()),
+                        forge.cmd("downloadRunArtifacts")));
             }
             // A run awaiting approval is approved on GitHub, not here: its page (Open, below) is its one action.
             if (!state.active() && !state.awaitingApproval()) {
