@@ -133,6 +133,40 @@ class BrowserLaunchTest {
     }
 
     @Test
+    void aLaunchThatNamesNoProgramStartsTheOneFound() {
+        // Left to js-debug ("stable"), the program is searched for on disk first: grep over /usr/bin and more, which
+        // outlasted the launch's wait on a cold CI runner (ServerReadyProbeFxTest).
+        Map<String, Object> body = new LinkedHashMap<>(Map.of("type", "chrome", "url", "http://localhost:3000"));
+        assertTrue(BrowserLaunch.needsProgram(body));
+        assertEquals("chrome", BrowserLaunch.browserFor("chrome"));
+        assertEquals("chrome", BrowserLaunch.browserFor(BrowserLaunch.CHROME));
+        assertEquals("edge", BrowserLaunch.browserFor("msedge"));
+        assertEquals("edge", BrowserLaunch.browserFor(BrowserLaunch.EDGE));
+        assertEquals(
+                "/usr/bin/google-chrome",
+                BrowserLaunch.configured(body, SITE, null, "/usr/bin/google-chrome")
+                        .get("runtimeExecutable"));
+        assertFalse(
+                BrowserLaunch.configured(body, SITE, null, null).containsKey("runtimeExecutable"),
+                "none found: js-debug looks, as before");
+
+        body.put("runtimeExecutable", "canary");
+        assertFalse(BrowserLaunch.needsProgram(body));
+        assertEquals(
+                "canary",
+                BrowserLaunch.configured(body, SITE, null, "/usr/bin/google-chrome")
+                        .get("runtimeExecutable"),
+                "the configuration's own program wins");
+        body.put("runtimeExecutable", " ");
+        assertTrue(BrowserLaunch.needsProgram(body), "a blank one names none");
+
+        Map<String, Object> attach = Map.of("type", "chrome", "request", "attach");
+        assertFalse(BrowserLaunch.needsProgram(attach), "an attach starts no browser");
+        assertFalse(BrowserLaunch.configured(attach, SITE, null, "/usr/bin/google-chrome")
+                .containsKey("runtimeExecutable"));
+    }
+
+    @Test
     void whatIsTypedBecomesAUrl() {
         assertEquals(Optional.of("http://localhost:5173"), BrowserLaunch.url(" localhost:5173 "));
         assertEquals(Optional.of("http://example.com/app"), BrowserLaunch.url("example.com/app"));

@@ -107,6 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
+  the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
+  of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
+  launch is given: the page never opened and the session ended with "The debugger did not answer within 30 s".
+  Editora now starts the Chrome or Edge it found, as F5 on a page does; a configuration's own `runtimeExecutable` wins.
 - **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
   it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
   message for a moment and took it away. The card still closes when the editor really scrolls.
