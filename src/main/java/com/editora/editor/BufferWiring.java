@@ -532,6 +532,7 @@ final class BufferWiring {
         b.caretOps.disposeMultiCaret();
         b.previewPanes.previewGen++; // discard any in-flight preview result for this (now closed) buffer
         b.highlighter.nextHighlightGen(); // discard any in-flight highlight result
+        b.highlighter.withdrawWaitingPasses(); // and let go of the ones still waiting their turn
         b.todoMarker.todoGen++; // discard any in-flight TODO scan result
         b.runGutter.runScanGen++; // discard any in-flight run scan result
         b.languageState.languageGen++; // discard any in-flight deferred grammar load

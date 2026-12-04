@@ -57,6 +57,25 @@ class ToolInvocationTest {
         assertEquals(Path.of("/proj"), inv.workingDir());
     }
 
+    /** On another host a configured working folder names a folder there, which the target turns back into a path. */
+    @Test
+    void aConfiguredWorkingDirIsTurnedIntoAPathByTheTarget() {
+        Path onHost = Path.of("/mapped/proj/build");
+        ToolInvocation inv = ToolInvocation.of(
+                tool("c", "", "$ProjectFileDir$/build", StdinSource.NONE),
+                ctx(),
+                Path.of("/default"),
+                s -> s.equals("/proj/build") ? onHost : Path.of("/unexpected", s));
+        assertEquals(onHost, inv.workingDir());
+        // A blank one stays the default, which is already a path.
+        assertEquals(
+                Path.of("/default"),
+                ToolInvocation.of(tool("c", "", "", StdinSource.NONE), ctx(), Path.of("/default"), s -> {
+                            throw new AssertionError("not asked");
+                        })
+                        .workingDir());
+    }
+
     /** A path with a space is ordinary. Expanding before tokenizing split the user's data into two argv. */
     @Test
     void aMacroAlwaysProducesExactlyOneArgvElement() {

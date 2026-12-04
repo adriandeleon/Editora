@@ -168,6 +168,9 @@ final class AboutDialog {
     interface Updates {
         UpdateStatus status();
 
+        /** Opens the update panel (Help: Update Editora). */
+        default void showUpdate() {}
+
         /** Checks now; {@code done} runs on the FX thread with the failure reason, or null on an answer. */
         void checkNow(Consumer<@Nullable String> done);
     }
@@ -184,14 +187,11 @@ final class AboutDialog {
         UpdateStatus status = updates.status();
         switch (status.verdict(AppInfo.VERSION)) {
             case UPDATE_AVAILABLE -> {
-                String url = status.latestUrl().isBlank() ? AppInfo.RELEASES_PAGE : status.latestUrl();
                 Hyperlink updateLink = aboutLink(tr("about.updateAvailable") + " " + status.latestVersion(), () -> {});
                 updateLink.getStyleClass().add("about-update");
                 updateLink.setOnAction(e -> {
                     alert.close();
-                    if (openUrl != null) {
-                        openUrl.accept(url);
-                    }
+                    updates.showUpdate(); // the release's notes and the steps for this install
                 });
                 box.getChildren().add(updateLink);
             }

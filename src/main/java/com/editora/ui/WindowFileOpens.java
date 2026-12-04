@@ -284,7 +284,16 @@ final class WindowFileOpens {
 
     void discardLoading(EditorBuffer buffer) {
         mc.fileWorkflows.loadingBuffers.remove(buffer);
-        mc.fileWorkflows.afterBufferLoad.remove(buffer);
+        List<Runnable> queued = mc.fileWorkflows.afterBufferLoad.remove(buffer);
+        if (queued != null) {
+            // Navigation waiting on the text is dropped; whoever was owed an answer hears, once the caller has
+            // finished with the tab (failAsyncOpen removes it after this).
+            for (Runnable r : queued) {
+                if (r instanceof FileWorkflowCoordinator.Settles) {
+                    Platform.runLater(r);
+                }
+            }
+        }
     }
 
     /** Command {@code view.openAsText}: opens the active file's bytes in a normal text buffer, bypassing the

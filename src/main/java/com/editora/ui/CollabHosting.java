@@ -353,13 +353,28 @@ final class CollabHosting {
                     } else {
                         EditorBuffer open = mc.openBufferFor(file);
                         if (open != null) {
-                            answer.accept(opened(doc, open));
+                            openedOnceLoaded(doc, open, answer, true);
                         } else {
-                            mc.openBackgroundBufferAsync(file, b -> answer.accept(opened(doc, b)));
+                            mc.openBackgroundBufferAsync(file, b -> openedOnceLoaded(doc, b, answer, true));
                         }
                     }
                 });
             });
+        }
+
+        /**
+         * Answers with {@code b} shared as {@code doc} — once its text is in. A tab the host is opening right now is
+         * an empty read-only shell until its read lands (following the host to a file they just opened asks for it
+         * then), so the answer waits for the load rather than refusing it; a load that ends without the text is a
+         * refusal then.
+         */
+        private void openedOnceLoaded(
+                String doc, @Nullable EditorBuffer b, Consumer<HostShare.Opened> answer, boolean mayWait) {
+            if (b != null && b.isLoading() && mayWait && !session.isStopped()) {
+                mc.fileWorkflows.afterBufferSettles(b, () -> openedOnceLoaded(doc, b, answer, false));
+                return;
+            }
+            answer.accept(opened(doc, b));
         }
 
         private HostShare.Opened opened(String doc, @Nullable EditorBuffer b) {

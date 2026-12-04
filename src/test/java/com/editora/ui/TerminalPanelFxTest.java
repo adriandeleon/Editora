@@ -406,20 +406,27 @@ class TerminalPanelFxTest {
         await(() -> call(() -> opened.size() >= 2), "the file link opened"); // looked at off the FX thread
         assertEquals(List.of("url https://example.com/manual", "file " + file), opened);
 
+        // Each hover's answer is awaited, not read in the turn that moved the pointer: a lookup that meets the
+        // emulator's lock is answered on the next frame (aHoverAnsweredWhileTheEmulatorHeldItsLockIsAskedAgain).
         mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
-        assertEquals(
-                "https://example.com/manual",
-                fx(() -> panel.activeView().linkTipText()),
+        await(
+                () -> call(() ->
+                        "https://example.com/manual".equals(panel.activeView().linkTipText())),
                 "hovering shows where the link really goes");
         mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 12, 0);
-        assertEquals(null, fx(() -> panel.activeView().linkTipText()), "and hides off it");
+        await(() -> call(() -> panel.activeView().linkTipText() == null), "and hides off it");
     }
 
     /**
      * A hover is looked up only if the emulator's lock is free at once; otherwise the last answer stood, so a pointer
      * moved off a link while output was being written kept the link's tip (and hand cursor) until it moved again. On a
      * loaded CI runner {@link #anOsc8LinkOpensItsTargetNotItsTextAndOnlySafeSchemesAreLinks} saw the tip "hides off
-     * it" fail that way. Here the test holds the lock while the pointer leaves the link.
+     * it" fail that way. Here the test holds the lock while the pointer reaches the link and while it leaves it.
+     *
+     * <p>The answer to a hover that met the lock comes a frame later, so it is awaited, never read in the turn that
+     * moved the pointer. That is also true of the first hover of a test: the view's first layout leaves a resize
+     * waiting out {@code RESIZE_SETTLE}, and the reflow it then starts on the emulator's thread holds the lock. Read
+     * at once, the first tip was still null on a loaded runner.
      */
     @Test
     void aHoverAnsweredWhileTheEmulatorHeldItsLockIsAskedAgain() throws Exception {
@@ -442,11 +449,19 @@ class TerminalPanelFxTest {
                 () -> call(() ->
                         panel.activeView().getWidth() > 0 && panel.activeView().getHeight() > 0),
                 "a layout");
-        mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
-        assertEquals("https://example.com/manual", fx(() -> panel.activeView().linkTipText()));
-
         com.jediterm.terminal.model.TerminalTextBuffer buffer = FxTestSupport.field(panel.activeView(), "buffer");
-        buffer.lock(); // as the emulator's thread does while it writes output
+        buffer.lock(); // as the emulator's thread does while it writes output or reflows a resize
+        try {
+            mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
+        } finally {
+            buffer.unlock();
+        }
+        await(
+                () -> call(() ->
+                        "https://example.com/manual".equals(panel.activeView().linkTipText())),
+                "the tip shows once the lock is free");
+
+        buffer.lock();
         try {
             // Only this event while the lock is held: other FX work may wait for it, as it waits for the emulator.
             mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 12, 0);

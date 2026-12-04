@@ -730,6 +730,24 @@ final class FileWorkflowCoordinator {
     }
 
     /**
+     * Runs {@code action} once {@code buffer}'s load is over either way: when its text lands, as
+     * {@link #afterBufferLoad}, or — unlike it — a turn after the load ends without it (the read failed, the file
+     * turned out binary, the shell's tab was closed), when the buffer is still {@link EditorBuffer#isLoading
+     * loading}. Now when no load is under way. For a caller that owes someone an answer either way.
+     */
+    void afterBufferSettles(EditorBuffer buffer, Runnable action) {
+        afterBufferLoad(buffer, new Settles(action));
+    }
+
+    /** An {@link #afterBufferSettles} action: run on a load's end too ({@link WindowFileOpens#discardLoading}). */
+    record Settles(Runnable action) implements Runnable {
+        @Override
+        public void run() {
+            action.run();
+        }
+    }
+
+    /**
      * Opens {@code file} (or selects its tab) and, a pulse later, runs {@code action} through
      * {@link #whenLoaded} — the load-aware form of "open, then act on the editor". {@link #openPath} only
      * starts the read: until it lands the tab is an empty read-only shell, so a bare {@code runLater} acts on

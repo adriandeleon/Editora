@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Markdown lint configs on remote hosts.** A Markdown file opened over SFTP is linted by the markdownlint config
-  above it on its host (`.markdownlint.json` and the rest), as a local file is: the rules it turns off or on and
-  their options. What a host's folders hold is kept for a minute; a config saved in Editora applies at once.
+- **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
+  a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
+  the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
+  command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
+  installed or run for you, and files a package manager owns are never replaced.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
@@ -54,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (indentation, line endings, charset, trimming, the final newline, rulers), when it opens and when it is saved, as a
   local file does. What a host's folders hold is kept for a minute, so a second file of the project asks the host
   nothing; an `.editorconfig` saved in Editora applies at once.
+- **Markdown lint configs on remote hosts.** A Markdown file opened over SFTP is linted by the markdownlint config
+  above it on its host (`.markdownlint.json` and the rest), as a local file is: the rules it turns off or on and
+  their options. What a host's folders hold is kept for a minute; a config saved in Editora applies at once.
 - **Interactive rebase.** **Git: Interactive Rebase…**, or **Interactively Rebase from Here** on a Git Log commit, lists
   the commits from there to the branch's tip, oldest first: pick, reword (the new message written in the form), squash,
   fix up or drop each one (`p` `r` `s` `f` `d`), and move them with `Alt+Up`/`Alt+Down`. No editor ever opens — the
@@ -113,6 +118,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card shows its local variables' values at the ends of its lines, as the editor does. A card a step leaves behind
   stays as an earlier stop's — dimmed, its line grey and its values as they were — the latest three of them. ⋯ **Show callers as cards** (`projectMap.toggleCallerCards`) turns it off; it
   is on by default and remembered per workspace.
+- **External tools on remote files.** A tool run on a file in a remote folder runs on that file's host, over the same
+  SSH connection, like Git and builds do: `$FilePath$`, `$FileDir$` and `$ProjectFileDir$` are the host's paths, a
+  configured working directory is a folder on the host, and the selection or buffer is still its input. With running
+  commands on remote hosts turned off, the status line says so. Tools used to refuse every remote file.
 
 ### Changed
 
@@ -132,6 +141,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
+  file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
+  window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
+  takes its waiting highlight out of the line.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the

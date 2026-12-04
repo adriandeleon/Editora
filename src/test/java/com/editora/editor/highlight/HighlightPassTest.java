@@ -669,6 +669,43 @@ class HighlightPassTest {
     }
 
     @Test
+    void aWithdrawnPassLeavesItsLaneWithoutRunning() throws Exception {
+        IGrammar java = grammar("A.java");
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            CountDownLatch running = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            Object closed = new Object();
+            Object open = new Object();
+            AtomicInteger closedRan = new AtomicInteger();
+            CountDownLatch openRan = new CountDownLatch(1);
+            HighlightPass.submit(pool, java, open, () -> {
+                running.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTrue(running.await(30, TimeUnit.SECONDS));
+            HighlightPass.submit(pool, java, closed, closedRan::incrementAndGet);
+            HighlightPass.submit(pool, java, open, openRan::countDown);
+            HighlightPass.submit(pool, java, closed, closedRan::incrementAndGet);
+
+            assertEquals(2, HighlightPass.withdraw(closed), "both of its waiting passes are taken back");
+            assertEquals(0, HighlightPass.withdraw(closed));
+            release.countDown();
+            assertTrue(openRan.await(30, TimeUnit.SECONDS), "the other owner's pass still runs");
+            CountDownLatch drained = new CountDownLatch(1);
+            HighlightPass.submit(pool, java, drained::countDown);
+            assertTrue(drained.await(30, TimeUnit.SECONDS), "the lane goes on after a withdrawal");
+            assertEquals(0, closedRan.get(), "a withdrawn pass never runs");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void aCancelledPassReturnsNothing() {
         assertNull(HighlightPass.run(
                 new HighlightPass.Request("class A {}\n", grammar("A.java"), null, List.of(), -1, 0, true, null),
