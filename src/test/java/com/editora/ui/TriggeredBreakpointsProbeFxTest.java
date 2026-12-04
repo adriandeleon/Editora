@@ -134,7 +134,7 @@ class TriggeredBreakpointsProbeFxTest {
             assertTrue(call(() -> b.getBreakpointManager().get(waiting).isTriggered()));
 
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
-            awaitStop(dap, debug, trigger);
+            awaitStop(c, dap, debug, trigger);
             awaitRow(debug, "i", "1");
             // The stop arms the waiting breakpoint after the tab's load: resumed before it is sent, the loop never
             // stops there (CI, 2026-11-23). The trigger is marked hit in the same FX step that sends the waiting
@@ -145,7 +145,7 @@ class TriggeredBreakpointsProbeFxTest {
                     () -> call(() -> !debug.s().hitTriggers.isEmpty()));
             for (int i = 2; i <= 3; i++) {
                 FxTestSupport.runOnFx(dap::resume);
-                awaitStop(dap, debug, waiting);
+                awaitStop(c, dap, debug, waiting);
                 awaitRow(debug, "i", String.valueOf(i));
             }
             FxTestSupport.runOnFx(dap::resume);
@@ -171,7 +171,8 @@ class TriggeredBreakpointsProbeFxTest {
         Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
-    private static void awaitStop(DapManager dap, DebugCoordinator debug, int line) throws InterruptedException {
+    private static void awaitStop(MainController c, DapManager dap, DebugCoordinator debug, int line)
+            throws InterruptedException {
         try {
             await(
                     "a stop on line " + (line + 1),
@@ -184,9 +185,13 @@ class TriggeredBreakpointsProbeFxTest {
                     ? "no frames"
                     : "line " + (debug.panel().callStack().getFirst().line() + 1));
             TreeItem<DebugPanel.VarRow> i = call(() -> row(debug.panel(), "i"));
+            // What the window said, newest first: a launch that ended before its first stop says why there (CI
+            // 2026-12-04: "resolveMainClass failed: no language server for file" read only as INACTIVE, no frames).
+            List<String> said = call(() -> ((MessageLog) FxTestSupport.field(c.statusBar(), "messageLog"))
+                    .entries().stream().limit(8).map(MessageLog.Entry::text).toList());
             throw new AssertionError(
                     e.getMessage() + " (" + call(dap::state) + ", " + top + ", i = "
-                            + (i == null ? "?" : i.getValue().value()) + ")",
+                            + (i == null ? "?" : i.getValue().value()) + "; said: " + said + ")",
                     e);
         }
     }

@@ -122,9 +122,10 @@ final class DebugAttach {
         // The anchor names the session, but the adapter is started through jdtls, which only answers for a
         // document it has open: a test class found on disk (Debug Test with no tab for it) has no session.
         Path routing = attachRouting(anchorFile);
-        d.lsp.ensureManaged(routing); // an open tab whose server start was deferred
         d.s().relaunch = DebugCoordinator.ONE_SHOT_ATTACH; // the run that owns this JVM has to be started again instead
-        d.withClosedBreakpoints(() -> d.dap().startAttach(routing, attachHost, port));
+        // an open tab whose server start was deferred, or whose server root is still being looked for
+        d.lsp.whenManaged(
+                routing, d.bound(() -> d.withClosedBreakpoints(() -> d.dap().startAttach(routing, attachHost, port))));
     }
 
     /** The open Java file an attach anchored at {@code anchor} is routed through — see {@link #attachRouting}. */

@@ -2175,9 +2175,11 @@ final class LspCoordinator {
      * managed silently stops being so while its tab stays open. The launch then failed with
      * "no language server for file" while jdtls sat there running perfectly.
      *
-     * <p>Synchronous for the caller's purposes: {@code openDocument} caches the session before returning, so
-     * {@code sessionFor} answers immediately even though {@code initialize} is still in flight (the
-     * {@code didOpen} queues behind it).
+     * <p>Synchronous only when the file's server root is known: {@code openDocument} caches the session before
+     * returning, so {@code sessionFor} answers immediately even though {@code initialize} is still in flight (the
+     * {@code didOpen} queues behind it). A root not known yet is looked for off the FX thread first (PERF-01), and
+     * the document is opened when it lands — a caller about to send the server a command waits with
+     * {@link #whenManaged}.
      */
     void ensureManaged(java.nio.file.@Nullable Path file) {
         if (file == null || lspManager.isManaged(file)) {
@@ -2191,6 +2193,42 @@ final class LspCoordinator {
             }
         });
     }
+
+    /**
+     * Runs {@code then} (on the FX thread) once {@code file} is open on its language server — at once when it is, or
+     * when it cannot be — after {@link #ensureManaged}. A tab whose server root is still being looked for off the FX
+     * thread (PERF-01) is opened on its server when that look lands, and {@code then} waits for it: a launch that sent
+     * jdtls its first command in that gap was answered "no language server for file", and the debug session ended
+     * before it began (TriggeredBreakpointsProbeFxTest, CI 2026-12-04: F5 pressed as soon as Java debugging read
+     * available, which is before the new tab's root is known).
+     */
+    void whenManaged(java.nio.file.@Nullable Path file, Runnable then) {
+        ensureManaged(file);
+        if (file == null || lspManager.isManaged(file)) {
+            then.run();
+            return;
+        }
+        Path key = ops.canonicalize(file);
+        Path[] waiting = {null};
+        host.forEachBuffer(b -> {
+            Path path = lspPath(b);
+            if (waiting[0] == null
+                    && path != null
+                    && key != null
+                    && waitingForRoot.contains(b)
+                    && key.equals(ops.canonicalize(path))) {
+                waiting[0] = path;
+            }
+        });
+        if (waiting[0] == null) {
+            then.run(); // not open, or not served (LSP off, a large file): the caller says what that means
+            return;
+        }
+        afterOpen.computeIfAbsent(waiting[0], k -> new ArrayList<>()).add(then);
+    }
+
+    /** What waits for a file to be opened on its server once its root lands ({@link #whenManaged}). */
+    private final Map<Path, List<Runnable>> afterOpen = new HashMap<>();
 
     /** Whether a server's own enable toggle is on (under the global LSP enable). */
     boolean serverEnabled(String serverId) {
@@ -3408,11 +3446,17 @@ final class LspCoordinator {
         if (waiting != null) {
             waiting.forEach(Runnable::run);
         }
+        boolean[] stillWaiting = {false};
         host.forEachBuffer(b -> {
             if (!b.isDisposed() && file.equals(lspPath(b)) && waitingForRoot.remove(b)) {
                 syncBuffer(b);
+                stillWaiting[0] |= waitingForRoot.contains(b); // asked again under another key: not open yet
             }
         });
+        List<Runnable> opened = stillWaiting[0] ? null : afterOpen.remove(file);
+        if (opened != null) {
+            opened.forEach(Runnable::run); // open on its server now, or never will be: either way, go on
+        }
     }
 
     /** Buffers whose sync waits for their server's root ({@link #rootLearned}). */
