@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.editora.run.ProgramArgs;
+import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -300,8 +301,13 @@ public final class LspServerRegistry {
         RUBY("ruby", DEFAULT_RUBY_COMMAND, RUBY_ROOT_MARKERS, Set.of("ruby")),
         // clangd serves both C and C++ (one server, two language ids — like the TypeScript server).
         CLANGD("clangd", DEFAULT_CLANGD_COMMAND, C_ROOT_MARKERS, Set.of("c", "cpp")),
-        // Handlebars too, as VS Code does: the server completes, hovers and formats it (no diagnostics).
-        HTML("html", DEFAULT_HTML_COMMAND, WEB_ROOT_MARKERS, Set.of("html", "handlebars")),
+        // Handlebars too, as VS Code does: the server completes, hovers and formats it (no diagnostics). An HTML
+        // Template goes to it as HTML with its template tags blanked out (TemplateMask), and is never formatted.
+        HTML(
+                "html",
+                DEFAULT_HTML_COMMAND,
+                WEB_ROOT_MARKERS,
+                Set.of("html", "handlebars", HtmlElements.TEMPLATE_LANGUAGE)),
         CSS("css", DEFAULT_CSS_COMMAND, WEB_ROOT_MARKERS, Set.of("css")),
         KOTLIN("kotlin", DEFAULT_KOTLIN_COMMAND, KOTLIN_ROOT_MARKERS, Set.of("kotlin")),
         GROOVY("groovy", DEFAULT_GROOVY_COMMAND, GROOVY_ROOT_MARKERS, Set.of("groovy")),
@@ -391,6 +397,9 @@ public final class LspServerRegistry {
     public static String protocolLanguageId(String routeLanguageId) {
         if (MAVEN_POM_LANGUAGE_ID.equals(routeLanguageId)) {
             return "xml";
+        }
+        if (HtmlElements.TEMPLATE_LANGUAGE.equals(routeLanguageId)) {
+            return "html"; // masked: the server sees HTML (TemplateMask)
         }
         return "shell".equals(routeLanguageId) ? "shellscript" : routeLanguageId;
     }
