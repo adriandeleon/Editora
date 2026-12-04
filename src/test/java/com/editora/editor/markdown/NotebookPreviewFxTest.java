@@ -8,6 +8,7 @@ import javafx.stage.Stage;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorFx;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,14 @@ class NotebookPreviewFxTest {
         EditorBuffer buffer = ref[0];
         EditorFx.awaitChange(
                 () -> pane(buffer).contentProperty(), () -> buffer.setMarkdownViewMode(MarkdownViewMode.PREVIEW));
+        // The preview builds its blocks over the next pulses, and a highlighted code block fills its text in once
+        // its tokens are back from the highlighting pool: wait for both.
+        Await.until(
+                EditorFx.checkOnFx(() -> {
+                    String t = shown(buffer);
+                    return t.contains("loaded 12 rows") && t.contains("df.head()");
+                }),
+                "the code cell and its output shown");
         EditorFx.onFx(() -> {
             String text = shown(buffer);
             assertTrue(text.contains("Sales"), "the Markdown cell's heading: " + text);
@@ -100,6 +109,7 @@ class NotebookPreviewFxTest {
         EditorBuffer buffer = ref[0];
         EditorFx.awaitChange(
                 () -> pane(buffer).contentProperty(), () -> buffer.setMarkdownViewMode(MarkdownViewMode.PREVIEW));
+        Await.until(EditorFx.checkOnFx(() -> shown(buffer).contains("nbformat 3")), "the reason shown");
         EditorFx.onFx(() -> {
             String text = shown(buffer);
             assertTrue(text.contains(tr("preview.notebook.unreadable")), text);
