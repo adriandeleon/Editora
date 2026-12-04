@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -78,9 +79,38 @@ class DebugTestFileFxTest {
             debug.fileLaunch.setTestDebugger(debugged::add);
             b.setTestGutterEnabled(true); // what a detected Maven/Gradle build turns on (applyTestGutter)
         });
-        EventuallyFx.untilOnFx(
-                "the load's test scan never landed", Duration.ofSeconds(20), () -> b.testClassTarget() != null);
+        try {
+            EventuallyFx.untilOnFx(
+                    "the load's test scan never landed", Duration.ofSeconds(20), () -> b.testClassTarget() != null);
+        } catch (AssertionError e) {
+            throw new AssertionError(e.getMessage() + ": " + scanState(c, b), e);
+        }
         return b;
+    }
+
+    /**
+     * What decides whether the test scan lands, for a failure to name its cause. It failed twice on CI (20 s, never
+     * landed), both times right after CommandSweepFxTest in the same JVM, and never locally, alone or after it.
+     */
+    private static String scanState(MainController c, EditorBuffer b) throws Exception {
+        Object gutter = FxTestSupport.field(b, "runGutter");
+        String pool;
+        try {
+            Field f = EditorBuffer.class.getDeclaredField("HIGHLIGHT_POOL");
+            f.setAccessible(true);
+            pool = String.valueOf(f.get(null)); // a ThreadPoolExecutor names its active, queued and done tasks
+        } catch (ReflectiveOperationException unreadable) {
+            pool = "unreadable: " + unreadable;
+        }
+        String highlighterPool = pool;
+        return FxTestSupport.callOnFx(() -> "active=" + (c.activeBuffer() == b)
+                + " loading=" + b.isLoading()
+                + " language=" + b.getLanguage()
+                + " length=" + b.getArea().getLength()
+                + " large=" + b.isLargeFile()
+                + " testGutter=" + FxTestSupport.field(gutter, "testGutterEnabled")
+                + " scanInFlight=" + FxTestSupport.field(gutter, "runScanInFlight")
+                + " pool=" + highlighterPool);
     }
 
     private void debugAt(EditorBuffer b, int paragraph) throws Exception {

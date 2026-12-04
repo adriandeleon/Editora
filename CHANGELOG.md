@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
+  a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
+  the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
+  command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
+  installed or run for you, and files a package manager owns are never replaced.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
@@ -110,6 +115,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card shows its local variables' values at the ends of its lines, as the editor does. A card a step leaves behind
   stays as an earlier stop's — dimmed, its line grey and its values as they were — the latest three of them. ⋯ **Show callers as cards** (`projectMap.toggleCallerCards`) turns it off; it
   is on by default and remembered per workspace.
+- **External tools on remote files.** A tool run on a file in a remote folder runs on that file's host, over the same
+  SSH connection, like Git and builds do: `$FilePath$`, `$FileDir$` and `$ProjectFileDir$` are the host's paths, a
+  configured working directory is a folder on the host, and the selection or buffer is still its input. With running
+  commands on remote hosts turned off, the status line says so. Tools used to refuse every remote file.
 
 ### Changed
 
@@ -129,16 +138,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Opening a file on a remote (SFTP) host no longer fails now and then with "not properly nested".** The file's read
-  and the tab's own checks (may it be written? does a save need the administrator?) ask the host about the same file
-  at the same moment, and Apache MINA's SFTP path keeps the count behind its attribute cache in a field that is not
-  safe for that: once in a while the open failed with "Failed to open: SftpPathImpl.cacheAttributes(boolean) not
-  properly nested", or the path kept answering old attributes. Reads of one remote path now take turns.
+- **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
+  file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
+  window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
+  takes its waiting highlight out of the line.
 - **A launch.json Chrome or Edge configuration, and a server's `debugWithChrome`, start the browser at once.** When
   the configuration named no `runtimeExecutable`, the JavaScript debugger first searched the disk for Chrome (thousands
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
   launch is given: the page never opened and the session ended with "The debugger did not answer within 30 s".
   Editora now starts the Chrome or Edge it found, as F5 on a page does; a configuration's own `runtimeExecutable` wins.
+- **Opening a file on a remote (SFTP) host no longer fails now and then with "not properly nested".** The file's read
+  and the tab's own checks (may it be written? does a save need the administrator?) ask the host about the same file
+  at the same moment, and Apache MINA's SFTP path keeps the count behind its attribute cache in a field that is not
+  safe for that: once in a while the open failed with "Failed to open: SftpPathImpl.cacheAttributes(boolean) not
+  properly nested", or the path kept answering old attributes. Reads of one remote path now take turns.
 - **GitHub: Refresh asks `gh` again even while a check is running.** A refresh (or a command that met "not signed
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
