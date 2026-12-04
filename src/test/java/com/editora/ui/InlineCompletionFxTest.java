@@ -105,6 +105,22 @@ class InlineCompletionFxTest {
         return fxv(() -> b.inlineSuggestionShowing() ? b.ghostText() : null);
     }
 
+    /** What the ghost looks like when its block is missing: a macOS CI run found the first line but no block. */
+    private String ghostBlockState() {
+        return fxv(() -> {
+            StringBuilder out =
+                    new StringBuilder("ghost=" + (b.inlineSuggestionShowing() ? b.ghostText() : null) + " blocks=[");
+            for (Node n : b.getNode().lookupAll(".completion-ghost-block")) {
+                out.append(n.isVisible() ? "visible " : "hidden ")
+                        .append(((Label) n).getText().replace("\n", "\\n"));
+                out.append(' ');
+            }
+            return out.append("] text column x=")
+                    .append(com.editora.editor.AfterLayoutPaint.textColumnOnScreen(b.getArea()))
+                    .toString();
+        });
+    }
+
     private void awaitGhost(String expected) throws Exception {
         Await.until(() -> expected.equals(ghost()), "the ghost reads " + expected + " (it reads " + ghost() + ")");
     }
@@ -315,7 +331,7 @@ class InlineCompletionFxTest {
             }
             return null;
         });
-        assertTrue(block != null, "the lines after the first are drawn below");
+        assertTrue(block != null, () -> "the lines after the first are drawn below; " + ghostBlockState());
         assertEquals("            run();\n        }", FxTestSupport.callOnFx(block::getText));
         assertEquals(SOURCE, FxTestSupport.callOnFx(b::text), "nothing of it is in the document");
         assertFalse(FxTestSupport.callOnFx(b::isDirty), "nor does it make the file modified");
@@ -339,7 +355,7 @@ class InlineCompletionFxTest {
             }
             return null;
         });
-        assertTrue(block != null, "the lines after the first are drawn below");
+        assertTrue(block != null, () -> "the lines after the first are drawn below; " + ghostBlockState());
         int tab = FxTestSupport.callOnFx(b::getTabSize);
         assertEquals(" ".repeat(tab) + "run();\n}", FxTestSupport.callOnFx(block::getText), "a tab is spaces there");
         FxTestSupport.runOnFx(b::acceptInlineCompletion); // edit.inlineCompletion.accept, as Tab

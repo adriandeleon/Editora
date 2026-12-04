@@ -8,6 +8,7 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -528,6 +529,44 @@ class MarkdownPreviewFxTest {
         EditorFx.awaitPulses(3);
         EditorFx.onFx(() -> {
             assertEquals(0.0, pane(buffer).getVvalue(), 1e-9, "and Go to Start at the start");
+            stage[0].close();
+            buffer.dispose();
+        });
+    }
+
+    /**
+     * A reader at the end stays there when blocks in view are measured taller: the reflow kept the line at the top
+     * in place, which left the end just out of reach (goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured on macOS CI:
+     * 0.99989). Driven directly: the document grows below the top while the pane is at its end, then a reflow runs.
+     */
+    @Test
+    void aReflowAtTheEndStaysAtTheEnd() throws Exception {
+        StringBuilder md = new StringBuilder();
+        for (int i = 0; i < 80; i++) {
+            md.append("Paragraph ").append(i).append("\n\n");
+        }
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(md.toString());
+            stage[0] = EditorFx.show(ref[0], 600, 400);
+        });
+        EditorBuffer buffer = ref[0];
+        open(buffer, MarkdownViewMode.PREVIEW);
+        EditorFx.onFx(() -> assertTrue(buffer.scrollPreview(Double.POSITIVE_INFINITY)));
+        EditorFx.awaitPulses(3);
+        EditorFx.onFx(() -> {
+            ScrollPane pane = pane(buffer);
+            assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9, "at the end before the reflow");
+            // What a block in view measured taller does: the document grows, nothing above the top moved.
+            StackPane root = EditorFx.field(preview(buffer), "root");
+            root.setPadding(new Insets(0, 0, 300, 0));
+            EditorFx.call(preview(buffer), "reflow", new Class<?>[] {double.class}, 0.0);
+        });
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            ScrollPane pane = pane(buffer);
+            assertEquals(pane.getVmax(), pane.getVvalue(), 1e-9, "still at the end after the reflow");
             stage[0].close();
             buffer.dispose();
         });

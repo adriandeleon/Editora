@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -126,6 +128,15 @@ class ExportCoordinatorFlowFxTest {
         return b;
     }
 
+    /** A source file of some fifty pages, for an export a test holds at a page (see {@code beforePage}). */
+    private EditorBuffer heldFile() {
+        EditorBuffer b = new EditorBuffer();
+        b.setDisplayName("Held.java");
+        b.setContent("int value = 1; // a line of code\n".repeat(3_000));
+        buffers.add(b);
+        return b;
+    }
+
     private EditorBuffer shortFile() {
         EditorBuffer b = new EditorBuffer();
         b.setDisplayName("Short.java");
@@ -187,21 +198,48 @@ class ExportCoordinatorFlowFxTest {
         FxTestSupport.drainFx();
     }
 
+    /**
+     * The first export is held at its second page until the test has seen what it checks, then runs a short file to
+     * the end. It used to be a 60,000-line file, long enough to still be running when the test acted, which was also
+     * too long to finish within the wait on a slow macOS runner ("timed out waiting for both exports").
+     */
     @Test
     void aSecondExportSaysItIsQueuedAndTheRunningOneShowsItsPages() throws Exception {
         create("first.pdf", "second.pdf");
-        FxTestSupport.runOnFx(() -> {
-            host.active = longFile();
-            exports.exportCodePdf();
-            host.active = shortFile();
-            exports.exportCodePdf();
+        CountDownLatch release = new CountDownLatch(1);
+        PdfExportService service = FxTestSupport.field(exports, "pdfService");
+        Field beforePage = PdfExportService.class.getDeclaredField("beforePage");
+        beforePage.setAccessible(true);
+        beforePage.set(service, (IntConsumer) page -> {
+            if (page == 2) {
+                try {
+                    release.await(60, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                host.active = heldFile();
+                exports.exportCodePdf();
+                host.active = shortFile();
+                exports.exportCodePdf();
+            });
+            assertQueuedThenBothExported(release);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    private void assertQueuedThenBothExported(CountDownLatch release) throws Exception {
         assertEquals(
                 List.of(tr("status.pdf.exporting"), tr("status.pdf.exporting"), tr("status.pdf.queued", 1)),
                 List.copyOf(host.statuses),
                 "the second export says it is queued behind one");
         assertEquals(List.of(tr("status.pdf.exporting")), List.copyOf(host.taskLabels));
         await("page progress in the status bar", this::pageProgressShown);
+        release.countDown();
         await("both exports", () -> host.statuses.size() >= 5);
         assertEquals(
                 List.of(
