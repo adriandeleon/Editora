@@ -58,6 +58,30 @@ class HandshakeAndInviteTest {
     }
 
     @Test
+    void anInvitationThroughAnSshHostCarriesItAndOnlyAWellFormedOne() {
+        Invite direct = new Invite("10.0.0.5", 41_234, FP, TOKEN, "Hana");
+        Invite relay = direct.throughRelay("jump.example.org:2222", 45_001);
+        assertEquals(relay, Invite.parse(relay.toLink()));
+        assertEquals("127.0.0.1", relay.host(), "reached on the SSH host's own loopback");
+        assertEquals(45_001, relay.port());
+        assertEquals("jump.example.org", relay.relayHost());
+        assertEquals(2222, relay.relayPort());
+        assertEquals(0, direct.throughRelay("box", 1).relayPort(), "the default port");
+        assertEquals("box", direct.throughRelay("box", 1).relayHost());
+        Invite local = relay.atLocalPort(50_000);
+        assertEquals(null, local.relay(), "the guest's end of its forward is a direct invitation");
+        assertEquals(50_000, local.port());
+        assertEquals(relay.token(), local.token());
+        assertEquals(relay.certFingerprint(), local.certFingerprint(), "still pinned to the host's certificate");
+        for (String bad : List.of("-oProxyCommand=x", "a b", "box:99999", "box:", "", "user@box", "box;rm")) {
+            assertThrows(IllegalArgumentException.class, () -> direct.throughRelay(bad, 1), bad);
+            String link =
+                    direct.toLink() + "&r=" + java.net.URLEncoder.encode(bad, java.nio.charset.StandardCharsets.UTF_8);
+            assertThrows(IllegalArgumentException.class, () -> Invite.parse(link), link);
+        }
+    }
+
+    @Test
     void aMalformedLinkIsRefused() {
         String good = new Invite("host.example", 4000, FP, TOKEN, "Hana").toLink();
         List<String> bad = List.of(

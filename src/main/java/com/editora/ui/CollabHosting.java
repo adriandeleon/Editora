@@ -25,6 +25,7 @@ import javafx.util.Duration;
 
 import com.editora.collab.HostEndpoint;
 import com.editora.collab.HostShare;
+import com.editora.collab.Invite;
 import com.editora.collab.SessionMessage;
 import com.editora.collab.net.HostSession;
 import com.editora.collab.net.KeyVerifier;
@@ -62,6 +63,9 @@ final class CollabHosting {
     private final Map<WatchKey, String> watched = new ConcurrentHashMap<>();
     private final Set<String> pendingChanges = new LinkedHashSet<>();
     private final PauseTransition settle = new PauseTransition(Duration.millis(300));
+    /** The SSH host this session is reached through, if it is (phase 3d). */
+    private CollabRelay.@Nullable Listening relay;
+
     /** The library files the host's server pointed guests at, which they may read. */
     private final CollabLanguage.Libraries libraries;
 
@@ -210,9 +214,38 @@ final class CollabHosting {
         }
     }
 
+    /** From now on, guests reach this session through {@code l}'s SSH host; it closes when sharing stops. */
+    void throughRelay(CollabRelay.Listening l) {
+        if (session.isStopped()) {
+            l.close();
+        } else {
+            relay = l;
+        }
+    }
+
+    /** The SSH host this session is reached through, or null when guests connect to it directly. */
+    CollabRelay.@Nullable Listening relay() {
+        return relay;
+    }
+
+    /** A fresh invitation for one guest: to {@code address}, or through the SSH host when there is one. */
+    Invite invite(String address) {
+        CollabRelay.Listening l = relay;
+        return l != null ? l.invite(session.invite("127.0.0.1")) : session.invite(address);
+    }
+
+    private void closeRelay() {
+        CollabRelay.Listening l = relay;
+        relay = null;
+        if (l != null) {
+            l.close();
+        }
+    }
+
     /** Stops sharing: every guest is told and disconnected, every shared buffer is the host's alone again. */
     void stop() {
         session.stop();
+        closeRelay();
         closeWatcher();
         for (EditorBuffer b : List.copyOf(buffers.values())) {
             BufferCollab side = BufferCollab.of(b);
@@ -252,6 +285,7 @@ final class CollabHosting {
             share.closed(doc);
             if (doc.equals(singleDoc) && !session.isStopped()) {
                 session.stop(); // a shared file's tab closed: nothing is left to share
+                closeRelay();
             }
             changed.run();
         });

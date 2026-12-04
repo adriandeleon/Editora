@@ -33,6 +33,7 @@ public final class GuestSession {
     private static final List<Long> BACKOFF = List.of(1_000L, 2_000L, 4_000L, 8_000L, 15_000L);
 
     private final Invite invite;
+    private final Route route;
     private final String name;
     private final KeySigner signer;
     private final Executor owner;
@@ -47,8 +48,23 @@ public final class GuestSession {
         void sleep(long millis) throws InterruptedException;
     }
 
+    /**
+     * How a guest reaches the host, asked again for every attempt: the invitation itself, or — through an SSH host —
+     * a forward to it made (or made again, after the SSH connection dropped) for the attempt. Blocking.
+     */
+    @FunctionalInterface
+    public interface Route {
+        Invite dial() throws IOException;
+    }
+
     public GuestSession(Invite invite, String name, KeySigner signer, Executor owner) {
+        this(invite, () -> invite, name, signer, owner);
+    }
+
+    /** As above, reaching the host by {@code route}. */
+    public GuestSession(Invite invite, Route route, String name, KeySigner signer, Executor owner) {
         this.invite = invite;
+        this.route = route;
         this.name = name;
         this.signer = signer;
         this.owner = owner;
@@ -60,7 +76,7 @@ public final class GuestSession {
 
     /** Joins with the invitation's token. Blocking. */
     public CollabConnector.Joined join() throws IOException {
-        CollabConnector.Joined joined = CollabConnector.connect(invite, name, signer, null, owner);
+        CollabConnector.Joined joined = CollabConnector.connect(route.dial(), name, signer, null, owner);
         welcome = joined.welcome();
         return joined;
     }
@@ -82,7 +98,8 @@ public final class GuestSession {
                     sleeper.sleep(BACKOFF.get(Math.min(attempt, BACKOFF.size() - 1)));
                     attempt++;
                     try {
-                        CollabConnector.Joined back = CollabConnector.connect(invite, name, signer, w.resume(), owner);
+                        CollabConnector.Joined back =
+                                CollabConnector.connect(route.dial(), name, signer, w.resume(), owner);
                         owner.execute(() -> {
                             if (left || endpoint.isEnded()) {
                                 back.link().close();
@@ -112,5 +129,12 @@ public final class GuestSession {
     /** This guest is leaving: no more reconnecting. */
     public void leave() {
         left = true;
+        if (route instanceof AutoCloseable c) {
+            try {
+                c.close(); // a forward through an SSH host
+            } catch (Exception e) {
+                LOG.log(Level.FINE, "Closing the way to the host: " + e.getMessage());
+            }
+        }
     }
 }

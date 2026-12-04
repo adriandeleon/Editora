@@ -43,6 +43,18 @@ public interface ExecTarget {
     PortForward forwardLocal(String host, int port) throws IOException;
 
     /**
+     * The other way round: a port on the target's loopback interface ({@link PortForward#localPort()} is that port,
+     * there) whose connections reach {@code localPort} on this machine — what lets people who can log in to the
+     * target reach a program here, with no port open to the network. {@code wanted} asks for that port on the
+     * target (0: any free one). Only a target reached over SSH has it.
+     *
+     * @throws IOException if the target cannot, or refused (a server that does not allow forwarding)
+     */
+    default PortForward forwardFromTarget(int localPort, int wanted) throws IOException {
+        throw new IOException(id() + " cannot forward a port back to this machine");
+    }
+
+    /**
      * Starts the account's login shell on a pseudo-terminal, for the integrated terminal. Only targets that can
      * give one implement it; the rest say so. Never used for tool commands, which take {@link #start}.
      */

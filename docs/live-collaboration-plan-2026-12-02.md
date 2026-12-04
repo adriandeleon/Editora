@@ -565,8 +565,37 @@ not merged.
        reads); `CollabLanguageFxTest` (a window sharing and joining over TLS with a scripted server: hover,
        completion with its range, a problem at the right place, nothing that changes files offered, definition
        into another shared file opening there, into a library's text, and never into `~/.ssh`).
-   - **3d. The SSH relay.** `editora --collab-relay` (headless, pairs streams by session id, copies bytes), the
-     relay form of the invite, TLS end to end through it; tested against the in-repo SSH test server.
+   - **3d. Through an SSH host — done 2026-12-03.** About 550 lines of code, 330 of new tests.
+     - *No relay program after all:* SSH's own port forwarding does the pairing. The host's login to the SSH
+       host asks it to forward a port on its loopback interface back to the session (`ExecTarget.forwardFromTarget`,
+       MINA's remote forward), and the session then listens on this machine's loopback only. Each guest's own login
+       forwards a port of its machine to that one (the existing `forwardLocal`). The session's TLS runs through
+       both, pinned by the invitation as before, so the SSH host sees ciphertext only and cannot stand in for the
+       host. Nothing is installed on the SSH host, which needs only to allow TCP forwarding (OpenSSH's default)
+       and SFTP; anyone else logged in there could connect to the port, and meets the same handshake, key proof
+       and Admit prompt as on a LAN. `editora --collab-relay` would have needed Editora on that machine, a protocol
+       of its own and a process per stream, for the same result.
+     - *The invitation's relay form* (`Invite.relay`, `&r=host[:port]`): `h`/`p` are then where the session is
+       reached on the SSH host (`127.0.0.1` and the forwarded port). The SSH host is the configured host name,
+       not the host's own alias for it; the guest logs in with its own user and `~/.ssh/config`. Checked strictly
+       (no leading `-`, no spaces, a port in range).
+     - *Reconnecting:* the host checks its SSH connection every 5 s and, if it dropped, logs in again and asks for
+       the same port, so invitations already sent keep working; a guest's way in (`GuestSession.Route`) is dialled
+       again for every attempt, logging in and forwarding again when its SSH connection dropped.
+     - *Port forwarding without running commands:* `ExecTargets.forwardingFor` hands out forwarding alone, so it is
+       not gated on running commands on remote hosts being allowed (it runs nothing). The SSH client now lets a
+       server open a connection back to this machine only for a forward it asked for, and only to loopback
+       (`SshClients.forwardedBack`); agent and X11 forwarding stay refused.
+     - *In the window:* **Collaborate: Share Project Through SSH Host…** asks for `[user@]host[:port]` (a
+       `~/.ssh/config` Host works), logs in as the window's remote connections do (host-key question, password,
+       2FA), and copies the invitation; joining one works as any other.
+     - *Tests:* `CollabRelayFxTest` against the in-repo SSH server (a guest joins through it and edits with the
+       host; the session listens on loopback only; the SSH connection drops, the host forwards the same port again
+       and the guest comes back through a new forward); the invitation's relay form round-tripping and malformed
+       ones refused; the client's forwarding rule.
+     - *Found on the way:* forwarding went through the command runner, which is off unless running commands
+       elsewhere is allowed; MINA's client refused every forwarded connection by default; and one JVM keeps a
+       single SFTP connection per host, port and user, so the test's guest logs in as another user.
    - **3e. Finishing.** Settings page (name, key, port, bind address, flag and wash timing), all eight message
      catalogs, the user guide page, `docs/subsystems/collaboration.md`, an ADR for host plus OT, the changelog,
      the perf probe extended to a network session.

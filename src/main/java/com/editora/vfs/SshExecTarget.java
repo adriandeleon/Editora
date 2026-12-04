@@ -180,6 +180,37 @@ final class SshExecTarget implements ExecTarget {
     }
 
     @Override
+    public PortForward forwardFromTarget(int localPort, int wanted) throws IOException {
+        ExplicitPortForwardingTracker tracker = session()
+                .createRemotePortForwardingTracker(
+                        new SshdSocketAddress("127.0.0.1", wanted), new SshdSocketAddress("127.0.0.1", localPort));
+        int remotePort = tracker.getBoundAddress().getPort();
+        if (remotePort <= 0) {
+            try {
+                tracker.close();
+            } catch (IOException | RuntimeException ignored) {
+                // nothing was bound
+            }
+            throw new IOException(id + " did not say which port it forwards back");
+        }
+        return new PortForward() {
+            @Override
+            public int localPort() {
+                return remotePort;
+            }
+
+            @Override
+            public void close() {
+                try {
+                    tracker.close();
+                } catch (IOException | RuntimeException gone) {
+                    // the connection went first, and took the listener with it
+                }
+            }
+        };
+    }
+
+    @Override
     public String toTargetPath(@Nullable Path path) {
         return Objects.requireNonNull(path, "path").toAbsolutePath().normalize().toString();
     }

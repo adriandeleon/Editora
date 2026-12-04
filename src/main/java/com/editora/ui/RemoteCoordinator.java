@@ -1103,6 +1103,79 @@ final class RemoteCoordinator {
     }
 
     /**
+     * Holds a connection to {@code conn}'s host in this window without opening a folder of it, for a live
+     * collaboration session that goes through that host: logs in when there is no live connection (asking what the
+     * login needs as it runs). Nothing is run there — the session only forwards a port. {@code onReady} gets the
+     * host's {@code /} on that connection, or null (said why on the status bar), on the FX thread.
+     */
+    void holdForCollaboration(RemoteConnection conn, Consumer<@Nullable Path> onReady) {
+        SftpUri top = new SftpUri(conn.user(), conn.host(), conn.port(), "/");
+        Path live = remoteFs().isConnected(conn.id()) ? remoteFs().pathFor(top) : null;
+        if (live != null && !RemoteFileSystems.isDisconnected(live)) {
+            onReady.accept(live);
+            return;
+        }
+        remoteFs().connect(conn, null, r -> {
+            if (!r.ok()) {
+                reportConnectFailure(conn, r);
+                onReady.accept(null);
+                return;
+            }
+            onReady.accept(remoteFs().pathFor(top));
+        });
+    }
+
+    /**
+     * An SSH host to share through: the login to it ({@code login}: the host as given, so {@code ~/.ssh/config}'s
+     * settings for it apply) and the name others reach it by ({@code publicName}: the configured host name, with the
+     * port when it is not 22).
+     */
+    record SshHost(RemoteConnection login, String publicName) {}
+
+    /**
+     * {@code spec} ({@code [user@]host[:port]}, the host perhaps a {@code Host} of {@code ~/.ssh/config}) as an
+     * {@link SshHost}: the configured port and user where the spec gives none; null when it is not one.
+     */
+    @Nullable
+    SshHost sshHostFor(String spec) {
+        String s = spec.strip();
+        String user = "";
+        int at = s.lastIndexOf('@');
+        if (at > 0) {
+            user = s.substring(0, at);
+            s = s.substring(at + 1);
+        }
+        int port = 0;
+        int colon = s.lastIndexOf(':');
+        if (colon > 0 && !s.endsWith("]")) {
+            try {
+                port = Integer.parseInt(s.substring(colon + 1));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (port < 1 || port > 65_535) {
+                return null;
+            }
+            s = s.substring(0, colon);
+        }
+        if (s.isEmpty() || s.startsWith("-") || s.chars().anyMatch(Character::isWhitespace)) {
+            return null;
+        }
+        RemoteFileSystems.ConfiguredHost configured = remoteFs().configured(s);
+        String name = configured != null ? configured.hostName() : s;
+        if (port <= 0) {
+            port = configured != null ? configured.port() : 22;
+        }
+        if (user.isEmpty()) {
+            String configuredUser = configured == null ? null : configured.user();
+            user = configuredUser != null ? configuredUser : System.getProperty("user.name", "");
+        }
+        RemoteConnection login =
+                new RemoteConnection(s, port, user, RemoteConnection.AuthMethod.DEFAULT_KEYS, "", null, null);
+        return new SshHost(login, port == 22 ? name : name + ":" + port);
+    }
+
+    /**
      * Holds a connection to {@code conn}'s host in this window <em>without</em> opening a folder of it: what a
      * deployment of the local project runs over. Logs in when there is no live connection yet (asking what the
      * login needs as it runs), then makes sure the host may run commands — asking now if it was never agreed,

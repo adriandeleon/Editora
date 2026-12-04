@@ -107,6 +107,11 @@ public final class HostSession {
         return server == null ? 0 : server.port();
     }
 
+    /** The address listened on; null when not listening. */
+    public java.net.@Nullable InetAddress boundAddress() {
+        return server == null ? null : server.boundAddress();
+    }
+
     public HostShare share() {
         return share;
     }

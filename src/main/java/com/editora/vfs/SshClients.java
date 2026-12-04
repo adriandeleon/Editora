@@ -41,6 +41,17 @@ final class SshClients {
 
     private SshClients() {}
 
+    /**
+     * Whether a server may open a connection to {@code address} on this machine: only one to a port this client
+     * asked it to forward back, and only to loopback (where a forward back always leads).
+     */
+    static boolean forwardedBack(
+            org.apache.sshd.server.forward.TcpForwardingFilter.Type type,
+            org.apache.sshd.common.util.net.SshdSocketAddress address) {
+        return type == org.apache.sshd.server.forward.TcpForwardingFilter.Type.Forwarded
+                && org.apache.sshd.common.util.net.SshdSocketAddress.isLoopback(address.getHostName());
+    }
+
     /** The shared client, started if this is its first user; pair with {@link #release()}. */
     static synchronized SshClient acquire() {
         if (client == null) {
@@ -68,6 +79,27 @@ final class SshClients {
             c.setFilePasswordProvider(Passphrases.INSTANCE);
             // The user's SSH agent, for an Automatic login; never forwarded to a server.
             c.setAgentFactory(AgentFactory.INSTANCE);
+            // A connection to a port this client asked a server to forward back (live collaboration through an
+            // SSH host) is let through to its loopback target; nothing else: no agent, no X11, and no connection a
+            // server asks to open on its own.
+            c.setForwardingFilter(org.apache.sshd.server.forward.ForwardingFilter.asForwardingFilter(
+                    (session, requestType) -> false,
+                    (session, requestType) -> false,
+                    new org.apache.sshd.server.forward.TcpForwardingFilter() {
+                        @Override
+                        public boolean canListen(
+                                org.apache.sshd.common.util.net.SshdSocketAddress address, Session session) {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean canConnect(
+                                org.apache.sshd.server.forward.TcpForwardingFilter.Type type,
+                                org.apache.sshd.common.util.net.SshdSocketAddress address,
+                                Session session) {
+                            return forwardedBack(type, address);
+                        }
+                    }));
             // The login's questions (passwords, 2FA codes), put by the window that owns the session.
             c.setUserInteraction(LoginInteraction.INSTANCE);
             // RemoteFileSystems times a login out itself, leaving out the time a person spends answering; MINA's

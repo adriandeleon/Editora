@@ -113,6 +113,11 @@ public final class CollabServer implements AutoCloseable {
         return server.getLocalPort();
     }
 
+    /** The address listened on: every interface, or loopback only when shared through an SSH host. */
+    public InetAddress boundAddress() {
+        return server.getInetAddress();
+    }
+
     public TlsIdentity identity() {
         return identity;
     }

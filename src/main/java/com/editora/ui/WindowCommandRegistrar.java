@@ -551,6 +551,9 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of("collab.shareProject", () -> host.collab().shareProject()));
         host.registry()
+                .register(
+                        Command.of("collab.shareProjectSsh", () -> host.collab().shareProjectThroughSsh()));
+        host.registry()
                 .register(Command.of("tool.collaboration", () -> host.collab().toggleToolWindow()));
         host.registry().register(Command.of("collab.join", () -> host.collab().join()));
         host.registry()

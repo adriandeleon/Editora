@@ -48,6 +48,7 @@ import com.editora.config.CollabKeyStore;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.collab.BufferCollab;
 import com.editora.i18n.Messages;
+import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.SshIdentities;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -195,6 +196,86 @@ final class CollabCoordinator implements CollabPanel.Actions {
 
     // ---- sharing -------------------------------------------------------------------------------------------------
 
+    /** Logs in to SSH hosts in tests (null: this window's own logins, which ask what they need). */
+    static CollabRelay.@Nullable Ssh sshForTest;
+
+    private CollabRelay.Ssh ssh() {
+        CollabRelay.Ssh forTest = sshForTest;
+        if (forTest != null) {
+            return forTest;
+        }
+        return mc.remoteCoordinator()::holdForCollaboration;
+    }
+
+    /**
+     * Collaborate: Share Project Through SSH Host: asks for an SSH host this person and the guests can all log in to,
+     * then shares the project through it — nothing installed there, no port open to the network (phase 3d).
+     */
+    void shareProjectThroughSsh() {
+        CollabHosting already = projectHosting();
+        if (already != null) {
+            mc.setStatus(Messages.tr("collab.relay.alreadySharing"));
+            return;
+        }
+        mc.promptText(Messages.tr("collab.relay.title"), Messages.tr("collab.relay.label"), "", spec -> {
+            RemoteCoordinator.SshHost host = mc.remoteCoordinator().sshHostFor(spec);
+            if (host == null) {
+                mc.setStatus(Messages.tr("collab.relay.notHost", spec.strip()));
+                return;
+            }
+            shareProjectThrough(host.login(), host.publicName());
+        });
+    }
+
+    /** Shares the project through SSH host {@code login}, named {@code publicName} in invitations. */
+    void shareProjectThrough(RemoteConnection login, String publicName) {
+        Path root = mc.projectRoot();
+        if (root == null) {
+            mc.setStatus(Messages.tr("collab.share.noProject"));
+            return;
+        }
+        if (!Vfs.isLocal(root)) {
+            mc.setStatus(Messages.tr("collab.share.remoteProject"));
+            return;
+        }
+        CollabHosting h;
+        try {
+            // Loopback only: guests come through the SSH host's forward, never straight to this machine.
+            h = CollabHosting.project(
+                    mc, root, hostName(), verifier(), admitter(), InetAddress.getLoopbackAddress(), this);
+        } catch (IOException | GeneralSecurityException e) {
+            LOG.log(Level.WARNING, "Could not start sharing", e);
+            mc.setStatus(Messages.tr("collab.share.failed", e.getMessage()));
+            return;
+        }
+        hostings.add(h);
+        h.focus(mc.activeBuffer());
+        changed();
+        mc.setStatus(Messages.tr("collab.relay.connecting", publicName));
+        CollabHosting hosting = h;
+        int port = h.session().port();
+        CollabRelay.Ssh ssh = ssh();
+        Thread.ofVirtual().name("collab-relay-open").start(() -> {
+            try {
+                CollabRelay.Listening l = CollabRelay.Listening.open(ssh, login, publicName, port);
+                Platform.runLater(() -> {
+                    hosting.throughRelay(l);
+                    if (!hosting.isStopped()) {
+                        openToolWindow();
+                        copyInvite(hosting);
+                        changed();
+                    }
+                });
+            } catch (IOException e) {
+                LOG.log(Level.INFO, "Could not share through " + publicName, e);
+                Platform.runLater(() -> {
+                    stop(hosting);
+                    mc.setStatus(Messages.tr("collab.relay.failed", publicName, e.getMessage()));
+                });
+            }
+        });
+    }
+
     /** Collaborate: Share Project: shares this window's project and copies a fresh invitation for one guest. */
     void shareProject() {
         CollabHosting h = projectHosting();
@@ -275,11 +356,14 @@ final class CollabCoordinator implements CollabPanel.Actions {
         if (h.isStopped()) {
             return;
         }
-        Invite invite = h.session().invite(inviteAddress());
+        Invite invite = h.invite(inviteAddress());
         ClipboardContent content = new ClipboardContent();
         content.putString(invite.toLink());
         Clipboard.getSystemClipboard().setContent(content);
-        mc.setStatus(Messages.tr("collab.share.copied", h.title(), invite.host() + ":" + invite.port()));
+        String where = invite.relay() != null
+                ? Messages.tr("collab.relay.where", invite.relay())
+                : invite.host() + ":" + invite.port();
+        mc.setStatus(Messages.tr("collab.share.copied", h.title(), where));
     }
 
     /**
@@ -646,7 +730,24 @@ final class CollabCoordinator implements CollabPanel.Actions {
     /** As {@link #joinWith(JoinRequest)}, with any signer (tests). */
     void joinWith(Invite invite, String name, KeySigner signer) {
         mc.setStatus(Messages.tr("collab.join.connecting", invite.hostName()));
-        GuestSession session = new GuestSession(invite, name, signer, Platform::runLater);
+        GuestSession session;
+        String relay = invite.relay();
+        if (relay != null) {
+            // Through an SSH host: the guest's own login there, as its ~/.ssh/config says.
+            var forTest = relayLoginForTest;
+            RemoteCoordinator.SshHost host =
+                    forTest != null ? null : mc.remoteCoordinator().sshHostFor(relay);
+            RemoteConnection login = forTest != null ? forTest.apply(invite) : host != null ? host.login() : null;
+            if (login == null) {
+                mc.setStatus(Messages.tr("collab.relay.notHost", relay));
+                return;
+            }
+            CollabRelay.Ssh guestSsh = guestSshForTest;
+            CollabRelay.Route route = new CollabRelay.Route(guestSsh != null ? guestSsh : ssh(), login, invite);
+            session = new GuestSession(invite, route, name, signer, Platform::runLater);
+        } else {
+            session = new GuestSession(invite, name, signer, Platform::runLater);
+        }
         Thread.ofVirtual().name("collab-join").start(() -> {
             try {
                 CollabConnector.Joined joined = session.join();
@@ -659,6 +760,12 @@ final class CollabCoordinator implements CollabPanel.Actions {
             }
         });
     }
+
+    /** The SSH login tests use for a relay invitation, with {@link #guestSshForTest}. */
+    static java.util.function.@Nullable Function<Invite, RemoteConnection> relayLoginForTest;
+
+    /** Logs a joining guest in to the SSH host in tests: another machine's engine, not the host's. */
+    static CollabRelay.@Nullable Ssh guestSshForTest;
 
     private void opened(GuestSession session, CollabConnector.Joined joined) {
         CollabJoined j = new CollabJoined(mc, session, joined, this);
