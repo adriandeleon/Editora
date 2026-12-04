@@ -505,9 +505,19 @@ class GitHubCommandsFxTest {
 
     /** The GitHub window's panel on its Notifications segment, fetched as the segment's button fetches it. */
     private GitHubPanel showNotifications() throws Exception {
+        return showNotifications(false);
+    }
+
+    /** As {@link #showNotifications()}; {@code viaButton} presses the segment's own button instead. */
+    private GitHubPanel showNotifications(boolean viaButton) throws Exception {
         GitHubPanel panel = FxTestSupport.field(w.fx.controller, "githubPanel");
         GitWindowCoordinator windows = FxTestSupport.field(w.fx.controller, "gitWindows");
         FxTestSupport.runOnFx(() -> {
+            if (viaButton) {
+                ToggleButton button = FxTestSupport.field(panel, "notificationsToggle");
+                button.fire();
+                return;
+            }
             panel.select(GitHubPanel.Mode.NOTIFICATIONS);
             windows.fetchForge(Forge.GITHUB, GitHubPanel.Mode.NOTIFICATIONS);
         });
@@ -572,7 +582,7 @@ class GitHubCommandsFxTest {
     void theNotificationsSegmentListsTheThreadsAndAPullRequestOpensLikeItsOwnRow() throws Exception {
         answer("api", NotificationListParserTest.FOUR);
         try {
-            GitHubPanel panel = showNotifications();
+            GitHubPanel panel = showNotifications(true);
             assertEquals(4, FxTestSupport.callOnFx(() -> panel.rows().size()));
             assertEquals(List.of("api repos/{owner}/{repo}/notifications?per_page=50"), calls("api"));
             assertEquals("101", notification(panel, 0).id());
@@ -635,6 +645,24 @@ class GitHubCommandsFxTest {
                     () -> !notification(panel, 0).unread());
             assertEquals(List.of("api -X PATCH notifications/threads/101"), calls("api -X PATCH"));
             assertEquals(4, FxTestSupport.callOnFx(() -> panel.rows().size()), "the row stays until a refresh");
+
+            // Anything else opens in the browser, and is marked read if it was unread; a read one is only opened.
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(3); // the release's, unread
+                panel.activate();
+            });
+            OverlayTestKit.await(
+                    async,
+                    "the release's row to be shown read",
+                    () -> !notification(panel, 3).unread());
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(1); // the issue's, already read
+                panel.activate();
+            });
+            FxTestSupport.runOnFx(() -> {});
+            assertEquals(
+                    List.of("api -X PATCH notifications/threads/101", "api -X PATCH notifications/threads/104"),
+                    calls("api -X PATCH"));
         } finally {
             leaveNotifications();
         }
@@ -677,6 +705,19 @@ class GitHubCommandsFxTest {
             OverlayTestKit.Shown error =
                     errorDialog(tr("status.notifications.markAllFailed"), github::markAllNotificationsRead);
             assertTrue(error.content().contains("HTTP 500"), error.content());
+
+            // A token without the scope is told how to add it, from either command.
+            String scope = tr("notifications.scopeNeeded", GitHubCoordinator.SCOPE_COMMAND);
+            refuse("api", "gh: Resource not accessible by personal access token (HTTP 403)\n");
+            OverlayTestKit.Shown scoped =
+                    errorDialog(tr("status.notifications.markAllFailed"), github::markAllNotificationsRead);
+            assertTrue(scoped.content().contains(scope), scoped.content());
+            FxTestSupport.runOnFx(() -> {
+                panel.selectRow(0);
+                panel.perform(GitHubPanel.RowAction.MARK_READ);
+            });
+            awaitMessage(scope);
+            assertTrue(notification(panel, 0).unread(), "a refused mark leaves the row unread");
         } finally {
             leaveNotifications();
         }
