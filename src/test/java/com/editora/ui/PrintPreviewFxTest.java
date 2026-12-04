@@ -213,6 +213,17 @@ class PrintPreviewFxTest {
         }
     }
 
+    /**
+     * Waits until the zoomed copies of the sheets asked for so far are made and every window is re-pointed to them, then
+     * lets it lay out. The copies are made off the FX thread (PERF-01, Pauta 6.2.0), and a window shown before its copy
+     * is made shows at 100% meanwhile: three pulses after the preview opened at 150%, a loaded runner still read the
+     * bar's text at 14 px rather than 21.
+     */
+    private static void sheetsLanded() throws Exception {
+        UiZoom.awaitSheetsForTest();
+        settle();
+    }
+
     private Stage stage() {
         return FxTestSupport.field(preview, "stage");
     }
@@ -1006,6 +1017,7 @@ class PrintPreviewFxTest {
         FakeJob job = new FakeJob(letter());
         open(job, new TextPaginator());
         zoomTo(PrintZoom.Setting.percent(1));
+        sheetsLanded();
         Measured measured = FxTestSupport.callOnFx(() -> {
             stage().getScene().getRoot().applyCss();
             StackPane sheet = part("sheet");
@@ -1083,7 +1095,7 @@ class PrintPreviewFxTest {
             zoomTo(PrintZoom.Setting.percent(1));
             double gap = FxTestSupport.callOnFx(() -> this.<HBox>part("barTop").getSpacing());
             FxTestSupport.runOnFx(() -> Themes.applyUiZoom(120));
-            settle();
+            sheetsLanded();
             assertEquals(1.2, factor(), 1e-9, "the page at \"100%\" follows");
             assertEquals(
                     gap * 1.2,
