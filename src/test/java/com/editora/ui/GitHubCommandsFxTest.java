@@ -38,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -424,6 +425,73 @@ class GitHubCommandsFxTest {
         assertTrue(
                 FxTestSupport.callOnFx(this::ciConsoleStatus).contains("no failed jobs"),
                 "the console's status line says why too");
+    }
+
+    @Test
+    void aRunsJobsArePickedAndThePickedOnesWholeLogIsShown() throws Exception {
+        answer("run-view", com.editora.github.RunJobsParserTest.JOBS);
+        FxTestSupport.runOnFx(() -> github.showRunJobs(47L, "CI"));
+        OverlayTestKit.await(
+                async,
+                "the job picker",
+                () -> OverlayTestKit.pickerItems(w.scene()).size() == 3);
+        List<?> offered = FxTestSupport.callOnFx(() -> OverlayTestKit.pickerItems(w.scene()));
+        assertEquals(
+                List.of("Build & Test (JDK 25)", "Lint", "Package"),
+                offered.stream()
+                        .map(j -> ((com.editora.github.RunJobsParser.Job) j).name())
+                        .toList());
+        answer("run-view", "build\tSet up job\tRunner image ubuntu-24.04\nbuild\tRun tests\tBUILD FAILURE\n");
+        assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 0)));
+        OverlayTestKit.await(
+                async, "the job's log in the console", () -> ciConsole().contains("BUILD FAILURE"));
+        assertTrue(
+                FxTestSupport.callOnFx(this::ciConsole).contains("Runner image"), "the whole log, not only failures");
+        assertEquals(List.of("run view 47 --json jobs", "run view --job 144731905311 --log"), calls("run view"));
+
+        answer("run-view", "{\"jobs\":[]}");
+        FxTestSupport.runOnFx(() -> github.showRunJobs(48L, "CI"));
+        awaitMessage(tr("status.runJobs.noJobs"));
+    }
+
+    @Test
+    void anArtifactIsDownloadedIntoAFolderOfItsOwnNameAndAnExpiredOneIsNot(@TempDir Path into) throws Exception {
+        answer(
+                "api",
+                "{\"artifacts\":[{\"id\":1,\"name\":\"test-reports\",\"size_in_bytes\":2048,\"expired\":false},"
+                        + "{\"id\":2,\"name\":\"old-dist\",\"size_in_bytes\":9,\"expired\":true}]}");
+        github.chooseArtifactFolder = c -> into.toFile();
+        FxTestSupport.runOnFx(() -> github.downloadRunArtifacts(9L, "CI"));
+        OverlayTestKit.await(
+                async,
+                "the artifact picker",
+                () -> OverlayTestKit.pickerItems(w.scene()).size() == 2);
+        assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 0)));
+        Path folder = into.resolve("test-reports");
+        awaitMessage(tr("status.runJobs.artifactDownloaded", "test-reports", folder.toString()));
+        assertEquals(List.of("api repos/{owner}/{repo}/actions/runs/9/artifacts?per_page=100"), calls("api"));
+        assertEquals(List.of("run download 9 -n test-reports -D " + folder), calls("run download"));
+
+        FxTestSupport.runOnFx(() -> github.downloadRunArtifacts(9L, "CI"));
+        OverlayTestKit.await(
+                async,
+                "the artifact picker",
+                () -> OverlayTestKit.pickerItems(w.scene()).size() == 2);
+        assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 1)));
+        awaitMessage(tr("status.runJobs.artifactExpired", "old-dist"));
+        assertEquals(1, calls("run download").size(), "nothing downloaded for an expired one");
+
+        answer("api", "{\"artifacts\":[]}");
+        FxTestSupport.runOnFx(() -> github.downloadRunArtifacts(10L, "CI"));
+        awaitMessage(tr("status.runJobs.noArtifacts"));
+    }
+
+    @Test
+    void anArtifactsFolderNeverLeavesTheChosenOne() {
+        assertEquals("test-reports", GitHubCoordinator.artifactFolder("test-reports"));
+        assertEquals("a_b_c", GitHubCoordinator.artifactFolder("a/b\\c"));
+        assertEquals("artifact", GitHubCoordinator.artifactFolder(".."));
+        assertEquals("artifact", GitHubCoordinator.artifactFolder("  "));
     }
 
     @Test

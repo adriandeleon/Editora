@@ -968,6 +968,45 @@ public final class GitHubService {
                 onResult);
     }
 
+    /** A run's jobs, or why they could not be listed. */
+    public record JobsResult(boolean ok, List<RunJobsParser.Job> jobs, String error) {}
+
+    /** A run's artifacts, or why they could not be listed. */
+    public record ArtifactsResult(boolean ok, List<RunJobsParser.Artifact> artifacts, String error) {}
+
+    /** Whether this forge's runs can be drilled into: jobs, a job's log, artifacts. */
+    public boolean supportsRunJobs() {
+        return cli.supportsRunJobs();
+    }
+
+    /** Lists run {@code id}'s jobs ({@code gh run view <id> --json jobs}). */
+    public ProcessRunner.Cancellation runJobs(Path dir, long id, Consumer<JobsResult> onResult) {
+        return read(null, cancel -> cli.runJobs(calls(dir, cancel), id), onResult);
+    }
+
+    /**
+     * Fetches one job's whole log ({@code gh run view --job <id> --log}), its last {@link #MAX_LOG_LINES} lines kept
+     * as in {@link #runFailedLog}; cancelling the handle kills {@code gh}.
+     */
+    public ProcessRunner.Cancellation jobLog(Path dir, long jobId, Consumer<RunLogResult> onResult) {
+        return call(
+                logs,
+                true,
+                null,
+                cancel -> cli.jobLog(calls(dir, cancel), jobId, new TailLines(MAX_LOG_LINES)),
+                onResult);
+    }
+
+    /** Lists the artifacts run {@code id} uploaded. */
+    public ProcessRunner.Cancellation runArtifacts(Path dir, long id, Consumer<ArtifactsResult> onResult) {
+        return read(null, cancel -> cli.runArtifacts(calls(dir, cancel), id), onResult);
+    }
+
+    /** Downloads run {@code id}'s artifact {@code name} into {@code into} ({@code gh run download}); posts the result. */
+    public void downloadArtifact(Path dir, long id, String name, Path into, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.downloadArtifact(c, id, name, into));
+    }
+
     /** Re-runs a workflow run ({@code gh run rerun <id> [--failed]}); posts the raw result. */
     public void runRerun(Path dir, long id, boolean failedOnly, Consumer<ProcessRunner.Result> onResult) {
         run(dir, onResult, c -> cli.runRerun(c, id, failedOnly));

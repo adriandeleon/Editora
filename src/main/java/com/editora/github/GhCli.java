@@ -260,6 +260,48 @@ final class GhCli implements ForgeCli {
                 NETWORK, "api", "-X", "PUT", "repos/{owner}/{repo}/notifications", "-f", "last_read_at=" + lastReadAt);
     }
 
+    @Override
+    public boolean supportsRunJobs() {
+        return true;
+    }
+
+    /** {@code gh run view <id> --json jobs}. */
+    @Override
+    public GitHubService.JobsResult runJobs(Calls c, long id) {
+        ProcessRunner.Result r = c.logged(NETWORK, "run", "view", String.valueOf(id), "--json", "jobs");
+        return r.ok()
+                ? new GitHubService.JobsResult(true, RunJobsParser.jobs(r.out()), "")
+                : new GitHubService.JobsResult(false, List.of(), r.message());
+    }
+
+    /** {@code gh run view --job <id> --log}: the whole job's log, its last lines kept. */
+    @Override
+    public GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
+        ProcessRunner.Result r = c.tail(LOG, tail, "run", "view", "--job", String.valueOf(jobId), "--log");
+        return r.ok()
+                ? new GitHubService.RunLogResult(true, tail.lines(), tail.truncated(), "")
+                : new GitHubService.RunLogResult(false, List.of(), false, r.message());
+    }
+
+    /** {@code gh api repos/{owner}/{repo}/actions/runs/<id>/artifacts}: gh has no command that lists them. */
+    @Override
+    public GitHubService.ArtifactsResult runArtifacts(Calls c, long id) {
+        ProcessRunner.Result r =
+                c.logged(NETWORK, "api", "repos/{owner}/{repo}/actions/runs/" + id + "/artifacts?per_page=100");
+        return r.ok()
+                ? new GitHubService.ArtifactsResult(true, RunJobsParser.artifacts(r.out()), "")
+                : new GitHubService.ArtifactsResult(false, List.of(), r.message());
+    }
+
+    /** {@code gh run download <id> -n <name> -D <folder>}: gh fetches the artifact's zip and unpacks it there. */
+    @Override
+    public ProcessRunner.Result downloadArtifact(Calls c, long id, String name, java.nio.file.Path into) {
+        if (name.isBlank() || name.startsWith("-")) {
+            return new ProcessRunner.Result(1, "", "not an artifact name: " + name); // never read as an option
+        }
+        return c.logged(LOG, "run", "download", String.valueOf(id), "-n", name, "-D", into.toString());
+    }
+
     /**
      * A one-item probe of the open pull requests, then the open issues, then the workflow runs (last, so most
      * repositories never pay for it). A failed pull-request probe is {@link GitHubService.Activity#UNKNOWN}: every

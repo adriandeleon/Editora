@@ -326,6 +326,9 @@ from the palette or bound to keys:
   review or check out the selected pull request.
 - **GitHub: View Failure Log of Selected Run** (`github.viewSelectedRunLog`)
   shows the failed jobs' log of the selected run.
+- **GitHub: Show Jobs of Selected Run** (`github.showRunJobs`) and **GitHub:
+  Download Artifacts of Selected Run** (`github.downloadRunArtifacts`) drill
+  into the selected run; see [A run's jobs and artifacts](#a-runs-jobs-and-artifacts).
 
 - **GitHub: Rerun Selected Workflow Run** (`github.rerunRun`) re-runs the
   selected run. A run still in progress has to finish or be cancelled first.
@@ -387,6 +390,26 @@ Logs are fetched once, because a finished run's log doesn't grow. A very large
 log is trimmed to its last 3,000 lines, which is where the failure is, with a
 note that earlier output was omitted. The console's **Stop** button stops `gh`
 while a log is still downloading, and so does asking for another log.
+
+## A run's jobs and artifacts
+
+A run's row menu also has **Show Jobs…** and **Download Artifacts…**, for any
+run, whatever its state.
+
+**Show Jobs…** (`github.showRunJobs`) lists the run's jobs with their state and
+how long each ran (or *running*, *not started*). Pick one to see its **whole
+log** in the CI tab, with the same clickable stack frames and the same 3,000-line
+tail as a failure log. This is the way into a job that passed, or into a job
+of a run still going.
+
+**Download Artifacts…** (`github.downloadRunArtifacts`) lists what the run
+uploaded, with each artifact's size. Pick one and choose a folder: Editora
+downloads and unpacks it there (`gh run download`) into a folder of the
+artifact's name, and the status bar says where. An artifact past its retention
+days is listed as *expired* and isn't downloaded, since GitHub no longer has its
+files.
+
+Both are GitHub's; GitLab's jobs and artifacts aren't wired up yet.
 
 ## CI checks in the status bar
 
@@ -461,6 +484,8 @@ Selected Row**, and **Refresh**.
 | GitHub: Rerun Selected Workflow Run | `github.rerunRun` |
 | GitHub: Rerun Failed Jobs of Selected Run | `github.rerunFailedJobs` |
 | GitHub: Cancel Selected Workflow Run | `github.cancelRun` |
+| GitHub: Show Jobs of Selected Run | `github.showRunJobs` |
+| GitHub: Download Artifacts of Selected Run | `github.downloadRunArtifacts` |
 | GitHub: Copy URL of Selected Row | `github.copyUrl` |
 | GitHub: Refresh | `github.refresh` |
 | Tool Window: GitHub | `tool.github` (`M-g p`) |
@@ -469,8 +494,7 @@ Selected Row**, and **Refresh**.
 ## Limitations
 
 The integration can only do what `gh` can, including its `gh api` calls. Comments on files that are not in the pull request's
-diff are not supported, and neither are job-level drill-down into a run,
-or artifact downloads. Pull request diffs are fetched whole rather than per file
+diff are not supported. Pull request diffs are fetched whole rather than per file
 (see [Large pull requests](#large-pull-requests) for the exception), and a file
 with no text changes, such as a rename, a mode change or a binary file, has no
 diff to show.

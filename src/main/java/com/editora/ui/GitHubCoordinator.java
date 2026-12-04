@@ -66,6 +66,7 @@ import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
 import com.editora.github.PrViewed;
 import com.editora.github.RepoViewParser;
+import com.editora.github.RunJobsParser;
 import com.editora.github.RunListParser;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.process.ProcessRunner;
@@ -1393,13 +1394,26 @@ final class GitHubCoordinator {
     }
 
     private void viewRunLog(@Nullable Path listedIn, long runId, String workflowName) {
-        readyIn(listedIn, dir -> {
+        readyIn(
+                listedIn,
+                dir -> showLog(
+                        tr("github.ci.header", workflowName, forge.cli().displayId(runId)),
+                        done -> service.runFailedLog(dir, runId, done)));
+    }
+
+    /**
+     * Shows a log {@code fetch} brings in the CI tab of the Output console under {@code header}: a run's failure log, or
+     * one job's whole log. A log still downloading is superseded (its gh stopped); the console's Stop stops this one.
+     */
+    private void showLog(
+            String header,
+            java.util.function.Function<Consumer<GitHubService.RunLogResult>, ProcessRunner.Cancellation> fetch) {
+        {
             cancelCiLogFetch(); // a log still downloading is superseded: stop its gh
             long gen = ciLogGen;
             // Stop kills gh (a large log takes a while to download) and drops the pending delivery.
-            ops.ciLogStarted(
-                    tr("github.ci.header", workflowName, forge.cli().displayId(runId)), this::cancelCiLogFetch);
-            ciLogCall = service.runFailedLog(dir, runId, res -> {
+            ops.ciLogStarted(header, this::cancelCiLogFetch);
+            ciLogCall = fetch.apply(res -> {
                 if (gen != ciLogGen) {
                     return; // superseded by another request, or stopped
                 }
@@ -1416,7 +1430,136 @@ final class GitHubCoordinator {
                 }
                 ops.ciLogFinished();
             });
+        }
+    }
+
+    /**
+     * Show Jobs…: run {@code runId}'s jobs in a picker, each with its state and how long it ran; the one picked has its
+     * whole log shown in the CI tab, as a failed run's failure log is.
+     */
+    void showRunJobs(long runId, String workflowName) {
+        if (!service.supportsRunJobs()) {
+            host.setStatus(tr("status.runJobs.unsupported"));
+            return;
+        }
+        long pick = ++pickGen;
+        readyIn(
+                panelDir,
+                dir -> service.runJobs(dir, runId, res -> {
+                    if (pick != pickGen) {
+                        return; // a newer picker was asked for
+                    }
+                    if (!res.ok()) {
+                        ghError(tr("status.runJobs.jobsFailed"), res.error());
+                        return;
+                    }
+                    if (res.jobs().isEmpty()) {
+                        host.setStatus(tr("status.runJobs.noJobs"));
+                        return;
+                    }
+                    List<RunJobsParser.Job> jobs = res.jobs();
+                    QuickOpen<RunJobsParser.Job> picker = new QuickOpen<>(
+                            tr("runJobs.picker.jobTitle", workflowName),
+                            tr("runJobs.picker.jobPrompt"),
+                            () -> jobs,
+                            j -> j.state().glyph() + "  " + j.name(),
+                            this::jobDetail,
+                            RunJobsParser.Job::name,
+                            j -> showLog(
+                                    tr("runJobs.ci.jobHeader", workflowName, j.name()),
+                                    done -> service.jobLog(dir, j.id(), done)));
+                    picker.setOverlayHost(host.overlayHost());
+                    picker.show(host.window());
+                }));
+    }
+
+    /** Whether this forge's runs can be drilled into (jobs, artifacts): GitHub's. */
+    boolean supportsRunJobs() {
+        return service.supportsRunJobs();
+    }
+
+    /** A job's second line in the picker: how long it ran, or that it has not run yet. */
+    String jobDetail(RunJobsParser.Job job) {
+        java.time.Duration d = job.duration();
+        if (d != null) {
+            return RunJobsParser.shortDuration(d);
+        }
+        return job.startedAt().isBlank() ? tr("runJobs.job.notStarted") : tr("runJobs.job.running");
+    }
+
+    /**
+     * Download Artifacts…: run {@code runId}'s artifacts in a picker, each with its size; the one picked is downloaded
+     * ({@code gh run download}) into a folder of its own name, in a folder chosen. An expired artifact (its files gone
+     * from GitHub) is listed, and says so, but is not downloaded.
+     */
+    void downloadRunArtifacts(long runId, String workflowName) {
+        if (!service.supportsRunJobs()) {
+            host.setStatus(tr("status.runJobs.unsupported"));
+            return;
+        }
+        long pick = ++pickGen;
+        readyIn(
+                panelDir,
+                dir -> service.runArtifacts(dir, runId, res -> {
+                    if (pick != pickGen) {
+                        return;
+                    }
+                    if (!res.ok()) {
+                        ghError(tr("status.runJobs.artifactsFailed"), res.error());
+                        return;
+                    }
+                    if (res.artifacts().isEmpty()) {
+                        host.setStatus(tr("status.runJobs.noArtifacts"));
+                        return;
+                    }
+                    List<RunJobsParser.Artifact> artifacts = res.artifacts();
+                    QuickOpen<RunJobsParser.Artifact> picker = new QuickOpen<>(
+                            tr("runJobs.picker.artifactTitle", workflowName),
+                            tr("runJobs.picker.artifactPrompt"),
+                            () -> artifacts,
+                            RunJobsParser.Artifact::name,
+                            a -> a.expired() ? tr("runJobs.artifact.expired") : StatusBar.formatSize(a.sizeBytes()),
+                            RunJobsParser.Artifact::name,
+                            a -> downloadArtifact(dir, runId, a));
+                    picker.setOverlayHost(host.overlayHost());
+                    picker.show(host.window());
+                }));
+    }
+
+    private void downloadArtifact(Path dir, long runId, RunJobsParser.Artifact artifact) {
+        if (artifact.expired()) {
+            host.setStatus(tr("status.runJobs.artifactExpired", artifact.name()));
+            return;
+        }
+        javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
+        chooser.setTitle(tr("runJobs.artifact.chooseFolder", artifact.name()));
+        ChooserStart.set(chooser, dir);
+        var ask = chooseArtifactFolder;
+        java.io.File chosen = ChooserStart.show(chooser, ask != null ? ask : c -> c.showDialog(host.window()));
+        if (chosen == null) {
+            return;
+        }
+        Path into = chosen.toPath().resolve(artifactFolder(artifact.name()));
+        host.setStatus(tr("status.runJobs.artifactDownloading", artifact.name()));
+        service.downloadArtifact(dir, runId, artifact.name(), into, r -> {
+            if (r.ok()) {
+                host.setStatus(tr("status.runJobs.artifactDownloaded", artifact.name(), into.toString()));
+            } else {
+                ghError(tr("status.runJobs.artifactDownloadFailed", artifact.name()), r.message());
+            }
         });
+    }
+
+    /**
+     * Where Download Artifacts… asks for the folder: the native dialog when null. TEST SEAM: a test answers without
+     * the dialog.
+     */
+    java.util.function.@Nullable Function<javafx.stage.DirectoryChooser, java.io.@Nullable File> chooseArtifactFolder;
+
+    /** The folder an artifact is unpacked into: its name, with what no file system takes in a name replaced. Pure. */
+    static String artifactFolder(String name) {
+        String safe = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").strip();
+        return safe.isEmpty() || safe.equals(".") || safe.equals("..") ? "artifact" : safe;
     }
 
     /** Palette flow: pick a run (failed ones only, or all when none failed) and show its failure log. */

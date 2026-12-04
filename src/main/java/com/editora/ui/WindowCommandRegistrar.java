@@ -4172,6 +4172,12 @@ final class WindowCommandRegistrar {
                             f.cmd("markNotificationRead"), () -> onForgeRow(f, GitHubPanel.RowAction.MARK_READ)));
             host.registry().register(Command.of(f.cmd("markAllNotificationsRead"), c::markAllNotificationsRead));
         }
+        if (f == Forge.GITHUB) { // a run's jobs and artifacts: GitHub's (gh); GitLab's are not wired yet
+            host.registry().register(Command.of(f.cmd("showRunJobs"), () -> onForgeRow(f, GitHubPanel.RowAction.JOBS)));
+            host.registry()
+                    .register(Command.of(
+                            f.cmd("downloadRunArtifacts"), () -> onForgeRow(f, GitHubPanel.RowAction.ARTIFACTS)));
+        }
         // The rest of the list's right-click rows, on the selected row as those are.
         host.registry()
                 .register(Command.of(f.cmd("openSelected"), () -> onForgeRow(f, GitHubPanel.RowAction.OPEN_URL)));

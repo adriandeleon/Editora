@@ -122,6 +122,34 @@ public interface ForgeCli {
         return new ProcessRunner.Result(1, "", UNSUPPORTED);
     }
 
+    /**
+     * Whether a run can be drilled into here: its jobs, one job's log, and the artifacts it uploaded ({@link #runJobs},
+     * {@link #jobLog}, {@link #runArtifacts}, {@link #downloadArtifact}). GitHub's; GitLab's are not wired yet.
+     */
+    default boolean supportsRunJobs() {
+        return false;
+    }
+
+    /** The jobs of run {@code id}. */
+    default GitHubService.JobsResult runJobs(Calls c, long id) {
+        return new GitHubService.JobsResult(false, List.of(), UNSUPPORTED);
+    }
+
+    /** One job's whole log, its last lines kept by {@code tail}. */
+    default GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
+        return new GitHubService.RunLogResult(false, List.of(), false, UNSUPPORTED);
+    }
+
+    /** The artifacts run {@code id} uploaded. */
+    default GitHubService.ArtifactsResult runArtifacts(Calls c, long id) {
+        return new GitHubService.ArtifactsResult(false, List.of(), UNSUPPORTED);
+    }
+
+    /** Downloads run {@code id}'s artifact {@code name} into folder {@code into}, unpacked. */
+    default ProcessRunner.Result downloadArtifact(Calls c, long id, String name, java.nio.file.Path into) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
     /** What a call this forge's client does not have answers. */
     String UNSUPPORTED = "not supported here";
 
