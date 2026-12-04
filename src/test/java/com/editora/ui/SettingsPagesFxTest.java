@@ -880,6 +880,11 @@ class SettingsPagesFxTest {
 
     /** An update check that last answered with {@code status} and never checks again. */
     private static AboutDialog.Updates updates(UpdateStatus status) {
+        return updates(status, () -> {});
+    }
+
+    /** As {@link #updates(UpdateStatus)}, with {@code onShowUpdate} told when the update panel is asked for. */
+    private static AboutDialog.Updates updates(UpdateStatus status, Runnable onShowUpdate) {
         return new AboutDialog.Updates() {
             @Override
             public UpdateStatus status() {
@@ -889,6 +894,11 @@ class SettingsPagesFxTest {
             @Override
             public void checkNow(Consumer<String> done) {
                 throw new AssertionError("not asked to check");
+            }
+
+            @Override
+            public void showUpdate() {
+                onShowUpdate.run();
             }
         };
     }
@@ -960,12 +970,15 @@ class SettingsPagesFxTest {
         FxTestSupport.runOnFx(() -> {
             String[] details = new String[1];
             boolean[] closedByUpdateRow = new boolean[1];
+            int[] updatePanels = new int[1];
             about(
                     settingsFile,
                     files::add,
                     urls::add,
                     "abc1234",
-                    updates(new UpdateStatus("9.9.9", "https://example.org/releases/9.9.9", CHECKED_AT)),
+                    updates(
+                            new UpdateStatus("9.9.9", "https://example.org/releases/9.9.9", CHECKED_AT),
+                            () -> updatePanels[0]++),
                     pane -> {
                         SettingsRig.button(pane, AppInfo.LICENSE).fire();
                         SettingsRig.button(pane, tr("about.homepage")).fire();
@@ -976,7 +989,8 @@ class SettingsPagesFxTest {
                         details[0] = Clipboard.getSystemClipboard().getString();
                         Window panel = pane.getScene().getWindow();
                         assertTrue(panel.isShowing(), "none of these dismisses the panel");
-                        // The update row closes the panel and opens the release it names.
+                        // The update row closes the panel and opens the update panel (the release's notes, how to
+                        // update this install), which links the release page itself.
                         SettingsRig.button(pane, tr("about.updateAvailable") + " 9.9.9")
                                 .fire();
                         closedByUpdateRow[0] = !panel.isShowing();
@@ -984,7 +998,8 @@ class SettingsPagesFxTest {
             assertTrue(closedByUpdateRow[0]);
             // The licence, homepage and releases links run the commands that open those pages (KBD-01).
             assertEquals(List.of("help.homepage", "help.homepage", "help.releases"), aboutCommands);
-            assertEquals(List.of("https://example.org/releases/9.9.9"), urls);
+            assertEquals(1, updatePanels[0], "the update panel");
+            assertEquals(List.of(), urls, "no page is opened from About itself");
             assertEquals(List.of(), files);
             assertNotNull(details[0]);
             assertTrue(details[0].startsWith(AppInfo.NAME + " " + AppInfo.VERSION), details[0]);
@@ -1088,20 +1103,22 @@ class SettingsPagesFxTest {
         });
     }
 
-    /** A release that names no page of its own is opened on the releases page. */
+    /** A release that names no page of its own opens the update panel too (it links the releases page then). */
     @Test
-    void anUpdateWithNoPageOfItsOwnOpensTheReleasesPage() throws Exception {
+    void anUpdateWithNoPageOfItsOwnOpensTheUpdatePanel() throws Exception {
         List<String> urls = new ArrayList<>();
+        int[] updatePanels = new int[1];
         FxTestSupport.runOnFx(() -> {
             about(
                     rig.config.getSettingsFile(),
                     null,
                     urls::add,
                     null,
-                    updates(new UpdateStatus("2.0", null, CHECKED_AT)),
+                    updates(new UpdateStatus("2.0", null, CHECKED_AT), () -> updatePanels[0]++),
                     pane -> SettingsRig.button(pane, tr("about.updateAvailable") + " 2.0")
                             .fire());
-            assertEquals(List.of(AppInfo.RELEASES_PAGE), urls);
+            assertEquals(1, updatePanels[0], "the update panel, which falls back to the releases page itself");
+            assertEquals(List.of(), urls);
         });
     }
 
