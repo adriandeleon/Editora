@@ -82,6 +82,20 @@ class MenuBarModelTest {
         assertTrue(missing.isEmpty(), "AI commands the AI menu does not reach: " + missing);
     }
 
+    /**
+     * Agent: Fix Problem at Caret (#2047) is with the agent's other rows at the top of the AI menu, after Add
+     * Selection: it landed beside the AI menu (#2046) and was missing from it, which turned master red.
+     */
+    @Test
+    void theAiMenuAsksTheAgentToFixTheProblemAtTheCaret() {
+        List<String> top = MenuBarModel.menus(false, true).stream()
+                .filter(m -> "menubar.ai".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow()
+                .entries();
+        assertEquals(top.indexOf("agent.addSelection") + 1, top.indexOf("agent.fixProblemAtCaret"), "AI menu: " + top);
+    }
+
     private static final Pattern AI_COMMAND = Pattern.compile("command\\.((?:ai|agent|mcp|claudeIde)\\.[A-Za-z]+)");
 
     private static List<String> titles(List<MenuBarModel.MenuSpec> menus) {
