@@ -519,6 +519,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         emptyState.getChildren().add(hint);
     }
 
+    /** The setup card's message, or null when none shows (tests). */
+    @Nullable
+    String setupMessage() {
+        return setupMessage;
+    }
+
     /** The starters shown (tests). */
     List<Starter> starters() {
         return starters;

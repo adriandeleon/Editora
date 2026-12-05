@@ -1376,7 +1376,7 @@ final class AgentCoordinator implements AcpClient.Host {
      * What the @ list offers for {@code query}: the selection, the problems and the Git changes when their names
      * match, then project files and symbols from the index (searched off the FX thread). Answers on the FX thread.
      */
-    private void searchMentions(String query, Consumer<List<AgentMention>> then) {
+    void searchMentions(String query, Consumer<List<AgentMention>> then) {
         String q = query.toLowerCase(java.util.Locale.ROOT);
         List<AgentMention> fixed = new ArrayList<>();
         EditorBuffer b = host.activeBuffer();
