@@ -110,9 +110,13 @@ class CollabCommandsFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.collab.remove(h, "Ana"));
         OnFx.until(() -> h.share().people().size() == 1, "Ana is out");
 
-        // Stop with the shared file in front ends its session.
-        FxTestSupport.runOnFx(() -> fx.controller.editorArea.select(fx.controller.tabFor(notes)));
-        run("collab.stop");
+        // Stop with the shared file in front ends its session. Ana's copy ends on later FX tasks, which can move the
+        // selection: wait for it, then bring the file to front and stop in one task, so nothing runs in between.
+        OnFx.until(() -> fx.controller.collab.joins().stream().allMatch(CollabJoined::isEnded), "Ana's copy has ended");
+        FxTestSupport.runOnFx(() -> {
+            fx.controller.editorArea.select(fx.controller.tabFor(notes));
+            registry.run("collab.stop");
+        });
         assertTrue(FxTestSupport.callOnFx(h::isStopped));
         assertFalse(FxTestSupport.callOnFx(() -> fx.controller.collab.hostings().contains(h)));
     }

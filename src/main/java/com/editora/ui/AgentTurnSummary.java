@@ -79,7 +79,7 @@ final class AgentTurnSummary extends VBox {
             row.setAlignment(Pos.CENTER_LEFT);
             if (c.created()) {
                 Label created = new Label(tr("agent.diff.new"));
-                created.getStyleClass().add("agent-diff-new");
+                created.getStyleClass().add("agent-diff-file-added");
                 row.getChildren().add(created);
             }
             row.getChildren().addAll(AgentDiffView.counts(c.added(), c.removed()));

@@ -7,12 +7,9 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 import javafx.geometry.Pos;
-import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -24,6 +21,7 @@ import javafx.scene.text.TextFlow;
 import com.editora.agent.AcpJson;
 import com.editora.agent.DiffPreview;
 import com.editora.editor.LazyTooltip;
+import com.editora.editor.PressableBox;
 import com.editora.editor.PressableLabel;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +44,9 @@ final class AgentToolCard extends VBox {
     private final long startedAt;
     private final Consumer<AcpJson.Location> onOpenLocation;
 
-    private final HBox head = new HBox();
+    /** The one-line head: a button (click, Enter or Space) that opens and closes the card. */
+    private final PressableBox head = new PressableBox(() -> {});
+
     private final Label chevron = new Label();
     private final HBox iconSlot = new HBox();
     private final Label title = new Label();
@@ -101,7 +101,7 @@ final class AgentToolCard extends VBox {
         head.getStyleClass().add("agent-tool-head");
         head.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(head, 6);
-        disclosure(head, this::toggleByUser);
+        head.setAction(this::toggleByUser);
         LazyTooltip.install(title, () -> command != null ? command : titleText);
 
         locationsPane.getStyleClass().add("agent-tool-locations");
@@ -298,7 +298,7 @@ final class AgentToolCard extends VBox {
     }
 
     static String problemsStyle(AcpJson.Problems p) {
-        return p.errors() > 0 ? "errors" : p.warnings() > 0 ? "warnings" : "clean";
+        return p.errors() > 0 ? "errors" : p.warnings() > 0 ? "warnings" : "clear";
     }
 
     private String statusText() {
@@ -377,26 +377,5 @@ final class AgentToolCard extends VBox {
             case "fetch" -> Icons.open();
             default -> Icons.tools();
         };
-    }
-
-    /**
-     * Makes {@code head} the button that opens and closes what is under it: a click, or Enter or Space while it
-     * has the focus.
-     */
-    static void disclosure(HBox head, Runnable toggle) {
-        head.setFocusTraversable(true);
-        head.setAccessibleRole(AccessibleRole.BUTTON);
-        head.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY) {
-                head.requestFocus();
-                toggle.run();
-            }
-        });
-        head.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
-                e.consume();
-                toggle.run();
-            }
-        });
     }
 }

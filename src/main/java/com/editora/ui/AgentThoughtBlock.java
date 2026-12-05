@@ -4,9 +4,9 @@ import java.util.function.LongSupplier;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import com.editora.editor.PressableBox;
 import com.editora.editor.UiZoom;
 
 import static com.editora.i18n.Messages.tr;
@@ -21,7 +21,7 @@ final class AgentThoughtBlock extends VBox {
     private final LongSupplier nanoClock;
     private final long startedAt;
     private final StringBuilder text = new StringBuilder();
-    private final HBox head = new HBox();
+    private final PressableBox head = new PressableBox(() -> {});
     private final Label chevron = new Label();
     private final Label title = new Label();
     private final Label body = new Label();
@@ -39,7 +39,7 @@ final class AgentThoughtBlock extends VBox {
         head.getStyleClass().add("agent-thought-head");
         head.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(head, 6);
-        AgentToolCard.disclosure(head, () -> setExpanded(!expanded));
+        head.setAction(() -> setExpanded(!expanded));
         body.getStyleClass().add("agent-thought-body");
         body.setWrapText(true);
         body.setManaged(false);

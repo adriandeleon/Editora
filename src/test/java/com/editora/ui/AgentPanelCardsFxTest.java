@@ -276,7 +276,7 @@ class AgentPanelCardsFxTest {
         assertEquals(tr("agent.problems.both", 1, 3), AgentToolCard.problemsText(new AcpJson.Problems(1, 3)));
         assertEquals("errors", AgentToolCard.problemsStyle(new AcpJson.Problems(1, 3)));
         assertEquals("warnings", AgentToolCard.problemsStyle(new AcpJson.Problems(0, 3)));
-        assertEquals("clean", AgentToolCard.problemsStyle(new AcpJson.Problems(0, 0)));
+        assertEquals("clear", AgentToolCard.problemsStyle(new AcpJson.Problems(0, 0)));
     }
 
     @Test

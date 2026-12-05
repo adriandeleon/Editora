@@ -518,12 +518,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 AgentCoordinator.compactCount(size),
                 Math.round(100.0 * used / size));
         meter.setAccessibleText(meterText);
-        meter.getStyleClass().removeAll("full", "filling");
+        meter.getStyleClass().removeAll("context-danger", "context-warn");
         double fill = (double) used / size;
         if (fill >= 0.9) {
-            meter.getStyleClass().add("full");
+            meter.getStyleClass().add("context-danger");
         } else if (fill >= 0.7) {
-            meter.getStyleClass().add("filling");
+            meter.getStyleClass().add("context-warn");
         }
         meter.setVisible(true);
     }
@@ -609,17 +609,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         chip.getStyleClass().addAll("agent-chip", style);
         chip.setAlignment(Pos.CENTER_LEFT);
         LazyTooltip.install(chip, () -> tip);
-        if (removable) {
-            Button remove = new Button("×");
-            remove.getStyleClass().addAll("flat", "agent-chip-remove");
-            remove.setFocusTraversable(false);
-            Icons.name(remove, tr("agent.removeChip", text));
-            remove.setOnAction(e -> action.run());
-            chip.getChildren().add(remove);
-        } else {
-            chip.setOnMouseClicked(e -> action.run());
-            chip.setCursor(javafx.scene.Cursor.HAND);
-        }
+        // × takes it off; on a chip that is off, + puts it back. A button either way: a click, or a screen reader.
+        Button act = new Button(removable ? "×" : "+");
+        act.getStyleClass().addAll("flat", "agent-chip-remove");
+        act.setFocusTraversable(false);
+        Icons.name(act, removable ? tr("agent.removeChip", text) : tr("agent.restoreChip", text));
+        act.setOnAction(e -> action.run());
+        chip.getChildren().add(act);
         return chip;
     }
 

@@ -5880,7 +5880,7 @@
     -fx-border-radius: 4;
     -fx-background-radius: 4;
 }
-.agent-panel .agent-tool-card.failed { -fx-border-color: -color-danger-emphasis; }
+.agent-panel .agent-tool-card.failed { -fx-border-color: -state-red-emphasis; }
 .agent-panel .agent-tool-head,
 .agent-panel .agent-thought-head {
     -fx-padding: 3 6 3 6;
@@ -5900,8 +5900,8 @@
 .agent-panel .agent-tool-title { -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-tool-status { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .agent-panel .agent-tool-card.running .agent-tool-status { -fx-text-fill: -color-accent-fg; }
-.agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -color-success-fg; }
-.agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -color-danger-fg; }
+.agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
+.agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
 .agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
 .agent-panel .agent-tool-location {
     -fx-text-fill: -color-accent-fg;
@@ -5931,15 +5931,16 @@
     -fx-text-fill: -color-fg-default;
 }
 .agent-panel .agent-diff-line.added { -fx-background-color: -state-green-bg; }
-.agent-panel .agent-diff-line.removed { -fx-background-color: -state-red-bg; }
+/* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
+.agent-panel .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
 .agent-panel .agent-diff-line.hunk {
     -fx-text-fill: -color-fg-muted;
     -fx-background-color: -color-bg-subtle;
 }
 .agent-panel .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 6 2 6; }
 .agent-panel .agent-diff-added { -fx-text-fill: -state-green; -fx-font-size: 0.9em; }
-.agent-panel .agent-diff-removed { -fx-text-fill: -state-red; -fx-font-size: 0.9em; }
-.agent-panel .agent-diff-new {
+.agent-panel .agent-diff-removed { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.agent-panel .agent-diff-file-added {
     -fx-text-fill: -state-green;
     -fx-font-size: 0.85em;
     -fx-border-color: -state-green;
@@ -5948,7 +5949,7 @@
 }
 /* What the language server says of the files a call changed: green clean, amber warnings, red errors. */
 .agent-panel .agent-problems { -fx-font-size: 0.9em; }
-.agent-panel .agent-problems.clean { -fx-text-fill: -state-green; }
+.agent-panel .agent-problems.clear { -fx-text-fill: -state-green; }
 .agent-panel .agent-problems.warnings { -fx-text-fill: -state-amber; }
 .agent-panel .agent-problems.errors { -fx-text-fill: -state-red; }
 
@@ -5993,7 +5994,6 @@
     -fx-padding: 1 2 1 8;
 }
 .agent-panel .agent-chip.context { -fx-border-color: -color-accent-muted; }
-.agent-panel .agent-chip.context-off { -fx-padding: 1 8 1 8; }
 .agent-panel .agent-chip.context-off .agent-chip-label { -fx-text-fill: -color-fg-muted; -fx-strikethrough: true; }
 .agent-panel .agent-chip.queued { -fx-border-color: -state-amber-emphasis; }
 .agent-panel .agent-chip-label { -fx-font-size: 0.9em; -fx-text-fill: -color-fg-default; }
@@ -6014,8 +6014,8 @@
 .agent-panel .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
 .agent-panel .agent-session-title { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
 .agent-panel .agent-context-meter { -fx-pref-height: 6; }
-.agent-panel .agent-context-meter.filling > .bar { -fx-background-color: -state-amber; }
-.agent-panel .agent-context-meter.full > .bar { -fx-background-color: -state-red; }
+.agent-panel .agent-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
+.agent-panel .agent-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
 
 /* AI Agent: what the agent thought — one muted, italic line until opened. */
 .agent-panel .agent-thought-title {

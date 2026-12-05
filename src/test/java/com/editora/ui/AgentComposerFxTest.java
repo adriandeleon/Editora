@@ -205,7 +205,7 @@ class AgentComposerFxTest {
             panel.setContextUse(96_000, 128_000);
             assertTrue(meter.isVisible());
             assertEquals(0.75, meter.getProgress(), 1e-9);
-            assertTrue(meter.getStyleClass().contains("filling"));
+            assertTrue(meter.getStyleClass().contains("context-warn"));
             panel.setSessionTitle("Rename Foo");
             assertEquals("Rename Foo", panel.sessionTitle());
             panel.clearTranscript();

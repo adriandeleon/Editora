@@ -41,7 +41,7 @@ final class AgentDiffView {
         head.getStyleClass().add("agent-diff-head");
         if (diff.created()) {
             Label created = new Label(tr("agent.diff.new"));
-            created.getStyleClass().add("agent-diff-new");
+            created.getStyleClass().add("agent-diff-file-added");
             head.getChildren().add(created);
         }
         head.getChildren().addAll(counts(diff.added(), diff.removed()));

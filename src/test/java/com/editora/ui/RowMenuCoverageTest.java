@@ -28,6 +28,7 @@ class RowMenuCoverageTest {
     /** {@code File.field} of a control left without a menu, and why. Each must still be one, and still have none. */
     private static final Map<String, String> LEFT_OUT = Map.ofEntries(
             // The overlay list of a picker or a palette: outside the rule.
+            Map.entry("AgentSuggestions.list", "picker: the Agent prompt keeps the focus, and Enter or Tab chooses"),
             Map.entry("CompletionPopup.list", "picker"),
             Map.entry("CodeActionPopup.list", "picker"),
             Map.entry("ColorPickerPopup.list", "picker"),

@@ -80,7 +80,10 @@ class StyleColourGuardTest {
                         + "|version-major|encoding-assumed|pr-review-notice|body-note|forced|encryption-pill-amber"
                         + "|doctor-remote-note|ink-probe-amber"
                         // a feature still in Alpha (Settings → Plugins): early, not stable yet
-                        + "|alpha-pill"));
+                        + "|alpha-pill"
+                        // the AI Agent waits on the user (a permission request, a key to set up), or a prompt
+                        // waits to be sent: blocked or not sent yet
+                        + "|agent-permission|needs-you|agent-setup|queued"));
         MEANINGS.put(
                 "-state-green", // verified: found, added, passing, running
                 Pattern.compile("added|adds|inserted|hunk-new|diff-right|success|-ok\\b|problem-counter-ok|passed"
