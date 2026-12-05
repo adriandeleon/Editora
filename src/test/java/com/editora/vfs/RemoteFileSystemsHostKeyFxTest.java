@@ -2,6 +2,8 @@ package com.editora.vfs;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.PublicKey;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +13,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
+import org.apache.sshd.client.config.hosts.KnownHostDigest;
+import org.apache.sshd.client.config.hosts.KnownHostHashValue;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.mac.Mac;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.password.AcceptAllPasswordAuthenticator;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
@@ -86,14 +92,7 @@ class RemoteFileSystemsHostKeyFxTest {
     }
 
     private static RemoteFileSystems.Result connectAndWait(RemoteFileSystems engine, int port) throws Exception {
-        AtomicReference<RemoteFileSystems.Result> got = new AtomicReference<>();
-        CountDownLatch done = new CountDownLatch(1);
-        engine.connect(connection(port), "pw".toCharArray(), r -> {
-            got.set(r);
-            done.countDown();
-        });
-        assertTrue(done.await(30, TimeUnit.SECONDS), "the connect attempt should have reported back");
-        return got.get();
+        return connectAndWait(engine, connection(port));
     }
 
     /**
@@ -282,5 +281,87 @@ class RemoteFileSystemsHostKeyFxTest {
         }
         assertTrue(shown.get().startsWith("127.0.0.1:" + server.getPort() + " "), shown.get());
         assertTrue(shown.get().contains("SHA256:"), "an OpenSSH-style fingerprint: " + shown.get());
+    }
+
+    /**
+     * OpenSSH looks a host up in {@code known_hosts} by its lower-cased name, and Debian and Ubuntu write the entries
+     * hashed ({@code HashKnownHosts yes}). A config with {@code HostName Adrians-MacBook-Pro.local} therefore has its
+     * key filed under the hash of {@code adrians-macbook-pro.local}. MINA hashes the name exactly as given, so Editora
+     * missed the entry and asked the trust-on-first-use question about a host ssh already trusts (seen 2026-12-04 on a
+     * real Mac). Here: a hashed entry for {@code [localhost]:port}, reached through {@code HostName LocalHost}.
+     */
+    @Test
+    void aMixedCaseHostNameFindsItsLowerCaseHashedEntry(@TempDir Path dir) throws Exception {
+        SshServer server = sftpServer(dir.resolve("host.ser"), 0);
+        int port = server.getPort();
+        Path knownHosts = dir.resolve("known_hosts");
+        Files.writeString(knownHosts, hashedEntry("[localhost]:" + port, hostKey(dir.resolve("host.ser"))) + "\n");
+        Files.writeString(dir.resolve("config"), "Host mac\n  HostName LocalHost\n  Port " + port + "\n");
+        AtomicInteger asked = new AtomicInteger();
+        fs = new RemoteFileSystems(
+                (host, p, keyType, fingerprint) -> {
+                    asked.incrementAndGet();
+                    return false; // ssh trusts this host already: being asked at all is the bug
+                },
+                knownHosts);
+        try {
+            RemoteFileSystems.Result r = connectAndWait(fs, aliasConnection("mac", port));
+            assertTrue(r.ok(), "the host ssh already trusts should connect: " + r.error());
+            assertEquals(0, asked.get(), "a host whose key is in known_hosts must not be asked about");
+        } finally {
+            server.stop(true);
+        }
+    }
+
+    /** And a host trusted here is written as ssh writes it: lower-cased, so ssh finds it whichever way it hashes. */
+    @Test
+    void anAcceptedMixedCaseHostIsRecordedLowerCased(@TempDir Path dir) throws Exception {
+        SshServer server = sftpServer(dir.resolve("host.ser"), 0);
+        int port = server.getPort();
+        Path knownHosts = dir.resolve("known_hosts");
+        Files.writeString(dir.resolve("config"), "Host mac\n  HostName LocalHost\n  Port " + port + "\n");
+        fs = new RemoteFileSystems((host, p, keyType, fingerprint) -> true, knownHosts);
+        try {
+            assertTrue(connectAndWait(fs, aliasConnection("mac", port)).ok());
+        } finally {
+            server.stop(true);
+        }
+        String written = Files.readString(knownHosts);
+        assertTrue(written.contains("[localhost]:" + port), written);
+        assertFalse(written.contains("LocalHost"), written);
+    }
+
+    private static RemoteConnection aliasConnection(String alias, int port) {
+        return new RemoteConnection(alias, port, "tester", RemoteConnection.AuthMethod.PASSWORD, "", "probe", "");
+    }
+
+    private static RemoteFileSystems.Result connectAndWait(RemoteFileSystems engine, RemoteConnection conn)
+            throws Exception {
+        AtomicReference<RemoteFileSystems.Result> got = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+        engine.connect(conn, "pw".toCharArray(), r -> {
+            got.set(r);
+            done.countDown();
+        });
+        assertTrue(done.await(30, TimeUnit.SECONDS), "the connect attempt should have reported back");
+        return got.get();
+    }
+
+    private static PublicKey hostKey(Path hostKeyFile) throws Exception {
+        return new SimpleGeneratorHostKeyProvider(hostKeyFile)
+                .loadKeys(null)
+                .iterator()
+                .next()
+                .getPublic();
+    }
+
+    /** A {@code known_hosts} line as OpenSSH hashes it: {@code |1|salt|HMAC-SHA1(salt, name)} then the key. */
+    private static String hashedEntry(String name, PublicKey key) throws Exception {
+        Mac mac = KnownHostDigest.SHA1.create();
+        byte[] salt = new byte[mac.getDefaultBlockSize()];
+        new SecureRandom().nextBytes(salt);
+        byte[] digest = KnownHostHashValue.calculateHashValue(name, 22, mac, salt);
+        StringBuilder line = KnownHostHashValue.append(new StringBuilder(), KnownHostDigest.SHA1, salt, digest);
+        return PublicKeyEntry.appendPublicKeyEntry(line.append(' '), key).toString();
     }
 }

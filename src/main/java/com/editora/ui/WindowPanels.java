@@ -216,6 +216,8 @@ final class WindowPanels {
         panel.setMapServerSymbols(file -> mc.structurePanel == null ? null : mc.structurePanel.serverSymbolsFor(file));
         panel.shareIndexes(mc.indexCoordinator, mc.lspManager); // "@name" in the Map; Search Everywhere's files
         mc.lspCoordinator.setOnProblemsShown(panel::setMapProblems); // the Problems window's errors and warnings
+        mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
+        panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
         panel.setMapCardAids(
                 () -> { // the Map's code cards read as the editor does: its settings
                     Settings s = mc.config.getSettings();

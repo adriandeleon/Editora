@@ -405,6 +405,12 @@ final class TodoCoordinator {
             host.setStatus(tr("todo.scanning"));
         }
         service.scan(compiled, root, open, outcome -> {
+            if (root != null) {
+                onProjectTodos.accept(outcome); // the Project Map marks the project's TODOs too
+            }
+            if (panel == null && !ops.isToolWindowOpen()) {
+                return; // asked for the Map alone: no window to fill, nothing to say
+            }
             panel().setResults(outcome);
             if (!quiet) {
                 host.setStatus(
@@ -413,6 +419,30 @@ final class TodoCoordinator {
                                 : tr("todo.summary", outcome.totalMatches(), outcome.fileCount()));
             }
         });
+    }
+
+    /** Told each project scan's outcome (the Project Map's TODO marks); nothing by default. */
+    private Consumer<TodoService.Outcome> onProjectTodos = outcome -> {};
+
+    /** Where each project scan's outcome goes besides the TODO window: the Project Map (Map gaps round 3, item 5). */
+    void setOnProjectTodos(@Nullable Consumer<TodoService.Outcome> sink) {
+        onProjectTodos = sink == null ? outcome -> {} : sink;
+    }
+
+    /**
+     * The Project Map asks for the project's TODOs: a quiet project scan, whose outcome fills the TODO window too
+     * when it is open (one scan for both: the service drops a scan a newer one supersedes). Nothing without a
+     * project, and an empty answer while TODO highlighting is off.
+     */
+    void scanForMap() {
+        if (ops.projectRoot() == null) {
+            return;
+        }
+        if (!host.settings().isTodoHighlight()) {
+            onProjectTodos.accept(new TodoService.Outcome(List.of(), 0, 0, false));
+            return;
+        }
+        runScan(true);
     }
 
     /** One-off TODO scan for the MCP bridge — same scope/patterns as {@link #runScan} but delivering the
