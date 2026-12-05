@@ -287,6 +287,7 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnComposerFocus(this::refreshContextChip);
             panel.setOnInsertCode(this::insertCode);
             panel.setOnCodeToTab(ops::openCodeTab);
+            panel.setPictureSaver(AgentCoordinator::savePicture);
             refreshContextChip();
             applyPanelFont();
         }
@@ -635,7 +636,17 @@ final class AgentCoordinator implements AcpClient.Host {
                         return c.prompt(sid, composed);
                     }
                     // Problems, a diff and the like are read from the window and git off the FX thread.
-                    return CompletableFuture.supplyAsync(() -> attachments(attached, folder), mentionExec)
+                    boolean images = c.acceptsImages();
+                    return CompletableFuture.supplyAsync(
+                                    () -> attachments(
+                                            attached,
+                                            folder,
+                                            images,
+                                            note -> Platform.runLater(() -> {
+                                                panel().appendLine(note);
+                                                host.setStatus(note);
+                                            })),
+                                    mentionExec)
                             .thenCompose(blocks -> c.prompt(sid, composed, blocks));
                 })
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
@@ -1488,6 +1499,21 @@ final class AgentCoordinator implements AcpClient.Host {
      * problems and the Git changes as text. {@code folder} is the session's, for the diff and for relative names.
      */
     List<AcpJson.Attachment> attachments(List<AgentMention> mentions, @Nullable Path folder) {
+        return attachments(mentions, folder, true, note -> {});
+    }
+
+    /** Most bytes of a text file the user attached that are sent. */
+    static final int MAX_UPLOAD_BYTES = 256 * 1024;
+
+    /** Most bytes of an image the user attached. */
+    static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+    /**
+     * As {@link #attachments(List, Path)}, for an agent that takes images or not ({@code images}); {@code skipped}
+     * hears why a file the user attached was not sent (too large, not text, an image the agent cannot take).
+     */
+    List<AcpJson.Attachment> attachments(
+            List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
         List<AcpJson.Attachment> out = new ArrayList<>();
         com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
         for (AgentMention m : mentions) {
@@ -1518,6 +1544,14 @@ final class AgentCoordinator implements AcpClient.Host {
                 case PROBLEMS_PROJECT ->
                     out.add(new AcpJson.Attachment(
                             "editora:problems", m.label(), problemsText(bridge, openFiles(bridge))));
+                case UPLOAD -> {
+                    if (path != null) {
+                        AcpJson.Attachment a = upload(path, images, skipped);
+                        if (a != null) {
+                            out.add(a);
+                        }
+                    }
+                }
                 case GIT_DIFF -> {
                     Path root = ops.projectRoot() != null ? ops.projectRoot() : folder;
                     String diff =
@@ -1529,6 +1563,111 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         return out;
     }
+
+    /**
+     * What a file the user attached sends: an image as an image (when the agent takes them), any other file as its
+     * text. Null, with the reason to {@code skipped}, for a file that is gone, too large, not text, or an image the
+     * agent cannot take. Off the FX thread.
+     */
+    static AcpJson.@Nullable Attachment upload(Path file, boolean images, Consumer<String> skipped) {
+        String name = file.getFileName() == null
+                ? file.toString()
+                : file.getFileName().toString();
+        try {
+            if (!Files.isRegularFile(file)) {
+                skipped.accept(tr("agent.upload.gone", name));
+                return null;
+            }
+            long size = Files.size(file);
+            if (AgentMention.isImage(file)) {
+                if (!images) {
+                    skipped.accept(tr("agent.upload.noImages", name));
+                    return null;
+                }
+                if (size > MAX_IMAGE_BYTES) {
+                    skipped.accept(tr("agent.upload.tooLarge", name));
+                    return null;
+                }
+                String mime = mimeOf(name);
+                return AcpJson.Attachment.image(
+                        file.toUri().toString(),
+                        name,
+                        mime,
+                        java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(file)));
+            }
+            if (size > MAX_UPLOAD_BYTES) {
+                skipped.accept(tr("agent.upload.tooLarge", name));
+                return null;
+            }
+            byte[] bytes = Files.readAllBytes(file);
+            if (looksBinary(bytes)) {
+                skipped.accept(tr("agent.upload.notText", name));
+                return null;
+            }
+            return new AcpJson.Attachment(
+                    file.toUri().toString(), name, new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException e) {
+            skipped.accept(tr("agent.upload.gone", name));
+            return null;
+        }
+    }
+
+    /** Whether {@code bytes} look like a binary file: a NUL byte in their first 8 KiB. Pure. */
+    static boolean looksBinary(byte[] bytes) {
+        for (int i = 0; i < Math.min(bytes.length, 8192); i++) {
+            if (bytes[i] == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The MIME type of an image file name. Pure. */
+    static String mimeOf(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        if (n.endsWith(".gif")) {
+            return "image/gif";
+        }
+        if (n.endsWith(".webp")) {
+            return "image/webp";
+        }
+        return "image/png";
+    }
+
+    /**
+     * Saves a picture pasted into the prompt as a PNG of its own, in a folder only this user can open, deleted when
+     * Editora exits; {@code then} hears its file (null: it could not be saved), on the FX thread.
+     */
+    static void savePicture(javafx.scene.image.Image image, Consumer<@Nullable Path> then) {
+        // The pixels copied here, on the FX thread (an Image is the toolkit's); encoded and written off it.
+        int w = (int) image.getWidth();
+        int h = (int) image.getHeight();
+        java.awt.image.BufferedImage pixels = new java.awt.image.BufferedImage(
+                Math.max(1, w), Math.max(1, h), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        javafx.scene.image.PixelReader reader = image.getPixelReader();
+        if (reader != null && w > 0 && h > 0) {
+            int[] argb = new int[w * h];
+            reader.getPixels(0, 0, w, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, w);
+            pixels.setRGB(0, 0, w, h, argb, 0, w);
+        }
+        OffFx.then(
+                PICTURE_SITE,
+                () -> {
+                    Path dir = Files.createTempDirectory("editora-pasted-");
+                    dir.toFile().deleteOnExit();
+                    Path file = dir.resolve("pasted-" + System.currentTimeMillis() + ".png");
+                    javax.imageio.ImageIO.write(pixels, "png", file.toFile());
+                    file.toFile().deleteOnExit();
+                    return file;
+                },
+                answer -> then.accept(answer.value()));
+    }
+
+    /** The name a pasted picture is saved under, off the JavaFX thread. */
+    static final String PICTURE_SITE = "AgentCoordinator.pastedPicture";
 
     private static String relativeName(Path path, @Nullable Path folder) {
         try {

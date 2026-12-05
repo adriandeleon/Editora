@@ -143,7 +143,25 @@ public final class AcpJson {
      * @param name how it is named to the agent
      */
     public record Attachment(
-            String uri, String name, @Nullable String text) {}
+            String uri,
+            String name,
+            @Nullable String text,
+            @Nullable String mimeType,
+            @Nullable String data) {
+
+        public Attachment(String uri, String name, @Nullable String text) {
+            this(uri, name, text, null, null);
+        }
+
+        /** An image the user attached: its bytes, base64, sent as an {@code image} block. */
+        public static Attachment image(String uri, String name, String mimeType, String base64) {
+            return new Attachment(uri, name, null, mimeType, base64);
+        }
+
+        public boolean isImage() {
+            return data != null;
+        }
+    }
 
     /**
      * {@code session/prompt}: the text, then each attachment. Text an agent cannot take as an embedded
@@ -155,7 +173,13 @@ public final class AcpJson {
         ArrayNode prompt = m.createArrayNode();
         prompt.addObject().put("type", "text").put("text", text);
         for (Attachment a : attachments) {
-            if (a.text() == null) {
+            if (a.isImage()) {
+                prompt.addObject()
+                        .put("type", "image")
+                        .put("mimeType", a.mimeType())
+                        .put("data", a.data())
+                        .put("uri", a.uri());
+            } else if (a.text() == null) {
                 prompt.addObject()
                         .put("type", "resource_link")
                         .put("uri", a.uri())

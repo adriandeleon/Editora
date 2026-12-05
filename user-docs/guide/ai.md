@@ -236,6 +236,15 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
   symbols from the [project index](/docs/code-navigation#go-to-symbol-in-project). Up and Down move in the list,
   Enter or Tab attaches, Esc closes it. A file or a symbol is sent as a link
   the agent reads; the selection, problems and Git changes are sent as text.
+- **📎 Attach files** adds files from anywhere on disk to the prompt; you can
+  also drop files on the panel, or paste them (or a screenshot) into the
+  prompt. Each shows as a chip. A text file goes with the prompt as its text
+  (up to 256 KB); an image (PNG, JPEG, GIF, WebP, up to 5 MB) goes as a picture
+  to an agent that reads images, such as Claude Code. A file that is too
+  large, not text, or an image for an agent that does not read images (the
+  Editora Agent's DeepSeek models do not) is not sent, and the transcript
+  says so. A pasted screenshot is saved to a private temporary file, deleted
+  when Editora exits.
 - Typing `/` at the start of the prompt lists commands: `/new`, `/model`,
   `/mode`, `/agent`, `/history`, `/review`, `/undo`, `/copy`, and the commands
   the agent offers (an agent's own command is typed out for you to send).

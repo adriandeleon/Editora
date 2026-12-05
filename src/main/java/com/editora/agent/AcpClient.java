@@ -185,6 +185,11 @@ public final class AcpClient {
     /** {@code initialize} — must be the first request on a fresh process. */
     public CompletableFuture<JsonNode> initialize() {
         return request("initialize", AcpJson.initializeParams(mapper)).thenApply(result -> {
+            images = result != null
+                    && result.path("agentCapabilities")
+                            .path("promptCapabilities")
+                            .path("image")
+                            .asBoolean(false);
             embeddedContext = result != null
                     && result.path("agentCapabilities")
                             .path("promptCapabilities")
@@ -196,6 +201,13 @@ public final class AcpClient {
 
     /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */
     private volatile boolean embeddedContext;
+
+    /** Whether the agent takes {@code image} blocks in a prompt (it said so at {@code initialize}). */
+    private volatile boolean images;
+
+    public boolean acceptsImages() {
+        return images;
+    }
 
     boolean embeddedContext() {
         return embeddedContext;
