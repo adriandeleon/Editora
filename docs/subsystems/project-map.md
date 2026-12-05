@@ -1130,6 +1130,20 @@ on the FX thread. Folders match the Bookmarks and Personal Notes chips in their 
 mode `git status` names a new folder (`? deep/`), not the files in it, so every row below a path reported as
 untracked counts as untracked (`MapSurface.gitStatusOf`): it matches the Git chip and carries the "U" letter.
 
+**Explain with AI** (Map gaps round 3, item 7). `ProjectMapView.MapAi` is the window's AI, set by `WindowPanels`
+through `ProjectPanel.setMapAi`: `available()` is `AiCoordinator.isActionsAvailable()`, and the two explain calls go to
+`AiCoordinator.explainCodeForMap` / `explainFolderForMap` (the editor's explain prompt, and `AiRequests`'
+`explainFolderSystem` / `explainFolderUser`), which share the editor's readiness check, busy flag, stop handling and
+provenance line and return false when nothing started. An encrypted file — by its extension, or an open tab that is
+encrypted — is refused before anything is sent (ADR 0017). A code card's menu row (`LinkActions.explainWithAi` →
+`MapCards.Host.explainCard`) sends the text the card shows; a folder row's (`explainFolder`) lists the folder off the
+FX thread (`folderListing`: hidden entries left out, at most `EXPLAIN_MAX_ENTRIES`, the README's first
+`EXPLAIN_MAX_README` bytes). The answer streams into the Documentation card (`MapCards.openExplanationCard`,
+`ProjectMapDocCard.showExplanation` / `updateExplanation`, titled `project.map.explain.title`), opened on the first
+words beside the card asked from and drawn again at most every `EXPLAIN_REDRAW`; a card closed or given other
+documentation meanwhile is left alone. Both rows are greyed with `row.unavailable.aiOff` without a provider. Tests:
+`MapAiExplainFxTest`.
+
 **Problems on the Map** (Map code browser round 2). The rows show the errors and warnings the editor's Problems window
 holds — open files', or the whole project's with its project-wide option — as it holds them (`LspCoordinator`
 tells the Map each time they change, `setOnProblemsShown` → `ProjectPanel.setMapProblems` →

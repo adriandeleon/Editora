@@ -109,6 +109,8 @@ final class MapMenuCommands {
             "projectMap.showCallHierarchy",
             "projectMap.showTypeHierarchy",
             "projectMap.showSymbolGraph",
+            "projectMap.explainWithAi",
+            "projectMap.explainFolderWithAi",
             "projectMap.keepDocumentation",
             "projectMap.editorDefinition",
             "projectMap.editorReferences",

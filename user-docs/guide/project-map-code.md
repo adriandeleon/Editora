@@ -307,6 +307,17 @@ them; their tooltip says how many. The **Problems** chip in the filter row
 whole project's problems, opening each one's card; typed in a card they go
 through that card's problems first.
 
+## Explain with AI
+
+With an [AI provider](/docs/ai) set up, **Explain with AI** in a code card's
+menu (`projectMap.explainWithAi`) sends the code the card shows — a whole file,
+or one declaration's lines — and the explanation streams into the
+Documentation card beside it, titled *Explanation*, with the provider and model
+at the end. **Explain Folder with AI** in a folder row's menu
+(`projectMap.explainFolderWithAi`) sends the folder's listing and its README
+and explains what the folder is for. Without a provider both rows are greyed
+out and say why. An encrypted file is never sent.
+
 ## Following the debugger
 
 When a debug session pauses while the Map window is open, the Map opens the card

@@ -163,6 +163,14 @@ final class MapCards {
             return false;
         }
 
+        /** Whether an AI provider is set up and answers (the cards' Explain with AI; round 3, item 7). */
+        default boolean aiAvailable() {
+            return false;
+        }
+
+        /** Explain with AI on {@code card}: its code, explained in the Documentation card beside it. */
+        default void explainCard(ProjectMapPreview card) {}
+
         /** Whether the map flows across (left to right or back): connectors and cards then sit beside a row. */
         boolean horizontalFlow();
 
@@ -649,6 +657,16 @@ final class MapCards {
         }
 
         @Override
+        public boolean aiAvailable() {
+            return host.aiAvailable();
+        }
+
+        @Override
+        public void explainWithAi(ProjectMapPreview card) {
+            host.explainCard(card);
+        }
+
+        @Override
         public void say(String message) {
             host.status(message);
         }
@@ -713,6 +731,18 @@ final class MapCards {
      */
     ProjectMapDocCard openDocCard(
             @Nullable Region beside, Path file, int line, @Nullable String name, String markdown) {
+        return openDocCard(beside, file, card -> card.show(file, line, name, markdown, this::openUrl));
+    }
+
+    /**
+     * Opens the Documentation card on an AI explanation of {@code name} (of {@code file}; round 3, item 7), empty until
+     * the answer streams in through {@link ProjectMapDocCard#updateExplanation}, as {@link #openDocCard} places it.
+     */
+    ProjectMapDocCard openExplanationCard(@Nullable Region beside, Path file, String name) {
+        return openDocCard(beside, file, card -> card.showExplanation(file, name, "", this::openUrl));
+    }
+
+    private ProjectMapDocCard openDocCard(@Nullable Region beside, Path file, Consumer<ProjectMapDocCard> fill) {
         ProjectMapDocCard card = docCard;
         boolean created = card == null;
         if (card == null) {
@@ -721,7 +751,7 @@ final class MapCards {
             adoptSoloCard(made, this::closeDocCard);
             card = made;
         }
-        card.show(file, line, name, markdown, this::openUrl);
+        fill.accept(card);
         if (created || beside != null) {
             card.place(besidePlacement(
                     card,

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
+  and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
+  Documentation card beside it. Encrypted files are never sent.
 - **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
   a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
