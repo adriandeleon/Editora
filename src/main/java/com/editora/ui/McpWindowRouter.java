@@ -262,8 +262,19 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public @Nullable String editBuffer(
+            @Nullable String path, String oldText, String newText, boolean replaceAll, @Nullable String agent) {
+        return forPath(path).editBuffer(path, oldText, newText, replaceAll, agent);
+    }
+
+    @Override
     public @Nullable String replaceBuffer(@Nullable String path, String newText) {
         return forPath(path).replaceBuffer(path, newText);
+    }
+
+    @Override
+    public @Nullable String replaceBuffer(@Nullable String path, String newText, @Nullable String agent) {
+        return forPath(path).replaceBuffer(path, newText, agent);
     }
 
     @Override

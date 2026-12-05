@@ -17,7 +17,11 @@ public final class CollabClient {
 
     /** An edit to send to the host: made on the host's document at {@code revision}; the guest's {@code seq}-th. */
     public record Submit(
-            int revision, long seq, TextOp op, @Nullable Selection selection) {}
+            int revision,
+            long seq,
+            TextOp op,
+            @Nullable Selection selection,
+            @Nullable String as) {}
 
     private int revision;
     private long nextSeq = 1;
@@ -26,6 +30,10 @@ public final class CollabClient {
     private @Nullable TextOp buffer;
     private @Nullable Selection bufferSelection;
     private @Nullable Selection pendingPresence;
+    /** The AI agent that made the edit in flight, or null for the person. */
+    private @Nullable String outstandingAs;
+    /** The agent that made every buffered edit, or null when the person made one of them. */
+    private @Nullable String bufferAs;
 
     /** A client whose document is the host's at {@code revision}. */
     public CollabClient(int revision) {
@@ -50,12 +58,22 @@ public final class CollabClient {
      * waits in the buffer for the in-flight one's ack.
      */
     public @Nullable Submit applyLocal(TextOp op, @Nullable Selection after) {
+        return applyLocal(op, after, null);
+    }
+
+    /**
+     * As above, for an edit AI agent {@code as} made through this guest's Editora (null: the person). Edits buffered
+     * together go as one: as the agent's only when the agent made each of them.
+     */
+    public @Nullable Submit applyLocal(TextOp op, @Nullable Selection after, @Nullable String as) {
         pendingPresence = null; // the edit carries the newer selection
         if (outstanding == null) {
             outstanding = op;
             outstandingSeq = nextSeq++;
-            return new Submit(revision, outstandingSeq, op, after);
+            outstandingAs = as;
+            return new Submit(revision, outstandingSeq, op, after, as);
         }
+        bufferAs = buffer == null || java.util.Objects.equals(bufferAs, as) ? as : null;
         buffer = buffer == null ? op : buffer.compose(op);
         bufferSelection = after;
         return null;
@@ -104,9 +122,11 @@ public final class CollabClient {
         }
         outstanding = buffer;
         outstandingSeq = nextSeq++;
-        Submit next = new Submit(revision, outstandingSeq, buffer, bufferSelection);
+        outstandingAs = bufferAs;
+        Submit next = new Submit(revision, outstandingSeq, buffer, bufferSelection, bufferAs);
         buffer = null;
         bufferSelection = null;
+        bufferAs = null;
         return next;
     }
 
@@ -144,7 +164,7 @@ public final class CollabClient {
      * nothing is in flight.
      */
     public @Nullable Submit unacknowledged() {
-        return outstanding == null ? null : new Submit(revision, outstandingSeq, outstanding, null);
+        return outstanding == null ? null : new Submit(revision, outstandingSeq, outstanding, null, outstandingAs);
     }
 
     /**

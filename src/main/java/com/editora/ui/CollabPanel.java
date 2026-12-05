@@ -108,7 +108,9 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         HBox buttons = new HBox(6, invite, stop);
         VBox box = new VBox(6, title, buttons);
         for (SessionMessage.Who w : h.share().people()) {
-            box.getChildren().add(person(h, w, w.host(), !w.host() ? () -> actions.remove(h, w.name()) : null));
+            // An agent leaves with its owner: Remove is for people.
+            boolean removable = !w.host() && w.agentOf() == null;
+            box.getChildren().add(person(h, w, w.host(), removable ? () -> actions.remove(h, w.name()) : null));
         }
         box.getStyleClass().add("collab-section");
         return box;
@@ -146,9 +148,11 @@ final class CollabPanel extends VBox implements ToolWindowContent {
     private Node person(Object session, SessionMessage.Who w, boolean me, @Nullable Runnable remove) {
         Label name = new Label(w.name());
         name.getStyleClass().add("collab-person-name");
-        String role = w.host()
-                ? Messages.tr("collab.panel.host")
-                : w.viewer() ? Messages.tr("collab.panel.viewer") : Messages.tr("collab.panel.editor");
+        String role = w.agentOf() != null
+                ? Messages.tr("collab.panel.agent", w.agentOf())
+                : w.host()
+                        ? Messages.tr("collab.panel.host")
+                        : w.viewer() ? Messages.tr("collab.panel.viewer") : Messages.tr("collab.panel.editor");
         Label where = new Label(role + (w.doc() != null ? " · " + w.doc() : ""));
         where.getStyleClass().add("collab-person-where");
         Region grow = new Region();

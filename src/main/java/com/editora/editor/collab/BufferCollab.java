@@ -120,6 +120,10 @@ public final class BufferCollab implements DocumentPort {
     private final ChangeListener<Integer> caretMoved = (o, a, b) -> caretMoved();
     private Map<String, Selection> peers = Map.of();
     private final Map<String, Long> activeAt = new HashMap<>();
+
+    /** The AI agent making the edits now (set around them, {@link #byAgent}), or null for the person. */
+    private @Nullable String agent;
+
     private List<PresenceOverlay.Wash> washes = new ArrayList<>();
     /** Text the others changed this session, by colour, kept through every edit: the overlay's line bars. */
     private List<PresenceOverlay.Wash> authored = new ArrayList<>();
@@ -318,13 +322,62 @@ public final class BufferCollab implements DocumentPort {
         }
         washes = moved(washes, op);
         authored = moved(authored, op);
-        Selection after = selection();
+        String by = agent;
+        // An agent's caret is where its edit ended, not the person's; the person's own caret stays theirs.
+        Selection after = by == null ? selection() : agentCaret(op);
         if (hostEnd != null) {
-            hostEnd.localEdit(op, after);
+            hostEnd.localEdit(op, after, by);
         } else if (guestEnd != null) {
-            guestEnd.localEdit(op, after);
+            guestEnd.localEdit(op, after, by);
+        }
+        if (by != null) {
+            String name = com.editora.collab.AgentNames.clean(by);
+            String owner = hostEnd != null ? hostEnd.self() : guestEnd != null ? guestEnd.self() : null;
+            if (name != null && owner != null) {
+                tint(op, com.editora.collab.AgentNames.of(name, owner)); // here too, as the others see it
+            }
         }
         repaint();
+    }
+
+    /** Where an agent's edit left its caret: after the last text it put in, else where it took text out. */
+    private static Selection agentCaret(TextOp op) {
+        List<int[]> inserted = op.insertedRanges();
+        return Selection.caret(inserted.isEmpty() ? op.firstChange() : inserted.getLast()[1]);
+    }
+
+    /** Washes and attributes the text {@code op} put in to {@code peer}, as {@link #applyRemote} does. */
+    private void tint(TextOp op, String peer) {
+        long now = clock.getAsLong();
+        for (int[] r : op.insertedRanges()) {
+            PresenceOverlay.Wash fresh = new PresenceOverlay.Wash(r[0], r[1], PresenceOverlay.laneOf(peer), now);
+            washes = joined(washes, fresh);
+            authored = joined(authored, fresh);
+        }
+        if (authored.size() > MAX_AUTHORED) {
+            authored = new ArrayList<>(authored.subList(authored.size() - MAX_AUTHORED, authored.size()));
+        }
+        activeAt.put(peer, now);
+    }
+
+    /**
+     * Runs {@code edit} — an AI agent's change to {@code buffer} (an MCP tool's, an accepted proposal) — as agent
+     * {@code agent}'s: if the buffer is in a live session, the others see the edit as the agent's, a participant of
+     * its own, and so does this person. A buffer in no session is simply edited. FX thread.
+     */
+    public static void byAgent(EditorBuffer buffer, @Nullable String agent, Runnable edit) {
+        BufferCollab side = of(buffer);
+        if (side == null || agent == null || agent.isBlank()) {
+            edit.run();
+            return;
+        }
+        String before = side.agent;
+        side.agent = agent;
+        try {
+            edit.run();
+        } finally {
+            side.agent = before;
+        }
     }
 
     private void caretMoved() {

@@ -69,6 +69,18 @@ formatting stay off. `ui/CollabLanguage.Guest` is that `RemoteDocument`; `Collab
 - A file a guest opened is a background tab on the host, whose server sync normally waits to be shown:
   `LspCoordinator.syncShared` opens it at once.
 
+## AI agents as participants
+
+An edit an MCP client makes (`edit_buffer`, `replace_whole_buffer`, an accepted proposal) runs inside
+`BufferCollab.byAgent(buffer, clientName, …)`; the buffer's batch then goes to its endpoint as the agent's
+(`HostEndpoint.localEdit(op, after, agent)`, `GuestEndpoint.localEdit(…, agent)`, carried as `Submit.as`). The host
+names the participant `AgentNames.of(agent, owner)` — "Claude Code · Hana" — from the name the owner was let in
+under, never from what the guest sends, and cleans the agent's part (no control characters, no separator, 64
+characters). Edits buffered together go as the agent's only when the agent made each of them (`CollabClient`). The
+agent's caret is where its edit ended; its text is tinted in its colour on every side, its own included.
+`HostShare.people()` lists agents after their owner (`Who.agentOf`); a guest's agents leave with it (and their carets
+go, `Gone`). Undo is unchanged: an agent's edit is in its owner's undo history, as without a session.
+
 ## Through an SSH host
 
 `ui/CollabRelay`: the host's login to an SSH host forwards a port on its loopback interface back to the session
