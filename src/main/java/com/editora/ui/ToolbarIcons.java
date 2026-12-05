@@ -42,6 +42,7 @@ final class ToolbarIcons {
             case "problems" -> Icons.problems();
             case "todo" -> Icons.todo();
             case "bookmark" -> Icons.bookmark();
+            case "collaboration" -> Icons.account(); // Live Collab, as its tool window's icon
             case "structure" -> Icons.structure();
             case "zen" -> Icons.zen();
             default -> Icons.fileSheet();

@@ -1374,8 +1374,9 @@ public class MainController implements McpBridge {
         toolWindows.register(bookmarksToolWindow);
         toolWindows.register(notesToolWindow);
         toolWindows.register(reviewsToolWindow, false); // stripe off by default: opened from its command or a thread
-        toolWindows.register(collabToolWindow, false); // available while this window shares or has joined
-        toolWindows.setAvailable(collabToolWindow, false);
+        // Stripe icon off by default (Settings → Tool Windows shows it); always available: with nothing shared or
+        // joined it offers Share Project and Join.
+        toolWindows.register(collabToolWindow, false);
         toolWindows.register(commitToolWindow);
         toolWindows.register(gitLogToolWindow);
         toolWindows.register(githubToolWindow, false); // stripe off by default; available inside a GitHub repo

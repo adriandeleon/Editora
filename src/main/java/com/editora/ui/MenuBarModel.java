@@ -879,6 +879,7 @@ final class MenuBarModel {
                                 "tool.problems",
                                 "tool.todo",
                                 "tool.bookmarks",
+                                "tool.collaboration",
                                 SEPARATOR,
                                 "tool.terminal",
                                 "terminal.new",
