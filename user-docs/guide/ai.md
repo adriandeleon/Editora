@@ -74,8 +74,9 @@ bundled**. Each client has a card with its command and a line saying whether
 it is there, for example *claude-code-acp: found (/usr/local/bin/claude-code-acp)*
 or *gemini: not found*; the card of the client in use is marked **In use**.
 
-Seven clients have cards. Pick one in the **Active agent client** list; a card's
-command field replaces its default command.
+Pick a client in the **Active agent client** list. Seven are external tools
+with cards of their own, where the command field replaces the default command;
+the eighth, the [Editora Agent](#editora-agent), is built in.
 
 | Client | Default command |
 | --- | --- |
@@ -86,6 +87,7 @@ command field replaces its default command.
 | Qwen Code | `qwen --acp` |
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
+| Editora Agent | none: it runs inside Editora |
 
 - While the [MCP server](/docs/mcp) is on, each new session also gets
   **Editora's own tools**: your open files, edits you can undo or approve,
@@ -133,6 +135,64 @@ command field replaces its default command.
   tool result keeps its start and says how much was cut), and the whole
   transcript up to 1,000,000 characters or 2,000 entries, the oldest going
   first.
+
+### Editora Agent
+
+The **Editora Agent** is Editora's own agent. It runs inside the editor, with
+nothing to install, and talks to a model provider you choose on its card in
+**Settings → AI Agent**, with its own key and model, separate from AI Actions:
+
+| Provider | Endpoint | Key |
+| --- | --- | --- |
+| DeepSeek (the default) | `https://api.deepseek.com/chat/completions` | needed |
+| OpenRouter | `https://openrouter.ai/api/v1/chat/completions` | needed |
+| LM Studio / Bionic | `http://127.0.0.1:1234/v1/chat/completions` | optional |
+| Custom | any OpenAI-compatible chat-completions URL; a server URL or a `/v1` base is completed | optional |
+
+- Each prompt carries a short description of what you are looking at: the
+  active file, the caret line and the method or class around it, the
+  selection, the open files, and where a paused debugger stopped. So "what does
+  this do?" works without pasting code. **Include editor context in prompts**
+  turns that off too.
+- **It looks around the project the way you would in the editor:** a file's
+  **outline**, one symbol's source (**read_symbol**), **definition**,
+  **references** and **hover** from the language server, **workspace
+  symbols**, and for the rest **read_file**, **search**, **list_files**,
+  **diagnostics** and **git status**. Each call is a row in the panel.
+- **It changes code** with **edit_file** (exact text, replaced once unless it
+  asks for every occurrence), **write_file** (a new file, or a short one
+  whole) and **rename_symbol** (the language server's rename, across files;
+  **Undo Last Refactoring** reverts it). Its edits follow the rules above for
+  every agent: an open file gets an undoable, unsaved edit, a file that is not
+  open is written after a Local History copy, and nothing it has not read is
+  overwritten. After each edit it gets the file's **errors and warnings from
+  the language server**, so it fixes what it broke without a build. It cannot
+  run commands yet.
+- **Modes**, in the panel's mode list: **Edit** (the default) changes files
+  without asking; **Ask** asks before each change, with **Allow for this
+  chat** to stop asking; **Plan** only looks and describes changes.
+- Language-server lookups open the file in a **background tab**, never your
+  active one, and those tabs close when the turn ends (a tab you changed or
+  switched to meanwhile stays). Every path stays inside the project folder,
+  and file reads see your unsaved text.
+- A turn stops after 40 model requests, or when the same tool call fails three
+  times in a row, and says so; your next message lets it go on.
+- The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
+  project's instructions.
+- The panel header shows what the chat has used and cost so far, for example
+  *$0.0031 · 12k / 128k tokens*. The cost uses the provider's own figure when
+  it gives one (OpenRouter), else its list price; a model without a known price
+  shows tokens only.
+- **Cost cap per chat** (default $0.50; 0 for none): once a chat has spent it,
+  the agent stops and says so instead of sending the next prompt. Start a new
+  chat, or raise the cap.
+- The model list in the panel header switches the model for the rest of the
+  chat. A setting changed in Settings applies from the next chat.
+- A chat lives as long as the agent: it cannot be resumed from the history
+  list after the agent stops.
+- The key is kept like the AI Actions keys, under
+  [Where API keys are kept](#where-api-keys-are-kept), and is refused over
+  plain `http` to anything but this machine.
 
 ### Adding code to the prompt
 
@@ -211,6 +271,11 @@ Pick a provider in Settings:
   AI Actions page and fill in its model (the preset needs one; AI Actions
   themselves need not be enabled). A changed model, endpoint or token applies
   from the next agent session.
+- **Editora Agent**: AI Actions use the [Editora Agent](#editora-agent)'s
+  provider, endpoint, model and key, so one DeepSeek or OpenRouter key serves
+  both. The fields on the AI Actions page show those values but cannot change
+  them; change them on the Editora Agent card. Inline completion uses the same
+  model.
 - **Codex**: use the user-installed `codex-acp` adapter and an existing Codex
   login for Explain, Rewrite, and commit-message generation. Install both with
   `npm install -g @agentclientprotocol/codex-acp @openai/codex`, then sign in
@@ -287,6 +352,13 @@ on (the default; `view.toggleAgentContext`), each prompt is also prefixed with
 the active file's path, the cursor line, and the first 200 characters of any
 selection. Anything else the agent reads, it requests itself, within the limits
 listed under [AI Agent](#ai-agent).
+
+The **Editora Agent** sends its conversation to the provider on its card: your
+prompts, its answers, the project's `AGENTS.md` and `CLAUDE.md`, with each
+prompt the editor description above (paths, the caret line and symbol, up to
+4,000 characters of selection, and the paused debugger frame), and the result
+of each tool it calls: the parts of the project's files, outlines, search hits,
+diagnostics and Git status it asked for, up to 20,000 characters each.
 
 The text of an open [encrypted file](/docs/encrypted-files#what-editora-keeps-out-of-an-encrypted-file)
 is never sent: AI actions refuse it, and the agent's editor context leaves its

@@ -18,7 +18,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * A stand-in ACP agent for tests: a child JVM that speaks the newline-delimited JSON-RPC of the Agent Client
- * Protocol on stdin/stdout and never contacts a model. The first argument picks how the session behaves; the
+ * Protocol on stdin/stdout and never contacts a model. {@link #server} runs the same agent in-process, over an
+ * {@link InProcessAcpTransport}, so one scenario exercises both transports. The first argument picks how the session behaves; the
  * text of each prompt picks what the turn does (see {@link #prompt}). Start it with {@link #command}.
  *
  * <p>Scenarios: {@code ok} (models and modes as catalogs), {@code bare} (a session with neither),
@@ -31,7 +32,39 @@ public final class FakeAcpAgent {
 
     private static final ObjectMapper M = new ObjectMapper();
 
-    private FakeAcpAgent() {}
+    /** Where this agent writes its messages (stdout in a child JVM, a pipe in-process). */
+    private final PrintStream out;
+
+    /** The folder the agent runs in: {@link #GATE} is looked for here. */
+    private final Path workDir;
+
+    private FakeAcpAgent(PrintStream out, Path workDir) {
+        this.out = out;
+        this.workDir = workDir;
+    }
+
+    /** The agent stopped as a process would by exiting with {@code code} ({@code #die}). */
+    private static final class Died extends RuntimeException {
+        final int code;
+
+        Died(int code) {
+            super("agent exited with " + code);
+            this.code = code;
+        }
+    }
+
+    /**
+     * The same agent for an {@link InProcessAcpTransport}. {@code exit} ends the agent at once (status 0); {@code #die}
+     * ends it by throwing (status 1), since an in-process agent has no exit code of its own to choose.
+     */
+    public static InProcessAcpTransport.Server server(String scenario) {
+        return (in, output, cwd) -> {
+            if (scenario.equals("exit")) {
+                return;
+            }
+            new FakeAcpAgent(new PrintStream(output, true, StandardCharsets.UTF_8), cwd).run(scenario, in);
+        };
+    }
 
     /** The command line that runs this class in a child JVM with the test classpath. */
     public static List<String> command(String scenario) {
@@ -60,8 +93,8 @@ public final class FakeAcpAgent {
     public static final String GATE = "release-session";
 
     /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
-    private static void awaitGate() throws Exception {
-        Path gate = Path.of("").toAbsolutePath().resolve(GATE);
+    private void awaitGate() throws Exception {
+        Path gate = workDir.resolve(GATE);
         try (java.nio.file.WatchService watch = gate.getFileSystem().newWatchService()) {
             gate.getParent().register(watch, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
             while (!java.nio.file.Files.exists(gate)) {
@@ -82,7 +115,15 @@ public final class FakeAcpAgent {
             System.exit(3);
         }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
-        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        try {
+            new FakeAcpAgent(System.out, Path.of("").toAbsolutePath()).run(scenario, System.in);
+        } catch (Died d) {
+            System.exit(d.code);
+        }
+    }
+
+    private void run(String scenario, java.io.InputStream input) throws Exception {
+        BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         String session = "sess-1";
         String model = "m1";
         String mode = "ask";
@@ -176,7 +217,7 @@ public final class FakeAcpAgent {
      * Plays one turn, chosen by a word in the prompt. Returns false when the turn stays open (it waits for a
      * cancel, or for the editor's answer to a request made here).
      */
-    private static boolean prompt(String session, JsonNode id, String text) {
+    private boolean prompt(String session, JsonNode id, String text) {
         if (text.contains("#stream")) {
             chunk(session, "Hello, ");
             chunk(session, "world.");
@@ -197,12 +238,12 @@ public final class FakeAcpAgent {
             update(session, "something_new", u -> u.put("x", 1));
             // Things a client must shrug off: blank and unparseable lines, a value that is not an object, an
             // answer nobody asked for, and a notification it does not know.
-            System.out.println();
-            System.out.println("this is not json");
-            System.out.println("[1,2,3]");
-            System.out.println("{\"jsonrpc\":\"2.0\",\"id\":424242,\"result\":{}}");
-            System.out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
-            System.out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
+            out.println();
+            out.println("this is not json");
+            out.println("[1,2,3]");
+            out.println("{\"jsonrpc\":\"2.0\",\"id\":424242,\"result\":{}}");
+            out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
+            out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
             chunk(session, " Done.");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
@@ -210,12 +251,12 @@ public final class FakeAcpAgent {
             chunk(session, "working");
             return false;
         } else if (text.contains("#die")) {
-            System.exit(7);
+            throw new Died(7);
         } else if (text.contains("#fail-bare")) {
             ObjectNode n = M.createObjectNode().put("jsonrpc", "2.0");
             n.set("id", id);
             n.putObject("error").put("code", -32000);
-            System.out.println(n);
+            out.println(n);
             return true;
         } else if (text.contains("#fail")) {
             error(id, "model overloaded");
@@ -303,54 +344,54 @@ public final class FakeAcpAgent {
         return info;
     }
 
-    private static void configUpdate(String session, String model, String mode) {
+    private void configUpdate(String session, String model, String mode) {
         ObjectNode message = M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
         ObjectNode params = message.putObject("params").put("sessionId", session);
         ObjectNode update = sessionInfo("configopts", session, model, mode);
         update.put("sessionUpdate", "config_option_update");
         params.set("update", update);
-        System.out.println(message);
+        out.println(message);
     }
 
-    private static void chunk(String session, String text) {
+    private void chunk(String session, String text) {
         update(
                 session,
                 "agent_message_chunk",
                 u -> u.putObject("content").put("type", "text").put("text", text));
     }
 
-    private static void update(String session, String kind, Consumer<ObjectNode> fill) {
+    private void update(String session, String kind, Consumer<ObjectNode> fill) {
         ObjectNode message = M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
         ObjectNode params = message.putObject("params").put("sessionId", session);
         ObjectNode update = params.putObject("update").put("sessionUpdate", kind);
         fill.accept(update);
-        System.out.println(message);
+        out.println(message);
     }
 
-    private static void request(long id, String method, ObjectNode params) {
+    private void request(long id, String method, ObjectNode params) {
         ObjectNode message =
                 M.createObjectNode().put("jsonrpc", "2.0").put("id", id).put("method", method);
         message.set("params", params);
-        System.out.println(message);
+        out.println(message);
     }
 
-    private static void endTurn(JsonNode id, String stopReason) {
+    private void endTurn(JsonNode id, String stopReason) {
         if (id != null) {
             result(id, M.createObjectNode().put("stopReason", stopReason));
         }
     }
 
-    private static void result(JsonNode id, ObjectNode result) {
+    private void result(JsonNode id, ObjectNode result) {
         ObjectNode message = M.createObjectNode().put("jsonrpc", "2.0");
         message.set("id", id);
         message.set("result", result);
-        System.out.println(message);
+        out.println(message);
     }
 
-    private static void error(JsonNode id, String text) {
+    private void error(JsonNode id, String text) {
         ObjectNode message = M.createObjectNode().put("jsonrpc", "2.0");
         message.set("id", id);
         message.putObject("error").put("code", -32000).put("message", text);
-        System.out.println(message);
+        out.println(message);
     }
 }

@@ -409,7 +409,7 @@ class EverySettingHasACommandFxTest {
 
     /**
      * Values other than {@code text} to type into a field or a prompt, most likely first: a number one more and one
-     * less; a colour another colour; else the text with a letter added, a word, a local address and a file pattern
+     * less; a decimal one more; a colour another colour; else the text with a letter added, a word, a local address and a file pattern
      * (the shapes a field that checks what is typed takes).
      */
     private static List<String> candidates(String text) {
@@ -417,6 +417,13 @@ class EverySettingHasACommandFxTest {
         if (now.matches("-?\\d{1,9}")) {
             long n = Long.parseLong(now);
             return List.of(Long.toString(n + 1), Long.toString(n - 1), Long.toString(n + 10), "1");
+        }
+        if (now.matches("-?\\d{1,9}\\.\\d{1,6}")) { // a decimal amount, such as a cost cap of 0.50
+            java.math.BigDecimal n = new java.math.BigDecimal(now);
+            return List.of(
+                    n.add(java.math.BigDecimal.ONE).toPlainString(),
+                    n.add(new java.math.BigDecimal("0.25")).toPlainString(),
+                    "1");
         }
         if (now.matches("#[0-9a-fA-F]{6}")) {
             return List.of(now.equalsIgnoreCase("#123456") ? "#654321" : "#123456", "#abcdef", "#000000", "#ffffff");

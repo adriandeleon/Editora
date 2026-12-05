@@ -139,6 +139,14 @@ final class AgentCoordinator implements AcpClient.Host {
             return List.of();
         }
 
+        /**
+         * The window as MCP sees it, for the Editora Agent's editor state (active file, caret, selection, open files,
+         * debugger); null for a host without a window (a test's), which then sends no editor state.
+         */
+        default com.editora.mcp.@Nullable McpBridge editorBridge() {
+            return null;
+        }
+
         /** Where the window keeps what agents changed, turn by turn; null for a host without one (a test's). */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -533,7 +541,10 @@ final class AgentCoordinator implements AcpClient.Host {
             return;
         }
         panel().appendLine("❯ " + text);
-        String context = host.settings().isAgentIncludeContext() ? activeBufferContext() : null;
+        // The Editora Agent sends a fuller editor-state block of its own (caret symbol, open files, debugger), so
+        // this header would only repeat part of it.
+        String context =
+                host.settings().isAgentIncludeContext() && !activeAgent().inProcess() ? activeBufferContext() : null;
         if (context != null) {
             panel().appendLine(context);
         }
@@ -743,6 +754,9 @@ final class AgentCoordinator implements AcpClient.Host {
     private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
         List<String> command = commandTokens();
         Map<String, String> environment;
+        // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
+        com.editora.agent.@Nullable AcpTransport inProcess =
+                activeAgent().inProcess() ? editoraAgentTransport(cwd) : null;
         try {
             var settings = host.settings();
             environment = activeAgent() == AcpAgentRegistry.AgentDef.LMSTUDIO
@@ -767,7 +781,9 @@ final class AgentCoordinator implements AcpClient.Host {
                         }
                         folder = made;
                     }
-                    AcpClient fresh = new AcpClient(command, folder, this, environment);
+                    AcpClient fresh = inProcess != null
+                            ? new AcpClient(inProcess, folder, this)
+                            : new AcpClient(command, folder, this, environment);
                     if (made != null) {
                         privateFolders.put(fresh, made);
                     }
@@ -781,6 +797,24 @@ final class AgentCoordinator implements AcpClient.Host {
                     return new Spawned(fresh, folder);
                 },
                 lifecycleExec);
+    }
+
+    /** The Editora Agent for a new chat, configured from Settings now; its editor state is this window's. */
+    private com.editora.agent.AcpTransport editoraAgentTransport(@Nullable Path cwd) {
+        var settings = host.settings();
+        com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
+        com.editora.harness.AgentConfig config = com.editora.harness.AgentConfig.of(
+                settings.getAgentProvider(),
+                settings.getAgentEndpoint(),
+                settings.getAgentModel(),
+                settings.getAgentApiKey(),
+                settings.getAgentCostCapUsd(),
+                // Read at each prompt: "Include editor context in prompts" governs this agent too.
+                () -> bridge == null || !settings.isAgentIncludeContext()
+                        ? com.editora.harness.EditorState.NONE
+                        : com.editora.harness.EditorState.capture(bridge, cwd),
+                bridge);
+        return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 
     /** Adopts a freshly-initialized session: validates the id, promotes {@code fresh} to the live
@@ -958,6 +992,11 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Probes whether {@code agentId}'s resolved command is on PATH; cached, off-thread, result on the FX
      *  thread. Mirrors LspManager.detect — backs the Settings page's per-client status rows. */
     void detect(String agentId, Consumer<Boolean> onResult) {
+        if (AcpAgentRegistry.from(agentId).inProcess()
+                && AcpAgentRegistry.from(agentId).id().equals(agentId)) {
+            Platform.runLater(() -> onResult.accept(true)); // built in: nothing to install
+            return;
+        }
         Boolean hit = agentAvailableCache.get(agentId);
         if (hit != null) {
             Platform.runLater(() -> onResult.accept(hit));
@@ -1142,6 +1181,41 @@ final class AgentCoordinator implements AcpClient.Host {
         if (text != null) {
             panel().appendChunk(text.toString());
         }
+    }
+
+    @Override
+    public void onUsage(String updatedSessionId, AcpJson.Usage usage) {
+        post((Runnable) () -> {
+            if (Objects.equals(sessionId, updatedSessionId)) {
+                panel().setUsage(usageText(usage));
+            }
+        });
+    }
+
+    /** "$0.0123 · 12k / 128k tokens", or the tokens alone when the cost is unknown. Pure. */
+    static String usageText(AcpJson.Usage usage) {
+        String tokens = usage.size() > 0
+                ? tr("agent.usage.tokensOf", compactCount(usage.used()), compactCount(usage.size()))
+                : tr("agent.usage.tokens", compactCount(usage.used()));
+        if (usage.costAmount() == null) {
+            return tokens;
+        }
+        double amount = usage.costAmount();
+        String money = "USD".equalsIgnoreCase(usage.currency())
+                ? String.format(java.util.Locale.ROOT, amount < 0.01 ? "$%.4f" : "$%.2f", amount)
+                : String.format(java.util.Locale.ROOT, "%.4f %s", amount, usage.currency());
+        return money + " · " + tokens;
+    }
+
+    /** 950, 12k, 1.2M. Pure. */
+    static String compactCount(long n) {
+        if (n < 1_000) {
+            return Long.toString(n);
+        }
+        if (n < 1_000_000) {
+            return n < 10_000 ? String.format(java.util.Locale.ROOT, "%.1fk", n / 1_000.0) : (n / 1_000) + "k";
+        }
+        return String.format(java.util.Locale.ROOT, "%.1fM", n / 1_000_000.0);
     }
 
     @Override
@@ -1645,6 +1719,7 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setBusy(false);
             panel.setModelLabel(null);
             panel.setModeLabel(null);
+            panel.setUsage(null);
             panel.setAgentLabel(activeAgent().displayName()); // keep showing which agent is selected
             panel.clearPlan();
         }

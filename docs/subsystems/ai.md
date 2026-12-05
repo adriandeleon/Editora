@@ -4,8 +4,15 @@ AI actions use `AiCoordinator` → `AiService` → `AiClient`; the agent panel u
 `AgentCoordinator` → `AcpClient` over stdio. Both remain behind the master AI switch,
 but their individual enable flags are independent.
 
+`AcpClient` reaches its agent through an `AcpTransport`: `ProcessAcpTransport` spawns an external agent
+and speaks over its stdio; `InProcessAcpTransport` runs an agent inside the editor on a daemon thread, over two
+in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFsGuard`, the panel) is the same
+for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
+
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
-LM Studio / Bionic provider, and Codex. All palette actions resolve through
+LM Studio / Bionic provider, Codex, and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
+key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,
+so the AI Actions page cannot change the agent's settings). All palette actions resolve through
 `WindowCommandRegistrar`.
 
 Successful `explanation.md` buffers end with a localized agent/model footer. `AiClient` extracts
@@ -14,6 +21,46 @@ model metadata from OpenAI-compatible chunks (including LM Studio) or Anthropic 
 and requested model at launch, then prefers the response model. Missing metadata falls back to the
 requested model, or explicitly shows Unknown if both are absent. This identifies the direct AI
 Actions provider; the independently selected ACP chat agent does not generate these explanations.
+
+## Editora Agent
+
+Editora's own agent (`com.editora.harness`), planned in `docs/agent-harness-plan.md`. It is the `editora`
+row of `AcpAgentRegistry` (`inProcess()`): `AgentCoordinator.spawnClient` builds an `AgentConfig` from
+Settings on the FX thread and opens `EditoraAgent.server(config)` over an `InProcessAcpTransport`, so the
+panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
+
+- `EditoraAgent` answers `initialize`, `session/new`, `session/prompt`, `session/cancel` and the model
+  selector (`configOptions`, category `model`). Turns run one at a time on its own thread; a cancel stops
+  the request in flight through `ModelClient.Turn`. `session/resume` is refused: chats are in memory only.
+- `ModelClient` streams OpenAI-compatible chat completions (JDK `HttpClient`, `SseParser`), with an idle
+  watchdog and the cleartext-key refusal. `ChatStream` reads text, reasoning (`reasoning_content` or
+  `reasoning`), finish reason and usage; reasoning is shown as thoughts and never sent back.
+- `SystemPrompt` is built once per chat and stays byte-identical, so the provider's prompt cache serves it.
+  `EditorState` (captured through the window's `McpBridge` at each prompt) goes in front of the user's text
+  instead; the coordinator's own context header is skipped for this agent.
+- Cost: `Usage.cost` prefers the provider's `usage.cost`, else `AgentProviders` list prices (verify them
+  when they change). The agent sends a `usage_update` after each request; `AcpClient` routes it to
+  `Host.onUsage` and the panel's usage label. The per-chat cap is checked before each request.
+- Settings: `agentProvider`, `agentEndpoint`, `agentModel`, `agentCostCapUsd` (schema 202); the key is the
+  vault's `KeySlot.AGENT` (`ai-api-key.agent`), never an AI Actions provider's.
+- Tools (milestone 3, read-only): `ReadTools` behind `ToolRegistry`, which turns every model mistake (unknown
+  name, arguments that are not JSON or do not fit the schema, a failing tool) into an answer, and caps each at
+  20,000 characters. Lookups take the line and the symbol as written (the column is found on the line).
+  File reads go to the client as `fs/read_text_file` (so `AcpFsGuard` and live buffer text apply); language-server
+  lookups call `McpBridge.openForLanguageServer`, which opens a background tab (`WindowMcpBridge`) closed by
+  `releaseLanguageServerFiles` when the turn ends. A turn is a loop of at most `AgentConfig.maxSteps` (40)
+  requests; the same failing call three times stops it. Tool calls in a turn keep their reasoning for DeepSeek's
+  thinking mode; the history keeps none.
+- Edits (milestone 4): `EditTools` (`edit_file`, `write_file`, `rename_symbol`). Writes go to the client as
+  `fs/write_text_file`, so `AgentCoordinator`'s write rules apply (undoable buffer edit, Local History copy,
+  `ServedText` stale-write refusal, `AgentChangeSets`). `rename_symbol` calls `McpBridge.renameSymbol`
+  (`previewRename` then the workspace-edit path, undone by Undo Last Refactoring). After an edit the tool waits up
+  to 3 s for the file's next diagnostics publish (`LspCoordinator.diagnosticsVersion`) and returns its errors and
+  warnings. Modes are the `mode` select of `configOptions`: Edit, Ask (`session/request_permission`, with "allow
+  for this chat") and Plan (edit tools are not offered, and refused if called). Code actions and the formatter are
+  not tools yet.
+- Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` (through
+  `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`.
 
 ## Codex
 

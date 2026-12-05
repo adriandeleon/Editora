@@ -97,7 +97,7 @@ class ChildLocalePolicyTest {
      */
     private static final Map<String, Integer> USER_LOCALE_FILES = Map.ofEntries(
             Map.entry("Relaunch.java", 1), // Editora itself, started again by Restart Now
-            Map.entry("agent/AcpClient.java", 1), // the agent CLI
+            Map.entry("agent/ProcessAcpTransport.java", 1), // the agent CLI
             Map.entry("build/BuildService.java", 1), // Maven/Gradle/npm/cargo/go builds
             Map.entry("build/BuildTool.java", 1), // `gradle tasks` (a JVM in the project dir)
             Map.entry("build/GradleHostClasspath.java", 1), // Gradle building a deployment's copy on its host
@@ -134,7 +134,7 @@ class ChildLocalePolicyTest {
             "dap/jvm/JvmDebugAdapter.java", // the debugged program, with applyUserEnv
             "dap/LocalProcesses.java", // powershell.exe for Win32_Process, applyStandardEnv
             "Relaunch.java", // applyUserEnv: Editora itself, started again by Restart Now
-            "agent/AcpClient.java",
+            "agent/ProcessAcpTransport.java",
             "container/ContainerExecTarget.java", // the engine's exec client: the user's environment, here only
             "wsl/WslExecTarget.java", // wsl.exe: the user's environment, here only
             "build/BuildService.java",

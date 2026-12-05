@@ -68,7 +68,7 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.COLLAB_KEYS, CollabKeyStore.class);
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "201:cc93a88076b455e6");
+        PINNED.put(ConfigSchema.SETTINGS, "202:56c64bf5c7bbf8cf");
         PINNED.put(ConfigSchema.WORKSPACE, "42:75b222cf4838be80");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "12:9d8d9091fbbd3b8c");

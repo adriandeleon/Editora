@@ -1,0 +1,779 @@
+package com.editora.harness;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import com.editora.agent.InProcessAcpTransport;
+import com.editora.ai.AgentProviders;
+import com.editora.mcp.McpBridge;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The Editora Agent's ACP side: it answers {@code initialize}, {@code session/new}, {@code session/prompt},
+ * {@code session/cancel} and the model selector, and streams each turn from the model as {@code session/update}
+ * notifications. It runs inside the editor over an {@link InProcessAcpTransport}, so the AI Agent panel drives it
+ * exactly like an external agent.
+ *
+ * <p>Threading: {@link #serve} reads requests on the transport's thread; turns run one at a time on the agent's own
+ * thread, so a {@code session/cancel} is read while a turn streams. Writes are serialized on the output.
+ *
+ * <p>This is milestone 2 of {@code docs/agent-harness-plan.md}: conversation, editor state and cost, no tools.
+ */
+public final class EditoraAgent {
+
+    private static final Logger LOG = Logger.getLogger(EditoraAgent.class.getName());
+
+    /** The id of the model selector in {@code configOptions}. */
+    static final String MODEL_OPTION = "model";
+
+    private final AgentConfig config;
+    private final ModelClient client;
+    private final Supplier<String> os;
+    private final ObjectMapper m = new ObjectMapper();
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final ExecutorService turns = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "editora-agent-turn");
+        t.setDaemon(true);
+        return t;
+    });
+    private @Nullable Writer out;
+    /** The folder the connection was opened in: a session that names none works here. */
+    private Path connectionFolder = Path.of("").toAbsolutePath();
+
+    private final ToolRegistry registry = new ToolRegistry(allTools());
+
+    private static List<Tool> allTools() {
+        List<Tool> tools = new ArrayList<>(ReadTools.all());
+        tools.addAll(EditTools.all());
+        return tools;
+    }
+
+    /** The id of the mode selector in {@code configOptions}. */
+    static final String MODE_OPTION = "mode";
+
+    /** What the agent may change: Edit (the default) changes files, Ask asks first, Plan only looks. */
+    enum Mode {
+        EDIT("edit", "Edit", "Changes files as undoable edits."),
+        ASK("ask", "Ask", "Asks before each change."),
+        PLAN("plan", "Plan", "Only looks; changes nothing.");
+
+        final String id;
+        final String title;
+        final String description;
+
+        Mode(String id, String title, String description) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+        }
+
+        static @Nullable Mode from(String id) {
+            for (Mode mode : values()) {
+                if (mode.id.equals(id)) {
+                    return mode;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** One chat: its history (without the system prompt), model and what it has spent. */
+    private static final class Session {
+        final String id;
+        final Path folder;
+        final String systemPrompt;
+        final List<ChatRequests.Message> history = new ArrayList<>();
+        volatile String model;
+        volatile Mode mode = Mode.EDIT;
+        /** Ask mode's "allow for this chat": no more questions. */
+        volatile boolean changesAllowed;
+        /** Written by the turn thread only (turns run one at a time); read by it too. */
+        double spentUsd;
+
+        boolean costKnown = true;
+        volatile ModelClient.@Nullable Turn turn;
+
+        Session(String id, Path folder, String systemPrompt, String model) {
+            this.id = id;
+            this.folder = folder;
+            this.systemPrompt = systemPrompt;
+            this.model = model;
+        }
+    }
+
+    EditoraAgent(AgentConfig config, ModelClient client, Supplier<String> os) {
+        this.config = config;
+        this.client = client;
+        this.os = os;
+    }
+
+    /** The agent for an {@link InProcessAcpTransport}: a fresh agent and model client per connection. */
+    public static InProcessAcpTransport.Server server(AgentConfig config) {
+        return (in, output, cwd) ->
+                new EditoraAgent(config, new ModelClient(), EditoraAgent::osName).serve(in, output, cwd);
+    }
+
+    static String osName() {
+        return com.editora.Os.name() + " " + com.editora.Os.version();
+    }
+
+    /** Serves one connection until its input ends; then stops any turn in flight. */
+    void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
+        out = new OutputStreamWriter(output, StandardCharsets.UTF_8);
+        connectionFolder = cwd.toAbsolutePath().normalize();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (!line.isBlank()) {
+                    handle(line);
+                }
+            }
+        } finally {
+            for (Session s : sessions.values()) {
+                ModelClient.Turn t = s.turn;
+                if (t != null) {
+                    t.stop();
+                }
+            }
+            pending.values().forEach(f -> f.cancel(true));
+            turns.shutdownNow();
+            client.close();
+        }
+    }
+
+    private void handle(String line) {
+        JsonNode msg;
+        try {
+            msg = m.readTree(line);
+        } catch (IOException e) {
+            return; // not JSON: nothing to answer
+        }
+        if (msg == null || !msg.isObject()) {
+            return;
+        }
+        if (!msg.hasNonNull("method")) {
+            answerFromClient(msg); // the answer to a request of ours (a file read)
+            return;
+        }
+        String method = msg.get("method").asText();
+        JsonNode params = msg.path("params");
+        JsonNode id = msg.get("id");
+        if (id == null) {
+            if (method.equals("session/cancel")) {
+                Session s = sessions.get(params.path("sessionId").asText());
+                ModelClient.Turn t = s == null ? null : s.turn;
+                if (t != null) {
+                    t.stop();
+                }
+            }
+            return;
+        }
+        try {
+            switch (method) {
+                case "initialize" -> respond(id, initializeResult());
+                case "session/new" -> respond(id, newSession(params));
+                case "session/prompt" -> prompt(id, params);
+                case "session/set_config_option" ->
+                    respond(
+                            id,
+                            MODE_OPTION.equals(params.path("configId").asText())
+                                    ? setMode(params, params.path("value").asText())
+                                    : setModel(params, params.path("value").asText()));
+                case "session/set_mode" -> {
+                    setMode(params, params.path("modeId").asText());
+                    respond(id, m.createObjectNode());
+                }
+                case "session/set_model" -> {
+                    setModel(params, params.path("modelId").asText());
+                    respond(id, m.createObjectNode());
+                }
+                case "session/resume", "session/load" ->
+                    error(id, -32002, "The Editora Agent does not keep chats between runs. Start a new chat.");
+                default -> error(id, -32601, "Method not supported: " + method);
+            }
+        } catch (IllegalArgumentException e) {
+            error(id, -32602, String.valueOf(e.getMessage()));
+        }
+    }
+
+    private ObjectNode initializeResult() {
+        ObjectNode r = m.createObjectNode();
+        r.put("protocolVersion", 1);
+        r.putObject("agentCapabilities").put("loadSession", false);
+        r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
+        r.putArray("authMethods");
+        return r;
+    }
+
+    private ObjectNode newSession(JsonNode params) {
+        String cwd = params.path("cwd").asText("");
+        Path folder =
+                cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
+        Session s =
+                new Session(UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get()), config.model());
+        sessions.put(s.id, s);
+        ObjectNode r = m.createObjectNode().put("sessionId", s.id);
+        addConfigOptions(r, s);
+        return r;
+    }
+
+    private ObjectNode setModel(JsonNode params, String model) {
+        Session s = session(params);
+        if (model.isBlank()) {
+            throw new IllegalArgumentException("No model given.");
+        }
+        s.model = model;
+        ObjectNode r = m.createObjectNode().put("sessionId", s.id);
+        addConfigOptions(r, s);
+        return r;
+    }
+
+    private ObjectNode setMode(JsonNode params, String modeId) {
+        Session s = session(params);
+        Mode mode = Mode.from(modeId);
+        if (mode == null) {
+            throw new IllegalArgumentException("Unknown mode: " + modeId);
+        }
+        s.mode = mode;
+        ObjectNode r = m.createObjectNode().put("sessionId", s.id);
+        addConfigOptions(r, s);
+        return r;
+    }
+
+    /** The model selector (the provider's list, plus the session's model when the list lacks it), then the modes. */
+    private void addConfigOptions(ObjectNode r, Session s) {
+        ArrayNode options = r.putArray("configOptions");
+        addModelOption(options, s);
+        ObjectNode modes = options.addObject()
+                .put("type", "select")
+                .put("category", "mode")
+                .put("id", MODE_OPTION)
+                .put("name", "Mode")
+                .put("currentValue", s.mode.id);
+        ArrayNode values = modes.putArray("options");
+        for (Mode mode : Mode.values()) {
+            values.addObject().put("value", mode.id).put("name", mode.title).put("description", mode.description);
+        }
+    }
+
+    private void addModelOption(ArrayNode options, Session s) {
+        List<String> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (AgentProviders.Model model : config.provider().models()) {
+            ids.add(model.id());
+            names.add(model.name());
+        }
+        if (!s.model.isBlank() && !ids.contains(s.model)) {
+            ids.add(0, s.model);
+            names.add(0, s.model);
+        }
+        if (ids.isEmpty()) {
+            return; // a local server's loaded model: nothing to pick from
+        }
+
+        ObjectNode select = options.addObject()
+                .put("type", "select")
+                .put("category", "model")
+                .put("id", MODEL_OPTION)
+                .put("name", "Model")
+                .put("currentValue", s.model);
+        ArrayNode values = select.putArray("options");
+        for (int i = 0; i < ids.size(); i++) {
+            values.addObject().put("value", ids.get(i)).put("name", names.get(i));
+        }
+    }
+
+    private Session session(JsonNode params) {
+        Session s = sessions.get(params.path("sessionId").asText());
+        if (s == null) {
+            throw new IllegalArgumentException(
+                    "Unknown session: " + params.path("sessionId").asText());
+        }
+        return s;
+    }
+
+    private void prompt(JsonNode id, JsonNode params) {
+        Session s = session(params);
+        String text = promptText(params.path("prompt"));
+        ModelClient.Turn turn = new ModelClient.Turn();
+        s.turn = turn;
+        turns.submit(() -> {
+            try {
+                runTurn(id, s, text, turn);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Editora Agent turn failed", e);
+                error(id, -32603, String.valueOf(e.getMessage()));
+            } finally {
+                if (s.turn == turn) {
+                    s.turn = null;
+                }
+            }
+        });
+    }
+
+    /** The prompt's text blocks, joined; resource links are named so the model knows they were attached. */
+    static String promptText(JsonNode blocks) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode b : blocks) {
+            String type = b.path("type").asText();
+            String piece = switch (type) {
+                case "text" -> b.path("text").asText();
+                case "resource_link" -> "[attached: " + b.path("uri").asText() + "]";
+                case "resource" -> {
+                    JsonNode res = b.path("resource");
+                    yield "<attached uri=\"" + res.path("uri").asText() + "\">\n"
+                            + res.path("text").asText() + "\n</attached>";
+                }
+                default -> "";
+            };
+            if (!piece.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append("\n\n");
+                }
+                sb.append(piece);
+            }
+        }
+        return sb.toString();
+    }
+
+    private void runTurn(JsonNode id, Session s, String text, ModelClient.Turn turn) {
+        if (config.provider().needsKey() && config.apiKey().isBlank()) {
+            chunk(s, tr("agent.editora.noKey", config.provider().name()));
+            endTurn(id, "end_turn");
+            return;
+        }
+        EditorState state;
+        try {
+            state = config.editorState().get();
+        } catch (RuntimeException e) {
+            state = EditorState.NONE;
+        }
+        String block = state.render();
+        List<ChatRequests.Message> messages = new ArrayList<>();
+        messages.add(new ChatRequests.Message("system", s.systemPrompt));
+        synchronized (s.history) {
+            messages.addAll(s.history);
+        }
+        // This turn's messages: the prompt, each reply and each tool result. They join the history at its end.
+        List<ChatRequests.Message> turnMessages = new ArrayList<>();
+        turnMessages.add(new ChatRequests.Message("user", block.isEmpty() ? text : block + "\n\n" + text));
+        Tool.Context ctx = toolContext(s, turn);
+        Map<String, Integer> failures = new java.util.HashMap<>();
+        StringBuilder answer = new StringBuilder();
+        String stopReason = "max_turn_requests";
+        try {
+            for (int step = 1; step <= config.maxSteps(); step++) {
+                if (config.costCapUsd() > 0 && s.spentUsd >= config.costCapUsd()) {
+                    chunk(s, tr("agent.editora.costCap", money(s.spentUsd), money(config.costCapUsd())));
+                    stopReason = "end_turn";
+                    break;
+                }
+                List<ChatRequests.Message> request = new ArrayList<>(messages);
+                request.addAll(turnMessages);
+                StringBuilder thinking = new StringBuilder();
+                answer.setLength(0);
+                ModelClient.Result result = client.stream(
+                        config.endpoint(),
+                        config.apiKey(),
+                        ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s.mode)),
+                        turn,
+                        new ChatStream.Listener() {
+                            @Override
+                            public void onText(String delta) {
+                                answer.append(delta);
+                                chunk(s, delta);
+                            }
+
+                            @Override
+                            public void onReasoning(String delta) {
+                                thinking.append(delta);
+                                update(
+                                        s,
+                                        "agent_thought_chunk",
+                                        u -> u.putObject("content")
+                                                .put("type", "text")
+                                                .put("text", delta));
+                            }
+                        });
+                account(s, result.usage());
+                turnMessages.add(ChatRequests.Message.assistant(
+                        result.text(), result.toolCalls(), thinking.isEmpty() ? null : thinking.toString()));
+                if (result.toolCalls().isEmpty()) {
+                    stopReason = "length".equals(result.finishReason()) ? "max_tokens" : "end_turn";
+                    break;
+                }
+                String repeated = runTools(s, result.toolCalls(), ctx, turn, turnMessages, failures);
+                if (repeated != null) {
+                    chunk(s, tr("agent.editora.repeating", repeated));
+                    stopReason = "end_turn";
+                    break;
+                }
+                if (step == config.maxSteps()) {
+                    chunk(s, tr("agent.editora.stepCap", config.maxSteps()));
+                }
+            }
+            remember(s, turnMessages);
+            endTurn(id, stopReason);
+        } catch (ModelClient.Stopped stopped) {
+            if (answer.length() > 0) {
+                turnMessages.add(ChatRequests.Message.assistant(answer + "\n\n[stopped by the user]", List.of(), null));
+            }
+            remember(s, turnMessages);
+            endTurn(id, "cancelled");
+        } catch (ModelClient.ModelException e) {
+            // The exchange is dropped, so the next prompt starts from a history the provider accepts.
+            error(id, -32000, String.valueOf(e.getMessage()));
+        } finally {
+            McpBridge bridge = config.bridge();
+            if (bridge != null) {
+                try {
+                    bridge.releaseLanguageServerFiles();
+                } catch (RuntimeException e) {
+                    LOG.log(Level.FINE, "Editora Agent: closing background tabs failed", e);
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs one reply's tool calls in order, each shown in the panel as a tool row, and adds their results to the
+     * turn. Returns the call that failed {@link #REPEAT_LIMIT} times with the same arguments (the model is stuck),
+     * else null. A stop between calls answers the calls left with "stopped", so the history stays well formed.
+     */
+    private @Nullable String runTools(
+            Session s,
+            List<ChatRequests.ToolCall> calls,
+            Tool.Context ctx,
+            ModelClient.Turn turn,
+            List<ChatRequests.Message> turnMessages,
+            Map<String, Integer> failures)
+            throws ModelClient.Stopped {
+        for (int i = 0; i < calls.size(); i++) {
+            ChatRequests.ToolCall call = calls.get(i);
+            if (turn.stopped()) {
+                for (ChatRequests.ToolCall left : calls.subList(i, calls.size())) {
+                    turnMessages.add(ChatRequests.Message.toolResult(left.id(), "Stopped by the user."));
+                }
+                throw new ModelClient.Stopped();
+            }
+            String title = registry.title(call.name(), call.arguments());
+            Tool tool = registry.tool(call.name());
+            update(s, "tool_call", u -> {
+                u.put("toolCallId", call.id())
+                        .put("title", title)
+                        .put("kind", tool == null ? "other" : tool.kind())
+                        .put("status", "in_progress");
+                JsonNode raw = registry.parseArguments(call.arguments());
+                if (raw != null) {
+                    u.set("rawInput", raw);
+                }
+            });
+            ToolRegistry.Outcome outcome = registry.call(call.name(), call.arguments(), ctx);
+            update(s, "tool_call_update", u -> {
+                u.put("toolCallId", call.id()).put("status", outcome.ok() ? "completed" : "failed");
+                u.putArray("content")
+                        .addObject()
+                        .put("type", "content")
+                        .putObject("content")
+                        .put("type", "text")
+                        .put("text", preview(outcome.text()));
+            });
+            turnMessages.add(ChatRequests.Message.toolResult(call.id(), outcome.text()));
+            if (!outcome.ok()) {
+                String key = call.name() + " " + call.arguments().strip();
+                if (failures.merge(key, 1, Integer::sum) >= REPEAT_LIMIT) {
+                    for (ChatRequests.ToolCall left : calls.subList(i + 1, calls.size())) {
+                        turnMessages.add(ChatRequests.Message.toolResult(left.id(), "Not run: the turn stopped."));
+                    }
+                    return title;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The tools offered in {@code mode}: Plan mode leaves out the ones that change files. */
+    private ArrayNode definitions(Mode mode) {
+        ArrayNode all = registry.definitions();
+        if (mode != Mode.PLAN) {
+            return all;
+        }
+        ArrayNode readOnly = m.createArrayNode();
+        for (JsonNode d : all) {
+            Tool t = registry.tool(d.path("function").path("name").asText());
+            if (t != null && !t.kind().equals("edit")) {
+                readOnly.add(d);
+            }
+        }
+        return readOnly;
+    }
+
+    /** The same failing call this many times in one turn stops it. */
+    static final int REPEAT_LIMIT = 3;
+
+    /** What a tool row shows of a result: its start. The model gets all of it. */
+    static String preview(String text) {
+        return text.length() <= 2_000 ? text : text.substring(0, 2_000) + "\n…";
+    }
+
+    /** What the tools reach in this chat: its folder, the window, and file reads through the client's guard. */
+    private Tool.Context toolContext(Session s, ModelClient.Turn turn) {
+        return new Tool.Context() {
+            @Override
+            public Path root() {
+                return s.folder;
+            }
+
+            @Override
+            public @Nullable McpBridge bridge() {
+                return config.bridge();
+            }
+
+            @Override
+            public String readFile(Path file) throws Tool.Failure {
+                if (turn.stopped()) {
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+                ObjectNode params = m.createObjectNode().put("sessionId", s.id).put("path", file.toString());
+                JsonNode result;
+                try {
+                    result = requestClient("fs/read_text_file", params)
+                            .get(CLIENT_REQUEST_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    throw new Tool.Failure("Could not read " + s.folder.relativize(file) + ": " + cause.getMessage());
+                } catch (java.util.concurrent.TimeoutException e) {
+                    throw new Tool.Failure("Reading " + file + " took too long.");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+                return result.path("content").asText("");
+            }
+
+            @Override
+            public void writeFile(Path file, String content) throws Tool.Failure {
+                ObjectNode params = m.createObjectNode()
+                        .put("sessionId", s.id)
+                        .put("path", file.toString())
+                        .put("content", content);
+                try {
+                    requestClient("fs/write_text_file", params)
+                            .get(CLIENT_REQUEST_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    throw new Tool.Failure("The editor refused the change: " + cause.getMessage());
+                } catch (java.util.concurrent.TimeoutException e) {
+                    throw new Tool.Failure("Writing " + file + " took too long.");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+            }
+
+            @Override
+            public void allowChange(String title) throws Tool.Failure {
+                switch (s.mode) {
+                    case PLAN ->
+                        throw new Tool.Failure("Plan mode: changes are off. Describe the change instead; the user"
+                                + " can switch to Edit mode.");
+                    case ASK -> {
+                        if (!s.changesAllowed && !askPermission(s, turn, title)) {
+                            throw new Tool.Failure("The user declined: " + title
+                                    + ". Do not try it again; ask what they want instead.");
+                        }
+                    }
+                    case EDIT -> {}
+                }
+            }
+        };
+    }
+
+    /** Asks the user through the panel's permission dialog; true when they allowed it. */
+    private boolean askPermission(Session s, ModelClient.Turn turn, String title) throws Tool.Failure {
+        ObjectNode params = m.createObjectNode().put("sessionId", s.id);
+        params.putObject("toolCall")
+                .put("toolCallId", "ask-" + nextRequestId.get())
+                .put("title", title)
+                .put("kind", "edit");
+        ArrayNode options = params.putArray("options");
+        options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", "allow_always")
+                .put("name", "Allow for this chat")
+                .put("kind", "allow_always");
+        options.addObject().put("optionId", "reject_once").put("name", "Reject").put("kind", "reject_once");
+        var f = requestClient("session/request_permission", params);
+        JsonNode result;
+        try {
+            // No time limit while the user decides; Stop ends the wait.
+            while (true) {
+                try {
+                    result = f.get(1, java.util.concurrent.TimeUnit.SECONDS);
+                    break;
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (turn.stopped()) {
+                        f.cancel(true);
+                        throw new Tool.Failure("Stopped by the user.");
+                    }
+                }
+            }
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Tool.Failure("Stopped by the user.");
+        }
+        JsonNode outcome = result.path("outcome");
+        String chosen = "selected".equals(outcome.path("outcome").asText())
+                ? outcome.path("optionId").asText()
+                : "";
+        if (chosen.equals("allow_always")) {
+            s.changesAllowed = true;
+        }
+        return chosen.startsWith("allow");
+    }
+
+    /** How long a request to the client (a file read) may take. */
+    static final int CLIENT_REQUEST_SECONDS = 60;
+
+    private final java.util.concurrent.atomic.AtomicLong nextRequestId = new java.util.concurrent.atomic.AtomicLong(1);
+    private final Map<Long, java.util.concurrent.CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+
+    /** Sends a request to the client; the future completes when its answer is read. */
+    private java.util.concurrent.CompletableFuture<JsonNode> requestClient(String method, ObjectNode params) {
+        long rid = nextRequestId.getAndIncrement();
+        var f = new java.util.concurrent.CompletableFuture<JsonNode>();
+        pending.put(rid, f);
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("id", rid).put("method", method);
+        n.set("params", params);
+        write(n);
+        return f;
+    }
+
+    /** Completes the request an answer from the client is for. */
+    private void answerFromClient(JsonNode msg) {
+        JsonNode rid = msg.get("id");
+        if (rid == null || !rid.canConvertToLong()) {
+            return;
+        }
+        var f = pending.remove(rid.asLong());
+        if (f == null) {
+            return;
+        }
+        if (msg.hasNonNull("error")) {
+            f.completeExceptionally(
+                    new java.io.IOException(msg.get("error").path("message").asText("refused")));
+        } else {
+            f.complete(msg.path("result"));
+        }
+    }
+
+    /** Keeps the turn for the next one, without its reasoning: providers want it back only within a turn. */
+    private static void remember(Session s, List<ChatRequests.Message> turnMessages) {
+        synchronized (s.history) {
+            for (ChatRequests.Message msg : turnMessages) {
+                s.history.add(msg.withoutReasoning());
+            }
+        }
+    }
+
+    /** Adds the request's cost to the chat's and tells the panel ({@code usage_update}). */
+    private void account(Session s, Usage usage) {
+        AgentProviders.Model model = AgentProviders.model(config.provider(), s.model);
+        Double cost = usage.cost(model);
+        if (cost == null) {
+            s.costKnown = false;
+        } else {
+            s.spentUsd += cost;
+        }
+        update(s, "usage_update", u -> {
+            u.put("used", usage.totalTokens());
+            if (model.contextWindow() > 0) {
+                u.put("size", model.contextWindow());
+            }
+            if (s.costKnown) {
+                u.putObject("cost").put("amount", s.spentUsd).put("currency", "USD");
+            }
+        });
+    }
+
+    static String money(double usd) {
+        return String.format(Locale.ROOT, usd < 0.01 ? "$%.4f" : "$%.2f", usd);
+    }
+
+    // --- output -----------------------------------------------------------------------------------------
+
+    private void chunk(Session s, String text) {
+        update(
+                s,
+                "agent_message_chunk",
+                u -> u.putObject("content").put("type", "text").put("text", text));
+    }
+
+    private void update(Session s, String kind, java.util.function.Consumer<ObjectNode> fill) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
+        ObjectNode params = n.putObject("params").put("sessionId", s.id);
+        ObjectNode update = params.putObject("update").put("sessionUpdate", kind);
+        fill.accept(update);
+        write(n);
+    }
+
+    private void endTurn(JsonNode id, String stopReason) {
+        respond(id, m.createObjectNode().put("stopReason", stopReason));
+    }
+
+    private void respond(JsonNode id, ObjectNode result) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0");
+        n.set("id", id);
+        n.set("result", result);
+        write(n);
+    }
+
+    private void error(JsonNode id, int code, String message) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0");
+        n.set("id", id);
+        n.putObject("error").put("code", code).put("message", message);
+        write(n);
+    }
+
+    private void write(ObjectNode message) {
+        Writer w = out;
+        if (w == null) {
+            return;
+        }
+        synchronized (this) {
+            try {
+                w.write(message.toString());
+                w.write('\n');
+                w.flush();
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Editora Agent: the client is gone", e);
+            }
+        }
+    }
+}

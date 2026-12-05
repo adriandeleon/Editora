@@ -20,7 +20,7 @@ class AcpClientEnvTest {
 
     @Test
     void theAgentInheritsTheUsersLocale(@TempDir Path dir) {
-        ProcessBuilder pb = AcpClient.processBuilder(List.of("/opt/agent/bin/agent", "--acp"), dir, Map.of());
+        ProcessBuilder pb = ProcessAcpTransport.processBuilder(List.of("/opt/agent/bin/agent", "--acp"), dir, Map.of());
 
         assertTrue(
                 ChildEnv.inheritsUserLocale(pb.environment()),
@@ -31,7 +31,7 @@ class AcpClientEnvTest {
 
     @Test
     void providerVariablesAreAppliedOnTop() {
-        ProcessBuilder pb = AcpClient.processBuilder(
+        ProcessBuilder pb = ProcessAcpTransport.processBuilder(
                 List.of("/opt/agent/bin/agent"), null, Map.of("OPENAI_BASE_URL", "http://localhost:1234/v1"));
 
         assertEquals("http://localhost:1234/v1", pb.environment().get("OPENAI_BASE_URL"));

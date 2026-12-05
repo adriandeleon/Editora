@@ -17,9 +17,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.editora.lsp.AsyncPipeWriter;
-import com.editora.process.BusyExecutable;
-import com.editora.process.ProcessRegistry;
-import com.editora.process.ProcessRunner;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -27,22 +24,24 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One <a href="https://agentclientprotocol.com">ACP</a> agent process (e.g. Claude Code via its ACP
- * adapter) driven over stdio — the agent-side analog of {@code lsp.LanguageServerSession}, but with a
+ * One <a href="https://agentclientprotocol.com">ACP</a> agent (e.g. Claude Code via its ACP
+ * adapter) driven over newline-delimited JSON-RPC — the agent-side analog of {@code lsp.LanguageServerSession}, but with a
  * hand-rolled newline-delimited JSON-RPC loop (ACP is not LSP; no Content-Length framing, no lsp4j).
  *
- * <p>Threading: {@link #start} spawns the process (resolved against the augmented PATH so a
- * Finder-launched app finds an npm-installed agent) and a daemon reader thread; requests return
+ * <p>The agent is reached through an {@link AcpTransport}: a child process's stdio for every external agent
+ * ({@link ProcessAcpTransport}), or in-memory pipes for the agent that runs inside the editor
+ * ({@link InProcessAcpTransport}). Nothing below the transport knows which.
+ *
+ * <p>Threading: {@link #start} opens the transport and a daemon reader thread; requests return
  * {@link CompletableFuture}s completed on the reader thread; agent→client requests (fs reads/writes,
  * permission asks) are dispatched to a small executor so a blocked handler (a permission dialog) never
  * stalls the read loop. The host marshals to the FX thread itself. The two {@code fs/*} methods are confined
- * to the session folder by {@link AcpFsGuard} before the host is asked at all. {@link #dispose} kills the whole
- * process tree via {@link ProcessRegistry} (an npx wrapper must not orphan the real agent).
+ * to the session folder by {@link AcpFsGuard} before the host is asked at all. {@link #dispose} stops the agent
+ * (for a process, its whole tree: an npx wrapper must not orphan the real agent).
  */
 public final class AcpClient {
 
     private static final Logger LOG = Logger.getLogger(AcpClient.class.getName());
-    private static final int STDERR_LOG_CAP = 200;
 
     /** The editor-side services the agent calls back into; see the threading note on {@link AcpClient}. */
     public interface Host {
@@ -51,6 +50,9 @@ public final class AcpClient {
 
         /** The complete model/mode selector state changed (reader thread). */
         default void onSessionConfig(String sessionId, AcpJson.SessionInfo info) {}
+
+        /** The agent reported what the session has used and cost ({@code usage_update}, reader thread). */
+        default void onUsage(String sessionId, AcpJson.Usage usage) {}
 
         /**
          * The agent process exited by itself — it quit or crashed (reader thread). Not called for a process
@@ -80,10 +82,9 @@ public final class AcpClient {
         }
     }
 
-    private final List<String> command;
+    private final AcpTransport transport;
     private final Path cwd;
     private final Host host;
-    private final Map<String, String> environment;
     private final ObjectMapper mapper = new ObjectMapper();
     private final AtomicLong nextId = new AtomicLong(1);
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
@@ -98,7 +99,7 @@ public final class AcpClient {
     /** The folder {@code fs/*} requests are confined to: the latest session's cwd, else the process cwd. */
     private volatile Path fsRoot;
 
-    private volatile @Nullable Process process;
+    private volatile AcpTransport.@Nullable Connection connection;
     /**
      * Set by {@link #dispose()}. The process the editor stopped still ends its output stream, some time
      * later and on another thread; reported as an exit then, it reached a host that had already moved on —
@@ -118,61 +119,49 @@ public final class AcpClient {
     }
 
     public AcpClient(List<String> command, Path cwd, Host host, Map<String, String> environment) {
-        this.command = command;
+        this(new ProcessAcpTransport(command, environment), cwd, host);
+    }
+
+    /** A client for the agent {@code transport} reaches (an in-process agent, or a process). */
+    public AcpClient(AcpTransport transport, Path cwd, Host host) {
+        this.transport = transport;
         this.cwd = cwd;
         this.fsRoot = cwd;
         this.host = host;
-        this.environment = Map.copyOf(environment);
     }
 
-    /**
-     * The agent process, before it is started: the user's own environment (locale included) plus the
-     * augmented PATH, then {@code environment}. The agent is an interactive CLI that reads and writes the
-     * user's files and prose — the parse-stable {@code LC_ALL=C} would make it treat their paths as ASCII.
-     */
-    static ProcessBuilder processBuilder(List<String> command, Path cwd, Map<String, String> environment) {
-        ProcessBuilder pb = new ProcessBuilder(ProcessRunner.resolveExecutable(command));
-        if (cwd != null) {
-            pb.directory(cwd.toFile());
-        }
-        ProcessRunner.applyUserEnv(pb.environment(), environment);
-        return pb;
-    }
-
-    /** Spawns the agent + reader/stderr threads. Returns false when the command can't launch. */
+    /** Opens the agent + the reader thread. Returns false when the agent can't be started. */
     public synchronized boolean start() {
-        if (process != null && process.isAlive()) {
+        AcpTransport.Connection current = connection;
+        if (current != null && current.isAlive()) {
             return true;
         }
         try {
-            Process started = BusyExecutable.start(processBuilder(command, cwd, environment));
-            process = started;
+            AcpTransport.Connection opened = transport.open(cwd);
+            connection = opened;
             launched = true;
-            started.onExit().whenComplete((p, error) -> ended.complete(null));
-            ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
+            opened.ended().whenComplete((v, error) -> ended.complete(null));
             // An agent that has stopped reading altogether is killed once the backlog limit is reached; the
             // reader thread then sees the stream end and reports the exit like any other.
-            writer = new AsyncPipeWriter(
-                    started.getOutputStream(), "acp-agent-writer", () -> ProcessRegistry.killTree(started));
-            drainStderr(process);
-            startReader(process);
+            writer = new AsyncPipeWriter(opened.output(), "acp-agent-writer", opened::kill);
+            startReader(opened);
             return true;
         } catch (Exception e) {
-            LOG.log(Level.WARNING, "Failed to start ACP agent " + command, e);
-            process = null;
+            LOG.log(Level.WARNING, "Failed to start ACP agent " + transport.describe(), e);
+            connection = null;
             return false;
         }
     }
 
     public boolean isAlive() {
-        Process p = process;
-        return p != null && p.isAlive();
+        AcpTransport.Connection c = connection;
+        return c != null && c.isAlive();
     }
 
-    /** Completes once the agent process has ended, or at {@link #dispose} when it never started. */
+    /** Completes once the agent has ended, or at {@link #dispose} when it never started. */
     private final CompletableFuture<Void> ended = new CompletableFuture<>();
 
-    /** Whether a process was started ({@link #ended} then completes when it exits). */
+    /** Whether an agent was started ({@link #ended} then completes when it ends). */
     private volatile boolean launched;
 
     /** Completes once the agent process has ended (its working folder is free then), or never started. */
@@ -277,9 +266,9 @@ public final class AcpClient {
     }
 
     private boolean send(ObjectNode message) {
-        Process p = process;
+        AcpTransport.Connection c = connection;
         OutputStream out = writer;
-        if (p == null || out == null || !p.isAlive()) {
+        if (c == null || out == null || !c.isAlive()) {
             return false;
         }
         try {
@@ -308,11 +297,11 @@ public final class AcpClient {
 
     // --- incoming -----------------------------------------------------------------------------------
 
-    private void startReader(Process p) {
+    private void startReader(AcpTransport.Connection c) {
         Thread t = new Thread(
                 () -> {
                     try (BufferedReader r =
-                            new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                            new BufferedReader(new InputStreamReader(c.input(), StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = r.readLine()) != null) {
                             if (!line.isBlank()) {
@@ -324,7 +313,7 @@ public final class AcpClient {
                     }
                     failPending(new IOException("Agent process exited"));
                     if (!disposed) {
-                        host.onExit(p.isAlive() ? -1 : p.exitValue());
+                        host.onExit(c.exitCode());
                     }
                 },
                 "acp-agent-reader");
@@ -376,13 +365,14 @@ public final class AcpClient {
     private void handleNotification(String method, JsonNode params) {
         if ("session/update".equals(method)) {
             try {
-                if (params != null
-                        && "config_option_update"
-                                .equals(params.path("update")
-                                        .path("sessionUpdate")
-                                        .asText())) {
+                String kind = params == null
+                        ? ""
+                        : params.path("update").path("sessionUpdate").asText();
+                if ("config_option_update".equals(kind)) {
                     host.onSessionConfig(
                             params.path("sessionId").asText(), rememberSessionConfig(params.path("update")));
+                } else if ("usage_update".equals(kind)) {
+                    host.onUsage(params.path("sessionId").asText(), AcpJson.parseUsage(params.path("update")));
                 } else {
                     host.onUpdate(AcpJson.parseUpdate(params));
                 }
@@ -441,13 +431,13 @@ public final class AcpClient {
         }
     }
 
-    /** Kills the agent's whole process tree (an npx wrapper must not orphan the real agent). */
+    /** Stops the agent (for a process, its whole tree: an npx wrapper must not orphan the real agent). */
     public synchronized void dispose() {
         disposed = true;
-        Process p = process;
-        process = null;
-        if (p != null) {
-            ProcessRegistry.killTree(p);
+        AcpTransport.Connection c = connection;
+        connection = null;
+        if (c != null) {
+            c.kill();
         } else if (!launched) {
             ended.complete(null); // never started: there is nothing to wait for
         }
@@ -458,31 +448,6 @@ public final class AcpClient {
         }
         failPending(new IOException("Agent disposed"));
         requestExec.shutdownNow();
-    }
-
-    private void drainStderr(Process p) {
-        Thread t = new Thread(
-                () -> {
-                    int logged = 0;
-                    try (BufferedReader r =
-                            new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = r.readLine()) != null) {
-                            if (logged < STDERR_LOG_CAP) {
-                                LOG.info("[acp-agent stderr] " + line);
-                                if (++logged == STDERR_LOG_CAP) {
-                                    LOG.info("[acp-agent stderr] …(further output suppressed)");
-                                }
-                            }
-                            // keep draining past the cap so the pipe never fills and blocks the agent.
-                        }
-                    } catch (IOException ignored) {
-                        // stream closed (agent exited) — nothing more to drain.
-                    }
-                },
-                "acp-agent-stderr");
-        t.setDaemon(true);
-        t.start();
     }
 
     private static @Nullable String textOf(@Nullable JsonNode node, String field) {

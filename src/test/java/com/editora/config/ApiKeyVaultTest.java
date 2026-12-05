@@ -339,4 +339,20 @@ class ApiKeyVaultTest {
             }
         }
     }
+
+    /** The Editora Agent's key has its own slot: never an AI Actions provider's, and never in settings.json. */
+    @Test
+    void theEditoraAgentKeyHasItsOwnSlotInTheVault() throws Exception {
+        FakeSecretStore store = new FakeSecretStore();
+        Settings s = json.readValue("{\"agentApiKey\":\"ds-FAKE\"}", Settings.class);
+        ApiKeyVault vault = ApiKeyVault.open(store, file(), s);
+        assertEquals("ds-FAKE", store.items.get("ai-api-key.agent"), "a hand-edited key moves to the keychain");
+        assertEquals("ds-FAKE", s.getAgentApiKey());
+        assertEquals("", s.getApiKeyFor(AiProvider.OPENAI), "not shared with AI Actions");
+        assertNull(json.valueToTree(s).get("agentApiKey"), "never written to settings.json");
+        s.setAgentApiKey("ds-NEW");
+        assertTrue(vault.awaitWrites());
+        assertEquals("ds-NEW", store.items.get("ai-api-key.agent"));
+        assertEquals("", s.getAiApiKeyOpenai());
+    }
 }

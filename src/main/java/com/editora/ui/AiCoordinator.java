@@ -214,7 +214,7 @@ final class AiCoordinator {
         // OpenAI-compatible: a blank model is omitted from the request (LM Studio serves the loaded model).
         return provider() == AiProvider.ANTHROPIC
                 ? DEFAULT_COMPLETION_MODEL
-                : provider() == AiProvider.LMSTUDIO ? model() : "";
+                : provider() == AiProvider.LMSTUDIO || provider() == AiProvider.AGENT ? model() : "";
     }
 
     /** The configured wire dialect (Anthropic vs an OpenAI-compatible local server). */
@@ -445,6 +445,7 @@ final class AiCoordinator {
             case CODEX -> "Codex";
             case ANTHROPIC -> "Anthropic";
             case OPENAI -> "OpenAI-compatible";
+            case AGENT -> "Editora Agent";
         };
         String usedModel = model == null || model.isBlank() ? tr("ai.explanation.unknownModel") : model.trim();
         return "\n\n---\n\n**" + tr("ai.explanation.agent") + ":** " + agent + "  \n**" + tr("ai.explanation.model")

@@ -201,6 +201,23 @@ public final class AcpJson {
         OTHER
     }
 
+    /**
+     * A {@code usage_update}: the tokens the session's context holds ({@code used}) out of its window ({@code size},
+     * 0 when unknown), and what the session has cost so far ({@code costAmount}, null when the agent does not know).
+     */
+    public record Usage(long used, long size, @Nullable Double costAmount, String currency) {}
+
+    /** Reads a {@code usage_update} update object. */
+    public static Usage parseUsage(JsonNode update) {
+        JsonNode cost = update.path("cost");
+        Double amount = cost.path("amount").isNumber() ? cost.path("amount").asDouble() : null;
+        return new Usage(
+                update.path("used").asLong(0),
+                update.path("size").asLong(0),
+                amount,
+                cost.path("currency").asText("USD"));
+    }
+
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
      *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. */
     public record Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {}

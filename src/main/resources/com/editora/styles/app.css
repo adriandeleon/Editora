@@ -5801,6 +5801,11 @@
     -fx-text-fill: -color-fg-muted;
     -fx-padding: 3 6 3 6;
 }
+/* What the session has used and cost (the Editora Agent reports it): read-only, so no hover like the pickers. */
+.agent-panel .agent-usage {
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 3 6 3 6;
+}
 .agent-panel .agent-header-label:hover {
     -fx-background-color: -color-bg-inset;
     -fx-cursor: hand;

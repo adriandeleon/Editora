@@ -1695,8 +1695,19 @@ final class LspCoordinator {
     /** Project-level problems already said in the status line, by folder and message. */
     private final Set<String> announcedProjectProblems = new HashSet<>();
 
+    /** How many diagnostics publishes each file has had: the Editora Agent waits for the next one after an edit. */
+    private final Map<Path, Long> diagnosticsPublished = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The number of diagnostics publishes {@code file} has had so far (any thread). */
+    long diagnosticsVersion(Path file) {
+        return diagnosticsPublished.getOrDefault(file.toAbsolutePath().normalize(), 0L);
+    }
+
     /** Diagnostics callback from the manager (already on the FX thread): store + paint + refresh Problems. */
     void onDiagnostics(Path file, List<LspDiagnostic> diagnostics) {
+        if (file != null) {
+            diagnosticsPublished.merge(file.toAbsolutePath().normalize(), 1L, Long::sum);
+        }
         if (!ops.lspFeatureEnabled() || RevisionDocument.is(file)) {
             return; // a diff's revision lent for one question (DiffCodeIntel): its problems are no file's
         }
