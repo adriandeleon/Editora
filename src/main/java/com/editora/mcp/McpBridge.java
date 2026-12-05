@@ -411,12 +411,26 @@ public interface McpBridge {
     String editBuffer(@Nullable String path, String oldText, String newText, boolean replaceAll);
 
     /**
+     * As {@link #editBuffer(String, String, String, boolean)}, made by MCP client {@code agent} (its name): in a Live
+     * Collab session the others see the edit as that agent's, a participant of its own.
+     */
+    default @Nullable String editBuffer(
+            @Nullable String path, String oldText, String newText, boolean replaceAll, @Nullable String agent) {
+        return editBuffer(path, oldText, newText, replaceAll);
+    }
+
+    /**
      * Replaces the entire text of the open buffer for {@code path} (or the active buffer when null) with
      * {@code newText}. Only ever called for an explicit {@code replace_whole_buffer} request; refused when
      * the buffer changed since the caller last read it. Returns null on success, else a human-readable error.
      */
     @Nullable
     String replaceBuffer(@Nullable String path, String newText);
+
+    /** As {@link #replaceBuffer(String, String)}, made by MCP client {@code agent} (see the five-argument editBuffer). */
+    default @Nullable String replaceBuffer(@Nullable String path, String newText, @Nullable String agent) {
+        return replaceBuffer(path, newText);
+    }
 
     /**
      * Saves the open buffer for {@code path} (or the active buffer when null) to its file and waits for the

@@ -579,8 +579,19 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public @Nullable String editBuffer(
+            @Nullable String path, String oldText, String newText, boolean replaceAll, @Nullable String agent) {
+        return mcpBridge.editBuffer(path, oldText, newText, replaceAll, agent);
+    }
+
+    @Override
     public @Nullable String replaceBuffer(@Nullable String path, String newText) {
         return mcpBridge.replaceBuffer(path, newText);
+    }
+
+    @Override
+    public @Nullable String replaceBuffer(@Nullable String path, String newText, @Nullable String agent) {
+        return mcpBridge.replaceBuffer(path, newText, agent);
     }
 
     @Override

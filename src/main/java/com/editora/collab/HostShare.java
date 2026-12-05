@@ -85,6 +85,13 @@ public final class HostShare {
 
     private final List<Runnable> onChange = new ArrayList<>();
     private @Nullable String hostFocus;
+
+    /** An AI agent working through someone's Editora: whose it is, and the file it last edited. */
+    private record Agent(String owner, String doc) {}
+
+    /** The AI agents that have edited a shared file, by their participant name. */
+    private final Map<String, Agent> agents = new java.util.LinkedHashMap<>();
+
     private boolean stopped;
 
     /** Shares a project called {@code project} (null: a single file) as the host known to guests as {@code self}. */
@@ -116,10 +123,31 @@ public final class HostShare {
     public List<SessionMessage.Who> people() {
         List<SessionMessage.Who> all = new ArrayList<>(guests.size() + 1);
         all.add(new SessionMessage.Who(self, true, false, hostFocus));
+        addAgents(all, self);
         for (Guest g : guests.values()) {
             all.add(new SessionMessage.Who(g.peer, false, g.viewer, g.focus));
+            addAgents(all, g.peer);
         }
-        return all;
+        return all.size() > SessionMessage.MAX_PARTICIPANTS ? all.subList(0, SessionMessage.MAX_PARTICIPANTS) : all;
+    }
+
+    private void addAgents(List<SessionMessage.Who> all, String owner) {
+        agents.forEach((name, a) -> {
+            if (a.owner().equals(owner)) {
+                all.add(new SessionMessage.Who(name, false, false, a.doc(), owner));
+            }
+        });
+    }
+
+    /** AI agent {@code agent} of {@code owner} edited {@code doc}: it is a participant, in that file. */
+    private void agentSeen(String owner, String agent, String doc) {
+        if (stopped || (!owner.equals(self) && !guests.containsKey(owner))) {
+            return;
+        }
+        Agent was = agents.put(agent, new Agent(owner, doc));
+        if (was == null || !was.doc().equals(doc)) {
+            peopleChanged();
+        }
     }
 
     /** The documents shared now, by id. */
@@ -146,6 +174,7 @@ public final class HostShare {
             return;
         }
         endpoint.onMisbehaving(this::disconnect); // its whole connection, not just this document's channel
+        endpoint.onAgent((owner, agent) -> agentSeen(owner, agent, doc));
         HostEndpoint old = docs.put(doc, endpoint);
         if (old != null && old != endpoint) {
             old.close();
@@ -248,6 +277,7 @@ public final class HostShare {
         for (List<String> waiting : opening.values()) {
             waiting.remove(g.peer);
         }
+        agents.values().removeIf(a -> a.owner().equals(g.peer)); // its agents leave with it
         peopleChanged();
     }
 

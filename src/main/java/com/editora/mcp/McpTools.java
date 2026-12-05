@@ -811,7 +811,7 @@ final class McpTools {
             if (bridge.editsNeedApproval()) {
                 return approvedEdit(path, null, newText, false, true, params);
             }
-            error = bridge.replaceBuffer(path, newText);
+            error = bridge.replaceBuffer(path, newText, agentName(params));
         } else if (oldText == null) {
             // An absent, misspelled or empty old_text used to mean "replace the whole buffer".
             return errorResult("edit_buffer requires a non-empty 'old_text': the exact text to replace. To replace"
@@ -819,7 +819,7 @@ final class McpTools {
         } else if (bridge.editsNeedApproval()) {
             return approvedEdit(path, oldText, newText, replaceAll, false, params);
         } else {
-            error = bridge.editBuffer(path, oldText, newText, replaceAll);
+            error = bridge.editBuffer(path, oldText, newText, replaceAll, agentName(params));
         }
         return error == null ? textResult(m.createObjectNode().put("applied", true)) : errorResult(error);
     }

@@ -112,17 +112,33 @@ public final class GuestEndpoint implements Resumable {
 
     /** An edit made in this guest's editor, with its selection after it. Ignored before {@link #started()}. */
     public void localEdit(TextOp op, @Nullable Selection after) {
+        localEdit(op, after, null);
+    }
+
+    /**
+     * An edit AI agent {@code agent} made through this guest's Editora (null: the guest itself), with the agent's
+     * caret after it: the others see it as the agent's ({@link AgentNames}), and so does this guest.
+     */
+    public void localEdit(TextOp op, @Nullable Selection after, @Nullable String agent) {
         CollabClient c = client;
         if (c == null || ended) {
             return;
         }
-        CollabClient.Submit s = c.applyLocal(op, after); // kept while disconnected; sent on resume
+        String as = AgentNames.clean(agent);
+        CollabClient.Submit s = c.applyLocal(op, after, as); // kept while disconnected; sent on resume
         peers.transform(op);
         carryQuestions(op);
+        if (as != null && after != null) {
+            peers.put(AgentNames.of(as, self), after); // the agent's caret, here too
+        }
         if (s != null && !disconnected) {
-            send(new CollabMessage.Submit(doc, s.revision(), s.seq(), s.op(), s.selection()));
+            send(submit(s));
         }
         port.peers(peers.view());
+    }
+
+    private CollabMessage.Submit submit(CollabClient.Submit s) {
+        return new CollabMessage.Submit(doc, s.revision(), s.seq(), s.op(), s.selection(), s.as());
     }
 
     /** This guest's caret or selection moved. */
@@ -283,7 +299,7 @@ public final class GuestEndpoint implements Resumable {
                         return; // a replayed ack: the rest goes out once resumed
                     }
                     if (next != null) {
-                        send(new CollabMessage.Submit(doc, next.revision(), next.seq(), next.op(), next.selection()));
+                        send(submit(next));
                     } else {
                         Selection pending = c.takePendingPresence();
                         if (pending != null) {
@@ -315,7 +331,7 @@ public final class GuestEndpoint implements Resumable {
                     disconnected = false;
                     CollabClient.Submit again = c.unacknowledged();
                     if (again != null) {
-                        send(new CollabMessage.Submit(doc, again.revision(), again.seq(), again.op(), null));
+                        send(submit(again));
                     }
                     if (wasDown) {
                         port.reconnected();

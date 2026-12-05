@@ -38,6 +38,7 @@ import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.collab.BufferCollab;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.history.HistoryService;
@@ -484,6 +485,12 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public @Nullable String editBuffer(@Nullable String path, String oldText, String newText, boolean replaceAll) {
+        return editBuffer(path, oldText, newText, replaceAll, null);
+    }
+
+    @Override
+    public @Nullable String editBuffer(
+            @Nullable String path, String oldText, String newText, boolean replaceAll, @Nullable String agent) {
         if (oldText == null || oldText.isEmpty()) {
             // Never "then replace everything": that takes replaceBuffer, which the client must ask for by name.
             return "old_text is required for a targeted edit.";
@@ -532,12 +539,15 @@ final class WindowMcpBridge implements McpBridge {
                 recordChange(b, text);
                 CodeArea area = b.getArea();
                 int at = first - b.narrowStart();
-                if (!replaceAll && at >= 0 && at + oldText.length() <= area.getLength()) {
-                    area.replaceText(at, at + oldText.length(), replacement); // inside the accessible text
-                } else {
-                    // replace_all, or in the part narrowing holds aside (or across its edge): the whole document.
-                    b.applyPreparedWholeText(prepared, nextLf);
-                }
+                // In a Live Collab session, the agent's edit is the agent's, a participant of its own.
+                BufferCollab.byAgent(b, agent, () -> {
+                    if (!replaceAll && at >= 0 && at + oldText.length() <= area.getLength()) {
+                        area.replaceText(at, at + oldText.length(), replacement); // inside the accessible text
+                    } else {
+                        // replace_all, or in the part narrowing holds aside (or across its edge): the whole document.
+                        b.applyPreparedWholeText(prepared, nextLf);
+                    }
+                });
                 if (known) {
                     served.served(b, nextLf); // the client knows its own edit of text it had read
                 }
@@ -802,7 +812,8 @@ final class WindowMcpBridge implements McpBridge {
                 return new Applied(verdict.message());
             }
             recordChange(b, text); // an accepted proposal is the MCP agent's change too
-            b.applyPreparedWholeText(prepared, result); // one undo step for the span that differs
+            // one undo step for the span that differs; in a Live Collab session, the agent's
+            BufferCollab.byAgent(b, agent, () -> b.applyPreparedWholeText(prepared, result));
             served.served(b, result);
             return Applied.DONE;
         });
@@ -1191,6 +1202,11 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public @Nullable String replaceBuffer(@Nullable String path, String newText) {
+        return replaceBuffer(path, newText, null);
+    }
+
+    @Override
+    public @Nullable String replaceBuffer(@Nullable String path, String newText, @Nullable String agent) {
         String nextLf = LineEndings.toLf(newText == null ? "" : newText);
         for (int tries = EDIT_TRIES; tries > 0; tries--) {
             Taken taken = mcpOnFx(() -> take(path));
@@ -1220,8 +1236,8 @@ final class WindowMcpBridge implements McpBridge {
                     return new Applied(verdict.message());
                 }
                 recordChange(b, taken.text());
-                // Widens first, then one undo step that records only the span that differs.
-                b.applyPreparedWholeText(prepared, nextLf);
+                // Widens first, then one undo step that records only the span that differs; the agent's in a session.
+                BufferCollab.byAgent(b, agent, () -> b.applyPreparedWholeText(prepared, nextLf));
                 served.served(b, nextLf);
                 return Applied.DONE;
             });

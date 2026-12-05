@@ -60,12 +60,22 @@ public sealed interface SessionMessage {
     /** Guest → host: the shared file this guest is looking at now, or none. */
     record Focus(@Nullable String doc) implements SessionMessage {}
 
-    /** One participant as the others see them: their name, whether they only watch, the file they are in. */
+    /**
+     * One participant as the others see them: their name, whether they only watch, the file they are in; for an AI
+     * agent working through someone's Editora, whose agent it is ({@code agentOf}, its owner's name).
+     */
     record Who(
             String name,
             boolean host,
             boolean viewer,
-            @Nullable String doc) {}
+            @Nullable String doc,
+            @Nullable String agentOf) {
+
+        /** A person, not an agent. */
+        public Who(String name, boolean host, boolean viewer, @Nullable String doc) {
+            this(name, host, viewer, doc, null);
+        }
+    }
 
     /** Host → guests: everyone in the session now, the host first. */
     record Participants(List<Who> people) implements SessionMessage {}

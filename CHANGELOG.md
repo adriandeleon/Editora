@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   guest. **Follow** keeps someone's caret in view; a dropped connection reconnects and takes back every open file.
   There is no account and no server of ours: guests connect to the host over TLS, pinned by the invitation, or through
   an SSH host everyone can log in to (**Live Collab: Share Project Through SSH Host…**), with nothing installed there.
+  An AI agent working through someone's Editora (over MCP, or the Agent panel) takes part as a participant of its
+  own — "Claude Code · Hana", with its own colour, caret and row in the tool window.
   **Live Collab: Mirror into New Window** shows the same session in one Editora. Settings → Live Collab.
 - **Code coverage.** Coverage reports your own tools write (LCOV from Jest, Vitest, c8, nyc, Dart or cargo-llvm-cov;
   Cobertura XML from coverage.py; JaCoCo XML from Maven, Gradle or Kover; Go's cover profile) are found in the project

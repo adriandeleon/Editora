@@ -104,6 +104,20 @@ a dot in the colour of each person there.
   new invitation.
 - **Stop Sharing** ends the session for everyone; **Leave** ends it for you.
 
+## AI agents
+
+An AI agent working through your Editora — Claude Code or another client of
+[Editora's MCP server](/docs/mcp), or the Agent panel — takes part in the
+session as a participant of its own. When it edits a shared file, everyone sees
+its text tinted in its own colour, its caret with its name, such as
+**Claude Code · Hana**, and a row for it in the Live Collab tool window that
+says whose agent it is. You can follow it like anyone else.
+
+An agent is always named after the person whose Editora it works through, so it
+cannot pass for someone else. It leaves the session when that person does, and
+it has no Remove button of its own: removing the person removes their agents.
+A guest's agent can edit only if the guest is an editor, not a viewer.
+
 ## Settings
 
 Settings → Live Collab:
