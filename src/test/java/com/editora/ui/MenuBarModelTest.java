@@ -57,7 +57,8 @@ class MenuBarModelTest {
 
     /**
      * Every AI Action and AI Agent command is in the AI menu, so a new one is not left reachable from the palette
-     * only. Sending the prompt is the composer's own key, not a menu action.
+     * only. Sending the prompt is the composer's own key, and a Settings-window button is not a command a menu
+     * can run.
      */
     @Test
     void theAiMenuReachesEveryAiCommand() throws Exception {
@@ -69,8 +70,13 @@ class MenuBarModelTest {
         List<String> missing = new ArrayList<>();
         for (String key : messages().stringPropertyNames()) {
             Matcher m = AI_COMMAND.matcher(key);
-            if (m.matches() && !"agent.send".equals(m.group(1)) && !ai.contains(m.group(1))) {
-                missing.add(m.group(1));
+            if (!m.matches()) {
+                continue;
+            }
+            String id = m.group(1);
+            // Settings-window buttons (New Endpoint Token) run on their page, not from the registry.
+            if (!"agent.send".equals(id) && !PanelCommands.SETTINGS.contains(id) && !ai.contains(id)) {
+                missing.add(id);
             }
         }
         assertTrue(missing.isEmpty(), "AI commands the AI menu does not reach: " + missing);
