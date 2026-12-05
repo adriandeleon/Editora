@@ -31,7 +31,7 @@ class ProjectMapTodosTest {
         ProjectMapTodos todos = new ProjectMapTodos(
                 List.of(
                         file("src/a/A.java", match(3, 5, "TODO one"), match(1, 1, "TODO two")),
-                        file("src/B.java", match(2, 1, "FIXME three")),
+                        file("src/b.java", match(2, 1, "FIXME three")), // lower case: the order is the same on Windows
                         new TodoService.FileTodos(
                                 Path.of("/elsewhere/C.java").toAbsolutePath(), List.of(match(1, 1, "x"))),
                         file("docs/empty.md")),
@@ -42,12 +42,13 @@ class ProjectMapTodosTest {
         assertEquals(3, todos.of(ROOT));
         assertEquals(0, todos.of(ROOT.getParent()), "nothing above the root");
         assertFalse(todos.has(ROOT.resolve("docs")), "a file with no match counts nothing");
-        assertEquals(List.of(ROOT.resolve("src/B.java"), ROOT.resolve("src/a/A.java")), todos.files(), "path order");
+        // Path order, which is case-insensitive on Windows: "src/B.java" came before "src/a/A.java" only elsewhere.
+        assertEquals(List.of(ROOT.resolve("src/a/A.java"), ROOT.resolve("src/b.java")), todos.files(), "path order");
         assertEquals(
                 List.of(
-                        new ProjectMapTodos.Place(ROOT.resolve("src/B.java"), 1, 0, "// FIXME three"),
                         new ProjectMapTodos.Place(ROOT.resolve("src/a/A.java"), 0, 0, "// TODO two"),
-                        new ProjectMapTodos.Place(ROOT.resolve("src/a/A.java"), 2, 4, "// TODO one")),
+                        new ProjectMapTodos.Place(ROOT.resolve("src/a/A.java"), 2, 4, "// TODO one"),
+                        new ProjectMapTodos.Place(ROOT.resolve("src/b.java"), 1, 0, "// FIXME three")),
                 todos.places(),
                 "0-based, line by line, the text trimmed");
         assertFalse(todos.truncated());
