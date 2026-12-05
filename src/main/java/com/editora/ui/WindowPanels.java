@@ -266,6 +266,7 @@ final class WindowPanels {
             panel.setGitStatus(mc.projectGitStatus);
         }
         panel.setRoot(mc.projectRoot);
+        panel.setAgentPending(mc.agentPending); // files with agent changes to review, known before the tree
         EditorBuffer selected = mc.activeBuffer();
         panel.setActiveFile(selected == null ? null : selected.getPath());
         mc.projectPanel = panel;

@@ -174,6 +174,11 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void keepTurn(AgentChangeSets.Turn turn) {
+        mc.agentReview().keepFiles(turn.before().keySet());
+    }
+
+    @Override
     public void reviewTurn(AgentChangeSets.Turn turn) {
         mc.diffCoordinator.openAgentChanges(turn);
     }

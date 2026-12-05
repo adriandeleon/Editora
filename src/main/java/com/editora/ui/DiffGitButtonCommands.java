@@ -84,6 +84,8 @@ final class DiffGitButtonCommands {
                 Command.of("agent.previousChange", () -> mc.agentReview().stepChange(false)));
         mc.registry.register(Command.of("agent.keepFile", () -> mc.agentReview().keepFile()));
         mc.registry.register(Command.of("agent.undoFile", () -> mc.agentReview().undoFile()));
+        mc.registry.register(
+                Command.of("agent.reviewNext", () -> mc.agentReview().reviewNext()));
 
         mc.registry.register(Command.of(
                 "diff.addChangeToAgentPrompt",

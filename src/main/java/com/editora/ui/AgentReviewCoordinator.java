@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 import javafx.application.Platform;
@@ -40,6 +44,15 @@ final class AgentReviewCoordinator {
 
         /** Shows {@code file} in the Project tree, for the delete there. */
         void revealInProject(Path file);
+
+        /** Opens {@code file} as the active tab. */
+        default void openFile(Path file) {}
+
+        /**
+         * The files with agent changes you have not reviewed changed: the tree, the tabs and the status bar show
+         * {@code files}; {@code flipped} are the open buffers whose state changed (their tab header is redrawn).
+         */
+        default void pendingChanged(Set<Path> files, List<EditorBuffer> flipped) {}
     }
 
     /** What is known of one open buffer that has agent changes, or had. */
@@ -61,6 +74,15 @@ final class AgentReviewCoordinator {
     private final Ops ops;
     private final Map<EditorBuffer, Tracked> tracked = new WeakHashMap<>();
     private @Nullable GitHunkPopup card;
+    /** Closed files whose text on disk is not what you last reviewed (checked off the FX thread). */
+    private Set<Path> pendingClosed = Set.of();
+    /** What was last published ({@link Ops#pendingChanged}). */
+    private Set<Path> published = Set.of();
+    /** A file {@link #reviewNext} opened: its first change gets the caret once its marks are worked out. */
+    private @Nullable Path jumpTo;
+    /** The name the closed files' check runs under, off the JavaFX thread. */
+    static final String CLOSED_SITE = "AgentReviewCoordinator.closed";
+
     private boolean refreshQueued;
 
     AgentReviewCoordinator(CoordinatorHost host, AgentChangeSets changes, Ops ops) {
@@ -89,7 +111,96 @@ final class AgentReviewCoordinator {
     /** Looks at every open buffer again. */
     void refreshAll() {
         Map<Path, @Nullable String> since = changes.sinceReview();
-        host.forEachBuffer(b -> refresh(b, since));
+        Set<Path> open = new LinkedHashSet<>();
+        host.forEachBuffer(b -> {
+            refresh(b, since);
+            if (b.getPath() != null) {
+                open.add(b.getPath());
+            }
+        });
+        Map<Path, @Nullable String> closed = new java.util.LinkedHashMap<>(since);
+        closed.keySet().removeAll(open);
+        OffFx.then(CLOSED_SITE, () -> changedOnDisk(closed), answer -> {
+            Set<Path> now = answer.value();
+            if (now != null) {
+                pendingClosed = now;
+                publish();
+            }
+        });
+    }
+
+    /** Pure but for reading files: those of {@code baselines} whose text on disk is not their baseline. */
+    static Set<Path> changedOnDisk(Map<Path, @Nullable String> baselines) {
+        Set<Path> out = new LinkedHashSet<>();
+        for (Map.Entry<Path, @Nullable String> e : baselines.entrySet()) {
+            Path file = e.getKey();
+            try {
+                boolean exists = Files.isRegularFile(file);
+                if (e.getValue() == null) {
+                    if (exists) {
+                        out.add(file); // created by the agent, still there
+                    }
+                } else if (!exists
+                        || !AgentHunks.normalized(Files.readString(file)).equals(AgentHunks.normalized(e.getValue()))) {
+                    out.add(file);
+                }
+            } catch (java.io.IOException | RuntimeException unreadable) {
+                // not readable as text: nothing to show
+            }
+        }
+        return out;
+    }
+
+    /** Every file with agent changes you have not reviewed: open ones with marks, then closed ones changed on disk. */
+    Set<Path> pendingFiles() {
+        Set<Path> out = new LinkedHashSet<>();
+        for (Map.Entry<EditorBuffer, Tracked> e : tracked.entrySet()) {
+            Path file = e.getKey().getPath();
+            if (file != null && !e.getValue().hunks.isEmpty()) {
+                out.add(file);
+            }
+        }
+        out.addAll(pendingClosed);
+        return out;
+    }
+
+    /** Tells the window what has agent changes to review, when that changed. */
+    private void publish() {
+        Set<Path> now = pendingFiles();
+        if (now.equals(published)) {
+            return;
+        }
+        List<EditorBuffer> flipped = new ArrayList<>();
+        host.forEachBuffer(b -> {
+            Path file = b.getPath();
+            if (file != null && published.contains(file) != now.contains(file)) {
+                flipped.add(b);
+            }
+        });
+        published = Set.copyOf(now);
+        ops.pendingChanged(published, flipped);
+    }
+
+    /**
+     * {@code agent.reviewNext} (and the status bar's count): the next agent change in the active file, or else the
+     * first change of the next file that has some, opened.
+     */
+    void reviewNext() {
+        EditorBuffer b = active();
+        if (b != null && !b.agentChanges().isEmpty()) {
+            stepChange(true);
+            return;
+        }
+        List<Path> files = new ArrayList<>(pendingFiles());
+        if (files.isEmpty()) {
+            host.setStatus(tr("status.agent.review.nothing"));
+            return;
+        }
+        Path current = b == null ? null : b.getPath();
+        int at = current == null ? -1 : files.indexOf(current);
+        Path next = files.get((at + 1) % files.size());
+        jumpTo = next;
+        ops.openFile(next);
     }
 
     /** A buffer came to front (or opened): its marks, from what the change sets know now. */
@@ -110,6 +221,7 @@ final class AgentReviewCoordinator {
             Tracked t = tracked.remove(b);
             if (t != null) {
                 b.setAgentChanges(null, "");
+                publish();
             }
             return;
         }
@@ -148,6 +260,15 @@ final class AgentReviewCoordinator {
             }
             t.hunks = hunks;
             b.setAgentChanges(hunks.stream().map(AgentHunks.Hunk::toGitHunk).toList(), tooltip(b));
+            publish();
+            Path file = b.getPath();
+            if (file != null && file.equals(jumpTo) && !hunks.isEmpty() && host.activeBuffer() == b) {
+                jumpTo = null;
+                int line = b.stepAgentChange(-1, true);
+                if (line >= 0) {
+                    reveal(b, line);
+                }
+            }
         });
     }
 
@@ -223,6 +344,42 @@ final class AgentReviewCoordinator {
             return;
         }
         reveal(b, line);
+    }
+
+    /**
+     * Keeps every agent change in {@code files} (the turn summary's Keep All): an open file as its buffer is now, a
+     * closed one as it is on disk (read off the FX thread).
+     */
+    void keepFiles(java.util.Collection<Path> files) {
+        Map<Path, String> open = new java.util.HashMap<>();
+        host.forEachBuffer(b -> {
+            if (b.getPath() != null && files.contains(b.getPath())) {
+                open.put(b.getPath(), b.getContent());
+            }
+        });
+        List<Path> all = List.copyOf(files);
+        OffFx.then(
+                CLOSED_SITE,
+                () -> {
+                    Map<Path, String> texts = new java.util.HashMap<>(open);
+                    for (Path f : all) {
+                        if (!texts.containsKey(f)) {
+                            try {
+                                texts.put(f, Files.isRegularFile(f) ? Files.readString(f) : "");
+                            } catch (java.io.IOException | RuntimeException unreadable) {
+                                // left to review
+                            }
+                        }
+                    }
+                    return texts;
+                },
+                answer -> {
+                    Map<Path, String> texts = answer.value();
+                    if (texts != null) {
+                        texts.forEach(changes::keep);
+                        host.setStatus(tr("status.agent.review.keptFiles", texts.size()));
+                    }
+                });
     }
 
     /** {@code agent.keepFile}: keeps every agent change in the active file. */

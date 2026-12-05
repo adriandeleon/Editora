@@ -87,6 +87,9 @@ class AgentReviewFxTest {
     private final Host host = new Host();
     private final AgentChangeSets changes = new AgentChangeSets(System::currentTimeMillis);
     private final List<Path> revealed = new ArrayList<>();
+    private final List<Path> opened = new ArrayList<>();
+    private final List<java.util.Set<Path>> published = new ArrayList<>();
+    private final List<EditorBuffer> flips = new ArrayList<>();
     private int reviews;
     private StackPane overlayRoot;
     private final AgentReviewCoordinator review =
@@ -99,6 +102,17 @@ class AgentReviewFxTest {
                 @Override
                 public void revealInProject(Path file) {
                     revealed.add(file);
+                }
+
+                @Override
+                public void openFile(Path file) {
+                    opened.add(file);
+                }
+
+                @Override
+                public void pendingChanged(java.util.Set<Path> files, List<EditorBuffer> flipped) {
+                    published.add(files);
+                    flips.addAll(flipped);
                 }
             });
 
@@ -232,6 +246,89 @@ class AgentReviewFxTest {
             review.peekChange();
             assertEquals(tr("status.agent.review.noneHere"), host.lastStatus());
             assertFalse(review.tracks(b));
+        });
+    }
+
+    @Test
+    void theFilesToReviewArePublishedAsTheyComeAndGo() throws Exception {
+        EditorBuffer b = agentEdited("F.java", "a\n", "A\n");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(java.util.Set.of(b.getPath()), published.get(published.size() - 1));
+            assertTrue(flips.contains(b), "its tab is redrawn");
+            review.keepFile();
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> assertEquals(java.util.Set.of(), published.get(published.size() - 1)));
+    }
+
+    @Test
+    void aClosedFileCountsWhenItsTextOnDiskIsNotTheReviewedOne() throws Exception {
+        Path changed = Files.writeString(dir.resolve("Changed.java"), "new\r\n");
+        Path same = Files.writeString(dir.resolve("Same.java"), "same\r\n");
+        Path created = Files.writeString(dir.resolve("Created.java"), "x\n");
+        Path gone = dir.resolve("Gone.java");
+        java.util.Map<Path, String> baselines = new java.util.LinkedHashMap<>();
+        baselines.put(changed, "old\n");
+        baselines.put(same, "same\n");
+        baselines.put(created, null);
+        baselines.put(gone, "was here\n");
+        assertEquals(java.util.Set.of(changed, created, gone), AgentReviewCoordinator.changedOnDisk(baselines));
+    }
+
+    @Test
+    void reviewNextStepsInTheFileThenOpensTheNextFileWithChanges() throws Exception {
+        EditorBuffer b = agentEdited("G.java", "1\n2\n", "1\nTWO\n");
+        Path closed = Files.writeString(dir.resolve("Closed.java"), "after\n");
+        changes.beginTurn("Editora Agent");
+        changes.beforeAgentWrite(closed, "before\n", false);
+        changes.endTurn();
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            b.getArea().moveTo(0, 0);
+            review.reviewNext();
+            assertEquals(1, b.getArea().getCurrentParagraph(), "a change in this file first");
+            assertTrue(opened.isEmpty());
+            review.keepFile();
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            review.reviewNext();
+            assertEquals(List.of(closed), opened, "then the next file that has some");
+        });
+        FxTestSupport.runOnFx(() -> review.keepFiles(List.of(closed)));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("status.agent.review.keptFiles", 1), host.lastStatus());
+            review.refreshAll();
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            review.reviewNext();
+            assertEquals(tr("status.agent.review.nothing"), host.lastStatus());
+        });
+    }
+
+    @Test
+    void theTabHeaderAndTheStatusBarShowThem() throws Exception {
+        EditorBuffer b = agentEdited("H.java", "a\n", "A\n");
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.control.Tab tab = new javafx.scene.control.Tab();
+            new TabHeaders(() -> null, t -> false, t -> null).bufferHeader(tab, b, false);
+            assertNotNull(tab.getGraphic().lookup(".tab-agent-change"), "an amber dot on the tab");
+            assertEquals(tr("tab.agentChangesA11y", 1), tab.getGraphic().getAccessibleHelp());
+            StatusBar bar = new StatusBar(() -> b, new com.editora.command.CommandRegistry(), () -> host.settings);
+            assertEquals("", bar.agentReviewText());
+            bar.setAgentReview(tr("statusbar.agent.review", 2));
+            assertEquals(tr("statusbar.agent.review", 2), bar.agentReviewText());
+            bar.setAgentReview(null);
+            assertEquals("", bar.agentReviewText());
+            int[] kept = {0};
+            AgentTurnSummary summary = new AgentTurnSummary(1, () -> kept[0]++, () -> {}, () -> {}, l -> {});
+            Button keepAll = (Button) summary.lookupAll(".button").iterator().next();
+            assertEquals(tr("agent.summary.keepAll"), keepAll.getText());
+            keepAll.fire();
+            keepAll.fire();
+            assertEquals(1, kept[0], "once");
         });
     }
 

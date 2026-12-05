@@ -202,6 +202,7 @@ final class MenuBarModel {
                         new MenuSpec(
                                 "menubar.ai.changes",
                                 List.of(
+                                        "agent.reviewNext",
                                         "agent.peekChange",
                                         "agent.keepChange",
                                         "agent.undoChange",

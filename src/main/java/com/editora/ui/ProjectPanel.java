@@ -240,6 +240,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** Git working-tree status per file (absolute normalized path → status), for IntelliJ-style tree coloring;
      *  empty when Git is off / not a repo. Pushed by the Git coordinator on each status refresh. */
     private Map<Path, GitFileStatus> gitStatus = Map.of();
+    /** Files with agent changes you have not reviewed: an amber marker after the name. */
+    private Set<Path> agentPending = Set.of();
     /** The root {@link #gitStatus} was given for: the same status under a new root is applied again. */
     private @Nullable Path gitStatusRoot;
     /** Directories that contain at least one Git-changed descendant (colored to hint at nested changes). */
@@ -2063,6 +2065,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         loading = false;
         rebuildBody();
         revealPath(path);
+    }
+
+    /** Marks {@code files} as having agent changes you have not reviewed, and redraws the rows. */
+    public void setAgentPending(Set<Path> files) {
+        Set<Path> given = files == null ? Set.of() : Set.copyOf(files);
+        if (!given.equals(agentPending)) {
+            agentPending = given;
+            tree.refresh();
+        }
     }
 
     /**
@@ -5079,6 +5090,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             Label name = new Label(label);
             name.getStyleClass().add("project-file-name");
             graphic.getChildren().add(name);
+            if (!isDir
+                    && !agentPending.isEmpty()
+                    && agentPending.contains(item.toAbsolutePath().normalize())) {
+                Label agentMarker = new Label("●");
+                agentMarker.getStyleClass().add("project-agent-change");
+                agentMarker.setMouseTransparent(true);
+                setAccessibleText(tr("project.agentChangesA11y", label));
+                graphic.getChildren().add(agentMarker);
+            }
             if (active || open) {
                 Label openMarker = new Label(active ? "◉" : "◌");
                 openMarker.getStyleClass().add("project-open-indicator");

@@ -27,6 +27,8 @@ import com.editora.editor.crypto.EncryptionState;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * The graphic header of an editor tab — icon, title, state markers and the drag handle that reorders the
  * strip — for any {@link TabContent} and, with its pin/dirty/read-only/remote markers, for a buffer. The tab
@@ -129,6 +131,13 @@ final class TabHeaders {
             header.getChildren().add(Icons.lock()); // beside the type glyph: what is inside, and that it is encrypted
         }
         header.getChildren().add(title);
+        if (!buffer.agentChanges().isEmpty()) { // agent changes you have not reviewed: an amber dot
+            javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(3.5);
+            dot.getStyleClass().add("tab-agent-change");
+            header.getChildren().add(dot);
+            header.setAccessibleHelp(
+                    tr("tab.agentChangesA11y", buffer.agentChanges().size()));
+        }
         if (shared != null) {
             for (int lane : shared.present()) { // who else is looking at this file, in their caret's colour
                 javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(3.5);

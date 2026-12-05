@@ -1604,9 +1604,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Ends the turn's entries with the bar of what it changed; its file rows are filled in when known. */
     AgentTurnSummary appendTurnSummary(int fileCount, Runnable onReview, Runnable onUndo) {
+        return appendTurnSummary(fileCount, () -> {}, onReview, onUndo);
+    }
+
+    /** As above, with Keep All. */
+    AgentTurnSummary appendTurnSummary(int fileCount, Runnable onKeepAll, Runnable onReview, Runnable onUndo) {
         finalizeCurrentMessage();
         endThought();
-        AgentTurnSummary summary = new AgentTurnSummary(fileCount, onReview, onUndo, onOpenLocation);
+        AgentTurnSummary summary = new AgentTurnSummary(fileCount, onKeepAll, onReview, onUndo, onOpenLocation);
         account(summary, 0);
         transcriptBox.getChildren().add(summary);
         trimIfNeeded();

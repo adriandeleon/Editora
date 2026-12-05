@@ -35,6 +35,12 @@ final class AgentTurnSummary extends VBox {
     private final FlowPane files = new FlowPane();
 
     AgentTurnSummary(int fileCount, Runnable onReview, Runnable onUndo, Consumer<AcpJson.Location> onOpen) {
+        this(fileCount, () -> {}, onReview, onUndo, onOpen);
+    }
+
+    /** As above, with <b>Keep All</b>: the turn's changes are taken into what you have reviewed. */
+    AgentTurnSummary(
+            int fileCount, Runnable onKeepAll, Runnable onReview, Runnable onUndo, Consumer<AcpJson.Location> onOpen) {
         getStyleClass().add("agent-turn-summary");
         UiZoom.spacing(this, 4);
         countsLabel.setText(tr("agent.summary.files", fileCount));
@@ -43,13 +49,19 @@ final class AgentTurnSummary extends VBox {
         countBadges.setAlignment(Pos.CENTER_LEFT);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button keepAll = new Button(tr("agent.summary.keepAll"));
+        keepAll.getStyleClass().addAll("small", "accent");
+        keepAll.setOnAction(e -> {
+            keepAll.setDisable(true);
+            onKeepAll.run();
+        });
         Button review = new Button(tr("agent.summary.review"));
-        review.getStyleClass().addAll("small", "accent");
+        review.getStyleClass().add("small");
         review.setOnAction(e -> onReview.run());
         Button undo = new Button(tr("agent.summary.undo"));
         undo.getStyleClass().add("small");
         undo.setOnAction(e -> onUndo.run());
-        HBox head = UiZoom.spacing(new HBox(countsLabel, countBadges, spacer, review, undo), 6);
+        HBox head = UiZoom.spacing(new HBox(countsLabel, countBadges, spacer, keepAll, review, undo), 6);
         head.setAlignment(Pos.CENTER_LEFT);
         files.setHgap(10);
         files.setVgap(2);

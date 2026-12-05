@@ -179,6 +179,9 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens what {@code turn} changed, before the turn against now, in one review tab. FX-thread only. */
         default void reviewTurn(AgentChangeSets.Turn turn) {}
 
+        /** Keeps every change {@code turn} made: what you have reviewed takes its files as they are now. FX thread. */
+        default void keepTurn(AgentChangeSets.Turn turn) {}
+
         /** Puts back what {@code turn} changed, after asking. FX-thread only. */
         default void revertTurn(AgentChangeSets.Turn turn) {}
 
@@ -1202,8 +1205,11 @@ final class AgentCoordinator implements AcpClient.Host {
      * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
      */
     private void showTurnSummary(AgentChangeSets.Turn turn) {
-        AgentTurnSummary summary =
-                panel().appendTurnSummary(turn.fileCount(), () -> ops.reviewTurn(turn), () -> ops.revertTurn(turn));
+        AgentTurnSummary summary = panel().appendTurnSummary(
+                        turn.fileCount(),
+                        () -> ops.keepTurn(turn),
+                        () -> ops.reviewTurn(turn),
+                        () -> ops.revertTurn(turn));
         Map<Path, String> open = new java.util.HashMap<>();
         for (Path file : turn.before().keySet()) {
             EditorBuffer b = openBuffer(file);
