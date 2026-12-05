@@ -65,9 +65,9 @@ class AiActionsHelpersTest {
 
     @Test
     void theShellIsNamedForThePlatform() {
-        assertEquals("PowerShell on Windows", AiCoordinator.shellName("Windows 11"));
-        assertEquals("zsh on macOS", AiCoordinator.shellName("Mac OS X"));
-        assertEquals("bash on Linux", AiCoordinator.shellName("Linux"));
+        assertEquals("PowerShell on Windows", AiCoordinator.shellName(true, false));
+        assertEquals("zsh on macOS", AiCoordinator.shellName(false, true));
+        assertEquals("bash on Linux", AiCoordinator.shellName(false, false));
     }
 
     @Test

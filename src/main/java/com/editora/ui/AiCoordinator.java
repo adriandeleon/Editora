@@ -16,6 +16,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.util.Duration;
 
+import com.editora.Os;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.ai.AiClient;
 import com.editora.ai.AiEndpoints;
@@ -1095,8 +1096,7 @@ final class AiCoordinator {
                     oneLineAnswer(
                             tr("status.ai.writingCommand"),
                             AiRequests.shellCommandSystem(),
-                            AiRequests.shellCommandUser(
-                                    shellName(System.getProperty("os.name", "")), description.strip()),
+                            AiRequests.shellCommandUser(shellName(Os.isWindows(), Os.isMac()), description.strip()),
                             command -> {
                                 if (ops.typeInTerminal(command)) {
                                     host.setStatus(tr("status.ai.commandTyped"));
@@ -1108,13 +1108,12 @@ final class AiCoordinator {
                 }));
     }
 
-    /** The shell the terminal runs by default on {@code osName}, as the prompt names it. Pure. */
-    static String shellName(String osName) {
-        String os = osName == null ? "" : osName.toLowerCase(java.util.Locale.ROOT);
-        if (os.startsWith("windows")) {
+    /** The shell the terminal runs by default on the platform, as the prompt names it. Pure. */
+    static String shellName(boolean windows, boolean mac) {
+        if (windows) {
             return "PowerShell on Windows";
         }
-        return os.startsWith("mac") ? "zsh on macOS" : "bash on Linux";
+        return mac ? "zsh on macOS" : "bash on Linux";
     }
 
     /** Generates a one-line answer ({@link AiRequests#oneLine}) and hands it to {@code onLine} when it is whole. */
