@@ -303,8 +303,17 @@ nothing to install, and talks to a model provider you choose on its card in
   every agent: an open file gets an undoable, unsaved edit, a file that is not
   open is written after a Local History copy, and nothing it has not read is
   overwritten. After each edit it gets the file's **errors and warnings from
-  the language server**, so it fixes what it broke without a build. It cannot
-  run commands yet.
+  the language server**, so it fixes what it broke without a build.
+- **It acts on the editor:** **show_file** brings a file to front at a line,
+  to show you what it is talking about; **list_commands** and **run_command**
+  find and run Editora's own commands (build, run, test, format, a tool
+  window), as you would from the palette; **open_project** opens a folder as a
+  project in a window of its own, leaving this chat where it is. Running a
+  command or opening a project always asks first, in every mode, with **Allow
+  for this chat** for that command; Plan mode does not offer them. It never
+  runs commands that would end the chat (quit, restart, close or switch the
+  project), drive the AI Agent or the AI switches, or change a plugin, trust
+  or safety setting.
 - **Modes**, in the panel's mode list: **Edit** (the default) changes files
   without asking; **Ask** asks before each change, with **Allow for this
   chat** to stop asking; **Plan** only looks and describes changes.

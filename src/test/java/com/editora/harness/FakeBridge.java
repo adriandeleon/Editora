@@ -93,18 +93,38 @@ public class FakeBridge implements McpBridge {
         return new ArrayList<>(hits);
     }
 
+    /** The commands {@link #listCommands} offers (none unless a test adds some). */
+    public final List<CommandInfo> commands = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The commands run, in order. */
+    public final List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** "path:line" of each file shown. */
+    public final List<String> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The folders opened as projects. */
+    public final List<String> projects = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @Override
     public List<CommandInfo> listCommands() {
-        return List.of();
+        return List.copyOf(commands);
     }
 
     @Override
     public boolean executeCommand(String id) {
-        return false;
+        boolean known = commands.stream().anyMatch(c -> c.id().equals(id));
+        if (known) {
+            ran.add(id);
+        }
+        return known;
     }
 
     @Override
     public String openFile(String path, int line, int col) {
+        shown.add(path + ":" + line);
+        return null;
+    }
+
+    @Override
+    public String openProject(String folder) {
+        projects.add(folder);
         return null;
     }
 

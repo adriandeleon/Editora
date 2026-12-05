@@ -70,6 +70,7 @@ public final class EditoraAgent {
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
         tools.addAll(EditTools.all());
+        tools.addAll(IdeTools.all());
         return tools;
     }
 
@@ -112,6 +113,8 @@ public final class EditoraAgent {
         volatile Mode mode = Mode.EDIT;
         /** Ask mode's "allow for this chat": no more questions. */
         volatile boolean changesAllowed;
+        /** IDE actions the user allowed for this chat ("Allow for this chat"), by key. */
+        final java.util.Set<String> allowedActions = ConcurrentHashMap.newKeySet();
         /** Written by the turn thread only (turns run one at a time); read by it too. */
         double spentUsd;
 
@@ -546,7 +549,7 @@ public final class EditoraAgent {
         ArrayNode readOnly = m.createArrayNode();
         for (JsonNode d : all) {
             Tool t = registry.tool(d.path("function").path("name").asText());
-            if (t != null && !t.kind().equals("edit")) {
+            if (t != null && !t.kind().equals("edit") && !t.kind().equals("execute")) {
                 readOnly.add(d);
             }
         }
@@ -700,13 +703,29 @@ public final class EditoraAgent {
                 check(title, null);
             }
 
+            @Override
+            public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                if (s.mode == Mode.PLAN) {
+                    throw new Tool.Failure("Plan mode: acting on the editor is off. Say what you would do instead;"
+                            + " the user can switch to Edit mode.");
+                }
+                if (s.allowedActions.contains(key)) {
+                    return;
+                }
+                if (!askPermission(s, turn, title, kind, null, () -> s.allowedActions.add(key))) {
+                    throw new Tool.Failure(
+                            "The user declined: " + title + ". Do not try it again; ask what they" + " want instead.");
+                }
+            }
+
             private void check(String title, Tool.@Nullable Change change) throws Tool.Failure {
                 switch (s.mode) {
                     case PLAN ->
                         throw new Tool.Failure("Plan mode: changes are off. Describe the change instead; the user"
                                 + " can switch to Edit mode.");
                     case ASK -> {
-                        if (!s.changesAllowed && !askPermission(s, turn, title, change)) {
+                        if (!s.changesAllowed
+                                && !askPermission(s, turn, title, "edit", change, () -> s.changesAllowed = true)) {
                             throw new Tool.Failure("The user declined: " + title
                                     + ". Do not try it again; ask what they want instead.");
                         }
@@ -717,14 +736,18 @@ public final class EditoraAgent {
         };
     }
 
-    /** Asks the user through the panel's permission dialog; true when they allowed it. */
-    private boolean askPermission(Session s, ModelClient.Turn turn, String title, Tool.@Nullable Change change)
+    /**
+     * Asks the user (an ACP permission request) whether {@code title} may go ahead; {@code always} runs when they
+     * allow it for the chat. True when allowed.
+     */
+    private boolean askPermission(
+            Session s, ModelClient.Turn turn, String title, String kind, Tool.@Nullable Change change, Runnable always)
             throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
         ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", "ask-" + nextRequestId.get())
                 .put("title", title)
-                .put("kind", "edit");
+                .put("kind", kind);
         if (change != null) {
             call.putArray("locations").addObject().put("path", change.file().toString());
             diffBlock(call.putArray("content"), change);
@@ -762,7 +785,7 @@ public final class EditoraAgent {
                 ? outcome.path("optionId").asText()
                 : "";
         if (chosen.equals("allow_always")) {
-            s.changesAllowed = true;
+            always.run();
         }
         return chosen.startsWith("allow");
     }

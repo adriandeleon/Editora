@@ -54,6 +54,20 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public @Nullable String openProjectWindow(java.nio.file.Path folder) {
+        if (!mc.projectsEnabled() || mc.windowManager == null) {
+            return "Projects are turned off in Editora's settings: there is no project window to open.";
+        }
+        String name = folder.getFileName() == null
+                ? folder.toString()
+                : folder.getFileName().toString();
+        com.editora.config.Project project = mc.projects.createOrGet(name, folder);
+        mc.projects.save();
+        mc.windowManager.openOrFocus(project); // its own window: this one, and its agent session, stay as they are
+        return null;
+    }
+
+    @Override
     public boolean mayRunUnasked(String id) {
         return mc.config.getSettings().mcpMayRunUnasked(id);
     }
