@@ -56,6 +56,9 @@ class PythonSettingsCardFxTest {
                     () -> FxTestSupport.<Stage>field(window, "stage").hide());
             fx.dispose();
         }
+        fx = null;
+        window = null;
+        settings = null;
     }
 
     private static boolean inside(Node node, Node ancestor) {

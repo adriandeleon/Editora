@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
   in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
   project itself, so a JaCoCo report's package paths work too.
+- **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
+  **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
+  duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
+  artifacts archive, with sizes, and downloads the one you pick by its job's id (`glab api
+  projects/:fullpath/jobs/<id>/artifacts`), then unpacks it into a folder you choose. An archive with an entry that
+  would land outside that folder is refused whole; expired ones are listed but not downloaded. Also from the palette:
+  **GitLab: Show Jobs of Selected Pipeline** and **GitLab: Download Artifacts of Selected Pipeline**.
 - **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
   **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
   IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
@@ -169,6 +176,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
+  Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
+  chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was
+  swallowed. A list's own keys now reach it, whatever the keymap binds them to.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as

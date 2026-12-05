@@ -47,6 +47,9 @@ class XmlSettingsRowsFxTest {
                     () -> FxTestSupport.<Stage>field(window, "stage").hide());
             fx.dispose();
         }
+        fx = null;
+        window = null;
+        settings = null;
     }
 
     private static TextField field(String key) {

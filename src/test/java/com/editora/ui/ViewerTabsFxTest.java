@@ -60,6 +60,7 @@ class ViewerTabsFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
     }
 
     private static Path png(String name) throws Exception {

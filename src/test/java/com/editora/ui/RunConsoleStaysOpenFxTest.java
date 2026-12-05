@@ -88,6 +88,11 @@ class RunConsoleStaysOpenFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        toolWindows = null;
+        runWindow = null;
+        run = null;
+        registry = null;
     }
 
     @Test

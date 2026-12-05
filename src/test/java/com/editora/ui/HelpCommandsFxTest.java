@@ -38,6 +38,7 @@ class HelpCommandsFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
     }
 
     private static String echo() {

@@ -67,6 +67,9 @@ class TemplateFlowFxTest {
             window.dispose();
             window = null;
         }
+        controller = null;
+        templates = null;
+        stage = null;
     }
 
     // --- helpers ----------------------------------------------------------------------------------
