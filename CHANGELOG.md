@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
   command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
   installed or run for you, and files a package manager owns are never replaced.
+- **GitLab To-Dos.** The GitLab tool window gets a **To-Do List** segment, GitLab's counterpart of GitHub's
+  notifications: your to-do items for this project (`glab api todos?project_id=:id`), pending or all, each with its
+  kind (merge request, issue, commit, epic, design, …), title, why it was made and when. `Enter` on a merge request's
+  item opens its review tab, as its Merge Requests row does; anything else opens on GitLab. Opening a pending item
+  marks it done. **GitLab: Mark Selected To-Do Item as Done** and **GitLab: Mark All To-Do Items of This Project as
+  Done** mark them done, the second one item at a time, since GitLab's own "mark all" can't be limited to one
+  project. Also **GitLab: Show To-Do List** in the palette and in Git ▸ GitLab.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:

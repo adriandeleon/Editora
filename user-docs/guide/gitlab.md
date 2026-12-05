@@ -48,7 +48,7 @@ command that finds `glab` missing or signed out checks again.
 ## The GitLab tool window
 
 **Tool Window: GitLab** (`tool.gitlab`) opens a window like the GitHub one, with
-three segments:
+four segments:
 
 - **Merge Requests**: double-click (or **Review Diff**) opens the merge request in
   a review tab; **Check Out** runs `glab mr checkout`.
@@ -58,9 +58,41 @@ three segments:
   Jobs** retries its failed and cancelled jobs; **Run Again** starts a new
   pipeline on the same branch or tag; **Cancel Pipeline** asks first. A pipeline
   waiting for a manual job is shown as waiting; it is started on GitLab.
+- **To-Do List**: your GitLab to-do items for this project; see
+  [The To-Do List](#the-to-do-list).
 
 The state filter, **Mine** (the merge requests and issues you opened), the
 filter box, its search of GitLab, and **load more** work as on GitHub.
+
+## The To-Do List
+
+The **To-Do List** segment (**GitLab: Show To-Do List**,
+`gitlab.showNotifications`, also in Git ▸ GitLab) is GitLab's counterpart of
+GitHub's notifications. It lists your to-do items for this project only
+(`glab api todos?project_id=:id`), newest first; those of other projects stay
+on GitLab. Each row shows a dot while the item is pending, what it is about
+(merge request, issue, commit, epic, design, alert, …), its title, why it was
+made (review requested, assigned, mentioned, addressed to you, pipeline failed,
+approval required, can't be merged, added by you, …) and how long ago it
+changed. The state chooser switches between **Pending** and **All**, which also
+lists the ones already done.
+
+Double-click or `Enter` opens the item: a merge request opens its review tab, as
+its row in Merge Requests does, and anything else opens on GitLab in your
+browser. Opening a pending item marks it done on GitLab. The row menu offers
+**Mark as Done**, open on GitLab, and copy URL.
+
+- **GitLab: Mark Selected To-Do Item as Done** (`gitlab.markNotificationRead`)
+  marks the selected item done without opening it.
+- **GitLab: Mark All To-Do Items of This Project as Done**
+  (`gitlab.markAllNotificationsRead`) marks this project's pending items done,
+  one at a time, then lists them again. GitLab's own "mark all as done" would
+  also mark every other project's items done, so it isn't used. An item that
+  arrives while this runs is left pending.
+
+The To-Do List needs a `glab` token with the `api` scope. When GitLab refuses
+the token, the segment says so; sign in again with `glab auth login` using such
+a token. Editora doesn't poll for to-do items or show a badge for them.
 
 ## A pipeline's jobs and artifacts
 

@@ -106,11 +106,24 @@ public interface ForgeCli {
 
     /**
      * Whether this forge's notifications of the repository can be listed and marked read here ({@link
-     * #listNotifications}, {@link #markNotificationRead}, {@link #markAllNotificationsRead}). GitHub's; GitLab's
-     * To-Dos are not wired.
+     * #listNotifications}, {@link #markNotificationRead}, {@link #markAllNotificationsRead}): GitHub's notifications,
+     * GitLab's To-Dos.
      */
     default boolean supportsNotifications() {
         return false;
+    }
+
+    /**
+     * Whether the client's refusal of a notifications call says its token lacks the scope for them (then the message
+     * names {@link #notificationScopeCommand}). GitHub's reading ({@link NotificationListParser#scopeMissing}).
+     */
+    default boolean notificationScopeMissing(@Nullable String error) {
+        return NotificationListParser.scopeMissing(error);
+    }
+
+    /** The command a message names to give the client's token the scope notifications need. GitHub's. */
+    default String notificationScopeCommand() {
+        return "gh auth refresh -s notifications";
     }
 
     /**
@@ -121,12 +134,12 @@ public interface ForgeCli {
         return new GitHubService.NotificationListResult(false, List.of(), false, UNSUPPORTED);
     }
 
-    /** Marks notification thread {@code threadId} read. */
+    /** Marks notification thread {@code threadId} read (a GitLab To-Do: done). */
     default ProcessRunner.Result markNotificationRead(Calls c, String threadId) {
         return new ProcessRunner.Result(1, "", UNSUPPORTED);
     }
 
-    /** Marks the repository's notifications up to {@code lastReadAt} (ISO-8601) read. */
+    /** Marks the repository's notifications up to {@code lastReadAt} (ISO-8601) read (GitLab's To-Dos: done). */
     default ProcessRunner.Result markAllNotificationsRead(Calls c, String lastReadAt) {
         return new ProcessRunner.Result(1, "", UNSUPPORTED);
     }

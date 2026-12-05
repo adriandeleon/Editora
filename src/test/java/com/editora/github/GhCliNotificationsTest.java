@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What gh is asked for a repository's notifications and to mark them read, and that GitLab's client has none. */
+/** What gh is asked for a repository's notifications and to mark them read. GitLab's To-Dos: {@link GlabCliTodosTest}. */
 class GhCliNotificationsTest {
 
     /** Answers the calls in turn from {@code answers} (the last one again when they run out); records the calls. */
@@ -145,12 +145,8 @@ class GhCliNotificationsTest {
     }
 
     @Test
-    void gitLabHasNoNotificationsHere() {
-        assertFalse(GlabCli.INSTANCE.supportsNotifications());
-        assertFalse(
-                GlabCli.INSTANCE.listNotifications(Script.out(""), false, 50).ok());
-        assertFalse(GlabCli.INSTANCE.markNotificationRead(Script.out(""), "1").ok());
-        assertFalse(
-                GlabCli.INSTANCE.markAllNotificationsRead(Script.out(""), "x").ok());
+    void theScopeMessageNamesGhsRefresh() {
+        assertTrue(GhCli.INSTANCE.notificationScopeMissing("gh: Resource not accessible (HTTP 403)"));
+        assertEquals("gh auth refresh -s notifications", GhCli.INSTANCE.notificationScopeCommand());
     }
 }
