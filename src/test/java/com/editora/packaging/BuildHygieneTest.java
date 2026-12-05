@@ -110,6 +110,24 @@ class BuildHygieneTest {
         throw new AssertionError(profileId + ": maven-clean-plugin has no `clean` execution bound to `initialize`");
     }
 
+    // ---- no version range resolved at build time ------------------------------------------------------
+
+    /**
+     * lsp4j's JSON-RPC asks for gson as a range: unmanaged, every build looked up gson's versions in each repository,
+     * and one moment when Maven Central did not answer failed CI ("No versions available for
+     * com.google.code.gson:gson:jar:[2.9.1,3.0)", PR #2028). Managed, the range is never resolved.
+     */
+    @Test
+    void gsonIsManagedSoLsp4jsRangeIsNeverLookedUp() {
+        Element management = child(pom.getDocumentElement(), "dependencyManagement");
+        assertNotNull(management, "no <dependencyManagement>: lsp4j's gson range is resolved against the network");
+        boolean gson = children(child(management, "dependencies"), "dependency").stream()
+                .anyMatch(d -> "com.google.code.gson".equals(text(d, "groupId"))
+                        && "gson".equals(text(d, "artifactId"))
+                        && "${gson.version}".equals(text(d, "version")));
+        assertTrue(gson, "gson must be managed at ${gson.version}, the version the project depends on");
+    }
+
     // ---- the clean rule ---------------------------------------------------------------------------------
 
     @Test
