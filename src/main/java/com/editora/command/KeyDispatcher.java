@@ -17,6 +17,8 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.InputMethodEvent;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 
 import org.jspecify.annotations.Nullable;
@@ -865,6 +867,32 @@ public class KeyDispatcher {
         }
         sb.append(keyName(code));
         return sb.toString();
+    }
+
+    /**
+     * The chord token a key combination is pressed as ({@code Alt+G} → {@code M-g}), in the form {@link
+     * #chord(KeyEvent)} builds, so a component can name it in {@link #CLAIMED_KEYS}; null for a combination that
+     * is not a {@link KeyCodeCombination}. Shortcut is Ctrl, or Cmd on macOS ({@code mac}). Pure — tested.
+     */
+    public static @Nullable String chord(KeyCombination key, boolean mac) {
+        if (!(key instanceof KeyCodeCombination combo) || combo.getCode().isModifierKey()) {
+            return null;
+        }
+        boolean shortcut = combo.getShortcut() == KeyCombination.ModifierValue.DOWN;
+        StringBuilder sb = new StringBuilder();
+        if (combo.getControl() == KeyCombination.ModifierValue.DOWN || (shortcut && !mac)) {
+            sb.append("C-");
+        }
+        if (combo.getAlt() == KeyCombination.ModifierValue.DOWN) {
+            sb.append("M-");
+        }
+        if (combo.getMeta() == KeyCombination.ModifierValue.DOWN || (shortcut && mac)) {
+            sb.append("Cmd-");
+        }
+        if (combo.getShift() == KeyCombination.ModifierValue.DOWN) {
+            sb.append("S-");
+        }
+        return sb.append(keyName(combo.getCode())).toString();
     }
 
     static String keyName(KeyCode code) {

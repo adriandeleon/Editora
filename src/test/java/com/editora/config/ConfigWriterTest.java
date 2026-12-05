@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.CopyOption;
 import java.nio.file.Files;
@@ -9,6 +10,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -595,5 +597,45 @@ class ConfigWriterTest {
         } finally {
             writer.shutdown();
         }
+    }
+
+    /**
+     * A writer dropped without {@link ConfigWriter#shutdown} (a SharedConfig nobody shut down) is collected while its
+     * thread still runs, and the JDK then stops that thread. The thread factory used to capture the writer, so the
+     * thread held its own writer, and with it the write-error handler's WindowManager and windows, for good.
+     */
+    @Test
+    void aWriterDroppedWithoutShutdownIsCollectedAndItsThreadEnds() throws Exception {
+        AtomicReference<Thread> thread = new AtomicReference<>();
+        WeakReference<ConfigWriter> dropped = startedAndDropped(thread);
+        assertTrue(thread.get().isAlive(), "the writer's thread runs");
+        assertTrue(
+                Await.holdsWithin(
+                        () -> {
+                            System.gc();
+                            return dropped.get() == null;
+                        },
+                        Duration.ofSeconds(10)),
+                "a dropped writer is collected while its thread runs");
+        assertTrue(
+                Await.holdsWithin(
+                        () -> {
+                            System.gc();
+                            return !thread.get().isAlive();
+                        },
+                        Duration.ofSeconds(10)),
+                "and its thread then ends");
+    }
+
+    /** A writer whose thread has run a task, referenced only by the weak reference returned. */
+    private static WeakReference<ConfigWriter> startedAndDropped(AtomicReference<Thread> thread) throws Exception {
+        ConfigWriter writer = new ConfigWriter();
+        CountDownLatch ran = new CountDownLatch(1);
+        writer.run(() -> {
+            thread.set(Thread.currentThread());
+            ran.countDown();
+        });
+        assertTrue(ran.await(30, TimeUnit.SECONDS), "the writer's thread started");
+        return new WeakReference<>(writer);
     }
 }

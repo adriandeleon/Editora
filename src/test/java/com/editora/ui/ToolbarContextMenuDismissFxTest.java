@@ -56,6 +56,7 @@ class ToolbarContextMenuDismissFxTest {
             fx.dispose();
             fx = null; // a static field would otherwise keep the closed window reachable for the whole run
         }
+        coordinator = null;
     }
 
     @BeforeEach

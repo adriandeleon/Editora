@@ -47,6 +47,7 @@ class ToolbarStateFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
     }
 
     private static void awaitTab(Path file) throws Exception {

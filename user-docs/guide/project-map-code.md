@@ -46,6 +46,14 @@ editor's code lens does. The counts come from a language server already running
 for the file (the Map never starts one), and they update a moment after you
 stop typing. Without a server a row shows no count.
 
+**Override markers.** Once a row's count is known, the same server is asked
+whether the method or type overrides or extends something (**↑**) and whether
+it is overridden, implemented or extended elsewhere (**↓**), as IntelliJ's
+gutter marks them; the arrows sit before the count, and the row's tooltip says
+which. Go to Super Method and Show Implementations as Cards in the row's menu
+go there. Only methods, functions and types are asked about, the first 40 of a
+file.
+
 A declaration card's **‹ ›** buttons, or `Alt+Page Up` / `Alt+Page Down`, show
 the previous or next declaration of the same file in the same card. **Show in
 Structure**, in the card menu's **Card** ▸ submenu, selects the declaration in

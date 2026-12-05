@@ -83,6 +83,7 @@ class SplitPaneOverlaysFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        window = null;
     }
 
     private void run(String id) throws Exception {
