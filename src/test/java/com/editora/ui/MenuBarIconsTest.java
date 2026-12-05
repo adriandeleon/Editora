@@ -29,7 +29,7 @@ class MenuBarIconsTest {
 
     private static List<String> menuCommandIds() {
         List<String> ids = new ArrayList<>();
-        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus()) {
+        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus(false, true)) {
             for (String entry : spec.allEntries()) {
                 if (!MenuBarModel.SEPARATOR.equals(entry)) {
                     ids.add(entry);

@@ -23,6 +23,28 @@ comes in two parts: quick one-shot actions, and a full embedded agent.
 4. Inline completion has its own switch under AI Actions
    (`view.toggleAiCompletion`) and stays off until you turn it on.
 
+### The AI menu
+
+While the master switch is on, the menu bar has an **AI** menu, between Tools
+and Window; turn AI off and the menu goes away. It gathers what is otherwise
+spread over the palette and the right-click menus:
+
+- the **AI Agent**: open it, start or resume a session, add the selection to
+  the prompt, copy its last answer, stop it;
+- the **AI Actions** on the code at the caret (Explain, Review, Fix, Explain
+  Error, Suggest Name), with **Edit with AI** for the ones that change it
+  (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests);
+- the ones that write something elsewhere: a commit message, a pull request
+  description, a regex, a shell command;
+- **Agent: Review Changes**, **Review Changes Since Last Review** and **Revert
+  Turn**, for what an agent changed;
+- the switches for each part, and three submenus of settings: the agent's, the
+  AI Actions' provider, and the **MCP server** and Claude Code connection
+  outside agents use.
+
+A row whose part is off is grayed, and its tooltip names the switch that
+turns it on.
+
 ![Settings on the AI page: the Enable AI master switch turned on, with its description, and the AI Agent and AI Actions pages listed under AI in the sidebar](/screenshots/docs/settings-ai.png "Settings → AI: the master switch for every AI feature.")
 
 ## AI actions

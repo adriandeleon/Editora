@@ -136,6 +136,9 @@ final class MainMenuBar {
     /** Which table is currently built — the full menu, or Simple UI mode's reduced one. */
     private boolean simple;
 
+    /** Whether the AI menu is on the bar: AI's master switch is on (see {@link MenuBarModel#menus(boolean, boolean)}). */
+    private boolean ai;
+
     MainMenuBar(
             CommandRegistry registry,
             Supplier<Map<String, String>> chordsByCommand,
@@ -176,7 +179,7 @@ final class MainMenuBar {
         menuGroups.clear();
         unbuilt.clear();
         commandIds.clear();
-        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus(simple)) {
+        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus(simple, ai)) {
             for (String entry : spec.allEntries()) {
                 if (!MenuBarModel.SEPARATOR.equals(entry)) {
                     commandIds.add(entry);
@@ -320,6 +323,24 @@ final class MainMenuBar {
         this.simple = simple;
         build();
         refresh();
+    }
+
+    /**
+     * Shows the AI menu while AI's master switch is on, and takes it away when it goes off. Rebuilds only when
+     * that changed, as {@link #setSimple} does: it is called from every chrome and settings apply.
+     */
+    void setAi(boolean ai) {
+        if (ai == this.ai) {
+            return;
+        }
+        this.ai = ai;
+        build();
+        refresh();
+    }
+
+    /** Whether the bar carries the AI menu. */
+    boolean showsAi() {
+        return ai;
     }
 
     /** Width of the leading icon column. Wide enough for a glyph (~19px drawn) plus a hair of air. */
