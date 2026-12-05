@@ -370,7 +370,8 @@ the token lacks it, the segment says so; run `gh auth refresh -s notifications`
 and refresh the list. Editora doesn't poll for notifications or show a badge for
 them: the list is fetched when you open the segment or refresh it.
 
-GitLab's window has no Notifications segment.
+GitLab's window has a **To-Do List** segment in its place; see
+[GitLab](/docs/gitlab#the-to-do-list).
 
 ## Reading a failed CI run
 

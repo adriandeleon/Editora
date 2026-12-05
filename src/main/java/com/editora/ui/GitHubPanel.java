@@ -55,7 +55,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The GitHub tool window: a segmented <b>Pull Requests | Issues | Runs | Notifications</b> list (Notifications,
- * the repository's notification threads, on GitHub only). Selecting a segment asks the controller (via
+ * the repository's notification threads; GitLab's To-Do List). Selecting a segment asks the controller (via
  * {@link Actions}) to fetch that list lazily; double-click / Enter reviews a PR's diff, opens an issue on
  * GitHub, or — for a <em>failed</em> workflow run — dumps its failure log into the shared Build Output console
  * (where the stack frames are clickable); a notification opens what it is about and is marked read. A row's context
@@ -82,7 +82,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         PRS,
         ISSUES,
         RUNS,
-        /** The repository's GitHub notifications; the segment is not shown for GitLab. */
+        /** The repository's GitHub notifications, or the project's GitLab To-Dos. */
         NOTIFICATIONS
     }
 
@@ -111,7 +111,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
 
         void cancelRun(long runId);
 
-        /** Lists the repository's notifications (the Notifications segment, GitHub's). */
+        /** Lists the repository's notifications (the Notifications segment; GitLab's To-Dos). */
         default void showNotifications() {}
 
         /** Mark as Read: notification thread {@code threadId}, said on the status line. */
@@ -347,10 +347,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         runsToggle.setToggleGroup(group);
         notificationsToggle.setToggleGroup(group);
         prsToggle.setSelected(true);
-        // GitHub's notifications; GitLab's To-Dos are not wired, so its window has no such segment.
-        boolean notifications = forge == Forge.GITHUB;
-        notificationsToggle.setVisible(notifications);
-        notificationsToggle.setManaged(notifications);
+        // GitHub's notifications; GitLab's To-Dos (its catalog twins name the segment "To-Do List").
         for (ToggleButton t : List.of(prsToggle, issuesToggle, runsToggle, notificationsToggle)) {
             t.getStyleClass().add("github-tab");
             // Reachable with Tab (and Space selects): the segments were mouse-only, with a palette command

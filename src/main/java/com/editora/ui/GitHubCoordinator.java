@@ -1192,12 +1192,17 @@ final class GitHubCoordinator {
         }
     }
 
-    // --- notifications (GitHub's) ----------------------------------------------------------------
+    // --- notifications (GitHub's; GitLab's To-Dos) -----------------------------------------------
 
     /** What a notification message names as the way to give gh's token the scope notifications need. */
     static final String SCOPE_COMMAND = "gh auth refresh -s notifications";
 
-    /** Whether this forge's notifications can be shown here: GitHub's. */
+    /** The command this forge's scope message names: {@link #SCOPE_COMMAND} for gh, a new sign-in for glab. */
+    String scopeCommand() {
+        return forge.cli().notificationScopeCommand();
+    }
+
+    /** Whether this forge's notifications can be shown here: GitHub's notifications, GitLab's To-Dos. */
     boolean supportsNotifications() {
         return service.supportsNotifications();
     }
@@ -1221,8 +1226,8 @@ final class GitHubCoordinator {
             service.listNotifications(dir, query.state() == GitHubListQuery.State.ALL, query.limit(), res -> {
                 if (res.ok()) {
                     onResult.accept(new GitHubListQuery.Page<>(res.notifications(), res.more()));
-                } else if (NotificationListParser.scopeMissing(res.error())) {
-                    String message = tr("notifications.scopeNeeded", SCOPE_COMMAND);
+                } else if (forge.cli().notificationScopeMissing(res.error())) {
+                    String message = tr("notifications.scopeNeeded", scopeCommand());
                     host.setStatus(message);
                     onError.accept(message);
                 } else {
@@ -1255,8 +1260,8 @@ final class GitHubCoordinator {
                         }
                     } else {
                         host.setStatus(
-                                NotificationListParser.scopeMissing(r.message())
-                                        ? tr("notifications.scopeNeeded", SCOPE_COMMAND)
+                                forge.cli().notificationScopeMissing(r.message())
+                                        ? tr("notifications.scopeNeeded", scopeCommand())
                                         : failureLine(tr("status.notifications.markReadFailed"), r.message()));
                     }
                 }));
@@ -1280,8 +1285,8 @@ final class GitHubCoordinator {
                 if (r.ok()) {
                     host.setStatus(tr("status.notifications.allRead"));
                     ops.reloadGitHubPanel();
-                } else if (NotificationListParser.scopeMissing(r.message())) {
-                    ghError(tr("status.notifications.markAllFailed"), tr("notifications.scopeNeeded", SCOPE_COMMAND));
+                } else if (forge.cli().notificationScopeMissing(r.message())) {
+                    ghError(tr("status.notifications.markAllFailed"), tr("notifications.scopeNeeded", scopeCommand()));
                 } else {
                     ghError(tr("status.notifications.markAllFailed"), r.message());
                 }

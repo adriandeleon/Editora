@@ -626,6 +626,7 @@ final class MenuBarModel {
                                                 "gitlab.showPrs",
                                                 "gitlab.showIssues",
                                                 "gitlab.showRuns",
+                                                "gitlab.showNotifications",
                                                 SEPARATOR,
                                                 "gitlab.createPr",
                                                 "gitlab.viewPrDiff",

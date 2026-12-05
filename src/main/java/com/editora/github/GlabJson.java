@@ -305,6 +305,91 @@ public final class GlabJson {
         return all.isEmpty() ? "" : text(all.get(0), "ref");
     }
 
+    // --- To-Dos ----------------------------------------------------------------------------------
+
+    /**
+     * The To-Dos of a {@code GET todos} answer (every page), as the Notifications segment's rows: the To-Do's id (for
+     * {@code todos/:id/mark_as_done}), pending as unread, its target's title (or the To-Do's text), the target's kind
+     * ({@link #todoType}), why it was made ({@code action_name}), when it last changed, the target's page
+     * ({@code target_url}) and, for a merge request or an issue, its {@code iid}.
+     */
+    public static List<NotificationListParser.Notification> todos(@Nullable String json) {
+        List<NotificationListParser.Notification> out = new ArrayList<>();
+        for (JsonNode n : items(json)) {
+            long id = n.path("id").asLong(0);
+            if (id <= 0) {
+                continue;
+            }
+            JsonNode target = n.path("target");
+            String title = text(target, "title");
+            if (title.isBlank()) {
+                title = text(n, "body");
+            }
+            String type = todoType(text(n, "target_type"));
+            int iid = "MergeRequest".equals(type) || "Issue".equals(type)
+                    ? target.path("iid").asInt(0)
+                    : 0;
+            String updated = text(n, "updated_at");
+            out.add(new NotificationListParser.Notification(
+                    String.valueOf(id),
+                    "pending".equals(text(n, "state")),
+                    title,
+                    type,
+                    "",
+                    text(n, "action_name"),
+                    updated.isEmpty() ? text(n, "created_at") : updated,
+                    "",
+                    text(n, "target_url"),
+                    iid));
+        }
+        return out;
+    }
+
+    /**
+     * A To-Do's {@code target_type} as one word a catalog key can be made from: GitLab's namespaced names lose their
+     * namespace ({@code DesignManagement::Design} → {@code Design}, {@code WikiPage::Meta} → {@code WikiPage}); the
+     * others are as GitLab writes them ({@code MergeRequest}, {@code Issue}, {@code Commit}, {@code Epic}, …).
+     */
+    static String todoType(String targetType) {
+        return switch (targetType) {
+            case "WikiPage::Meta" -> "WikiPage";
+            case "Ai::DuoWorkflows::Workflow" -> "DuoWorkflow";
+            default -> {
+                int at = targetType.lastIndexOf("::");
+                yield at >= 0 ? targetType.substring(at + 2) : targetType;
+            }
+        };
+    }
+
+    /** When To-Do JSON item {@code n} was made, as an instant; {@code null} when unreadable. */
+    static java.time.@Nullable Instant todoCreated(JsonNode n) {
+        try {
+            return java.time.OffsetDateTime.parse(text(n, "created_at")).toInstant();
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The ids of the pending To-Dos of a {@code GET todos} answer made at or before {@code until}: what Mark All marks
+     * done, so a To-Do that arrives while it runs is left for the next look. One whose time cannot be read is
+     * included.
+     */
+    public static List<String> pendingTodoIds(@Nullable String json, java.time.Instant until) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode n : items(json)) {
+            long id = n.path("id").asLong(0);
+            if (id <= 0 || !"pending".equals(text(n, "state"))) {
+                continue;
+            }
+            java.time.Instant made = todoCreated(n);
+            if (made == null || !made.isAfter(until)) {
+                out.add(String.valueOf(id));
+            }
+        }
+        return out;
+    }
+
     // --- projects --------------------------------------------------------------------------------
 
     /** A project ({@code GET projects/:id}): its path, default branch and page; {@code null} when unreadable. */
