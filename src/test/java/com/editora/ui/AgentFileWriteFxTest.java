@@ -75,6 +75,88 @@ class AgentFileWriteFxTest {
         }
     }
 
+    /**
+     * In a Live Collab session an ACP write to a shared buffer is the agent's: a guest receives it from "<agent> ·
+     * Host", a participant of its own, not from the host (adl's decision 6). Before, it came from "Host".
+     */
+    @Test
+    void aWriteToASharedBufferIsTheAgentsInTheSession(@TempDir Path dir) throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            Path file = Files.writeString(dir.resolve("shared.txt"), "shared\n");
+            java.util.List<String> fromWhom = new java.util.concurrent.CopyOnWriteArrayList<>();
+            java.util.ArrayDeque<Runnable> wire = new java.util.ArrayDeque<>();
+            EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
+                EditorBuffer created = new EditorBuffer();
+                created.setPath(file);
+                created.setContent("shared\n");
+                created.markClean();
+                com.editora.editor.collab.BufferCollab host = com.editora.editor.collab.BufferCollab.host(
+                        created, "shared.txt", "Host", System::currentTimeMillis);
+                com.editora.collab.InMemoryLink.Pair link = com.editora.collab.InMemoryLink.pair(wire::addLast);
+                new com.editora.collab.GuestEndpoint(
+                        "shared.txt",
+                        "Ana",
+                        new com.editora.collab.DocumentPort() {
+                            String text = "";
+
+                            @Override
+                            public String text() {
+                                return text;
+                            }
+
+                            @Override
+                            public void applyRemote(com.editora.collab.TextOp op, String peer) {
+                                text = op.apply(text);
+                                fromWhom.add(peer);
+                            }
+
+                            @Override
+                            public void reset(String t) {
+                                text = t;
+                            }
+
+                            @Override
+                            public void peers(java.util.Map<String, com.editora.collab.Selection> selections) {}
+
+                            @Override
+                            public void ended() {}
+                        },
+                        link.b());
+                host.hostEndpoint().join("Ana", link.a());
+                while (!wire.isEmpty()) {
+                    wire.removeFirst().run();
+                }
+                return created;
+            });
+            OpsStub ops = new OpsStub();
+            ops.openBuffer = buffer;
+            com.editora.config.Settings settings = new com.editora.config.Settings();
+            AgentCoordinator coordinator = new AgentCoordinator(
+                    new CoordinatorHostStub() {
+                        @Override
+                        public com.editora.config.Settings settings() {
+                            return settings;
+                        }
+                    },
+                    ops);
+            async.onClose(coordinator::shutdown);
+            async.onClose(() -> FxTestSupport.runOnFx(buffer::dispose));
+
+            assertEquals("shared\n", coordinator.readTextFile(file.toString(), null, null));
+            coordinator.writeTextFile(file.toString(), "shared, by the agent\n");
+            FxTestSupport.runOnFx(() -> {
+                while (!wire.isEmpty()) {
+                    wire.removeFirst().run();
+                }
+            });
+            assertEquals(1, fromWhom.size(), "Ana got the agent's edit");
+            assertTrue(
+                    fromWhom.getFirst().endsWith(com.editora.collab.AgentNames.SEPARATOR + "Host"),
+                    fromWhom.getFirst());
+            assertFalse(fromWhom.getFirst().equals("Host"), "the agent's, not the host's");
+        }
+    }
+
     @Test
     void closedFileWriteIsAtomicAndOpenedForReview(@TempDir Path dir) throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {

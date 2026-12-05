@@ -650,7 +650,7 @@ Taken by adl on 2026-12-03 unless noted.
    fingerprint, admits, and may remember the key.
 6. **Agents as participants** — **yes** (adl, 2026-12-04): AI agents can join a session as participants. Not in
    the first pull request (#2001), at adl's word ("In this PR"): an MCP client's edits (`edit_buffer`,
-   `replace_whole_buffer`, accepted proposals, so the Agent panel's too) are a participant of their own, named
+   `replace_whole_buffer`, accepted proposals) and the Agent panel's ACP writes are a participant of their own, named
    "<client> · <owner>" by the host, with their own colour, caret and tool-window row; see
    `docs/subsystems/collaboration.md`. Tests: `AgentsTest`, `CollabAgentsFxTest`.
 7. **Name of the feature** — **Live Collab** (adl, 2026-12-04). The commands are **Live Collab: …**, the tool window

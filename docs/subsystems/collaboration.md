@@ -72,7 +72,8 @@ formatting stay off. `ui/CollabLanguage.Guest` is that `RemoteDocument`; `Collab
 ## AI agents as participants
 
 An edit an MCP client makes (`edit_buffer`, `replace_whole_buffer`, an accepted proposal) runs inside
-`BufferCollab.byAgent(buffer, clientName, …)`; the buffer's batch then goes to its endpoint as the agent's
+`BufferCollab.byAgent(buffer, clientName, …)`, and so does an Agent panel agent's ACP write to an open buffer
+(`AgentCoordinator.applyToOpenBuffer`, named after the agent picked there); the buffer's batch then goes to its endpoint as the agent's
 (`HostEndpoint.localEdit(op, after, agent)`, `GuestEndpoint.localEdit(…, agent)`, carried as `Submit.as`). The host
 names the participant `AgentNames.of(agent, owner)` — "Claude Code · Hana" — from the name the owner was let in
 under, never from what the guest sends, and cleans the agent's part (no control characters, no separator, 64
