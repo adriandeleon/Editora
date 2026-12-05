@@ -38,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -276,6 +277,66 @@ class MapUsageCountsFxTest {
         List<@Nullable Map<Integer, Integer>> answers = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(
                 () -> none.usages(f.app, List.of(new MapUsageCounts.Declaration(3, "add")), () -> true, answers::add));
+        waitFor(() -> answers.size() == 1, "answered");
+        assertNull(answers.getFirst());
+    }
+
+    // --- override and implementation markers (Map gaps round 3, item 4) ----------------------------------------
+
+    @Test
+    void theMarkersGlyphsTextAndWhatIsAskedAreDecidedHere() {
+        assertEquals("", MapUsageCounts.glyphs(0));
+        assertEquals("↑", MapUsageCounts.glyphs(MapUsageCounts.OVERRIDES));
+        assertEquals("↓", MapUsageCounts.glyphs(MapUsageCounts.IMPLEMENTED));
+        assertEquals("↑↓", MapUsageCounts.glyphs(MapUsageCounts.OVERRIDES | MapUsageCounts.IMPLEMENTED));
+        assertEquals("", MapUsageCounts.markersText(0));
+        assertEquals(
+                tr("project.map.markers.overrides") + " · " + tr("project.map.markers.implemented"),
+                MapUsageCounts.markersText(MapUsageCounts.OVERRIDES | MapUsageCounts.IMPLEMENTED));
+        Path file = root.resolve("App.java");
+        ProjectMapStructure.Node field = new ProjectMapStructure.Node(
+                file.resolve("x"), new ProjectMapModel.Symbol(file, "x", "field", 4, 4, 4, null, false), List.of());
+        ProjectMapStructure.Node type = new ProjectMapStructure.Node(
+                file.resolve("App"),
+                new ProjectMapModel.Symbol(file, "App", "class", 2, 2, 9, null, true),
+                List.of(field, node(file, "add()", 3)));
+        assertEquals(
+                List.of(new MapUsageCounts.Declaration(2, "App"), new MapUsageCounts.Declaration(3, "add")),
+                MapUsageCounts.markable(List.of(type)),
+                "a field neither overrides nor is overridden: not asked");
+        List<ProjectMapStructure.Node> many = new ArrayList<>();
+        for (int i = 0; i < MapUsageCounts.MAX_COUNTED + 5; i++) {
+            many.add(node(file, "m" + i + "()", i));
+        }
+        assertEquals(MapUsageCounts.MAX_COUNTED, MapUsageCounts.markable(many).size(), "two questions each: capped");
+        assertTrue(ProjectMapLinkSearch.itself(new LspManager.Target(file, 3, 8), file, 3));
+        assertFalse(ProjectMapLinkSearch.itself(new LspManager.Target(file, 4, 8), file, 3));
+        assertFalse(ProjectMapLinkSearch.itself(new LspManager.Target(null, 3, 8, "jdt://x"), file, 3));
+    }
+
+    @Test
+    void markersAreAskedAfterTheCountsAndADeclarationImplementedElsewhereIsMarked() throws Exception {
+        ServerCapabilities capabilities = new ServerCapabilities();
+        capabilities.setReferencesProvider(Either.forLeft(true));
+        capabilities.setImplementationProvider(Either.forLeft(true));
+        Fixture f = fixture(capabilities);
+        f.fake.implementationResponse =
+                List.of(new Location(LspTestHooks.uri(f.root.resolve("Sub.java")), range(5, 1)));
+        openStructure(f);
+        waitFor(() -> f.view.usages.markers(f.app, 3) == MapUsageCounts.IMPLEMENTED, "add is overridden elsewhere");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(MapUsageCounts.IMPLEMENTED, f.view.usages.markers(f.app, 2), "the class is extended too");
+            assertTrue(f.fake.implementations.size() >= 2, "each method and type asked");
+            assertNotNull(f.view.usages.count(f.app, 3), "the counts came first");
+            f.view.usages.forget(f.app);
+            assertEquals(0, f.view.usages.markers(f.app, 3), "forgotten with the counts");
+        });
+
+        // No server: nothing said, nothing started.
+        ProjectMapLinkSearch none = new ProjectMapLinkSearch(null, f.panel.projectIndex());
+        List<@Nullable Map<Integer, Integer>> answers = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(
+                () -> none.markers(f.app, List.of(new MapUsageCounts.Declaration(3, "add")), () -> true, answers::add));
         waitFor(() -> answers.size() == 1, "answered");
         assertNull(answers.getFirst());
     }

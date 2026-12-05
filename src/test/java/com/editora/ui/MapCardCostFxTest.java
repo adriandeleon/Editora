@@ -118,8 +118,15 @@ class MapCardCostFxTest {
 
             FxTestSupport.runOnFx(() -> view.cards.closeAll());
             OnFx.pulses(120);
-            liveMb();
-            long alive = refs.stream().filter(ref -> ref.get() != null).count();
+            // A card's queued work on the cards' shared loader (two threads every window and every earlier test class
+            // shares) holds it until it runs: in a JVM other classes loaded, it ran after one look and 19 of 24
+            // closed cards were still held. A leak holds them for good; waiting out the queue lets go of the rest.
+            long alive = reachable(refs);
+            for (long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                    alive > 0 && System.nanoTime() < until; ) {
+                OnFx.pulses(30);
+                alive = reachable(refs);
+            }
             report("cards_reachable_after_close", alive, 0);
             assertEquals(0, alive, "a closed card is still reachable: every card opened leaks its editor");
             assertWithin("MB of live heap per open Map card", heapPerCard, HEAP_MB_PER_CARD);
@@ -134,6 +141,12 @@ class MapCardCostFxTest {
                 stage[0].close();
             });
         }
+    }
+
+    /** How many of {@code refs} are still held, after collecting. */
+    private static long reachable(List<WeakReference<ProjectMapPreview>> refs) throws Exception {
+        liveMb();
+        return refs.stream().filter(ref -> ref.get() != null).count();
     }
 
     private static List<Path> mediumSources(int n) throws Exception {

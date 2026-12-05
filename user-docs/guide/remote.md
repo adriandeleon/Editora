@@ -237,7 +237,8 @@ logins never ask the agent, and the agent is never forwarded to the server.
 
 Editora verifies the server's host key against `~/.ssh/known_hosts`, the
 default file `ssh` uses, so a host you've already accepted at the terminal
-connects with no prompt. That is the only file read: a `UserKnownHostsFile`
+connects with no prompt. Host names are matched as `ssh` matches them, ignoring
+case, hashed entries included. That is the only file read: a `UserKnownHostsFile`
 in your SSH config and the system-wide `ssh_known_hosts` are not, so a host
 known only there asks once. A host you've never connected to shows its fingerprint and asks you
 first (**Unknown Host Key**); **Connect** saves the key to `known_hosts`, so you
