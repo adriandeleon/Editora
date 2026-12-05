@@ -62,6 +62,8 @@ final class AgentTurnSummary extends VBox {
         undo.getStyleClass().add("small");
         undo.setOnAction(e -> onUndo.run());
         HBox head = UiZoom.spacing(new HBox(countsLabel, countBadges, spacer, keepAll, review, undo), 6);
+        this.head = head;
+        this.keepAllButton = keepAll;
         head.setAlignment(Pos.CENTER_LEFT);
         files.setHgap(10);
         files.setVgap(2);
@@ -71,6 +73,23 @@ final class AgentTurnSummary extends VBox {
     }
 
     private final Consumer<AcpJson.Location> onOpen;
+    private final HBox head;
+    private final Button keepAllButton;
+
+    /**
+     * Adds <b>Save All</b> after Keep All: the turn's edits to open files, unsaved until now, are written to disk.
+     * Pressed once; a turn that saved nothing says so on the status line.
+     */
+    AgentTurnSummary withSaveAll(Runnable onSaveAll) {
+        Button save = new Button(tr("agent.summary.saveAll"));
+        save.getStyleClass().add("small");
+        save.setOnAction(e -> {
+            save.setDisable(true);
+            onSaveAll.run();
+        });
+        head.getChildren().add(head.getChildren().indexOf(keepAllButton) + 1, save);
+        return this;
+    }
 
     /** Shows each file with its counts, once they are worked out (off the FX thread). */
     void setFiles(List<FileChange> changes) {

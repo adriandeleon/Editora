@@ -120,8 +120,17 @@ public class FakeBridge implements McpBridge {
 
     @Override
     public String saveBuffer(String path) {
-        return "not here";
+        if (openBuffers.contains(path)) {
+            saved.add(path);
+            return null;
+        }
+        return "No open buffer for: " + path;
     }
+
+    /** The files open in the "editor" (saveBuffer saves those). */
+    public final List<String> openBuffers = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The files saved, in order. */
+    public final List<String> saved = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @Override
     public Selection getSelection() {

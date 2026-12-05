@@ -40,7 +40,8 @@ final class SystemPrompt {
                 + "To change code: edit_file with the exact text you read (it must match once), rename_symbol to"
                 + " rename across files, write_file for a new file. Each edit's result shows the file's errors and"
                 + " warnings afterwards: fix what you broke before you finish. Your edits stay unsaved in the editor"
-                + " for the user to review. In Plan mode, or when the user declines a change, describe the change"
+                + " for the user to review; save_file writes them to disk, only when the user asks you to save."
+                + " In Plan mode, or when the user declines a change, describe the change"
                 + " instead of retrying it.\n"
                 + "Paths are relative to the project folder. Read only what you need: every tool result is paid"
                 + " for. Once you can answer, answer.\n\n");

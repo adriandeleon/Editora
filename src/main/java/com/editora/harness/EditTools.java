@@ -31,7 +31,7 @@ public final class EditTools {
     private EditTools() {}
 
     public static List<Tool> all() {
-        return List.of(editFile(), writeFile(), renameSymbol());
+        return List.of(editFile(), writeFile(), renameSymbol(), saveFile());
     }
 
     static Tool editFile() {
@@ -93,6 +93,62 @@ public final class EditTools {
                     return sb.append(diagnosticsAfter(ctx, file, before))
                             .toString()
                             .strip();
+                });
+    }
+
+    /**
+     * Saves files whose edits are still unsaved in the editor. Only when the user asked for it: edits stay unsaved for
+     * them to review by default. Governed as an edit (Edit mode saves, Ask mode asks, Plan mode refuses).
+     */
+    static Tool saveFile() {
+        return ReadTools.tool(
+                "save_file",
+                "edit",
+                "Save files your edits left unsaved in the editor, to disk. Only when the user asks you to save:"
+                        + " otherwise your edits stay unsaved for them to review. Several paths: separate them with"
+                        + " commas.",
+                List.of(Tool.Param.string(
+                        "paths", true, "The files, relative to the project folder, comma-separated.")),
+                a -> "Save " + a.path("paths").asText(),
+                (a, ctx) -> {
+                    McpBridge b = ctx.bridge();
+                    if (b == null) {
+                        throw new Tool.Failure("The editor is not reachable from here.");
+                    }
+                    List<Path> files = new ArrayList<>();
+                    for (String raw : a.path("paths").asText("").split(",")) {
+                        if (!raw.isBlank()) {
+                            files.add(ReadTools.path(
+                                    ctx,
+                                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance
+                                            .objectNode()
+                                            .put("path", raw.strip()),
+                                    "path"));
+                        }
+                    }
+                    if (files.isEmpty()) {
+                        throw new Tool.Failure("\"paths\" names no file.");
+                    }
+                    StringBuilder names = new StringBuilder();
+                    for (Path f : files) {
+                        names.append(names.length() == 0 ? "" : ", ").append(ReadTools.rel(ctx, f));
+                    }
+                    ctx.allowChange("Save " + names);
+                    StringBuilder out = new StringBuilder();
+                    for (Path f : files) {
+                        String failed = b.saveBuffer(f.toString());
+                        String rel = ReadTools.rel(ctx, f);
+                        if (failed == null) {
+                            out.append("Saved ").append(rel).append(".\n");
+                        } else if (failed.startsWith("No open buffer")) {
+                            out.append(rel)
+                                    .append(" is not open in the editor: your writes to it are on disk"
+                                            + " already.\n");
+                        } else {
+                            out.append(rel).append(": ").append(failed).append('\n');
+                        }
+                    }
+                    return out.toString().strip();
                 });
     }
 
