@@ -52,11 +52,19 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         void follow(@Nullable Object session, @Nullable String peer);
 
         boolean following(Object session, String peer);
+
+        /** Live Collab: Share Project. */
+        void shareProject();
+
+        /** Live Collab: Join. */
+        void join();
     }
 
     private final Actions actions;
     private final VBox sections = new VBox(12);
     private final Label empty = new Label(Messages.tr("collab.panel.empty"));
+    /** With nothing shared or joined: what to do, and the two ways to start. */
+    private final VBox emptyState;
     /** Each joined project's tree, kept across rebuilds so what is expanded stays expanded. */
     private final Map<CollabJoined, TreeView<String>> trees = new IdentityHashMap<>();
 
@@ -65,6 +73,11 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         getStyleClass().add("collab-panel");
         empty.getStyleClass().add("tool-window-placeholder");
         empty.setWrapText(true);
+        Button share = new Button(Messages.tr("collab.panel.shareProject"));
+        share.setOnAction(e -> actions.shareProject());
+        Button joinButton = new Button(Messages.tr("collab.panel.join"));
+        joinButton.setOnAction(e -> actions.join());
+        emptyState = new VBox(8, empty, new HBox(6, share, joinButton));
         ScrollPane scroll = new ScrollPane(sections);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
@@ -92,7 +105,7 @@ final class CollabPanel extends VBox implements ToolWindowContent {
             all.add(joinedSection(j));
         }
         if (all.isEmpty()) {
-            all.add(empty);
+            all.add(emptyState);
         }
         sections.getChildren().setAll(all);
     }

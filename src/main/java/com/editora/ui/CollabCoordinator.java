@@ -175,9 +175,6 @@ final class CollabCoordinator implements CollabPanel.Actions {
         if (panel != null) {
             panel.refresh();
         }
-        if (mc.collabToolWindow != null && mc.toolWindows != null) {
-            mc.toolWindows.setAvailable(mc.collabToolWindow, !hostings.isEmpty() || !joins.isEmpty());
-        }
         follow();
         refreshStatus();
     }
@@ -277,7 +274,8 @@ final class CollabCoordinator implements CollabPanel.Actions {
     }
 
     /** Live Collab: Share Project: shares this window's project and copies a fresh invitation for one guest. */
-    void shareProject() {
+    @Override
+    public void shareProject() {
         CollabHosting h = projectHosting();
         if (h == null) {
             Path root = mc.projectRoot();
@@ -457,13 +455,9 @@ final class CollabCoordinator implements CollabPanel.Actions {
         }
     }
 
-    /** Tool Window: Collaboration. */
+    /** Tool Window: Live Collab — also with nothing shared or joined, where it offers to share or join. */
     void toggleToolWindow() {
         if (mc.collabToolWindow == null || mc.toolWindows == null) {
-            return;
-        }
-        if (hostings().isEmpty() && joins().isEmpty()) {
-            mc.setStatus(Messages.tr("collab.notSharing"));
             return;
         }
         mc.toolWindows.toggle(mc.collabToolWindow);
@@ -660,7 +654,8 @@ final class CollabCoordinator implements CollabPanel.Actions {
     record JoinRequest(Invite invite, String name, SshIdentities.Identity key) {}
 
     /** Live Collab: Join: asks for the invitation, a name and a key, then joins. */
-    void join() {
+    @Override
+    public void join() {
         List<SshIdentities.Identity> keys = SshIdentities.available();
         if (keys.isEmpty()) {
             mc.setStatus(Messages.tr("collab.join.noKey"));

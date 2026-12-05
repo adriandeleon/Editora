@@ -85,6 +85,7 @@ public final class ToolbarCatalog {
         add("tool.todo", "todo", "tool.todo");
         add("tool.bookmarks", "bookmark", "tool.bookmarks");
         add("tool.structure", "structure", "tool.structure");
+        add("tool.collaboration", "collaboration", "tool.collaboration");
         add("view.toggleZen", "zen", "view.toggleZen");
     }
 
