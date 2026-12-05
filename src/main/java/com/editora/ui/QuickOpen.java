@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -26,6 +28,8 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.TextFlow;
 import javafx.stage.Window;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import com.editora.i18n.Messages;
@@ -159,6 +163,29 @@ public class QuickOpen<T> {
      */
     public void addRowAction(KeyCombination key, String legend, Consumer<T> action) {
         rowActions.add(new RowAction<>(key, legend, action));
+        if (built) {
+            claimRowKeys();
+        }
+    }
+
+    /**
+     * The row keys are the query field's own ({@link KeyDispatcher#CLAIMED_KEYS}), whatever the keymap binds them to:
+     * left to the window's key dispatcher, Alt+G started Emacs's {@code M-g} go-to chord, and an Alt key the keymap
+     * does not bind was swallowed on Windows and Linux (it would open the native menu).
+     */
+    private void claimRowKeys() {
+        Set<String> keys = new HashSet<>();
+        for (RowAction<T> row : rowActions) {
+            String token = KeyDispatcher.chord(row.key(), KeymapManager.isMac());
+            if (token != null) {
+                keys.add(token);
+            }
+        }
+        if (keys.isEmpty()) {
+            input.getProperties().remove(KeyDispatcher.CLAIMED_KEYS);
+        } else {
+            input.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.copyOf(keys));
+        }
     }
 
     /** Sets a per-item CSS class applied to the row's title label (e.g. "dirty-name" for unsaved files). */
@@ -314,6 +341,7 @@ public class QuickOpen<T> {
             filter(now);
         });
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        claimRowKeys();
         // Emacs caret movement + basic editing in the query field. Registered after onKey so the picker's own
         // list navigation (C-n/C-p/C-g) consumes those chords first and the keymap yields to it (isConsumed).
         TextInputKeymap.installShared(input);
