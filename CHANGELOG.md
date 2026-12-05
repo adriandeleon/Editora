@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Test coverage on the Project Map.** While code coverage is on and a report is found, the files and folders it speaks
+  of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
+  in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
+  project itself, so a JaCoCo report's package paths work too.
 - **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
   a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the

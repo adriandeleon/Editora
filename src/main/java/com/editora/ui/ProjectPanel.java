@@ -94,6 +94,7 @@ import com.editora.config.PathDisplay;
 import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.WorkspaceState;
+import com.editora.coverage.CoverageReport;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -1672,6 +1673,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                         host == null || host.isBlank()
                                 ? tr("project.map.status.searchingRemote")
                                 : tr("project.map.status.searchingHost", host));
+    }
+
+    /** The editor's coverage report, for the Map's rows and cards (Map gaps round 3, item 8). */
+    void setMapCoverage(CoverageReport report) {
+        toMap("coverage", () -> mapView().setCoverage(report));
     }
 
     /** The errors and warnings of the editor's Problems window, for the Map's rows. */

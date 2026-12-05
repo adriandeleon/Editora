@@ -48,6 +48,11 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
         void runMain(String fqn);
 
         void runTest(JavaTestScanner.TestTarget target);
+
+        /** {@code file}'s lines in the coverage report shown (0-based line → the editor's class), or none. */
+        default Map<Integer, String> coverage(Path file) {
+            return Map.of();
+        }
     }
 
     private final Window window;
@@ -116,6 +121,13 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
             public void runTest(JavaTestScanner.TestTarget target) {
                 mc.testNavigation.runSingleTest(null, target);
             }
+
+            @Override
+            public Map<Integer, String> coverage(Path file) {
+                return mc.config.getSettings().isCoverage()
+                        ? CoverageCoordinator.lineClasses(mc.coverage.report().forFile(file))
+                        : Map.of();
+            }
         });
     }
 
@@ -128,7 +140,8 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
                 breakpointsOn ? window.breakpoints(file) : Map.of(),
                 window.bookmarks(file),
                 runs && window.testRunner(),
-                runs);
+                runs,
+                window.coverage(file));
     }
 
     @Override

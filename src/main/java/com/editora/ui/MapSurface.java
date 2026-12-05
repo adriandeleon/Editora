@@ -352,6 +352,8 @@ final class MapSurface extends Region {
     Set<Path> notedPaths = Set.of();
     /** The errors and warnings of the files, and of the folders that hold them. */
     private ProjectMapProblems problems = ProjectMapProblems.NONE;
+    /** The test coverage the rows show (Map gaps round 3, item 8). */
+    private ProjectMapCoverage coverage = ProjectMapCoverage.NONE;
 
     private Set<Path> emphasized = Set.of();
     /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection". */
@@ -4028,6 +4030,9 @@ final class MapSurface extends Region {
             drawReviewMark(g, box, review);
         }
         activityDrawHeatMeter(g, box, heat, focusedSelection, fill);
+        if (!entry.isSymbol()) {
+            drawCoverageStripe(g, box, coverage.of(entry.path()), focusedSelection);
+        }
         drawOpenMarker(g, entry, content, focusedSelection);
 
         double iconX = content.x() + 7 * zoom;
@@ -4503,6 +4508,38 @@ final class MapSurface extends Region {
         g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
         g.setFill(count.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
         g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+    }
+
+    /**
+     * A row the coverage report speaks of: a thin stripe along its top edge, green for the share of its lines the
+     * tests ran and red for the rest (the heat meter has the bottom edge). The numbers are in the row's tooltip.
+     */
+    private void drawCoverageStripe(GraphicsContext g, NodeBox box, ProjectMapCoverage.Lines lines, boolean onAccent) {
+        if (!lines.any()) {
+            return;
+        }
+        double inset = 8 * zoom;
+        double length = box.width() - inset * 2;
+        double ran = length * lines.covered() / lines.total();
+        double thickness = Math.max(1.5, 2 * zoom);
+        double y = box.y() + 1.5 * zoom;
+        double alpha = g.getGlobalAlpha();
+        g.setGlobalAlpha(alpha * (onAccent ? 0.95 : 0.8));
+        g.setFill(color(successProbe, UNSTYLED));
+        g.fillRect(box.x() + inset, y, ran, thickness);
+        g.setFill(color(dangerProbe, UNSTYLED));
+        g.fillRect(box.x() + inset + ran, y, length - ran, thickness);
+        g.setGlobalAlpha(alpha);
+    }
+
+    /** The test coverage the rows show: the editor's report, resolved to the project's files. */
+    void setCoverage(ProjectMapCoverage shown) {
+        coverage = shown;
+        repaint();
+    }
+
+    ProjectMapCoverage coverage() {
+        return coverage;
     }
 
     /** The errors and warnings the rows show (the Problems window's), and the Problems chip filters by. */
@@ -5181,6 +5218,10 @@ final class MapSurface extends Region {
         ProjectMapProblems.Count count = problems.of(entry.path());
         if (count.any()) {
             statuses.add(tr("project.map.tooltip.problems", count.errors(), count.warnings()));
+        }
+        ProjectMapCoverage.Lines covered = coverage.of(entry.path());
+        if (covered.any()) {
+            statuses.add(tr("project.map.tooltip.coverage", covered.percent(), covered.covered(), covered.total()));
         }
         switch (entry.path().equals(selected) ? 0 : dependencyOverlay.mark(entry.path())) {
             case MapDependencyOverlay.USES -> statuses.add(tr("project.map.tooltip.depUsed"));

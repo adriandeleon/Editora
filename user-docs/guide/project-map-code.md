@@ -307,6 +307,17 @@ them; their tooltip says how many. The **Problems** chip in the filter row
 whole project's problems, opening each one's card; typed in a card they go
 through that card's problems first.
 
+## Test coverage on the map
+
+While [code coverage](/docs/test-runner#code-coverage) is on and a report is
+found, every file and folder of the map that the report speaks of has a thin
+stripe along its top edge: green for the share of its lines the tests ran, red
+for the rest. A folder adds up the files below it. The tooltip gives the
+percentage and the line counts, as the status bar does for the active file. A
+card's gutter has the editor's coverage stripe beside its line numbers. The Map
+finds the report's files in the project itself (a JaCoCo report names them by
+package), leaving out what `.gitignore` leaves out, and follows a new report.
+
 ## Following the debugger
 
 When a debug session pauses while the Map window is open, the Map opens the card

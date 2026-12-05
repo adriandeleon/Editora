@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import com.editora.coverage.CoverageFiles;
 import com.editora.coverage.CoverageReport;
@@ -98,6 +99,19 @@ final class CoverageCoordinator {
         }
     }
 
+    /** Told each report shown, or {@link CoverageReport#EMPTY} when none is: the Project Map (round 3, item 8). */
+    private Consumer<CoverageReport> onReport = shown -> {};
+
+    /** Where each report shown goes besides the open tabs: the Project Map's rows and cards. */
+    void setOnReport(@Nullable Consumer<CoverageReport> sink) {
+        onReport = sink == null ? shown -> {} : sink;
+        sink(report);
+    }
+
+    private void sink(CoverageReport shown) {
+        onReport.accept(enabled() ? shown : CoverageReport.EMPTY);
+    }
+
     private void clear() {
         report = CoverageReport.EMPTY;
         sources = List.of();
@@ -105,6 +119,7 @@ final class CoverageCoordinator {
         newest = null;
         host.forEachBuffer(b -> b.setCoverage(null, Map.of(), false));
         updateStatus(host.activeBuffer());
+        sink(report);
     }
 
     private void look(boolean now) {
@@ -180,8 +195,10 @@ final class CoverageCoordinator {
 
     private void landed(Look l) {
         fileTimes = l.times();
-        if (l.read() != null) {
-            report = l.read();
+        CoverageReport read = l.read();
+        if (read != null) {
+            report = read;
+            sink(read); // a new report: the Map reads it
             sources = l.found();
             readFor = l.root();
             newest = l.found().stream()
@@ -201,6 +218,16 @@ final class CoverageCoordinator {
                         "status.coverage.loaded", sources.size(), report.files().size(), percent(ct[0], ct[1])));
             }
         }
+    }
+
+    /** {@code fc}'s lines as the gutter marks them: 0-based line → its class; none for null. */
+    static Map<Integer, String> lineClasses(@Nullable FileCoverage fc) {
+        if (fc == null) {
+            return Map.of();
+        }
+        Map<Integer, String> marks = new HashMap<>();
+        fc.lines().forEach((line, hit) -> marks.put(line - 1, cssClass(hit)));
+        return marks;
     }
 
     /** Marks {@code buffer}'s lines from the report in hand, or clears them. */

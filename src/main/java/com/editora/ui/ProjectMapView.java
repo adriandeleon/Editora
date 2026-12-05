@@ -91,6 +91,7 @@ import com.editora.config.PathDisplay;
 import com.editora.config.PathKeys;
 import com.editora.config.ProjectMapState;
 import com.editora.config.ProjectMapWorkingSet;
+import com.editora.coverage.CoverageReport;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -1932,6 +1933,12 @@ final class ProjectMapView extends VBox {
         bearingsReady = false;
         trails.rootChanged(); // a trail is the folder's being left
         this.root = normalized;
+        if (!coverageSource.isEmpty()) {
+            coverageStale = true; // the report's files below the new folder, found on the show or now
+            if (active) {
+                coverageRebuild();
+            }
+        }
         cards.closeAll();
         structure.clear();
         Path remembered = mapLoader.setRoot(normalized); // what was open there last time comes back
@@ -2481,6 +2488,9 @@ final class ProjectMapView extends VBox {
         }
         if (problemsStale) {
             problemsRebuild(); // what the language servers said while the Map was hidden, counted once (S4)
+        }
+        if (coverageStale) {
+            coverageRebuild(); // a report that came while the Map was hidden
         }
         bearingsRestore(); // the first show of the folder the workspace remembers brings it back (B6)
         reload();
@@ -3642,6 +3652,60 @@ final class ProjectMapView extends VBox {
             kinds.forEach(kind -> cards.showLinks(entry, kind));
         }
         return true;
+    }
+
+    // --- test coverage on the Map (Map gaps round 3, item 8) ---------------------------------------------
+
+    /** The editor's coverage report, last given ({@link CoverageReport#EMPTY}: none, or coverage off). */
+    private CoverageReport coverageSource = CoverageReport.EMPTY;
+
+    /** Supersedes a resolve in flight when another report, or another folder, comes. */
+    private long coverageAsk;
+
+    /** Whether a report came while the Map was hidden: resolved on the next show. */
+    private boolean coverageStale;
+
+    /**
+     * The editor's coverage report (the gutter's): the rows show each file's and folder's share of lines the tests
+     * ran, and the cards' gutters their lines. Its files are found in the project off the FX thread, again for a new
+     * root; while the Map is hidden that waits for the next show.
+     */
+    void setCoverage(CoverageReport report) {
+        coverageSource = report;
+        if (!active) {
+            coverageStale = true;
+            return;
+        }
+        coverageRebuild();
+    }
+
+    private void coverageRebuild() {
+        coverageStale = false;
+        long ask = ++coverageAsk;
+        Path current = root;
+        CoverageReport report = coverageSource;
+        if (current == null || report.isEmpty()) {
+            surface.setCoverage(ProjectMapCoverage.NONE);
+            cards.refreshGutters(false);
+            return;
+        }
+        OffFx.then(
+                "map-coverage",
+                () -> new ProjectMapCoverage(
+                        ProjectMapCoverage.resolve(report, current, () -> ask != coverageAsk), current),
+                answer -> {
+                    ProjectMapCoverage resolved = answer.value();
+                    if (disposed || ask != coverageAsk || resolved == null) {
+                        return; // superseded, closed, or the walk failed
+                    }
+                    surface.setCoverage(resolved);
+                    cards.refreshGutters(false); // the cards' stripes
+                });
+    }
+
+    /** The coverage the rows show. */
+    ProjectMapCoverage coverage() {
+        return surface.coverage();
     }
 
     // --- problems on the Map -------------------------------------------------------
