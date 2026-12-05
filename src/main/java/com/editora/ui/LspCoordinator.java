@@ -4990,7 +4990,10 @@ final class LspCoordinator {
                 return;
             }
             buffer.sendLspChange(); // the server must have the text the caret is in
-            lspManager.codeActions(path, line, column, line, column, BULB_KINDS, all -> answer.accept(bulbKind(all)));
+            lspManager.codeActions(path, line, column, line, column, BULB_KINDS, all -> {
+                answer.accept(bulbWithAiFix(
+                        bulbKind(all), aiFixAction != null && CaretProblems.onLine(problemsOf(path), line)));
+            });
         });
         // the counter's own file, whichever editor group is active: its arrows moved another file's caret (AV2)
         buffer.problemCounter()
@@ -5800,6 +5803,35 @@ final class LspCoordinator {
         }
     }
 
+    /** Fix with AI, offered among the quick fixes on a line with a problem while AI actions are available; or null. */
+    private @Nullable Runnable aiFixAction;
+
+    void setAiFixAction(@Nullable Runnable action) {
+        this.aiFixAction = action;
+    }
+
+    /** The token of the Fix with AI row: it is no server's action, so choosing it runs {@link #aiFixAction}. */
+    static final Object AI_FIX = new Object();
+
+    /** {@code rows} with Fix with AI last when {@code ai}: the server's own fixes come first. Pure. */
+    static List<com.editora.editor.lsp.CodeAction> withAiFix(List<com.editora.editor.lsp.CodeAction> rows, boolean ai) {
+        if (!ai) {
+            return rows;
+        }
+        List<com.editora.editor.lsp.CodeAction> out = new ArrayList<>(rows);
+        out.add(new com.editora.editor.lsp.CodeAction(
+                tr("lsp.codeAction.fixWithAi"), tr("lsp.codeAction.group.ai"), false, AI_FIX));
+        return out;
+    }
+
+    /**
+     * The bulb for a line: the server's {@code kind}, or an assist where it offers nothing but Fix with AI applies
+     * ({@code aiFixHere}: AI available and a problem on the line), since Alt+Enter lists it. Pure.
+     */
+    static @Nullable String bulbWithAiFix(@Nullable String kind, boolean aiFixHere) {
+        return kind == null && aiFixHere ? "assist" : kind;
+    }
+
     /**
      * Code actions / quick fixes at the caret or selection ({@code lsp.codeActions}, #670): asks the server
      * (with the overlapping diagnostics as context), shows a picker — preferred actions first — and applies
@@ -5819,7 +5851,8 @@ final class LspCoordinator {
                 (serverId, item) -> CodeActionKinds.inQuickFixList(
                         LspServerRegistry.JAVA_SERVER_ID.equals(serverId), item, onProblem),
                 "status.lsp.noCodeActions",
-                null);
+                null,
+                onProblem ? aiFixAction : null);
     }
 
     /**
@@ -5832,6 +5865,7 @@ final class LspCoordinator {
                         ? CodeActionKinds.isJavaGenerator(item.kind())
                         : CodeActionKinds.group(item.kind()) == CodeActionKinds.Group.SOURCE,
                 "status.lsp.noGenerate",
+                null,
                 null);
     }
 
@@ -5840,6 +5874,7 @@ final class LspCoordinator {
         showCodeActions(
                 (serverId, item) -> CodeActionKinds.group(item.kind()) == CodeActionKinds.Group.REFACTOR,
                 "status.lsp.noRefactorings",
+                null,
                 null);
     }
 
@@ -5854,7 +5889,8 @@ final class LspCoordinator {
                         // jdtls files Make Static under refactor.inline too: not what Ctrl+Alt+N asked for (EN6)
                         && !(kind.equals("refactor.inline") && CodeActionKinds.isMakeStatic(item.title())),
                 "status.lsp.noRefactoringHere",
-                commandId);
+                commandId,
+                null);
     }
 
     /**
@@ -5865,7 +5901,8 @@ final class LspCoordinator {
     private void showCodeActions(
             BiPredicate<@Nullable String, LspManager.CodeActionItem> keep,
             String emptyKey,
-            @Nullable String loneCommand) {
+            @Nullable String loneCommand,
+            @Nullable Runnable aiFix) {
         EditorBuffer b = activeLspBuffer();
         if (b == null) {
             return;
@@ -5892,7 +5929,7 @@ final class LspCoordinator {
             }
             List<LspManager.CodeActionItem> items = CodeActionKinds.arrange(
                     eslint.withFixes(b, start.getMajor(), end.getMajor(), all), item -> keep.test(serverId, item));
-            if (items.isEmpty()) {
+            if (items.isEmpty() && aiFix == null) {
                 host.setStatus(
                         loneCommand == null ? tr(emptyKey) : tr(emptyKey, MenuTitles.of(tr("command." + loneCommand))));
                 return;
@@ -5908,9 +5945,15 @@ final class LspCoordinator {
             // Anchored at the caret rather than a centred overlay card (#767): this acts on the symbol under
             // the cursor, which is where the user is looking. The editor keeps focus, so the caret stays
             // visible at the spot the fix will land while the list is open.
-            b.showCodeActions(
-                    items.stream().map(LspCoordinator::codeActionRow).toList(),
-                    chosen -> applyChosenAction(path, items, chosen));
+            List<com.editora.editor.lsp.CodeAction> rows =
+                    withAiFix(items.stream().map(LspCoordinator::codeActionRow).toList(), aiFix != null);
+            b.showCodeActions(rows, chosen -> {
+                if (chosen != null && chosen.token() == AI_FIX && aiFix != null) {
+                    aiFix.run();
+                } else {
+                    applyChosenAction(path, items, chosen);
+                }
+            });
         });
     }
 

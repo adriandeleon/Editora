@@ -71,7 +71,11 @@ buffer.
 
 - **Fix** with no selection takes the lines of the problem under the caret. It
   tells the model the language server's messages for those lines; without a
-  server it asks the model to find the bugs itself.
+  server it asks the model to find the bugs itself. It is also the last row of
+  the quick fixes (**Alt+Enter**, or the lightbulb) on a line with a problem,
+  and the lightbulb shows on such a line even when the server has no fix of its
+  own. Hovering a problem shows **Fix with AI** and **Explain** links under its
+  message; the tooltip stays while the pointer moves onto it.
 - **Add Docs** writes the doc comment the language uses (Javadoc, JSDoc, KDoc,
   `///` and so on) and inserts it above the selection's first line, at its
   indentation. In Python the docstring goes inside the definition, under its
@@ -82,11 +86,12 @@ buffer.
 - **Suggest Name** offers five names in a picker. The one you pick goes into
   the language server's **Rename** prompt, so every use changes. Where no server
   can rename, the name is copied to the clipboard instead.
-- **Regex from Description** puts the pattern in the Find bar with regular
-  expressions on. A pattern that does not compile is copied to the clipboard
+- **Regex from Description** (also the AI button at the end of the Find bar's
+  options) puts the pattern in the Find bar with regular expressions on. A pattern that does not compile is copied to the clipboard
   instead, and the status bar says so.
-- **Shell Command from Description** types the command at the terminal's
-  prompt but does not run it; check it and press **Enter**. If no terminal is
+- **Shell Command from Description** (also the AI button beside the
+  terminal's **+**, and the terminal's right-click menu) types the command at
+  the terminal's prompt but does not run it; check it and press **Enter**. If no terminal is
   ready, it opens one and puts the command on the clipboard.
 - **Write Pull Request Description** opens **Create Pull Request** with the
   description being written. In that form, **Write with AI** under

@@ -87,4 +87,15 @@ final class AiOpsHost implements AiCoordinator.Ops {
                         Forge.GITHUB.enabled(mc.config.getSettings()), Forge.GITLAB.enabled(mc.config.getSettings())))
                 .createPr(true);
     }
+
+    @Override
+    public void setToolAiAvailable(boolean available) {
+        if (mc.findBar != null) {
+            mc.findBar.setAiRegexAction(() -> mc.registry.run("ai.regexFromDescription"));
+            mc.findBar.setAiAvailable(available);
+        }
+        mc.terminalCoordinator.setAiCommandAction(
+                available ? () -> mc.registry.run("ai.shellCommandFromDescription") : null);
+        mc.lspCoordinator.setAiFixAction(available ? () -> mc.registry.run("ai.fixSelection") : null);
+    }
 }

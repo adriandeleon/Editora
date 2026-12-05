@@ -85,4 +85,18 @@ class AiActionsHelpersTest {
         assertTrue(AiCoordinator.CONVERSIONS.subList(0, 5).stream()
                 .noneMatch(c -> c.target().isEmpty()));
     }
+
+    @Test
+    void fixWithAiComesLastAmongTheQuickFixesAndLightsTheBulbWhereNothingElseDoes() {
+        var server = new com.editora.editor.lsp.CodeAction("Import x", "quickfix", true, new Object());
+        assertEquals(List.of(server), LspCoordinator.withAiFix(List.of(server), false));
+        var rows = LspCoordinator.withAiFix(List.of(server), true);
+        assertEquals(2, rows.size());
+        assertEquals(server, rows.getFirst());
+        assertTrue(rows.getLast().token() == LspCoordinator.AI_FIX);
+
+        assertEquals("fix", LspCoordinator.bulbWithAiFix("fix", true), "the server's own answer stands");
+        assertEquals("assist", LspCoordinator.bulbWithAiFix(null, true));
+        assertNull(LspCoordinator.bulbWithAiFix(null, false));
+    }
 }

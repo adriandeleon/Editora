@@ -136,8 +136,16 @@ final class TerminalCoordinator {
                 find.setAccelerator(TerminalView.chord(Os.isMac() ? "Meta+F" : "Ctrl+Shift+F"));
                 // That is the terminal's own fixed key. A chord the user gives the Find command replaces it.
                 MenuChords.tag(find, "terminal.find");
-                return List.of(here, find);
+                Runnable ai = aiCommandAction;
+                if (ai == null) {
+                    return List.of(here, find);
+                }
+                MenuItem command = new MenuItem(tr("command.ai.shellCommandFromDescription"), Icons.aiGenerate());
+                command.setOnAction(e -> ai.run());
+                MenuChords.tag(command, "ai.shellCommandFromDescription");
+                return List.of(here, find, command);
             });
+            p.setAiCommandAction(aiCommandAction);
             p.setEditorHost(new TerminalPanel.EditorHost() {
                 @Override
                 public void open(Tab tab) {
@@ -280,6 +288,17 @@ final class TerminalCoordinator {
     void openAt(@Nullable Path dir) {
         ops.showToolWindow();
         panel().newTerminal(dir);
+    }
+
+    /** AI: Shell Command from Description while AI actions are available, else null (no button, no menu row). */
+    private @Nullable Runnable aiCommandAction;
+
+    /** Offers {@code action} (AI: Shell Command from Description) in the panel and its menu, or takes it away. */
+    void setAiCommandAction(@Nullable Runnable action) {
+        aiCommandAction = action;
+        if (panel != null) {
+            panel.setAiCommandAction(action);
+        }
     }
 
     /**

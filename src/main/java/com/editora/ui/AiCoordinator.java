@@ -99,6 +99,12 @@ final class AiCoordinator {
 
         /** Opens the forge's create-PR form with its description being written by AI. */
         default void createPrWithAi() {}
+
+        /**
+         * Shows or hides the AI entry points outside the editor's selection: the Find bar's and the terminal's AI
+         * buttons, and Fix with AI among the quick fixes.
+         */
+        default void setToolAiAvailable(boolean available) {}
     }
 
     private final CoordinatorHost host;
@@ -193,6 +199,7 @@ final class AiCoordinator {
         boolean available = isActionsAvailable();
         host.forEachBuffer(b -> b.setAiActionsEnabled(available));
         ops.setCommitAiAvailable(available);
+        ops.setToolAiAvailable(available);
     }
 
     private void probeNow() {

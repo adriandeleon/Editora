@@ -117,15 +117,29 @@ final class BufferLspAssists {
                 () -> b.docVersion == version || !touched[0]);
     }
 
-    /** Shows the LSP diagnostic message(s) in a tooltip when hovering a squiggled span. */
+    /** How long the problem tooltip stays after the pointer leaves the squiggle, so it can reach the tooltip's links. */
+    static final double TOOLTIP_LINGER_MILLIS = 350;
+
+    private final PauseTransition tooltipLinger = new PauseTransition(Duration.millis(TOOLTIP_LINGER_MILLIS));
+    /** Where the problem under the pointer is: the tooltip's AI links put the caret there first. */
+    private int tooltipOffset = -1;
+
+    /**
+     * Shows the LSP diagnostic message(s) in a tooltip when hovering a squiggled span. While AI actions are available
+     * it also has Fix with AI and Explain links; it then lingers briefly when the pointer leaves the squiggle, and
+     * stays while the pointer is on it, so the links can be clicked.
+     */
     void installLspHover(CodeArea a) {
+        tooltipLinger.setOnFinished(e -> {
+            if (lspTooltip != null && !tooltipHovered()) {
+                hideTooltip();
+            }
+        });
         a.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
             if (!b.lspActive
                     || b.lspOverlay == null
                     || b.lspOverlay.diagnostics().isEmpty()) {
-                if (lspTooltip != null) {
-                    lspTooltip.hide();
-                }
+                hideTooltip();
                 return;
             }
             try {
@@ -133,10 +147,7 @@ final class BufferLspAssists {
                 var pos = a.offsetToPosition(hit.getInsertionIndex(), TwoDimensional.Bias.Forward);
                 var hits = b.lspOverlay.at(pos.getMajor(), pos.getMinor());
                 if (hits.isEmpty()) {
-                    if (lspTooltip != null) {
-                        lspTooltip.hide();
-                    }
-                    lspTooltipText = null;
+                    hideTooltipSoon();
                     return;
                 }
                 StringBuilder sb = new StringBuilder();
@@ -151,9 +162,12 @@ final class BufferLspAssists {
                     }
                 }
                 String text = sb.toString();
+                boolean ai = aiLinksWanted();
+                String key = ai + text;
+                tooltipLinger.stop();
                 // Already showing this exact message → don't re-show; re-showing on every MOUSE_MOVED
                 // re-positions the popup to the cursor each pixel, which reads as flicker.
-                if (lspTooltip != null && lspTooltip.isShowing() && text.equals(lspTooltipText)) {
+                if (lspTooltip != null && lspTooltip.isShowing() && key.equals(lspTooltipText)) {
                     return;
                 }
                 if (lspTooltip == null) {
@@ -161,19 +175,82 @@ final class BufferLspAssists {
                     lspTooltip.getStyleClass().add("lsp-diagnostic-tooltip");
                     lspTooltip.setWrapText(true);
                     lspTooltip.setMaxWidth(UiZoom.px(480));
+                    lspTooltip.setContentDisplay(javafx.scene.control.ContentDisplay.BOTTOM);
+                    lspTooltip.setOnShown(shown -> {
+                        var scene = lspTooltip == null ? null : lspTooltip.getScene();
+                        if (scene != null) {
+                            scene.getRoot().setOnMouseExited(left -> hideTooltipSoon());
+                        }
+                    });
                 }
+                tooltipOffset = hit.getInsertionIndex();
                 lspTooltip.setText(text);
-                lspTooltipText = text;
+                lspTooltip.setGraphic(ai ? aiLinks(a) : null);
+                lspTooltipText = key;
                 lspTooltip.show(a, e.getScreenX() + 12, e.getScreenY() + 16);
             } catch (RuntimeException ignored) {
                 // viewport mid-layout / hit miss — ignore
             }
         });
-        a.addEventHandler(MouseEvent.MOUSE_EXITED, e -> {
-            if (lspTooltip != null) {
-                lspTooltip.hide();
+        a.addEventHandler(MouseEvent.MOUSE_EXITED, e -> hideTooltipSoon());
+    }
+
+    /** Whether the problem tooltip offers its AI links: AI actions on and reachable (the selection bar's gate). */
+    private boolean aiLinksWanted() {
+        return b.selectionBars.aiActionsEnabled;
+    }
+
+    /** Fix with AI (in an editable buffer) and Explain: each puts the caret on the problem, then runs its command. */
+    private javafx.scene.Node aiLinks(CodeArea a) {
+        javafx.scene.layout.HBox links = new javafx.scene.layout.HBox();
+        UiZoom.spacing(links, 10);
+        links.getStyleClass().add("lsp-diagnostic-ai-links");
+        if (b.isEditable()) {
+            links.getChildren().add(aiLink(a, "lsp.hover.fixWithAi", "ai.fixSelection"));
+        }
+        links.getChildren().add(aiLink(a, "lsp.hover.explainWithAi", "ai.explainError"));
+        return links;
+    }
+
+    private javafx.scene.control.Hyperlink aiLink(CodeArea a, String labelKey, String commandId) {
+        javafx.scene.control.Hyperlink link =
+                new javafx.scene.control.Hyperlink(com.editora.i18n.Messages.tr(labelKey), MenuIcons.ai());
+        link.setFocusTraversable(false);
+        link.setOnAction(e -> {
+            int at = tooltipOffset;
+            hideTooltip();
+            if (at >= 0 && at <= a.getLength()) {
+                a.moveTo(at); // no selection: the action takes the problem under the caret
             }
+            b.requestAiCommand(commandId);
         });
+        return link;
+    }
+
+    private boolean tooltipHovered() {
+        var scene = lspTooltip == null ? null : lspTooltip.getScene();
+        return scene != null && scene.getRoot().isHover();
+    }
+
+    /** Hides the tooltip now when it has no links to reach, else after {@link #TOOLTIP_LINGER_MILLIS}. */
+    private void hideTooltipSoon() {
+        if (lspTooltip == null || !lspTooltip.isShowing()) {
+            lspTooltipText = null;
+            return;
+        }
+        if (lspTooltip.getGraphic() == null) {
+            hideTooltip();
+        } else {
+            tooltipLinger.playFromStart();
+        }
+    }
+
+    private void hideTooltip() {
+        tooltipLinger.stop();
+        if (lspTooltip != null) {
+            lspTooltip.hide();
+        }
+        lspTooltipText = null;
     }
 
     // --- Debugger editor surfaces: inline values + hover value tooltip --------------------------

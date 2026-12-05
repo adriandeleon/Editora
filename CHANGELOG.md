@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   From the palette: **AI: Regex from Description…** fills the Find bar, **AI: Shell Command from Description…** types
   the command at the terminal's prompt without running it, and **AI: Write Pull Request Description** opens Create
   Pull Request with the description written from the branch's diff; the form itself has a **Write with AI** button,
-  on GitHub and GitLab.
+  on GitHub and GitLab. The Find bar and the terminal have AI buttons for the regex and the command, the quick fixes
+  (Alt+Enter and the lightbulb) end with **Fix with AI** on a line with a problem, and a problem's tooltip has **Fix
+  with AI** and **Explain** links.
 
 - **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
   and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the

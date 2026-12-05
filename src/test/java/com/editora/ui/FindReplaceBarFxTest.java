@@ -133,6 +133,29 @@ class FindReplaceBarFxTest {
         });
     }
 
+    /** AI: Regex from Description: the bar's AI button shows while AI is available, and showWith fills the query. */
+    @Test
+    void theAiRegexButtonAndShowWith() throws Exception {
+        Harness h = harness("2026-12 and 2025-01");
+        int[] ran = {0};
+        FxTestSupport.runOnFx(() -> {
+            h.bar.setAiRegexAction(() -> ran[0]++);
+            h.bar.ensureBuilt();
+            javafx.scene.control.Button ai = (javafx.scene.control.Button) h.bar.lookup(".find-bar-ai");
+            assertFalse(ai.isVisible(), "hidden while AI is not available");
+            h.bar.setAiAvailable(true);
+            assertTrue(ai.isVisible());
+            ai.fire();
+            assertEquals(1, ran[0]);
+
+            h.bar.showWith("\\d{4}-\\d{2}", true);
+            assertTrue(h.toggled("regex"));
+            assertEquals(
+                    "\\d{4}-\\d{2}",
+                    FxTestSupport.<TextField>field(h.bar, "findField").getText());
+        });
+    }
+
     @Test
     void navigationAndCloseActionsAreNamedIconButtons() throws Exception {
         Harness h = harness("one two");
@@ -144,7 +167,7 @@ class FindReplaceBarFxTest {
                     .map(Button.class::cast)
                     .toList();
 
-            assertEquals(3, iconButtons.size());
+            assertEquals(4, iconButtons.size(), "Previous, Next, Close and the (hidden) AI regex button");
             for (Button button : iconButtons) {
                 assertTrue(button.getText() == null || button.getText().isEmpty());
                 assertNotNull(button.getGraphic());

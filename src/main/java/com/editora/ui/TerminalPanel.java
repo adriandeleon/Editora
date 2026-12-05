@@ -181,6 +181,9 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     private final TabPane tabs = new TabPane();
     private final TerminalFindBar findBar = new TerminalFindBar();
     private final Button newTab = new Button();
+    /** AI: Shell Command from Description, beside New Terminal while AI actions are available. */
+    private final Button aiCommand = new Button();
+
     private final Button emptyStart = new Button(tr("terminal.new"));
     private final Map<Tab, TerminalView> views = new LinkedHashMap<>();
     /**
@@ -222,12 +225,21 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         CommandTips.name(newTab, "terminal.new");
         newTab.setFocusTraversable(false);
         newTab.setOnAction(e -> newTerminal());
-        StackPane.setAlignment(newTab, Pos.TOP_RIGHT);
+        aiCommand.setGraphic(Icons.aiGenerate());
+        aiCommand.getStyleClass().addAll("flat", "terminal-new-tab");
+        CommandTips.name(aiCommand, "ai.shellCommandFromDescription");
+        aiCommand.setFocusTraversable(false);
+        aiCommand.setVisible(false);
+        aiCommand.setManaged(false);
+        HBox corner = new HBox(aiCommand, newTab);
+        corner.setPickOnBounds(false);
+        corner.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(corner, Pos.TOP_RIGHT);
 
         emptyStart.setOnAction(e -> newTerminal());
         StackPane.setAlignment(emptyStart, Pos.CENTER);
 
-        getChildren().addAll(tabs, emptyStart, newTab);
+        getChildren().addAll(tabs, emptyStart, corner);
         updateEmpty();
 
         // The shell owns the keyboard; Editora keeps only what TerminalKeys lets through. Set on the panel and on
@@ -1691,12 +1703,29 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         findBar.bindTo(view);
     }
 
+    /**
+     * Shows the AI button (AI: Shell Command from Description) running {@code action}, or hides it with null. It
+     * shows only while there is a terminal, as New Terminal's button does.
+     */
+    void setAiCommandAction(@Nullable Runnable action) {
+        aiCommandAction = action;
+        if (action != null) {
+            aiCommand.setOnAction(e -> action.run());
+        }
+        updateEmpty();
+    }
+
+    private @Nullable Runnable aiCommandAction;
+
     private void updateEmpty() {
         boolean empty = tabs.getTabs().isEmpty();
         emptyStart.setVisible(empty);
         emptyStart.setManaged(empty);
         tabs.setVisible(!empty);
         newTab.setVisible(!empty);
+        boolean ai = !empty && aiCommandAction != null;
+        aiCommand.setVisible(ai);
+        aiCommand.setManaged(ai);
     }
 
     private static String titleOr(String title) {
