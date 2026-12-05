@@ -5843,6 +5843,197 @@
     -fx-underline: true;
 }
 
+/* AI Agent: the user's prompt starts a turn — an accent bar on its left, "You" over the text, the context the
+   editor sent with it muted under it. */
+.agent-panel .agent-user-turn {
+    -fx-border-color: transparent transparent transparent -color-accent-emphasis;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 0 4 4 0;
+    -fx-padding: 6 8 6 8;
+}
+.agent-panel .agent-user-label {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+    -fx-font-weight: bold;
+}
+.agent-panel .agent-user-text { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-user-context {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+
+/* AI Agent: a reply lines up with the prompts and cards around it; the preview's page margins (48px a side) only
+   squeezed it in a narrow dock. */
+.agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
+.agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
+
+/* AI Agent: a reply's Copy button, over its top right corner while the pointer is over the reply. */
+.agent-panel .agent-copy-button { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
+.agent-panel .agent-copy-button:hover { -fx-opacity: 1; }
+
+/* AI Agent tool calls: a one-line card (chevron, kind icon, title, status) over a body that opens on demand.
+   The status colours are the state colours: green done, red failed, accent running, muted stopped. */
+.agent-panel .agent-tool-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+.agent-panel .agent-tool-card.failed { -fx-border-color: -state-red-emphasis; }
+.agent-panel .agent-tool-head,
+.agent-panel .agent-thought-head {
+    -fx-padding: 3 6 3 6;
+    -fx-cursor: hand;
+}
+.agent-panel .agent-tool-head:hover,
+.agent-panel .agent-thought-head:hover { -fx-background-color: -color-bg-inset; }
+.agent-panel .agent-tool-head:focused,
+.agent-panel .agent-thought-head:focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+}
+.agent-panel .agent-tool-chevron { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-tool-icon .toolbar-icon { -fx-fill: -color-fg-muted; }
+.agent-panel .agent-tool-icon .icon-line { -fx-stroke: -color-fg-muted; }
+.agent-panel .agent-tool-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-tool-status { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.agent-panel .agent-tool-card.running .agent-tool-status { -fx-text-fill: -color-accent-fg; }
+.agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -state-green; }
+.agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -state-red; }
+.agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
+.agent-panel .agent-tool-location {
+    -fx-text-fill: -color-accent-fg;
+    -fx-cursor: hand;
+}
+.agent-panel .agent-tool-location:hover,
+.agent-panel .agent-tool-location:focused { -fx-underline: true; }
+.agent-panel .agent-tool-output {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 0.9em;
+    -fx-text-fill: -color-fg-muted;
+}
+.agent-panel .agent-tool-none { -fx-text-fill: -color-fg-muted; }
+
+/* AI Agent: a change to one file — its name, "+3 −1", and its first changed lines on the state colours' grounds. */
+.agent-panel .agent-diff {
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 4;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 4;
+}
+.agent-panel .agent-diff-head { -fx-padding: 2 6 2 6; }
+.agent-panel .agent-diff-line {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 0.85em;
+    -fx-padding: 0 6 0 6;
+    -fx-text-fill: -color-fg-default;
+}
+.agent-panel .agent-diff-line.added { -fx-background-color: -state-green-bg; }
+/* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
+.agent-panel .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
+.agent-panel .agent-diff-line.hunk {
+    -fx-text-fill: -color-fg-muted;
+    -fx-background-color: -color-bg-subtle;
+}
+.agent-panel .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 6 2 6; }
+.agent-panel .agent-diff-added { -fx-text-fill: -state-green; -fx-font-size: 0.9em; }
+.agent-panel .agent-diff-removed { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.agent-panel .agent-diff-file-added {
+    -fx-text-fill: -state-green;
+    -fx-font-size: 0.85em;
+    -fx-border-color: -state-green;
+    -fx-border-radius: 6;
+    -fx-padding: 0 4 0 4;
+}
+/* What the language server says of the files a call changed: green clean, amber warnings, red errors. */
+.agent-panel .agent-problems { -fx-font-size: 0.9em; }
+.agent-panel .agent-problems.clear { -fx-text-fill: -state-green; }
+.agent-panel .agent-problems.warnings { -fx-text-fill: -state-amber; }
+.agent-panel .agent-problems.errors { -fx-text-fill: -state-red; }
+
+/* AI Agent: a permission request, in the transcript. Amber is the app's "needs you" colour. */
+.agent-panel .agent-permission {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 8;
+}
+.agent-panel .agent-permission.answered {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+}
+.agent-panel .agent-permission-question { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-permission-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-permission-hint { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
+.agent-panel .agent-permission-outcome { -fx-text-fill: -color-fg-muted; }
+
+/* AI Agent: the bar that ends a turn that changed files. */
+.agent-panel .agent-turn-summary {
+    -fx-background-color: -state-accent-bg;
+    -fx-border-color: -color-accent-muted;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 6 8 6 8;
+}
+.agent-panel .agent-turn-summary-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+
+/* AI Agent composer: chips over the prompt (the context the editor sends, what @ attached, a queued prompt), the
+   @ and / list over them, and the footer with the mode, the model, the usage and the context meter. */
+.agent-panel .agent-composer {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+    -fx-padding: 6 0 0 0;
+}
+.agent-panel .agent-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 2 1 8;
+}
+.agent-panel .agent-chip.context { -fx-border-color: -color-accent-muted; }
+.agent-panel .agent-chip.context-off .agent-chip-label { -fx-text-fill: -color-fg-muted; -fx-strikethrough: true; }
+.agent-panel .agent-chip.queued { -fx-border-color: -state-amber-emphasis; }
+.agent-panel .agent-chip-label { -fx-font-size: 0.9em; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-chip-remove {
+    -fx-padding: 0 5 0 5;
+    -fx-font-size: 0.9em;
+    -fx-text-fill: -color-fg-muted;
+}
+.agent-panel .agent-add-context { -fx-text-fill: -color-fg-muted; -fx-padding: 1 6 1 6; }
+.agent-panel .agent-suggestions {
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+.agent-panel .agent-suggestion-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-suggestion-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* The list never has the focus (the prompt keeps it), so its selected row is tinted, not filled. */
+.agent-panel .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
+.agent-panel .agent-session-title { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.agent-panel .agent-context-meter { -fx-pref-height: 6; }
+.agent-panel .agent-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
+.agent-panel .agent-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
+
+/* AI Agent: what the agent thought — one muted, italic line until opened. */
+.agent-panel .agent-thought-title {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-style: italic;
+}
+.agent-panel .agent-thought-body {
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 0 8 4 26;
+}
+
+/* AI Agent: "Jump to latest", over the transcript's bottom edge while the user reads further up. */
+.agent-panel .agent-jump-button {
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-translate-y: -8;
+}
+
 /* Green play glyph for the gutter Run marker (compact source main line) + the right-click Run item. */
 .run-marker { -fx-fill: -state-green; }
 .fold-gutter .run-slot:hover .run-marker { -fx-fill: derive(-state-green, 25%); }

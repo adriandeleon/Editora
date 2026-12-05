@@ -75,9 +75,13 @@ class AgentPanelStreamFxTest {
         return FxTestSupport.field(panel, "transcriptBox");
     }
 
+    /** A reply's wrapper, inside its transcript entry (the wrapper with its Copy button over it). */
+    private static VBox wrapperOf(Node entry) {
+        return (VBox) ((Parent) entry).getChildrenUnmodifiable().get(0);
+    }
+
     private static Node message(AgentPanel panel) {
-        VBox wrapper = (VBox) transcript(panel).getChildren().get(0);
-        return wrapper.getChildren().get(0);
+        return wrapperOf(transcript(panel).getChildren().get(0)).getChildren().get(0);
     }
 
     /** What the pacing timer does when it fires: bring the streaming message up to date. */
@@ -242,7 +246,7 @@ class AgentPanelStreamFxTest {
             Pane blocks = FxTestSupport.field(panel, "streamBlocks");
             Node firstBlock = blocks.getChildren().get(0);
             panel.appendLine("next entry"); // finalizes the message
-            Node finished = ((VBox) transcript(panel).getChildren().get(0))
+            Node finished = wrapperOf(transcript(panel).getChildren().get(0))
                     .getChildren()
                     .get(0);
             boolean pathWired = hasClickablePath(finished);
@@ -315,8 +319,7 @@ class AgentPanelStreamFxTest {
             panel.appendLine("❯ next prompt");
             panel.appendChunk("Fresh reply");
             streamingRender(panel);
-            VBox wrapper = (VBox) transcript(panel).getChildren().get(2);
-            return textOf(wrapper);
+            return textOf(wrapperOf(transcript(panel).getChildren().get(2)));
         });
 
         assertEquals("Fresh reply", second);

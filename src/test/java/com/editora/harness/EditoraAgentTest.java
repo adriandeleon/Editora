@@ -75,6 +75,14 @@ class EditoraAgentTest {
             return CompletableFuture.completedFuture(answer);
         }
 
+        final List<AcpJson.PermissionRequest> requests = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
+            requests.add(request);
+            return requestPermission(request.title(), request.options());
+        }
+
         String text(AcpJson.UpdateKind kind) {
             StringBuilder sb = new StringBuilder();
             updates.stream().filter(u -> u.kind() == kind).forEach(u -> sb.append(u.text()));
@@ -322,6 +330,24 @@ class EditoraAgentTest {
     }
 
     @Test
+    void aCallsLocationIsItsPathInsideTheFolderAtItsLine() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        Path root = dir.toAbsolutePath().normalize();
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("src/A.java").toString(), 7),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"src/A.java\",\"line\":7}")));
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("B.java").toString(), 30),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"B.java\",\"start_line\":30}")));
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("C.java").toString(), null),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"C.java\",\"line\":0}")),
+                "line 0 is no line");
+        assertEquals(null, EditoraAgent.location(dir, m.readTree("{\"path\":\"../outside.txt\"}")), "outside");
+        assertEquals(null, EditoraAgent.location(dir, m.readTree("{\"query\":\"Foo\"}")), "no file named");
+    }
+
+    @Test
     void aToolCallReadsThroughTheClientShowsARowAndGoesBackToTheModel() throws Exception {
         java.nio.file.Files.writeString(dir.resolve("a.txt"), "one\ntwo\n");
         FakeBridge bridge = new FakeBridge();
@@ -339,6 +365,23 @@ class EditoraAgentTest {
                 assertEquals("Read a.txt", host.text(AcpJson.UpdateKind.TOOL_CALL));
                 assertEquals("completed", host.text(AcpJson.UpdateKind.TOOL_CALL_UPDATE));
                 assertEquals("It says one, two.", host.text(AcpJson.UpdateKind.AGENT_MESSAGE));
+                AcpJson.ToolCall row = host.updates.stream()
+                        .filter(u -> u.kind() == AcpJson.UpdateKind.TOOL_CALL)
+                        .findFirst()
+                        .orElseThrow()
+                        .toolCall();
+                assertNotNull(row);
+                assertEquals("c1", row.id());
+                assertEquals("read", row.kind());
+                assertEquals(
+                        List.of(new AcpJson.Location(
+                                dir.toAbsolutePath()
+                                        .normalize()
+                                        .resolve("a.txt")
+                                        .toString(),
+                                null)),
+                        row.locations(),
+                        "the row links the file it read");
 
                 assertTrue(server.requests.get(0).has("tools"), "the model is offered the tools");
                 List<JsonNode> second = messages(server.requests.get(1));
@@ -461,6 +504,14 @@ class EditoraAgentTest {
                         "new\n",
                         host.writes.get(dir.resolve("a.txt").toRealPath().toString()));
                 assertTrue(host.asked.isEmpty());
+                AcpJson.ToolCall done = host.updates.stream()
+                        .filter(u -> u.kind() == AcpJson.UpdateKind.TOOL_CALL_UPDATE)
+                        .findFirst()
+                        .orElseThrow()
+                        .toolCall();
+                assertEquals(1, done.diffs().size(), "the row shows the change");
+                assertEquals(1, done.diffs().get(0).added());
+                assertEquals(1, done.diffs().get(0).removed());
                 assertTrue(toolNames(server.requests.get(0)).contains("edit_file"));
             } finally {
                 client.dispose();
@@ -488,6 +539,15 @@ class EditoraAgentTest {
                         List.of("Edit a.txt [allow_once, allow_always, reject_once]"),
                         host.asked,
                         "asked once; 'for this chat' covers the second change");
+                AcpJson.ToolCall asked = host.requests.get(0).toolCall();
+                assertNotNull(asked);
+                assertEquals(1, asked.diffs().size(), "the request shows the change it asks for");
+                assertEquals(
+                        List.of(
+                                new com.editora.agent.DiffPreview.Line('@', "", 1),
+                                new com.editora.agent.DiffPreview.Line('-', "one two", 1),
+                                new com.editora.agent.DiffPreview.Line('+', "1 two", 1)),
+                        asked.diffs().get(0).lines());
                 assertEquals(2, host.writes.size());
             } finally {
                 client.dispose();

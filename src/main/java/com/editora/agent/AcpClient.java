@@ -54,6 +54,9 @@ public final class AcpClient {
         /** The agent reported what the session has used and cost ({@code usage_update}, reader thread). */
         default void onUsage(String sessionId, AcpJson.Usage usage) {}
 
+        /** The commands the agent offers changed ({@code available_commands_update}, reader thread). */
+        default void onAvailableCommands(String sessionId, List<AcpJson.AvailableCommand> commands) {}
+
         /**
          * The agent process exited by itself — it quit or crashed (reader thread). Not called for a process
          * this client stopped through {@link AcpClient#dispose()}.
@@ -74,6 +77,14 @@ public final class AcpClient {
 
         /** Serve {@code session/request_permission}: resolve to the chosen optionId, or null = cancelled. */
         CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options);
+
+        /**
+         * As {@link #requestPermission(String, List)}, with the tool call the request is about (its diffs show what
+         * would change). The default asks with the title and options only.
+         */
+        default CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
+            return requestPermission(request.title(), request.options());
+        }
 
         /** A directory the agent must never write into even when it lies inside the session folder — the
          *  editor's own configuration directory. {@code null} = none. */
@@ -173,7 +184,21 @@ public final class AcpClient {
 
     /** {@code initialize} — must be the first request on a fresh process. */
     public CompletableFuture<JsonNode> initialize() {
-        return request("initialize", AcpJson.initializeParams(mapper));
+        return request("initialize", AcpJson.initializeParams(mapper)).thenApply(result -> {
+            embeddedContext = result != null
+                    && result.path("agentCapabilities")
+                            .path("promptCapabilities")
+                            .path("embeddedContext")
+                            .asBoolean(false);
+            return result;
+        });
+    }
+
+    /** Whether the agent takes embedded {@code resource} blocks in a prompt (it said so at {@code initialize}). */
+    private volatile boolean embeddedContext;
+
+    boolean embeddedContext() {
+        return embeddedContext;
     }
 
     /** {@code session/new} → the new session's id plus its model/mode catalogs. */
@@ -213,7 +238,12 @@ public final class AcpClient {
 
     /** {@code session/prompt} → the turn's stop reason (e.g. {@code end_turn}/{@code cancelled}). */
     public CompletableFuture<String> prompt(String sessionId, String text) {
-        return request("session/prompt", AcpJson.promptParams(mapper, sessionId, text))
+        return prompt(sessionId, text, List.of());
+    }
+
+    /** As {@link #prompt(String, String)}, with what the user attached (embedded when the agent takes that). */
+    public CompletableFuture<String> prompt(String sessionId, String text, List<AcpJson.Attachment> attachments) {
+        return request("session/prompt", AcpJson.promptParams(mapper, sessionId, text, attachments, embeddedContext))
                 .thenApply(result -> result != null && result.hasNonNull("stopReason")
                         ? result.get("stopReason").asText()
                         : "end_turn");
@@ -373,6 +403,9 @@ public final class AcpClient {
                             params.path("sessionId").asText(), rememberSessionConfig(params.path("update")));
                 } else if ("usage_update".equals(kind)) {
                     host.onUsage(params.path("sessionId").asText(), AcpJson.parseUsage(params.path("update")));
+                } else if ("available_commands_update".equals(kind)) {
+                    host.onAvailableCommands(
+                            params.path("sessionId").asText(), AcpJson.parseAvailableCommands(params.path("update")));
                 } else {
                     host.onUpdate(AcpJson.parseUpdate(params));
                 }
@@ -406,8 +439,7 @@ public final class AcpClient {
                     send(AcpJson.response(mapper, id, null));
                 }
                 case "session/request_permission" -> {
-                    List<AcpJson.PermissionOption> options = AcpJson.parsePermissionOptions(params);
-                    host.requestPermission(AcpJson.permissionTitle(params), options)
+                    host.requestPermission(AcpJson.parsePermissionRequest(params))
                             .whenComplete((optionId, error) -> send(AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }

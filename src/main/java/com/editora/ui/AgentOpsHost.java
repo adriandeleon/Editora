@@ -140,6 +140,26 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public IndexCoordinator.@Nullable Corpus searchCorpus() {
+        return mc.indexCoordinator.corpus();
+    }
+
+    @Override
+    public void reviewTurn(AgentChangeSets.Turn turn) {
+        mc.diffCoordinator.openAgentChanges(turn);
+    }
+
+    @Override
+    public void revertTurn(AgentChangeSets.Turn turn) {
+        mc.diffCoordinator.revertTurn(turn);
+    }
+
+    @Override
+    public void openPathAt(Path file, int line) {
+        mc.openAndNavigate(file, line);
+    }
+
+    @Override
     public void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId) {
         // The history's first read runs on a thread of its own (PERF-01, Pauta 6.2.0); the entry lands after it.
         mc.config

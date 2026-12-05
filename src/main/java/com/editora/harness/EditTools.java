@@ -79,7 +79,7 @@ public final class EditTools {
                         throw new Tool.Failure("new_text is the same as old_text: nothing to change.");
                     }
                     long before = version(ctx, file);
-                    ctx.allowChange("Edit " + ReadTools.rel(ctx, file));
+                    ctx.allowChange("Edit " + ReadTools.rel(ctx, file), file, text, updated);
                     ctx.writeFile(file, updated);
                     int first = lineOf(updated, at.get(0));
                     int last = first + lineCount(newText) - 1;
@@ -120,7 +120,11 @@ public final class EditTools {
                         }
                     }
                     long before = exists ? version(ctx, file) : -1;
-                    ctx.allowChange((exists ? "Rewrite " : "Create ") + ReadTools.rel(ctx, file));
+                    ctx.allowChange(
+                            (exists ? "Rewrite " : "Create ") + ReadTools.rel(ctx, file),
+                            file,
+                            exists ? ctx.readFile(file) : null,
+                            a.path("content").asText());
                     ctx.writeFile(file, a.path("content").asText());
                     String done = (exists ? "Rewrote " : "Created ") + ReadTools.rel(ctx, file) + " ("
                             + ReadTools.lineCount(a.path("content").asText()) + " lines).";
@@ -258,6 +262,13 @@ public final class EditTools {
                 if (sev.equals("ERROR") || sev.equals("WARNING")) {
                     found.add(d);
                 }
+            }
+            if (fresh) {
+                int errors = 0;
+                for (McpBridge.Diagnostic d : found) {
+                    errors += d.severity().equalsIgnoreCase("ERROR") ? 1 : 0;
+                }
+                ctx.problems(errors, found.size() - errors);
             }
             if (found.isEmpty()) {
                 return fresh ? "Diagnostics: no errors or warnings." : "(The language server has not reported yet.)";

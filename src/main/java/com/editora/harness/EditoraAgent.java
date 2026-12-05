@@ -10,6 +10,7 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -223,7 +224,10 @@ public final class EditoraAgent {
     private ObjectNode initializeResult() {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
-        r.putObject("agentCapabilities").put("loadSession", false);
+        r.putObject("agentCapabilities")
+                .put("loadSession", false)
+                .putObject("promptCapabilities")
+                .put("embeddedContext", true);
         r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
         r.putArray("authMethods");
         return r;
@@ -490,17 +494,34 @@ public final class EditoraAgent {
                 JsonNode raw = registry.parseArguments(call.arguments());
                 if (raw != null) {
                     u.set("rawInput", raw);
+                    Location where = location(s.folder, raw);
+                    if (where != null) {
+                        ObjectNode loc = u.putArray("locations").addObject().put("path", where.path());
+                        if (where.line() != null) {
+                            loc.put("line", where.line());
+                        }
+                    }
                 }
             });
             ToolRegistry.Outcome outcome = registry.call(call.name(), call.arguments(), ctx);
+            Tool.Report report = ctx.takeReport();
             update(s, "tool_call_update", u -> {
                 u.put("toolCallId", call.id()).put("status", outcome.ok() ? "completed" : "failed");
-                u.putArray("content")
-                        .addObject()
+                ArrayNode content = u.putArray("content");
+                content.addObject()
                         .put("type", "content")
                         .putObject("content")
                         .put("type", "text")
                         .put("text", preview(outcome.text()));
+                for (Tool.Change change : report.changes()) {
+                    diffBlock(content, change);
+                }
+                if (report.errors() >= 0) {
+                    u.putObject("_meta")
+                            .putObject("editora")
+                            .put("errors", report.errors())
+                            .put("warnings", report.warnings());
+                }
             });
             turnMessages.add(ChatRequests.Message.toolResult(call.id(), outcome.text()));
             if (!outcome.ok()) {
@@ -535,6 +556,52 @@ public final class EditoraAgent {
     /** The same failing call this many times in one turn stops it. */
     static final int REPEAT_LIMIT = 3;
 
+    /** The file a tool call names, absolute, and its 1-based line when it names one. */
+    record Location(String path, @Nullable Integer line) {}
+
+    /**
+     * Where a call's arguments point: its {@code path} inside {@code folder}, at its {@code line} or
+     * {@code start_line}. Null when it names no file, or one outside the folder (the tool refuses those).
+     */
+    static @Nullable Location location(Path folder, JsonNode args) {
+        String raw = args.path("path").asText("").strip();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        Path root = folder.toAbsolutePath().normalize();
+        Path resolved;
+        try {
+            Path p = Path.of(raw);
+            resolved = (p.isAbsolute() ? p : root.resolve(p)).normalize();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (!resolved.startsWith(root)) {
+            return null;
+        }
+        JsonNode line = args.hasNonNull("line") ? args.get("line") : args.get("start_line");
+        Integer at = line != null && line.canConvertToInt() && line.asInt() > 0 ? line.asInt() : null;
+        return new Location(resolved.toString(), at);
+    }
+
+    /** Past this many characters a side, a change is shown by its file alone: no diff block. */
+    static final int MAX_DIFF_BLOCK_CHARS = 1_000_000;
+
+    /** Adds an ACP {@code diff} block for {@code change} to {@code content}, unless a side is too long to send. */
+    static void diffBlock(ArrayNode content, Tool.Change change) {
+        if (change.after().length() > MAX_DIFF_BLOCK_CHARS
+                || (change.before() != null && change.before().length() > MAX_DIFF_BLOCK_CHARS)) {
+            return;
+        }
+        ObjectNode d = content.addObject()
+                .put("type", "diff")
+                .put("path", change.file().toString());
+        if (change.before() != null) {
+            d.put("oldText", change.before());
+        }
+        d.put("newText", change.after());
+    }
+
     /** What a tool row shows of a result: its start. The model gets all of it. */
     static String preview(String text) {
         return text.length() <= 2_000 ? text : text.substring(0, 2_000) + "\n…";
@@ -543,6 +610,14 @@ public final class EditoraAgent {
     /** What the tools reach in this chat: its folder, the window, and file reads through the client's guard. */
     private Tool.Context toolContext(Session s, ModelClient.Turn turn) {
         return new Tool.Context() {
+            /** The text each file had when last read or written this turn: a write's "before". */
+            private final Map<Path, String> seen = new HashMap<>();
+            /** What the call running now changed and found ({@link #takeReport}). */
+            private final List<Tool.Change> changes = new ArrayList<>();
+
+            private int errors = -1;
+            private int warnings = -1;
+
             @Override
             public Path root() {
                 return s.folder;
@@ -572,7 +647,9 @@ public final class EditoraAgent {
                     Thread.currentThread().interrupt();
                     throw new Tool.Failure("Stopped by the user.");
                 }
-                return result.path("content").asText("");
+                String text = result.path("content").asText("");
+                seen.put(file, text);
+                return text;
             }
 
             @Override
@@ -593,16 +670,43 @@ public final class EditoraAgent {
                     Thread.currentThread().interrupt();
                     throw new Tool.Failure("Stopped by the user.");
                 }
+                changes.add(new Tool.Change(file, seen.get(file), content));
+                seen.put(file, content);
+            }
+
+            @Override
+            public void allowChange(String title, Path file, @Nullable String before, String after)
+                    throws Tool.Failure {
+                check(title, new Tool.Change(file, before, after));
+            }
+
+            @Override
+            public void problems(int errorCount, int warningCount) {
+                errors = Math.max(errors, 0) + errorCount;
+                warnings = Math.max(warnings, 0) + warningCount;
+            }
+
+            @Override
+            public Tool.Report takeReport() {
+                Tool.Report report = new Tool.Report(List.copyOf(changes), errors, warnings);
+                changes.clear();
+                errors = -1;
+                warnings = -1;
+                return report;
             }
 
             @Override
             public void allowChange(String title) throws Tool.Failure {
+                check(title, null);
+            }
+
+            private void check(String title, Tool.@Nullable Change change) throws Tool.Failure {
                 switch (s.mode) {
                     case PLAN ->
                         throw new Tool.Failure("Plan mode: changes are off. Describe the change instead; the user"
                                 + " can switch to Edit mode.");
                     case ASK -> {
-                        if (!s.changesAllowed && !askPermission(s, turn, title)) {
+                        if (!s.changesAllowed && !askPermission(s, turn, title, change)) {
                             throw new Tool.Failure("The user declined: " + title
                                     + ". Do not try it again; ask what they want instead.");
                         }
@@ -614,12 +718,17 @@ public final class EditoraAgent {
     }
 
     /** Asks the user through the panel's permission dialog; true when they allowed it. */
-    private boolean askPermission(Session s, ModelClient.Turn turn, String title) throws Tool.Failure {
+    private boolean askPermission(Session s, ModelClient.Turn turn, String title, Tool.@Nullable Change change)
+            throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
-        params.putObject("toolCall")
+        ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", "ask-" + nextRequestId.get())
                 .put("title", title)
                 .put("kind", "edit");
+        if (change != null) {
+            call.putArray("locations").addObject().put("path", change.file().toString());
+            diffBlock(call.putArray("content"), change);
+        }
         ArrayNode options = params.putArray("options");
         options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
         options.addObject()

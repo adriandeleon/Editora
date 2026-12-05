@@ -917,6 +917,32 @@ public final class GitService {
     private static final long MAX_UNTRACKED_BYTES = 1024 * 1024;
 
     /**
+     * The working tree's changes against {@code HEAD} as a unified diff, at most {@code maxChars} (then cut with a
+     * note); "" when {@code folder} is not in a repository or git fails. Blocking: call it off the FX thread.
+     */
+    public static String workingDiffText(Path folder, int maxChars) {
+        ProcessRunner.Result diff = git(
+                folder,
+                QUICK,
+                GitSafety.LITERAL_PATHSPECS,
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "HEAD",
+                "--",
+                ".");
+        if (!diff.ok()) {
+            return "";
+        }
+        String out = diff.out();
+        return out.length() <= maxChars
+                ? out
+                : out.substring(0, maxChars) + "\n… (" + (out.length() - maxChars) + " more characters)";
+    }
+
+    /**
      * The working tree's changes against HEAD below {@code folder}, file by file with their hunks, paths relative to
      * {@code folder}; untracked files (not ignored ones) added whole. For the Project Map's Changes card (Map code
      * browser round 2). Posts on the FX thread; {@link GitChanges.Result#UNAVAILABLE} outside a repository.

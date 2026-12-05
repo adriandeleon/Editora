@@ -6,6 +6,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +29,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
-import javafx.event.ActionEvent;
-import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.DialogPane;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -55,6 +49,7 @@ import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
@@ -173,6 +168,22 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
+        /** Opens what {@code turn} changed, before the turn against now, in one review tab. FX-thread only. */
+        default void reviewTurn(AgentChangeSets.Turn turn) {}
+
+        /** Puts back what {@code turn} changed, after asking. FX-thread only. */
+        default void revertTurn(AgentChangeSets.Turn turn) {}
+
+        /** The project index as it is now, to search for the @ list off the FX thread; null without one. FX thread. */
+        default IndexCoordinator.@Nullable Corpus searchCorpus() {
+            return null;
+        }
+
+        /** Opens {@code file} with the caret on 0-based {@code line}. FX-thread only. */
+        default void openPathAt(Path file, int line) {
+            openPath(file);
+        }
+
         /** Records a prompt in {@code sessionId} in the persisted resume history (title + agentId set once
          *  from {@code candidateLabel}/{@code agentId}; position/timestamp bumped on every call). FX-thread only. */
         void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId);
@@ -249,6 +260,12 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnSend(this::sendPrompt);
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
+            panel.setOnOpenLocation(this::openLocation);
+            panel.setPermissionClock(() -> permissionClock.getAsLong());
+            panel.setMentionSource(this::searchMentions);
+            panel.setSlashSource(this::slashCommands);
+            panel.setOnComposerFocus(this::refreshContextChip);
+            refreshContextChip();
             applyPanelFont();
         }
         return panel;
@@ -540,13 +557,22 @@ final class AgentCoordinator implements AcpClient.Host {
         if (!mayStartIn(ops.projectRoot())) {
             return;
         }
-        panel().appendLine("❯ " + text);
+        AgentPanel.Outgoing out = panel().takeOutgoing();
+        boolean withContext = host.settings().isAgentIncludeContext() && (out == null || out.context());
+        List<AgentMention> attached = out == null ? List.of() : out.mentions();
+        // Read by the Editora Agent's editor-state supplier when this prompt reaches it.
+        contextForNextPrompt = withContext;
         // The Editora Agent sends a fuller editor-state block of its own (caret symbol, open files, debugger), so
         // this header would only repeat part of it.
-        String context =
-                host.settings().isAgentIncludeContext() && !activeAgent().inProcess() ? activeBufferContext() : null;
-        if (context != null) {
-            panel().appendLine(context);
+        String context = withContext && !activeAgent().inProcess() ? activeBufferContext() : null;
+        String attachedNote = attachedLine(attached);
+        panel().appendUserPrompt(
+                        text,
+                        context == null
+                                ? (attachedNote.isEmpty() ? null : attachedNote.strip())
+                                : context + attachedNote);
+        if (panel().sessionTitle().isEmpty()) {
+            panel().setSessionTitle(sessionLabel(text));
         }
         String composed = context == null ? text : context + "\n\n" + text;
         long now = Instant.now().getEpochSecond();
@@ -573,16 +599,22 @@ final class AgentCoordinator implements AcpClient.Host {
                                 activeAgent().id()));
                     }
                     AcpClient c = client; // null when the client was disposed meanwhile
-                    return c != null
-                            ? c.prompt(sid, composed)
-                            : CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
+                    if (c == null) {
+                        return CompletableFuture.<String>failedFuture(new IOException(tr("status.agent.noSession")));
+                    }
+                    if (attached.isEmpty()) {
+                        return c.prompt(sid, composed);
+                    }
+                    // Problems, a diff and the like are read from the window and git off the FX thread.
+                    return CompletableFuture.supplyAsync(() -> attachments(attached, folder), mentionExec)
+                            .thenCompose(blocks -> c.prompt(sid, composed, blocks));
                 })
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     panel().setBusy(false);
                     AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
                     if (changed != null) {
-                        panel().appendLine(tr("agent.turnChanged", changed.fileCount()));
+                        showTurnSummary(changed);
                         host.setStatus(tr("status.agent.turnChanged", changed.fileCount()));
                     }
                     if (error != null && rootCause(error) instanceof Abandoned) {
@@ -810,7 +842,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 settings.getAgentApiKey(),
                 settings.getAgentCostCapUsd(),
                 // Read at each prompt: "Include editor context in prompts" governs this agent too.
-                () -> bridge == null || !settings.isAgentIncludeContext()
+                () -> bridge == null || !settings.isAgentIncludeContext() || !contextForNextPrompt
                         ? com.editora.harness.EditorState.NONE
                         : com.editora.harness.EditorState.capture(bridge, cwd),
                 bridge);
@@ -890,6 +922,7 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         disposeClient();
         panel().clearTranscript();
+        panel().setSessionTitle(entry.label());
         panel().setBusy(true);
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it.
@@ -1116,6 +1149,391 @@ final class AgentCoordinator implements AcpClient.Host {
         host.setStatus(message);
     }
 
+    /**
+     * Opens a tool call's file at its line (1-based; none opens it where it was). A relative path is resolved
+     * against {@link #sessionCwd()}; whether it exists is asked off the FX thread.
+     */
+    private void openLocation(AcpJson.Location location) {
+        Path resolved = PathKeys.resolveUserInput(location.path(), sessionCwd(), System.getProperty("user.home"));
+        ExternalLinks.looked(
+                "agent-path-look", () -> resolved != null && Files.isRegularFile(resolved) ? resolved : null, found -> {
+                    if (found == null) {
+                        host.setStatus(tr("status.agent.pathNotFound", location.path()));
+                    } else if (location.line() != null && location.line() > 0) {
+                        ops.openPathAt(found, location.line() - 1);
+                    } else {
+                        ops.openPath(found);
+                    }
+                });
+    }
+
+    /** The name the turn summary's line counts are worked out under, off the JavaFX thread. */
+    static final String SUMMARY_SITE = "AgentCoordinator.turnSummary";
+
+    /**
+     * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
+     * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
+     */
+    private void showTurnSummary(AgentChangeSets.Turn turn) {
+        AgentTurnSummary summary =
+                panel().appendTurnSummary(turn.fileCount(), () -> ops.reviewTurn(turn), () -> ops.revertTurn(turn));
+        Map<Path, String> open = new java.util.HashMap<>();
+        for (Path file : turn.before().keySet()) {
+            EditorBuffer b = openBuffer(file);
+            if (b != null) {
+                open.put(file, b.getContent());
+            }
+        }
+        OffFx.then(SUMMARY_SITE, () -> fileChanges(turn.before(), open), answer -> {
+            List<AgentTurnSummary.FileChange> files = answer.value();
+            if (files != null) {
+                summary.setFiles(files);
+            }
+        });
+    }
+
+    /**
+     * Pure but for reading closed files: each file's lines added and removed between its text before the turn and
+     * now ({@code open} has the texts of the files open in the editor). A file gone since counts as all removed.
+     */
+    static List<AgentTurnSummary.FileChange> fileChanges(Map<Path, @Nullable String> before, Map<Path, String> open) {
+        List<AgentTurnSummary.FileChange> out = new ArrayList<>();
+        for (Map.Entry<Path, @Nullable String> e : before.entrySet()) {
+            String now = open.get(e.getKey());
+            if (now == null) {
+                try {
+                    now = Files.isRegularFile(e.getKey()) ? Files.readString(e.getKey()) : "";
+                } catch (IOException | RuntimeException ex) {
+                    now = "";
+                }
+            }
+            com.editora.agent.DiffPreview d =
+                    com.editora.agent.DiffPreview.of(e.getKey().toString(), e.getValue(), now);
+            out.add(new AgentTurnSummary.FileChange(e.getKey(), e.getValue() == null, d.added(), d.removed()));
+        }
+        return out;
+    }
+
+    // --- the composer: context chip, @ mentions, / commands ---------------------------------------
+
+    /** Whether the editor's state goes with the prompt being sent (the context chip's choice). */
+    private volatile boolean contextForNextPrompt = true;
+
+    /** The commands the session's agent offers ({@code available_commands_update}). FX thread. */
+    private List<AcpJson.AvailableCommand> agentCommands = List.of();
+
+    /** Works out attachments (problems, a diff) off the FX thread; one at a time, a prompt's worth each. */
+    private final ExecutorService mentionExec = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "agent-attachments");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Most characters an attached diff or problem list sends. */
+    static final int MAX_ATTACHMENT_CHARS = 100_000;
+
+    /** Rows each kind adds to the @ list. */
+    static final int MENTION_ROWS = 8;
+
+    /** Names the editor context the next prompt takes on the context chip; none when context is off. FX thread. */
+    void refreshContextChip() {
+        if (panel == null) {
+            return;
+        }
+        EditorBuffer b = host.activeBuffer();
+        if (b == null || !host.settings().isAgentIncludeContext()) {
+            panel.setContextLabel(null);
+            return;
+        }
+        CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
+        String name = b.getPath() != null && b.getPath().getFileName() != null
+                ? b.getPath().getFileName().toString()
+                : b.getTitle();
+        panel.setContextLabel(contextChipText(
+                name,
+                area.getCurrentParagraph() + 1,
+                area.getSelection().getLength() == 0
+                        ? 0
+                        : area.offsetToPosition(
+                                                area.getSelection().getStart(),
+                                                org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                                        .getMajor()
+                                + 1,
+                area.getSelection().getLength() == 0
+                        ? 0
+                        : area.offsetToPosition(
+                                                area.getSelection().getEnd(),
+                                                org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+                                        .getMajor()
+                                + 1));
+    }
+
+    /** "Foo.java:42", or "Foo.java:12–20" for a selection over lines 12 to 20. Pure. */
+    static String contextChipText(String name, int caretLine, int selectionFrom, int selectionTo) {
+        if (selectionFrom > 0 && selectionTo > selectionFrom) {
+            return name + ":" + selectionFrom + "–" + selectionTo;
+        }
+        return name + ":" + (selectionFrom > 0 ? selectionFrom : caretLine);
+    }
+
+    /** The tab change the window reports: the context chip names the new active file. */
+    void activeBufferChanged() {
+        refreshContextChip();
+    }
+
+    /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
+    static String attachedLine(List<AgentMention> attached) {
+        if (attached.isEmpty()) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (AgentMention m : attached) {
+            names.add(m.label());
+        }
+        return "\n" + tr("agent.attached", String.join(", ", names));
+    }
+
+    /**
+     * What the @ list offers for {@code query}: the selection, the problems and the Git changes when their names
+     * match, then project files and symbols from the index (searched off the FX thread). Answers on the FX thread.
+     */
+    private void searchMentions(String query, Consumer<List<AgentMention>> then) {
+        String q = query.toLowerCase(java.util.Locale.ROOT);
+        List<AgentMention> fixed = new ArrayList<>();
+        EditorBuffer b = host.activeBuffer();
+        Path active = b != null && host.isLocalBuffer(b) ? b.getPath() : null;
+        if (b != null && !b.encryption().isEncrypted()) {
+            CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
+            String selected = area.getSelectedText();
+            if (!selected.isEmpty()) {
+                int line = area.offsetToPosition(
+                                        area.getSelection().getStart(),
+                                        org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                                .getMajor()
+                        + 1;
+                fixed.add(new AgentMention(
+                        AgentMention.Kind.SELECTION,
+                        tr("agent.mention.selection"),
+                        bufferLabel(b) + ":" + line,
+                        active,
+                        line,
+                        selected.length() > MAX_ATTACHMENT_CHARS
+                                ? selected.substring(0, MAX_ATTACHMENT_CHARS)
+                                : selected));
+            }
+        }
+        if (active != null) {
+            fixed.add(new AgentMention(
+                    AgentMention.Kind.PROBLEMS_FILE,
+                    tr("agent.mention.problemsIn", active.getFileName()),
+                    tr("agent.mention.problemsDetail"),
+                    active,
+                    0,
+                    null));
+        }
+        fixed.add(new AgentMention(
+                AgentMention.Kind.PROBLEMS_PROJECT,
+                tr("agent.mention.problemsOpen"),
+                tr("agent.mention.problemsDetail"),
+                null,
+                0,
+                null));
+        if (ops.projectRoot() != null) {
+            fixed.add(new AgentMention(
+                    AgentMention.Kind.GIT_DIFF,
+                    tr("agent.mention.gitChanges"),
+                    tr("agent.mention.gitChangesDetail"),
+                    null,
+                    0,
+                    null));
+        }
+        fixed.removeIf(m ->
+                !q.isEmpty() && !m.label().toLowerCase(java.util.Locale.ROOT).contains(q));
+        IndexCoordinator.Corpus corpus = ops.searchCorpus();
+        if (corpus == null) {
+            then.accept(fixed);
+            return;
+        }
+        OffFx.then(MENTION_SITE, () -> indexMentions(corpus, query), answer -> {
+            List<AgentMention> all = new ArrayList<>(fixed);
+            if (answer.value() != null) {
+                all.addAll(answer.value());
+            }
+            then.accept(all);
+        });
+    }
+
+    /** The name the @ list's index search runs under, off the FX thread. */
+    static final String MENTION_SITE = "AgentCoordinator.mentions";
+
+    /** Files, then (for a query) symbols, from the project index. */
+    static List<AgentMention> indexMentions(IndexCoordinator.Corpus corpus, String query) {
+        List<AgentMention> out = new ArrayList<>();
+        for (IndexCoordinator.FileHit hit : corpus.searchFiles(query, MENTION_ROWS)) {
+            Path file = hit.file();
+            Path parent = Path.of(hit.relativePath()).getParent();
+            out.add(new AgentMention(
+                    AgentMention.Kind.FILE,
+                    file.getFileName() == null
+                            ? hit.relativePath()
+                            : file.getFileName().toString(),
+                    parent == null ? "" : parent.toString(),
+                    file,
+                    0,
+                    null));
+        }
+        if (!query.isBlank()) {
+            for (com.editora.index.SymbolIndex.Hit hit : corpus.searchSymbols(query, MENTION_ROWS)) {
+                var sym = hit.symbol();
+                String where = hit.file().getFileName() + ":" + sym.line();
+                out.add(new AgentMention(
+                        AgentMention.Kind.SYMBOL,
+                        sym.container().isEmpty() ? sym.name() : sym.container() + "." + sym.name(),
+                        sym.kind().toString().toLowerCase(java.util.Locale.ROOT) + " · " + where,
+                        hit.file(),
+                        sym.line(),
+                        null));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What each mention sends (off the FX thread): a file or a symbol as a link the agent reads; the selection, the
+     * problems and the Git changes as text. {@code folder} is the session's, for the diff and for relative names.
+     */
+    List<AcpJson.Attachment> attachments(List<AgentMention> mentions, @Nullable Path folder) {
+        List<AcpJson.Attachment> out = new ArrayList<>();
+        com.editora.mcp.@Nullable McpBridge bridge = ops.editorBridge();
+        for (AgentMention m : mentions) {
+            Path path = m.path();
+            String name = path == null ? m.label() : relativeName(path, folder);
+            switch (m.kind()) {
+                case FILE -> {
+                    if (path != null) {
+                        out.add(new AcpJson.Attachment(path.toUri().toString(), name, null));
+                    }
+                }
+                case SYMBOL -> {
+                    if (path != null) {
+                        out.add(new AcpJson.Attachment(
+                                path.toUri() + "#L" + m.line(), m.label() + " (" + name + ":" + m.line() + ")", null));
+                    }
+                }
+                case SELECTION ->
+                    out.add(new AcpJson.Attachment(
+                            path == null ? "editora:selection" : path.toUri() + "#L" + m.line(),
+                            tr("agent.mention.selection") + " (" + m.detail() + ")",
+                            m.text() == null ? "" : m.text()));
+                case PROBLEMS_FILE ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:problems/" + name,
+                            m.label(),
+                            problemsText(bridge, path == null ? List.of() : List.of(path))));
+                case PROBLEMS_PROJECT ->
+                    out.add(new AcpJson.Attachment(
+                            "editora:problems", m.label(), problemsText(bridge, openFiles(bridge))));
+                case GIT_DIFF -> {
+                    Path root = ops.projectRoot() != null ? ops.projectRoot() : folder;
+                    String diff =
+                            root == null ? "" : com.editora.git.GitService.workingDiffText(root, MAX_ATTACHMENT_CHARS);
+                    out.add(new AcpJson.Attachment(
+                            "editora:git/diff", m.label(), diff.isEmpty() ? tr("agent.mention.noGitChanges") : diff));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String relativeName(Path path, @Nullable Path folder) {
+        try {
+            if (folder != null && path.toAbsolutePath().startsWith(folder.toAbsolutePath())) {
+                return folder.toAbsolutePath().relativize(path.toAbsolutePath()).toString();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // another root: the absolute path
+        }
+        return path.toString();
+    }
+
+    private static List<Path> openFiles(com.editora.mcp.@Nullable McpBridge bridge) {
+        List<Path> out = new ArrayList<>();
+        if (bridge != null) {
+            for (com.editora.mcp.McpBridge.OpenFile f : bridge.listOpenFiles()) {
+                if (f.path() != null) {
+                    out.add(Path.of(f.path()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Each file's errors and warnings as "path:line:col severity: message" lines, at most a prompt's worth. */
+    static String problemsText(com.editora.mcp.@Nullable McpBridge bridge, List<Path> files) {
+        if (bridge == null) {
+            return tr("agent.mention.noProblems");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Path file : files) {
+            for (com.editora.mcp.McpBridge.Diagnostic d : bridge.getDiagnostics(file.toString())) {
+                if (sb.length() > MAX_ATTACHMENT_CHARS) {
+                    return sb.append("…").toString();
+                }
+                sb.append(file)
+                        .append(':')
+                        .append(d.line())
+                        .append(':')
+                        .append(d.col())
+                        .append(' ')
+                        .append(d.severity().toLowerCase(java.util.Locale.ROOT))
+                        .append(": ")
+                        .append(d.message().strip())
+                        .append('\n');
+            }
+        }
+        return sb.isEmpty() ? tr("agent.mention.noProblems") : sb.toString().strip();
+    }
+
+    /** The / list: the panel's own commands, then the ones the agent offers. */
+    List<AgentPanel.SlashCommand> slashCommands() {
+        List<AgentPanel.SlashCommand> out = new ArrayList<>(List.of(
+                new AgentPanel.SlashCommand("new", tr("agent.slash.new"), this::newSession),
+                new AgentPanel.SlashCommand("model", tr("agent.slash.model"), this::pickModel),
+                new AgentPanel.SlashCommand("mode", tr("agent.slash.mode"), this::pickMode),
+                new AgentPanel.SlashCommand("agent", tr("agent.slash.agent"), this::pickAgentClient),
+                new AgentPanel.SlashCommand("history", tr("agent.slash.history"), this::resumeSessionPicker),
+                new AgentPanel.SlashCommand("review", tr("agent.slash.review"), () -> {
+                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets.Turn last = changes == null ? null : changes.latest();
+                    if (last != null) {
+                        ops.reviewTurn(last);
+                    } else {
+                        host.setStatus(tr("status.agent.noChanges"));
+                    }
+                }),
+                new AgentPanel.SlashCommand("undo", tr("agent.slash.undo"), () -> {
+                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets.Turn last = changes == null ? null : changes.latest();
+                    if (last != null) {
+                        ops.revertTurn(last);
+                    } else {
+                        host.setStatus(tr("status.agent.noChanges"));
+                    }
+                }),
+                new AgentPanel.SlashCommand("copy", tr("agent.slash.copy"), this::copyLastAnswer)));
+        for (AcpJson.AvailableCommand c : agentCommands) {
+            if (out.stream().noneMatch(o -> o.name().equals(c.name()))) {
+                out.add(new AgentPanel.SlashCommand(c.name(), c.description(), null));
+            }
+        }
+        return out;
+    }
+
+    /** Agent: Copy Last Answer. */
+    void copyLastAnswer() {
+        host.setStatus(tr(panel().copyLastAnswer() ? "status.agent.answerCopied" : "status.agent.noAnswer"));
+    }
+
     /** {@link AgentPanel}'s inline-code-path click handler: resolves a clicked span's raw text to a file
      *  (relative paths against {@link #sessionCwd()}, {@code ~} expands to the user's home — reusing
      *  {@link PathKeys#resolveUserInput}, the same resolver the Save-As prompt uses) and opens it if it
@@ -1188,6 +1606,16 @@ final class AgentCoordinator implements AcpClient.Host {
         post((Runnable) () -> {
             if (Objects.equals(sessionId, updatedSessionId)) {
                 panel().setUsage(usageText(usage));
+                panel().setContextUse(usage.used(), usage.size());
+            }
+        });
+    }
+
+    @Override
+    public void onAvailableCommands(String updatedSessionId, List<AcpJson.AvailableCommand> commands) {
+        post((Runnable) () -> {
+            if (Objects.equals(sessionId, updatedSessionId)) {
+                agentCommands = List.copyOf(commands);
             }
         });
     }
@@ -1240,19 +1668,28 @@ final class AgentCoordinator implements AcpClient.Host {
     private void applyUpdate(AcpJson.Update update) {
         switch (update.kind()) {
             case AGENT_MESSAGE -> panel().appendChunk(update.text());
-            case TOOL_CALL -> panel().appendToolLine(update.text());
+            case TOOL_CALL -> {
+                if (update.toolCall() != null) {
+                    panel().toolCall(update.toolCall());
+                } else {
+                    panel().appendToolLine(update.text()); // an agent that names no call id gets a plain line
+                }
+            }
             case TOOL_CALL_UPDATE -> {
-                if ("failed".equals(update.text())) {
+                if (update.toolCall() != null) {
+                    panel().toolCall(update.toolCall());
+                } else if ("failed".equals(update.text())) {
                     panel().appendLine("⚙ ✗ " + tr("agent.toolFailed"));
                 }
             }
+            case AGENT_THOUGHT -> panel().appendThought(update.text());
             case PLAN -> panel().setPlan(update.planEntries());
             case MODE_CHANGED -> {
                 currentModeId = update.text();
                 panel().setModeLabel(modeDisplayName(modes, update.text()));
             }
-            case AGENT_THOUGHT, OTHER -> {
-                // thoughts are noisy in a plain transcript; unknown updates are ignored (forward-compatible)
+            case OTHER -> {
+                // unknown updates are ignored (forward-compatible)
             }
         }
     }
@@ -1524,96 +1961,44 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
-     * How long after the permission dialog appears its input is ignored. The dialog opens from an agent
-     * request, at no moment the user chose — usually while they are typing in the editor — and takes the
-     * keyboard focus: the Enter or Space already on its way would otherwise press whatever button has it.
+     * How long after a permission request appears in the transcript an answer to it is ignored. It appears at no
+     * moment the user chose, so a click already on its way to where it lands, or a chord pressed for something else,
+     * is not an answer.
      */
     static final long PERMISSION_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(700);
 
     /** The clock the grace period is measured on (a test seam). */
     LongSupplier permissionClock = System::nanoTime;
 
-    /**
-     * The index of the button that has the focus when the permission dialog opens: the first option that
-     * rejects just this once, else Cancel ({@code options.size()}), which decides nothing. Never an approving
-     * option — agents list "Always Allow" first — and never a standing "reject always" either: whatever a
-     * stray key can reach must be harmless and must not outlive the request. Pure.
-     */
-    static int safePermissionChoice(List<AcpJson.PermissionOption> options) {
-        for (int i = 0; i < options.size(); i++) {
-            if ("reject_once".equals(options.get(i).kind())) {
-                return i;
-            }
-        }
-        return options.size();
-    }
-
     @Override
     public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
+        return requestPermission(new AcpJson.PermissionRequest(title == null ? "" : title, options, null));
+    }
+
+    /**
+     * Asks in the transcript, not in a dialog: the window stays usable while the request waits, and the keys the user
+     * is typing go on to where they were typing. The panel opens, without taking the focus, so the request is seen,
+     * and the status line says one waits.
+     */
+    @Override
+    public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
             ops.openToolWindow(false); // make sure the user sees what the request belongs to
-            Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
-            alert.initOwner(host.window());
-            alert.setTitle(tr("agent.permissionTitle"));
-            alert.setHeaderText(tr("agent.permissionHeader"));
-            alert.setContentText(title == null || title.isEmpty() ? tr("agent.permissionBody") : title);
-            ButtonType[] buttons = new ButtonType[options.size() + 1];
-            for (int i = 0; i < options.size(); i++) {
-                buttons[i] = new ButtonType(options.get(i).name());
-            }
-            buttons[options.size()] = Dialogs.cancel();
-            alert.getButtonTypes().setAll(buttons);
-            guardPermissionDialog(alert, buttons, safePermissionChoice(options));
-            var result = Dialogs.showAndWait(alert);
-            String optionId = null;
-            if (result.isPresent()) {
-                for (int i = 0; i < options.size(); i++) {
-                    if (result.get() == buttons[i]) {
-                        optionId = options.get(i).optionId();
-                        break;
-                    }
-                }
-            }
-            f.complete(optionId);
+            panel().askPermission(request, f::complete);
+            host.setStatus(tr("status.agent.permissionWaiting"));
         });
         return f;
     }
 
-    /**
-     * Makes the dialog safe to appear under the user's hands: no button is the default (Enter from anywhere),
-     * the focus starts on {@code buttons[safe]}, and until {@link #PERMISSION_GRACE_NANOS} after it is shown
-     * every key and every button press is swallowed — so input that was aimed at the editor answers nothing.
-     */
-    private void guardPermissionDialog(Alert alert, ButtonType[] buttons, int safe) {
-        DialogPane pane = alert.getDialogPane();
-        long[] shownAt = {Long.MIN_VALUE};
-        BooleanSupplier armed =
-                () -> shownAt[0] != Long.MIN_VALUE && permissionClock.getAsLong() - shownAt[0] > PERMISSION_GRACE_NANOS;
-        pane.addEventFilter(KeyEvent.ANY, e -> {
-            if (!armed.getAsBoolean()) {
-                e.consume();
-            }
-        });
-        for (ButtonType type : buttons) {
-            if (pane.lookupButton(type) instanceof Button button) {
-                button.setDefaultButton(false);
-                button.addEventFilter(ActionEvent.ACTION, e -> {
-                    if (!armed.getAsBoolean()) {
-                        e.consume(); // DialogPane closes on an unconsumed ACTION only
-                    }
-                });
-            }
+    /** {@code agent.permission.allow} / {@code .allowAlways} / {@code .reject}: answers the request waiting. */
+    void answerPermission(String kind) {
+        if (panel == null || !panel.permissionPending()) {
+            host.setStatus(tr("status.agent.noPermissionWaiting"));
+        } else if (!panel.answerPermission(kind)) {
+            host.setStatus(tr("status.agent.permissionNotOffered"));
         }
-        Node safeButton = pane.lookupButton(buttons[safe]);
-        alert.setOnShown(e -> {
-            shownAt[0] = permissionClock.getAsLong();
-            if (safeButton != null) {
-                safeButton.requestFocus();
-                Platform.runLater(safeButton::requestFocus); // after the dialog's own initial focus pass
-            }
-        });
     }
 
     // --- helpers --------------------------------------------------------------------------------------
@@ -1706,6 +2091,7 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     private void disposeClient() {
+        agentCommands = List.of();
         generation.incrementAndGet();
         AcpClient c = client;
         client = null;

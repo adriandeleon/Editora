@@ -34,6 +34,10 @@ class MenuRowCommandCoverageTest {
     /** {@code File}: how many untagged rows it may build, and why each is outside the rule or reached otherwise. */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
+            allow(
+                    "AgentPanel",
+                    1,
+                    "Copy on a reply or prompt copies that one (agent.copyLastAnswer copies the latest from the keys)"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),

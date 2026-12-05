@@ -132,11 +132,50 @@ public final class AcpJson {
 
     /** {@code session/prompt}: one text content block. */
     public static ObjectNode promptParams(ObjectMapper m, String sessionId, String text) {
-        ObjectNode block = m.createObjectNode();
-        block.put("type", "text");
-        block.put("text", text);
+        return promptParams(m, sessionId, text, List.of(), false);
+    }
+
+    /**
+     * Something sent with a prompt: a file the agent can read ({@code text} null: a {@code resource_link}), or text the
+     * editor has that the agent cannot read itself (problems, a diff, a selection).
+     *
+     * @param uri what it is, a {@code file:} URI for a file (with {@code #L12} for a line)
+     * @param name how it is named to the agent
+     */
+    public record Attachment(
+            String uri, String name, @Nullable String text) {}
+
+    /**
+     * {@code session/prompt}: the text, then each attachment. Text an agent cannot take as an embedded
+     * {@code resource} ({@code embedded} false: its {@code promptCapabilities.embeddedContext} is not set) is sent as
+     * a text block, which every agent takes.
+     */
+    public static ObjectNode promptParams(
+            ObjectMapper m, String sessionId, String text, List<Attachment> attachments, boolean embedded) {
         ArrayNode prompt = m.createArrayNode();
-        prompt.add(block);
+        prompt.addObject().put("type", "text").put("text", text);
+        for (Attachment a : attachments) {
+            if (a.text() == null) {
+                prompt.addObject()
+                        .put("type", "resource_link")
+                        .put("uri", a.uri())
+                        .put("name", a.name());
+            } else if (embedded) {
+                prompt.addObject()
+                        .put("type", "resource")
+                        .putObject("resource")
+                        .put("uri", a.uri())
+                        .put("mimeType", "text/plain")
+                        .put("text", a.text());
+            } else {
+                prompt.addObject()
+                        .put("type", "text")
+                        .put(
+                                "text",
+                                "<attached name=\"" + a.name() + "\" uri=\"" + a.uri() + "\">\n" + a.text()
+                                        + "\n</attached>");
+            }
+        }
         ObjectNode p = m.createObjectNode();
         p.put("sessionId", sessionId);
         p.set("prompt", prompt);
@@ -220,7 +259,98 @@ public final class AcpJson {
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
      *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. */
-    public record Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {}
+    public record Update(
+            @Nullable String sessionId,
+            UpdateKind kind,
+            String text,
+            List<PlanEntry> planEntries,
+            @Nullable ToolCall toolCall) {
+
+        public Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {
+            this(sessionId, kind, text, planEntries, null);
+        }
+    }
+
+    /**
+     * A {@code tool_call} or {@code tool_call_update} as the panel shows it, keyed by {@code id}. In an update a
+     * null field (and an empty list or output) means "unchanged": an agent sends only what changed.
+     *
+     * @param kind {@code read}, {@code edit}, {@code delete}, {@code move}, {@code search}, {@code execute},
+     *     {@code think}, {@code fetch}, {@code switch_mode} or {@code other}
+     * @param status {@code pending}, {@code in_progress}, {@code completed} or {@code failed}
+     * @param locations the files it reads or changes
+     * @param output the text of its {@code content} blocks, joined; a diff block is named by its path
+     * @param command the command it runs, for an {@code execute} call that says so in {@code rawInput}
+     * @param diffs the changes its {@code diff} blocks carry, worked out for the panel
+     * @param problems the errors and warnings in the files it changed, once it changed them (the Editora Agent says,
+     *     in {@code _meta.editora}); null when not known
+     */
+    public record ToolCall(
+            String id,
+            @Nullable String title,
+            @Nullable String kind,
+            @Nullable String status,
+            List<Location> locations,
+            String output,
+            @Nullable String command,
+            List<DiffPreview> diffs,
+            @Nullable Problems problems) {
+
+        public ToolCall(
+                String id,
+                @Nullable String title,
+                @Nullable String kind,
+                @Nullable String status,
+                List<Location> locations,
+                String output,
+                @Nullable String command) {
+            this(id, title, kind, status, locations, output, command, List.of(), null);
+        }
+    }
+
+    /** The errors and warnings a language server reports in the files a call changed. */
+    public record Problems(int errors, int warnings) {}
+
+    /**
+     * A {@code session/request_permission}: what it is about ({@code title}), the answers offered, and the tool call
+     * it asks for, when the agent sent one with an id (its diffs show what would change).
+     */
+    public record PermissionRequest(
+            String title,
+            List<PermissionOption> options,
+            @Nullable ToolCall toolCall) {}
+
+    /** Reads a {@code session/request_permission}'s params. */
+    public static PermissionRequest parsePermissionRequest(JsonNode params) {
+        JsonNode call = params == null ? null : params.get("toolCall");
+        return new PermissionRequest(
+                permissionTitle(params), parsePermissionOptions(params), call == null ? null : toolCall(call));
+    }
+
+    /** A command the agent offers ({@code available_commands_update}): typed as {@code /name}. */
+    public record AvailableCommand(
+            String name, String description, @Nullable String hint) {}
+
+    /** Reads an {@code available_commands_update}'s commands; never throws. */
+    public static List<AvailableCommand> parseAvailableCommands(JsonNode update) {
+        List<AvailableCommand> out = new ArrayList<>();
+        JsonNode list = update == null ? null : update.get("availableCommands");
+        if (list != null && list.isArray()) {
+            for (JsonNode c : list) {
+                String name = textOf(c, "name");
+                if (name != null && !name.isBlank()) {
+                    out.add(new AvailableCommand(
+                            name.startsWith("/") ? name.substring(1) : name,
+                            textOrEmpty(c, "description"),
+                            textOf(c.path("input"), "hint")));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A file a tool call touches, with its 1-based line when known. */
+    public record Location(String path, @Nullable Integer line) {}
 
     /** A permission option offered by {@code session/request_permission}. */
     public record PermissionOption(String optionId, String name, String kind) {}
@@ -256,9 +386,15 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_MESSAGE, contentText(update), List.of());
             case "agent_thought_chunk" ->
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
-            case "tool_call" -> new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of());
+            case "tool_call" ->
+                new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of(), toolCall(update));
             case "tool_call_update" ->
-                new Update(sessionId, UpdateKind.TOOL_CALL_UPDATE, textOrEmpty(update, "status"), List.of());
+                new Update(
+                        sessionId,
+                        UpdateKind.TOOL_CALL_UPDATE,
+                        textOrEmpty(update, "status"),
+                        List.of(),
+                        toolCall(update));
             case "plan" -> new Update(sessionId, UpdateKind.PLAN, planText(update), parsePlanEntries(update));
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
@@ -397,6 +533,97 @@ public final class AcpJson {
             return title;
         }
         return textOrEmpty(update, "kind");
+    }
+
+    /** Most characters of a tool call's output kept for the panel: it shows a preview, not the whole result. */
+    static final int MAX_TOOL_OUTPUT_CHARS = 20_000;
+
+    /** Most diff previews one tool call gets; a rename across hundreds of files lists the rest as locations. */
+    static final int MAX_DIFFS = 20;
+
+    /** The structured form of a {@code tool_call} or {@code tool_call_update}; null when it names no call. */
+    static @Nullable ToolCall toolCall(JsonNode update) {
+        String id = textOf(update, "toolCallId");
+        if (id == null) {
+            return null;
+        }
+        List<Location> locations = new ArrayList<>();
+        JsonNode locs = update.get("locations");
+        if (locs != null && locs.isArray()) {
+            for (JsonNode l : locs) {
+                String path = textOf(l, "path");
+                if (path != null && !path.isEmpty()) {
+                    JsonNode line = l.get("line");
+                    locations.add(new Location(path, line != null && line.canConvertToInt() ? line.asInt() : null));
+                }
+            }
+        }
+        StringBuilder output = new StringBuilder();
+        List<DiffPreview> diffs = new ArrayList<>();
+        JsonNode content = update.get("content");
+        if (content != null && content.isArray()) {
+            for (JsonNode block : content) {
+                if ("diff".equals(textOf(block, "type"))) {
+                    String path = textOf(block, "path");
+                    if (path == null || path.isEmpty()) {
+                        continue;
+                    }
+                    boolean known = false;
+                    for (Location l : locations) {
+                        known |= l.path().equals(path);
+                    }
+                    if (!known) {
+                        locations.add(new Location(path, null));
+                    }
+                    if (diffs.size() < MAX_DIFFS && block.hasNonNull("newText")) {
+                        diffs.add(DiffPreview.of(
+                                path,
+                                textOf(block, "oldText"),
+                                block.get("newText").asText()));
+                    }
+                    continue;
+                }
+                String piece = "content".equals(textOf(block, "type")) ? textOf(block.get("content"), "text") : null;
+                if (piece == null || piece.isEmpty() || output.length() > MAX_TOOL_OUTPUT_CHARS) {
+                    continue;
+                }
+                if (output.length() > 0) {
+                    output.append('\n');
+                }
+                output.append(piece);
+                if (output.length() > MAX_TOOL_OUTPUT_CHARS) {
+                    output.setLength(MAX_TOOL_OUTPUT_CHARS);
+                    output.append('…');
+                }
+            }
+        }
+        JsonNode editora = update.path("_meta").path("editora");
+        Problems problems = editora.path("errors").canConvertToInt()
+                        && editora.path("warnings").canConvertToInt()
+                ? new Problems(
+                        editora.get("errors").asInt(), editora.get("warnings").asInt())
+                : null;
+        JsonNode cmd = update.path("rawInput").path("command");
+        String command = null;
+        if (cmd.isTextual()) {
+            command = cmd.asText();
+        } else if (cmd.isArray()) {
+            StringBuilder joined = new StringBuilder();
+            for (JsonNode part : cmd) {
+                joined.append(joined.length() == 0 ? "" : " ").append(part.asText());
+            }
+            command = joined.toString();
+        }
+        return new ToolCall(
+                id,
+                textOf(update, "title"),
+                textOf(update, "kind"),
+                textOf(update, "status"),
+                List.copyOf(locations),
+                output.toString(),
+                command,
+                List.copyOf(diffs),
+                problems);
     }
 
     private static String planText(JsonNode update) {

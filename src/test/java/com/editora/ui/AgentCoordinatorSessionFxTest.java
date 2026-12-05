@@ -86,10 +86,11 @@ class AgentCoordinatorSessionFxTest {
             List<String> lines = rig.transcript();
             assertEquals("❯ say hi #stream", lines.get(0));
             assertEquals("Hello, world.", lines.get(1).strip(), "neighbouring chunks are one message");
-            assertEquals("⚙ ls -la", lines.get(2));
-            assertEquals("⚙ ✗ " + tr("agent.toolFailed"), lines.get(3), "only a failed tool update adds a line");
-            assertEquals("Done.", lines.get(4).strip());
-            assertEquals(5, lines.size(), "thoughts and unknown updates are not shown: " + lines);
+            assertTrue(lines.get(2).startsWith("▸" + tr("agent.thoughtFor", "")), "a closed thought: " + lines.get(2));
+            assertEquals("⚙ ls -la", lines.get(3), "a call with no id is a plain line");
+            assertEquals("⚙ ✗ " + tr("agent.toolFailed"), lines.get(4), "only a failed tool update adds a line");
+            assertEquals("Done.", lines.get(5).strip());
+            assertEquals(6, lines.size(), "unknown updates are not shown: " + lines);
 
             assertEquals(List.of("☑ Read the file", "◐ Change it", "☐ Run the tests"), rig.plan());
             assertEquals(tr("agent.clientLabel", "Claude Code"), rig.label("agentLabel"));
@@ -341,14 +342,22 @@ class AgentCoordinatorSessionFxTest {
             });
             rig.awaitReplyStarted();
             assertEquals(tr("agent.stop"), FxTestSupport.callOnFx(send::getText));
+            // Enter during a turn queues the prompt; it is sent when the turn ends.
             FxTestSupport.runOnFx(() -> {
-                input.setText("ignored while busy");
+                input.setText("queued #echo");
                 rig.key(input, KeyCode.ENTER, false);
             });
+            assertEquals("", FxTestSupport.callOnFx(input::getText));
+            assertEquals(
+                    "queued #echo",
+                    FxTestSupport.callOnFx(() -> rig.panel.queued().text()));
             rig.idle.clear();
             FxTestSupport.runOnFx(send::fire);
-            rig.awaitIdle();
-            assertEquals(tr("agent.turnCancelled"), rig.lastLine());
+            rig.awaitIdle(); // the stopped turn
+            rig.awaitIdle(); // the queued one, sent as the first ended
+            List<String> all = rig.transcript();
+            assertTrue(all.contains(tr("agent.turnCancelled")), all.toString());
+            assertEquals("PROMPT[[queued #echo]]", rig.lastLine().strip());
             assertEquals(tr("agent.send"), FxTestSupport.callOnFx(send::getText));
 
             rig.lines.clear();
@@ -362,9 +371,9 @@ class AgentCoordinatorSessionFxTest {
             rig.awaitIdle();
             assertEquals(tr("agent.turnCancelled"), rig.lastLine());
             assertEquals(
-                    3,
+                    4,
                     rig.transcript().stream().filter(l -> l.startsWith("❯ ")).count(),
-                    "the busy Enter sent nothing");
+                    "the busy Enter's prompt was sent once, after the turn it waited for");
         }
     }
 
@@ -737,7 +746,7 @@ class AgentCoordinatorSessionFxTest {
             rig.prompt("two #nostop");
             assertEquals(2, rig.ops.remembered.size());
             Label line = (Label) FxTestSupport.callOnFx(
-                    () -> rig.transcriptBox().getChildren().get(1));
+                    () -> rig.transcriptBox().getChildren().get(1).lookup(".agent-user-text"));
             assertEquals(20.0, line.getFont().getSize(), 0.01);
 
             rig.host.settings.setAgentSupport(false);
@@ -1071,8 +1080,14 @@ class AgentCoordinatorSessionFxTest {
                 box.getChildren().addListener((ListChangeListener<Node>) change -> {
                     while (change.next()) {
                         for (Node added : change.getAddedSubList()) {
-                            // A plain line, or the start of a message the agent is streaming.
-                            lines.add(added instanceof Label label ? label.getText() : STREAMING);
+                            // A plain line, the user's prompt, or the start of a message the agent is streaming.
+                            if (added instanceof Label label) {
+                                lines.add(label.getText());
+                            } else if (added.getStyleClass().contains("agent-user-turn")) {
+                                lines.add("❯ " + ((Label) added.lookup(".agent-user-text")).getText());
+                            } else if (added.getStyleClass().contains("agent-message-entry")) {
+                                lines.add(STREAMING);
+                            }
                         }
                     }
                 });
@@ -1178,6 +1193,17 @@ class AgentCoordinatorSessionFxTest {
         private List<String> entries() {
             List<String> out = new ArrayList<>();
             for (Node entry : transcriptBox().getChildren()) {
+                if (entry.getStyleClass().contains("agent-user-turn")) {
+                    // A prompt reads as "❯ text", and the context sent with it as the line after it.
+                    for (Node part : ((Parent) entry).getChildrenUnmodifiable()) {
+                        if (part.getStyleClass().contains("agent-user-text")) {
+                            out.add("❯ " + ((Labeled) part).getText());
+                        } else if (part.getStyleClass().contains("agent-user-context")) {
+                            out.add(((Labeled) part).getText());
+                        }
+                    }
+                    continue;
+                }
                 StringBuilder sb = new StringBuilder();
                 collect(entry, sb);
                 out.add(sb.toString());
