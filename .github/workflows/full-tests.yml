@@ -498,24 +498,26 @@ jobs:
           PYTHONPATH="$HOME/.editora/plugins/dap/python" python3 -c "import debugpy; print(debugpy.__version__)"
 
       # pandas and numpy for PythonDataProbeFxTest: an environment its program's project links as its .venv.
+      # Every Python package installed for a probe is pinned in .github/python/probe-constraints.txt (the release last
+      # checked): a new release on PyPI cannot change a probe's environment between two runs.
       - name: Install pandas and numpy
         run: |
           python3 -m venv "$HOME/.cache/editora/pandas-venv"
-          "$HOME/.cache/editora/pandas-venv/bin/pip" install --quiet pandas numpy
+          "$HOME/.cache/editora/pandas-venv/bin/pip" install --quiet -c .github/python/probe-constraints.txt pandas numpy
           "$HOME/.cache/editora/pandas-venv/bin/python" -c "import pandas, numpy; print(pandas.__version__, numpy.__version__)"
 
       # Jinja2 and Django for PythonTemplatesProbeFxTest: an environment its projects link as their .venv.
       - name: Install Jinja2 and Django
         run: |
           python3 -m venv "$HOME/.cache/editora/templates-venv"
-          "$HOME/.cache/editora/templates-venv/bin/pip" install --quiet jinja2 django
+          "$HOME/.cache/editora/templates-venv/bin/pip" install --quiet -c .github/python/probe-constraints.txt jinja2 django
           "$HOME/.cache/editora/templates-venv/bin/python" -c "import jinja2, django; print(jinja2.__version__, django.get_version())"
 
       # Django, Flask, FastAPI and uvicorn for PythonWebProbeFxTest: an environment its projects link as their .venv.
       - name: Install Django, Flask, FastAPI and uvicorn
         run: |
           python3 -m venv "$HOME/.cache/editora/web-venv"
-          "$HOME/.cache/editora/web-venv/bin/pip" install --quiet django flask fastapi uvicorn
+          "$HOME/.cache/editora/web-venv/bin/pip" install --quiet -c .github/python/probe-constraints.txt django flask fastapi uvicorn
           "$HOME/.cache/editora/web-venv/bin/python" -c "import django, flask, fastapi, uvicorn; print(django.get_version(), fastapi.__version__, uvicorn.__version__)"
 
       # Go and Delve for GoDebugProbeFxTest. Delve is pinned to the release last checked (go install @latest is what
