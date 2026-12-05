@@ -51,6 +51,9 @@ class WordWrapByLanguageFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        workflows = null;
+        registry = null;
     }
 
     private static EditorBuffer open(String name, String text) throws Exception {

@@ -50,6 +50,9 @@ class BashSettingsPageFxTest {
                     () -> FxTestSupport.<Stage>field(window, "stage").hide());
             fx.dispose();
         }
+        fx = null;
+        window = null;
+        settings = null;
     }
 
     @SuppressWarnings("unchecked")
