@@ -1558,6 +1558,9 @@ public class MainController implements McpBridge {
 
     final WindowMcpBridge mcpBridge = new WindowMcpBridge(new WindowMcpHost(this));
 
+    /** The files with agent changes you have not reviewed (for a Project tree built later). */
+    java.util.Set<java.nio.file.Path> agentPending = java.util.Set.of();
+
     /** Agent changes you have not reviewed, marked in the editor's gutter; built on first use. */
     private @Nullable AgentReviewCoordinator agentReview;
 
@@ -1573,6 +1576,26 @@ public class MainController implements McpBridge {
                 @Override
                 public void revealInProject(java.nio.file.Path file) {
                     openAndNavigate(file, -1); // a negative line reveals it in the Project tree
+                }
+
+                @Override
+                public void openFile(java.nio.file.Path file) {
+                    fileWorkflows.openPath(file);
+                }
+
+                @Override
+                public void pendingChanged(java.util.Set<java.nio.file.Path> files, List<EditorBuffer> flipped) {
+                    agentPending = files;
+                    if (projectPanel != null) {
+                        projectPanel.setAgentPending(files);
+                    }
+                    statusBar.setAgentReview(files.isEmpty() ? null : tr("statusbar.agent.review", files.size()));
+                    for (EditorBuffer b : flipped) {
+                        Tab tab = tabFor(b);
+                        if (tab != null) {
+                            updateTabMeta(tab, b);
+                        }
+                    }
                 }
             });
             agentReview = r;

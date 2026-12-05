@@ -147,6 +147,8 @@ public final class StatusBar extends HBox {
     private final Label mcp = segment("mcp.copyEndpoint", tr("statusbar.tip.mcp"));
     /** What the AI Agent is doing while a turn runs, amber while it waits for the user; opens the panel. */
     private final Label agent = segment("tool.agent", tr("statusbar.tip.agent"));
+    /** How many files have agent changes you have not reviewed; a click goes to the next one. */
+    private final Label agentReview = segment("agent.reviewNext", tr("statusbar.tip.agentReview"));
     /**
      * Vim mode's line: the mode ({@code NORMAL}, {@code INSERT}, …), the half-typed command and a {@code q}
      * recording, or the {@code :} command line being typed. Shown only while Vim mode is on; clickable → Settings.
@@ -323,6 +325,9 @@ public final class StatusBar extends HBox {
         mcp.setText(tr("statusbar.mcp"));
         mcp.setVisible(false); // shown only while the MCP server is running
         mcp.setManaged(false);
+        agentReview.getStyleClass().add("status-agent-change");
+        agentReview.setVisible(false);
+        agentReview.setManaged(false);
         agent.getStyleClass().add("status-agent");
         agent.setVisible(false); // shown only while an agent turn runs
         agent.setManaged(false);
@@ -380,6 +385,7 @@ public final class StatusBar extends HBox {
                         markdownLint,
                         coverage,
                         httpEnv,
+                        agentReview,
                         agent,
                         mcp,
                         readOnly,
@@ -1070,6 +1076,21 @@ public final class StatusBar extends HBox {
         }
         agent.setVisible(show);
         agent.setManaged(show);
+    }
+
+    /** Shows how many files have agent changes to review ({@code text}; null hides the segment). */
+    public void setAgentReview(@Nullable String text) {
+        boolean show = text != null;
+        if (text != null) {
+            agentReview.setText(text);
+        }
+        agentReview.setVisible(show);
+        agentReview.setManaged(show);
+    }
+
+    /** The review segment's text, "" when hidden (tests). */
+    String agentReviewText() {
+        return agentReview.isVisible() ? agentReview.getText() : "";
     }
 
     /** The agent segment's text, "" when hidden (tests). */

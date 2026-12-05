@@ -3889,6 +3889,18 @@
 }
 .status-bar .status-agent.needs-you:hover { -fx-background-color: -state-amber-hover; }
 
+/* Agent changes you have not reviewed, outside the editor: a count in the status bar, a dot on the tab, a marker in
+   the Project tree. Amber, as the gutter marks. */
+.status-bar .status-agent-change {
+    -fx-text-fill: -state-amber;
+    -fx-background-color: -state-amber-bg;
+    -fx-background-radius: 999;
+    -fx-padding: 1 8 1 8;
+}
+.status-bar .status-agent-change:hover { -fx-background-color: -state-amber-hover; }
+.tab-header .tab-agent-change { -fx-fill: -state-amber; }
+.project-tree .project-agent-change { -fx-text-fill: -state-amber; -fx-font-size: 0.8em; }
+
 /* MCP server segment: a green "running" pill, deliberately noticeable (a local agent endpoint is live). */
 .status-bar .status-mcp {
     -fx-text-fill: -state-green;
