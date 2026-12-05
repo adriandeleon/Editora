@@ -37,6 +37,15 @@ public interface ForgeCli {
         /** Runs {@code invocation}, its standard input fed from {@link GhInvocation#stdin()}; logged. */
         ProcessRunner.Result invoke(Duration timeout, GhInvocation invocation);
 
+        /**
+         * Runs the client with its standard output written to file {@code to}, whatever its size and whether or not
+         * it is text (a download); logged. The result's output is empty. A {@code Calls} that cannot write a file
+         * answers {@link ForgeCli#UNSUPPORTED}.
+         */
+        default ProcessRunner.Result toFile(Duration timeout, Path to, String... args) {
+            return new ProcessRunner.Result(1, "", UNSUPPORTED);
+        }
+
         /** Whether the call was cancelled (a step of a sequence stops there). */
         boolean cancelled();
     }
@@ -137,7 +146,7 @@ public interface ForgeCli {
 
     /**
      * Whether a run can be drilled into here: its jobs, one job's log, and the artifacts it uploaded ({@link #runJobs},
-     * {@link #jobLog}, {@link #runArtifacts}, {@link #downloadArtifact}). GitHub's; GitLab's are not wired yet.
+     * {@link #jobLog}, {@link #runArtifacts}, {@link #downloadArtifact}). GitHub's runs and GitLab's pipelines.
      */
     default boolean supportsRunJobs() {
         return false;
@@ -161,6 +170,14 @@ public interface ForgeCli {
     /** Downloads run {@code id}'s artifact {@code name} into folder {@code into}, unpacked. */
     default ProcessRunner.Result downloadArtifact(Calls c, long id, String name, java.nio.file.Path into) {
         return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /**
+     * Downloads {@code artifact}, one that {@link #runArtifacts} listed for run {@code id}, into folder {@code into},
+     * unpacked. By its name ({@link #downloadArtifact(Calls, long, String, Path)}) unless the forge names it by id.
+     */
+    default ProcessRunner.Result downloadArtifact(Calls c, long id, RunJobsParser.Artifact artifact, Path into) {
+        return downloadArtifact(c, id, artifact.name(), into);
     }
 
     /** What a call this forge's client does not have answers. */

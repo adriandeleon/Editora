@@ -1,0 +1,40 @@
+# The Python packages full-tests.yml installs into the environments its probes link as a project's .venv
+# (PythonDataProbeFxTest, PythonTemplatesProbeFxTest, PythonWebProbeFxTest), each pinned to the release last
+# checked, with what it pulls in. Installed with `pip install -c` this file, so a release on PyPI cannot change a
+# probe's environment between two runs. On 2026-12-04 opentelemetry-api 1.46.0, which FastAPI requires, was out for
+# four hours: FastAPI 0.165.1 answered every request with a 500 and both FastAPI probes timed out.
+# To move to newer releases: install the packages into a fresh venv, copy what `pip freeze` lists here, and run the
+# probes. ProbeEnvironmentPinsTest checks that every package full-tests.yml names is pinned here.
+
+# PythonDataProbeFxTest
+numpy==2.5.5
+pandas==3.1.2
+python-dateutil==4.0.0
+tzdata==2026.6
+
+# PythonTemplatesProbeFxTest and PythonWebProbeFxTest
+Django==6.1.4
+asgiref==3.13.0
+sqlparse==0.6.1
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+
+# PythonWebProbeFxTest
+Flask==3.1.3
+Werkzeug==3.1.9
+blinker==1.9.0
+click==8.5.1
+itsdangerous==2.2.0
+fastapi==0.165.1
+opentelemetry-api==1.45.3
+starlette==1.10.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+annotated-doc==0.0.7
+annotated-types==0.8.0
+typing_extensions==4.16.0
+typing-inspection==0.4.5
+anyio==4.16.0
+idna==3.21
+uvicorn==0.55.0
+h11==0.16.0

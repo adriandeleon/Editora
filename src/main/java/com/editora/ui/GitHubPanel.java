@@ -120,7 +120,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         /** A notification was opened: it is marked read on GitHub too, quietly. */
         default void notificationOpened(String threadId) {}
 
-        /** Whether a run can be drilled into here: its jobs and its artifacts (GitHub's runs). */
+        /** Whether a run can be drilled into here: its jobs and its artifacts (GitHub's runs, GitLab's pipelines). */
         default boolean supportsRunJobs() {
             return false;
         }

@@ -56,6 +56,7 @@ class PrefixKeyHintFxTest {
             FxTestSupport.runOnFx(() -> fx.controller.keymap.loadNamed(keymapBefore));
             fx.dispose();
         }
+        fx = null;
     }
 
     @AfterEach

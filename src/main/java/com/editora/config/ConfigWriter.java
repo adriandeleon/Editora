@@ -13,8 +13,10 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -125,20 +127,31 @@ public final class ConfigWriter {
     private final Map<Path, PendingWrite> failed = new LinkedHashMap<>();
 
     public ConfigWriter() {
-        this.io = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "config-writer");
-            t.setDaemon(true);
-            writerThread = t;
-            return t;
-        });
+        this.io = Executors.newSingleThreadExecutor(writerThreads(writerThread));
     }
 
-    /** The thread the production executor runs on, once it exists; {@code null} for an injected executor. */
-    private volatile @Nullable Thread writerThread;
+    /**
+     * The production writer's thread factory, which must not hold the writer. The executor's live thread holds its
+     * pool and the pool its factory; a factory that captured the writer (to note its thread) made the thread hold
+     * the writer, and through its write-error handler the WindowManager and its windows, for as long as the thread
+     * lived: forever, for a SharedConfig nobody shut down, since the JDK stops a single-thread executor's thread only
+     * once the executor itself is unreachable. It notes the thread in {@code made} instead.
+     */
+    private static ThreadFactory writerThreads(AtomicReference<@Nullable Thread> made) {
+        return r -> {
+            Thread t = new Thread(r, "config-writer");
+            t.setDaemon(true);
+            made.set(t);
+            return t;
+        };
+    }
+
+    /** The thread the production executor runs on, once it exists; unset for an injected executor. */
+    private final AtomicReference<@Nullable Thread> writerThread = new AtomicReference<>();
 
     /** Whether the calling thread is this writer's own thread (a wait for itself there would never end). */
     boolean onWriterThread() {
-        return Thread.currentThread() == writerThread;
+        return Thread.currentThread() == writerThread.get();
     }
 
     /**

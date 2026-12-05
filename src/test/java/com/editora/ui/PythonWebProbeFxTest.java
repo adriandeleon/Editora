@@ -274,7 +274,7 @@ class PythonWebProbeFxTest {
                 .timeout(Duration.ofSeconds(150))
                 .build();
         // The server takes a moment to listen (and to come back after a reload): asked again until it answers.
-        CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<HttpResponse<String>> answer = CompletableFuture.supplyAsync(() -> {
             long until = System.nanoTime() + Duration.ofSeconds(90).toNanos();
             while (true) {
                 try {
@@ -283,8 +283,7 @@ class PythonWebProbeFxTest {
                         HttpClient http = HttpClient.newBuilder()
                                 .connectTimeout(Duration.ofSeconds(2))
                                 .build();
-                        return http.send(get, HttpResponse.BodyHandlers.ofString())
-                                .body();
+                        return http.send(get, HttpResponse.BodyHandlers.ofString());
                     } catch (IOException e) {
                         if (System.nanoTime() > until) {
                             throw new IllegalStateException(e);
@@ -301,8 +300,12 @@ class PythonWebProbeFxTest {
                 }
             }
         });
-        if (!Await.holdsWithin(() -> call(() -> suspended(debug) != null), Duration.ofSeconds(120))) {
-            throw new AssertionError(when + ": no stop in the view; answer " + answer + "; sessions:\n"
+        // An answer that comes before a stop means none is coming: the view ran without stopping, or the server failed
+        // before it ran (a FastAPI on an OpenTelemetry API it did not know sent every request a 500). Said at once.
+        boolean settled = Await.holdsWithin(
+                () -> answer.isDone() || call(() -> suspended(debug) != null), Duration.ofSeconds(120));
+        if (!settled || call(() -> suspended(debug)) == null) {
+            throw new AssertionError(when + ": no stop in the view; answer " + answered(answer) + "; sessions:\n"
                     + call(() -> debug.sessions().all().stream()
                             .map(x -> x.sessionLabel + " " + x.dap.state() + " parent=" + (x.parent != null)
                                     + " sent=" + x.sentBreakpoints.keySet() + " status=" + x.breakpointStatus
@@ -319,8 +322,22 @@ class PythonWebProbeFxTest {
         assertEquals(view, top.file(), when + ": " + top);
         assertEquals(line - 1, top.line(), when + " (0-based)");
         FxTestSupport.runOnFx(() -> stopped.dap.resume());
-        String body = answer.get(60, TimeUnit.SECONDS);
+        String body = answer.get(60, TimeUnit.SECONDS).body();
         assertTrue(body.contains("hi"), when + ": the view answered: " + body);
+    }
+
+    /** What the request got: its status and the start of its body, how it failed, or nothing yet. */
+    private static String answered(CompletableFuture<HttpResponse<String>> answer) {
+        if (!answer.isDone()) {
+            return "none yet";
+        }
+        try {
+            HttpResponse<String> response = answer.join();
+            String body = response.body();
+            return "HTTP " + response.statusCode() + " " + body.substring(0, Math.min(body.length(), 300));
+        } catch (RuntimeException e) {
+            return "failed: " + e;
+        }
     }
 
     /** The names of the window's debug sessions ("Subprocess 1234" for each server process). */

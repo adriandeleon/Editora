@@ -299,6 +299,75 @@ public final class GlabJson {
         return out;
     }
 
+    /**
+     * The jobs of a {@code GET projects/:id/pipelines/:pid/jobs} answer (every page) as a run's jobs: the job's id (for
+     * its log), its name with its stage, its state ({@link #statusPair}), when it started and finished, and its page.
+     */
+    public static List<RunJobsParser.Job> runJobs(@Nullable String json) {
+        List<RunJobsParser.Job> out = new ArrayList<>();
+        for (JsonNode n : items(json)) {
+            long id = n.path("id").asLong(0);
+            if (id <= 0) {
+                continue;
+            }
+            String[] pair = statusPair(text(n, "status"));
+            String name = text(n, "name");
+            String stage = text(n, "stage");
+            out.add(new RunJobsParser.Job(
+                    id,
+                    stage.isEmpty() ? name : name + " (" + stage + ")",
+                    pair[0],
+                    pair[1],
+                    text(n, "started_at"),
+                    text(n, "finished_at"),
+                    text(n, "web_url")));
+        }
+        return out;
+    }
+
+    /**
+     * The artifacts of a pipeline's jobs answer: one per job that kept an archive ({@code artifacts_file}, or an
+     * {@code archive} entry of {@code artifacts}), named by the job, its id the job's (the archive is downloaded by
+     * job), its size the archive's. Expired when {@code artifacts_expire_at} is before {@code now}: GitLab has deleted
+     * the files. A job's other artifacts (its log, its metadata, its reports) are not archives to download.
+     */
+    public static List<RunJobsParser.Artifact> pipelineArtifacts(@Nullable String json, java.time.Instant now) {
+        List<RunJobsParser.Artifact> out = new ArrayList<>();
+        for (JsonNode n : items(json)) {
+            long id = n.path("id").asLong(0);
+            String name = text(n, "name");
+            if (id <= 0 || name.isBlank()) {
+                continue;
+            }
+            long size = -1;
+            JsonNode file = n.get("artifacts_file");
+            if (file != null && file.isObject()) {
+                size = file.path("size").asLong(0);
+            } else {
+                for (JsonNode a : n.path("artifacts")) {
+                    if ("archive".equals(text(a, "file_type"))) {
+                        size = a.path("size").asLong(0);
+                    }
+                }
+            }
+            if (size < 0) {
+                continue; // no archive
+            }
+            out.add(new RunJobsParser.Artifact(id, name, size, expired(text(n, "artifacts_expire_at"), now)));
+        }
+        return out;
+    }
+
+    /** Whether ISO-8601 time {@code at} is before {@code now}; a blank or unreadable one never expires. */
+    private static boolean expired(String at, java.time.Instant now) {
+        try {
+            return !at.isBlank()
+                    && java.time.OffsetDateTime.parse(at).toInstant().isBefore(now);
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
+
     /** The {@code ref} a pipeline ran on ({@code ""} when unreadable). */
     public static String pipelineRef(@Nullable String json) {
         List<JsonNode> all = items(json);

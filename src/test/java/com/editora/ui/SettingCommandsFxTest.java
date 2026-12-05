@@ -49,6 +49,9 @@ class SettingCommandsFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        registry = null;
+        stage = null;
     }
 
     private static Settings settings() {

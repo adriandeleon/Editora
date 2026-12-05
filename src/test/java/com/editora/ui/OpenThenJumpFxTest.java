@@ -73,6 +73,12 @@ class OpenThenJumpFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        c = null;
+        workflows = null;
+        nav = null;
+        registry = null;
+        config = null;
     }
 
     @Test

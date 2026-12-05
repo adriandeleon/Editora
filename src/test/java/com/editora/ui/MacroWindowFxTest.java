@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
@@ -658,6 +659,11 @@ class MacroWindowFxTest {
     /**
      * M7: a long replay runs in slices. The command returns while it is still going, the window keeps
      * turning, and the whole thing is still one undo step.
+     *
+     * <p>The replay is timed by a clock that moves 10 ms each time it is read, so it yields after the same steps on
+     * any machine: a dozen or so in the first slice, one in each after that. It used to be 400 passes (4,800 keys)
+     * timed by the real clock, which a slow macOS runner had not finished within the minute the test waits
+     * ("Replaying macro… 358 of 400").
      */
     @Test
     void aLongReplayRunsInSlicesAndIsStillOneUndoStep() throws Exception {
@@ -668,16 +674,22 @@ class MacroWindowFxTest {
             reg.run("macro.stopRecording");
             set("", 0);
         });
-        boolean stillRunning = get(() -> {
-            FxTestSupport.call(macros, "replayLast", new Class<?>[] {int.class}, 400);
-            return macros.isReplaying();
-        });
-        assertTrue(stillRunning, "400 passes do not fit in the first slice: the command returned mid-replay");
-        settle();
-        assertEquals(401, get(() -> area().getParagraphs().size()));
-        assertEquals(tr("status.macro.replayed", 400), get(this::status));
+        AtomicLong nanos = new AtomicLong();
+        FxTestSupport.runOnFx(() -> macros.clock = () -> nanos.addAndGet(10_000_000L));
+        try {
+            boolean stillRunning = get(() -> {
+                FxTestSupport.call(macros, "replayLast", new Class<?>[] {int.class}, 20);
+                return macros.isReplaying() && area().getParagraphs().size() < 21;
+            });
+            assertTrue(stillRunning, "20 passes do not fit in the first slice: the command returned mid-replay");
+            settle();
+        } finally {
+            FxTestSupport.runOnFx(() -> macros.clock = System::nanoTime);
+        }
+        assertEquals(21, get(() -> area().getParagraphs().size()));
+        assertEquals(tr("status.macro.replayed", 20), get(this::status));
         on(() -> reg.run("edit.undo"));
-        assertEquals("", get(this::text), "one undo for 400 passes across many slices");
+        assertEquals("", get(this::text), "one undo for 20 passes across many slices");
     }
 
     /** M7: Escape (delivered by the key dispatcher as a cancel request) stops a replay part-way. */

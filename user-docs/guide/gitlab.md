@@ -94,6 +94,30 @@ The To-Do List needs a `glab` token with the `api` scope. When GitLab refuses
 the token, the segment says so; sign in again with `glab auth login` using such
 a token. Editora doesn't poll for to-do items or show a badge for them.
 
+## A pipeline's jobs and artifacts
+
+A pipeline's row menu also has **Show Jobs…** and **Download Artifacts…**, for
+any pipeline, whatever its state. They're in the palette as **GitLab: Show Jobs
+of Selected Pipeline** (`gitlab.showRunJobs`) and **GitLab: Download Artifacts of
+Selected Pipeline** (`gitlab.downloadRunArtifacts`).
+
+**Show Jobs…** lists the pipeline's jobs, each with its stage, its state and how
+long it ran (or *running*, *not started*). Pick one to see its **whole log** in
+the CI tab, as it is at that moment, with the same clickable stack frames and
+3,000-line tail as a failure log. It's the way into a job that passed, or a job of
+a pipeline still going. A retried job is shown once, as its latest try.
+
+**Download Artifacts…** lists the pipeline's jobs that kept an artifacts archive,
+each named by its job and shown with the archive's size. Pick one and choose a
+folder: Editora downloads that job's archive (`glab api
+projects/:fullpath/jobs/<id>/artifacts`) and unpacks it there, into a folder of
+the job's name, and the status bar says where. The archive is fetched by the
+job's id, so it's always this pipeline's job, not the latest one of that name on
+the branch. An archive with an entry that would land outside that folder (a
+`../` path, an absolute path, or a path through a symbolic link) is refused
+whole, and nothing is unpacked. An archive past its expiry date is listed as
+*expired* and isn't downloaded, since GitLab no longer has its files.
+
 ## Reviewing a merge request
 
 The review tab shows the merge request's description and changed files, read

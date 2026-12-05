@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **GitLab To-Dos.** The GitLab tool window gets a **To-Do List** segment, GitLab's counterpart of GitHub's
-  notifications: your to-do items for this project (`glab api todos?project_id=:id`), pending or all, each with its
-  kind (merge request, issue, commit, epic, design, …), title, why it was made and when. `Enter` on a merge request's
-  item opens its review tab, as its Merge Requests row does; anything else opens on GitLab. Opening a pending item
-  marks it done. **GitLab: Mark Selected To-Do Item as Done** and **GitLab: Mark All To-Do Items of This Project as
-  Done** mark them done, the second one item at a time, since GitLab's own "mark all" can't be limited to one
-  project. Also **GitLab: Show To-Do List** in the palette and in Git ▸ GitLab.
+- **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
+  **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
+  duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
+  artifacts archive, with sizes, and downloads the one you pick by its job's id (`glab api
+  projects/:fullpath/jobs/<id>/artifacts`), then unpacks it into a folder you choose. An archive with an entry that
+  would land outside that folder is refused whole; expired ones are listed but not downloaded. Also from the palette:
+  **GitLab: Show Jobs of Selected Pipeline** and **GitLab: Download Artifacts of Selected Pipeline**.
 - **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
   **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
   IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
   command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
   installed or run for you, and files a package manager owns are never replaced.
+- **GitLab To-Dos.** The GitLab tool window gets a **To-Do List** segment, GitLab's counterpart of GitHub's
+  notifications: your to-do items for this project (`glab api todos?project_id=:id`), pending or all, each with its
+  kind (merge request, issue, commit, epic, design, …), title, why it was made and when. `Enter` on a merge request's
+  item opens its review tab, as its Merge Requests row does; anything else opens on GitLab. Opening a pending item
+  marks it done. **GitLab: Mark Selected To-Do Item as Done** and **GitLab: Mark All To-Do Items of This Project as
+  Done** mark them done, the second one item at a time, since GitLab's own "mark all" can't be limited to one
+  project. Also **GitLab: Show To-Do List** in the palette and in Git ▸ GitLab.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
@@ -172,6 +179,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
+  Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
+  chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was
+  swallowed. A list's own keys now reach it, whatever the keymap binds them to.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as

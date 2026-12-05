@@ -42,6 +42,39 @@ class ProcessRunnerProcessTest {
         assertEquals("oops", r.err().strip());
     }
 
+    /** A download goes to its file whole, past the 10 MiB a captured output keeps, and nothing of it is kept. */
+    @Test
+    void runToStreamWritesEveryByteToTheSink(@TempDir Path dir) throws Exception {
+        java.io.ByteArrayOutputStream sink = new java.io.ByteArrayOutputStream();
+        ProcessRunner.Result r = ProcessRunner.runToStream(
+                dir,
+                Duration.ofSeconds(30),
+                List.of("sh", "-c", "head -c 12000000 /dev/zero; printf '\\377'; echo warn >&2"),
+                Map.of(),
+                sink,
+                null);
+        assertTrue(r.ok(), r.message());
+        assertEquals(12_000_001, sink.size());
+        assertEquals((byte) 0xFF, sink.toByteArray()[12_000_000]);
+        assertEquals("", r.out());
+        assertEquals("warn", r.err().strip());
+    }
+
+    /** A sink that cannot be written ends the run and says why. */
+    @Test
+    void runToStreamStopsWhenTheSinkFails(@TempDir Path dir) {
+        java.io.OutputStream full = new java.io.OutputStream() {
+            @Override
+            public void write(int b) throws java.io.IOException {
+                throw new java.io.IOException("No space left on device");
+            }
+        };
+        ProcessRunner.Result r = ProcessRunner.runToStream(
+                dir, Duration.ofSeconds(30), List.of("sh", "-c", "yes"), Map.of(), full, null);
+        assertFalse(r.ok());
+        assertTrue(r.err().contains("No space left on device"), r.err());
+    }
+
     @Test
     void stdinIsPipedAndClosed(@TempDir Path dir) {
         ProcessRunner.Result r = ProcessRunner.run(dir, Duration.ofSeconds(10), List.of("cat"), Map.of(), "piped\n");

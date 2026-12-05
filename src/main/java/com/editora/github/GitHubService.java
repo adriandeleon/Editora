@@ -1002,9 +1002,13 @@ public final class GitHubService {
         return read(null, cancel -> cli.runArtifacts(calls(dir, cancel), id), onResult);
     }
 
-    /** Downloads run {@code id}'s artifact {@code name} into {@code into} ({@code gh run download}); posts the result. */
-    public void downloadArtifact(Path dir, long id, String name, Path into, Consumer<ProcessRunner.Result> onResult) {
-        run(dir, onResult, c -> cli.downloadArtifact(c, id, name, into));
+    /**
+     * Downloads run {@code id}'s {@code artifact} into {@code into}, unpacked ({@code gh run download}; a GitLab job's
+     * archive through {@code glab api}); posts the result.
+     */
+    public void downloadArtifact(
+            Path dir, long id, RunJobsParser.Artifact artifact, Path into, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.downloadArtifact(c, id, artifact, into));
     }
 
     /** Re-runs a workflow run ({@code gh run rerun <id> [--failed]}); posts the raw result. */
@@ -1320,6 +1324,22 @@ public final class GitHubService {
                         ? ghSilent(dir, timeout, cancel, args)
                         : ProcessRunner.run(dir, timeout, argv(commandFor(dir), args), forge.env(), invocation.stdin());
                 record(r, r.out(), startNanos, dir, args);
+                return r;
+            }
+
+            @Override
+            public ProcessRunner.Result toFile(Duration timeout, Path to, String... args) {
+                if (cancel != null && cancel.cancelled()) {
+                    return new ProcessRunner.Result(-1, "", ProcessRunner.CANCELLED);
+                }
+                long startNanos = System.nanoTime();
+                ProcessRunner.Result r;
+                try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(to)) {
+                    r = ProcessRunner.runToStream(dir, timeout, argv(commandFor(dir), args), forge.env(), out, cancel);
+                } catch (java.io.IOException e) {
+                    r = new ProcessRunner.Result(-1, "", "could not write " + to + ": " + e.getMessage());
+                }
+                record(r, "", startNanos, dir, args); // the log gets the command, not the bytes
                 return r;
             }
 

@@ -201,6 +201,25 @@ class WindowReleasedOnCloseFxTest {
         });
     }
 
+    /**
+     * A test that never shut its SharedConfig down left its {@code config-writer} thread running, and the thread held
+     * the writer (its thread factory captured it), the writer its write-error handler's WindowManager, and that its
+     * windows: about 20 MB for the rest of the test JVM, the same ring the Map reader had. In the app the
+     * SharedConfig lives as long as the WindowManager, so no window was held this way there; the writer still holds
+     * nothing now.
+     */
+    @Test
+    void aWindowIsReleasedEvenWhileItsConfigWriterThreadRuns(@TempDir Path dir) throws Exception {
+        Thread[] writer = new Thread[1];
+        WeakReference<MainController> closed = openAndClose(dir, false, fx -> {
+            fx.keepSharedConfigRunning = true;
+            writer[0] = fx.shared.callWithWrites(Thread::currentThread);
+        });
+        assertTrue(writer[0].getName().startsWith("config-writer"), writer[0].getName());
+        assertTrue(writer[0].isAlive(), "the SharedConfig was not shut down: its writer thread runs");
+        assertTrue(collected(closed), "a window is still reachable through its running config writer thread");
+    }
+
     @Test
     void aWindowThatShowedTheProjectMapIsReleased(@TempDir Path dir) throws Exception {
         assertTrue(
