@@ -160,6 +160,7 @@ final class MenuBarModel {
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.addSelection",
+                        "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",
                         "agent.stop",
                         SEPARATOR,
@@ -178,6 +179,7 @@ final class MenuBarModel {
                         SEPARATOR,
                         "agent.reviewChanges",
                         "agent.reviewSinceLastReview",
+                        submenu("menubar.ai.changes"),
                         "agent.revertTurn",
                         SEPARATOR,
                         "view.toggleAgent",
@@ -196,6 +198,19 @@ final class MenuBarModel {
                                         SEPARATOR,
                                         "ai.addDocs",
                                         "ai.generateTests")),
+                        // One agent change at a time, in the editor: the gutter's amber marks.
+                        new MenuSpec(
+                                "menubar.ai.changes",
+                                List.of(
+                                        "agent.peekChange",
+                                        "agent.keepChange",
+                                        "agent.undoChange",
+                                        SEPARATOR,
+                                        "agent.nextChange",
+                                        "agent.previousChange",
+                                        SEPARATOR,
+                                        "agent.keepFile",
+                                        "agent.undoFile")),
                         new MenuSpec(
                                 "menubar.ai.agent",
                                 List.of(
