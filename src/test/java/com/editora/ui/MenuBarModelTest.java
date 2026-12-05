@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.editor.MenuTitles;
@@ -44,6 +45,43 @@ class MenuBarModelTest {
         assertTrue(unknown.isEmpty(), "menu entries naming commands that do not exist: " + unknown);
     }
 
+    /** The AI menu is on the bar while AI's master switch is on, after Tools, and never in Simple UI mode. */
+    @Test
+    void theAiMenuIsThereOnlyWhileAiIsOn() {
+        assertFalse(titles(MenuBarModel.menus(false, false)).contains("menubar.ai"), "AI off: no AI menu");
+        assertFalse(titles(MenuBarModel.menus(true, true)).contains("menubar.ai"), "Simple UI mode: no AI menu");
+        List<String> on = titles(MenuBarModel.menus(false, true));
+        assertEquals(on.indexOf("menubar.tools") + 1, on.indexOf("menubar.ai"), "AI comes right after Tools: " + on);
+        assertEquals(MenuBarModel.menus(false, false).size() + 1, on.size(), "and is the only menu it adds");
+    }
+
+    /**
+     * Every AI Action and AI Agent command is in the AI menu, so a new one is not left reachable from the palette
+     * only. Sending the prompt is the composer's own key, not a menu action.
+     */
+    @Test
+    void theAiMenuReachesEveryAiCommand() throws Exception {
+        List<String> ai = MenuBarModel.menus(false, true).stream()
+                .filter(m -> "menubar.ai".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow()
+                .allEntries();
+        List<String> missing = new ArrayList<>();
+        for (String key : messages().stringPropertyNames()) {
+            Matcher m = AI_COMMAND.matcher(key);
+            if (m.matches() && !"agent.send".equals(m.group(1)) && !ai.contains(m.group(1))) {
+                missing.add(m.group(1));
+            }
+        }
+        assertTrue(missing.isEmpty(), "AI commands the AI menu does not reach: " + missing);
+    }
+
+    private static final Pattern AI_COMMAND = Pattern.compile("command\\.((?:ai|agent|mcp|claudeIde)\\.[A-Za-z]+)");
+
+    private static List<String> titles(List<MenuBarModel.MenuSpec> menus) {
+        return menus.stream().map(MenuBarModel.MenuSpec::titleKey).toList();
+    }
+
     /** Finished Git features that were reachable from a context menu or the palette only. */
     @Test
     void theVcsMenuReachesEveryFinishedGitFeature() {
@@ -66,7 +104,7 @@ class MenuBarModelTest {
     @Test
     void everyInlineSubmenuEntryNamesASubmenu() {
         for (boolean simple : new boolean[] {false, true}) {
-            for (MenuBarModel.MenuSpec menu : MenuBarModel.menus(simple)) {
+            for (MenuBarModel.MenuSpec menu : MenuBarModel.menus(simple, true)) {
                 for (String entry : menu.entries()) {
                     String key = MenuBarModel.inlineSubmenu(entry);
                     if (key != null) {
@@ -92,7 +130,7 @@ class MenuBarModelTest {
     void everyMenuTitleIsLocalized() throws Exception {
         Properties messages = messages();
         List<String> missing = new ArrayList<>();
-        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus()) {
+        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus(false, true)) {
             if (!messages.containsKey(menu.titleKey())) {
                 missing.add(menu.titleKey());
             }
@@ -109,7 +147,7 @@ class MenuBarModelTest {
     @Test
     void noCommandAppearsTwice() {
         List<String> all = new ArrayList<>();
-        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus()) {
+        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus(false, true)) {
             for (String e : menu.allEntries()) {
                 if (!MenuBarModel.SEPARATOR.equals(e)) {
                     all.add(e);
@@ -123,7 +161,7 @@ class MenuBarModelTest {
     @Test
     void separatorsAreWellPlaced() {
         List<MenuBarModel.MenuSpec> every = new ArrayList<>();
-        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus()) {
+        for (MenuBarModel.MenuSpec menu : MenuBarModel.menus(false, true)) {
             every.add(menu);
             every.addAll(menu.submenus());
         }

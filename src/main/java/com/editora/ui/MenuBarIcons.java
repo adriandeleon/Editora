@@ -175,6 +175,10 @@ final class MenuBarIcons {
         add("install.languageServer", Icons::plugin);
         add("palette.show", Icons::palette);
         add("tool.terminal", Icons::terminal);
+        // The AI menu: the AI Agent tool window's robot, and the sparkle the Commit window's AI button carries.
+        add("tool.agent", Icons::agent);
+        add("ai.generateCommitMessage", Icons::aiGenerate);
+        add("ai.generatePrDescription", Icons::aiGenerate);
         add("terminal.new", Icons::plus);
         add("terminal.moveToEditor", Icons::openInTab);
         add("file.openTerminal", Icons::terminal);

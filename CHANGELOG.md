@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An AI menu.** While AI is on (Settings → AI, or View: Toggle AI), the menu bar has an **AI** menu between Tools
+  and Window: the AI Agent and its sessions, the AI Actions on the selection (with an **Edit with AI** submenu), the
+  ones that write a commit message, a pull request description, a regex or a shell command, reviewing and reverting
+  what an agent changed, the AI switches, and submenus for the agent's settings, the AI Actions' provider and the MCP
+  server. With AI off there is no AI menu.
+
 - **Twelve more AI actions.** Besides Explain and Rewrite, the selection bar's new **More** menu and the editor's
   **AI Actions** submenu offer **Fix** (from the language server's diagnostics, or the problem under the caret),
   **Simplify**, **Add Types**, **Convert…** (functional style, plain loops, async/await, JSON, YAML, or your own

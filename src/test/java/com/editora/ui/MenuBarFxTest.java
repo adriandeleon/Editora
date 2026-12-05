@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -205,6 +206,29 @@ class MenuBarFxTest {
 
         setFlag(s -> s.setSimpleMode(false));
         assertEquals(full, (int) FxTestSupport.callOnFx(() -> bar.getMenus().size()), "and back again");
+    }
+
+    /** The AI menu comes with AI's master switch and goes with it, on a window that is already open. */
+    @Test
+    void theAiMenuFollowsTheAiMasterSwitch() throws Exception {
+        MenuBar bar = bar();
+        String ai = tr("menubar.ai");
+        try {
+            setFlag(s -> s.setAiEnabled(false));
+            assertFalse(menuTitles(bar).contains(ai), "no AI menu while AI is off: " + menuTitles(bar));
+            setFlag(s -> s.setAiEnabled(true));
+            List<String> on = menuTitles(bar);
+            assertEquals(on.indexOf(tr("menubar.tools")) + 1, on.indexOf(ai), "AI after Tools: " + on);
+            setFlag(s -> s.setAiEnabled(false));
+            assertFalse(menuTitles(bar).contains(ai), "gone again once AI is off");
+        } finally {
+            setFlag(s -> s.setAiEnabled(false));
+        }
+    }
+
+    private static List<String> menuTitles(MenuBar bar) throws Exception {
+        return FxTestSupport.callOnFx(
+                () -> bar.getMenus().stream().map(Menu::getText).toList());
     }
 
     /**

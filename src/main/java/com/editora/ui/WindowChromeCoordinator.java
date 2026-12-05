@@ -199,6 +199,7 @@ final class WindowChromeCoordinator {
             host.menuBar().node().setManaged(menuOn);
             // Simple UI mode keeps the menu bar but swaps in the reduced table (a no-op when unchanged).
             host.menuBar().setSimple(simple);
+            host.menuBar().setAi(s.isAiEnabled()); // the AI menu is there while AI's master switch is on
             host.menuBar().refresh(); // features and keybindings may have moved since the last apply
         }
         host.breadcrumb().setEnabled(Chrome.breadcrumb(s.isShowBreadcrumb(), focus, simple));

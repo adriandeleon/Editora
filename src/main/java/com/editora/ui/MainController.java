@@ -1779,6 +1779,10 @@ public class MainController implements McpBridge {
     /** Applies the AI Agent feature gate: tears down a disabled agent + re-gates its tool window. */
     void applyAgentSupport() {
         agentCoordinator.applySupport();
+        if (menuBar != null) {
+            // AI's master switch moved (View: Toggle AI, or Settings): the AI menu comes or goes with it.
+            menuBar.setAi(config.getSettings().isAiEnabled());
+        }
         if (agentToolWindow != null) {
             // Keep the stripe hidden while the panel is popped out into its own window (else re-opening the
             // dock would yank the panel node out of the floating window).

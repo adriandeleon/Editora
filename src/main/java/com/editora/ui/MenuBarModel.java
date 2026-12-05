@@ -93,7 +93,8 @@ final class MenuBarModel {
             "git.deleteBranch",
             "git.tag.delete",
             "git.stashDrop",
-            "macro.deleteSaved");
+            "macro.deleteSaved",
+            "agent.revertTurn"); // puts back every file the agent's last turn changed
 
     /** Whether {@code commandId}'s menu row is a destructive one, drawn in the danger colour. */
     static boolean isDestructive(String commandId) {
@@ -110,7 +111,7 @@ final class MenuBarModel {
      * Visual Studio, so someone arriving from any of them finds things where they expect.
      */
     static List<MenuSpec> menus() {
-        return menus(false);
+        return menus(false, false);
     }
 
     /**
@@ -122,7 +123,121 @@ final class MenuBarModel {
      * stand there fully grayed out, which is worse than not offering them.
      */
     static List<MenuSpec> menus(boolean simple) {
-        return simple ? simpleMenus() : fullMenus();
+        return menus(simple, false);
+    }
+
+    /**
+     * The menu bar for the current UI mode, with the AI menu while {@code ai} is true: AI's master switch is on
+     * ({@code Settings.isAiEnabled}). With the switch off — the default — there is no AI menu at all rather than
+     * a menu of grayed rows: someone who never turned AI on is not shown it on every window. Simple UI mode turns
+     * AI off, so its reduced table never has one.
+     */
+    static List<MenuSpec> menus(boolean simple, boolean ai) {
+        return simple ? simpleMenus() : fullMenus(ai);
+    }
+
+    private static List<MenuSpec> fullMenus(boolean ai) {
+        List<MenuSpec> menus = new ArrayList<>(fullMenus());
+        if (ai) {
+            // After Tools, before Window: where an IDE's AI menu sits once it has one.
+            menus.add(menus.size() - 2, aiMenu());
+        }
+        return List.copyOf(menus);
+    }
+
+    /**
+     * The AI menu: the AI Agent first, then the AI Actions on the code at the caret, then the ones that write
+     * something for you elsewhere, then what an agent changed, then the switches. The settings of each half —
+     * the agent, the AI Actions' provider, and the MCP server agents connect through — are one level down.
+     * A row whose half is off (AI Actions or the AI Agent) is grayed with the switch that turns it on, as in
+     * the palette ({@link Chrome#paletteEnabled}).
+     */
+    private static MenuSpec aiMenu() {
+        return new MenuSpec(
+                "menubar.ai",
+                List.of(
+                        "tool.agent",
+                        "agent.newSession",
+                        "agent.resumeSession",
+                        "agent.addSelection",
+                        "agent.stop",
+                        SEPARATOR,
+                        "ai.explainSelection",
+                        "ai.reviewSelection",
+                        "ai.fixSelection",
+                        "ai.explainError",
+                        "ai.suggestName",
+                        submenu("menubar.ai.edit"),
+                        "ai.cancel",
+                        SEPARATOR,
+                        "ai.generateCommitMessage",
+                        "ai.generatePrDescription",
+                        "ai.regexFromDescription",
+                        "ai.shellCommandFromDescription",
+                        SEPARATOR,
+                        "agent.reviewChanges",
+                        "agent.reviewSinceLastReview",
+                        "agent.revertTurn",
+                        SEPARATOR,
+                        "view.toggleAgent",
+                        "view.toggleAi",
+                        "view.toggleAiCompletion",
+                        "view.toggleAiEnabled"),
+                List.of(
+                        // The AI Actions that rewrite the selection, or write new code from it.
+                        new MenuSpec(
+                                "menubar.ai.edit",
+                                List.of(
+                                        "ai.rewriteSelection",
+                                        "ai.simplifySelection",
+                                        "ai.convertSelection",
+                                        "ai.addTypes",
+                                        SEPARATOR,
+                                        "ai.addDocs",
+                                        "ai.generateTests")),
+                        new MenuSpec(
+                                "menubar.ai.agent",
+                                List.of(
+                                        "agent.selectClient",
+                                        "agent.selectModel",
+                                        "agent.selectMode",
+                                        "agent.toggleEditoraTools",
+                                        "view.toggleAgentContext",
+                                        "agent.toggleDetached",
+                                        SEPARATOR,
+                                        "agent.setCommand",
+                                        "agent.setClientCommand",
+                                        "agent.setLmstudioCommand",
+                                        SEPARATOR,
+                                        "agent.setEditoraProvider",
+                                        "agent.setEditoraEndpoint",
+                                        "agent.setEditoraModel",
+                                        "agent.setEditoraCostCap")),
+                        new MenuSpec(
+                                "menubar.ai.actions",
+                                List.of(
+                                        "ai.setProvider",
+                                        "ai.setEndpoint",
+                                        "ai.setApiKey",
+                                        "ai.setModel",
+                                        "ai.setCompletionModel",
+                                        SEPARATOR,
+                                        "ai.testConnection")),
+                        // How an outside agent (Claude Code and others) reaches this window.
+                        new MenuSpec(
+                                "menubar.ai.mcp",
+                                List.of(
+                                        "view.toggleMcp",
+                                        "mcp.copyEndpoint",
+                                        "mcp.copyHttpEndpoint",
+                                        "mcp.newToken",
+                                        SEPARATOR,
+                                        "mcp.toggleEditApproval",
+                                        "mcp.toggleCommandApproval",
+                                        "mcp.forgetAllowedCommands",
+                                        SEPARATOR,
+                                        "claudeIde.toggleTrial",
+                                        "claudeIde.sendSelection"))));
     }
 
     private static List<MenuSpec> fullMenus() {
@@ -825,11 +940,11 @@ final class MenuBarModel {
     }
 
     /**
-     * Every command id either menu bar references, separators excluded — the union, so the tests that check
+     * Every command id either menu bar references (the full one with its AI menu), separators excluded — the union, so the tests that check
      * each id exists, is localized and has an icon cover the Simple mode table too.
      */
     static List<String> allCommandIds() {
-        return Stream.concat(fullMenus().stream(), simpleMenus().stream())
+        return Stream.concat(fullMenus(true).stream(), simpleMenus().stream())
                 .flatMap(m -> m.allEntries().stream())
                 .filter(e -> !SEPARATOR.equals(e))
                 .distinct()
