@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ThreadPoolExecutor;
 
 import javafx.scene.Scene;
 import javafx.scene.control.ListView;
@@ -14,6 +16,8 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
+import com.editora.editor.EditorBuffer;
+import com.editora.editor.EditorFx;
 import com.editora.git.GitLog;
 import com.editora.git.GitService;
 import org.fxmisc.richtext.CodeArea;
@@ -226,6 +230,12 @@ class RowCommandsWindowFxTest {
         window(dir, false);
         Path notes = Files.writeString(dir.resolve("notes.txt"), "main\n");
         GitLogReloadFxTest.open(fx.controller, notes);
+        // Debug File and Debug Main Class decide once the open's Run scan has landed: it runs on the editors' shared
+        // pool, and asked before that they answer a turn later
+        // (aDebugCommandAskedBeforeTheRunScanLandsAnswersOnceItHas).
+        // The answers here are read at once, so the scan is waited for first: on two cores it was often still on the
+        // pool, and the status read "".
+        PulseChecks.untilOnFx(() -> !fx.controller.activeBuffer().runScanPending(), "the open's Run scan to land");
         FxTestSupport.runOnFx(() -> {
             assertTrue(fx.controller.activeBuffer() != null);
             assertEquals(tr("status.debug.noDebugFile"), run("debug.debugFile"), "a text file is not debugged");
@@ -247,6 +257,42 @@ class RowCommandsWindowFxTest {
                     "the row is offered: no refusal");
             assertEquals("", console.getText(), "cleared, as its row clears it");
         });
+    }
+
+    /**
+     * Debug File and Debug Main Class asked while the open's Run scan is still on the editors' pool (a loaded machine,
+     * a busy pool) wait for it, and then say why they are not offered: the answers come, a turn late.
+     */
+    @Test
+    void aDebugCommandAskedBeforeTheRunScanLandsAnswersOnceItHas(@TempDir Path dir) throws Exception {
+        window(dir, false);
+        Path notes = Files.writeString(dir.resolve("notes.txt"), "main\n");
+        Field poolField = EditorBuffer.class.getDeclaredField("HIGHLIGHT_POOL");
+        poolField.setAccessible(true);
+        ThreadPoolExecutor pool = (ThreadPoolExecutor) poolField.get(null);
+        Runnable release = EditorFx.holdPool(pool, pool.getMaximumPoolSize());
+        try {
+            GitLogReloadFxTest.open(fx.controller, notes);
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(fx.controller.activeBuffer().runScanPending(), "the Run scan waits for the pool");
+                assertEquals("", run("debug.debugFile"), "Debug File waits for the scan's answer");
+                assertEquals("", run("debug.mainClassAtCaret"), "and so does Debug Main Class");
+            });
+        } finally {
+            release.run();
+        }
+        PulseChecks.untilOnFx(() -> statuses().size() >= 2, "both answers, once the scan landed");
+        FxTestSupport.runOnFx(() -> assertEquals(
+                List.of(tr("status.debug.noMainAtCaret"), tr("status.debug.noDebugFile")),
+                statuses().subList(0, 2),
+                "each says why, newest first"));
+    }
+
+    /** The status line's entries, newest first. FX thread. */
+    private List<String> statuses() {
+        StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
+        MessageLog log = FxTestSupport.field(bar, "messageLog");
+        return log.entries().stream().map(e -> e.text()).toList();
     }
 
     @Test
