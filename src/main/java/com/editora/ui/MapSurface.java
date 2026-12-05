@@ -354,6 +354,8 @@ final class MapSurface extends Region {
     private ProjectMapProblems problems = ProjectMapProblems.NONE;
     /** The test coverage the rows show (Map gaps round 3, item 8). */
     private ProjectMapCoverage coverage = ProjectMapCoverage.NONE;
+    /** The TODO comments the rows mark and the TODOs chip filters by (Map gaps round 3, item 5). */
+    private ProjectMapTodos todos = ProjectMapTodos.NONE;
 
     private Set<Path> emphasized = Set.of();
     /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection". */
@@ -2404,6 +2406,7 @@ final class MapSurface extends Region {
                         filters.bookmarked(),
                         filters.personalNotes(),
                         filters.problems(),
+                        filters.todos(),
                         filters.type());
         for (ProjectMapModel.Entry entry : entries) {
             Path path = entry.path();
@@ -2422,7 +2425,8 @@ final class MapSurface extends Region {
                     gitChanged(path),
                     bookmarkedPaths.contains(path),
                     notedPaths.contains(path),
-                    problems.has(path))) {
+                    problems.has(path),
+                    todos.has(path))) {
                 direct.add(path);
             }
         }
@@ -2456,6 +2460,7 @@ final class MapSurface extends Region {
                 filters.bookmarked(),
                 filters.personalNotes(),
                 filters.problems(),
+                filters.todos(),
                 filters.type());
         Set<Path> result = new HashSet<>();
         Map<Path, Boolean> fileAccepted = new HashMap<>();
@@ -2475,7 +2480,8 @@ final class MapSurface extends Region {
                             gitChanged(file),
                             bookmarkedPaths.contains(file),
                             notedPaths.contains(file),
-                            problems.has(file)));
+                            problems.has(file),
+                            todos.has(file)));
             if (accepted) {
                 result.add(entry.path());
             }
@@ -2491,7 +2497,7 @@ final class MapSurface extends Region {
     private void addUnloadedMatches(Set<Path> direct, Set<Path> loadedPaths) {
         boolean tabs = filters.open() || filters.modified();
         boolean markers = filters.bookmarked() || filters.personalNotes();
-        if (view.root == null || !tabs && !markers && !filters.problems()) {
+        if (view.root == null || !tabs && !markers && !filters.problems() && !filters.todos()) {
             return;
         }
         Set<Path> candidates = new HashSet<>();
@@ -2502,6 +2508,9 @@ final class MapSurface extends Region {
             }
             if (filters.problems()) {
                 candidates.addAll(problems.files()); // a file with problems inside a collapsed folder lights it
+            }
+            if (filters.todos()) {
+                candidates.addAll(todos.files()); // and a file with TODOs
             }
         } catch (RuntimeException failed) {
             ProjectMapLog.unexpected("listing open and marked files", failed);
@@ -2528,7 +2537,8 @@ final class MapSurface extends Region {
                     false,
                     filters.bookmarked() && safeTest(bookmarkState, path),
                     filters.personalNotes() && safeTest(noteState, path),
-                    filters.problems() && problems.has(path))) {
+                    filters.problems() && problems.has(path),
+                    filters.todos() && todos.has(path))) {
                 direct.add(path);
             }
         }
@@ -4031,7 +4041,16 @@ final class MapSurface extends Region {
         }
         activityDrawHeatMeter(g, box, heat, focusedSelection, fill);
         if (!entry.isSymbol()) {
-            drawCoverageStripe(g, box, coverage.of(entry.path()), focusedSelection);
+            MapRowMarks.coverageStripe(
+                    g,
+                    box.x(),
+                    box.y(),
+                    box.width(),
+                    zoom,
+                    coverage.of(entry.path()),
+                    focusedSelection,
+                    color(successProbe, UNSTYLED),
+                    color(dangerProbe, UNSTYLED));
         }
         drawOpenMarker(g, entry, content, focusedSelection);
 
@@ -4041,7 +4060,16 @@ final class MapSurface extends Region {
         ProjectMapProblems.Count problemCount =
                 entry.isSymbol() ? ProjectMapProblems.Count.ZERO : problems.of(entry.path());
         if (problemCount.any()) {
-            drawProblemMark(g, problemCount, iconX, iconY, fill);
+            MapRowMarks.problemDot(
+                    g,
+                    iconX,
+                    iconY,
+                    zoom,
+                    fill,
+                    problemCount.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
+        }
+        if (!entry.isSymbol() && todos.has(entry.path())) {
+            MapRowMarks.todoDot(g, iconX, iconY, zoom, fill, color(accentProbe, UNSTYLED));
         }
         if (entry.isSymbol()) {
             drawSymbolRow(g, entry, content, focusedSelection, isSelected);
@@ -4495,43 +4523,6 @@ final class MapSurface extends Region {
         g.fillRoundRect(box.x() + 2 * zoom, box.y() + 7 * zoom, 3 * zoom, box.height() - 14 * zoom, 3 * zoom, 3 * zoom);
     }
 
-    /**
-     * A row's problems: a dot on its icon's lower corner, red with an error, amber with only warnings, ringed in the
-     * row's {@code ground} so it stands off the icon. The tooltip says how many.
-     */
-    private void drawProblemMark(
-            GraphicsContext g, ProjectMapProblems.Count count, double iconX, double iconY, Color ground) {
-        double r = 3.6 * zoom;
-        double cx = iconX + 15 * zoom;
-        double cy = iconY + 15 * zoom;
-        g.setFill(ground);
-        g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
-        g.setFill(count.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
-        g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
-    }
-
-    /**
-     * A row the coverage report speaks of: a thin stripe along its top edge, green for the share of its lines the
-     * tests ran and red for the rest (the heat meter has the bottom edge). The numbers are in the row's tooltip.
-     */
-    private void drawCoverageStripe(GraphicsContext g, NodeBox box, ProjectMapCoverage.Lines lines, boolean onAccent) {
-        if (!lines.any()) {
-            return;
-        }
-        double inset = 8 * zoom;
-        double length = box.width() - inset * 2;
-        double ran = length * lines.covered() / lines.total();
-        double thickness = Math.max(1.5, 2 * zoom);
-        double y = box.y() + 1.5 * zoom;
-        double alpha = g.getGlobalAlpha();
-        g.setGlobalAlpha(alpha * (onAccent ? 0.95 : 0.8));
-        g.setFill(color(successProbe, UNSTYLED));
-        g.fillRect(box.x() + inset, y, ran, thickness);
-        g.setFill(color(dangerProbe, UNSTYLED));
-        g.fillRect(box.x() + inset + ran, y, length - ran, thickness);
-        g.setGlobalAlpha(alpha);
-    }
-
     /** The test coverage the rows show: the editor's report, resolved to the project's files. */
     void setCoverage(ProjectMapCoverage shown) {
         coverage = shown;
@@ -4540,6 +4531,19 @@ final class MapSurface extends Region {
 
     ProjectMapCoverage coverage() {
         return coverage;
+    }
+
+    /** The TODO comments the rows show (the TODO window's project scan), and the TODOs chip filters by. */
+    void setTodos(ProjectMapTodos found) {
+        todos = found;
+        if (filters != null && filters.todos()) {
+            recomputeEmphasis();
+        }
+        repaint();
+    }
+
+    ProjectMapTodos todos() {
+        return todos;
     }
 
     /** The errors and warnings the rows show (the Problems window's), and the Problems chip filters by. */
@@ -5222,6 +5226,10 @@ final class MapSurface extends Region {
         ProjectMapCoverage.Lines covered = coverage.of(entry.path());
         if (covered.any()) {
             statuses.add(tr("project.map.tooltip.coverage", covered.percent(), covered.covered(), covered.total()));
+        }
+        int todoCount = todos.of(entry.path());
+        if (todoCount > 0) {
+            statuses.add(tr("project.map.tooltip.todos", todoCount));
         }
         switch (entry.path().equals(selected) ? 0 : dependencyOverlay.mark(entry.path())) {
             case MapDependencyOverlay.USES -> statuses.add(tr("project.map.tooltip.depUsed"));

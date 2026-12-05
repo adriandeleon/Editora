@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
   in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
   project itself, so a JaCoCo report's package paths work too.
+- **TODOs on the Project Map.** Files with TODO comments, and the folders that hold them, are marked on the map, with
+  the count in their tooltip; a **TODOs** chip in the filter row (`projectMap.filterTodos`) highlights them, and Next
+  TODO / Previous TODO typed on the map step through the whole project's, opening each one's card. The Map shares the
+  TODO window's project scan, asked for when it is shown and after files under it change.
 - **Update Editora.** The status bar's update notice, About's "Update available" and the new palette command open
   a panel with the release notes and how to update this copy of Editora. It tells how Editora was installed (Homebrew,
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
@@ -161,6 +165,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML Live Preview stays responsive while big pages load.** A page of several megabytes was prepared on the threads
+  that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
+  reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
+  live-reload script goes is many times faster.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
