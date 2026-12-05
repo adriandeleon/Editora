@@ -5,12 +5,15 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 
 import com.editora.AppInfo;
 import com.editora.editor.ControlNames;
@@ -129,6 +132,15 @@ final class WindowToolbar {
         if (mc.toolbarRow == null || mc.toolbarTail == null || toolbarProjectCombo == null) {
             return;
         }
+        if (!showing(mc.toolbarRow)) {
+            // Measured once the window shows (the first time, or again after a zoom change it missed). A closed
+            // window's toolbar still follows the zoom until it is collected: restyling its combo for every zoom step
+            // (a whole CSS pass on the FX thread each) held the FX thread past an FX task's 20 s on macOS CI, where a
+            // test fork had closed hundreds of windows (SettingsRoundTripFxTest).
+            measureWhenShown();
+            return;
+        }
+        measurements++;
         toolbarProjectCombo.applyCss(); // a UI zoom change restyles it: measure the size it is about to have
         double comboH = toolbarProjectCombo.prefHeight(-1); // independent of the combo's current visibility
         if (comboH <= 0) {
@@ -138,6 +150,35 @@ final class WindowToolbar {
         // The row, not the ToolBar: the combo lives in the tail now, so the ToolBar's own height no longer
         // moves when it is hidden — the row's does.
         mc.toolbarRow.setMinHeight(Math.ceil(comboH + in.getTop() + in.getBottom()));
+    }
+
+    private boolean measureQueued;
+
+    /** How often the toolbar's height was measured (tests: none while the window does not show). */
+    int measurements;
+
+    /** Runs {@link #stabilizeToolbarHeight} once this window shows; at most one wait at a time. */
+    private void measureWhenShown() {
+        Stage stage = mc.stage;
+        if (measureQueued || stage == null) {
+            return;
+        }
+        measureQueued = true;
+        stage.showingProperty().addListener(new ChangeListener<Boolean>() {
+            @Override
+            public void changed(ObservableValue<? extends Boolean> obs, Boolean was, Boolean now) {
+                if (now) {
+                    obs.removeListener(this);
+                    measureQueued = false;
+                    Platform.runLater(WindowToolbar.this::stabilizeToolbarHeight); // after the first layout pass
+                }
+            }
+        });
+    }
+
+    private static boolean showing(javafx.scene.Node node) {
+        javafx.scene.Scene scene = node.getScene();
+        return scene != null && scene.getWindow() != null && scene.getWindow().isShowing();
     }
 
     /**

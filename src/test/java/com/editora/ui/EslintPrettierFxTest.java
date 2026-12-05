@@ -222,7 +222,9 @@ class EslintPrettierFxTest {
             String onDisk = waitFor(() -> Files.readString(app), expected::equals);
             assertEquals(expected, onDisk, "fixed, formatted and saved again");
             assertEquals(expected, text(c));
-            assertFalse(FxTestSupport.callOnFx(() -> c.activeBuffer().isDirty()));
+            // The file is written off the FX thread, and the tab is marked saved after that, on it (CI: still
+            // modified when read right after the file had the text).
+            OnFx.until(() -> !c.activeBuffer().isDirty(), "the tab marked saved after the second save");
             FxTestSupport.runOnFx(() -> c.activeBuffer().getArea().undo());
             assertEquals("var x=1\nvar y=2\n", text(c), "one undo takes back both actions");
         }

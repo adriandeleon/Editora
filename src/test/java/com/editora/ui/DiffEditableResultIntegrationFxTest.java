@@ -60,9 +60,13 @@ class DiffEditableResultIntegrationFxTest {
         Object git = FxTestSupport.field(fx.controller, "git");
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
         Object ops = FxTestSupport.field(diff, "ops");
-        applyState(git, repo(repo));
         int previousPanes = paneCount(ops);
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file));
+        // The window's own Git state and the diff in one FX turn: a refresh landing between them replaced the injected
+        // repository, and the diff opened nothing ("a new diff pane" timed out on macOS CI).
+        FxTestSupport.runOnFx(() -> {
+            applyStateNow(git, repo(repo));
+            FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file);
+        });
 
         DiffViewerPane pane = awaitPaneAfter(ops, previousPanes);
         assertNotNull(pane);
@@ -95,9 +99,13 @@ class DiffEditableResultIntegrationFxTest {
         Object git = FxTestSupport.field(fx.controller, "git");
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
         Object ops = FxTestSupport.field(diff, "ops");
-        applyState(git, repo(repo));
         int previousPanes = paneCount(ops);
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file));
+        // The window's own Git state and the diff in one FX turn: a refresh landing between them replaced the injected
+        // repository, and the diff opened nothing ("a new diff pane" timed out on macOS CI).
+        FxTestSupport.runOnFx(() -> {
+            applyStateNow(git, repo(repo));
+            FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file);
+        });
 
         DiffViewerPane pane = awaitPaneAfter(ops, previousPanes);
         assertNotNull(pane);
@@ -129,8 +137,12 @@ class DiffEditableResultIntegrationFxTest {
 
         Object git = FxTestSupport.field(fx.controller, "git");
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
-        applyState(git, repo(repo));
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, folder));
+        // The window's own Git state and the diff in one FX turn: a refresh landing between them replaced the injected
+        // repository, and the diff opened nothing ("a new diff pane" timed out on macOS CI).
+        FxTestSupport.runOnFx(() -> {
+            applyStateNow(git, repo(repo));
+            FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, folder);
+        });
 
         DiffViewerPane pane = awaitGitFolderPane();
         assertEquals(DiffViewerPane.EditableSide.RIGHT, pane.editableSide());
@@ -150,15 +162,19 @@ class DiffEditableResultIntegrationFxTest {
         Object git = FxTestSupport.field(fx.controller, "git");
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
         Object ops = FxTestSupport.field(diff, "ops");
-        applyState(git, repo(repo));
         int previousPanes = paneCount(ops);
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                diff,
-                "diffCommitFileVsWorking",
-                new Class<?>[] {String.class, String.class, Path.class},
-                "HEAD",
-                "sample.txt",
-                file));
+        // The window's own Git state and the diff in one FX turn: a refresh landing between them replaced the injected
+        // repository, and the diff opened nothing ("a new diff pane" timed out on macOS CI).
+        FxTestSupport.runOnFx(() -> {
+            applyStateNow(git, repo(repo));
+            FxTestSupport.call(
+                    diff,
+                    "diffCommitFileVsWorking",
+                    new Class<?>[] {String.class, String.class, Path.class},
+                    "HEAD",
+                    "sample.txt",
+                    file);
+        });
 
         DiffViewerPane pane = awaitPaneAfter(ops, previousPanes);
         assertNotNull(pane);
@@ -191,9 +207,9 @@ class DiffEditableResultIntegrationFxTest {
         });
     }
 
-    private void applyState(Object git, GitService.RepoState state) throws Exception {
-        FxTestSupport.runOnFx(
-                () -> FxTestSupport.call(git, "applyState", new Class<?>[] {GitService.RepoState.class}, state));
+    /** FX thread: makes {@code state} the window's Git state. */
+    private static void applyStateNow(Object git, GitService.RepoState state) {
+        FxTestSupport.call(git, "applyState", new Class<?>[] {GitService.RepoState.class}, state);
     }
 
     private static GitService.RepoState repo(Path root) {
@@ -219,12 +235,16 @@ class DiffEditableResultIntegrationFxTest {
                 () -> !FxTestSupport.<Boolean>field(pane, "applyPending"));
     }
 
-    private static DiffViewerPane awaitPaneAfter(Object ops, int previousPanes) throws Exception {
+    private DiffViewerPane awaitPaneAfter(Object ops, int previousPanes) throws Exception {
         Callable<DiffViewerPane> newest = () -> {
             List<?> panes = (List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
             return panes.size() <= previousPanes ? null : (DiffViewerPane) panes.get(panes.size() - 1);
         };
-        EventuallyFx.until("a new diff pane", () -> FxTestSupport.callOnFx(newest) != null);
+        try {
+            EventuallyFx.until("a new diff pane", () -> FxTestSupport.callOnFx(newest) != null);
+        } catch (AssertionError e) {
+            throw new AssertionError(e.getMessage() + "; the window said: " + SaveDecisionsFxTest.lastMessage(fx), e);
+        }
         return FxTestSupport.callOnFx(newest);
     }
 

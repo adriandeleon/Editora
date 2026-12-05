@@ -118,6 +118,7 @@ class MapDebugStopFxTest {
             // in CI run 46288468313): wait for them too, since the steps below measure one.
             waitFor(() -> view.debugStopCard() != null
                     && view.debugStopCard().executionLine() == 4
+                    && view.debugStopCard().executionParagraph() >= 0 // once the card's text is in
                     && view.debugCallStack() != null
                     && view.debugCallStack().list().lookup(".list-cell") != null);
             ProjectMapPreview first = FxTestSupport.callOnFx(view::debugStopCard);
@@ -188,7 +189,9 @@ class MapDebugStopFxTest {
 
             // The debugger shows the caller: its card takes the stop card's place, the call stack follows.
             FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(twice, stack, true)));
-            waitFor(() -> view.debugStopCard() != first && view.debugStopCard() != null);
+            waitFor(() -> view.debugStopCard() != first
+                    && view.debugStopCard() != null
+                    && view.debugStopCard().executionParagraph() >= 0);
             FxTestSupport.runOnFx(() -> {
                 ProjectMapPreview second = view.debugStopCard();
                 assertNotSame(first, second);
@@ -370,7 +373,10 @@ class MapDebugStopFxTest {
             // A stop, then another before the first file's outline is read: only the second opens.
             FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(add, List.of(add, twice), false)));
             FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(text, List.of(text, fold), false)));
-            waitFor(() -> view.debugStopCard() != null && view.debugStopCard().executionLine() == 1);
+            // The line is known as the card opens, its paragraph once the file's text is in (CI: -1 when read early).
+            waitFor(() -> view.debugStopCard() != null
+                    && view.debugStopCard().executionLine() == 1
+                    && view.debugStopCard().executionParagraph() >= 0);
             ProjectMapPreview notesCard = FxTestSupport.callOnFx(view::debugStopCard);
             FxTestSupport.runOnFx(() -> {
                 assertNull(notesCard.range(), "a file with no outline: its whole card");
