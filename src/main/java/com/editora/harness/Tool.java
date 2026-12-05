@@ -1,0 +1,91 @@
+package com.editora.harness;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.editora.mcp.McpBridge;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One tool the Editora Agent offers the model: its name, what it is for, its JSON-schema parameters, how its row
+ * in the panel is titled, and what it does. Results are plain text for the model; a {@link Failure} is reported to
+ * the model as the tool's answer (it can try again differently), never as a failed turn.
+ */
+public interface Tool {
+
+    String name();
+
+    /** The ACP kind of its panel row: {@code read}, {@code search} or {@code other}. */
+    String kind();
+
+    /** What the model is told the tool does and when to prefer it. */
+    String description();
+
+    /** The parameters, as {@code {name: Param}} in order. */
+    List<Param> params();
+
+    /** The panel row's title for one call ("Outline src/Foo.java"). */
+    String title(JsonNode args);
+
+    String run(JsonNode args, Context ctx) throws Failure;
+
+    /** One parameter: its JSON type ({@code string}, {@code integer}, {@code boolean}), whether it is required. */
+    record Param(String name, String type, boolean required, String description) {
+
+        static Param string(String name, boolean required, String description) {
+            return new Param(name, "string", required, description);
+        }
+
+        static Param integer(String name, boolean required, String description) {
+            return new Param(name, "integer", required, description);
+        }
+
+        static Param bool(String name, String description) {
+            return new Param(name, "boolean", false, description);
+        }
+    }
+
+    /** What a tool may reach while it runs. */
+    interface Context {
+
+        /** The chat's folder: every path is resolved against it and must stay inside it. */
+        Path root();
+
+        /** The window, for language-server, search, diagnostics and Git lookups; null outside a window. */
+        @Nullable
+        McpBridge bridge();
+
+        /** A file's live text (an open buffer's unsaved text wins), read through the client's guarded file access. */
+        String readFile(Path file) throws Failure;
+    }
+
+    /** Why a call did not work, said to the model so it can do something else. */
+    final class Failure extends Exception {
+        public Failure(String message) {
+            super(message);
+        }
+    }
+
+    /** The OpenAI {@code tools} entry for this tool. */
+    default ObjectNode definition(ObjectMapper m) {
+        ObjectNode t = m.createObjectNode().put("type", "function");
+        ObjectNode fn = t.putObject("function").put("name", name()).put("description", description());
+        ObjectNode schema = fn.putObject("parameters").put("type", "object");
+        ObjectNode props = schema.putObject("properties");
+        List<String> required = new ArrayList<>();
+        for (Param p : params()) {
+            props.putObject(p.name()).put("type", p.type()).put("description", p.description());
+            if (p.required()) {
+                required.add(p.name());
+            }
+        }
+        var req = schema.putArray("required");
+        required.forEach(req::add);
+        schema.put("additionalProperties", false);
+        return t;
+    }
+}

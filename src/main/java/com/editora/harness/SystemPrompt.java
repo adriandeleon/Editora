@@ -29,9 +29,17 @@ final class SystemPrompt {
                 + " type it. It says which file is active, where the caret is and inside which symbol, what is"
                 + " selected, which files are open and where a paused debugger stopped. Use it to work out what"
                 + " \"this\", \"here\" or \"the selection\" mean.\n\n");
-        sb.append("In this version you have no tools: you cannot read files, run commands or change anything."
-                + " Answer from the conversation and the editor state. When you need code you have not seen, ask"
-                + " the user to select it, and say which part you need.\n\n");
+        sb.append("You have tools to look around the project. You cannot change files or run commands yet: when a"
+                + " change is needed, show it in a fenced block and say where it goes.\n\n");
+        sb.append("Find your way the way someone in an IDE does, not by reading whole files:\n"
+                + "- outline a file to see its structure, then read_symbol for the one method or class you need;\n"
+                + "- definition, references and hover answer what a symbol is and where it is used; give them the"
+                + " line and the symbol as it is written on that line;\n"
+                + "- workspace_symbols finds a class or method by name; search is for text that is not code;\n"
+                + "- read_file with a line range when you need the lines around something;\n"
+                + "- list_files to see what exists; diagnostics and git_status for errors and changes.\n"
+                + "Paths are relative to the project folder. Read only what you need: every tool result is paid"
+                + " for. Once you can answer, answer.\n\n");
         sb.append("Be direct and concise. Use Markdown, and put code in fenced blocks with its language.\n");
         sb.append("\nOperating system: ").append(os).append('\n');
         if (projectFolder != null) {

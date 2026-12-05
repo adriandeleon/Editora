@@ -64,7 +64,8 @@ public final class ModelClient implements AutoCloseable {
             String text,
             @Nullable String finishReason,
             Usage usage,
-            @Nullable String model) {}
+            @Nullable String model,
+            java.util.List<ChatRequests.ToolCall> toolCalls) {}
 
     /** A handle to stop the request in flight from another thread. One per turn; reusable across its requests. */
     public static final class Turn {
@@ -243,7 +244,7 @@ public final class ModelClient implements AutoCloseable {
         if (!stream.done() && stream.finishReason() == null) {
             throw new ModelException("The reply ended before it was complete.");
         }
-        return new Result(text.toString(), stream.finishReason(), stream.usage(), stream.model());
+        return new Result(text.toString(), stream.finishReason(), stream.usage(), stream.model(), stream.toolCalls());
     }
 
     /** "HTTP 401: Authentication failed" from an error body in the OpenAI shape, or its first line otherwise. */

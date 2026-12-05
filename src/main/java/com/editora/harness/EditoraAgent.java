@@ -22,6 +22,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.editora.agent.InProcessAcpTransport;
+import com.editora.mcp.McpBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -59,10 +60,15 @@ public final class EditoraAgent {
         return t;
     });
     private @Nullable Writer out;
+    /** The folder the connection was opened in: a session that names none works here. */
+    private Path connectionFolder = Path.of("").toAbsolutePath();
+
+    private final ToolRegistry registry = new ToolRegistry(ReadTools.all());
 
     /** One chat: its history (without the system prompt), model and what it has spent. */
     private static final class Session {
         final String id;
+        final Path folder;
         final String systemPrompt;
         final List<ChatRequests.Message> history = new ArrayList<>();
         volatile String model;
@@ -72,8 +78,9 @@ public final class EditoraAgent {
         boolean costKnown = true;
         volatile ModelClient.@Nullable Turn turn;
 
-        Session(String id, String systemPrompt, String model) {
+        Session(String id, Path folder, String systemPrompt, String model) {
             this.id = id;
+            this.folder = folder;
             this.systemPrompt = systemPrompt;
             this.model = model;
         }
@@ -98,6 +105,7 @@ public final class EditoraAgent {
     /** Serves one connection until its input ends; then stops any turn in flight. */
     void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
         out = new OutputStreamWriter(output, StandardCharsets.UTF_8);
+        connectionFolder = cwd.toAbsolutePath().normalize();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
@@ -112,6 +120,7 @@ public final class EditoraAgent {
                     t.stop();
                 }
             }
+            pending.values().forEach(f -> f.cancel(true));
             turns.shutdownNow();
             client.close();
         }
@@ -124,8 +133,12 @@ public final class EditoraAgent {
         } catch (IOException e) {
             return; // not JSON: nothing to answer
         }
-        if (msg == null || !msg.isObject() || !msg.hasNonNull("method")) {
-            return; // a response to a request of ours: this agent makes none yet
+        if (msg == null || !msg.isObject()) {
+            return;
+        }
+        if (!msg.hasNonNull("method")) {
+            answerFromClient(msg); // the answer to a request of ours (a file read)
+            return;
         }
         String method = msg.get("method").asText();
         JsonNode params = msg.path("params");
@@ -171,8 +184,10 @@ public final class EditoraAgent {
 
     private ObjectNode newSession(JsonNode params) {
         String cwd = params.path("cwd").asText("");
-        Path folder = cwd.isBlank() ? null : Path.of(cwd);
-        Session s = new Session(UUID.randomUUID().toString(), SystemPrompt.build(folder, os.get()), config.model());
+        Path folder =
+                cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
+        Session s =
+                new Session(UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get()), config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
@@ -277,11 +292,6 @@ public final class EditoraAgent {
             endTurn(id, "end_turn");
             return;
         }
-        if (config.costCapUsd() > 0 && s.spentUsd >= config.costCapUsd()) {
-            chunk(s, tr("agent.editora.costCap", money(s.spentUsd), money(config.costCapUsd())));
-            endTurn(id, "end_turn");
-            return;
-        }
         EditorState state;
         try {
             state = config.editorState().get();
@@ -289,55 +299,235 @@ public final class EditoraAgent {
             state = EditorState.NONE;
         }
         String block = state.render();
-        ChatRequests.Message user = new ChatRequests.Message("user", block.isEmpty() ? text : block + "\n\n" + text);
         List<ChatRequests.Message> messages = new ArrayList<>();
         messages.add(new ChatRequests.Message("system", s.systemPrompt));
         synchronized (s.history) {
             messages.addAll(s.history);
         }
-        messages.add(user);
+        // This turn's messages: the prompt, each reply and each tool result. They join the history at its end.
+        List<ChatRequests.Message> turnMessages = new ArrayList<>();
+        turnMessages.add(new ChatRequests.Message("user", block.isEmpty() ? text : block + "\n\n" + text));
+        Tool.Context ctx = toolContext(s, turn);
+        Map<String, Integer> failures = new java.util.HashMap<>();
         StringBuilder answer = new StringBuilder();
+        String stopReason = "max_turn_requests";
         try {
-            ModelClient.Result result = client.stream(
-                    config.endpoint(),
-                    config.apiKey(),
-                    ChatRequests.streaming(m, config.provider(), s.model, messages),
-                    turn,
-                    new ChatStream.Listener() {
-                        @Override
-                        public void onText(String delta) {
-                            answer.append(delta);
-                            chunk(s, delta);
-                        }
+            for (int step = 1; step <= config.maxSteps(); step++) {
+                if (config.costCapUsd() > 0 && s.spentUsd >= config.costCapUsd()) {
+                    chunk(s, tr("agent.editora.costCap", money(s.spentUsd), money(config.costCapUsd())));
+                    stopReason = "end_turn";
+                    break;
+                }
+                List<ChatRequests.Message> request = new ArrayList<>(messages);
+                request.addAll(turnMessages);
+                StringBuilder thinking = new StringBuilder();
+                answer.setLength(0);
+                ModelClient.Result result = client.stream(
+                        config.endpoint(),
+                        config.apiKey(),
+                        ChatRequests.streaming(m, config.provider(), s.model, request, registry.definitions()),
+                        turn,
+                        new ChatStream.Listener() {
+                            @Override
+                            public void onText(String delta) {
+                                answer.append(delta);
+                                chunk(s, delta);
+                            }
 
-                        @Override
-                        public void onReasoning(String delta) {
-                            update(
-                                    s,
-                                    "agent_thought_chunk",
-                                    u -> u.putObject("content")
-                                            .put("type", "text")
-                                            .put("text", delta));
-                        }
-                    });
-            remember(s, user, result.text());
-            account(s, result.usage());
-            endTurn(id, "length".equals(result.finishReason()) ? "max_tokens" : "end_turn");
+                            @Override
+                            public void onReasoning(String delta) {
+                                thinking.append(delta);
+                                update(
+                                        s,
+                                        "agent_thought_chunk",
+                                        u -> u.putObject("content")
+                                                .put("type", "text")
+                                                .put("text", delta));
+                            }
+                        });
+                account(s, result.usage());
+                turnMessages.add(ChatRequests.Message.assistant(
+                        result.text(), result.toolCalls(), thinking.isEmpty() ? null : thinking.toString()));
+                if (result.toolCalls().isEmpty()) {
+                    stopReason = "length".equals(result.finishReason()) ? "max_tokens" : "end_turn";
+                    break;
+                }
+                String repeated = runTools(s, result.toolCalls(), ctx, turn, turnMessages, failures);
+                if (repeated != null) {
+                    chunk(s, tr("agent.editora.repeating", repeated));
+                    stopReason = "end_turn";
+                    break;
+                }
+                if (step == config.maxSteps()) {
+                    chunk(s, tr("agent.editora.stepCap", config.maxSteps()));
+                }
+            }
+            remember(s, turnMessages);
+            endTurn(id, stopReason);
         } catch (ModelClient.Stopped stopped) {
             if (answer.length() > 0) {
-                remember(s, user, answer + "\n\n[stopped by the user]");
+                turnMessages.add(ChatRequests.Message.assistant(answer + "\n\n[stopped by the user]", List.of(), null));
             }
+            remember(s, turnMessages);
             endTurn(id, "cancelled");
         } catch (ModelClient.ModelException e) {
+            // The exchange is dropped, so the next prompt starts from a history the provider accepts.
             error(id, -32000, String.valueOf(e.getMessage()));
+        } finally {
+            McpBridge bridge = config.bridge();
+            if (bridge != null) {
+                try {
+                    bridge.releaseLanguageServerFiles();
+                } catch (RuntimeException e) {
+                    LOG.log(Level.FINE, "Editora Agent: closing background tabs failed", e);
+                }
+            }
         }
     }
 
-    /** Keeps the exchange for the next turn. The reasoning is never sent back: providers refuse or ignore it. */
-    private static void remember(Session s, ChatRequests.Message user, String answer) {
+    /**
+     * Runs one reply's tool calls in order, each shown in the panel as a tool row, and adds their results to the
+     * turn. Returns the call that failed {@link #REPEAT_LIMIT} times with the same arguments (the model is stuck),
+     * else null. A stop between calls answers the calls left with "stopped", so the history stays well formed.
+     */
+    private @Nullable String runTools(
+            Session s,
+            List<ChatRequests.ToolCall> calls,
+            Tool.Context ctx,
+            ModelClient.Turn turn,
+            List<ChatRequests.Message> turnMessages,
+            Map<String, Integer> failures)
+            throws ModelClient.Stopped {
+        for (int i = 0; i < calls.size(); i++) {
+            ChatRequests.ToolCall call = calls.get(i);
+            if (turn.stopped()) {
+                for (ChatRequests.ToolCall left : calls.subList(i, calls.size())) {
+                    turnMessages.add(ChatRequests.Message.toolResult(left.id(), "Stopped by the user."));
+                }
+                throw new ModelClient.Stopped();
+            }
+            String title = registry.title(call.name(), call.arguments());
+            Tool tool = registry.tool(call.name());
+            update(s, "tool_call", u -> {
+                u.put("toolCallId", call.id())
+                        .put("title", title)
+                        .put("kind", tool == null ? "other" : tool.kind())
+                        .put("status", "in_progress");
+                JsonNode raw = registry.parseArguments(call.arguments());
+                if (raw != null) {
+                    u.set("rawInput", raw);
+                }
+            });
+            ToolRegistry.Outcome outcome = registry.call(call.name(), call.arguments(), ctx);
+            update(s, "tool_call_update", u -> {
+                u.put("toolCallId", call.id()).put("status", outcome.ok() ? "completed" : "failed");
+                u.putArray("content")
+                        .addObject()
+                        .put("type", "content")
+                        .putObject("content")
+                        .put("type", "text")
+                        .put("text", preview(outcome.text()));
+            });
+            turnMessages.add(ChatRequests.Message.toolResult(call.id(), outcome.text()));
+            if (!outcome.ok()) {
+                String key = call.name() + " " + call.arguments().strip();
+                if (failures.merge(key, 1, Integer::sum) >= REPEAT_LIMIT) {
+                    for (ChatRequests.ToolCall left : calls.subList(i + 1, calls.size())) {
+                        turnMessages.add(ChatRequests.Message.toolResult(left.id(), "Not run: the turn stopped."));
+                    }
+                    return title;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The same failing call this many times in one turn stops it. */
+    static final int REPEAT_LIMIT = 3;
+
+    /** What a tool row shows of a result: its start. The model gets all of it. */
+    static String preview(String text) {
+        return text.length() <= 2_000 ? text : text.substring(0, 2_000) + "\n…";
+    }
+
+    /** What the tools reach in this chat: its folder, the window, and file reads through the client's guard. */
+    private Tool.Context toolContext(Session s, ModelClient.Turn turn) {
+        return new Tool.Context() {
+            @Override
+            public Path root() {
+                return s.folder;
+            }
+
+            @Override
+            public @Nullable McpBridge bridge() {
+                return config.bridge();
+            }
+
+            @Override
+            public String readFile(Path file) throws Tool.Failure {
+                if (turn.stopped()) {
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+                ObjectNode params = m.createObjectNode().put("sessionId", s.id).put("path", file.toString());
+                JsonNode result;
+                try {
+                    result = requestClient("fs/read_text_file", params)
+                            .get(CLIENT_REQUEST_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    throw new Tool.Failure("Could not read " + s.folder.relativize(file) + ": " + cause.getMessage());
+                } catch (java.util.concurrent.TimeoutException e) {
+                    throw new Tool.Failure("Reading " + file + " took too long.");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+                return result.path("content").asText("");
+            }
+        };
+    }
+
+    /** How long a request to the client (a file read) may take. */
+    static final int CLIENT_REQUEST_SECONDS = 60;
+
+    private final java.util.concurrent.atomic.AtomicLong nextRequestId = new java.util.concurrent.atomic.AtomicLong(1);
+    private final Map<Long, java.util.concurrent.CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+
+    /** Sends a request to the client; the future completes when its answer is read. */
+    private java.util.concurrent.CompletableFuture<JsonNode> requestClient(String method, ObjectNode params) {
+        long rid = nextRequestId.getAndIncrement();
+        var f = new java.util.concurrent.CompletableFuture<JsonNode>();
+        pending.put(rid, f);
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("id", rid).put("method", method);
+        n.set("params", params);
+        write(n);
+        return f;
+    }
+
+    /** Completes the request an answer from the client is for. */
+    private void answerFromClient(JsonNode msg) {
+        JsonNode rid = msg.get("id");
+        if (rid == null || !rid.canConvertToLong()) {
+            return;
+        }
+        var f = pending.remove(rid.asLong());
+        if (f == null) {
+            return;
+        }
+        if (msg.hasNonNull("error")) {
+            f.completeExceptionally(
+                    new java.io.IOException(msg.get("error").path("message").asText("refused")));
+        } else {
+            f.complete(msg.path("result"));
+        }
+    }
+
+    /** Keeps the turn for the next one, without its reasoning: providers want it back only within a turn. */
+    private static void remember(Session s, List<ChatRequests.Message> turnMessages) {
         synchronized (s.history) {
-            s.history.add(user);
-            s.history.add(new ChatRequests.Message("assistant", answer));
+            for (ChatRequests.Message msg : turnMessages) {
+                s.history.add(msg.withoutReasoning());
+            }
         }
     }
 

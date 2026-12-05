@@ -812,7 +812,8 @@ final class AgentCoordinator implements AcpClient.Host {
                 // Read at each prompt: "Include editor context in prompts" governs this agent too.
                 () -> bridge == null || !settings.isAgentIncludeContext()
                         ? com.editora.harness.EditorState.NONE
-                        : com.editora.harness.EditorState.capture(bridge, cwd));
+                        : com.editora.harness.EditorState.capture(bridge, cwd),
+                bridge);
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 

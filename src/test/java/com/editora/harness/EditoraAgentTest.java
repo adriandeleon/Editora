@@ -49,9 +49,12 @@ class EditoraAgentTest {
         @Override
         public void onExit(int code) {}
 
+        final List<String> reads = new CopyOnWriteArrayList<>();
+
         @Override
-        public String readTextFile(String path, Integer line, Integer limit) {
-            return "";
+        public String readTextFile(String path, Integer line, Integer limit) throws Exception {
+            reads.add(path);
+            return java.nio.file.Files.readString(Path.of(path));
         }
 
         @Override
@@ -85,7 +88,7 @@ class EditoraAgentTest {
     }
 
     private static AgentConfig config(FakeModelServer server, String key, double cap, Supplier<EditorState> state) {
-        return AgentConfig.of("deepseek", server.endpoint(), "", key, cap, state);
+        return AgentConfig.of("deepseek", server.endpoint(), "", key, cap, state, null);
     }
 
     private static List<JsonNode> messages(JsonNode request) {
@@ -292,5 +295,133 @@ class EditoraAgentTest {
     void moneyShowsCentsOrFractionsOfACent() {
         assertEquals("$0.0031", EditoraAgent.money(0.0031));
         assertEquals("$1.25", EditoraAgent.money(1.25));
+    }
+
+    // --- the tool loop (milestone 3) ---------------------------------------------------------------------------
+
+    private AgentConfig toolConfig(FakeModelServer server, FakeBridge bridge, int maxSteps) {
+        return new AgentConfig(
+                AgentProviders.DEEPSEEK,
+                server.endpoint(),
+                "deepseek-chat",
+                "sk-FAKE",
+                0,
+                () -> EditorState.NONE,
+                bridge,
+                maxSteps);
+    }
+
+    @Test
+    void aToolCallReadsThroughTheClientShowsARowAndGoesBackToTheModel() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "one\ntwo\n");
+        FakeBridge bridge = new FakeBridge();
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall("c1", "read_file", "{\"path\":\"a.txt\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("It says one, two.", 20, 5)));
+            AcpClient client = start(toolConfig(server, bridge, 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertEquals(
+                        "end_turn", client.prompt(session, "What is in a.txt?").get(30, TimeUnit.SECONDS));
+
+                assertEquals(List.of(dir.resolve("a.txt").toRealPath().toString()), host.reads, "read via the guard");
+                assertEquals("Read a.txt", host.text(AcpJson.UpdateKind.TOOL_CALL));
+                assertEquals("completed", host.text(AcpJson.UpdateKind.TOOL_CALL_UPDATE));
+                assertEquals("It says one, two.", host.text(AcpJson.UpdateKind.AGENT_MESSAGE));
+
+                assertTrue(server.requests.get(0).has("tools"), "the model is offered the tools");
+                List<JsonNode> second = messages(server.requests.get(1));
+                assertEquals(
+                        "c1", second.get(2).path("tool_calls").get(0).path("id").asText());
+                assertEquals("tool", second.get(3).path("role").asText());
+                assertEquals("1| one\n2| two", second.get(3).path("content").asText());
+                assertEquals(1, bridge.released, "background tabs are closed when the turn ends");
+                assertEquals(2, host.usages.size(), "each request is accounted");
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void theHistoryOfATurnWithToolsIsKeptWellFormedForTheNextTurn() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "x\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall("c1", "read_file", "{\"path\":\"a.txt\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("done", 1, 1)))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("again", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                client.prompt(session, "one").get(30, TimeUnit.SECONDS);
+                client.prompt(session, "two").get(30, TimeUnit.SECONDS);
+                List<String> roles = messages(server.requests.get(2)).stream()
+                        .map(n -> n.path("role").asText())
+                        .toList();
+                assertEquals(List.of("system", "user", "assistant", "tool", "assistant", "user"), roles);
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void theSameFailingCallThreeTimesStopsTheTurn() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            for (int i = 0; i < 3; i++) {
+                server.reply(FakeModelServer.Reply.sse(
+                        FakeModelServer.toolCall("c" + i, "read_file", "{\"path\":\"missing.txt\"}")));
+            }
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertEquals("end_turn", client.prompt(session, "go").get(30, TimeUnit.SECONDS));
+                assertEquals(3, server.requests.size());
+                assertTrue(host.text(AcpJson.UpdateKind.AGENT_MESSAGE).contains("failed three times"));
+                assertEquals("failedfailedfailed", host.text(AcpJson.UpdateKind.TOOL_CALL_UPDATE));
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void aTurnStopsAtItsStepCapAndSaysSo() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall("c1", "git_status", "{}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall("c2", "list_files", "{}")));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 2));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertEquals("max_turn_requests", client.prompt(session, "go").get(30, TimeUnit.SECONDS));
+                assertEquals(2, server.requests.size());
+                assertTrue(host.text(AcpJson.UpdateKind.AGENT_MESSAGE).contains("after 2 steps"));
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void anUnknownToolIsAnsweredAndTheModelCarriesOn() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall("c1", "readFile", "{}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("ok", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertEquals("end_turn", client.prompt(session, "go").get(30, TimeUnit.SECONDS));
+                String answer =
+                        messages(server.requests.get(1)).get(3).path("content").asText();
+                assertTrue(answer.contains("Did you mean read_file?"), answer);
+            } finally {
+                client.dispose();
+            }
+        }
     }
 }

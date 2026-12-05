@@ -41,6 +41,14 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   `Host.onUsage` and the panel's usage label. The per-chat cap is checked before each request.
 - Settings: `agentProvider`, `agentEndpoint`, `agentModel`, `agentCostCapUsd` (schema 202); the key is the
   vault's `KeySlot.AGENT` (`ai-api-key.agent`), never an AI Actions provider's.
+- Tools (milestone 3, read-only): `ReadTools` behind `ToolRegistry`, which turns every model mistake (unknown
+  name, arguments that are not JSON or do not fit the schema, a failing tool) into an answer, and caps each at
+  20,000 characters. Lookups take the line and the symbol as written (the column is found on the line).
+  File reads go to the client as `fs/read_text_file` (so `AcpFsGuard` and live buffer text apply); language-server
+  lookups call `McpBridge.openForLanguageServer`, which opens a background tab (`WindowMcpBridge`) closed by
+  `releaseLanguageServerFiles` when the turn ends. A turn is a loop of at most `AgentConfig.maxSteps` (40)
+  requests; the same failing call three times stops it. Tool calls in a turn keep their reasoning for DeepSeek's
+  thinking mode; the history keeps none.
 - Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` (through
   `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`.
 

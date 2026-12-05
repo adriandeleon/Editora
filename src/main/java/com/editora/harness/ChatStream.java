@@ -25,6 +25,8 @@ public final class ChatStream {
     private @Nullable String error;
     private boolean done;
     private @Nullable String model;
+    /** Tool calls as they arrive, by their {@code index}: id and name come once, the arguments in pieces. */
+    private final java.util.TreeMap<Integer, String[]> calls = new java.util.TreeMap<>();
 
     public ChatStream(Listener listener) {
         this.listener = listener;
@@ -69,6 +71,23 @@ public final class ChatStream {
             String content = text(delta, "content");
             if (content != null && !content.isEmpty()) {
                 listener.onText(content);
+            }
+            for (JsonNode call : delta.path("tool_calls")) {
+                int index = call.path("index").asInt(calls.size());
+                String[] parts = calls.computeIfAbsent(index, i -> new String[] {"", "", ""});
+                String id = text(call, "id");
+                if (id != null && !id.isEmpty()) {
+                    parts[0] = id;
+                }
+                JsonNode fn = call.path("function");
+                String name = text(fn, "name");
+                if (name != null && !name.isEmpty()) {
+                    parts[1] = parts[1].isEmpty() ? name : parts[1];
+                }
+                String args = text(fn, "arguments");
+                if (args != null) {
+                    parts[2] += args;
+                }
             }
             String finish = text(choice, "finish_reason");
             if (finish != null && !finish.isEmpty()) {
@@ -116,6 +135,22 @@ public final class ChatStream {
     /** Whether the stream ended with {@code [DONE]}. */
     public boolean done() {
         return done;
+    }
+
+    /**
+     * The tool calls the reply asked for, in order. A call the provider sent without an id gets one, so its result
+     * can name it; a call without a name is dropped (nothing could answer it).
+     */
+    public java.util.List<ChatRequests.ToolCall> toolCalls() {
+        java.util.List<ChatRequests.ToolCall> out = new java.util.ArrayList<>();
+        for (var e : calls.entrySet()) {
+            String[] p = e.getValue();
+            if (p[1].isEmpty()) {
+                continue;
+            }
+            out.add(new ChatRequests.ToolCall(p[0].isEmpty() ? "call_" + e.getKey() : p[0], p[1], p[2]));
+        }
+        return out;
     }
 
     /** The model the provider says answered, when it says. */

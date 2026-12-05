@@ -103,6 +103,17 @@ public final class FakeModelServer implements AutoCloseable {
                 + "data: [DONE]\n\n";
     }
 
+    /** A reply that only calls one tool, then ends with usage and [DONE]. */
+    public static String toolCall(String id, String name, String argumentsJson) {
+        return chunk(
+                        "{\"tool_calls\":[{\"index\":0,\"id\":" + q(id)
+                                + ",\"type\":\"function\",\"function\":{\"name\":" + q(name) + ",\"arguments\":"
+                                + q(argumentsJson) + "}}]}",
+                        "tool_calls")
+                + "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}\n\n"
+                + "data: [DONE]\n\n";
+    }
+
     public static String chunk(String delta, String finish) {
         return "data: {\"choices\":[{\"delta\":" + delta + ",\"finish_reason\":" + (finish == null ? "null" : q(finish))
                 + "}]}\n\n";

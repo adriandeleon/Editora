@@ -467,6 +467,18 @@ public interface McpBridge {
         return listReviews(path, all);
     }
 
+    /**
+     * Opens {@code path} on its language server without showing it: a background tab when it has none, so the
+     * Editora Agent's outline, definition and reference lookups never take the user's active tab. Confined to the
+     * window's project like {@link #openFile}. Null when the file is open on its server now, else why not.
+     */
+    default @Nullable String openForLanguageServer(String path) {
+        return "Language-server lookups are not available here.";
+    }
+
+    /** Closes the background tabs {@link #openForLanguageServer} opened, except any the user has changed since. */
+    default void releaseLanguageServerFiles() {}
+
     /** {@link #findInFiles(String, boolean, boolean, boolean)}, only the matches under {@code root} when given. */
     default List<SearchMatch> findInFiles(
             String query, boolean caseSensitive, boolean regex, boolean wholeWord, @Nullable String root) {

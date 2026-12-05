@@ -149,12 +149,24 @@ nothing to install, and talks to a model provider you choose on its card in
 | LM Studio / Bionic | `http://127.0.0.1:1234/v1/chat/completions` | optional |
 | Custom | any OpenAI-compatible chat-completions URL; a server URL or a `/v1` base is completed | optional |
 
-- **This version chats only.** It cannot read files, run commands or change
-  anything yet. Each prompt carries a short description of what you are looking
-  at: the active file, the caret line and the method or class around it, the
+- Each prompt carries a short description of what you are looking at: the
+  active file, the caret line and the method or class around it, the
   selection, the open files, and where a paused debugger stopped. So "what does
   this do?" works without pasting code. **Include editor context in prompts**
   turns that off too.
+- **It looks around the project, but changes nothing yet.** Its tools find
+  their way the way you would in the editor: a file's **outline**, one
+  symbol's source (**read_symbol**), **definition**, **references** and
+  **hover** from the language server, **workspace symbols**, and for the rest
+  **read_file**, **search**, **list_files**, **diagnostics** and **git
+  status**. Each call is a row in the panel. It cannot edit files or run
+  commands; when a change is needed it shows the code.
+- Language-server lookups open the file in a **background tab**, never your
+  active one, and those tabs close when the turn ends (a tab you changed or
+  switched to meanwhile stays). Every path stays inside the project folder,
+  and file reads see your unsaved text.
+- A turn stops after 40 model requests, or when the same tool call fails three
+  times in a row, and says so; your next message lets it go on.
 - The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
   project's instructions.
 - The panel header shows what the chat has used and cost so far, for example
@@ -327,9 +339,11 @@ selection. Anything else the agent reads, it requests itself, within the limits
 listed under [AI Agent](#ai-agent).
 
 The **Editora Agent** sends its conversation to the provider on its card: your
-prompts, its answers, the project's `AGENTS.md` and `CLAUDE.md`, and with each
+prompts, its answers, the project's `AGENTS.md` and `CLAUDE.md`, with each
 prompt the editor description above (paths, the caret line and symbol, up to
-4,000 characters of selection, and the paused debugger frame).
+4,000 characters of selection, and the paused debugger frame), and the result
+of each tool it calls: the parts of the project's files, outlines, search hits,
+diagnostics and Git status it asked for, up to 20,000 characters each.
 
 The text of an open [encrypted file](/docs/encrypted-files#what-editora-keeps-out-of-an-encrypted-file)
 is never sent: AI actions refuse it, and the agent's editor context leaves its

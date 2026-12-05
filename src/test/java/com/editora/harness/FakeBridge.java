@@ -1,0 +1,127 @@
+package com.editora.harness;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.editora.mcp.McpBridge;
+
+/** A window for the Editora Agent's tools: canned language-server answers, search hits and Git state. */
+public class FakeBridge implements McpBridge {
+
+    final Map<String, List<Symbol>> symbols = new ConcurrentHashMap<>();
+    final Map<String, List<Location>> definitions = new ConcurrentHashMap<>();
+    final Map<String, List<Location>> references = new ConcurrentHashMap<>();
+    final List<SearchMatch> hits = new CopyOnWriteArrayList<>();
+    final List<Diagnostic> diagnostics = new CopyOnWriteArrayList<>();
+    final List<String> openedForLsp = new CopyOnWriteArrayList<>();
+    final List<String> lookups = new CopyOnWriteArrayList<>();
+    volatile int released;
+    volatile String hoverText = "";
+    volatile GitState git = new GitState(false, null, null, null, 0, 0, List.of());
+
+    @Override
+    public String openForLanguageServer(String path) {
+        openedForLsp.add(path);
+        return null;
+    }
+
+    @Override
+    public void releaseLanguageServerFiles() {
+        released++;
+    }
+
+    @Override
+    public List<Location> navigate(String path, int line, int column, boolean refs) {
+        lookups.add((refs ? "references " : "definition ") + path + ":" + line + ":" + column);
+        return (refs ? references : definitions).getOrDefault(path + ":" + line, List.of());
+    }
+
+    @Override
+    public String hover(String path, int line, int column) {
+        lookups.add("hover " + path + ":" + line + ":" + column);
+        return hoverText;
+    }
+
+    @Override
+    public List<WorkspaceSymbol> workspaceSymbols(String query) {
+        return List.of(new WorkspaceSymbol("Foo", "", "Class", "", 0));
+    }
+
+    @Override
+    public List<OpenFile> listOpenFiles() {
+        return List.of();
+    }
+
+    @Override
+    public BufferContent readBuffer(String path) {
+        return null;
+    }
+
+    @Override
+    public List<Diagnostic> getDiagnostics(String path) {
+        return diagnostics;
+    }
+
+    @Override
+    public List<SearchMatch> findInFiles(String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
+        return new ArrayList<>(hits);
+    }
+
+    @Override
+    public List<CommandInfo> listCommands() {
+        return List.of();
+    }
+
+    @Override
+    public boolean executeCommand(String id) {
+        return false;
+    }
+
+    @Override
+    public String openFile(String path, int line, int col) {
+        return null;
+    }
+
+    @Override
+    public String editBuffer(String path, String oldText, String newText, boolean replaceAll) {
+        return "not here";
+    }
+
+    @Override
+    public String replaceBuffer(String path, String newText) {
+        return "not here";
+    }
+
+    @Override
+    public String saveBuffer(String path) {
+        return "not here";
+    }
+
+    @Override
+    public Selection getSelection() {
+        return null;
+    }
+
+    @Override
+    public List<Symbol> documentSymbols(String path) {
+        return symbols.getOrDefault(path, List.of());
+    }
+
+    @Override
+    public GitState gitStatus() {
+        return git;
+    }
+
+    @Override
+    public List<TabInfo> listTabs() {
+        return List.of();
+    }
+
+    @Override
+    public List<TodoItem> todoScan() {
+        return List.of();
+    }
+}

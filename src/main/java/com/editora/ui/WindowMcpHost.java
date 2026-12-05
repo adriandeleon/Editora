@@ -26,6 +26,19 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public @org.jspecify.annotations.Nullable EditorBuffer openBackgroundBuffer(java.nio.file.Path file) {
+        return mc.openBackgroundBuffer(file);
+    }
+
+    @Override
+    public void closeBackgroundBuffer(EditorBuffer buffer) {
+        javafx.scene.control.Tab tab = mc.tabFor(buffer);
+        if (tab != null && !buffer.isDirty()) {
+            mc.editorArea.remove(tab);
+        }
+    }
+
+    @Override
     public void status(String message) {
         mc.setStatus(message);
     }

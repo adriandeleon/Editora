@@ -119,6 +119,14 @@ final class WindowMcpBridge implements McpBridge {
 
         Path canonicalPath(Path p);
 
+        /** Opens {@code file} in a background (non-selected) tab; null when it cannot be opened. FX thread. */
+        default @Nullable EditorBuffer openBackgroundBuffer(Path file) {
+            return null;
+        }
+
+        /** Closes {@code buffer}'s tab when it has nothing unsaved. FX thread. */
+        default void closeBackgroundBuffer(EditorBuffer buffer) {}
+
         /** The editor's configuration directory, which no MCP write may land in. */
         Path configDirectory();
 
@@ -1480,6 +1488,56 @@ final class WindowMcpBridge implements McpBridge {
     /** Whether a tab of this window — an editor or a viewer — shows {@code file}. FX thread. */
     boolean shows(Path file) {
         return tabShowing(file);
+    }
+
+    /** The buffers {@link #openForLanguageServer} opened in background tabs, to close at the end of a turn. */
+    private final java.util.Set<EditorBuffer> openedForLanguageServer =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    @Override
+    public @Nullable String openForLanguageServer(String path) {
+        Path file = Path.of(path);
+        record Scope(@Nullable Path root, boolean alreadyOpen) {}
+        Scope scope = mcpOnFx(() -> new Scope(host.projectRoot(), tabShowing(file)));
+        String refusal = McpAccess.openRefusal(scope.root(), file, scope.alreadyOpen());
+        if (refusal != null) {
+            return refusal;
+        }
+        if (!Files.isRegularFile(file)) {
+            return "No such file: " + path;
+        }
+        return mcpOnFx(() -> {
+            EditorBuffer b = openBufferForPath(path);
+            if (b == null) {
+                b = host.openBackgroundBuffer(file);
+                if (b == null) {
+                    return "Could not open: " + path;
+                }
+                openedForLanguageServer.add(b);
+            }
+            if (b.encryption().isEncrypted()) {
+                return ENCRYPTED;
+            }
+            host.lspCoordinator().syncShared(b); // a background tab's server start is deferred: start it now
+            return null;
+        });
+    }
+
+    @Override
+    public void releaseLanguageServerFiles() {
+        if (openedForLanguageServer.isEmpty()) {
+            return;
+        }
+        List<EditorBuffer> opened = List.copyOf(openedForLanguageServer);
+        openedForLanguageServer.clear();
+        mcpOnFx(() -> {
+            for (EditorBuffer b : opened) {
+                if (!b.isDirty() && b != host.activeBuffer()) {
+                    host.closeBackgroundBuffer(b); // the user may have opened it meanwhile: then it is theirs
+                }
+            }
+            return null;
+        });
     }
 
     private boolean tabShowing(Path file) {
