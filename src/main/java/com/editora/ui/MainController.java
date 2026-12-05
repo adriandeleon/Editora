@@ -1286,6 +1286,7 @@ public class MainController implements McpBridge {
         // Before an agent turn first changes an open file, File History keeps it as it was, named for the turn.
         diffCoordinator.setAgentReviewed(agentChanges::markReviewed); // a review opened: what you have seen
         diffCoordinator.setLaterTurns(agentChanges::laterTurnsTouching); // what a revert of an older turn takes too
+        agentReview(); // follows the agents' writes from the start, for the gutter's agent marks
         agentChanges.setOnFirstWrite((turn, file, text) -> {
             String label = tr("agent.changes.historyLabel", AgentChangeSets.name(turn));
             Runnable record = () -> historyCoordinator.recordAgentTurn(file, text, label);
@@ -1556,6 +1557,28 @@ public class MainController implements McpBridge {
     final AgentChangeSets agentChanges = new AgentChangeSets(System::currentTimeMillis);
 
     final WindowMcpBridge mcpBridge = new WindowMcpBridge(new WindowMcpHost(this));
+
+    /** Agent changes you have not reviewed, marked in the editor's gutter; built on first use. */
+    private @Nullable AgentReviewCoordinator agentReview;
+
+    AgentReviewCoordinator agentReview() {
+        AgentReviewCoordinator r = agentReview;
+        if (r == null) {
+            r = new AgentReviewCoordinator(coordinatorHost, agentChanges, new AgentReviewCoordinator.Ops() {
+                @Override
+                public void openReview() {
+                    diffCoordinator.openAgentChangesSinceReview(agentChanges.sinceReview());
+                }
+
+                @Override
+                public void revealInProject(java.nio.file.Path file) {
+                    openAndNavigate(file, -1); // a negative line reveals it in the Project tree
+                }
+            });
+            agentReview = r;
+        }
+        return r;
+    }
 
     /** Hover, definitions, references and the Map on a diff's file side. */
     final DiffCodeIntel diffIntel = new DiffCodeIntel(this);

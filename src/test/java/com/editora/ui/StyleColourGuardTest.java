@@ -83,7 +83,9 @@ class StyleColourGuardTest {
                         + "|alpha-pill"
                         // the AI Agent waits on the user (a permission request, a key to set up), or a prompt
                         // waits to be sent: blocked or not sent yet
-                        + "|agent-permission|needs-you|agent-setup|queued"));
+                        + "|agent-permission|needs-you|agent-setup|queued"
+                        // an agent change you have not reviewed yet
+                        + "|agent-change"));
         MEANINGS.put(
                 "-state-green", // verified: found, added, passing, running
                 Pattern.compile("added|adds|inserted|hunk-new|diff-right|success|-ok\\b|problem-counter-ok|passed"

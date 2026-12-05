@@ -294,6 +294,16 @@
 .editor-area .fold-gutter .git-change-bar.git-modified {
     -fx-background-color: -color-accent-emphasis;
 }
+/* An agent change you have not reviewed: amber, "not durable yet", beside the Git bar (the same widths and hover); a
+   pure deletion is a wedge on the row's top edge. A click opens it with Keep and Undo. */
+.editor-area .fold-gutter .agent-change-bar.agent-change,
+.editor-area .fold-gutter .agent-change-bar.agent-change-deleted {
+    -fx-background-insets: 0 0 0 5;
+    -fx-cursor: hand;
+}
+.editor-area .fold-gutter .agent-change-bar.agent-change { -fx-background-color: -state-amber; }
+.editor-area .fold-gutter .agent-change-bar.agent-change:hover { -fx-background-insets: 0 0 0 2; }
+.editor-area .fold-gutter .agent-change-bar .agent-change-wedge { -fx-fill: -state-amber; }
 /* Lines removed above this row: a wedge on the row's top edge instead of a stripe down its side, so it
    cannot be read as "this line was modified". */
 .editor-area .fold-gutter .git-change-bar .git-deleted-wedge {

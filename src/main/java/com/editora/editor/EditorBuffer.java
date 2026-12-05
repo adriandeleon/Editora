@@ -422,6 +422,7 @@ public class EditorBuffer implements TabContent {
     final GitGutterLines gitLines = new GitGutterLines(area, dirty, this::refreshGutter, minimap);
 
     final BufferCoverage coverage = new BufferCoverage(this);
+    final BufferAgentChanges agentChanges = new BufferAgentChanges(this);
     /** Fixed annotation-column width in px, computed from the widest author+date when blame is set, so
      *  line numbers stay aligned regardless of which row's gutter is (re)built. */
     double blameColumnWidth;
@@ -2996,6 +2997,39 @@ public class EditorBuffer implements TabContent {
     public void setChangeBars(
             java.util.@Nullable Map<Integer, String> lineClasses, java.util.@Nullable Map<Integer, String> hunkText) {
         gutter.setChangeBars(lineClasses, hunkText);
+    }
+
+    /**
+     * Sets the agent changes you have not reviewed, by document line ({@code null} or empty: none, and no gutter
+     * slot), and the tooltip their marks share.
+     */
+    public void setAgentChanges(@Nullable List<com.editora.editor.git.GitHunk> changes, String tooltip) {
+        agentChanges.set(changes, tooltip);
+    }
+
+    /** The agent changes you have not reviewed, by document line, in order. */
+    public List<com.editora.editor.git.GitHunk> agentChanges() {
+        return agentChanges.hunks();
+    }
+
+    /** The agent change marked on area {@code line}, or {@code null}. */
+    public com.editora.editor.git.@Nullable GitHunk agentChangeAt(int line) {
+        return agentChanges.hunkAt(line);
+    }
+
+    /** The agent mark's class on area {@code line} ({@code agent-change}, {@code agent-change-deleted}), or null. */
+    public @Nullable String agentChangeClassAt(int line) {
+        return agentChanges.classAt(line);
+    }
+
+    /** The area line of the next (or previous) agent change from area {@code line}, wrapping; -1 for none. */
+    public int stepAgentChange(int line, boolean forward) {
+        return agentChanges.step(line, forward);
+    }
+
+    /** Sets what a click on an agent mark does (it gets the area line). */
+    public void setOnAgentChangeClick(java.util.function.IntConsumer handler) {
+        agentChanges.setOnClick(handler);
     }
 
     /**

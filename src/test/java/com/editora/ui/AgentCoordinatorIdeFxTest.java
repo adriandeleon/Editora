@@ -134,12 +134,19 @@ class AgentCoordinatorIdeFxTest {
     private final Ops ops = new Ops();
     private final AgentCoordinator coordinator = new AgentCoordinator(host, ops);
 
+    /**
+     * A buffer built on the FX thread: its area lays out text, and JavaFX's text layout is not safe to use from two
+     * threads at once (built off FX it raced the FX thread with a ConcurrentModificationException, a
+     * NoSuchElementException or "number of TextRuns in a TextLine cannot be less than one").
+     */
     private EditorBuffer buffer(String name, String text) throws Exception {
         Path file = Files.writeString(dir.resolve(name), text);
-        EditorBuffer b = new EditorBuffer();
-        b.setContent(text);
-        b.setPath(file);
-        return b;
+        return FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setContent(text);
+            b.setPath(file);
+            return b;
+        });
     }
 
     @Test

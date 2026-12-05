@@ -171,6 +171,41 @@ final class AgentChangeSets {
      */
     private final Map<Path, String> reviewed = new HashMap<>();
 
+    private volatile @Nullable Runnable onChanged;
+
+    /**
+     * Who hears that what is left to review may have changed: an agent wrote a file, or a change was kept. Called on
+     * the thread that changed it, holding this object's lock: the listener only schedules its work.
+     */
+    void setOnChanged(@Nullable Runnable listener) {
+        this.onChanged = listener;
+    }
+
+    private void changed() {
+        Runnable listener = onChanged;
+        if (listener != null) {
+            listener.run();
+        }
+    }
+
+    /**
+     * Keeps agent changes to {@code file}: {@code baseline} is its text as you have now reviewed it (some of the
+     * agent's changes taken into it, or all of them). A file no kept turn wrote has nothing to keep.
+     */
+    synchronized void keep(Path file, String baseline) {
+        boolean written = false;
+        for (Turn t : turns) {
+            written |= t.before().containsKey(file);
+        }
+        if (!written) {
+            return;
+        }
+        String old = reviewed.put(file, baseline);
+        heldChars += baseline.length() - (old == null ? 0 : old.length());
+        trim(null);
+        changed();
+    }
+
     /** A review of agent changes opened showing these files as these texts: they are what you have seen. */
     synchronized void markReviewed(Map<Path, String> texts) {
         for (Map.Entry<Path, String> e : texts.entrySet()) {
@@ -178,6 +213,7 @@ final class AgentChangeSets {
             heldChars += e.getValue().length() - (old == null ? 0 : old.length());
         }
         trim(null);
+        changed();
     }
 
     /**
@@ -250,6 +286,7 @@ final class AgentChangeSets {
 
     /** Keeps {@code text} as {@code file}'s text before {@code t}; true on the turn's first write to it. */
     private boolean remember(Turn t, Path file, @Nullable String text) {
+        changed(); // a write: what is left to review may have changed, first write or not
         if (t.before().containsKey(file)) {
             return false;
         }
