@@ -252,6 +252,40 @@ class AgentComposerFxTest {
     }
 
     @Test
+    void pastedFilesAreAttachedAndPastedTextStaysText(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path a = java.nio.file.Files.writeString(dir.resolve("a.txt"), "a");
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            javafx.scene.input.Clipboard clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+            javafx.scene.input.ClipboardContent files = new javafx.scene.input.ClipboardContent();
+            files.putFiles(List.of(a.toFile()));
+            clipboard.setContent(files);
+            assertTrue(panel.pasteAttachments(clipboard));
+            assertEquals(List.of(AgentMention.upload(a)), panel.mentions());
+            assertTrue(chipsText(panel).contains("📎 a.txt"), chipsText(panel));
+            javafx.scene.input.ClipboardContent text = new javafx.scene.input.ClipboardContent();
+            text.putString("just text");
+            clipboard.setContent(text);
+            assertFalse(panel.pasteAttachments(clipboard), "text is the prompt's own paste");
+            assertEquals(1, panel.mentions().size());
+        });
+    }
+
+    @Test
+    void aPastedPictureIsSavedAndAttached(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path saved = dir.resolve("pasted.png");
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.setPictureSaver((image, then) -> then.accept(saved));
+            javafx.scene.input.ClipboardContent picture = new javafx.scene.input.ClipboardContent();
+            picture.putImage(new javafx.scene.image.WritableImage(4, 4));
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(picture);
+            assertTrue(panel.pasteAttachments(javafx.scene.input.Clipboard.getSystemClipboard()));
+            assertEquals(List.of(AgentMention.upload(saved)), panel.mentions());
+        });
+    }
+
+    @Test
     void aTriggerIsAnAtWordAnywhereOrASlashAtTheStart() {
         assertEquals(new AgentPanel.Trigger('@', 4, "fo"), AgentPanel.trigger("see @fo", 7));
         assertEquals(new AgentPanel.Trigger('@', 0, ""), AgentPanel.trigger("@", 1));

@@ -247,6 +247,19 @@ class AcpJsonTest {
     }
 
     @Test
+    void anImageAttachmentIsAnImageBlock() {
+        AcpJson.Attachment shot = AcpJson.Attachment.image("file:///p/shot.png", "shot.png", "image/png", "QUJD");
+        assertTrue(shot.isImage());
+        assertFalse(new AcpJson.Attachment("file:///p/a.txt", "a.txt", "x").isImage());
+        JsonNode block = AcpJson.promptParams(m, "s", "see", List.of(shot), false)
+                .get("prompt")
+                .get(1);
+        assertEquals("image", block.get("type").asText());
+        assertEquals("image/png", block.get("mimeType").asText());
+        assertEquals("QUJD", block.get("data").asText());
+    }
+
+    @Test
     void parsesPlanEntries() throws Exception {
         AcpJson.Update u = AcpJson.parseUpdate(
                 m.readTree("{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":"

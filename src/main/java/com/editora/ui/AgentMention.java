@@ -29,6 +29,27 @@ record AgentMention(
         SELECTION,
         PROBLEMS_FILE,
         PROBLEMS_PROJECT,
-        GIT_DIFF
+        GIT_DIFF,
+        /** A file from anywhere on disk the user attached (📎, dropped or pasted): its text, or an image. */
+        UPLOAD
+    }
+
+    /** The file extensions sent as images (to an agent that takes them). */
+    static final java.util.Set<String> IMAGE_EXTENSIONS = java.util.Set.of("png", "jpg", "jpeg", "gif", "webp");
+
+    /** Whether {@code file} is sent as an image: by its extension. Pure. */
+    static boolean isImage(Path file) {
+        Path name = file.getFileName();
+        String n = name == null ? "" : name.toString().toLowerCase(java.util.Locale.ROOT);
+        int dot = n.lastIndexOf('.');
+        return dot >= 0 && IMAGE_EXTENSIONS.contains(n.substring(dot + 1));
+    }
+
+    /** The chip of a file the user attached: "📎 name" (🖼 for an image), its folder as the detail. */
+    static AgentMention upload(Path file) {
+        Path name = file.getFileName();
+        Path parent = file.getParent();
+        String label = (isImage(file) ? "🖼 " : "📎 ") + (name == null ? file.toString() : name.toString());
+        return new AgentMention(Kind.UPLOAD, label, parent == null ? "" : parent.toString(), file, 0, null);
     }
 }

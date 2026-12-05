@@ -20,8 +20,10 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -310,6 +312,26 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         chips.getStyleClass().add("agent-chips");
         chips.setHgap(4);
         chips.setVgap(4);
+        attachButton.setText(tr("agent.attachFiles"));
+        attachButton.getStyleClass().addAll("flat", "small", "agent-add-context");
+        attachButton.setFocusTraversable(false);
+        Icons.name(attachButton, tr("agent.attachFilesTip"));
+        attachButton.setOnAction(e -> chooseFiles());
+        // Files dropped anywhere on the panel are attached; a file or a picture pasted into the prompt too.
+        addEventHandler(DragEvent.DRAG_OVER, e -> {
+            if (e.getDragboard().hasFiles()) {
+                e.acceptTransferModes(TransferMode.COPY);
+                e.consume();
+            }
+        });
+        addEventHandler(DragEvent.DRAG_DROPPED, e -> {
+            boolean done = e.getDragboard().hasFiles();
+            if (done) {
+                e.getDragboard().getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
+            }
+            e.setDropCompleted(done);
+            e.consume();
+        });
         addContextButton.setText(tr("agent.addContext"));
         addContextButton.getStyleClass().addAll("flat", "small", "agent-add-context");
         addContextButton.setFocusTraversable(false);
@@ -571,6 +593,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final Label sessionTitle = new Label();
     private final FlowPane chips = new FlowPane();
     private final Button addContextButton = new Button();
+    private final Button attachButton = new Button();
+    /** Saves a pasted picture to a file of its own, off the FX thread, and answers it (null: not saved). */
+    private java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>>
+            savePicture = (image, then) -> then.accept(null);
+
     private final ProgressBar meter = new ProgressBar(0);
     private String meterText = "";
     private final AgentSuggestions suggestions = new AgentSuggestions();
@@ -726,7 +753,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             true));
         }
-        chips.getChildren().add(addContextButton);
+        chips.getChildren().addAll(addContextButton, attachButton);
     }
 
     /**
@@ -752,7 +779,54 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return chip;
     }
 
+    /** Sets how a pasted picture is saved to a file to attach. */
+    void setPictureSaver(
+            java.util.function.BiConsumer<javafx.scene.image.Image, Consumer<java.nio.file.@Nullable Path>> saver) {
+        this.savePicture = saver;
+    }
+
+    /** 📎: a file chooser, several files at once, any folder; each becomes a chip. */
+    private void chooseFiles() {
+        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        chooser.setTitle(tr("agent.attachFilesTitle"));
+        List<java.io.File> files = chooser.showOpenMultipleDialog(
+                getScene() == null ? null : getScene().getWindow());
+        if (files != null) {
+            files.forEach(f -> addMention(AgentMention.upload(f.toPath())));
+        }
+    }
+
+    /**
+     * A paste into the prompt that carries files (copied in a file manager) or a picture (a screenshot) and no text
+     * attaches them instead. True when it did.
+     */
+    boolean pasteAttachments(Clipboard clipboard) {
+        if (clipboard.hasString() && !clipboard.hasFiles()) {
+            return false; // text: the prompt's own paste
+        }
+        if (clipboard.hasFiles()) {
+            clipboard.getFiles().forEach(f -> addMention(AgentMention.upload(f.toPath())));
+            return true;
+        }
+        if (clipboard.hasImage()) {
+            javafx.scene.image.Image image = clipboard.getImage();
+            savePicture.accept(image, saved -> {
+                if (saved != null) {
+                    addMention(AgentMention.upload(saved));
+                }
+            });
+            return true;
+        }
+        return false;
+    }
+
     private void onInputKey(KeyEvent e) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown()) {
+            if (pasteAttachments(Clipboard.getSystemClipboard())) {
+                e.consume();
+                return;
+            }
+        }
         if (suggestions.showing()) {
             switch (e.getCode()) {
                 case DOWN -> suggestions.move(1);

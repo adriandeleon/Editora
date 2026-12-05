@@ -182,4 +182,20 @@ class AgentIdeFxTest {
             assertFalse(seg.getStyleClass().contains("needs-you"));
         });
     }
+
+    @Test
+    void aPastedPictureIsWrittenAsAPngOfItsOwn() throws Exception {
+        java.nio.file.Path[] saved = new java.nio.file.Path[1];
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.image.WritableImage image = new javafx.scene.image.WritableImage(3, 2);
+            image.getPixelWriter().setArgb(1, 1, 0xFF336699);
+            AgentCoordinator.savePicture(image, file -> saved[0] = file);
+        });
+        FxTestSupport.drainFx();
+        java.awt.image.BufferedImage back = javax.imageio.ImageIO.read(saved[0].toFile());
+        assertEquals(3, back.getWidth());
+        assertEquals(2, back.getHeight());
+        assertEquals(0xFF336699, back.getRGB(1, 1));
+        assertTrue(saved[0].getFileName().toString().endsWith(".png"));
+    }
 }
