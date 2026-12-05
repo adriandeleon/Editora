@@ -37,6 +37,9 @@ final class EditorTabListeners {
         mc.editorArea.setTabMaterializer(tab -> mc.sessions.materialize(tab, true));
         mc.editorArea.addSelectionListener((obs, was, now) -> mc.findBar.onActiveBufferChanged());
         mc.editorArea.addSelectionListener((obs, was, now) -> mc.agentCoordinator.activeBufferChanged());
+        // A file an agent changed shows its unreviewed changes in the gutter when it comes to front.
+        mc.editorArea.addSelectionListener(
+                (obs, was, now) -> mc.agentReview().bufferShown(MainController.bufferOf(now)));
         mc.editorArea.addSelectionListener((obs, was, now) -> {
             if (now != null) {
                 mru.remove(now);

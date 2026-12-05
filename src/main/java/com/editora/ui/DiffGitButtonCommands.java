@@ -71,6 +71,19 @@ final class DiffGitButtonCommands {
                 () -> mc.diffCoordinator.openAgentChangesSinceReview(mc.agentChanges.sinceReview())));
         mc.registry.register(Command.of(
                 "agent.revertTurn", () -> chooseTurn(mc, "command.agent.revertTurn", mc.diffCoordinator::revertTurn)));
+        // One agent change at a time, in the editor: the gutter's amber marks (AgentReviewCoordinator).
+        mc.registry.register(
+                Command.of("agent.peekChange", () -> mc.agentReview().peekChange()));
+        mc.registry.register(
+                Command.of("agent.keepChange", () -> mc.agentReview().keepChange()));
+        mc.registry.register(
+                Command.of("agent.undoChange", () -> mc.agentReview().undoChange()));
+        mc.registry.register(
+                Command.of("agent.nextChange", () -> mc.agentReview().stepChange(true)));
+        mc.registry.register(
+                Command.of("agent.previousChange", () -> mc.agentReview().stepChange(false)));
+        mc.registry.register(Command.of("agent.keepFile", () -> mc.agentReview().keepFile()));
+        mc.registry.register(Command.of("agent.undoFile", () -> mc.agentReview().undoFile()));
 
         mc.registry.register(Command.of(
                 "diff.addChangeToAgentPrompt",

@@ -358,6 +358,20 @@ which keeps the file as it was, and each Claude Code turn becomes one turn here.
 an AI Agent turn ends with a bar whose **Review** and **Undo** do what the two
 commands below do for that turn.
 
+- **In the editor**, every line an agent changed that you have not reviewed
+  has an amber mark in the gutter, beside the Git bar (a wedge where it
+  removed lines), and in the minimap. The marks compare the file with the text
+  you last reviewed, so they stay right as you type. Click a mark, or use
+  **Agent: Peek Change** (`agent.peekChange`), for a card showing what the
+  change replaced, with **Keep** (the mark goes, the text stays) and **Undo**
+  (the old lines come back as one edit, which Edit → Undo takes back).
+  **Agent: Next Change** and **Agent: Previous Change** move between them;
+  **Agent: Keep Change**, **Agent: Undo Change**, **Agent: Keep All Changes in
+  File** and **Agent: Undo All Changes in File** work at the caret or on the
+  whole file. Your own edits inside an agent change count as part of it until
+  you keep it. For a file the agent created, Undo All shows the file in the
+  Project tree for its Delete there. The marks last until you keep the
+  changes or close Editora, and reach back over the last 20 turns.
 - **Agent: Review Changes** opens the latest turn that changed files as one
   review tab: each file before the turn, against the file now. The right side
   is your file, so you can take back a single change from the left, as in any
@@ -386,7 +400,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

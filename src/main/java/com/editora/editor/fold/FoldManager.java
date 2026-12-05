@@ -218,6 +218,14 @@ public final class FoldManager {
     private IntFunction<String> changeTooltip = i -> null;
     /** A line's change bar was clicked. */
     private IntConsumer onChangeClick = i -> {};
+    /** Whether the buffer has agent changes not reviewed yet (reserve the agent slot). */
+    private BooleanSupplier agentEnabled = () -> false;
+    /** CSS style class for a line's agent mark ({@code agent-change}, {@code agent-change-deleted}) or {@code null}. */
+    private IntFunction<String> agentClass = i -> null;
+    /** The agent mark's tooltip, or {@code null}. */
+    private IntFunction<String> agentTooltip = i -> null;
+    /** A line's agent mark was clicked. */
+    private IntConsumer onAgentClick = i -> {};
     /** Whether a coverage report speaks of this file (reserve the coverage slot). */
     private BooleanSupplier coverageEnabled = () -> false;
     /** CSS style class for a line's coverage mark (e.g. {@code coverage-missed}), or {@code null} for none. */
@@ -977,6 +985,22 @@ public final class FoldManager {
         this.changeBarsEnabled = enabled == null ? () -> false : enabled;
         this.changeClass = classFor == null ? i -> null : classFor;
         this.changeTooltip = tooltipFor == null ? i -> null : tooltipFor;
+    }
+
+    /**
+     * Wires the agent column, between coverage and the Git change bars: {@code enabled} reserves its slot on every
+     * row while the buffer has agent changes you have not reviewed, {@code classFor} gives a line's mark, and
+     * {@code onClick} opens the change on that line.
+     */
+    public void setAgentHook(
+            BooleanSupplier enabled,
+            IntFunction<String> classFor,
+            IntFunction<String> tooltipFor,
+            IntConsumer onClick) {
+        this.agentEnabled = enabled;
+        this.agentClass = classFor;
+        this.agentTooltip = tooltipFor;
+        this.onAgentClick = onClick;
     }
 
     /**
@@ -2248,6 +2272,42 @@ public final class FoldManager {
                 }
             }
             box.getChildren().add(mark);
+        }
+
+        // Agent change: an amber stripe for a line an agent changed that you have not reviewed (a wedge on the row's
+        // top
+        // edge for lines it removed above), beside the Git bar; a click opens the change with Keep and Undo.
+        if (agentEnabled.getAsBoolean()) {
+            String cls = agentClass.apply(idx);
+            StackPane agentBar = new StackPane();
+            agentBar.getStyleClass().add("agent-change-bar");
+            double width = cls == null ? CHANGE_SLOT_WIDTH : CHANGE_HIT_WIDTH;
+            agentBar.setMinWidth(width);
+            agentBar.setPrefWidth(width);
+            agentBar.setMaxWidth(width);
+            agentBar.setMaxHeight(Double.MAX_VALUE);
+            if (cls != null) {
+                agentBar.getStyleClass().add(cls);
+                HBox.setMargin(agentBar, new Insets(0, 0, 0, CHANGE_SLOT_WIDTH - CHANGE_HIT_WIDTH));
+                if (cls.equals("agent-change-deleted")) {
+                    Polygon wedge = new Polygon(0, 0, CHANGE_HIT_WIDTH, 0, CHANGE_HIT_WIDTH, CHANGE_HIT_WIDTH);
+                    wedge.getStyleClass().add("agent-change-wedge");
+                    StackPane.setAlignment(wedge, Pos.TOP_RIGHT);
+                    agentBar.getChildren().add(wedge);
+                }
+                ownPointer(agentBar);
+                agentBar.setOnMouseClicked(e -> {
+                    if (e.getButton() == MouseButton.PRIMARY) {
+                        onAgentClick.accept(idx);
+                        e.consume();
+                    }
+                });
+                String tip = agentTooltip.apply(idx);
+                if (tip != null && !tip.isBlank()) {
+                    LazyTooltip.install(agentBar, () -> tip, null);
+                }
+            }
+            box.getChildren().add(agentBar);
         }
 
         // Git change bar: a thin full-height stripe at the gutter's inner edge (next to the text),

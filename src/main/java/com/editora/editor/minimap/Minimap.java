@@ -170,6 +170,11 @@ public final class Minimap extends Region {
     private int[] gitMarks = NO_GIT_MARKS;
     private boolean gitMarksStale;
     private static final int[] NO_GIT_MARKS = new int[0];
+    /** The agent changes not reviewed yet, as {@code {line, count, kind}} triples, beside the Git stripe in amber. */
+    private Supplier<int[]> agentMarkSource = () -> NO_GIT_MARKS;
+
+    private int[] agentMarks = NO_GIT_MARKS;
+    private boolean agentMarksStale;
     /** Added / modified / deleted, indexed by {@link GitHunk.Kind#ordinal()}; resolved per editor theme. */
     private final Color[] gitColors = new Color[3];
 
@@ -231,6 +236,8 @@ public final class Minimap extends Region {
         second.lintEnabled = lintEnabled;
         second.gitMarkSource = gitMarkSource;
         second.gitMarksStale = true;
+        second.agentMarkSource = agentMarkSource;
+        second.agentMarksStale = true;
         second.setRenderingActive(renderingActive);
         follower = second;
         return second;
@@ -300,6 +307,56 @@ public final class Minimap extends Region {
         }
         gitMarksStale = true;
         repaintStripes();
+    }
+
+    /** Sets where the agent change marks come from; they are read on the next repaint. */
+    public void setAgentMarks(Supplier<int[]> source) {
+        agentMarkSource = source == null ? () -> NO_GIT_MARKS : source;
+        agentMarksChanged();
+    }
+
+    /** The agent marks changed: re-read them on the next repaint. */
+    public void agentMarksChanged() {
+        if (follower != null) {
+            follower.agentMarksChanged();
+        }
+        if (agentMarksStale) {
+            return;
+        }
+        agentMarksStale = true;
+        repaintStripes();
+    }
+
+    /** The agent marks as last drawn (tests). */
+    int[] agentMarksForTest() {
+        refreshAgentMarks();
+        return agentMarks;
+    }
+
+    private void refreshAgentMarks() {
+        if (agentMarksStale) {
+            agentMarksStale = false;
+            int[] now = agentMarkSource.get();
+            agentMarks = now == null ? NO_GIT_MARKS : now;
+        }
+    }
+
+    /**
+     * Draws the agent changes not reviewed yet as an amber stripe just right of the Git one: one run per change, at
+     * least two pixels tall.
+     */
+    private void drawAgentStripes(GraphicsContext g, double h, int total, double rowHeight) {
+        refreshAgentMarks();
+        int[] marks = agentMarks;
+        if (marks.length == 0 || total == 0) {
+            return;
+        }
+        g.setFill(warningStripe);
+        for (int i = 0; i + 2 < marks.length; i += 3) {
+            double markH = Math.max(2.0, marks[i + 1] * rowHeight);
+            double y = Math.rint(clamp(marks[i], total) * rowHeight);
+            g.fillRect(GIT_STRIPE_WIDTH + 1, Math.max(0, Math.min(y, h - markH)), GIT_STRIPE_WIDTH, Math.ceil(markH));
+        }
     }
 
     /** The marks as last drawn — the test seam for "they follow the buffer". */
@@ -951,6 +1008,7 @@ public final class Minimap extends Region {
         drawDiagnosticStripes(g, w, h, total, rowHeight);
         drawLintStripes(g, w, h, total, rowHeight);
         drawGitStripes(g, h, total, rowHeight);
+        drawAgentStripes(g, h, total, rowHeight);
         drawTodoStripes(g, h, total, rowHeight);
         drawPeerMarks(g, w, h, total, rowHeight);
     }
@@ -1012,6 +1070,7 @@ public final class Minimap extends Region {
         drawDiagnosticStripes(g, w, h, total, rowHeight);
         drawLintStripes(g, w, h, total, rowHeight);
         drawGitStripes(g, h, total, rowHeight);
+        drawAgentStripes(g, h, total, rowHeight);
         drawTodoStripes(g, h, total, rowHeight);
         drawPeerMarks(g, w, h, total, rowHeight);
     }

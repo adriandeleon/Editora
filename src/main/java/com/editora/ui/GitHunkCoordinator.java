@@ -183,7 +183,7 @@ final class GitHunkCoordinator {
      * Where the card goes for a change on lines {@code first…last}: {@code {x, belowY, aboveY}} in scene
      * coordinates, from the part of it that is on screen; {@code null} when none of it is.
      */
-    private static double @Nullable [] anchor(CodeArea area, int first, int last) {
+    static double @Nullable [] anchor(CodeArea area, int first, int last) {
         try {
             int top = Math.max(first, area.firstVisibleParToAllParIndex());
             int bottom = Math.min(last, area.lastVisibleParToAllParIndex());

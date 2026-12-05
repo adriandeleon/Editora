@@ -64,6 +64,7 @@ final class BufferWiring {
         b.notes.setOnSpansChanged(b.noteOverlay::refresh);
         b.gitLines.attach(b.folds); // change bars: slot reserved only while tracking is on; hunk text on hover
         b.coverage.attach(b.folds); // coverage marks: slot reserved only while a report speaks of the file
+        b.agentChanges.attach(b.folds); // agent marks: slot reserved only while agent changes wait for review
         // Gutter Run glyph: reserved for a runnable file — one entry line for a script, or one per
         // request for a .http file.
         b.folds.setRunHooks(
