@@ -215,6 +215,38 @@ class AcpJsonTest {
     }
 
     @Test
+    void attachmentsAreLinksOrEmbeddedTextOrTextBlocks() {
+        List<AcpJson.Attachment> atts = List.of(
+                new AcpJson.Attachment("file:///p/A.java", "A.java", null),
+                new AcpJson.Attachment("editora:problems", "Problems", "A.java:3 error: x"));
+        JsonNode embedded = AcpJson.promptParams(m, "s", "look", atts, true).get("prompt");
+        assertEquals(3, embedded.size());
+        assertEquals("look", embedded.get(0).get("text").asText());
+        assertEquals("resource_link", embedded.get(1).get("type").asText());
+        assertEquals("file:///p/A.java", embedded.get(1).get("uri").asText());
+        assertEquals("resource", embedded.get(2).get("type").asText());
+        assertEquals(
+                "A.java:3 error: x", embedded.get(2).get("resource").get("text").asText());
+        JsonNode plain = AcpJson.promptParams(m, "s", "look", atts, false).get("prompt");
+        assertEquals("text", plain.get(2).get("type").asText(), "an agent without embeddedContext gets text");
+        assertTrue(plain.get(2).get("text").asText().contains("A.java:3 error: x"));
+    }
+
+    @Test
+    void availableCommandsDropTheirSlashAndKeepTheHint() throws Exception {
+        List<AcpJson.AvailableCommand> cmds = AcpJson.parseAvailableCommands(m.readTree("""
+                {"sessionUpdate":"available_commands_update","availableCommands":[
+                  {"name":"compact","description":"Compact the chat"},
+                  {"name":"/review","description":"Review","input":{"hint":"what to review"}},
+                  {"description":"no name"}]}"""));
+        assertEquals(
+                List.of(
+                        new AcpJson.AvailableCommand("compact", "Compact the chat", null),
+                        new AcpJson.AvailableCommand("review", "Review", "what to review")),
+                cmds);
+    }
+
+    @Test
     void parsesPlanEntries() throws Exception {
         AcpJson.Update u = AcpJson.parseUpdate(
                 m.readTree("{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":"

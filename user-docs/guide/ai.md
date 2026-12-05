@@ -157,6 +157,24 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - A turn that changed files ends with a bar: how many files, the lines added
   and removed, a link to each file, **Review** (the files before the turn
   against now, in one diff tab) and **Undo** (puts them back, after asking).
+- Over the prompt, chips show what goes with it. The first names the file and
+  line (or the selected lines) the editor sends as context; its × keeps the
+  context out of the next prompt only. **@ Add context**, or typing `@`, opens
+  a list to attach more: the selection, the problems in the active file or in
+  all open files, the Git changes against `HEAD`, and project files and
+  symbols from the [project index](/docs/code-navigation#go-to-symbol-in-project). Up and Down move in the list,
+  Enter or Tab attaches, Esc closes it. A file or a symbol is sent as a link
+  the agent reads; the selection, problems and Git changes are sent as text.
+- Typing `/` at the start of the prompt lists commands: `/new`, `/model`,
+  `/mode`, `/agent`, `/history`, `/review`, `/undo`, `/copy`, and the commands
+  the agent offers (an agent's own command is typed out for you to send).
+- Up at the start of the prompt brings back the prompts you sent; Down at its
+  end goes forward again, back to what you were writing.
+- A prompt sent while a turn runs waits as a **Next:** chip and is sent when
+  the turn ends; its × drops it.
+- The header shows the session's title (its first prompt). Under the prompt
+  are the mode, the model, what the session has used and cost, and a bar of
+  how full the model's context window is (amber past 70%, red past 90%).
 - Point at a reply to show its **Copy** button, or right-click a reply or a
   prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
   Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.

@@ -140,6 +140,11 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public IndexCoordinator.@Nullable Corpus searchCorpus() {
+        return mc.indexCoordinator.corpus();
+    }
+
+    @Override
     public void reviewTurn(AgentChangeSets.Turn turn) {
         mc.diffCoordinator.openAgentChanges(turn);
     }

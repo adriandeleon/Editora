@@ -1,0 +1,265 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.event.Event;
+import javafx.scene.Scene;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.FlowPane;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The Agent prompt: @ attaches, / runs, Up recalls, a prompt typed during a turn waits for it, chips show it all. */
+@Tag("fx")
+class AgentComposerFxTest {
+
+    @BeforeAll
+    static void bootToolkit() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    private static final AgentMention FOO =
+            new AgentMention(AgentMention.Kind.FILE, "Foo.java", "src/app", Path.of("/p/src/app/Foo.java"), 0, null);
+
+    private final List<AgentPanel.Outgoing> sent = new ArrayList<>();
+    private final List<String> queries = new ArrayList<>();
+
+    private AgentPanel panel() {
+        AgentPanel panel = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
+        panel.setOnSend(text -> sent.add(panel.takeOutgoing()));
+        panel.setMentionSource((query, then) -> {
+            queries.add(query);
+            then.accept("foo".startsWith(query.toLowerCase()) ? List.of(FOO) : List.of());
+        });
+        new Scene(panel, 500, 600);
+        input(panel).requestFocus();
+        return panel;
+    }
+
+    private static TextArea input(AgentPanel panel) {
+        return FxTestSupport.field(panel, "input");
+    }
+
+    private static void type(AgentPanel panel, String text) {
+        TextArea in = input(panel);
+        in.requestFocus();
+        in.insertText(in.getCaretPosition(), text);
+    }
+
+    private static void key(AgentPanel panel, KeyCode code) {
+        TextArea in = input(panel);
+        Event.fireEvent(in, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    private static String chipsText(AgentPanel panel) {
+        FlowPane chips = FxTestSupport.field(panel, "chips");
+        StringBuilder sb = new StringBuilder();
+        for (var n : chips.lookupAll(".agent-chip-label")) {
+            sb.append(((javafx.scene.control.Label) n).getText()).append('|');
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void anAtWordOffersMentionsAndEnterAttachesOneAsAChip() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "explain @fo");
+            assertEquals("fo", queries.get(queries.size() - 1));
+            assertTrue(panel.suggestions().showing());
+            assertEquals("Foo.java", panel.suggestions().items().get(0).title());
+            key(panel, KeyCode.ENTER);
+            assertFalse(panel.suggestions().showing());
+            assertEquals("explain ", input(panel).getText(), "the @word is gone");
+            assertEquals(List.of(FOO), panel.mentions());
+            assertTrue(chipsText(panel).contains("Foo.java"), chipsText(panel));
+
+            type(panel, "please");
+            key(panel, KeyCode.ENTER);
+            assertEquals(1, sent.size());
+            assertEquals("explain please", sent.get(0).text());
+            assertEquals(List.of(FOO), sent.get(0).mentions());
+            assertTrue(panel.mentions().isEmpty(), "the chips went with the prompt");
+        });
+    }
+
+    @Test
+    void escClosesTheListAndAnUnmatchedWordShowsNone() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "@f");
+            assertTrue(panel.suggestions().showing());
+            key(panel, KeyCode.ESCAPE);
+            assertFalse(panel.suggestions().showing());
+            type(panel, "zz");
+            assertFalse(panel.suggestions().showing(), "nothing matches @fzz");
+        });
+    }
+
+    @Test
+    void aSlashAtTheStartOffersCommandsAndEnterRunsALocalOne() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            int[] ran = {0};
+            panel.setSlashSource(() -> List.of(
+                    new AgentPanel.SlashCommand("new", "Start a new session", () -> ran[0]++),
+                    new AgentPanel.SlashCommand("compact", "Compact the chat", null)));
+            type(panel, "/n");
+            assertEquals(
+                    List.of("/new"),
+                    panel.suggestions().items().stream()
+                            .map(AgentSuggestions.Suggestion::title)
+                            .toList());
+            key(panel, KeyCode.ENTER);
+            assertEquals(1, ran[0]);
+            assertEquals("", input(panel).getText());
+            assertTrue(sent.isEmpty(), "running a command sends nothing");
+
+            type(panel, "/c");
+            key(panel, KeyCode.TAB);
+            assertEquals("/compact ", input(panel).getText(), "the agent's own command is typed out for it");
+        });
+    }
+
+    @Test
+    void upAndDownWalkThePromptsSentAndKeepTheDraft() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "first");
+            key(panel, KeyCode.ENTER);
+            type(panel, "second");
+            key(panel, KeyCode.ENTER);
+            type(panel, "draft");
+            input(panel).positionCaret(0);
+            key(panel, KeyCode.UP);
+            assertEquals("second", input(panel).getText());
+            input(panel).positionCaret(0);
+            key(panel, KeyCode.UP);
+            assertEquals("first", input(panel).getText());
+            input(panel).positionCaret(input(panel).getLength());
+            key(panel, KeyCode.DOWN);
+            assertEquals("second", input(panel).getText());
+            input(panel).positionCaret(input(panel).getLength());
+            key(panel, KeyCode.DOWN);
+            assertEquals("draft", input(panel).getText());
+        });
+    }
+
+    @Test
+    void aPromptSentDuringATurnWaitsForItsEnd() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.setBusy(true);
+            type(panel, "and then this");
+            key(panel, KeyCode.ENTER);
+            assertTrue(sent.isEmpty());
+            assertNotNull(panel.queued());
+            assertTrue(chipsText(panel).contains(tr("agent.queued", "and then this")), chipsText(panel));
+            panel.setBusy(false);
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, sent.size());
+            assertEquals("and then this", sent.get(0).text());
+        });
+    }
+
+    @Test
+    void theContextChipCanKeepTheContextOutOfOnePrompt() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.setContextLabel("Foo.java:42");
+            assertTrue(chipsText(panel).contains("Foo.java:42"));
+            FlowPane chips = FxTestSupport.field(panel, "chips");
+            ((javafx.scene.control.Button) chips.lookup(".agent-chip.context .agent-chip-remove")).fire();
+            assertFalse(panel.contextIncluded());
+            assertTrue(chipsText(panel).contains(tr("agent.contextOff", "Foo.java:42")), chipsText(panel));
+            type(panel, "no context please");
+            key(panel, KeyCode.ENTER);
+            assertFalse(sent.get(0).context());
+            assertTrue(panel.contextIncluded(), "the next prompt takes it again");
+            panel.setContextLabel(null);
+            assertFalse(chipsText(panel).contains("Foo.java"));
+        });
+    }
+
+    @Test
+    void theMeterAndTheTitleShowAndClearWithTheSession() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            javafx.scene.control.ProgressBar meter = FxTestSupport.field(panel, "meter");
+            assertFalse(meter.isVisible());
+            panel.setContextUse(96_000, 128_000);
+            assertTrue(meter.isVisible());
+            assertEquals(0.75, meter.getProgress(), 1e-9);
+            assertTrue(meter.getStyleClass().contains("filling"));
+            panel.setSessionTitle("Rename Foo");
+            assertEquals("Rename Foo", panel.sessionTitle());
+            panel.clearTranscript();
+            assertFalse(meter.isVisible());
+            assertEquals("", panel.sessionTitle());
+        });
+    }
+
+    @Test
+    void theChipSaysTheLineOrTheSelectedLines() {
+        assertEquals("Foo.java:42", AgentCoordinator.contextChipText("Foo.java", 42, 0, 0));
+        assertEquals("Foo.java:12–20", AgentCoordinator.contextChipText("Foo.java", 20, 12, 20));
+        assertEquals("Foo.java:12", AgentCoordinator.contextChipText("Foo.java", 12, 12, 12), "one line selected");
+        assertEquals("", AgentCoordinator.attachedLine(List.of()));
+        assertEquals("\n" + tr("agent.attached", "Foo.java"), AgentCoordinator.attachedLine(List.of(FOO)));
+    }
+
+    @Test
+    void filesAndSymbolsGoAsLinksAndASelectionAsText() throws Exception {
+        AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), new AgentPermissionFxTest.Ops());
+        Path folder = Path.of("/p");
+        List<com.editora.agent.AcpJson.Attachment> atts = coordinator.attachments(
+                List.of(
+                        FOO,
+                        new AgentMention(
+                                AgentMention.Kind.SYMBOL, "Foo.bar", "method", Path.of("/p/src/app/Foo.java"), 7, null),
+                        new AgentMention(
+                                AgentMention.Kind.SELECTION,
+                                tr("agent.mention.selection"),
+                                "Foo.java:3",
+                                Path.of("/p/src/app/Foo.java"),
+                                3,
+                                "int x;"),
+                        new AgentMention(AgentMention.Kind.PROBLEMS_PROJECT, "Problems", "", null, 0, null)),
+                folder);
+        assertEquals(
+                Path.of("/p/src/app/Foo.java").toUri().toString(), atts.get(0).uri());
+        assertEquals(Path.of("src/app/Foo.java").toString(), atts.get(0).name());
+        assertNull(atts.get(0).text(), "a file is a link the agent reads");
+        assertTrue(atts.get(1).uri().endsWith("#L7"), atts.get(1).uri());
+        assertNull(atts.get(1).text());
+        assertEquals("int x;", atts.get(2).text());
+        assertEquals(tr("agent.mention.noProblems"), atts.get(3).text(), "no window: nothing reported");
+    }
+
+    @Test
+    void aTriggerIsAnAtWordAnywhereOrASlashAtTheStart() {
+        assertEquals(new AgentPanel.Trigger('@', 4, "fo"), AgentPanel.trigger("see @fo", 7));
+        assertEquals(new AgentPanel.Trigger('@', 0, ""), AgentPanel.trigger("@", 1));
+        assertEquals(new AgentPanel.Trigger('/', 0, "mo"), AgentPanel.trigger("/mo", 3));
+        assertNull(AgentPanel.trigger("a/b", 3), "a slash inside a word is not a command");
+        assertNull(AgentPanel.trigger("x /mo", 5), "a command only at the start");
+        assertNull(AgentPanel.trigger("mail@host", 9), "an @ inside a word is not a mention");
+        assertNull(AgentPanel.trigger("@fo bar", 7), "the caret is past the word");
+        assertNull(AgentPanel.trigger("", 0));
+    }
+}

@@ -15,12 +15,14 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -237,13 +239,18 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         iconButton(stopButton, Icons.debugStop(), onStop);
         CommandTips.name(stopButton, "agent.stop");
         stopButton.setDisable(true);
+        status.setMinWidth(Region.USE_PREF_SIZE);
+        agentLabel.setMinWidth(Region.USE_PREF_SIZE);
+        sessionTitle.getStyleClass().add("agent-session-title");
+        sessionTitle.setMinWidth(0);
+        sessionTitle.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        HBox.setHgrow(sessionTitle, Priority.SOMETIMES);
+        LazyTooltip.install(sessionTitle, sessionTitle::getText);
         HBox header = UiZoom.spacing(
                 new HBox(
                         status,
                         agentLabel,
-                        modelLabel,
-                        modeLabel,
-                        usageLabel,
+                        sessionTitle,
                         spacer(),
                         detachButton,
                         historyButton,
@@ -280,16 +287,36 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         input.setWrapText(true);
         input.setPrefRowCount(3);
         input.getStyleClass().add("agent-input");
-        // Chat convention: Enter sends, Shift+Enter inserts a newline; Esc stops an in-flight turn.
-        input.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
-                e.consume();
-                send();
-            } else if (e.getCode() == KeyCode.ESCAPE && busy) {
-                e.consume();
-                onStop.run();
+        // Chat convention: Enter sends, Shift+Enter inserts a newline; Esc stops an in-flight turn. While the @ or /
+        // list shows, its keys go to it. Up at the start of the prompt (Down at its end) walks the prompts sent.
+        input.addEventFilter(KeyEvent.KEY_PRESSED, this::onInputKey);
+        input.textProperty().addListener((obs, was, now) -> updateSuggestions());
+        input.caretPositionProperty().addListener((obs, was, now) -> updateSuggestions());
+        input.focusedProperty().addListener((obs, was, now) -> {
+            if (now) {
+                onComposerFocus.run(); // what the context chip names may have changed since
+            } else {
+                suggestions.hide();
             }
         });
+        chips.getStyleClass().add("agent-chips");
+        chips.setHgap(4);
+        chips.setVgap(4);
+        addContextButton.setText(tr("agent.addContext"));
+        addContextButton.getStyleClass().addAll("flat", "small", "agent-add-context");
+        addContextButton.setFocusTraversable(false);
+        addContextButton.setOnAction(e -> {
+            int at = input.getCaretPosition();
+            String text = input.getText() == null ? "" : input.getText();
+            boolean space = at > 0 && !Character.isWhitespace(text.charAt(at - 1));
+            input.insertText(at, space ? " @" : "@");
+            input.requestFocus();
+        });
+        meter.getStyleClass().add("agent-context-meter");
+        meter.setVisible(false);
+        meter.managedProperty().bind(meter.visibleProperty());
+        meter.setPrefWidth(60);
+        LazyTooltip.install(meter, () -> meterText);
         sendButton.setText(tr("agent.send"));
         sendButton.setDefaultButton(false);
         // The Send button doubles as Stop while a turn runs (ChatGPT/Claude convention — far more visible
@@ -316,9 +343,19 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         HBox inputRow = UiZoom.spacing(new HBox(input, sendButton), 6);
         inputRow.setAlignment(Pos.BOTTOM_RIGHT);
         HBox.setHgrow(input, Priority.ALWAYS);
+        // The mode keeps its width; the model and the usage give way, ending in "…", in a narrow dock.
+        modeLabel.setMinWidth(Region.USE_PREF_SIZE);
+        modelLabel.setMinWidth(0);
+        usageLabel.setMinWidth(0);
+        HBox footer = UiZoom.spacing(new HBox(modeLabel, modelLabel, spacer(), usageLabel, meter), 4);
+        footer.setAlignment(Pos.CENTER_LEFT);
+        footer.getStyleClass().add("agent-composer-footer");
+        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, inputRow, footer), 4);
+        composer.getStyleClass().add("agent-composer");
+        refreshChips();
 
         VBox.setVgrow(transcriptStack, Priority.ALWAYS);
-        getChildren().addAll(header, planBox, transcriptStack, inputRow);
+        getChildren().addAll(header, planBox, transcriptStack, composer);
         setBusy(false);
         status.setText(tr("agent.idle"));
     }
@@ -353,11 +390,372 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private void send() {
         String text = input.getText() == null ? "" : input.getText().strip();
-        if (text.isEmpty() || onSend == null || busy) {
-            return; // empty, unwired, or a turn is already running
+        if ((text.isEmpty() && mentions.isEmpty()) || onSend == null) {
+            return; // empty or unwired
         }
+        Outgoing out = new Outgoing(text, List.copyOf(mentions), contextIncluded);
         input.clear();
-        onSend.accept(text);
+        mentions.clear();
+        contextIncluded = true;
+        remember(text);
+        if (busy) {
+            queued = out; // sent when the turn ends; a second one replaces the first
+            refreshChips();
+            return;
+        }
+        refreshChips();
+        dispatch(out);
+    }
+
+    /** Sends the prompt that waited for a turn to end, unless another turn started first: then it waits again. */
+    private void sendQueued(Outgoing next) {
+        if (busy) {
+            queued = next;
+            refreshChips();
+        } else {
+            dispatch(next);
+        }
+    }
+
+    private void dispatch(Outgoing out) {
+        Consumer<String> send = onSend;
+        if (send != null) {
+            outgoing = out;
+            send.accept(out.text());
+            outgoing = null;
+        }
+    }
+
+    // --- composer: chips, @ and / suggestions, history, a queued prompt ------------------------------
+
+    /** A prompt as sent: its text, what was attached to it, and whether the editor's context goes with it. */
+    record Outgoing(String text, List<AgentMention> mentions, boolean context) {}
+
+    /** A local {@code /} command (it runs here) or one the agent offers ({@code run} null: it is typed out). */
+    record SlashCommand(
+            String name, String description, @Nullable Runnable run) {}
+
+    private final Label sessionTitle = new Label();
+    private final FlowPane chips = new FlowPane();
+    private final Button addContextButton = new Button();
+    private final ProgressBar meter = new ProgressBar(0);
+    private String meterText = "";
+    private final AgentSuggestions suggestions = new AgentSuggestions();
+    private final List<AgentMention> mentions = new ArrayList<>();
+    /** What the context chip names (the active file, the selection), or null for nothing. */
+    private @Nullable String contextLabel;
+    /** Whether the editor's context goes with the next prompt (the user may take it off for one prompt). */
+    private boolean contextIncluded = true;
+    /** The prompt typed while a turn ran, sent when it ends. */
+    private @Nullable Outgoing queued;
+    /** The prompt being sent now, for the coordinator to read its attachments ({@link #takeOutgoing}). */
+    private @Nullable Outgoing outgoing;
+    /** Prompts sent, oldest first, for Up and Down. */
+    private final List<String> history = new ArrayList<>();
+    /** Where Up and Down are in {@link #history}: its size when not walking it. */
+    private int historyAt;
+    /** The prompt being written when the walk started, put back past the newest. */
+    private String historyDraft = "";
+
+    static final int MAX_HISTORY = 100;
+
+    private Runnable onComposerFocus = () -> {};
+    private java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> mentionSource = (q, then) -> {};
+    private java.util.function.Supplier<List<SlashCommand>> slashSource = List::of;
+    /** Counts @ queries, so a late answer to an old one is dropped. */
+    private long mentionQuery;
+
+    /** The prompt being sent: its attachments and context choice; null when it was not sent from the panel. */
+    @Nullable
+    Outgoing takeOutgoing() {
+        Outgoing out = outgoing;
+        outgoing = null;
+        return out;
+    }
+
+    /** Sets what the {@code @} list offers for a query (answered on the FX thread, maybe later). */
+    void setMentionSource(java.util.function.BiConsumer<String, Consumer<List<AgentMention>>> source) {
+        this.mentionSource = source;
+    }
+
+    /** Sets what the {@code /} list offers. */
+    void setSlashSource(java.util.function.Supplier<List<SlashCommand>> source) {
+        this.slashSource = source;
+    }
+
+    /** Runs when the prompt takes the focus (the coordinator refreshes the context chip). */
+    void setOnComposerFocus(Runnable onFocus) {
+        this.onComposerFocus = onFocus;
+    }
+
+    /** Names the editor context the next prompt takes ("Foo.java:42"); null when there is none to send. */
+    void setContextLabel(@Nullable String label) {
+        if (!java.util.Objects.equals(label, contextLabel)) {
+            contextLabel = label;
+            refreshChips();
+        }
+    }
+
+    /** The session's title in the header (its first prompt); null or blank for a new session. */
+    void setSessionTitle(@Nullable String title) {
+        sessionTitle.setText(title == null ? "" : title);
+    }
+
+    String sessionTitle() {
+        return sessionTitle.getText();
+    }
+
+    /** How full the model's context window is: {@code used} of {@code size} tokens (size 0 hides the meter). */
+    void setContextUse(long used, long size) {
+        if (size <= 0) {
+            meter.setVisible(false);
+            return;
+        }
+        meter.setProgress(Math.min(1, (double) used / size));
+        meterText = tr(
+                "agent.contextMeter",
+                AgentCoordinator.compactCount(used),
+                AgentCoordinator.compactCount(size),
+                Math.round(100.0 * used / size));
+        meter.setAccessibleText(meterText);
+        meter.getStyleClass().removeAll("full", "filling");
+        double fill = (double) used / size;
+        if (fill >= 0.9) {
+            meter.getStyleClass().add("full");
+        } else if (fill >= 0.7) {
+            meter.getStyleClass().add("filling");
+        }
+        meter.setVisible(true);
+    }
+
+    /** Attaches {@code mention} to the prompt being written (once). */
+    void addMention(AgentMention mention) {
+        if (!mentions.contains(mention)) {
+            mentions.add(mention);
+            refreshChips();
+        }
+    }
+
+    List<AgentMention> mentions() {
+        return List.copyOf(mentions);
+    }
+
+    boolean contextIncluded() {
+        return contextIncluded;
+    }
+
+    /** The prompt waiting for the turn to end, or null (tests). */
+    @Nullable
+    Outgoing queued() {
+        return queued;
+    }
+
+    AgentSuggestions suggestions() {
+        return suggestions;
+    }
+
+    private void refreshChips() {
+        chips.getChildren().clear();
+        if (contextLabel != null) {
+            chips.getChildren()
+                    .add(chip(
+                            contextIncluded ? contextLabel : tr("agent.contextOff", contextLabel),
+                            contextIncluded ? "context" : "context-off",
+                            contextIncluded ? tr("agent.contextChipTip") : tr("agent.contextOffTip"),
+                            () -> {
+                                contextIncluded = !contextIncluded;
+                                refreshChips();
+                            },
+                            contextIncluded));
+        }
+        for (AgentMention m : mentions) {
+            chips.getChildren()
+                    .add(chip(
+                            m.label(),
+                            "mention",
+                            m.detail(),
+                            () -> {
+                                mentions.remove(m);
+                                refreshChips();
+                            },
+                            true));
+        }
+        if (queued != null) {
+            String text = queued.text().length() > 40 ? queued.text().substring(0, 40) + "…" : queued.text();
+            chips.getChildren()
+                    .add(chip(
+                            tr("agent.queued", text),
+                            "queued",
+                            tr("agent.queuedTip"),
+                            () -> {
+                                queued = null;
+                                refreshChips();
+                            },
+                            true));
+        }
+        chips.getChildren().add(addContextButton);
+    }
+
+    /**
+     * A chip: its text, and a × (when {@code removable}) or a click (when not) that runs {@code action}. The × is a
+     * button named for what it removes.
+     */
+    private static Node chip(String text, String style, String tip, Runnable action, boolean removable) {
+        Label label = new Label(text);
+        label.getStyleClass().add("agent-chip-label");
+        label.setMinWidth(0);
+        label.setMaxWidth(260);
+        HBox chip = UiZoom.spacing(new HBox(label), 2);
+        chip.getStyleClass().addAll("agent-chip", style);
+        chip.setAlignment(Pos.CENTER_LEFT);
+        LazyTooltip.install(chip, () -> tip);
+        if (removable) {
+            Button remove = new Button("×");
+            remove.getStyleClass().addAll("flat", "agent-chip-remove");
+            remove.setFocusTraversable(false);
+            Icons.name(remove, tr("agent.removeChip", text));
+            remove.setOnAction(e -> action.run());
+            chip.getChildren().add(remove);
+        } else {
+            chip.setOnMouseClicked(e -> action.run());
+            chip.setCursor(javafx.scene.Cursor.HAND);
+        }
+        return chip;
+    }
+
+    private void onInputKey(KeyEvent e) {
+        if (suggestions.showing()) {
+            switch (e.getCode()) {
+                case DOWN -> suggestions.move(1);
+                case UP -> suggestions.move(-1);
+                case ENTER, TAB -> {
+                    if (e.isShiftDown() && e.getCode() == KeyCode.ENTER) {
+                        return;
+                    }
+                    suggestions.choose();
+                }
+                case ESCAPE -> suggestions.hide();
+                default -> {
+                    return;
+                }
+            }
+            e.consume();
+            return;
+        }
+        String text = input.getText() == null ? "" : input.getText();
+        if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
+            e.consume();
+            send();
+        } else if (e.getCode() == KeyCode.ESCAPE && busy) {
+            e.consume();
+            onStop.run();
+        } else if (e.getCode() == KeyCode.UP && input.getCaretPosition() == 0 && historyAt > 0) {
+            e.consume();
+            if (historyAt == history.size()) {
+                historyDraft = text;
+            }
+            historyAt--;
+            input.setText(history.get(historyAt));
+            input.positionCaret(0);
+        } else if (e.getCode() == KeyCode.DOWN
+                && input.getCaretPosition() == text.length()
+                && historyAt < history.size()) {
+            e.consume();
+            historyAt++;
+            input.setText(historyAt == history.size() ? historyDraft : history.get(historyAt));
+            input.positionCaret(input.getLength());
+        }
+    }
+
+    private void remember(String text) {
+        if (!text.isEmpty()
+                && (history.isEmpty() || !history.get(history.size() - 1).equals(text))) {
+            history.add(text);
+            if (history.size() > MAX_HISTORY) {
+                history.remove(0);
+            }
+        }
+        historyAt = history.size();
+        historyDraft = "";
+    }
+
+    /** The {@code @word} or {@code /word} being typed at the caret, or null. Pure. */
+    record Trigger(char sigil, int start, String query) {}
+
+    /**
+     * What the caret is completing in {@code text}: {@code /name} at the very start of the prompt, or {@code @word}
+     * after the start or a space. Null for neither. Pure.
+     */
+    static @Nullable Trigger trigger(String text, int caret) {
+        if (caret < 0 || caret > text.length()) {
+            return null;
+        }
+        int start = caret;
+        while (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) {
+            start--;
+        }
+        if (start == caret || start >= text.length()) {
+            return null;
+        }
+        char sigil = text.charAt(start);
+        if (sigil == '/' && start == 0) {
+            return new Trigger('/', 0, text.substring(1, caret));
+        }
+        if (sigil == '@') {
+            return new Trigger('@', start, text.substring(start + 1, caret));
+        }
+        return null;
+    }
+
+    private void updateSuggestions() {
+        String text = input.getText() == null ? "" : input.getText();
+        Trigger t = trigger(text, input.getCaretPosition());
+        long query = ++mentionQuery;
+        if (t == null) {
+            suggestions.hide();
+            return;
+        }
+        if (t.sigil() == '/') {
+            String q = t.query().toLowerCase(java.util.Locale.ROOT);
+            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
+            for (SlashCommand c : slashSource.get()) {
+                if (c.name().toLowerCase(java.util.Locale.ROOT).startsWith(q)) {
+                    rows.add(new AgentSuggestions.Suggestion("/" + c.name(), c.description(), () -> runSlash(c)));
+                }
+            }
+            suggestions.show(rows);
+            return;
+        }
+        mentionSource.accept(t.query(), found -> {
+            if (query != mentionQuery) {
+                return; // the user typed on: a newer query is out
+            }
+            List<AgentSuggestions.Suggestion> rows = new ArrayList<>();
+            for (AgentMention m : found) {
+                rows.add(new AgentSuggestions.Suggestion(m.label(), m.detail(), () -> chooseMention(t, m)));
+            }
+            suggestions.show(rows);
+        });
+    }
+
+    private void chooseMention(Trigger t, AgentMention m) {
+        String text = input.getText() == null ? "" : input.getText();
+        int end = Math.min(text.length(), t.start() + 1 + t.query().length());
+        input.setText(text.substring(0, t.start()) + text.substring(end));
+        input.positionCaret(t.start());
+        suggestions.hide();
+        addMention(m);
+    }
+
+    private void runSlash(SlashCommand c) {
+        suggestions.hide();
+        if (c.run() != null) {
+            input.clear();
+            c.run().run();
+        } else {
+            input.setText("/" + c.name() + " ");
+            input.positionCaret(input.getLength());
+        }
     }
 
     /** Matches the input + plain transcript lines to the editor's font family/size (rendered Markdown
@@ -1120,6 +1518,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         toolCards.clear();
         currentThought = null;
         cancelPermissions();
+        sessionTitle.setText(""); // a new session has no title until its first prompt
+        meter.setVisible(false);
+        queued = null;
+        refreshChips();
         scrollToEnd();
     }
 
@@ -1143,6 +1545,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 card.abandon(); // the turn is over: a call it never finished is not running any more
             }
             cancelPermissions(); // and nothing waits for an answer any more
+            Outgoing next = queued;
+            if (next != null) {
+                queued = null;
+                refreshChips();
+                javafx.application.Platform.runLater(() -> sendQueued(next));
+            }
         }
     }
 

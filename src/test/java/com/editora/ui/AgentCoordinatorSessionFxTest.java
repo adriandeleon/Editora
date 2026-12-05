@@ -342,14 +342,22 @@ class AgentCoordinatorSessionFxTest {
             });
             rig.awaitReplyStarted();
             assertEquals(tr("agent.stop"), FxTestSupport.callOnFx(send::getText));
+            // Enter during a turn queues the prompt; it is sent when the turn ends.
             FxTestSupport.runOnFx(() -> {
-                input.setText("ignored while busy");
+                input.setText("queued #echo");
                 rig.key(input, KeyCode.ENTER, false);
             });
+            assertEquals("", FxTestSupport.callOnFx(input::getText));
+            assertEquals(
+                    "queued #echo",
+                    FxTestSupport.callOnFx(() -> rig.panel.queued().text()));
             rig.idle.clear();
             FxTestSupport.runOnFx(send::fire);
-            rig.awaitIdle();
-            assertEquals(tr("agent.turnCancelled"), rig.lastLine());
+            rig.awaitIdle(); // the stopped turn
+            rig.awaitIdle(); // the queued one, sent as the first ended
+            List<String> all = rig.transcript();
+            assertTrue(all.contains(tr("agent.turnCancelled")), all.toString());
+            assertEquals("PROMPT[[queued #echo]]", rig.lastLine().strip());
             assertEquals(tr("agent.send"), FxTestSupport.callOnFx(send::getText));
 
             rig.lines.clear();
@@ -363,9 +371,9 @@ class AgentCoordinatorSessionFxTest {
             rig.awaitIdle();
             assertEquals(tr("agent.turnCancelled"), rig.lastLine());
             assertEquals(
-                    3,
+                    4,
                     rig.transcript().stream().filter(l -> l.startsWith("❯ ")).count(),
-                    "the busy Enter sent nothing");
+                    "the busy Enter's prompt was sent once, after the turn it waited for");
         }
     }
 

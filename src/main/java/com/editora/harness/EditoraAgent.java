@@ -224,7 +224,10 @@ public final class EditoraAgent {
     private ObjectNode initializeResult() {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
-        r.putObject("agentCapabilities").put("loadSession", false);
+        r.putObject("agentCapabilities")
+                .put("loadSession", false)
+                .putObject("promptCapabilities")
+                .put("embeddedContext", true);
         r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
         r.putArray("authMethods");
         return r;

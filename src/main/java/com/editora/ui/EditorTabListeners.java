@@ -36,6 +36,7 @@ final class EditorTabListeners {
         // A selected tab always has its buffer: a restore placeholder is built before any listener runs.
         mc.editorArea.setTabMaterializer(tab -> mc.sessions.materialize(tab, true));
         mc.editorArea.addSelectionListener((obs, was, now) -> mc.findBar.onActiveBufferChanged());
+        mc.editorArea.addSelectionListener((obs, was, now) -> mc.agentCoordinator.activeBufferChanged());
         mc.editorArea.addSelectionListener((obs, was, now) -> {
             if (now != null) {
                 mru.remove(now);

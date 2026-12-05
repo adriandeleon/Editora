@@ -132,11 +132,50 @@ public final class AcpJson {
 
     /** {@code session/prompt}: one text content block. */
     public static ObjectNode promptParams(ObjectMapper m, String sessionId, String text) {
-        ObjectNode block = m.createObjectNode();
-        block.put("type", "text");
-        block.put("text", text);
+        return promptParams(m, sessionId, text, List.of(), false);
+    }
+
+    /**
+     * Something sent with a prompt: a file the agent can read ({@code text} null: a {@code resource_link}), or text the
+     * editor has that the agent cannot read itself (problems, a diff, a selection).
+     *
+     * @param uri what it is, a {@code file:} URI for a file (with {@code #L12} for a line)
+     * @param name how it is named to the agent
+     */
+    public record Attachment(
+            String uri, String name, @Nullable String text) {}
+
+    /**
+     * {@code session/prompt}: the text, then each attachment. Text an agent cannot take as an embedded
+     * {@code resource} ({@code embedded} false: its {@code promptCapabilities.embeddedContext} is not set) is sent as
+     * a text block, which every agent takes.
+     */
+    public static ObjectNode promptParams(
+            ObjectMapper m, String sessionId, String text, List<Attachment> attachments, boolean embedded) {
         ArrayNode prompt = m.createArrayNode();
-        prompt.add(block);
+        prompt.addObject().put("type", "text").put("text", text);
+        for (Attachment a : attachments) {
+            if (a.text() == null) {
+                prompt.addObject()
+                        .put("type", "resource_link")
+                        .put("uri", a.uri())
+                        .put("name", a.name());
+            } else if (embedded) {
+                prompt.addObject()
+                        .put("type", "resource")
+                        .putObject("resource")
+                        .put("uri", a.uri())
+                        .put("mimeType", "text/plain")
+                        .put("text", a.text());
+            } else {
+                prompt.addObject()
+                        .put("type", "text")
+                        .put(
+                                "text",
+                                "<attached name=\"" + a.name() + "\" uri=\"" + a.uri() + "\">\n" + a.text()
+                                        + "\n</attached>");
+            }
+        }
         ObjectNode p = m.createObjectNode();
         p.put("sessionId", sessionId);
         p.set("prompt", prompt);
@@ -286,6 +325,28 @@ public final class AcpJson {
         JsonNode call = params == null ? null : params.get("toolCall");
         return new PermissionRequest(
                 permissionTitle(params), parsePermissionOptions(params), call == null ? null : toolCall(call));
+    }
+
+    /** A command the agent offers ({@code available_commands_update}): typed as {@code /name}. */
+    public record AvailableCommand(
+            String name, String description, @Nullable String hint) {}
+
+    /** Reads an {@code available_commands_update}'s commands; never throws. */
+    public static List<AvailableCommand> parseAvailableCommands(JsonNode update) {
+        List<AvailableCommand> out = new ArrayList<>();
+        JsonNode list = update == null ? null : update.get("availableCommands");
+        if (list != null && list.isArray()) {
+            for (JsonNode c : list) {
+                String name = textOf(c, "name");
+                if (name != null && !name.isBlank()) {
+                    out.add(new AvailableCommand(
+                            name.startsWith("/") ? name.substring(1) : name,
+                            textOrEmpty(c, "description"),
+                            textOf(c.path("input"), "hint")));
+                }
+            }
+        }
+        return out;
     }
 
     /** A file a tool call touches, with its 1-based line when known. */

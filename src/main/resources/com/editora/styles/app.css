@@ -5979,6 +5979,44 @@
 }
 .agent-panel .agent-turn-summary-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 
+/* AI Agent composer: chips over the prompt (the context the editor sends, what @ attached, a queued prompt), the
+   @ and / list over them, and the footer with the mode, the model, the usage and the context meter. */
+.agent-panel .agent-composer {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+    -fx-padding: 6 0 0 0;
+}
+.agent-panel .agent-chip {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 2 1 8;
+}
+.agent-panel .agent-chip.context { -fx-border-color: -color-accent-muted; }
+.agent-panel .agent-chip.context-off { -fx-padding: 1 8 1 8; }
+.agent-panel .agent-chip.context-off .agent-chip-label { -fx-text-fill: -color-fg-muted; -fx-strikethrough: true; }
+.agent-panel .agent-chip.queued { -fx-border-color: -state-amber-emphasis; }
+.agent-panel .agent-chip-label { -fx-font-size: 0.9em; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-chip-remove {
+    -fx-padding: 0 5 0 5;
+    -fx-font-size: 0.9em;
+    -fx-text-fill: -color-fg-muted;
+}
+.agent-panel .agent-add-context { -fx-text-fill: -color-fg-muted; -fx-padding: 1 6 1 6; }
+.agent-panel .agent-suggestions {
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+.agent-panel .agent-suggestion-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-suggestion-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* The list never has the focus (the prompt keeps it), so its selected row is tinted, not filled. */
+.agent-panel .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
+.agent-panel .agent-session-title { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+.agent-panel .agent-context-meter { -fx-pref-height: 6; }
+.agent-panel .agent-context-meter.filling > .bar { -fx-background-color: -state-amber; }
+.agent-panel .agent-context-meter.full > .bar { -fx-background-color: -state-red; }
+
 /* AI Agent: what the agent thought — one muted, italic line until opened. */
 .agent-panel .agent-thought-title {
     -fx-text-fill: -color-fg-muted;
