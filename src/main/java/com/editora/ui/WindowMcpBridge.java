@@ -155,6 +155,11 @@ final class WindowMcpBridge implements McpBridge {
         /** Whether agent edits are proposed for approval rather than applied (a setting, on by default). */
         boolean editsNeedApproval();
 
+        /** Opens {@code folder} as a project in its own window; null when it opens, else why not. FX thread. */
+        default @Nullable String openProjectWindow(Path folder) {
+            return "Opening a project is not available here.";
+        }
+
         /** Whether an agent may run command {@code id} without asking (asking off, or "Always Allow" given). */
         default boolean mayRunUnasked(String id) {
             return true;
@@ -398,6 +403,21 @@ final class WindowMcpBridge implements McpBridge {
             return false; // McpTools asks commandRefusal first; this is the backstop
         }
         return mcpOnFx(() -> host.registry().run(id));
+    }
+
+    @Override
+    public @Nullable String openProject(String folder) {
+        Path dir;
+        try {
+            dir = Path.of(folder).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return "Not a folder path: " + folder;
+        }
+        if (!java.nio.file.Files.isDirectory(dir)) {
+            return "No such folder: " + dir;
+        }
+        Path target = dir;
+        return mcpOnFx(() -> host.openProjectWindow(target));
     }
 
     @Override

@@ -520,6 +520,53 @@ class EditoraAgentTest {
     }
 
     @Test
+    void aCommandIsAskedForEvenInEditModeAndAnAllowForTheChatCoversItAfter() throws Exception {
+        FakeBridge bridge = new FakeBridge();
+        bridge.commands.add(new com.editora.mcp.McpBridge.CommandInfo("maven.build", "Maven: Build", ""));
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c1", "run_command", "{\"id\":\"maven.build\"}")))
+                    .reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c2", "run_command", "{\"id\":\"maven.build\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Built twice.", 1, 1)));
+            AcpClient client = start(toolConfig(server, bridge, 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                host.answer = "allow_always";
+                client.prompt(session, "build it twice").get(30, TimeUnit.SECONDS);
+                assertEquals(List.of("maven.build", "maven.build"), bridge.ran);
+                assertEquals(1, host.requests.size(), "asked once: 'for this chat' covers the second run");
+                assertEquals("execute", host.requests.get(0).toolCall().kind());
+                assertTrue(toolNames(server.requests.get(0)).contains("run_command"));
+                assertTrue(toolNames(server.requests.get(0)).contains("show_file"));
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void planModeOffersNoToolThatActsOnTheEditor() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.answer("A plan.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                client.setMode(session, "plan").get(30, TimeUnit.SECONDS);
+                client.prompt(session, "plan it").get(30, TimeUnit.SECONDS);
+                List<String> offered = toolNames(server.requests.get(0));
+                assertFalse(offered.contains("run_command"), offered.toString());
+                assertFalse(offered.contains("open_project"), offered.toString());
+                assertTrue(offered.contains("show_file"), "showing a file changes nothing: " + offered);
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
     void inAskModeTheUserIsAskedAndAnAllowForTheChatIsRemembered() throws Exception {
         java.nio.file.Files.writeString(dir.resolve("a.txt"), "one two\n");
         try (FakeModelServer server = new FakeModelServer()) {

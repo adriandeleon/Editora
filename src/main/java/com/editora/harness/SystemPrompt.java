@@ -29,7 +29,7 @@ final class SystemPrompt {
                 + " type it. It says which file is active, where the caret is and inside which symbol, what is"
                 + " selected, which files are open and where a paused debugger stopped. Use it to work out what"
                 + " \"this\", \"here\" or \"the selection\" mean.\n\n");
-        sb.append("You have tools to look around the project and to change it. You cannot run commands yet.\n\n");
+        sb.append("You have tools to look around the project, to change it, and to act on the editor.\n\n");
         sb.append("Find your way the way someone in an IDE does, not by reading whole files:\n"
                 + "- outline a file to see its structure, then read_symbol for the one method or class you need;\n"
                 + "- definition, references and hover answer what a symbol is and where it is used; give them the"
@@ -43,6 +43,12 @@ final class SystemPrompt {
                 + " for the user to review; save_file writes them to disk, only when the user asks you to save."
                 + " In Plan mode, or when the user declines a change, describe the change"
                 + " instead of retrying it.\n"
+                + "To act on the editor: show_file brings a file to front at a line, to show the user something;"
+                + " list_commands finds Editora's own commands (build, run, test, format, tool windows) and"
+                + " run_command runs one; open_project opens a folder as a project in a window of its own. The"
+                + " user is asked before a command runs or a project opens. Do not create a new project (a pom.xml,"
+                + " a package.json, a build file) inside another project's folder unless the user asked for it"
+                + " there: ask where it should go.\n"
                 + "Paths are relative to the project folder. Read only what you need: every tool result is paid"
                 + " for. Once you can answer, answer.\n\n");
         sb.append("Be direct and concise. Use Markdown, and put code in fenced blocks with its language.\n");

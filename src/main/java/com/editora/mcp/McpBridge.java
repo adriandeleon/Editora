@@ -368,6 +368,14 @@ public interface McpBridge {
     /** Runs a multi-file search over the active project root + open buffers (unsaved text respected). */
     List<SearchMatch> findInFiles(String query, boolean caseSensitive, boolean regex, boolean wholeWord);
 
+    /**
+     * Opens {@code folder} as a project in a window of its own (or brings its window to front), leaving this window
+     * and its agent session as they are. Null when it opens, else why not. Default: not available.
+     */
+    default @Nullable String openProject(String folder) {
+        return "Opening a project is not available here.";
+    }
+
     /** Every registered command (id + localized title + description). */
     List<CommandInfo> listCommands();
 

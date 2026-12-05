@@ -86,6 +86,16 @@ public interface Tool {
             allowChange(title);
         }
 
+        /**
+         * Whether the IDE action {@code title} may go ahead: an action on the editor rather than a file (a command, a
+         * project window). The user is asked in every mode but Plan, which refuses; "Allow for this chat" covers
+         * later actions with the same {@code key}. {@code kind} is the ACP kind the request shows ({@code execute},
+         * {@code other}). Throws, with what to tell the model, when it may not.
+         */
+        default void allowAction(String title, String key, String kind) throws Failure {
+            throw new Failure("Acting on the editor is not available here.");
+        }
+
         /** Notes the errors and warnings the language server reports in a file the call changed. */
         default void problems(int errors, int warnings) {}
 
