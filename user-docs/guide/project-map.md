@@ -169,8 +169,8 @@ overrides the setting for that folder only.
 
 ### Filters
 
-Filter globally by open, unsaved, Git-changed, bookmarked, Personal Notes or
-**Problems** state and by file type. Matches and the folders that contain them
+Filter globally by open, unsaved, Git-changed, bookmarked, Personal Notes,
+**Problems** or **TODOs** state and by file type. Matches and the folders that contain them
 stay prominent while everything else fades (still readable), or drops out with
 **Hide unmatched**. The Git chip includes the files inside a new, untracked
 folder. **Clear** turns the filters off and clears the search. Every non-root

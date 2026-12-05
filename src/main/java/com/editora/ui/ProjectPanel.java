@@ -128,6 +128,7 @@ import com.editora.template.NewFileType;
 import com.editora.text.EncryptedNames;
 import com.editora.text.FoldRegions;
 import com.editora.text.LspDiagnostic;
+import com.editora.todo.TodoService;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -1044,6 +1045,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 mapView().stepChange("git.nextChange".equals(commandId));
                 return true;
             }
+            case "todo.next", "todo.previous" -> {
+                // On the Map: the next TODO of the whole project (Map gaps round 3, item 5).
+                mapView().stepTodo("todo.next".equals(commandId));
+                return true;
+            }
             case "lsp.nextProblem", "lsp.previousProblem" -> {
                 // On the Map (a card answers inside its own file first): the next problem of the whole project.
                 mapView().stepProblem("lsp.nextProblem".equals(commandId));
@@ -1672,6 +1678,16 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                         host == null || host.isBlank()
                                 ? tr("project.map.status.searchingRemote")
                                 : tr("project.map.status.searchingHost", host));
+    }
+
+    /** A scan of the project's TODO comments (the TODO window's), for the Map's rows. */
+    void setMapTodos(TodoService.Outcome outcome) {
+        toMap("todos", () -> mapView().setTodos(outcome));
+    }
+
+    /** What the Map runs to ask for a new scan of the project's TODOs, while it shows. */
+    void setOnMapWantsTodos(Runnable ask) {
+        toMap("todosAsk", () -> mapView().setOnWantTodos(ask));
     }
 
     /** The errors and warnings of the editor's Problems window, for the Map's rows. */

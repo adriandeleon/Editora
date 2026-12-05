@@ -214,10 +214,24 @@ final class ProjectMapModel {
             boolean bookmarked,
             boolean personalNotes,
             boolean problems,
+            boolean todos,
             TypeFilter type) {
         Filters {
             query = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
             type = type == null ? TypeFilter.ALL : type;
+        }
+
+        /** Without the TODOs chip. */
+        Filters(
+                String query,
+                boolean open,
+                boolean modified,
+                boolean gitChanged,
+                boolean bookmarked,
+                boolean personalNotes,
+                boolean problems,
+                TypeFilter type) {
+            this(query, open, modified, gitChanged, bookmarked, personalNotes, problems, false, type);
         }
 
         /** Without the Problems chip. */
@@ -229,7 +243,7 @@ final class ProjectMapModel {
                 boolean bookmarked,
                 boolean personalNotes,
                 TypeFilter type) {
-            this(query, open, modified, gitChanged, bookmarked, personalNotes, false, type);
+            this(query, open, modified, gitChanged, bookmarked, personalNotes, false, false, type);
         }
 
         boolean active() {
@@ -240,6 +254,7 @@ final class ProjectMapModel {
                     || bookmarked
                     || personalNotes
                     || problems
+                    || todos
                     || type != TypeFilter.ALL;
         }
     }
@@ -1172,6 +1187,20 @@ final class ProjectMapModel {
             boolean bookmarked,
             boolean personalNotes,
             boolean problems) {
+        return matches(entry, filters, open, modified, gitChanged, bookmarked, personalNotes, problems, false);
+    }
+
+    /** As above, with whether the entry has TODO comments (the TODOs chip). */
+    static boolean matches(
+            Entry entry,
+            Filters filters,
+            boolean open,
+            boolean modified,
+            boolean gitChanged,
+            boolean bookmarked,
+            boolean personalNotes,
+            boolean problems,
+            boolean todos) {
         if (entry == null || filters == null) {
             return false;
         }
@@ -1185,14 +1214,16 @@ final class ProjectMapModel {
                 || filters.gitChanged()
                 || filters.bookmarked()
                 || filters.personalNotes()
-                || filters.problems();
+                || filters.problems()
+                || filters.todos();
         if (hasStatusFilter
                 && !((filters.open() && open)
                         || (filters.modified() && modified)
                         || (filters.gitChanged() && gitChanged)
                         || (filters.bookmarked() && bookmarked)
                         || (filters.personalNotes() && personalNotes)
-                        || (filters.problems() && problems))) {
+                        || (filters.problems() && problems)
+                        || (filters.todos() && todos))) {
             return false;
         }
         return matchesType(entry, filters.type());
