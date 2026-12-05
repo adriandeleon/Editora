@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Test coverage on the Project Map.** While code coverage is on and a report is found, the files and folders it speaks
+  of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
+  in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
+  project itself, so a JaCoCo report's package paths work too.
 - **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
   **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
   duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
