@@ -19,6 +19,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -30,6 +31,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
@@ -2184,6 +2186,33 @@ final class GitHubCoordinator {
      * the user filled it in. The form then starts from the branch's commits and the repository's template.
      */
     void createPr() {
+        createPr(false);
+    }
+
+    /**
+     * Writes a pull request's description with AI: the create-PR form's "Write with AI" button, and the
+     * {@code ai.generatePrDescription} command. {@link #available} is read when the form opens.
+     */
+    interface PrDescriber {
+        /** Whether AI can write one now (on and reachable). */
+        boolean available();
+
+        /**
+         * Writes the description of the branch at {@code root} against {@code baseRef}, given its commit subjects
+         * ({@code log}); {@code onBody} gets the whole description on the FX thread, or null when there is none (the
+         * status says why).
+         */
+        void describe(Path root, String baseRef, String log, Consumer<@Nullable String> onBody);
+    }
+
+    private @Nullable PrDescriber prDescriber;
+
+    void setPrDescriber(PrDescriber describer) {
+        this.prDescriber = describer;
+    }
+
+    /** {@link #createPr()}; with {@code describe}, the form opens already writing its description with AI. */
+    void createPr(boolean describe) {
         ready(dir -> {
             Path root = git.repoRoot();
             String branch = git.branchName();
@@ -2224,12 +2253,16 @@ final class GitHubCoordinator {
                         List<PrDraft.CommitMessage> messages = commits.stream()
                                 .map(c -> new PrDraft.CommitMessage(c[0], c[1]))
                                 .toList();
+                        String log = messages.stream()
+                                .map(PrDraft.CommitMessage::subject)
+                                .collect(java.util.stream.Collectors.joining("\n"));
                         showCreateForm(
                                 dir,
                                 current,
                                 defaultBranch,
                                 PrDraft.baseChoices(branches.remote(), defaultBranch),
-                                PrDraft.of(branch, messages, ctx.template()));
+                                PrDraft.of(branch, messages, ctx.template()),
+                                new AiDescription(root, baseRef, log, describe));
                     });
                 });
             });
@@ -2254,8 +2287,17 @@ final class GitHubCoordinator {
                 false);
     }
 
+    /** What the form's "Write with AI" needs: the branch's repository, its base and commit subjects; {@code now}
+     *  starts it as the form opens. */
+    private record AiDescription(Path root, String baseRef, String log, boolean now) {}
+
     private void showCreateForm(
-            Path dir, GitService.BranchInfo head, String defaultBranch, List<String> bases, PrDraft.Draft draft) {
+            Path dir,
+            GitService.BranchInfo head,
+            String defaultBranch,
+            List<String> bases,
+            PrDraft.Draft draft,
+            AiDescription ai) {
         KeymapManager keymap = ops.keymap();
         TextField titleField = new TextField(draft.title());
         titleField.setPromptText(tr("dialog.createPr.titlePrompt"));
@@ -2300,7 +2342,28 @@ final class GitHubCoordinator {
         UiZoom.gaps(grid, 8, 8);
         grid.add(new Label(tr("dialog.createPr.titleLabel")), 0, 0);
         grid.add(titleField, 1, 0);
-        grid.add(new Label(tr("dialog.createPr.bodyLabel")), 0, 1);
+        PrDescriber describer = prDescriber;
+        if (describer != null && describer.available()) {
+            Button write = new Button(tr("dialog.createPr.writeWithAi"), Icons.aiGenerate());
+            write.getStyleClass().add("flat");
+            Runnable describe = () -> {
+                write.setDisable(true);
+                describer.describe(ai.root(), ai.baseRef(), ai.log(), body -> {
+                    write.setDisable(false);
+                    if (body != null && !body.isBlank()) {
+                        bodyField.setText(body);
+                    }
+                });
+            };
+            write.setOnAction(e -> describe.run());
+            VBox bodyLabel = new VBox(4, new Label(tr("dialog.createPr.bodyLabel")), write);
+            grid.add(bodyLabel, 0, 1);
+            if (ai.now()) {
+                describe.run();
+            }
+        } else {
+            grid.add(new Label(tr("dialog.createPr.bodyLabel")), 0, 1);
+        }
         grid.add(bodyField, 1, 1);
         grid.add(new Label(tr("dialog.createPr.headLabel")), 0, 2);
         grid.add(headLabel, 1, 2);

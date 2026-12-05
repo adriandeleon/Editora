@@ -183,6 +183,7 @@ final class WindowBufferWiring {
                 mc::setStatus));
         buffer.setAiActionHandlers(
                 mc.aiCoordinator::explainSelection, mc.aiCoordinator::rewriteSelection); // AI sel. bar
+        buffer.setAiCommandRunner(mc.registry::run); // the AI bar's More menu + the context menu's AI Actions
         buffer.setTableFileExporter(mc.previews::exportMarkdownTableFile); // Markdown table → CSV/Excel/ODS file
         buffer.setInsertTableHandler(mc.previews::markdownInsertTable); // Markdown format-bar "insert table" button
         buffer.setInsertTypstTableHandler(

@@ -109,6 +109,34 @@ class TerminalPanelFxTest {
         assertNotNull(fx(panel::activeView));
     }
 
+    /** AI: Shell Command from Description sits beside New Terminal while AI actions are available and a tab is open. */
+    @Test
+    void theAiCommandButtonShowsOnlyWithATerminalAndAnAction() throws Exception {
+        show(fakeShells(), (title, programs) -> true, null);
+        Button ai = fx(() -> FxTestSupport.<Button>field(panel, "aiCommand"));
+        int[] ran = {0};
+        fx(() -> {
+            panel.setAiCommandAction(() -> ran[0]++);
+            return null;
+        });
+        assertFalse(fx(ai::isVisible), "no terminal yet: no corner buttons");
+        fx(() -> {
+            panel.newTerminal();
+            return null;
+        });
+        assertTrue(fx(ai::isVisible));
+        fx(() -> {
+            ai.fire();
+            return null;
+        });
+        assertEquals(1, ran[0]);
+        fx(() -> {
+            panel.setAiCommandAction(null); // AI turned off
+            return null;
+        });
+        assertFalse(fx(ai::isVisible));
+    }
+
     @Test
     void closingATabEndsItsShell() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);

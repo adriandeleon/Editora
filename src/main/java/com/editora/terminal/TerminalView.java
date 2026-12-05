@@ -3193,6 +3193,18 @@ public final class TerminalView extends Region {
         if (text != null) pasteText(text);
     }
 
+    /**
+     * Types {@code text} at the prompt as a paste, without pressing Enter (a newline in it would, so callers pass
+     * one line). False when the shell has not started yet.
+     */
+    public boolean typeText(String text) {
+        if (session == null) {
+            return false;
+        }
+        pasteText(text);
+        return true;
+    }
+
     /** Pastes {@code text} — the clipboard's, or PRIMARY's on a middle-click — as {@link #paste} does. */
     private void pasteText(String text) {
         TerminalSession session = this.session;

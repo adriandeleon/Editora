@@ -136,8 +136,16 @@ final class TerminalCoordinator {
                 find.setAccelerator(TerminalView.chord(Os.isMac() ? "Meta+F" : "Ctrl+Shift+F"));
                 // That is the terminal's own fixed key. A chord the user gives the Find command replaces it.
                 MenuChords.tag(find, "terminal.find");
-                return List.of(here, find);
+                Runnable ai = aiCommandAction;
+                if (ai == null) {
+                    return List.of(here, find);
+                }
+                MenuItem command = new MenuItem(tr("command.ai.shellCommandFromDescription"), Icons.aiGenerate());
+                command.setOnAction(e -> ai.run());
+                MenuChords.tag(command, "ai.shellCommandFromDescription");
+                return List.of(here, find, command);
             });
+            p.setAiCommandAction(aiCommandAction);
             p.setEditorHost(new TerminalPanel.EditorHost() {
                 @Override
                 public void open(Tab tab) {
@@ -280,6 +288,41 @@ final class TerminalCoordinator {
     void openAt(@Nullable Path dir) {
         ops.showToolWindow();
         panel().newTerminal(dir);
+    }
+
+    /** AI: Shell Command from Description while AI actions are available, else null (no button, no menu row). */
+    private @Nullable Runnable aiCommandAction;
+
+    /** Offers {@code action} (AI: Shell Command from Description) in the panel and its menu, or takes it away. */
+    void setAiCommandAction(@Nullable Runnable action) {
+        aiCommandAction = action;
+        if (panel != null) {
+            panel.setAiCommandAction(action);
+        }
+    }
+
+    /**
+     * Types {@code command} at the current terminal's prompt without running it (AI: Shell Command from
+     * Description). With no terminal ready, it opens one and returns false: the caller puts the command on the
+     * clipboard instead, since a new shell takes a moment to start.
+     */
+    boolean typeCommand(String command) {
+        TerminalPanel shown = panel;
+        if (shown != null && shown.hasAnyTerminals()) {
+            Tab current = shown.currentTab();
+            if (current != null && !shown.isInEditor(current)) {
+                ops.showToolWindow();
+            }
+            if (shown.typeIntoCurrent(command)) {
+                return true;
+            }
+        }
+        ops.showToolWindow();
+        TerminalPanel p = panel();
+        if (!p.hasTerminals()) {
+            p.newTerminal();
+        }
+        return false;
     }
 
     /** {@code terminal.find}: the find bar over the selected terminal (opening the window, and a shell, if needed). */

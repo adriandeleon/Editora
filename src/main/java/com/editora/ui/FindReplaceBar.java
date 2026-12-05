@@ -296,11 +296,33 @@ public class FindReplaceBar extends HBox {
                 OptionToggle.viewOf(inSelection, tr("find.inSelection")));
         UiZoom.spacing(options, 2);
         options.getStyleClass().add("find-options");
+        // AI: Regex from Description, shown while AI actions are on and reachable (setAiAvailable).
+        Button aiRegex = iconButton(Icons.aiGenerate(), tr("command.ai.regexFromDescription"));
+        CommandTips.name(aiRegex, "ai.regexFromDescription");
+        aiRegex.getStyleClass().add("find-bar-ai");
+        aiRegex.setOnAction(e -> aiRegexAction.run());
+        aiRegex.visibleProperty().bind(aiAvailable);
+        aiRegex.managedProperty().bind(aiAvailable);
+        options.getChildren().add(aiRegex);
         WrapRow row = new WrapRow(10, 4, WrapRow.setGrow(findGroup), WrapRow.setGrow(replaceGroup), options);
         HBox.setHgrow(row, Priority.ALWAYS);
         VBox closeBox = new VBox(close); // stays top-right when wrapped
         closeBox.setAlignment(Pos.TOP_RIGHT);
         getChildren().addAll(row, closeBox);
+    }
+
+    private final javafx.beans.property.BooleanProperty aiAvailable =
+            new javafx.beans.property.SimpleBooleanProperty(false);
+    private Runnable aiRegexAction = () -> {};
+
+    /** What the bar's AI button runs (AI: Regex from Description), wired once by the window. */
+    public void setAiRegexAction(Runnable action) {
+        this.aiRegexAction = action;
+    }
+
+    /** Shows the AI button while AI actions are on and the provider answers. */
+    public void setAiAvailable(boolean available) {
+        aiAvailable.set(available);
     }
 
     /** Narrowest a find/replace field gets before the bar wraps instead. */
@@ -345,6 +367,17 @@ public class FindReplaceBar extends HBox {
         if (backward) {
             status.accept(tr("find.reverseSearch"));
         }
+    }
+
+    /**
+     * Opens the bar on {@code query}, with regular expressions on or off: AI: Regex from Description fills it this
+     * way. The text replaces whatever the selection seeded.
+     */
+    public void showWith(String query, boolean regexOn) {
+        show(false);
+        regex.setSelected(regexOn);
+        findField.setText(query);
+        findField.selectAll();
     }
 
     /**

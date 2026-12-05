@@ -1641,6 +1641,20 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("ai.generateCommitMessage", host.aiCoordinator()::generateCommitMessage));
         host.registry().register(Command.of("ai.explainSelection", host.aiCoordinator()::explainSelection));
         host.registry().register(Command.of("ai.rewriteSelection", host.aiCoordinator()::rewriteSelection));
+        host.registry().register(Command.of("ai.fixSelection", host.aiCoordinator()::fixSelection));
+        host.registry().register(Command.of("ai.simplifySelection", host.aiCoordinator()::simplifySelection));
+        host.registry().register(Command.of("ai.addTypes", host.aiCoordinator()::addTypes));
+        host.registry().register(Command.of("ai.convertSelection", host.aiCoordinator()::convertSelection));
+        host.registry().register(Command.of("ai.addDocs", host.aiCoordinator()::addDocs));
+        host.registry().register(Command.of("ai.generateTests", host.aiCoordinator()::generateTests));
+        host.registry().register(Command.of("ai.reviewSelection", host.aiCoordinator()::reviewSelection));
+        host.registry().register(Command.of("ai.explainError", host.aiCoordinator()::explainError));
+        host.registry().register(Command.of("ai.suggestName", host.aiCoordinator()::suggestName));
+        host.registry().register(Command.of("ai.regexFromDescription", host.aiCoordinator()::regexFromDescription));
+        host.registry()
+                .register(Command.of(
+                        "ai.shellCommandFromDescription", host.aiCoordinator()::shellCommandFromDescription));
+        host.registry().register(Command.of("ai.generatePrDescription", host.aiCoordinator()::generatePrDescription));
         host.registry().register(Command.of("ai.cancel", host.aiCoordinator()::cancel));
         host.registry()
                 .register(Command.of(

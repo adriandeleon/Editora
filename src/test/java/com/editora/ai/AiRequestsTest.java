@@ -70,6 +70,13 @@ class AiRequestsTest {
     }
 
     @Test
+    void stripCodeFenceKeepsTheFirstLinesIndentation() {
+        // A rewrite of whole indented lines: trimming the answer moved its first line to the left margin.
+        assertEquals("    int y = 0;\n    int z;", AiRequests.stripCodeFence("\n  \n    int y = 0;\n    int z;\n\n"));
+        assertEquals("    int y = 0;", AiRequests.stripCodeFence("  ```java\n    int y = 0;\n```\n"));
+    }
+
+    @Test
     void completionRequestCarriesStopSequencesAndCap() {
         ObjectNode r = AiRequests.streamingRequest(
                 m, "claude-haiku-4-5", "sys", "u", AiRequests.COMPLETION_MAX_TOKENS, List.of("\n"));
@@ -114,5 +121,66 @@ class AiRequestsTest {
         String out = AiRequests.reviewWalkthroughUser(huge);
         assertTrue(out.endsWith("…(truncated)"), out.substring(out.length() - 20));
         assertTrue(out.length() < huge.length() + 20);
+    }
+
+    @Test
+    void fixInstructionListsTheReportedProblemsOrAsksForBugsWhenThereAreNone() {
+        String withProblems = AiRequests.fixInstruction(List.of("line 2: cannot find symbol x (javac)"));
+        assertTrue(withProblems.contains("- line 2: cannot find symbol x (javac)"), withProblems);
+        assertTrue(AiRequests.fixInstruction(List.of()).startsWith("Fix the bugs"));
+    }
+
+    @Test
+    void indentedCommentReindentsTheReplyAsABlockUnderTheGivenIndent() {
+        String reply = "```java\n  /**\n   * Adds.\n   */\n```";
+        assertEquals("    /**\n     * Adds.\n     */\n", AiRequests.indentedComment(reply, "    "));
+        assertEquals("", AiRequests.indentedComment("  \n", "    "));
+        assertEquals("# a\n\n# b\n", AiRequests.indentedComment("# a\n\n# b", ""), "blank lines stay blank");
+    }
+
+    @Test
+    void testFileNameFollowsEachLanguagesConvention() {
+        assertEquals("FooTest.java", AiRequests.testFileName("Foo.java", "java"));
+        assertEquals("test_foo.py", AiRequests.testFileName("foo.py", "py"));
+        assertEquals("foo.test.ts", AiRequests.testFileName("foo.ts", "ts"));
+        assertEquals("foo_test.go", AiRequests.testFileName("foo.go", "go"));
+        assertEquals("foo_spec.rb", AiRequests.testFileName("foo.rb", "rb"));
+        assertEquals("Makefile_test", AiRequests.testFileName("Makefile", null));
+        assertEquals("tests.txt", AiRequests.testFileName(null, null));
+        assertEquals("tests.rs", AiRequests.testFileName("", "rs"));
+    }
+
+    @Test
+    void parseNamesKeepsIdentifiersOnlyDropsMarkersAndTheCurrentName() {
+        String reply = "1. totalPrice\n- `sumOfItems`\n\"count\"\nnot a name\ncount\ntotalPrice\nx; \n";
+        assertEquals(List.of("totalPrice", "sumOfItems", "x"), AiRequests.parseNames(reply, "count"));
+        assertEquals(List.of(), AiRequests.parseNames("", "count"));
+        String many = "a\nb\nc\nd\ne\nf\ng";
+        assertEquals(
+                AiRequests.NAME_SUGGESTIONS, AiRequests.parseNames(many, "z").size());
+    }
+
+    @Test
+    void oneLineTakesTheFirstLineWithoutAFenceOrPromptSign() {
+        assertEquals("ls -la | grep foo", AiRequests.oneLine("```bash\n$ ls -la | grep foo\n```"));
+        assertEquals("\\d{4}-\\d{2}", AiRequests.oneLine("\n  \\d{4}-\\d{2}  \nexplanation"));
+        assertEquals("", AiRequests.oneLine("  \n"));
+    }
+
+    @Test
+    void prDescriptionUserCarriesTheBaseTheCommitsAndTheDiff() {
+        String user = AiRequests.prDescriptionUser("origin/master", "Add x\nFix y", "+added");
+        assertTrue(user.contains("into origin/master"), user);
+        assertTrue(user.contains("Add x\nFix y"), user);
+        assertTrue(user.endsWith("+added"), user);
+        assertTrue(!AiRequests.prDescriptionUser("main", "", "+a").contains("commits"));
+    }
+
+    @Test
+    void explainErrorUserSendsTheErrorAndOnlyTheCodeThereIs() {
+        String withCode = AiRequests.explainErrorUser("java", "cannot find symbol", "int y = x;");
+        assertTrue(withCode.contains("cannot find symbol"), withCode);
+        assertTrue(withCode.contains("```java\nint y = x;"), withCode);
+        assertTrue(!AiRequests.explainErrorUser("java", "trace", "").contains("reported on"));
     }
 }

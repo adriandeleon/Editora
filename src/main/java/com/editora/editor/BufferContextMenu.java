@@ -352,7 +352,8 @@ final class BufferContextMenu {
                         : !b.isEditable() ? "row.unavailable.readOnly" : null);
         rewrite.setOnAction(e -> b.requestRewriteSelection());
         Menu menu = new Menu(tr("editmenu.aiActions"), MenuIcons.ai());
-        menu.getItems().addAll(explain, rewrite);
+        menu.getItems().addAll(explain, rewrite, new SeparatorMenuItem());
+        menu.getItems().addAll(AiMenuActions.items(b, hasSelection, AiMenuActions.caretProblem(b)));
         return menu;
     }
 

@@ -3,6 +3,7 @@ package com.editora.editor;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.MenuButton;
 import javafx.scene.layout.HBox;
 
 import org.jspecify.annotations.Nullable;
@@ -10,8 +11,9 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The floating bar shown above a non-empty selection offering the AI actions that apply to it —
- * currently Explain and Rewrite (extend here as more selection-scoped AI actions are added). Modeled
+ * The floating bar shown above a non-empty selection offering the AI actions that apply to it: Explain and
+ * Rewrite as buttons, and the rest ({@link AiMenuActions}: Fix, Simplify, Add Docs, Generate Tests…) under a More
+ * menu button built when it opens, so a read-only buffer and the caret's problems are read then. Modeled
  * exactly on {@code MarkdownFormatBar}: a non-focus-traversable, free-positioned {@link HBox} of flat
  * icon buttons. Kept in the {@code editor} package (no dependency on {@code ui}) — the actual API calls
  * live in {@code ui.AiCoordinator} and reach here only via the {@link EditorBuffer} handlers it injects.
@@ -40,7 +42,21 @@ final class AiActionsBar {
                 "tooltip.ai.rewriteSelection",
                 "ai.rewriteSelection",
                 buffer::requestRewriteSelection);
-        node.getChildren().addAll(explainButton, rewriteButton);
+        more = new MenuButton();
+        more.setGraphic(MenuIcons.ai());
+        more.getStyleClass().addAll("flat", "ai-actions-btn");
+        more.setFocusTraversable(false);
+        ControlNames.name(more, tr("tooltip.ai.moreActions"));
+        more.setOnShowing(
+                e -> more.getItems().setAll(AiMenuActions.items(buffer, true, AiMenuActions.caretProblem(buffer))));
+        node.getChildren().addAll(explainButton, rewriteButton, more);
+    }
+
+    private final MenuButton more;
+
+    /** The More menu button (tests open it). */
+    MenuButton moreButton() {
+        return more;
     }
 
     Node node() {
