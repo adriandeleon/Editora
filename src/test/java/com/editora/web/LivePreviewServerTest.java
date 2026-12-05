@@ -23,11 +23,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.editora.testkit.Await;
 import com.sun.management.HotSpotDiagnosticMXBean;
+import jdk.management.VirtualThreadSchedulerMXBean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -774,6 +778,53 @@ class LivePreviewServerTest {
         HttpResponse<String> again = get(url);
         assertEquals(200, again.statusCode());
         assertTrue(again.body().contains("small"));
+    }
+
+    /**
+     * A page is built (read, its charset checked, the script's place found) on a platform thread, never on a virtual
+     * thread that serves requests. There is one carrier per CPU, so on a 4-CPU runner the four big pages of {@link
+     * #clientsThatStopReadingCannotStallEveryPage} being built held every carrier, and its next request reached the
+     * server seconds late. Here the scheduler has one carrier, and the first page's build keeps its thread busy (as
+     * CPU work does) until the second page has been served.
+     */
+    @Test
+    void aPageBeingBuiltDoesNotHoldTheCarrierOtherRequestsNeed(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("first.html"), "<body>first</body>");
+        Path page = Files.writeString(dir.resolve("index.html"), "<body>second</body>");
+        server.start();
+        String url = server.serve(dir, page);
+        CountDownLatch building = new CountDownLatch(1);
+        AtomicBoolean firstBuild = new AtomicBoolean(true);
+        AtomicBoolean busy = new AtomicBoolean(true);
+        server.buildingForTest = () -> {
+            if (firstBuild.getAndSet(false)) {
+                building.countDown();
+                while (busy.get()) {
+                    Thread.onSpinWait(); // never parks, so a virtual thread here keeps its carrier
+                }
+            }
+        };
+        VirtualThreadSchedulerMXBean scheduler =
+                ManagementFactory.getPlatformMXBean(VirtualThreadSchedulerMXBean.class);
+        int parallelism = scheduler.getParallelism();
+        CompletableFuture<HttpResponse<String>> first;
+        scheduler.setParallelism(1);
+        try {
+            first = client.sendAsync(
+                    HttpRequest.newBuilder(URI.create(url.replace("index.html", "first.html")))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertTrue(building.await(10, TimeUnit.SECONDS), "the first page is being built");
+            HttpResponse<String> second = get(url);
+            assertEquals(200, second.statusCode(), "served while the first page is still being built");
+            assertTrue(second.body().contains("second"));
+        } finally {
+            busy.set(false);
+            scheduler.setParallelism(parallelism);
+        }
+        HttpResponse<String> done = first.get(10, TimeUnit.SECONDS);
+        assertEquals(200, done.statusCode());
+        assertTrue(done.body().contains("first"));
     }
 
     /** E105: text other than HTML is streamed (never read whole), still labelled UTF-8 only when it is. */

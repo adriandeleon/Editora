@@ -1158,6 +1158,20 @@ keyboard is in (its caret; from the problem last stepped to while the caret is o
 opens at its line (`MapCards.openPlaceCard`), and the status line says which of how many it is, error or warning,
 and what it says. A card answers them inside its own file first (gap 8).
 
+**TODOs on the Map** (Map gaps round 3, item 5). The rows show the TODO comments of the TODO window's project scan,
+built as problems are. The Map asks for a scan (`ProjectMapView.setOnWantTodos` → `TodoCoordinator.scanForMap`)
+`TODOS_QUIET` (2 s) after it is shown, its root changes, or `refresh` / `listingsChanged` say files under it came,
+went or were saved, and only while it shows. `TodoService` drops a scan a newer one supersedes, so the Map does not
+scan on its own: `scanForMap` runs the TODO window's quiet project scan, and every project scan's outcome — the
+window's too — goes to `TodoCoordinator.setOnProjectTodos` → `ProjectPanel.setMapTodos` → `ProjectMapView.setTodos`;
+the window's panel is filled only when it is built or open. With TODO highlighting off the Map is given an empty scan.
+`ProjectMapTodos` counts each file's matches and adds them up into every folder above it, below the Map's folder
+(counted again for a new root), with each TODO's 0-based place. A row with TODOs has an accent dot on its icon's upper
+corner (the problem dot is on the lower one) and its tooltip says how many (`project.map.tooltip.todos`). The
+**TODOs** chip (`todosFilter`, `Filters.todos`) is a status chip like the others and lights collapsed folders that
+hold one. **Next TODO** and **Previous TODO** (`todo.next` / `todo.previous`, through the Map window's
+`HANDLED_COMMANDS`) step through them as Next Problem does, the status line giving which of how many and the line.
+
 **The dependency overlay** (Map code browser round 2). With ⋯ **Show dependencies of the selection** on
 (`dependencyOverlayOption`, remembered per workspace as `projectMapShowDependencies`, workspace schema v34), the
 rows the selected file or folder uses are tinted violet, those that use it olive, and those on both sides amber (the
@@ -2077,6 +2091,11 @@ The focused coverage lives in:
   out; a card coloured by the server's tokens, its hints drawn (an uninformative one filtered out), its scopes pinned,
   stale answers dropped, the settings turning each off and on; the link search asking only a server that holds the
   file;
+- `ProjectMapTodosTest`, `MapTodosFxTest` and `TodoCoordinatorFxTest` for TODOs on the Map: counts rolled up below
+  the root, 0-based places, steps going round, the chip as a status filter; the tooltip, the chip lighting a collapsed
+  folder and following a new scan, Next and Previous TODO, a new root counting afresh, the Map asking for a scan a
+  moment after its root is set; the Map's scan reaching it alone with no window built or status said, the window's
+  scan reaching it too, and highlighting off emptying it;
 - `ProjectMapProblemsTest` and `MapProblemsFxTest` for problems on the Map: files and the folders above them counted,
   infos, hints and files outside the Map left out, steps forward and back going round; the rows' tooltip, the
   Problems chip lighting a collapsed folder and following new problems, Next and Previous Problem opening cards with

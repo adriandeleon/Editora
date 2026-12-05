@@ -250,6 +250,8 @@ final class WindowPanels {
                                 String.valueOf(folder.getFileName()), entries, readme, soFar);
                     }
                 });
+        mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
+        panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
         panel.setMapCardAids(
                 () -> { // the Map's code cards read as the editor does: its settings
                     Settings s = mc.config.getSettings();

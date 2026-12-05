@@ -108,6 +108,7 @@ import com.editora.search.ProjectFileList;
 import com.editora.text.FoldRegions;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
+import com.editora.todo.TodoService;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -148,6 +149,8 @@ final class ProjectMapView extends VBox {
     private final ToggleButton personalNotesFilter = filterButton("project.map.filter.personalNotes");
     /** Files with errors or warnings. */
     private final ToggleButton problemsFilter = filterButton("project.map.filter.problems");
+    /** Files with TODO comments (Map gaps round 3, item 5). */
+    private final ToggleButton todosFilter = filterButton("project.map.filter.todos");
     /** The Problems window's diagnostics, last given; counted again for a new root. */
     private Map<Path, List<LspDiagnostic>> problemSource = Map.of();
     // The three session options and the two output actions live in the options (⋯) menu, not in the filter row.
@@ -1522,6 +1525,7 @@ final class ProjectMapView extends VBox {
             bookmarksFilter.setSelected(false);
             personalNotesFilter.setSelected(false);
             problemsFilter.setSelected(false);
+            todosFilter.setSelected(false);
             // The search is a filter too and goes with the rest; "Hide all open Personal Notes" is a view
             // option in the ⋯ menu, not a filter, and is left as it is (B23).
             if (!query.isBlank()) {
@@ -1535,8 +1539,14 @@ final class ProjectMapView extends VBox {
             }
         });
 
-        for (ToggleButton button :
-                List.of(openFilter, modifiedFilter, gitFilter, bookmarksFilter, personalNotesFilter, problemsFilter)) {
+        for (ToggleButton button : List.of(
+                openFilter,
+                modifiedFilter,
+                gitFilter,
+                bookmarksFilter,
+                personalNotesFilter,
+                problemsFilter,
+                todosFilter)) {
             button.setOnAction(event -> updateFilters());
         }
         typeFilter.setOnAction(event -> updateFilters());
@@ -1547,6 +1557,7 @@ final class ProjectMapView extends VBox {
         MapButtonCommands.bind(this, "projectMap.filterBookmarks", bookmarksFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterPersonalNotes", personalNotesFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterProblems", problemsFilter::fire);
+        MapButtonCommands.bind(this, "projectMap.filterTodos", todosFilter::fire);
         MapButtonCommands.bind(this, "projectMap.toggleHideUnmatched", hideUnmatched::fire);
         MapButtonCommands.bind(this, "projectMap.clearFilters", clear::fire);
         MapButtonCommands.bind(this, "projectMap.filterType", this::pickTypeFilter);
@@ -1574,6 +1585,7 @@ final class ProjectMapView extends VBox {
                 bookmarksFilter,
                 personalNotesFilter,
                 problemsFilter,
+                todosFilter,
                 typeFilter,
                 hideUnmatched,
                 narrowedBadge,
@@ -1933,6 +1945,8 @@ final class ProjectMapView extends VBox {
         bearingsReady = false;
         trails.rootChanged(); // a trail is the folder's being left
         this.root = normalized;
+        todosRebuild(); // the TODOs below the new folder, of the scan last given, until a new one lands
+        wantTodos();
         cards.closeAll();
         structure.clear();
         Path remembered = mapLoader.setRoot(normalized); // what was open there last time comes back
@@ -2483,6 +2497,7 @@ final class ProjectMapView extends VBox {
         if (problemsStale) {
             problemsRebuild(); // what the language servers said while the Map was hidden, counted once (S4)
         }
+        wantTodos(); // the project's TODOs, scanned again for the Map shown
         bearingsRestore(); // the first show of the folder the workspace remembers brings it back (B6)
         reload();
         if (showingStatesStale) {
@@ -3182,6 +3197,7 @@ final class ProjectMapView extends VBox {
 
     /** The Project watcher saw entries come or go in {@code directories}: those are listed again, the rest kept. */
     void refresh(Collection<Path> directories) {
+        wantTodos(); // a file came or went: its TODOs with it
         activity.ownerFilesMayHaveChanged(directories);
         mapLoader.refresh(directories);
         scheduleCardRefresh();
@@ -3192,6 +3208,7 @@ final class ProjectMapView extends VBox {
      * listing reads them again, but nothing is reloaded for it now.
      */
     void listingsChanged(Collection<Path> directories) {
+        wantTodos(); // a file was saved: its TODOs may have changed
         activity.ownerFilesMayHaveChanged(directories); // an edited CODEOWNERS or OWNERS
         mapLoader.listingsChanged(directories);
     }
@@ -3850,6 +3867,95 @@ final class ProjectMapView extends VBox {
                 place.message()));
     }
 
+    // --- TODOs on the Map (Map gaps round 3, item 5) ---------------------------------------------------
+
+    /** The TODO window's project scan, last given: counted again for a new root. */
+    private TodoService.Outcome todoSource = new TodoService.Outcome(List.of(), 0, 0, false);
+
+    /** Asks for a new scan of the project's TODOs ({@link #setOnWantTodos}); quiet for a moment first. */
+    private final PauseTransition todosAsk = new PauseTransition(TODOS_QUIET);
+
+    /** How long the Map waits after a show or a file change before it asks for the project's TODOs again. */
+    static final Duration TODOS_QUIET = Duration.seconds(2);
+
+    private Runnable onWantTodos = () -> {};
+
+    /** The TODO a Next or Previous TODO last went to, or null. */
+    private ProjectMapTodos.@Nullable Place lastTodo;
+
+    /**
+     * What asks for a scan of the project's TODOs (the TODO window's, which shares its answer): run while the Map
+     * shows, a moment after it is shown, its folder changes or a file under it is saved, created or deleted.
+     */
+    void setOnWantTodos(@Nullable Runnable ask) {
+        onWantTodos = ask == null ? () -> {} : ask;
+        todosAsk.setOnFinished(event -> {
+            if (active && root != null && !disposed) {
+                onWantTodos.run();
+            }
+        });
+    }
+
+    private void wantTodos() {
+        if (active && root != null && !disposed) {
+            todosAsk.playFromStart();
+        }
+    }
+
+    /**
+     * A scan of the project's TODO comments (the TODO window's): the rows mark the files that hold them, folders add
+     * up theirs, the TODOs chip filters by them, and Next and Previous TODO step through them on the Map.
+     */
+    void setTodos(TodoService.Outcome outcome) {
+        todoSource = outcome;
+        todosRebuild();
+    }
+
+    private void todosRebuild() {
+        Path current = root;
+        surface.setTodos(
+                current == null
+                        ? ProjectMapTodos.NONE
+                        : new ProjectMapTodos(todoSource.files(), current, todoSource.truncated()));
+    }
+
+    /** The TODOs the Map shows. */
+    ProjectMapTodos todos() {
+        return surface.todos();
+    }
+
+    /**
+     * Next ({@code forward}) or Previous TODO typed on the Map: the card of the next TODO after the card the keyboard
+     * is in (its caret) or the selected row, going round; the status line says which of how many and what it says.
+     * With none, it says so.
+     */
+    void stepTodo(boolean forward) {
+        ProjectMapTodos known = todos();
+        if (known.isEmpty()) {
+            onStatus.accept(tr("project.map.todos.none"));
+            wantTodos(); // perhaps not scanned yet
+            return;
+        }
+        ProjectMapPreview card = focusedCard();
+        Path file = card != null
+                ? card.path()
+                : surface.selectedEntry().map(ProjectMapModel.Entry::path).orElse(null);
+        int line = card != null ? card.fileLineAt(card.caretOffset()) : forward ? -1 : Integer.MAX_VALUE;
+        int column = card != null ? card.editor().getCaretColumn() : 0;
+        ProjectMapTodos.Place last = lastTodo;
+        if (card != null && last != null && last.file().equals(file) && last.line() == line) {
+            column = last.column(); // still on the TODO last stepped to: on from it
+        }
+        ProjectMapTodos.Place place = known.step(file, line, column, forward);
+        if (place == null) {
+            return;
+        }
+        lastTodo = place;
+        cards.openPlaceCard(card, place.file(), place.line(), null);
+        onStatus.accept(tr(
+                "project.map.todos.step", known.indexOf(place), known.places().size(), place.text()));
+    }
+
     // --- the card switcher ------------------------------------------------
 
     /** The open cards in sight, the most recently used first: what the card switcher lists. */
@@ -4328,6 +4434,7 @@ final class ProjectMapView extends VBox {
         metricsIndex.dispose();
         activity.dispose();
         noMatchesDelay.stop();
+        todosAsk.stop();
         if (helpPopup != null) {
             helpPopup.hide();
         }
@@ -4343,6 +4450,7 @@ final class ProjectMapView extends VBox {
                 bookmarksFilter.isSelected(),
                 personalNotesFilter.isSelected(),
                 problemsFilter.isSelected(),
+                todosFilter.isSelected(),
                 type == null ? ProjectMapModel.TypeFilter.ALL : type));
     }
 

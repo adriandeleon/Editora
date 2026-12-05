@@ -258,6 +258,33 @@ class TodoCoordinatorFxTest {
         assertEquals(3, outcome.totalMatches());
     }
 
+    /** The Project Map's scan (Map gaps round 3, item 5): the project's TODOs to the Map, quietly, no window built. */
+    @Test
+    void theMapsScanReachesTheMapAloneAndAWindowScanReachesItToo() throws Exception {
+        Path project = Files.createDirectory(dir.resolve("mapped"));
+        Files.writeString(project.resolve("a.txt"), "// TODO for the Map\n");
+        List<TodoService.Outcome> mapped = new java.util.concurrent.CopyOnWriteArrayList<>();
+        fx(() -> coordinator.setOnProjectTodos(mapped::add));
+
+        fx(coordinator::scanForMap); // no project yet: nothing is scanned
+        projectRoot = project;
+        fx(coordinator::scanForMap);
+        Await.until(() -> !mapped.isEmpty(), "the Map's scan", java.time.Duration.ofSeconds(60));
+        assertEquals(List.of("a.txt"), files(mapped.getFirst()));
+        assertTrue(onFx(() -> FxTestSupport.<TodoPanel>field(coordinator, "panel") == null), "no window was built");
+        assertFalse(events.contains("status: " + tr("todo.scanning")), "and nothing was said: " + events);
+
+        // The window's own scan reaches the Map as well: one scan for both.
+        fx(() -> coordinator.panel());
+        toolWindowOpen = true;
+        fx(coordinator::runScan);
+        Await.until(() -> mapped.size() > 1, "the window's scan, for the Map too", java.time.Duration.ofSeconds(60));
+
+        settings.setTodoHighlight(false);
+        fx(coordinator::scanForMap);
+        assertEquals(0, mapped.getLast().totalMatches(), "highlighting off: the Map's TODOs go");
+    }
+
     @Test
     void withHighlightingOffNothingIsScannedAndThePanelIsEmptied() throws Exception {
         buffer(dir.resolve("open.txt"), "// TODO x\n");
