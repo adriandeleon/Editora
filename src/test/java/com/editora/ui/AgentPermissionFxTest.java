@@ -2,37 +2,36 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import javafx.event.Event;
-import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.DialogPane;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.stage.Window;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.DiffPreview;
 import com.editora.config.AgentSessionHistory;
 import com.editora.editor.EditorBuffer;
-import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The agent's permission prompt appears while the user is typing somewhere else. Whatever key is on its way
- * when the dialog takes focus must not be the answer, and the answer a stray key can give must not be "yes".
+ * The agent's permission request is asked in the transcript, while the user may be typing somewhere else. It must not
+ * take the keyboard from them, a click or command already on its way as it appears must not answer it, and a request
+ * the turn left behind must not stay answerable.
  */
 @Tag("fx")
 class AgentPermissionFxTest {
@@ -47,117 +46,159 @@ class AgentPermissionFxTest {
         FxTestSupport.bootToolkit();
     }
 
+    private static AgentCoordinator coordinator(AtomicLong clock) {
+        AgentCoordinator coordinator = new AgentCoordinator(new Host(), new Ops());
+        coordinator.permissionClock = clock::get;
+        return coordinator;
+    }
+
+    private static AgentPermissionCard awaitCard(AgentPanel panel) throws Exception {
+        FxTestSupport.drainFx();
+        return FxTestSupport.callOnFx(() -> panel.pendingPermissions().get(0));
+    }
+
     @Test
-    void theDialogOpensOnTheRejectingChoiceAndAKeystrokeInFlightApprovesNothing() throws Exception {
-        try (AsyncTestScope async = new AsyncTestScope()) {
-            AtomicLong clock = new AtomicLong(1_000_000_000L);
-            AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), new Ops());
-            coordinator.permissionClock = clock::get;
-            async.onClose(coordinator::shutdown);
-            async.onClose(AgentPermissionFxTest::hideDialogs);
+    void theRequestIsACardThatLeavesTheFocusWhereTheUserIsTyping() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            TextField editor = new TextField();
+            FxTestSupport.runOnFx(() -> {
+                new Scene(new VBox(editor, panel), 500, 600);
+                editor.requestFocus();
+            });
 
             CompletableFuture<String> answer = coordinator.requestPermission("Run: rm -rf build/ src/", ALLOW_FIRST);
-            DialogPane pane = awaitDialog();
+            AgentPermissionCard card = awaitCard(panel);
 
-            assertEquals("Reject", focusedButton(pane), "the agent listed 'Always Allow' first");
-            // The keys the user was typing into the editor land here, and so can a click already under way.
-            press(pane, KeyCode.ENTER);
-            press(pane, KeyCode.SPACE);
-            FxTestSupport.runOnFx(() -> button(pane, "Always Allow").fire());
-            FxTestSupport.runOnFx(() -> button(pane, "Allow").fire());
-            FxTestSupport.drainFx();
-            assertFalse(answer.isDone(), "nothing typed or clicked as the dialog appeared may answer it");
-
-            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            // A deliberate key now acts — on the focused, rejecting choice. Space, because that is the key
-            // that presses a focused button everywhere: on macOS Enter only ever reaches a default button,
-            // and this dialog has none on purpose.
-            press(pane, KeyCode.SPACE);
-            assertEquals("reject", answer.get(10, TimeUnit.SECONDS));
+            assertSame(editor, FxTestSupport.callOnFx(() -> editor.getScene().getFocusOwner()), "no focus taken");
+            assertEquals(
+                    List.of("Always Allow", "Allow", "Reject"),
+                    FxTestSupport.callOnFx(
+                            () -> card.buttons().stream().map(Button::getText).toList()));
+            assertFalse(
+                    FxTestSupport.callOnFx(() -> card.buttons().stream().anyMatch(Button::isDefaultButton)),
+                    "Enter from anywhere answers nothing");
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> transcript(panel).getChildren().contains(card)));
+            assertFalse(answer.isDone());
+        } finally {
+            coordinator.shutdown();
         }
     }
 
     @Test
-    void withoutARejectOptionCancelHasTheFocusAndApprovingStillWorksOnceArmed() throws Exception {
-        try (AsyncTestScope async = new AsyncTestScope()) {
-            AtomicLong clock = new AtomicLong(1_000_000_000L);
-            AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), new Ops());
-            coordinator.permissionClock = clock::get;
-            async.onClose(coordinator::shutdown);
-            async.onClose(AgentPermissionFxTest::hideDialogs);
+    void aClickOrCommandAsTheCardAppearsAnswersNothingAndOneAfterDoes() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", ALLOW_FIRST);
+            AgentPermissionCard card = awaitCard(panel);
+
+            FxTestSupport.runOnFx(() -> card.buttons().get(0).fire()); // "Always Allow", a click already under way
+            FxTestSupport.runOnFx(() -> coordinator.answerPermission("allow_once"));
+            assertFalse(answer.isDone(), "nothing in the grace period may answer it");
+
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            FxTestSupport.runOnFx(() -> coordinator.answerPermission("reject_once"));
+            assertEquals("reject", answer.get(10, TimeUnit.SECONDS));
+            assertTrue(FxTestSupport.callOnFx(card::answered));
+            assertEquals("reject_once", FxTestSupport.callOnFx(card::answeredKind));
+            assertTrue(FxTestSupport.callOnFx(() -> card.buttons().isEmpty()), "an answered card has no buttons");
+            assertFalse(FxTestSupport.callOnFx(panel::permissionPending));
+        } finally {
+            coordinator.shutdown();
+        }
+    }
+
+    @Test
+    void rejectFallsBackToAStandingRejectAndAnAnswerNotOfferedIsRefused() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
             List<AcpJson.PermissionOption> options = List.of(
-                    new AcpJson.PermissionOption("allow_always", "Always Allow", "allow_always"),
                     new AcpJson.PermissionOption("allow", "Allow", "allow_once"),
                     new AcpJson.PermissionOption("never", "Never Allow", "reject_always"));
-
             CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", options);
-            DialogPane pane = awaitDialog();
-            // A standing "never" is not something a stray key should set either: Cancel, which decides nothing.
-            assertEquals(ButtonType.CANCEL.getText(), focusedButton(pane));
-            press(pane, KeyCode.SPACE);
-            FxTestSupport.drainFx();
+            awaitCard(panel);
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            assertFalse(FxTestSupport.callOnFx(() -> panel.answerPermission("allow_always")), "not offered");
             assertFalse(answer.isDone());
-
-            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            FxTestSupport.runOnFx(() -> button(pane, "Allow").fire());
-            assertEquals("allow", answer.get(10, TimeUnit.SECONDS));
-
-            CompletableFuture<String> second = coordinator.requestPermission("Edit a file", options);
-            DialogPane again = awaitDialog();
-            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            press(again, KeyCode.SPACE);
-            assertNull(second.get(10, TimeUnit.SECONDS), "Cancel answers 'cancelled'");
+            assertTrue(FxTestSupport.callOnFx(() -> panel.answerPermission("reject_once")));
+            assertEquals("never", answer.get(10, TimeUnit.SECONDS));
+        } finally {
+            coordinator.shutdown();
         }
     }
 
-    private static DialogPane awaitDialog() throws Exception {
-        DialogPane pane = Await.value(
-                () -> onFx(() -> {
-                    for (Window w : Window.getWindows()) {
-                        if (w.isShowing()
-                                && w.getScene() != null
-                                && w.getScene().getRoot() instanceof DialogPane dp
-                                && w.getScene().getFocusOwner() instanceof Button) {
-                            return dp;
-                        }
-                    }
-                    return null;
-                }),
-                "the permission dialog did not appear");
-        FxTestSupport.drainFx(); // the focus request made as the dialog was shown has been applied
-        return pane;
+    @Test
+    void theEndOfTheTurnClosesARequestUnanswered() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", ALLOW_FIRST);
+            AgentPermissionCard card = awaitCard(panel);
+            FxTestSupport.runOnFx(() -> panel.setBusy(false));
+            assertNull(answer.get(10, TimeUnit.SECONDS), "cancelled");
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            assertFalse(FxTestSupport.callOnFx(() -> card.answer("allow_once")), "too late to answer");
+            assertTrue(FxTestSupport.callOnFx(() -> textOf(card).contains(tr("agent.permission.unanswered"))));
+        } finally {
+            coordinator.shutdown();
+        }
     }
 
-    private static String focusedButton(DialogPane pane) throws Exception {
-        return FxTestSupport.callOnFx(
-                () -> pane.getScene().getFocusOwner() instanceof Button b ? b.getText() : "(no button)");
+    @Test
+    void aRequestForAChangeShowsTheChange() throws Exception {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            DiffPreview diff = DiffPreview.of("/p/Foo.java", "a\nb\nc\n", "a\nB\nc\n");
+            AcpJson.ToolCall call = new AcpJson.ToolCall(
+                    "ask-1", "Edit Foo.java", "edit", null, List.of(), "", null, List.of(diff), null);
+            coordinator.requestPermission(new AcpJson.PermissionRequest("Edit Foo.java", ALLOW_FIRST, call));
+            AgentPermissionCard card = awaitCard(panel);
+            String shown = FxTestSupport.callOnFx(() -> textOf(card));
+            assertTrue(shown.contains(tr("agent.permission.askEdit")), shown);
+            assertTrue(shown.contains("- b") && shown.contains("+ B"), shown);
+            assertTrue(shown.contains("Foo.java"), shown);
+        } finally {
+            coordinator.shutdown();
+        }
     }
 
-    private static Button button(DialogPane pane, String text) {
-        for (Node n : pane.lookupAll(".button")) {
-            if (n instanceof Button b && text.equals(b.getText())) {
-                return b;
+    private static VBox transcript(AgentPanel panel) {
+        return FxTestSupport.field(panel, "transcriptBox");
+    }
+
+    private static String textOf(javafx.scene.Node node) {
+        StringBuilder out = new StringBuilder();
+        collect(node, out);
+        return out.toString();
+    }
+
+    private static void collect(javafx.scene.Node node, StringBuilder out) {
+        if (node instanceof javafx.scene.control.Labeled labeled) {
+            out.append(labeled.getText()).append('\n');
+        } else if (node instanceof javafx.scene.Parent parent) {
+            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+                collect(child, out);
             }
         }
-        throw new AssertionError("no button " + text);
     }
 
-    private static void press(DialogPane pane, KeyCode code) throws Exception {
-        FxTestSupport.runOnFx(() -> {
-            Node target = pane.getScene().getFocusOwner();
-            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
-            Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, false, false, false, false));
-        });
-    }
+    private static final class Host extends CoordinatorHostStub {
+        final com.editora.config.Settings settings = new com.editora.config.Settings();
 
-    private static void hideDialogs() {
-        FxTestSupport.runOnFxUnchecked(() -> {
-            for (Window w : List.copyOf(Window.getWindows())) {
-                if (w.getScene() != null && w.getScene().getRoot() instanceof DialogPane) {
-                    w.hide();
-                }
-            }
-        });
+        @Override
+        public com.editora.config.Settings settings() {
+            return settings;
+        }
     }
 
     private static final class Ops implements AgentCoordinator.Ops {
@@ -204,15 +245,6 @@ class AgentPermissionFxTest {
         @Override
         public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
             return FXCollections.observableArrayList();
-        }
-    }
-
-    /** {@code task}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(Callable<T> task) {
-        try {
-            return FxTestSupport.callOnFx(task);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
         }
     }
 }

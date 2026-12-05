@@ -6,6 +6,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +29,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
-import javafx.event.ActionEvent;
-import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.DialogPane;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -55,6 +49,7 @@ import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
@@ -173,6 +168,12 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
+        /** Opens what {@code turn} changed, before the turn against now, in one review tab. FX-thread only. */
+        default void reviewTurn(AgentChangeSets.Turn turn) {}
+
+        /** Puts back what {@code turn} changed, after asking. FX-thread only. */
+        default void revertTurn(AgentChangeSets.Turn turn) {}
+
         /** Opens {@code file} with the caret on 0-based {@code line}. FX-thread only. */
         default void openPathAt(Path file, int line) {
             openPath(file);
@@ -255,6 +256,7 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setPermissionClock(() -> permissionClock.getAsLong());
             applyPanelFont();
         }
         return panel;
@@ -585,7 +587,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     panel().setBusy(false);
                     AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
                     if (changed != null) {
-                        panel().appendLine(tr("agent.turnChanged", changed.fileCount()));
+                        showTurnSummary(changed);
                         host.setStatus(tr("status.agent.turnChanged", changed.fileCount()));
                     }
                     if (error != null && rootCause(error) instanceof Abandoned) {
@@ -1137,6 +1139,53 @@ final class AgentCoordinator implements AcpClient.Host {
                 });
     }
 
+    /** The name the turn summary's line counts are worked out under, off the JavaFX thread. */
+    static final String SUMMARY_SITE = "AgentCoordinator.turnSummary";
+
+    /**
+     * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
+     * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
+     */
+    private void showTurnSummary(AgentChangeSets.Turn turn) {
+        AgentTurnSummary summary =
+                panel().appendTurnSummary(turn.fileCount(), () -> ops.reviewTurn(turn), () -> ops.revertTurn(turn));
+        Map<Path, String> open = new java.util.HashMap<>();
+        for (Path file : turn.before().keySet()) {
+            EditorBuffer b = openBuffer(file);
+            if (b != null) {
+                open.put(file, b.getContent());
+            }
+        }
+        OffFx.then(SUMMARY_SITE, () -> fileChanges(turn.before(), open), answer -> {
+            List<AgentTurnSummary.FileChange> files = answer.value();
+            if (files != null) {
+                summary.setFiles(files);
+            }
+        });
+    }
+
+    /**
+     * Pure but for reading closed files: each file's lines added and removed between its text before the turn and
+     * now ({@code open} has the texts of the files open in the editor). A file gone since counts as all removed.
+     */
+    static List<AgentTurnSummary.FileChange> fileChanges(Map<Path, @Nullable String> before, Map<Path, String> open) {
+        List<AgentTurnSummary.FileChange> out = new ArrayList<>();
+        for (Map.Entry<Path, @Nullable String> e : before.entrySet()) {
+            String now = open.get(e.getKey());
+            if (now == null) {
+                try {
+                    now = Files.isRegularFile(e.getKey()) ? Files.readString(e.getKey()) : "";
+                } catch (IOException | RuntimeException ex) {
+                    now = "";
+                }
+            }
+            com.editora.agent.DiffPreview d =
+                    com.editora.agent.DiffPreview.of(e.getKey().toString(), e.getValue(), now);
+            out.add(new AgentTurnSummary.FileChange(e.getKey(), e.getValue() == null, d.added(), d.removed()));
+        }
+        return out;
+    }
+
     /** Agent: Copy Last Answer. */
     void copyLastAnswer() {
         host.setStatus(tr(panel().copyLastAnswer() ? "status.agent.answerCopied" : "status.agent.noAnswer"));
@@ -1552,96 +1601,44 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
-     * How long after the permission dialog appears its input is ignored. The dialog opens from an agent
-     * request, at no moment the user chose — usually while they are typing in the editor — and takes the
-     * keyboard focus: the Enter or Space already on its way would otherwise press whatever button has it.
+     * How long after a permission request appears in the transcript an answer to it is ignored. It appears at no
+     * moment the user chose, so a click already on its way to where it lands, or a chord pressed for something else,
+     * is not an answer.
      */
     static final long PERMISSION_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(700);
 
     /** The clock the grace period is measured on (a test seam). */
     LongSupplier permissionClock = System::nanoTime;
 
-    /**
-     * The index of the button that has the focus when the permission dialog opens: the first option that
-     * rejects just this once, else Cancel ({@code options.size()}), which decides nothing. Never an approving
-     * option — agents list "Always Allow" first — and never a standing "reject always" either: whatever a
-     * stray key can reach must be harmless and must not outlive the request. Pure.
-     */
-    static int safePermissionChoice(List<AcpJson.PermissionOption> options) {
-        for (int i = 0; i < options.size(); i++) {
-            if ("reject_once".equals(options.get(i).kind())) {
-                return i;
-            }
-        }
-        return options.size();
-    }
-
     @Override
     public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
+        return requestPermission(new AcpJson.PermissionRequest(title == null ? "" : title, options, null));
+    }
+
+    /**
+     * Asks in the transcript, not in a dialog: the window stays usable while the request waits, and the keys the user
+     * is typing go on to where they were typing. The panel opens, without taking the focus, so the request is seen,
+     * and the status line says one waits.
+     */
+    @Override
+    public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
             ops.openToolWindow(false); // make sure the user sees what the request belongs to
-            Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
-            alert.initOwner(host.window());
-            alert.setTitle(tr("agent.permissionTitle"));
-            alert.setHeaderText(tr("agent.permissionHeader"));
-            alert.setContentText(title == null || title.isEmpty() ? tr("agent.permissionBody") : title);
-            ButtonType[] buttons = new ButtonType[options.size() + 1];
-            for (int i = 0; i < options.size(); i++) {
-                buttons[i] = new ButtonType(options.get(i).name());
-            }
-            buttons[options.size()] = Dialogs.cancel();
-            alert.getButtonTypes().setAll(buttons);
-            guardPermissionDialog(alert, buttons, safePermissionChoice(options));
-            var result = Dialogs.showAndWait(alert);
-            String optionId = null;
-            if (result.isPresent()) {
-                for (int i = 0; i < options.size(); i++) {
-                    if (result.get() == buttons[i]) {
-                        optionId = options.get(i).optionId();
-                        break;
-                    }
-                }
-            }
-            f.complete(optionId);
+            panel().askPermission(request, f::complete);
+            host.setStatus(tr("status.agent.permissionWaiting"));
         });
         return f;
     }
 
-    /**
-     * Makes the dialog safe to appear under the user's hands: no button is the default (Enter from anywhere),
-     * the focus starts on {@code buttons[safe]}, and until {@link #PERMISSION_GRACE_NANOS} after it is shown
-     * every key and every button press is swallowed — so input that was aimed at the editor answers nothing.
-     */
-    private void guardPermissionDialog(Alert alert, ButtonType[] buttons, int safe) {
-        DialogPane pane = alert.getDialogPane();
-        long[] shownAt = {Long.MIN_VALUE};
-        BooleanSupplier armed =
-                () -> shownAt[0] != Long.MIN_VALUE && permissionClock.getAsLong() - shownAt[0] > PERMISSION_GRACE_NANOS;
-        pane.addEventFilter(KeyEvent.ANY, e -> {
-            if (!armed.getAsBoolean()) {
-                e.consume();
-            }
-        });
-        for (ButtonType type : buttons) {
-            if (pane.lookupButton(type) instanceof Button button) {
-                button.setDefaultButton(false);
-                button.addEventFilter(ActionEvent.ACTION, e -> {
-                    if (!armed.getAsBoolean()) {
-                        e.consume(); // DialogPane closes on an unconsumed ACTION only
-                    }
-                });
-            }
+    /** {@code agent.permission.allow} / {@code .allowAlways} / {@code .reject}: answers the request waiting. */
+    void answerPermission(String kind) {
+        if (panel == null || !panel.permissionPending()) {
+            host.setStatus(tr("status.agent.noPermissionWaiting"));
+        } else if (!panel.answerPermission(kind)) {
+            host.setStatus(tr("status.agent.permissionNotOffered"));
         }
-        Node safeButton = pane.lookupButton(buttons[safe]);
-        alert.setOnShown(e -> {
-            shownAt[0] = permissionClock.getAsLong();
-            if (safeButton != null) {
-                safeButton.requestFocus();
-                Platform.runLater(safeButton::requestFocus); // after the dialog's own initial focus pass
-            }
-        });
     }
 
     // --- helpers --------------------------------------------------------------------------------------

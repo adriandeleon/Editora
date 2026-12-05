@@ -242,6 +242,9 @@ public final class AcpJson {
      * @param locations the files it reads or changes
      * @param output the text of its {@code content} blocks, joined; a diff block is named by its path
      * @param command the command it runs, for an {@code execute} call that says so in {@code rawInput}
+     * @param diffs the changes its {@code diff} blocks carry, worked out for the panel
+     * @param problems the errors and warnings in the files it changed, once it changed them (the Editora Agent says,
+     *     in {@code _meta.editora}); null when not known
      */
     public record ToolCall(
             String id,
@@ -250,7 +253,40 @@ public final class AcpJson {
             @Nullable String status,
             List<Location> locations,
             String output,
-            @Nullable String command) {}
+            @Nullable String command,
+            List<DiffPreview> diffs,
+            @Nullable Problems problems) {
+
+        public ToolCall(
+                String id,
+                @Nullable String title,
+                @Nullable String kind,
+                @Nullable String status,
+                List<Location> locations,
+                String output,
+                @Nullable String command) {
+            this(id, title, kind, status, locations, output, command, List.of(), null);
+        }
+    }
+
+    /** The errors and warnings a language server reports in the files a call changed. */
+    public record Problems(int errors, int warnings) {}
+
+    /**
+     * A {@code session/request_permission}: what it is about ({@code title}), the answers offered, and the tool call
+     * it asks for, when the agent sent one with an id (its diffs show what would change).
+     */
+    public record PermissionRequest(
+            String title,
+            List<PermissionOption> options,
+            @Nullable ToolCall toolCall) {}
+
+    /** Reads a {@code session/request_permission}'s params. */
+    public static PermissionRequest parsePermissionRequest(JsonNode params) {
+        JsonNode call = params == null ? null : params.get("toolCall");
+        return new PermissionRequest(
+                permissionTitle(params), parsePermissionOptions(params), call == null ? null : toolCall(call));
+    }
 
     /** A file a tool call touches, with its 1-based line when known. */
     public record Location(String path, @Nullable Integer line) {}
@@ -441,6 +477,9 @@ public final class AcpJson {
     /** Most characters of a tool call's output kept for the panel: it shows a preview, not the whole result. */
     static final int MAX_TOOL_OUTPUT_CHARS = 20_000;
 
+    /** Most diff previews one tool call gets; a rename across hundreds of files lists the rest as locations. */
+    static final int MAX_DIFFS = 20;
+
     /** The structured form of a {@code tool_call} or {@code tool_call_update}; null when it names no call. */
     static @Nullable ToolCall toolCall(JsonNode update) {
         String id = textOf(update, "toolCallId");
@@ -459,25 +498,32 @@ public final class AcpJson {
             }
         }
         StringBuilder output = new StringBuilder();
+        List<DiffPreview> diffs = new ArrayList<>();
         JsonNode content = update.get("content");
         if (content != null && content.isArray()) {
             for (JsonNode block : content) {
-                String piece = switch (textOrEmpty(block, "type")) {
-                    case "content" -> textOf(block.get("content"), "text");
-                    case "diff" -> textOf(block, "path");
-                    default -> null;
-                };
-                if (piece == null || piece.isEmpty()) {
-                    continue;
-                }
                 if ("diff".equals(textOf(block, "type"))) {
+                    String path = textOf(block, "path");
+                    if (path == null || path.isEmpty()) {
+                        continue;
+                    }
                     boolean known = false;
                     for (Location l : locations) {
-                        known |= l.path().equals(piece);
+                        known |= l.path().equals(path);
                     }
                     if (!known) {
-                        locations.add(new Location(piece, null));
+                        locations.add(new Location(path, null));
                     }
+                    if (diffs.size() < MAX_DIFFS && block.hasNonNull("newText")) {
+                        diffs.add(DiffPreview.of(
+                                path,
+                                textOf(block, "oldText"),
+                                block.get("newText").asText()));
+                    }
+                    continue;
+                }
+                String piece = "content".equals(textOf(block, "type")) ? textOf(block.get("content"), "text") : null;
+                if (piece == null || piece.isEmpty() || output.length() > MAX_TOOL_OUTPUT_CHARS) {
                     continue;
                 }
                 if (output.length() > 0) {
@@ -487,10 +533,15 @@ public final class AcpJson {
                 if (output.length() > MAX_TOOL_OUTPUT_CHARS) {
                     output.setLength(MAX_TOOL_OUTPUT_CHARS);
                     output.append('…');
-                    break;
                 }
             }
         }
+        JsonNode editora = update.path("_meta").path("editora");
+        Problems problems = editora.path("errors").canConvertToInt()
+                        && editora.path("warnings").canConvertToInt()
+                ? new Problems(
+                        editora.get("errors").asInt(), editora.get("warnings").asInt())
+                : null;
         JsonNode cmd = update.path("rawInput").path("command");
         String command = null;
         if (cmd.isTextual()) {
@@ -509,7 +560,9 @@ public final class AcpJson {
                 textOf(update, "status"),
                 List.copyOf(locations),
                 output.toString(),
-                command);
+                command,
+                List.copyOf(diffs),
+                problems);
     }
 
     private static String planText(JsonNode update) {

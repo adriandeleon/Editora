@@ -77,6 +77,33 @@ public interface Tool {
         default void allowChange(String title) throws Failure {
             throw new Failure("Changing files is not available here.");
         }
+
+        /**
+         * As {@link #allowChange(String)}, for a change to {@code file} from {@code before} (null: a new file) to
+         * {@code after}, which the user sees when asked.
+         */
+        default void allowChange(String title, Path file, @Nullable String before, String after) throws Failure {
+            allowChange(title);
+        }
+
+        /** Notes the errors and warnings the language server reports in a file the call changed. */
+        default void problems(int errors, int warnings) {}
+
+        /** What the call that just ran changed and found, for its panel row; taking it starts the next one empty. */
+        default Report takeReport() {
+            return Report.EMPTY;
+        }
+    }
+
+    /** A file a call changed: its text before (null: the call created it) and after. */
+    record Change(Path file, @Nullable String before, String after) {}
+
+    /**
+     * What one call changed, and the problems in the files it changed ({@code errors} and {@code warnings} are -1
+     * when no language server said).
+     */
+    record Report(List<Change> changes, int errors, int warnings) {
+        static final Report EMPTY = new Report(List.of(), -1, -1);
     }
 
     /** Why a call did not work, said to the model so it can do something else. */

@@ -75,6 +75,14 @@ class EditoraAgentTest {
             return CompletableFuture.completedFuture(answer);
         }
 
+        final List<AcpJson.PermissionRequest> requests = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
+            requests.add(request);
+            return requestPermission(request.title(), request.options());
+        }
+
         String text(AcpJson.UpdateKind kind) {
             StringBuilder sb = new StringBuilder();
             updates.stream().filter(u -> u.kind() == kind).forEach(u -> sb.append(u.text()));
@@ -496,6 +504,14 @@ class EditoraAgentTest {
                         "new\n",
                         host.writes.get(dir.resolve("a.txt").toRealPath().toString()));
                 assertTrue(host.asked.isEmpty());
+                AcpJson.ToolCall done = host.updates.stream()
+                        .filter(u -> u.kind() == AcpJson.UpdateKind.TOOL_CALL_UPDATE)
+                        .findFirst()
+                        .orElseThrow()
+                        .toolCall();
+                assertEquals(1, done.diffs().size(), "the row shows the change");
+                assertEquals(1, done.diffs().get(0).added());
+                assertEquals(1, done.diffs().get(0).removed());
                 assertTrue(toolNames(server.requests.get(0)).contains("edit_file"));
             } finally {
                 client.dispose();
@@ -523,6 +539,15 @@ class EditoraAgentTest {
                         List.of("Edit a.txt [allow_once, allow_always, reject_once]"),
                         host.asked,
                         "asked once; 'for this chat' covers the second change");
+                AcpJson.ToolCall asked = host.requests.get(0).toolCall();
+                assertNotNull(asked);
+                assertEquals(1, asked.diffs().size(), "the request shows the change it asks for");
+                assertEquals(
+                        List.of(
+                                new com.editora.agent.DiffPreview.Line('@', "", 1),
+                                new com.editora.agent.DiffPreview.Line('-', "one two", 1),
+                                new com.editora.agent.DiffPreview.Line('+', "1 two", 1)),
+                        asked.diffs().get(0).lines());
                 assertEquals(2, host.writes.size());
             } finally {
                 client.dispose();

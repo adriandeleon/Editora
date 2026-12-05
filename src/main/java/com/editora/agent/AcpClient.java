@@ -75,6 +75,14 @@ public final class AcpClient {
         /** Serve {@code session/request_permission}: resolve to the chosen optionId, or null = cancelled. */
         CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options);
 
+        /**
+         * As {@link #requestPermission(String, List)}, with the tool call the request is about (its diffs show what
+         * would change). The default asks with the title and options only.
+         */
+        default CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
+            return requestPermission(request.title(), request.options());
+        }
+
         /** A directory the agent must never write into even when it lies inside the session folder — the
          *  editor's own configuration directory. {@code null} = none. */
         default @Nullable Path writeProtectedDirectory() {
@@ -406,8 +414,7 @@ public final class AcpClient {
                     send(AcpJson.response(mapper, id, null));
                 }
                 case "session/request_permission" -> {
-                    List<AcpJson.PermissionOption> options = AcpJson.parsePermissionOptions(params);
-                    host.requestPermission(AcpJson.permissionTitle(params), options)
+                    host.requestPermission(AcpJson.parsePermissionRequest(params))
                             .whenComplete((optionId, error) -> send(AcpJson.response(
                                     mapper, id, AcpJson.permissionOutcome(mapper, error == null ? optionId : null))));
                 }

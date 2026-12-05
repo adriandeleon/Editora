@@ -153,6 +153,37 @@ class AcpJsonTest {
     }
 
     @Test
+    void aDiffBlockBecomesAPreviewAndMetaSaysTheProblems() throws Exception {
+        AcpJson.Update upd = AcpJson.parseUpdate(m.readTree("""
+                {"update":{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed",
+                 "content":[{"type":"diff","path":"/p/A.java","oldText":"a\\nb\\n","newText":"a\\nc\\n"},
+                            {"type":"diff","path":"/p/New.java","newText":"x\\n"},
+                            {"type":"diff","path":"/p/NoText.java"}],
+                 "_meta":{"editora":{"errors":0,"warnings":2}}}}"""));
+        AcpJson.ToolCall t = upd.toolCall();
+        assertEquals(2, t.diffs().size(), "a diff with no newText names its file only");
+        assertEquals(1, t.diffs().get(0).added());
+        assertEquals(1, t.diffs().get(0).removed());
+        assertTrue(t.diffs().get(1).created());
+        assertEquals(3, t.locations().size());
+        assertEquals(new AcpJson.Problems(0, 2), t.problems());
+    }
+
+    @Test
+    void aPermissionRequestKeepsItsToolCall() throws Exception {
+        AcpJson.PermissionRequest r = AcpJson.parsePermissionRequest(m.readTree("""
+                {"sessionId":"s","toolCall":{"toolCallId":"ask-1","title":"Edit A.java","kind":"edit",
+                 "content":[{"type":"diff","path":"/p/A.java","oldText":"a","newText":"b"}]},
+                 "options":[{"optionId":"allow_once","name":"Allow","kind":"allow_once"}]}"""));
+        assertEquals("Edit A.java", r.title());
+        assertEquals(1, r.options().size());
+        assertEquals("ask-1", r.toolCall().id());
+        assertEquals(1, r.toolCall().diffs().size());
+        assertNull(
+                AcpJson.parsePermissionRequest(m.readTree("{\"options\":[]}")).toolCall());
+    }
+
+    @Test
     void aToolCallUpdateLeavesWhatItDoesNotSayUnset() throws Exception {
         AcpJson.Update upd = AcpJson.parseUpdate(m.readTree("""
                 {"update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}}"""));

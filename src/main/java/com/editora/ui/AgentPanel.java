@@ -152,6 +152,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private boolean followTail = true;
     /** Set while the panel itself moves the scroll position, so that is not taken for the user's scroll. */
     private boolean scrolling;
+    /** Permission requests not answered yet, oldest first. */
+    private final List<AgentPermissionCard> pendingPermissions = new ArrayList<>();
+    /** The clock a permission card's grace period is measured on (the coordinator's, a test seam). */
+    private LongSupplier permissionClock = System::nanoTime;
     /** Shown while the user has scrolled up: brings the end back into view and follows it again. */
     private final Button jumpButton = new Button();
     /** Raw Markdown accumulated so far for {@link #currentAgentWrapper}. */
@@ -491,6 +495,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             Node dropped = entries.remove(0);
             if (dropped instanceof AgentToolCard card) {
                 toolCards.remove(card.id());
+            } else if (dropped instanceof AgentPermissionCard card && !card.answered()) {
+                card.cancel();
             } else if (dropped == currentThought) {
                 currentThought = null;
             }
@@ -961,6 +967,69 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         trimIfNeeded();
     }
 
+    /**
+     * Asks {@code request} in the transcript; {@code onAnswer} hears the chosen option's id, or null when the request
+     * ends unanswered (the turn ended). The transcript shows its end, so the request is seen.
+     */
+    public void askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
+        finalizeCurrentMessage();
+        endThought();
+        AgentPermissionCard[] self = new AgentPermissionCard[1];
+        AgentPermissionCard card = new AgentPermissionCard(request, permissionClock, onOpenLocation, id -> {
+            pendingPermissions.remove(self[0]);
+            onAnswer.accept(id);
+        });
+        self[0] = card;
+        pendingPermissions.add(card);
+        account(card, request.title().length());
+        transcriptBox.getChildren().add(card);
+        trimIfNeeded();
+        scrollToEnd();
+    }
+
+    /**
+     * Answers the oldest request waiting, with its first option of {@code kind} ({@code allow_once},
+     * {@code allow_always} or {@code reject_once}). False when none waits, it offers no such answer, or it appeared
+     * too recently to answer.
+     */
+    boolean answerPermission(String kind) {
+        return !pendingPermissions.isEmpty() && pendingPermissions.get(0).answer(kind);
+    }
+
+    /** Whether a permission request waits for an answer. */
+    boolean permissionPending() {
+        return !pendingPermissions.isEmpty();
+    }
+
+    /** The requests waiting, oldest first (tests). */
+    List<AgentPermissionCard> pendingPermissions() {
+        return List.copyOf(pendingPermissions);
+    }
+
+    /** Ends every request still waiting, unanswered. */
+    void cancelPermissions() {
+        for (AgentPermissionCard card : List.copyOf(pendingPermissions)) {
+            card.cancel();
+        }
+        pendingPermissions.clear();
+    }
+
+    /** Sets the clock permission requests' grace period is measured on. */
+    void setPermissionClock(LongSupplier clock) {
+        this.permissionClock = clock;
+    }
+
+    /** Ends the turn's entries with the bar of what it changed; its file rows are filled in when known. */
+    AgentTurnSummary appendTurnSummary(int fileCount, Runnable onReview, Runnable onUndo) {
+        finalizeCurrentMessage();
+        endThought();
+        AgentTurnSummary summary = new AgentTurnSummary(fileCount, onReview, onUndo, onOpenLocation);
+        account(summary, 0);
+        transcriptBox.getChildren().add(summary);
+        trimIfNeeded();
+        return summary;
+    }
+
     /** The card of tool call {@code id}, or null (tests). */
     @Nullable
     AgentToolCard toolCard(String id) {
@@ -1050,6 +1119,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         currentAgentMarkdown.setLength(0);
         toolCards.clear();
         currentThought = null;
+        cancelPermissions();
         scrollToEnd();
     }
 
@@ -1072,6 +1142,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             for (AgentToolCard card : toolCards.values()) {
                 card.abandon(); // the turn is over: a call it never finished is not running any more
             }
+            cancelPermissions(); // and nothing waits for an answer any more
         }
     }
 

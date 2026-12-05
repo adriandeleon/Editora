@@ -241,6 +241,89 @@ class AgentPanelCardsFxTest {
     }
 
     @Test
+    void aCardThatChangedFilesSaysTheLinesAndProblemsInItsHeadAndShowsTheChangeOpen() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            com.editora.agent.DiffPreview diff = com.editora.agent.DiffPreview.of("/p/Foo.java", "a\nb\n", "a\nB\nc\n");
+            panel.toolCall(new AcpJson.ToolCall(
+                    "e",
+                    "Edit Foo.java",
+                    "edit",
+                    "completed",
+                    List.of(),
+                    "Edited.",
+                    null,
+                    List.of(diff),
+                    new AcpJson.Problems(0, 0)));
+            AgentToolCard card = panel.toolCard("e");
+            String head = textOf(card);
+            assertTrue(head.contains("+2") && head.contains("−1"), head);
+            assertTrue(head.contains(tr("agent.problems.none")), head);
+            assertTrue(card.accessibleName().contains(tr("agent.problems.none")), card.accessibleName());
+            card.setExpanded(true);
+            String open = textOf(card);
+            assertTrue(open.contains("- b") && open.contains("+ B") && open.contains("+ c"), open);
+            ((com.editora.editor.PressableLabel) card.lookup(".agent-diff .agent-tool-location")).fire();
+            assertEquals(List.of(new AcpJson.Location("/p/Foo.java", 2)), opened, "opens at the first change");
+        });
+    }
+
+    @Test
+    void problemsSayErrorsWarningsOrNone() {
+        assertEquals(tr("agent.problems.none"), AgentToolCard.problemsText(new AcpJson.Problems(0, 0)));
+        assertEquals(tr("agent.problems.errors", 2), AgentToolCard.problemsText(new AcpJson.Problems(2, 0)));
+        assertEquals(tr("agent.problems.warnings", 1), AgentToolCard.problemsText(new AcpJson.Problems(0, 1)));
+        assertEquals(tr("agent.problems.both", 1, 3), AgentToolCard.problemsText(new AcpJson.Problems(1, 3)));
+        assertEquals("errors", AgentToolCard.problemsStyle(new AcpJson.Problems(1, 3)));
+        assertEquals("warnings", AgentToolCard.problemsStyle(new AcpJson.Problems(0, 3)));
+        assertEquals("clean", AgentToolCard.problemsStyle(new AcpJson.Problems(0, 0)));
+    }
+
+    @Test
+    void theTurnSummaryReviewsUndoesAndListsEachFile() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            int[] review = {0};
+            int[] undo = {0};
+            AgentTurnSummary summary = panel.appendTurnSummary(2, () -> review[0]++, () -> undo[0]++);
+            summary.setFiles(List.of(
+                    new AgentTurnSummary.FileChange(java.nio.file.Path.of("/p/A.java"), false, 3, 1),
+                    new AgentTurnSummary.FileChange(java.nio.file.Path.of("/p/B.java"), true, 10, 0)));
+            String shown = textOf(summary);
+            assertTrue(shown.contains(tr("agent.summary.files", 2)), shown);
+            assertTrue(shown.contains("+13") && shown.contains("−1"), "the totals: " + shown);
+            assertTrue(shown.contains("A.java") && shown.contains("B.java") && shown.contains(tr("agent.diff.new")));
+            for (javafx.scene.Node n : summary.lookupAll(".button")) {
+                ((javafx.scene.control.Button) n).fire();
+            }
+            assertEquals(1, review[0]);
+            assertEquals(1, undo[0]);
+        });
+    }
+
+    @Test
+    void aTurnsFileChangesCountAgainstTheOpenTextOrTheDisk(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path open = dir.resolve("Open.java");
+        java.nio.file.Path closed = dir.resolve("Closed.java");
+        java.nio.file.Path made = dir.resolve("Made.java");
+        java.nio.file.Files.writeString(closed, "x\ny\nz\n");
+        java.nio.file.Files.writeString(made, "new\n");
+        java.util.Map<java.nio.file.Path, String> before = new java.util.LinkedHashMap<>();
+        before.put(open, "a\n");
+        before.put(closed, "x\n");
+        before.put(made, null);
+        List<AgentTurnSummary.FileChange> changes =
+                AgentCoordinator.fileChanges(before, java.util.Map.of(open, "a\nb\n"));
+        assertEquals(
+                List.of(
+                        new AgentTurnSummary.FileChange(open, false, 1, 0),
+                        new AgentTurnSummary.FileChange(closed, false, 2, 0),
+                        new AgentTurnSummary.FileChange(made, true, 1, 0)),
+                changes);
+    }
+
+    @Test
     void pureHelpersSayStatusDurationAndPlace() {
         assertEquals("✓", AgentToolCard.glyphFor("completed"));
         assertEquals("✗", AgentToolCard.glyphFor("failed"));

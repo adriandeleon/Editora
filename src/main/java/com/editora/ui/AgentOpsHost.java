@@ -140,6 +140,16 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void reviewTurn(AgentChangeSets.Turn turn) {
+        mc.diffCoordinator.openAgentChanges(turn);
+    }
+
+    @Override
+    public void revertTurn(AgentChangeSets.Turn turn) {
+        mc.diffCoordinator.revertTurn(turn);
+    }
+
+    @Override
     public void openPathAt(Path file, int line) {
         mc.openAndNavigate(file, line);
     }

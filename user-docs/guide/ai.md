@@ -107,10 +107,15 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - It **cannot replace text it has not seen**. A write is refused when the file
   or buffer changed since the agent last read it, including text you typed in
   the meantime; the agent is told to read the file again.
-- Each action that needs permission pops a dialog. The dialog opens with the
-  focus on the **rejecting** choice, has no default button, and ignores key
-  presses for a moment after it appears, so a keystroke meant for the editor
-  cannot approve a request.
+- An action that needs permission is asked in the transcript, as an amber
+  card: what the agent wants to do and, for a change to a file, the lines it
+  would change. Answer with its buttons, or from anywhere with **Agent: Allow**
+  (`agent.permission.allow`), **Agent: Allow Always**
+  (`agent.permission.allowAlways`) or **Agent: Reject**
+  (`agent.permission.reject`). The card never takes the keyboard focus, so
+  what you are typing in the editor stays there, and for a moment after it
+  appears clicks and commands do not answer it. A request still open when the
+  turn ends closes unanswered. The status bar says when one waits.
 - In a project folder you have not trusted, the first prompt asks you to
   trust the folder first, as language servers and builds do: an agent may load
   the folder's own settings when it starts (Claude Code runs the hooks in its
@@ -145,6 +150,13 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
   and *Thought for 4 s* after. Open it to read it.
 - The transcript follows the newest text until you scroll up to read. It then
   stays where you are, and **Jump to latest** takes you back to the end.
+- A call that changes files shows the change: its card's head says how many
+  lines it added and removed and, for the Editora Agent, the errors and
+  warnings the language server then reports in those files (*No problems*,
+  *2 errors*). Open the card to see each file's first changed lines.
+- A turn that changed files ends with a bar: how many files, the lines added
+  and removed, a link to each file, **Review** (the files before the turn
+  against now, in one diff tab) and **Undo** (puts them back, after asking).
 - Point at a reply to show its **Copy** button, or right-click a reply or a
   prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
   Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
@@ -234,8 +246,9 @@ were before its first write. Edits from an [MCP](/docs/mcp) client are kept the
 same way; they have no turns, so they count as one turn until two minutes pass
 without an edit. Claude Code in a terminal is followed too when its Editora
 plugin is installed: before it writes a file, the plugin's hook tells Editora,
-which keeps the file as it was, and each Claude Code turn becomes one turn here. When a turn has changed files, the transcript and the status
-bar say how many.
+which keeps the file as it was, and each Claude Code turn becomes one turn here. When a turn has changed files, the status bar says how many, and
+an AI Agent turn ends with a bar whose **Review** and **Undo** do what the two
+commands below do for that turn.
 
 - **Agent: Review Changes** opens the latest turn that changed files as one
   review tab: each file before the turn, against the file now. The right side
@@ -265,7 +278,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

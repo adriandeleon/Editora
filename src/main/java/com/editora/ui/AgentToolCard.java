@@ -22,6 +22,7 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import com.editora.agent.AcpJson;
+import com.editora.agent.DiffPreview;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.PressableLabel;
 import com.editora.editor.UiZoom;
@@ -51,6 +52,9 @@ final class AgentToolCard extends VBox {
     private final Label title = new Label();
     private final TextFlow commandFlow = new TextFlow();
     private final Label statusLabel = new Label();
+    /** "+3 −1" across the files the call changed, and the problems in them, between the title and the status. */
+    private final HBox badges = new HBox();
+
     private final VBox body = UiZoom.spacing(new VBox(), 4);
     private final FlowPane locationsPane = new FlowPane();
     private final Label outputLabel = new Label();
@@ -61,6 +65,8 @@ final class AgentToolCard extends VBox {
     private @Nullable String command;
     private List<AcpJson.Location> locations = List.of();
     private String output = "";
+    private List<DiffPreview> diffs = List.of();
+    private AcpJson.@Nullable Problems problems;
     private boolean expanded;
     /** Whether the user opened or closed it: then a status change no longer opens it by itself. */
     private boolean userToggled;
@@ -87,7 +93,11 @@ final class AgentToolCard extends VBox {
         statusLabel.setMinWidth(Region.USE_PREF_SIZE);
         HBox.setHgrow(title, Priority.ALWAYS);
         title.setMaxWidth(Double.MAX_VALUE);
-        head.getChildren().addAll(chevron, iconSlot, title, statusLabel);
+        badges.getStyleClass().add("agent-tool-badges");
+        badges.setAlignment(Pos.CENTER_LEFT);
+        badges.setMinWidth(Region.USE_PREF_SIZE);
+        UiZoom.spacing(badges, 4);
+        head.getChildren().addAll(chevron, iconSlot, title, badges, statusLabel);
         head.getStyleClass().add("agent-tool-head");
         head.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(head, 6);
@@ -125,7 +135,17 @@ final class AgentToolCard extends VBox {
 
     /** Characters it holds, for the transcript's budget. */
     int chars() {
-        return titleText.length() + output.length() + (command == null ? 0 : command.length());
+        int lines = 0;
+        for (DiffPreview d : diffs) {
+            for (DiffPreview.Line l : d.lines()) {
+                lines += l.text().length();
+            }
+        }
+        return titleText.length() + output.length() + (command == null ? 0 : command.length()) + lines;
+    }
+
+    List<DiffPreview> diffs() {
+        return diffs;
     }
 
     /** Takes what {@code call} says; its null fields and empty lists leave what the card shows. */
@@ -144,6 +164,12 @@ final class AgentToolCard extends VBox {
         }
         if (!call.output().isEmpty()) {
             output = call.output();
+        }
+        if (!call.diffs().isEmpty()) {
+            diffs = call.diffs();
+        }
+        if (call.problems() != null) {
+            problems = call.problems();
         }
         if (call.status() != null && !call.status().isEmpty() && !call.status().equals(status)) {
             status = call.status();
@@ -200,10 +226,11 @@ final class AgentToolCard extends VBox {
             title.setText(titleText.isEmpty() ? tr("agent.tool.untitled") : firstLine(titleText));
         }
         statusLabel.setText(statusText());
+        refreshBadges();
         head.setAccessibleText(tr(
                 expanded ? "agent.tool.accessibleOpen" : "agent.tool.accessibleClosed",
                 command != null ? command : titleText,
-                tr("agent.tool.status." + styleOf(status))));
+                tr("agent.tool.status." + styleOf(status)) + (problems == null ? "" : ", " + problemsText(problems))));
         body.setManaged(expanded);
         body.setVisible(expanded);
         if (expanded) {
@@ -226,21 +253,58 @@ final class AgentToolCard extends VBox {
         if (!locations.isEmpty()) {
             body.getChildren().add(locationsPane);
         }
+        for (DiffPreview d : diffs) {
+            body.getChildren().add(AgentDiffView.of(d, onOpenLocation));
+        }
         if (command != null && !"execute".equals(kind)) {
             body.getChildren().add(new TextFlow(commandRuns(command).toArray(Node[]::new)));
         }
         if (!output.isEmpty()) {
             body.getChildren().add(outputLabel);
-        } else if (locations.isEmpty()) {
+        } else if (locations.isEmpty() && diffs.isEmpty()) {
             Label none = new Label(tr("agent.tool.noOutput"));
             none.getStyleClass().add("agent-tool-none");
             body.getChildren().add(none);
         }
     }
 
+    private void refreshBadges() {
+        int added = 0;
+        int removed = 0;
+        for (DiffPreview d : diffs) {
+            added += d.added();
+            removed += d.removed();
+        }
+        badges.getChildren().setAll(AgentDiffView.counts(added, removed));
+        if (problems != null) {
+            Label p = new Label(problemsText(problems));
+            p.getStyleClass().addAll("agent-problems", problemsStyle(problems));
+            badges.getChildren().add(p);
+        }
+    }
+
+    /** Pure: "No problems", "2 errors", "1 error, 3 warnings". */
+    static String problemsText(AcpJson.Problems p) {
+        if (p.errors() == 0 && p.warnings() == 0) {
+            return tr("agent.problems.none");
+        }
+        if (p.warnings() == 0) {
+            return tr("agent.problems.errors", p.errors());
+        }
+        if (p.errors() == 0) {
+            return tr("agent.problems.warnings", p.warnings());
+        }
+        return tr("agent.problems.both", p.errors(), p.warnings());
+    }
+
+    static String problemsStyle(AcpJson.Problems p) {
+        return p.errors() > 0 ? "errors" : p.warnings() > 0 ? "warnings" : "clean";
+    }
+
     private String statusText() {
         String glyph = glyphFor(status);
-        return elapsedNanos >= 0 ? glyph + " " + duration(elapsedNanos) : glyph;
+        // A call that arrived finished (a resumed session's replay) took no time we saw: no "0.0 s".
+        return elapsedNanos > 0 ? glyph + " " + duration(elapsedNanos) : glyph;
     }
 
     /** Pure: the status glyph shown at the end of the head. */
