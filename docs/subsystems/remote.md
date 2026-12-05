@@ -16,7 +16,10 @@ local-only feature gates on; `Vfs.toStorableString` / `parseStorable` round-trip
 `sftp://user@host:port/path` URI. Each window has its own engine; all of them connect through one SSH client
 (`vfs/SshClients`), started with the first engine and stopped with the last. The client's host-key check asks
 the engine that owns the session (the `SshClients.ENGINE` attribute: the connect's context, or the session's
-own once another engine adopts it), so each window keeps its own `known_hosts` and its own prompt.
+own once another engine adopts it), so each window keeps its own `known_hosts` and its own prompt. The check is
+`vfs/OpenSshKnownHostsVerifier`: MINA's `KnownHostsServerKeyVerifier` with host names lower-cased as `ssh` does,
+because MINA hashes a name exactly as given and `ssh`'s hashed entries (`HashKnownHosts yes`) are of the lower-cased
+name.
 
 `Remote: Disconnect` closes the SSH session, not only the SFTP channel: the session also carries commands and
 forwarded ports.

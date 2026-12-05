@@ -4113,6 +4113,14 @@ final class MapSurface extends Region {
             usesWidth = (uses.length() * USES_CHAR_WIDTH + 6) * zoom;
             g.fillText(uses, right - SYMBOL_LINE_WIDTH * zoom, box.y() + 20 * zoom);
         }
+        // ↑ overrides, ↓ overridden (round 3, item 4), before the count, in the accent: where the code goes on.
+        String glyphs = symbol == null ? "" : MapUsageCounts.glyphs(view.usages.markers(symbol.file(), symbol.line()));
+        if (!glyphs.isEmpty()) {
+            g.setFill(onAccentFill ? onAccent() : color(accentTextProbe, UNSTYLED));
+            g.fillText(glyphs, right - SYMBOL_LINE_WIDTH * zoom - usesWidth, box.y() + 20 * zoom);
+            usesWidth += (glyphs.length() * USES_CHAR_WIDTH + 4) * zoom;
+            g.setFill(muted);
+        }
         g.setTextAlign(TextAlignment.LEFT);
         double labelLeft = box.x() + 31 * zoom;
         double room = right - SYMBOL_LINE_WIDTH * zoom - usesWidth - labelLeft;
@@ -5172,6 +5180,10 @@ final class MapSurface extends Region {
                 lines.add(tr("project.map.tooltip.type", symbol.kind()));
             }
             lines.add(tr("project.map.structure.lines", symbol.startLine() + 1, symbol.endLine() + 1));
+            String marked = MapUsageCounts.markersText(view.usages.markers(symbol.file(), symbol.line()));
+            if (!marked.isEmpty()) {
+                lines.add(marked); // ↑ / ↓ (round 3, item 4)
+            }
             lines.add(symbol.file().toString());
             if (hint == null) {
                 lines.add(tr("project.map.node.symbolPreview"));
@@ -6747,6 +6759,11 @@ final class MapSurface extends Region {
         Integer uses = symbol == null ? null : view.usages.count(symbol.file(), symbol.line());
         if (uses != null) {
             states.add(MapUsageCounts.text(uses)); // as its row says it (gap 11)
+        }
+        String marked =
+                symbol == null ? "" : MapUsageCounts.markersText(view.usages.markers(symbol.file(), symbol.line()));
+        if (!marked.isEmpty()) {
+            states.add(marked);
         }
         if (symbol != null) {
             base = tr(

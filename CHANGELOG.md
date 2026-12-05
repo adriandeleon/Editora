@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
   and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
   Documentation card beside it. Encrypted files are never sent.
+- **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
+  **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
+  IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
+  file, asked once its usage counts are in.
 - **TODOs on the Project Map.** Files with TODO comments, and the folders that hold them, are marked on the map, with
   the count in their tooltip; a **TODOs** chip in the filter row (`projectMap.filterTodos`) highlights them, and Next
   TODO / Previous TODO typed on the map step through the whole project's, opening each one's card. The Map shares the
@@ -164,6 +168,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
+  looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
+  as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as
+  if it were new. Editora now looks hosts up, and saves new ones, lower-cased as `ssh` does.
 - **HTML Live Preview stays responsive while big pages load.** A page of several megabytes was prepared on the threads
   that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
   reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the

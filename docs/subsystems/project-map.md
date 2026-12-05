@@ -1274,6 +1274,17 @@ first `MAX_COUNTED` (40) declarations, one after another. Nothing starts a serve
 An answer for an outline since changed, or a file since closed, is dropped, and the one-by-one round it belonged to
 stops sending (`usages`' `wanted`): typing on in the file asks for them all again later.
 
+**Override markers** (Map gaps round 3, item 4). Once a file's counts are answered, `MapUsageCounts.askMarkers` asks
+the same source (`MapCardLinks.Source.markers`, `ProjectMapLinkSearch.markers`) about the declarations that can
+override or be overridden (`MARKED_KINDS`: methods, functions, types; the first `MAX_COUNTED`): with the file lent,
+Go to Super Method (`superMethodAt`, jdtls's own command) and Go to Implementation (`implementationAt`) for each, one
+after another; an answer that is only the declaration itself (`itself`) does not count. A row gets **↑**
+(`OVERRIDES`) and/or **↓** (`IMPLEMENTED`) in the accent before its count, its tooltip and screen-reader text say
+which (`project.map.markers.*`), and a card's Structure column puts them before its count. The round shares the
+counts' `asked` id, so typing on, a forgotten file or a newer round drops it and stops it sending. It is up to 80
+requests per file shown, sequential, only for files whose declarations are on screen and only while a server already
+runs; nothing starts one.
+
 **A declaration's history as a card** (Map code browser gap 12, `ProjectMapHistoryCard`). **Declaration History**
 in a declaration card's menu, or in a declaration row's (a Structure column of the Map's or a card's, which opens the
 row's card first), opens the History card beside that card: right of it, left of it or below it, whichever fits its

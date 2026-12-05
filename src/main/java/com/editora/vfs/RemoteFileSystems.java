@@ -201,8 +201,9 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         // by ssh afterwards. MINA's verifier gives the three outcomes SSH requires: a known host whose key
         // matches connects silently; an UNKNOWN host goes to the trust-on-first-use delegate below and is
         // written to the file only once the user accepts; and a known host presenting a DIFFERENT key is
-        // refused outright, without asking. That last case is the man-in-the-middle, and it is the point.
-        KnownHostsServerKeyVerifier verifier = new KnownHostsServerKeyVerifier(unknownHostVerifier(prompt), knownHosts);
+        // refused outright, without asking. That last case is the man-in-the-middle, and it is the point. Hosts
+        // are looked up lower-cased, as ssh does, so ssh's hashed entries are found (OpenSshKnownHostsVerifier).
+        KnownHostsServerKeyVerifier verifier = new OpenSshKnownHostsVerifier(unknownHostVerifier(prompt), knownHosts);
         verifier.setModifiedServerKeyAcceptor((session, address, entry, expected, actual) -> {
             session.setAttribute(HOST_KEY_REFUSED, ConnectFailure.Kind.HOST_KEY_CHANGED);
             return false; // the man-in-the-middle case: never accepted, never asked about

@@ -933,10 +933,15 @@ final class ProjectMapCardStructure implements CardAttachment {
             line.setText(tr("structure.line", symbol.line() + 1));
             MapUsageCounts counts = usages;
             Integer count = counts == null ? null : counts.count(symbol.file(), symbol.line());
-            uses.setVisible(count != null);
-            uses.setText(count == null ? "" : MapUsageCounts.text(count));
+            int marks = counts == null ? 0 : counts.markers(symbol.file(), symbol.line());
+            String glyphs = MapUsageCounts.glyphs(marks); // ↑ overrides, ↓ overridden (round 3, item 4)
+            String countText = count == null ? "" : MapUsageCounts.text(count);
+            uses.setVisible(count != null || marks != 0);
+            uses.setText(glyphs.isEmpty() ? countText : countText.isEmpty() ? glyphs : glyphs + " " + countText);
             pseudoClassStateChanged(UNUSED, count != null && count == 0);
-            tip.setText(count == null ? symbol.label() : symbol.label() + " · " + MapUsageCounts.text(count));
+            String tipText = count == null ? symbol.label() : symbol.label() + " · " + countText;
+            String marked = MapUsageCounts.markersText(marks);
+            tip.setText(marked.isEmpty() ? tipText : tipText + " · " + marked);
             setTooltip(tip);
             setGraphic(box);
         }

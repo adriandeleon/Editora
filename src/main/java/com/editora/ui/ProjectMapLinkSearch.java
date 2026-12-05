@@ -327,6 +327,129 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                 why -> next.run());
     }
 
+    /**
+     * Which of {@code declarations} override something or are overridden (Map gaps round 3, item 4): Go to Super Method
+     * and Go to Implementation asked of {@code file}'s running server for each, one after another, with the file lent.
+     * A declaration whose only implementation is itself is not marked. Null without a server that answers either.
+     */
+    @Override
+    public void markers(
+            Path file,
+            List<MapUsageCounts.Declaration> declarations,
+            BooleanSupplier wanted,
+            Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
+        MapCardLinks.Request read = new MapCardLinks.Request(MapCardLinks.Kind.SUPER_METHOD, file, 0, -1, null, null);
+        withText(read, unreadable -> answer.accept(null), text -> {
+            if (!wanted.getAsBoolean()) {
+                return;
+            }
+            LspManager servers = lsp;
+            Runnable loan = servers == null ? null : lend(servers, file, text);
+            if (servers == null || loan == null) {
+                answer.accept(null);
+                return;
+            }
+            // Asked with the file lent, as the counts are: its server's capabilities are known then.
+            boolean supers = servers.supportsSuperMethod(file);
+            boolean implementations = servers.supportsImplementation(file);
+            if (!supers && !implementations) {
+                loan.run();
+                answer.accept(null);
+                return;
+            }
+            markNext(
+                    servers,
+                    file,
+                    text,
+                    declarations,
+                    0,
+                    supers,
+                    implementations,
+                    new HashMap<>(),
+                    wanted,
+                    loan,
+                    answer);
+        });
+    }
+
+    private void markNext(
+            LspManager servers,
+            Path file,
+            String text,
+            List<MapUsageCounts.Declaration> declarations,
+            int index,
+            boolean supers,
+            boolean implementations,
+            Map<Integer, Integer> marks,
+            BooleanSupplier wanted,
+            Runnable loan,
+            Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
+        if (!wanted.getAsBoolean()) {
+            loan.run();
+            return;
+        }
+        if (index >= declarations.size()) {
+            loan.run();
+            answer.accept(marks);
+            return;
+        }
+        MapUsageCounts.Declaration declaration = declarations.get(index);
+        MapCardLinks.Request at = settle(
+                new MapCardLinks.Request(
+                        MapCardLinks.Kind.SUPER_METHOD, file, declaration.line(), -1, declaration.name(), text),
+                text);
+        Runnable next = () -> markNext(
+                servers, file, text, declarations, index + 1, supers, implementations, marks, wanted, loan, answer);
+        if (at == null || at.column() < 0) {
+            next.run();
+            return;
+        }
+        int line = at.line();
+        int column = at.column();
+        Runnable askImplementations = () -> {
+            if (!implementations || !wanted.getAsBoolean()) {
+                next.run();
+                return;
+            }
+            servers.implementationAt(
+                    file,
+                    null,
+                    line,
+                    column,
+                    targets -> {
+                        if (targets.stream().anyMatch(target -> !itself(target, file, line))) {
+                            marks.merge(declaration.line(), MapUsageCounts.IMPLEMENTED, (a, b) -> a | b);
+                        }
+                        next.run();
+                    },
+                    why -> next.run());
+        };
+        if (!supers) {
+            askImplementations.run();
+            return;
+        }
+        servers.superMethodAt(
+                file,
+                null,
+                line,
+                column,
+                targets -> {
+                    if (targets.stream().anyMatch(target -> !itself(target, file, line))) {
+                        marks.merge(declaration.line(), MapUsageCounts.OVERRIDES, (a, b) -> a | b);
+                    }
+                    askImplementations.run();
+                },
+                why -> askImplementations.run());
+    }
+
+    /** Whether {@code target} is the declaration asked about: {@code file}'s 0-based {@code line}. Pure. */
+    static boolean itself(LspManager.Target target, Path file, int line) {
+        Path at = target.file();
+        return at != null
+                && at.toAbsolutePath().normalize().equals(file.toAbsolutePath().normalize())
+                && target.line() == line;
+    }
+
     /** {@code file} lent to its running server, or null when none runs for it. FX thread. */
     private static @Nullable Runnable lend(LspManager servers, Path file, String text) {
         try {
