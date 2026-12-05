@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What gh is asked for a run's jobs, a job's log and a run's artifacts, and that GitLab's client has none yet. */
+/** What gh is asked for a run's jobs, a job's log and a run's artifacts. GitLab's: {@link GlabCliRunJobsTest}. */
 class GhCliRunJobsTest {
 
     /** Answers every call with {@code out}; records the calls. */
@@ -91,12 +91,5 @@ class GhCliRunJobsTest {
                 .downloadArtifact(s, 9, "--repo=evil/x", Path.of("/tmp/x"))
                 .ok());
         assertEquals(List.of(), s.calls, "gh was not run");
-    }
-
-    @Test
-    void gitLabHasNoJobsOrArtifactsYet() {
-        assertFalse(GlabCli.INSTANCE.supportsRunJobs());
-        assertFalse(GlabCli.INSTANCE.runJobs(new Script(""), 1).ok());
-        assertFalse(GlabCli.INSTANCE.runArtifacts(new Script(""), 1).ok());
     }
 }
