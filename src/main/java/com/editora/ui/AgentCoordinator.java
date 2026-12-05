@@ -182,6 +182,9 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Keeps every change {@code turn} made: what you have reviewed takes its files as they are now. FX thread. */
         default void keepTurn(AgentChangeSets.Turn turn) {}
 
+        /** Saves the open files {@code turn} changed (their edits stay unsaved until then). FX thread. */
+        default void saveTurn(AgentChangeSets.Turn turn) {}
+
         /** Puts back what {@code turn} changed, after asking. FX-thread only. */
         default void revertTurn(AgentChangeSets.Turn turn) {}
 
@@ -1209,7 +1212,8 @@ final class AgentCoordinator implements AcpClient.Host {
                         turn.fileCount(),
                         () -> ops.keepTurn(turn),
                         () -> ops.reviewTurn(turn),
-                        () -> ops.revertTurn(turn));
+                        () -> ops.revertTurn(turn))
+                .withSaveAll(() -> ops.saveTurn(turn));
         Map<Path, String> open = new java.util.HashMap<>();
         for (Path file : turn.before().keySet()) {
             EditorBuffer b = openBuffer(file);

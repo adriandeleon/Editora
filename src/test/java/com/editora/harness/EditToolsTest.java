@@ -171,4 +171,22 @@ class EditToolsTest {
         assertEquals(3, EditTools.lineOf("a\nb\nc", 4));
         assertEquals("", EditTools.closest("x\n", "nothing like it"));
     }
+
+    @Test
+    void saveFileSavesOpenFilesAndSaysClosedOnesAreOnDiskAlready() throws Exception {
+        Path a = file("A.txt", "a");
+        Path b = file("B.txt", "b");
+        bridge.openBuffers.add(a.toString());
+        ToolRegistry.Outcome out = call("save_file", "{\"paths\":\"A.txt, B.txt\"}");
+        assertTrue(out.ok(), out.text());
+        assertEquals(List.of(a.toString()), bridge.saved);
+        assertTrue(out.text().contains("Saved A.txt."), out.text());
+        assertTrue(out.text().contains("B.txt is not open"), out.text());
+        assertTrue(call("save_file", "{\"paths\":\"../outside.txt\"}").text().contains("outside"));
+        refuse = "Plan mode: changes are off.";
+        assertEquals(
+                "Plan mode: changes are off.",
+                call("save_file", "{\"paths\":\"A.txt\"}").text());
+        assertEquals(1, bridge.saved.size(), "a refused save saves nothing");
+    }
 }

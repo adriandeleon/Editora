@@ -174,6 +174,12 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void saveTurn(AgentChangeSets.Turn turn) {
+        AgentTurnSaves.save(
+                turn.before().keySet(), mc::openBufferFor, mc.fileWorkflows::saveReportingOutcome, mc::setStatus);
+    }
+
+    @Override
     public void keepTurn(AgentChangeSets.Turn turn) {
         mc.agentReview().keepFiles(turn.before().keySet());
     }

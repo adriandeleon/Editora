@@ -377,7 +377,11 @@ commands below do for that turn.
   bar counts the files (*2 files with agent changes to review*). Click the
   count, or use **Agent: Review Next Change** (`agent.reviewNext`), to go to
   the next change: in the active file, or the first one of the next file. A
-  turn's summary bar has **Keep All**, which keeps every change the turn made.
+  turn's summary bar has **Keep All**, which keeps every change the turn made,
+  and **Save All**, which saves the open files the turn left unsaved (a file
+  an agent wrote while it was closed is on disk already). You can also ask the
+  Editora Agent to save: its **save_file** tool saves the files you name, as
+  an edit (Ask mode asks first, Plan mode does not save).
 - **Agent: Review Changes** opens the latest turn that changed files as one
   review tab: each file before the turn, against the file now. The right side
   is your file, so you can take back a single change from the left, as in any
