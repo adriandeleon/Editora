@@ -1473,7 +1473,7 @@ final class GitHubCoordinator {
                 }));
     }
 
-    /** Whether this forge's runs can be drilled into (jobs, artifacts): GitHub's. */
+    /** Whether this forge's runs can be drilled into (jobs, artifacts): GitHub's runs, GitLab's pipelines. */
     boolean supportsRunJobs() {
         return service.supportsRunJobs();
     }
@@ -1489,8 +1489,8 @@ final class GitHubCoordinator {
 
     /**
      * Download Artifacts…: run {@code runId}'s artifacts in a picker, each with its size; the one picked is downloaded
-     * ({@code gh run download}) into a folder of its own name, in a folder chosen. An expired artifact (its files gone
-     * from GitHub) is listed, and says so, but is not downloaded.
+     * ({@code gh run download}; a GitLab job's archive, unpacked by Editora) into a folder of its own name, in a folder
+     * chosen. An expired artifact (its files gone from the forge) is listed, and says so, but is not downloaded.
      */
     void downloadRunArtifacts(long runId, String workflowName) {
         if (!service.supportsRunJobs()) {
@@ -1541,7 +1541,7 @@ final class GitHubCoordinator {
         }
         Path into = chosen.toPath().resolve(artifactFolder(artifact.name()));
         host.setStatus(tr("status.runJobs.artifactDownloading", artifact.name()));
-        service.downloadArtifact(dir, runId, artifact.name(), into, r -> {
+        service.downloadArtifact(dir, runId, artifact, into, r -> {
             if (r.ok()) {
                 host.setStatus(tr("status.runJobs.artifactDownloaded", artifact.name(), into.toString()));
             } else {

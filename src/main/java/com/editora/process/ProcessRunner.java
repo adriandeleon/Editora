@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.application.Platform;
@@ -378,6 +379,49 @@ public final class ProcessRunner {
             java.util.function.@Nullable Predicate<String> stopAfterLine,
             @Nullable LiveOutput live,
             @Nullable Cancellation cancel) {
+        return runRaw(
+                workingDir,
+                timeout,
+                command,
+                extraEnv,
+                stdin,
+                userLocale,
+                scrubSecrets,
+                stopAfterLine,
+                live,
+                cancel,
+                null);
+    }
+
+    /**
+     * Runs {@code command} with its standard output written to {@code sink} as it comes, whatever its size and
+     * whether or not it is text (a download: {@code glab api} printing a job's artifacts archive). None of it is
+     * kept: the result's {@link Result#out()} is empty and its {@link Result#err()} is the child's stderr, or why the
+     * sink could not be written (the child is then killed). The child runs where {@code workingDir} is, as
+     * {@link #run}'s do; {@code cancel} (may be null) kills it. The caller owns {@code sink} and closes it.
+     */
+    public static Result runToStream(
+            @Nullable Path workingDir,
+            Duration timeout,
+            List<String> command,
+            Map<String, String> extraEnv,
+            OutputStream sink,
+            @Nullable Cancellation cancel) {
+        return decoded(runRaw(workingDir, timeout, command, extraEnv, null, false, false, null, null, cancel, sink));
+    }
+
+    private static BytesResult runRaw(
+            @Nullable Path workingDir,
+            Duration timeout,
+            @Nullable List<String> command,
+            Map<String, String> extraEnv,
+            byte @Nullable [] stdin,
+            boolean userLocale,
+            boolean scrubSecrets,
+            java.util.function.@Nullable Predicate<String> stopAfterLine,
+            @Nullable LiveOutput live,
+            @Nullable Cancellation cancel,
+            @Nullable OutputStream outSink) {
         // The directory decides where the command runs: here, or on the host a remote folder lives on. No
         // directory means here, so a version probe never leaves this machine.
         ExecSpec spec = ExecSpec.of(
@@ -428,10 +472,13 @@ public final class ProcessRunner {
         errReader.start();
         ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
         AtomicBoolean outTruncated = new AtomicBoolean();
+        AtomicReference<@Nullable String> sinkFailed = new AtomicReference<>();
         Thread outReader = new Thread(
-                stopAfterLine == null
-                        ? () -> drain(process.getInputStream(), outBuf, outTruncated, live)
-                        : () -> drainLines(process, stopAfterLine, outTruncated),
+                outSink != null
+                        ? () -> drainTo(process, outSink, sinkFailed)
+                        : stopAfterLine == null
+                                ? () -> drain(process.getInputStream(), outBuf, outTruncated, live)
+                                : () -> drainLines(process, stopAfterLine, outTruncated),
                 "proc-stdout");
         outReader.setDaemon(true);
         outReader.start();
@@ -454,6 +501,10 @@ public final class ProcessRunner {
             }
             if (cancel != null && cancel.cancelled()) {
                 return new BytesResult(-1, outBuf.toByteArray(), CANCELLED, outTruncated.get(), errTruncated.get());
+            }
+            String unwritten = sinkFailed.get();
+            if (unwritten != null) {
+                return new BytesResult(-1, new byte[0], unwritten, false, errTruncated.get());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -963,6 +1014,28 @@ public final class ProcessRunner {
         }
         if (lines != null) {
             lines.end();
+        }
+    }
+
+    /**
+     * Copies the child's stdout to {@code sink} until it ends, with no cap: a download the caller asked for whole. A
+     * sink that cannot be written (a full disk) ends the run: the child is killed and {@code failed} says why.
+     */
+    private static void drainTo(Process process, OutputStream sink, AtomicReference<@Nullable String> failed) {
+        byte[] buf = new byte[65536];
+        try (InputStream in = process.getInputStream()) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                try {
+                    sink.write(buf, 0, n);
+                } catch (IOException e) {
+                    failed.set("could not write the output: " + (e.getMessage() == null ? e : e.getMessage()));
+                    ProcessRegistry.killTree(process);
+                    return;
+                }
+            }
+        } catch (IOException ignored) {
+            // Stream closed early (process exited or was killed); what was written stands.
         }
     }
 
