@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -275,6 +276,69 @@ class ProjectPanelIncrementalRefreshFxTest {
             await(() -> child(rootItem, fresh));
             assertSame(oldItem, FxTestSupport.callOnFx(() -> child(rootItem, root.resolve("old.txt"))));
             assertEquals(0, FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest));
+        } finally {
+            FxTestSupport.runOnFx(panel::dispose);
+        }
+    }
+
+    /**
+     * A folder is listed, then watched off the FX thread; a file made in between sends no event, so what the folder
+     * holds once watched is compared with its rows. That difference used to be recorded as an overflow, and the tick
+     * rebuilt the whole tree: on a slow runner the registration landed after the test's first save, and
+     * {@link #aFirstSaveOfANewFileStillAppearsInTheTree} and
+     * {@link #anExternalCreateRelistsOnlyItsFolderAndKeepsEveryOtherRow} saw one whole-tree refresh. The registration is
+     * held here until the file is written.
+     */
+    @Test
+    void aFileMadeBeforeItsFolderWasWatchedRelistsThatFolderAlone(@TempDir Path root) throws Exception {
+        Path old = Files.writeString(root.resolve("old.txt"), "old");
+        List<Runnable> held = new ArrayList<>();
+        boolean[] released = {false};
+        ProjectPanel panel = FxTestSupport.callOnFx(() -> {
+            ProjectPanel p = DisposedPanels.track(new ProjectPanel(x -> {}, (a, b) -> {}, x -> {}, x -> false));
+            Executor pool = FxTestSupport.field(p, "watchPool");
+            p.watchWork = task -> {
+                synchronized (held) {
+                    if (!released[0]) {
+                        held.add(task);
+                        return;
+                    }
+                }
+                pool.execute(task);
+            };
+            p.setRoot(root);
+            return p;
+        });
+        try {
+            TreeView<Path> tree = FxTestSupport.field(panel, "tree");
+            TreeItem<Path> rootItem = FxTestSupport.callOnFx(tree::getRoot);
+            TreeItem<Path> oldItem = await(() -> child(rootItem, old));
+            PauseTransition debounce = FxTestSupport.field(panel, "watchDebounce");
+            AtomicInteger ticks = new AtomicInteger();
+            FxTestSupport.runOnFx(() -> debounce.statusProperty().addListener((o, was, now) -> {
+                if (was == Animation.Status.RUNNING && now == Animation.Status.STOPPED) {
+                    ticks.incrementAndGet();
+                }
+            }));
+            int listsBefore = FxTestSupport.callOnFx(() -> panel.directoryListCountForTest);
+
+            Path fresh = Files.writeString(root.resolve("new.txt"), "new");
+            List<Runnable> registrations;
+            synchronized (held) {
+                released[0] = true;
+                registrations = List.copyOf(held);
+            }
+            assertFalse(registrations.isEmpty(), "precondition: the watch on the root was held");
+            registrations.forEach(Runnable::run); // off the FX thread, as the watch pool does
+
+            await(() -> ticks.get() > 0 && debounce.getStatus() == Animation.Status.STOPPED ? true : null);
+            await(() -> child(rootItem, fresh));
+            assertEquals(0, FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest), "not the whole tree");
+            assertEquals(
+                    1,
+                    FxTestSupport.callOnFx(() -> panel.directoryListCountForTest) - listsBefore,
+                    "the root listed again, once");
+            assertSame(oldItem, FxTestSupport.callOnFx(() -> child(rootItem, old)));
         } finally {
             FxTestSupport.runOnFx(panel::dispose);
         }

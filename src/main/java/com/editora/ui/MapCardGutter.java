@@ -46,6 +46,8 @@ final class MapCardGutter {
     static final double BOOKMARK_WIDTH = 12;
     static final double RUN_WIDTH = 13;
     static final double BAR_WIDTH = 3;
+    /** The coverage stripe's width, as the editor's. */
+    static final double COVERAGE_WIDTH = 4;
     /** A marked bar's width to the mouse; it paints its inner {@link #BAR_WIDTH}, as the editor's does. */
     static final double BAR_HIT_WIDTH = 8;
 
@@ -77,12 +79,24 @@ final class MapCardGutter {
             Map<Integer, Breakpoint> breakpoints,
             Set<Integer> bookmarks,
             boolean tests,
-            boolean mains) {
+            boolean mains,
+            Map<Integer, String> coverage) {
         static final Marks NONE = new Marks(false, Map.of(), Set.of(), false, false);
 
         Marks {
             breakpoints = Map.copyOf(breakpoints);
             bookmarks = Set.copyOf(bookmarks);
+            coverage = Map.copyOf(coverage);
+        }
+
+        /** Without coverage. */
+        Marks(
+                boolean breakpointsOn,
+                Map<Integer, Breakpoint> breakpoints,
+                Set<Integer> bookmarks,
+                boolean tests,
+                boolean mains) {
+            this(breakpointsOn, breakpoints, bookmarks, tests, mains, Map.of());
         }
     }
 
@@ -208,6 +222,7 @@ final class MapCardGutter {
         String format = "%" + String.valueOf(Math.max(1, lastLine + 1)).length() + "d";
         boolean bookmarks = !marks.bookmarks().isEmpty();
         boolean running = !runs.isEmpty();
+        boolean covered = !marks.coverage().isEmpty(); // a coverage report speaks of the file (round 3, item 8)
         return paragraph -> {
             int line = firstLine + paragraph;
             HBox row = new HBox();
@@ -242,6 +257,9 @@ final class MapCardGutter {
                     // gutter rows on screen at once (MapCardCostFxTest counts the nodes).
                     number.getStyleClass().add("fold-pad");
                 }
+            }
+            if (covered) {
+                row.getChildren().add(coverageMark(marks.coverage().get(line)));
             }
             if (changes != null) {
                 row.getChildren()
@@ -301,6 +319,21 @@ final class MapCardGutter {
             event.consume(); // a fold click is not a text click
         });
         return chevron;
+    }
+
+    /**
+     * The coverage stripe of a line, as the editor's gutter has it: green where the tests ran it, amber in part, red
+     * never, nothing where the report says nothing ({@code cls} null). Reserved on every row while the report speaks of
+     * the file.
+     */
+    private static Region coverageMark(@Nullable String cls) {
+        Region mark = new Region();
+        mark.getStyleClass().add("coverage-mark");
+        if (cls != null) {
+            mark.getStyleClass().add(cls);
+        }
+        fixWidth(mark, COVERAGE_WIDTH);
+        return mark;
     }
 
     private static StackPane runSlot(@Nullable Run run, Consumer<Run> onRun) {

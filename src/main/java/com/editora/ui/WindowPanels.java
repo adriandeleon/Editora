@@ -250,6 +250,7 @@ final class WindowPanels {
                                 String.valueOf(folder.getFileName()), entries, readme, soFar);
                     }
                 });
+        mc.coverage.setOnReport(panel::setMapCoverage); // the coverage report, on the Map's rows and card gutters
         mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
         panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
         panel.setMapCardAids(

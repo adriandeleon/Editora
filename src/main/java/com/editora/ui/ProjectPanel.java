@@ -94,6 +94,7 @@ import com.editora.config.PathDisplay;
 import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
 import com.editora.config.WorkspaceState;
+import com.editora.coverage.CoverageReport;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -1685,6 +1686,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         toMap("ai", () -> mapView().setMapAi(ai));
     }
 
+    /** The editor's coverage report, for the Map's rows and cards (Map gaps round 3, item 8). */
+    void setMapCoverage(CoverageReport report) {
+        toMap("coverage", () -> mapView().setCoverage(report));
+    }
+
     /** A scan of the project's TODO comments (the TODO window's), for the Map's rows. */
     void setMapTodos(TodoService.Outcome outcome) {
         toMap("todos", () -> mapView().setTodos(outcome));
@@ -2663,7 +2669,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
     }
 
-    /** Lists again each folder in {@code now} whose loaded rows are not the entries it holds. */
+    /**
+     * Lists again each folder in {@code now} whose loaded rows are not the entries it holds — that folder alone, not
+     * the whole tree.
+     */
     private void relistWhereRowsDiffer(Map<Path, Set<Path>> now) {
         TreeItem<Path> top = tree.getRoot();
         if (top == null || now.isEmpty() || filtering || isMapShowing()) {
@@ -2680,7 +2689,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 rows.add(child.getValue());
             }
             if (!rows.equals(e.getValue())) {
-                watchChanges.add(e.getKey(), List.of(), true);
+                // This folder changed somehow (a batch that names nothing): it is listed again, and only it. Recorded
+                // as an overflow, it rebuilt the whole tree — a first save made just after a folder was expanded or
+                // the project opened did that.
+                watchChanges.add(e.getKey(), List.of(), false);
                 any = true;
             }
         }

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
   and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
   Documentation card beside it. Encrypted files are never sent.
+- **Test coverage on the Project Map.** While code coverage is on and a report is found, the files and folders it speaks
+  of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
+  in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
+  project itself, so a JaCoCo report's package paths work too.
 - **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
   **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
   duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
@@ -187,6 +191,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
   reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
   live-reload script goes is many times faster.
+- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
+  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
+  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
+  opening a project or expanding a folder. Now only that folder is listed again.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now

@@ -153,6 +153,20 @@
         </repository>
     </repositories>
 
+    <!-- lsp4j's JSON-RPC asks for gson as a range, [2.9.1,3.0): Maven resolves a range against every repository's
+         version list before it settles on the gson declared below, so a moment when Maven Central does not answer
+         failed the whole build ("No versions available for com.google.code.gson:gson:jar:[2.9.1,3.0)", CI on
+         PR #2028). Managed here, the range is replaced before anything is looked up. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.google.code.gson</groupId>
+                <artifactId>gson</artifactId>
+                <version>${gson.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Compile-time only (`requires static org.jspecify`): the annotations are read by NullAway, and a
              missing annotation class is ignored by reflection at run time, so nothing ships. -->
