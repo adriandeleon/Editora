@@ -245,6 +245,25 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - The header shows the session's title (its first prompt). Under the prompt
   are the mode, the model, what the session has used and cost, and a bar of
   how full the model's context window is (amber past 70%, red past 90%).
+- A code block in a reply has **Insert** (puts the code at the caret of the
+  active editor, replacing the selection, as one undoable edit) and **New
+  Tab** (opens it in a new unsaved tab, highlighted for its language) beside
+  its Copy button.
+- While a turn runs, the status bar says what the agent is doing (*Agent:
+  Read Foo.java*); it turns amber while the agent waits for your answer.
+  Click it to show the panel.
+- The agent can be asked from where the problem is: **Fix with AI Agent** on a
+  row of the Problems window, **Agent: Fix Problem at Caret**
+  (`agent.fixProblemAtCaret`) in the editor, and **Ask AI Agent About This
+  Failure** on a failed test in Test Results (it sends the failure and the
+  stack trace). The panel opens, and the prompt is sent, or waits for the
+  turn that runs. A review comment's **Fix with Agent** waits the same way.
+- With nothing in it yet, the panel offers ways to start for the active file
+  and the project (explain the file, fix its problems, review your uncommitted
+  changes). When the Editora Agent has no API key, it offers **Set Up**
+  instead, which opens its Settings page.
+- A turn that fails ends with the error and **Retry**, which sends the same
+  prompt and attachments again.
 - Point at a reply to show its **Copy** button, or right-click a reply or a
   prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
   Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
@@ -366,7 +385,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

@@ -1607,6 +1607,7 @@ final class WindowCommandRegistrar {
                                         () -> {})));
         host.registry().register(Command.of("agent.addSelection", host.agentCoordinator()::addSelectionToPrompt));
         host.registry().register(Command.of("agent.copyLastAnswer", host.agentCoordinator()::copyLastAnswer));
+        host.registry().register(Command.of("agent.fixProblemAtCaret", host.agentCoordinator()::fixProblemAtCaret));
         host.registry()
                 .register(Command.of(
                         "agent.permission.allow", () -> host.agentCoordinator().answerPermission("allow_once")));

@@ -151,6 +151,14 @@ final class LspCoordinator {
         /** Routes popup controls through the same registered commands as the palette/keymap. */
         default void executeCommand(String id) {}
 
+        /** Whether the AI Agent is on (the Problems panel's "Fix with AI Agent"). */
+        default boolean agentAvailable() {
+            return false;
+        }
+
+        /** Sends a problem to the AI Agent to fix. */
+        default void fixWithAgent(Path file, LspDiagnostic d) {}
+
         /** Opens {@code file} (if needed) and moves the caret to a 0-based LSP line/column. */
         void openAndGoto(@Nullable Path file, int line0, int col0);
 
@@ -700,6 +708,16 @@ final class LspCoordinator {
             @Override
             public void openUrl(String url) {
                 host.openExternalUrl(url); // through the window's link choke point
+            }
+
+            @Override
+            public boolean agentAvailable() {
+                return ops.agentAvailable();
+            }
+
+            @Override
+            public void fixWithAgent(Path file, LspDiagnostic d) {
+                ops.fixWithAgent(file, d);
             }
 
             @Override

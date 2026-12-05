@@ -45,6 +45,9 @@ class AgentPanelStreamFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
+        if (node.getStyleClass().contains("agent-code-action")) {
+            return; // the panel's own Insert / New Tab on a code block: not the reply's text
+        }
         if (node instanceof Text text) {
             out.append(text.getText());
         } else if (node instanceof Labeled labeled) {

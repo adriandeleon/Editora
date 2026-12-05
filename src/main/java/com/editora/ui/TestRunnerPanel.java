@@ -226,6 +226,15 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
         this.onRerunOne = c;
     }
 
+    private Consumer<TestNode> onAskAgent = n -> {};
+    private java.util.function.BooleanSupplier agentAvailable = () -> false;
+
+    /** A failed test's "Ask AI Agent About This Failure", offered while {@code available} says the agent is on. */
+    void setOnAskAgent(Consumer<TestNode> ask, java.util.function.BooleanSupplier available) {
+        this.onAskAgent = ask;
+        this.agentAvailable = available;
+    }
+
     void setOnDebugOne(Consumer<TestNode> c) {
         this.onDebugOne = c;
     }
@@ -605,6 +614,15 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
                 }
             });
             rows.add(MenuChords.tag(debug, "test.debugSelected"));
+        }
+        if (isTest
+                && (node.status() == com.editora.test.TestStatus.FAILED
+                        || node.status() == com.editora.test.TestStatus.ERROR)
+                && agentAvailable.getAsBoolean()) {
+            MenuItem ask = new MenuItem(tr("testrunner.menu.askAgent"));
+            ask.setGraphic(Icons.agent());
+            ask.setOnAction(a -> onAskAgent.accept(node));
+            rows.add(MenuChords.tag(ask, "test.askAgentAboutSelected"));
         }
         return rows;
     }

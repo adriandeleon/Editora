@@ -156,6 +156,14 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Shows/hides the AI Agent stripe button (hidden while the panel is detached into its own window). */
         void setToolWindowAvailable(boolean available);
 
+        /**
+         * Turns the AI Agent tool window on (its Settings → Tool Windows "Show" choice), for the moment the
+         * user enables the AI Agent — otherwise the stripe button stays off and the window is only reachable
+         * from the command. A transient availability change never does this: it must not clobber the user's
+         * own hide choice.
+         */
+        default void showToolWindow() {}
+
         /** Refreshes the Project tree after the agent wrote a file the editor doesn't have open. */
         void refreshProjectTree();
 
@@ -173,6 +181,15 @@ final class AgentCoordinator implements AcpClient.Host {
 
         /** Puts back what {@code turn} changed, after asking. FX-thread only. */
         default void revertTurn(AgentChangeSets.Turn turn) {}
+
+        /** Opens Settings on the AI Agent page. FX thread. */
+        default void openAgentSettings() {}
+
+        /** Shows what the agent is doing on the status bar (null hides it); {@code needsYou}: it waits for an answer. */
+        default void agentActivity(@Nullable String text, boolean needsYou) {}
+
+        /** Opens {@code code} in a new unsaved tab named for its fence's {@code language}. FX thread. */
+        default void openCodeTab(String code, String language) {}
 
         /** The project index as it is now, to search for the @ list off the FX thread; null without one. FX thread. */
         default IndexCoordinator.@Nullable Corpus searchCorpus() {
@@ -265,6 +282,8 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setMentionSource(this::searchMentions);
             panel.setSlashSource(this::slashCommands);
             panel.setOnComposerFocus(this::refreshContextChip);
+            panel.setOnInsertCode(this::insertCode);
+            panel.setOnCodeToTab(ops::openCodeTab);
             refreshContextChip();
             applyPanelFont();
         }
@@ -347,6 +366,7 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** Reconciles the feature with its setting (startup + every settings apply): font + teardown when off. */
     void applySupport() {
+        refreshContextChip(); // a key or a context setting may have changed
         applyPanelFont();
         if (!isEnabled()) {
             disposeClient();
@@ -374,6 +394,11 @@ final class AgentCoordinator implements AcpClient.Host {
                 ops.toggleToolWindow();
             }
         });
+    }
+
+    /** Turns the AI Agent tool window on, as enabling the AI Agent does (its Settings → Tool Windows "Show"). */
+    void showToolWindow() {
+        ops.showToolWindow();
     }
 
     /** {@code agent.newSession}: dispose the current conversation (killing its process tree) and start
@@ -581,6 +606,7 @@ final class AgentCoordinator implements AcpClient.Host {
             changes.beginTurn(activeAgent().displayName());
         }
         panel().setBusy(true);
+        ops.agentActivity(tr("statusbar.agent.working"), false);
         ensureSession()
                 .thenCompose(sid -> {
                     // Persist for resume as soon as the session exists — before the turn completes, so a
@@ -612,6 +638,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     panel().setBusy(false);
+                    ops.agentActivity(null, false);
                     AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
                     if (changed != null) {
                         showTurnSummary(changed);
@@ -622,7 +649,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                     if (error != null) {
                         String message = String.valueOf(rootCause(error).getMessage());
-                        panel().appendLine("✗ " + message);
+                        panel().appendError(message, () -> panel().submit(text, attached));
                         host.setStatus(tr("status.agent.failed", message));
                     } else if ("cancelled".equals(stopReason)) {
                         panel().appendLine(tr("agent.turnCancelled"));
@@ -1240,6 +1267,7 @@ final class AgentCoordinator implements AcpClient.Host {
         if (panel == null) {
             return;
         }
+        refreshEmptyState();
         EditorBuffer b = host.activeBuffer();
         if (b == null || !host.settings().isAgentIncludeContext()) {
             panel.setContextLabel(null);
@@ -1281,6 +1309,57 @@ final class AgentCoordinator implements AcpClient.Host {
         refreshContextChip();
     }
 
+    /**
+     * The empty transcript's offers: with no API key for the Editora Agent, a card that opens its Settings page;
+     * else ways to start that fit the active file (explain it, fix its problems) and the project (review the Git
+     * changes). FX thread.
+     */
+    void refreshEmptyState() {
+        if (panel == null) {
+            return;
+        }
+        var settings = host.settings();
+        com.editora.ai.AgentProviders.Provider provider =
+                com.editora.ai.AgentProviders.from(settings.getAgentProvider());
+        // Not activeAgent(): that caches its first answer, and this runs before any prompt picks the agent.
+        AcpAgentRegistry.AgentDef agent =
+                activeAgent != null ? activeAgent : AcpAgentRegistry.from(settings.getAgentClient());
+        boolean noKey = agent.inProcess()
+                && provider.needsKey()
+                && (settings.getAgentApiKey() == null
+                        || settings.getAgentApiKey().isBlank());
+        panel.setSetupNeeded(noKey ? tr("agent.empty.noKey", provider.name()) : null, ops::openAgentSettings);
+        List<AgentPanel.Starter> starters = new ArrayList<>();
+        EditorBuffer b = host.activeBuffer();
+        Path file = b != null && host.isLocalBuffer(b) ? b.getPath() : null;
+        if (file != null && file.getFileName() != null) {
+            String name = file.getFileName().toString();
+            AgentMention mention = new AgentMention(AgentMention.Kind.FILE, name, "", file, 0, null);
+            starters.add(new AgentPanel.Starter(
+                    tr("agent.starter.explain", name), tr("agent.starter.explainPrompt", name), List.of(mention)));
+            starters.add(new AgentPanel.Starter(
+                    tr("agent.starter.fix", name),
+                    tr("agent.starter.fixPrompt", name),
+                    List.of(
+                            mention,
+                            new AgentMention(
+                                    AgentMention.Kind.PROBLEMS_FILE,
+                                    tr("agent.mention.problemsIn", name),
+                                    "",
+                                    file,
+                                    0,
+                                    null))));
+        }
+        if (ops.projectRoot() != null) {
+            starters.add(new AgentPanel.Starter(
+                    tr("agent.starter.review"),
+                    tr("agent.starter.reviewPrompt"),
+                    List.of(new AgentMention(
+                            AgentMention.Kind.GIT_DIFF, tr("agent.mention.gitChanges"), "", null, 0, null))));
+        }
+        panel.setStarters(starters);
+    }
+
     /** "\nAttached: Foo.java, Problems in open files" under the echoed prompt, or "" for none. Pure. */
     static String attachedLine(List<AgentMention> attached) {
         if (attached.isEmpty()) {
@@ -1297,7 +1376,7 @@ final class AgentCoordinator implements AcpClient.Host {
      * What the @ list offers for {@code query}: the selection, the problems and the Git changes when their names
      * match, then project files and symbols from the index (searched off the FX thread). Answers on the FX thread.
      */
-    private void searchMentions(String query, Consumer<List<AgentMention>> then) {
+    void searchMentions(String query, Consumer<List<AgentMention>> then) {
         String q = query.toLowerCase(java.util.Locale.ROOT);
         List<AgentMention> fixed = new ArrayList<>();
         EditorBuffer b = host.activeBuffer();
@@ -1529,6 +1608,135 @@ final class AgentCoordinator implements AcpClient.Host {
         return out;
     }
 
+    // --- asking the agent from elsewhere in the IDE ----------------------------------------------
+
+    /**
+     * Asks the agent {@code prompt} with {@code attached}, from somewhere else in the window (a problem, a failing
+     * test, a review comment): the panel opens with the focus, and the prompt is sent, or waits for the turn that
+     * runs. False, with the reason on the status line, when the agent is off.
+     */
+    boolean ask(String prompt, List<AgentMention> attached) {
+        if (!isEnabled()) {
+            host.setStatus(tr("status.agent.disabled"));
+            return false;
+        }
+        ops.openToolWindow(true);
+        panel().submit(prompt, attached);
+        return true;
+    }
+
+    /** "Fix with AI Agent" on a diagnostic of {@code file} (0-based lines, as the language server sends them). */
+    void fixProblem(Path file, com.editora.text.LspDiagnostic d) {
+        String code =
+                d.code() == null || d.code().isBlank() ? "" : " [" + d.code().strip() + "]";
+        ask(
+                tr(
+                        "agent.ask.fixProblem",
+                        relativeName(file, sessionFolderOrProject()),
+                        d.startLine() + 1,
+                        severityWord(d.severity()),
+                        d.message().strip() + code),
+                List.of(new AgentMention(
+                        AgentMention.Kind.FILE,
+                        file.getFileName() == null
+                                ? file.toString()
+                                : file.getFileName().toString(),
+                        "",
+                        file,
+                        0,
+                        null)));
+    }
+
+    /** {@code agent.fixProblemAtCaret}: the active file's problems on the caret's line, sent to the agent to fix. */
+    void fixProblemAtCaret() {
+        EditorBuffer b = host.activeBuffer();
+        Path file = b == null || !host.isLocalBuffer(b) ? null : b.getPath();
+        if (b == null || file == null) {
+            host.setStatus(tr("status.agent.noProblemAtCaret"));
+            return;
+        }
+        CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
+        List<com.editora.text.LspDiagnostic> here = b.lspDiagnosticsOnLine(area.getCurrentParagraph());
+        if (here.isEmpty()) {
+            host.setStatus(tr("status.agent.noProblemAtCaret"));
+            return;
+        }
+        fixProblem(file, here.get(0));
+    }
+
+    /** Most characters of a failing test's stack trace sent to the agent. */
+    static final int MAX_TRACE_CHARS = 6_000;
+
+    /** "Ask AI Agent About This Failure" on a failed test: its name, failure and stack trace. */
+    void askAboutTest(com.editora.test.TestNode test) {
+        ask(testPrompt(test), List.of());
+    }
+
+    /** Pure but for {@code tr}: what the agent is asked about a failed test. */
+    static String testPrompt(com.editora.test.TestNode test) {
+        StringBuilder sb = new StringBuilder(tr(
+                "agent.ask.testFailure",
+                test.className() == null ? "" : test.className(),
+                test.displayName() == null ? String.valueOf(test.id()) : test.displayName()));
+        String type = test.failureType();
+        String message = test.failureMessage();
+        if ((type != null && !type.isBlank()) || (message != null && !message.isBlank())) {
+            sb.append("\n\n").append(type == null ? "" : type.strip());
+            if (message != null && !message.isBlank()) {
+                sb.append(type == null || type.isBlank() ? "" : ": ").append(message.strip());
+            }
+        }
+        String trace = test.stackTrace();
+        if (trace != null && !trace.isBlank()) {
+            String cut = trace.length() > MAX_TRACE_CHARS ? trace.substring(0, MAX_TRACE_CHARS) + "\n…" : trace;
+            sb.append("\n\n```\n").append(cut.strip()).append("\n```");
+        }
+        return sb.toString();
+    }
+
+    private @Nullable Path sessionFolderOrProject() {
+        return sessionFolder != null ? sessionFolder : ops.projectRoot();
+    }
+
+    private static String severityWord(com.editora.text.LspDiagnostic.Severity s) {
+        return tr("agent.severity." + s.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Puts {@code code} at the caret of the active editor, replacing its selection, as one undoable edit. */
+    void insertCode(String code) {
+        EditorBuffer b = host.activeBuffer();
+        if (b == null || !b.isEditable()) {
+            host.setStatus(tr("status.agent.noEditorToInsert"));
+            return;
+        }
+        CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
+        area.replaceSelection(code);
+        area.requestFocus();
+        host.setStatus(tr("status.agent.codeInserted", code.lines().count(), b.getTitle()));
+    }
+
+    /** Pure: the name a code block's new tab gets from its fence's language, so the tab is highlighted as it. */
+    static String snippetName(String language) {
+        String ext = switch (language.toLowerCase(java.util.Locale.ROOT)) {
+            case "python", "py" -> "py";
+            case "javascript", "js", "jsx" -> "js";
+            case "typescript", "ts", "tsx" -> "ts";
+            case "bash", "sh", "shell", "zsh", "console" -> "sh";
+            case "kotlin", "kt" -> "kt";
+            case "rust", "rs" -> "rs";
+            case "ruby", "rb" -> "rb";
+            case "csharp", "c#", "cs" -> "cs";
+            case "cpp", "c++", "cxx" -> "cpp";
+            case "golang", "go" -> "go";
+            case "yaml", "yml" -> "yaml";
+            case "markdown", "md" -> "md";
+            case "powershell", "ps1" -> "ps1";
+            case "" -> "txt";
+            default -> language.matches("[A-Za-z0-9]{1,10}") ? language.toLowerCase(java.util.Locale.ROOT) : "txt";
+        };
+        return tr("agent.code.snippetName") + "." + ext;
+    }
+
     /** Agent: Copy Last Answer. */
     void copyLastAnswer() {
         host.setStatus(tr(panel().copyLastAnswer() ? "status.agent.answerCopied" : "status.agent.noAnswer"));
@@ -1671,6 +1879,14 @@ final class AgentCoordinator implements AcpClient.Host {
             case TOOL_CALL -> {
                 if (update.toolCall() != null) {
                     panel().toolCall(update.toolCall());
+                    String step = update.toolCall().title();
+                    if (step != null && !step.isBlank() && panel().busy()) {
+                        ops.agentActivity(
+                                tr(
+                                        "statusbar.agent.step",
+                                        step.lines().findFirst().orElse(step)),
+                                false);
+                    }
                 } else {
                     panel().appendToolLine(update.text()); // an agent that names no call id gets a plain line
                 }
@@ -1986,8 +2202,14 @@ final class AgentCoordinator implements AcpClient.Host {
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
             ops.openToolWindow(false); // make sure the user sees what the request belongs to
-            panel().askPermission(request, f::complete);
+            panel().askPermission(request, answer -> {
+                f.complete(answer);
+                if (panel().busy()) {
+                    ops.agentActivity(tr("statusbar.agent.working"), false);
+                }
+            });
             host.setStatus(tr("status.agent.permissionWaiting"));
+            ops.agentActivity(tr("statusbar.agent.waiting"), true);
         });
         return f;
     }
@@ -2092,6 +2314,7 @@ final class AgentCoordinator implements AcpClient.Host {
 
     private void disposeClient() {
         agentCommands = List.of();
+        ops.agentActivity(null, false);
         generation.incrementAndGet();
         AcpClient c = client;
         client = null;

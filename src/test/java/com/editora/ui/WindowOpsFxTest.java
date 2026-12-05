@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextInputControl;
@@ -498,6 +499,24 @@ class WindowOpsFxTest {
                 mine.equals(active() == null ? null : active().getPath())
                         && active().getArea().isFocused(),
                 "opened in the background: the user's place is not taken"));
+    }
+
+    @Test
+    void enablingTheAgentInSettingsTurnsItsToolWindowOn() throws Exception {
+        ToolWindow window = toolWindow("agentToolWindow");
+        FxTestSupport.runOnFx(() -> {
+            settings.setAiEnabled(true); // the master switch the AI Agent page depends on
+            SettingsWindow sw = FxTestSupport.field(controller, "settingsWindow");
+            sw.show(FxTestSupport.<Stage>field(controller, "stage")); // builds the page's controls
+            SettingsAiPages pages = FxTestSupport.field(sw, "aiPages");
+            CheckBox agentCheck = FxTestSupport.field(pages, "agentCheck");
+            assertFalse(tools().isVisible(window), "the agent tool window is off by default");
+
+            agentCheck.setSelected(true); // the user enables the AI Agent
+
+            assertTrue(settings.isAgentSupport(), "the checkbox writes the agent setting");
+            assertTrue(tools().isVisible(window), "enabling the agent turns its tool window on too");
+        });
     }
 
     @Test

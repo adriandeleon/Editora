@@ -3864,6 +3864,21 @@
 /* Rows outside the narrowed region stay listed (in fold mode a click narrows to them), muted. */
 .structure-tree .tree-cell:out-of-reach { -fx-opacity: 0.55; }
 
+/* AI Agent segment: an accent pill while a turn runs; amber while the agent waits for the user's answer. */
+.status-bar .status-agent {
+    -fx-text-fill: -state-accent;
+    -fx-background-color: -state-accent-bg;
+    -fx-background-radius: 999;
+    -fx-padding: 1 8 1 8;
+}
+.status-bar .status-agent:hover { -fx-background-color: -state-accent-hover; }
+.status-bar .status-agent.needs-you {
+    -fx-text-fill: -state-amber;
+    -fx-background-color: -state-amber-bg;
+    -fx-font-weight: bold;
+}
+.status-bar .status-agent.needs-you:hover { -fx-background-color: -state-amber-hover; }
+
 /* MCP server segment: a green "running" pill, deliberately noticeable (a local agent endpoint is live). */
 .status-bar .status-mcp {
     -fx-text-fill: -state-green;
@@ -6016,6 +6031,36 @@
 .agent-panel .agent-context-meter { -fx-pref-height: 6; }
 .agent-panel .agent-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
 .agent-panel .agent-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
+
+/* AI Agent: the empty transcript — what the agent does, ways to start, or the card that sets it up. */
+.agent-panel .agent-empty { -fx-padding: 24 16 24 16; }
+.agent-panel .agent-empty-icon .toolbar-icon { -fx-fill: -color-fg-muted; -fx-scale-x: 2; -fx-scale-y: 2; }
+.agent-panel .agent-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-empty-lead,
+.agent-panel .agent-empty-hint { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-starter { -fx-pref-width: 320; }
+.agent-panel .agent-setup-card {
+    -fx-background-color: -state-amber-bg;
+    -fx-border-color: -state-amber-emphasis;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 10;
+}
+.agent-panel .agent-setup-text { -fx-text-fill: -color-fg-default; }
+
+/* AI Agent: a failed turn, with Retry. */
+.agent-panel .agent-error {
+    -fx-background-color: -state-red-bg;
+    -fx-border-color: -state-red-emphasis;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 8;
+}
+.agent-panel .agent-error-title { -fx-font-weight: bold; -fx-text-fill: -state-red; }
+.agent-panel .agent-error-text { -fx-text-fill: -color-fg-default; }
+
+/* AI Agent: a reply's code block gets Insert and New Tab beside its Copy, while the pointer is over it. */
+.agent-panel .agent-code-action { -fx-padding: 1 6 1 6; }
 
 /* AI Agent: what the agent thought — one muted, italic line until opened. */
 .agent-panel .agent-thought-title {

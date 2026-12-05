@@ -145,6 +145,8 @@ public final class StatusBar extends HBox {
     private final Label syncProblem = segment("sync.setup", tr("statusbar.tip.syncProblem"));
     /** MCP server running indicator; clickable → copy the connection command. Hidden when the server is off. */
     private final Label mcp = segment("mcp.copyEndpoint", tr("statusbar.tip.mcp"));
+    /** What the AI Agent is doing while a turn runs, amber while it waits for the user; opens the panel. */
+    private final Label agent = segment("tool.agent", tr("statusbar.tip.agent"));
     /**
      * Vim mode's line: the mode ({@code NORMAL}, {@code INSERT}, …), the half-typed command and a {@code q}
      * recording, or the {@code :} command line being typed. Shown only while Vim mode is on; clickable → Settings.
@@ -321,6 +323,10 @@ public final class StatusBar extends HBox {
         mcp.setText(tr("statusbar.mcp"));
         mcp.setVisible(false); // shown only while the MCP server is running
         mcp.setManaged(false);
+        agent.getStyleClass().add("status-agent");
+        agent.setVisible(false); // shown only while an agent turn runs
+        agent.setManaged(false);
+        agent.setMaxWidth(320);
 
         vim.getStyleClass().add("status-vim");
         vim.setVisible(false); // shown only while Vim mode is on
@@ -374,6 +380,7 @@ public final class StatusBar extends HBox {
                         markdownLint,
                         coverage,
                         httpEnv,
+                        agent,
                         mcp,
                         readOnly,
                         zoomGroup(),
@@ -1046,6 +1053,28 @@ public final class StatusBar extends HBox {
     public void setSyncProblem(boolean problem) {
         syncProblem.setVisible(problem);
         syncProblem.setManaged(problem);
+    }
+
+    /**
+     * Shows what the AI Agent is doing ({@code text}, null hides the segment): amber when {@code needsYou} (it waits
+     * for a permission answer), accent otherwise.
+     */
+    public void setAgentActivity(@Nullable String text, boolean needsYou) {
+        boolean show = text != null;
+        if (text != null) {
+            agent.setText(text);
+        }
+        agent.getStyleClass().remove("needs-you");
+        if (needsYou) {
+            agent.getStyleClass().add("needs-you");
+        }
+        agent.setVisible(show);
+        agent.setManaged(show);
+    }
+
+    /** The agent segment's text, "" when hidden (tests). */
+    String agentText() {
+        return agent.isVisible() ? agent.getText() : "";
     }
 
     /** Shows/hides the MCP-server-running indicator (suppressed in Simple UI mode). */

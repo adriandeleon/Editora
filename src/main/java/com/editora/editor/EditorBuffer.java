@@ -1212,6 +1212,20 @@ public class EditorBuffer implements TabContent {
         return overlays.lspOverlay();
     }
 
+    /** The language server's diagnostics of this buffer that touch 0-based {@code line}; none when it has none. */
+    public List<LspDiagnostic> lspDiagnosticsOnLine(int line) {
+        if (lspOverlay == null) {
+            return List.of();
+        }
+        List<LspDiagnostic> out = new java.util.ArrayList<>();
+        for (LspDiagnostic d : lspOverlay.diagnostics()) {
+            if (d.startLine() <= line && line <= d.endLine()) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
     private AceJumpOverlay aceJump() {
         return overlays.aceJump();
     }

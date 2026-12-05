@@ -59,6 +59,14 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
 
         /** Opens a rule's documentation page (a diagnostic's {@code codeDescription.href}) in the browser. */
         default void openUrl(String url) {}
+
+        /** Whether the AI Agent is on, so a problem can be sent to it to fix. */
+        default boolean agentAvailable() {
+            return false;
+        }
+
+        /** Sends problem {@code d} of {@code file} to the AI Agent to fix. */
+        default void fixWithAgent(Path file, LspDiagnostic d) {}
     }
 
     /**
@@ -105,7 +113,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
             LspDiagnostic d = item == null || item.getValue() == null
                     ? null
                     : item.getValue().diag();
-            ContextMenu menu = d == null ? null : contextMenuFor(d);
+            ContextMenu menu = d == null ? null : contextMenuFor(item.getValue().file(), d);
             return menu == null ? null : menu.getItems();
         });
         tree.setOnMouseClicked(e -> {
@@ -607,7 +615,20 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
      */
     @Nullable
     ContextMenu contextMenuFor(LspDiagnostic d) {
+        return contextMenuFor(null, d);
+    }
+
+    /** As {@link #contextMenuFor(LspDiagnostic)}, for a problem of {@code file}: then also "Fix with AI Agent". */
+    @Nullable
+    ContextMenu contextMenuFor(@Nullable Path file, LspDiagnostic d) {
         ContextMenu menu = new ContextMenu();
+        if (file != null && actions.agentAvailable()) {
+            MenuItem fix = new MenuItem(tr("problems.menu.fixWithAgent"));
+            fix.setGraphic(Icons.agent());
+            fix.setOnAction(e -> actions.fixWithAgent(file, d));
+            FocusCommands.row(fix, "problems.fixSelectedWithAgent");
+            menu.getItems().add(fix);
+        }
         String href = d.href();
         if (href != null) {
             MenuItem docs = new MenuItem(tr("problems.menu.openRuleDocs"));
@@ -645,10 +666,11 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
             // Built on the right-click, not here: this runs for every visible row on each scroll and rebuild, and
             // a ContextMenu is a popup window of its own.
             LspDiagnostic menuFor = row.diag();
+            Path menuFile = row.file();
             if (menuFor == null) {
                 LazyContextMenu.clear(this);
             } else {
-                LazyContextMenu.install(this, () -> contextMenuFor(menuFor));
+                LazyContextMenu.install(this, () -> contextMenuFor(menuFile, menuFor));
             }
             if (row.diag() != null) {
                 LspDiagnostic d = row.diag();

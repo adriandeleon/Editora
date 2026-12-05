@@ -280,7 +280,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         jumpButton.setOnAction(e -> scrollToEnd());
         jumpButton.setVisible(false);
         StackPane.setAlignment(jumpButton, Pos.BOTTOM_CENTER);
-        StackPane transcriptStack = new StackPane(transcriptScroll, jumpButton);
+        emptyState.getStyleClass().add("agent-empty");
+        emptyState.setAlignment(Pos.CENTER);
+        emptyState.setFillWidth(false);
+        emptyState.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        // Shown while the transcript has nothing: what the agent can do, and ways to start.
+        emptyState.visibleProperty().bind(javafx.beans.binding.Bindings.isEmpty(transcriptBox.getChildren()));
+        emptyState.managedProperty().bind(emptyState.visibleProperty());
+        refreshEmptyState();
+        StackPane transcriptStack = new StackPane(transcriptScroll, emptyState, jumpButton);
 
         input.setPromptText(tr("agent.inputPrompt"));
         input.setAccessibleText(tr("agent.inputPrompt"));
@@ -417,6 +425,21 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         }
     }
 
+    /**
+     * Sends {@code text} with {@code attached} as if typed and sent here (context included); while a turn runs it
+     * waits for the turn's end. The prompt being written is left as it is.
+     */
+    void submit(String text, List<AgentMention> attached) {
+        Outgoing out = new Outgoing(text, List.copyOf(attached), true);
+        remember(text);
+        if (busy) {
+            queued = out;
+            refreshChips();
+        } else {
+            dispatch(out);
+        }
+    }
+
     private void dispatch(Outgoing out) {
         Consumer<String> send = onSend;
         if (send != null) {
@@ -424,6 +447,116 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             send.accept(out.text());
             outgoing = null;
         }
+    }
+
+    // --- empty state and errors -------------------------------------------------------------------
+
+    /** A way to start shown on the empty transcript: its label, the prompt it sends, and what it attaches. */
+    record Starter(String label, String prompt, List<AgentMention> attached) {}
+
+    private final VBox emptyState = UiZoom.spacing(new VBox(), 10);
+    private List<Starter> starters = List.of();
+    /** The setup card's message and action (the Editora Agent has no API key), or null for none. */
+    private @Nullable String setupMessage;
+
+    private Runnable onSetup = () -> {};
+
+    /** Sets the ways to start offered while the transcript is empty. */
+    void setStarters(List<Starter> list) {
+        if (!list.equals(starters)) {
+            starters = List.copyOf(list);
+            refreshEmptyState();
+        }
+    }
+
+    /** Shows (message non-null) or hides the setup card on the empty transcript; its button runs {@code action}. */
+    void setSetupNeeded(@Nullable String message, Runnable action) {
+        if (!java.util.Objects.equals(message, setupMessage)) {
+            setupMessage = message;
+            onSetup = action;
+            refreshEmptyState();
+        }
+    }
+
+    private void refreshEmptyState() {
+        emptyState.getChildren().clear();
+        javafx.scene.Node icon = Icons.agent();
+        icon.getStyleClass().add("agent-empty-icon");
+        Label title = new Label(tr("agent.empty.title"));
+        title.getStyleClass().add("agent-empty-title");
+        Label lead = new Label(tr("agent.empty.lead"));
+        lead.getStyleClass().add("agent-empty-lead");
+        lead.setWrapText(true);
+        lead.setMaxWidth(360);
+        lead.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        emptyState.getChildren().addAll(icon, title, lead);
+        if (setupMessage != null) {
+            Label msg = new Label(setupMessage);
+            msg.setWrapText(true);
+            msg.setMaxWidth(340);
+            msg.getStyleClass().add("agent-setup-text");
+            Button setup = new Button(tr("agent.empty.setup"));
+            setup.getStyleClass().add("accent");
+            setup.setOnAction(e -> onSetup.run());
+            VBox card = UiZoom.spacing(new VBox(msg, setup), 6);
+            card.getStyleClass().add("agent-setup-card");
+            card.setMaxWidth(360);
+            emptyState.getChildren().add(card);
+            return; // no starter works until the agent can answer
+        }
+        for (Starter s : starters) {
+            Button b = new Button(s.label());
+            b.getStyleClass().addAll("agent-starter");
+            b.setMaxWidth(360);
+            b.setOnAction(e -> submit(s.prompt(), s.attached()));
+            emptyState.getChildren().add(b);
+        }
+        Label hint = new Label(tr("agent.empty.hint"));
+        hint.getStyleClass().add("agent-empty-hint");
+        hint.setWrapText(true);
+        hint.setMaxWidth(360);
+        hint.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        emptyState.getChildren().add(hint);
+    }
+
+    /** The setup card's message, or null when none shows (tests). */
+    @Nullable
+    String setupMessage() {
+        return setupMessage;
+    }
+
+    /** The starters shown (tests). */
+    List<Starter> starters() {
+        return starters;
+    }
+
+    /**
+     * Appends a failed turn as a card: what went wrong, and <b>Retry</b> ({@code onRetry} null: none), which sends
+     * the prompt again.
+     */
+    public void appendError(String message, @Nullable Runnable onRetry) {
+        finalizeCurrentMessage();
+        endThought();
+        Label text = new Label(capEntry(message));
+        text.setWrapText(true);
+        text.getStyleClass().add("agent-error-text");
+        Label head = new Label(tr("agent.error.title"));
+        head.getStyleClass().add("agent-error-title");
+        VBox card = UiZoom.spacing(new VBox(head, text), 4);
+        card.getStyleClass().add("agent-error");
+        if (onRetry != null) {
+            Button retry = new Button(tr("agent.error.retry"));
+            retry.getStyleClass().add("small");
+            retry.setOnAction(e -> {
+                retry.setDisable(true);
+                onRetry.run();
+            });
+            card.getChildren().add(retry);
+        }
+        copyMenu(card, () -> message);
+        account(card, message.length());
+        transcriptBox.getChildren().add(card);
+        trimIfNeeded();
     }
 
     // --- composer: chips, @ and / suggestions, history, a queued prompt ------------------------------
@@ -1116,6 +1249,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             rendered = fallback;
         }
         wireInlineCodePaths(rendered);
+        wireCodeBlocks(rendered);
         return rendered;
     }
 
@@ -1205,6 +1339,61 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 wireInlineCodePaths(child);
             }
         }
+    }
+
+    /** Puts a reply's code block in the active editor at the caret (replacing the selection), as one undoable edit. */
+    private Consumer<String> onInsertCode = code -> {};
+
+    /** Opens a reply's code block in a new tab: the code and its fence's language ("" for none). */
+    private java.util.function.BiConsumer<String, String> onCodeToTab = (code, language) -> {};
+
+    void setOnInsertCode(Consumer<String> onInsert) {
+        this.onInsertCode = onInsert;
+    }
+
+    void setOnCodeToTab(java.util.function.BiConsumer<String, String> onToTab) {
+        this.onCodeToTab = onToTab;
+    }
+
+    /**
+     * Gives each code block of a reply, next to its Copy button, <b>Insert</b> (at the caret of the active editor) and
+     * <b>New Tab</b>; they show while the pointer is over the block, as Copy does.
+     */
+    private void wireCodeBlocks(Node node) {
+        for (Node wrap : node.lookupAll(".md-code-wrap")) {
+            if (!(wrap.getProperties().get(MarkdownRenderer.CODE_KEY) instanceof String code)
+                    || !(wrap instanceof StackPane pane)
+                    || wrap.getProperties().containsKey(CODE_ACTIONS)) {
+                continue;
+            }
+            String language = wrap.getProperties().get(MarkdownRenderer.LANGUAGE_KEY) instanceof String l ? l : "";
+            for (Node child : pane.getChildren()) {
+                if (child.getStyleClass().contains("md-code-corner") && child instanceof HBox corner) {
+                    Button insert = codeAction(
+                            tr("agent.code.insert"), tr("agent.code.insertTip"), () -> onInsertCode.accept(code));
+                    Button toTab = codeAction(
+                            tr("agent.code.newTab"),
+                            tr("agent.code.newTabTip"),
+                            () -> onCodeToTab.accept(code, language));
+                    insert.visibleProperty().bind(pane.hoverProperty());
+                    toTab.visibleProperty().bind(pane.hoverProperty());
+                    corner.getChildren().addAll(0, List.of(insert, toTab));
+                    wrap.getProperties().put(CODE_ACTIONS, Boolean.TRUE);
+                }
+            }
+        }
+    }
+
+    /** Node property marking a code block that has its Insert and New Tab buttons. */
+    private static final Object CODE_ACTIONS = new Object();
+
+    private static Button codeAction(String text, String tip, Runnable action) {
+        Button b = new Button(text);
+        b.getStyleClass().addAll("flat", "small", "agent-code-action");
+        b.setFocusTraversable(false);
+        LazyTooltip.install(b, () -> tip);
+        b.setOnAction(e -> action.run());
+        return b;
     }
 
     /** Pure: whether inline-code text looks like a file path worth offering as clickable — contains a
@@ -1548,6 +1737,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 javafx.application.Platform.runLater(() -> sendQueued(next));
             }
         }
+    }
+
+    /** Whether a turn runs. */
+    boolean busy() {
+        return busy;
     }
 
     /** Sets the agent-picker label's text (e.g. "Agent: Claude Code"); {@code null}/blank shows a placeholder. */
