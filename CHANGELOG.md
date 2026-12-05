@@ -186,6 +186,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
+  changed measured its toolbar while it could not be measured, and kept its old height when it came back; a closed
+  window also restyled its toolbar on every zoom step until it was collected.
 - **A screen reader names each commit in the interactive rebase list** (its action, hash and subject); the rows had
   no name.
 
