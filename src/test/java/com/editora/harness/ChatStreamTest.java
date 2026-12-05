@@ -2,6 +2,7 @@ package com.editora.harness;
 
 import java.util.List;
 
+import com.editora.ai.AgentProviders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;

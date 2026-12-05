@@ -892,7 +892,7 @@ public class Settings {
     private boolean aiApiKeysInKeychain = false;
     /**
      * The Editora Agent's model provider: {@code deepseek}, {@code openrouter}, {@code lmstudio} or {@code custom}
-     * (see {@code harness.AgentProviders}). Its own settings, never shared with AI Actions.
+     * (see {@code ai.AgentProviders}). Its own settings, never shared with AI Actions.
      */
     private String agentProvider = "deepseek";
     /** The agent's chat-completions endpoint; blank uses the provider's own. */
@@ -2087,7 +2087,10 @@ public class Settings {
         return vault != null ? vault.get(aiSlot(provider)) : rawApiKey(aiSlot(provider));
     }
 
-    /** The Editora Agent's API key: from the vault, else held for the session. Never an AI Actions provider's. */
+    /**
+     * The Editora Agent's API key: from the vault, else held for the session. Never another provider's; AI Actions
+     * use it only when their provider is {@link AiProvider#AGENT}.
+     */
     public String getAgentApiKey() {
         ApiKeyVault vault = apiKeyVault;
         return vault != null ? vault.get(KeySlot.AGENT) : rawApiKey(KeySlot.AGENT);
@@ -2108,8 +2111,8 @@ public class Settings {
      * into its field for the session (never saved to settings.json).
      */
     public void setApiKeyFor(AiProvider provider, String key) {
-        if (provider == AiProvider.CODEX) {
-            return;
+        if (provider == AiProvider.CODEX || provider == AiProvider.AGENT) {
+            return; // Codex has its own login; the agent's key is set on its card
         }
         ApiKeyVault vault = apiKeyVault;
         if (vault != null) {
@@ -2307,6 +2310,10 @@ public class Settings {
 
     /** {@code provider}'s own endpoint: each provider keeps one, so a switch never reuses another's server. */
     public String getAiEndpointFor(AiProvider provider) {
+        if (provider == AiProvider.AGENT) {
+            com.editora.ai.AgentProviders.Provider p = com.editora.ai.AgentProviders.from(getAgentProvider());
+            return com.editora.ai.AgentProviders.endpoint(p, getAgentEndpoint());
+        }
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioEndpoint();
             case OPENAI -> getAiEndpointOpenai();
@@ -2315,6 +2322,9 @@ public class Settings {
     }
 
     public void setAiEndpointFor(AiProvider provider, String value) {
+        if (provider == AiProvider.AGENT) {
+            return; // the agent's own field, set on its card
+        }
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioEndpoint(value);
             case OPENAI -> setAiEndpointOpenai(value);
@@ -2323,6 +2333,9 @@ public class Settings {
     }
 
     public String getAiModelFor(AiProvider provider) {
+        if (provider == AiProvider.AGENT) {
+            return agentModelResolved();
+        }
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioModel();
             case OPENAI -> getAiModelOpenai();
@@ -2332,6 +2345,9 @@ public class Settings {
     }
 
     public void setAiModelFor(AiProvider provider, String value) {
+        if (provider == AiProvider.AGENT) {
+            return;
+        }
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioModel(value);
             case OPENAI -> setAiModelOpenai(value);
@@ -2341,6 +2357,9 @@ public class Settings {
     }
 
     public String getAiCompletionModelFor(AiProvider provider) {
+        if (provider == AiProvider.AGENT) {
+            return agentModelResolved(); // one model for both: the agent's
+        }
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioCompletionModel();
             case OPENAI -> getAiCompletionModelOpenai();
@@ -2349,11 +2368,20 @@ public class Settings {
     }
 
     public void setAiCompletionModelFor(AiProvider provider, String value) {
+        if (provider == AiProvider.AGENT) {
+            return;
+        }
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioCompletionModel(value);
             case OPENAI -> setAiCompletionModelOpenai(value);
             default -> setAiCompletionModel(value);
         }
+    }
+
+    /** The Editora Agent's model, or its provider's default when none is set. */
+    private String agentModelResolved() {
+        return com.editora.ai.AgentProviders.modelId(
+                com.editora.ai.AgentProviders.from(getAgentProvider()), getAgentModel());
     }
 
     /** The provider whose fields hold {@code provider}'s values (null = Anthropic, the default). */

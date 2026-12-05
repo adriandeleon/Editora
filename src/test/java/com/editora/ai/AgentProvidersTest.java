@@ -1,5 +1,6 @@
-package com.editora.harness;
+package com.editora.ai;
 
+import com.editora.harness.Usage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

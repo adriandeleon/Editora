@@ -10,7 +10,9 @@ in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFs
 for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
 
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
-LM Studio / Bionic provider, and Codex. All palette actions resolve through
+LM Studio / Bionic provider, Codex, and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
+key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,
+so the AI Actions page cannot change the agent's settings). All palette actions resolve through
 `WindowCommandRegistrar`.
 
 Successful `explanation.md` buffers end with a localized agent/model footer. `AiClient` extracts

@@ -454,7 +454,7 @@ final class SettingsAiPages {
     /** The Editora Agent's own settings: provider, endpoint, model, key and cost cap (never AI Actions'). */
     private void buildEditoraAgentControls() {
         editoraProviderCombo = new ComboBox<>();
-        com.editora.harness.AgentProviders.all()
+        com.editora.ai.AgentProviders.all()
                 .forEach(p -> editoraProviderCombo.getItems().add(p.id()));
         editoraProviderCombo.setConverter(new StringConverter<>() {
             @Override
@@ -463,9 +463,9 @@ final class SettingsAiPages {
                     return "";
                 }
                 // Product names stay as they are; only "Custom" is a word to translate.
-                return id.equals(com.editora.harness.AgentProviders.CUSTOM.id())
+                return id.equals(com.editora.ai.AgentProviders.CUSTOM.id())
                         ? tr("settings.agent.editora.provider.custom")
-                        : com.editora.harness.AgentProviders.from(id).name();
+                        : com.editora.ai.AgentProviders.from(id).name();
             }
 
             @Override
@@ -539,7 +539,7 @@ final class SettingsAiPages {
 
     /** The endpoint and model fields show the chosen provider's defaults as their prompts. */
     private void syncEditoraPrompts() {
-        var provider = com.editora.harness.AgentProviders.from(editoraProviderCombo.getValue());
+        var provider = com.editora.ai.AgentProviders.from(editoraProviderCombo.getValue());
         editoraEndpointField.setPromptText(
                 provider.endpoint().isEmpty() ? tr("settings.ai.endpointPrompt") : provider.endpoint());
         editoraModelField.setPromptText(provider.defaultModel());
@@ -708,6 +708,9 @@ final class SettingsAiPages {
     /** Stores what the four per-provider fields show under {@code provider} (the caller saves and applies). */
     private void commitAiFieldsFor(AiProvider provider) {
         Settings settings = config.getSettings();
+        if (provider == AiProvider.AGENT) {
+            return; // read-only here: the Editora Agent card owns these
+        }
         if (provider != AiProvider.CODEX) { // disabled for Codex, which owns its own login
             settings.setAiEndpointFor(provider, aiEndpointField.getText());
             settings.setApiKeyFor(provider, aiApiKeyField.getText());
@@ -726,7 +729,8 @@ final class SettingsAiPages {
             aiModelField.setText(settings.getAiModelFor(provider));
             aiCompletionModelField.setText(settings.getAiCompletionModelFor(provider));
             aiEndpointField.setText(settings.getAiEndpointFor(provider));
-            aiApiKeyField.setText(settings.getApiKeyFor(provider));
+            aiApiKeyField.setText(
+                    provider == AiProvider.AGENT ? settings.getAgentApiKey() : settings.getApiKeyFor(provider));
             if (aiKeyNote != null) {
                 aiKeyNote.setText(apiKeyNote(settings));
             }
@@ -754,6 +758,9 @@ final class SettingsAiPages {
                         },
                         Platform::runLater);
     }
+
+    /** Shown while AI Actions use the Editora Agent's provider: where those settings are. */
+    private @Nullable Label aiAgentNote;
 
     /** Says where the API keys are stored: the system keychain, the encrypted file, or this session only. */
     private @Nullable Label aiKeyNote;
@@ -784,11 +791,17 @@ final class SettingsAiPages {
     private void updateAiProviderControls() {
         var provider = AiProvider.from(aiProviderCombo.getValue());
         boolean codex = provider == AiProvider.CODEX;
+        boolean agent = provider == AiProvider.AGENT;
         boolean anthropic = provider == AiProvider.ANTHROPIC;
-        aiEndpointField.setDisable(codex);
-        aiApiKeyField.setDisable(codex);
+        // The Editora Agent's values are shown, not edited, here: its card on the AI Agent page owns them.
+        aiEndpointField.setDisable(codex || agent);
+        aiApiKeyField.setDisable(codex || agent);
+        aiModelField.setDisable(agent);
         aiInlineCheck.setDisable(codex);
-        aiCompletionModelField.setDisable(codex);
+        aiCompletionModelField.setDisable(codex || agent);
+        if (aiAgentNote != null) {
+            aiAgentNote.setVisible(agent);
+        }
         aiModelField.setPromptText(
                 anthropic
                         ? AiCoordinator.DEFAULT_MODEL
@@ -878,6 +891,12 @@ final class SettingsAiPages {
         inlineNote.setWrapText(true);
         UiZoom.maxWidth(inlineNote, 440);
         w.cardRow(mainCard, Category.AI, inlineNote, "ai inline ghost completion tab accept cost");
+        aiAgentNote = SettingsWindow.note(tr("settings.ai.agentHint"));
+        aiAgentNote.setWrapText(true);
+        UiZoom.maxWidth(aiAgentNote, 440);
+        aiAgentNote.managedProperty().bind(aiAgentNote.visibleProperty());
+        aiAgentNote.setVisible(selectedAiProvider() == AiProvider.AGENT);
+        w.cardRow(mainCard, Category.AI, aiAgentNote, "ai editora agent deepseek openrouter shared provider key model");
         Label codexHint = SettingsWindow.note(tr("settings.ai.codexHint"));
         codexHint.setWrapText(true);
         UiZoom.maxWidth(codexHint, 440);
@@ -907,8 +926,8 @@ final class SettingsAiPages {
         }
         refreshAgentClientStatus();
         agentIncludeContextCheck.setSelected(settings.isAgentIncludeContext());
-        editoraProviderCombo.setValue(com.editora.harness.AgentProviders.from(settings.getAgentProvider())
-                .id());
+        editoraProviderCombo.setValue(
+                com.editora.ai.AgentProviders.from(settings.getAgentProvider()).id());
         syncEditoraPrompts();
         editoraEndpointField.setText(settings.getAgentEndpoint());
         editoraModelField.setText(settings.getAgentModel());

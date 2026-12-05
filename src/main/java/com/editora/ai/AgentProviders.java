@@ -1,4 +1,4 @@
-package com.editora.harness;
+package com.editora.ai;
 
 import java.net.URI;
 import java.util.List;

@@ -17,7 +17,12 @@ public enum AiProvider {
     /** LM Studio / Bionic local model server, with its own saved configuration. */
     LMSTUDIO("http://127.0.0.1:1234/v1/chat/completions"),
     /** Codex ACP adapter, authenticated by the user's Codex login. No HTTP endpoint or API key. */
-    CODEX("");
+    CODEX(""),
+    /**
+     * The Editora Agent's provider, endpoint, model and key (Settings → AI Agent), shared so one key serves both.
+     * OpenAI-compatible; its fields live in the agent's settings, never in AI Actions' own.
+     */
+    AGENT("");
 
     private final String defaultEndpoint;
 
@@ -36,7 +41,7 @@ public enum AiProvider {
     }
 
     public boolean usesOpenAiApi() {
-        return this == OPENAI || this == LMSTUDIO;
+        return this == OPENAI || this == LMSTUDIO || this == AGENT;
     }
 
     public static List<String> ids() {

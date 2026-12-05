@@ -22,6 +22,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.editora.agent.InProcessAcpTransport;
+import com.editora.ai.AgentProviders;
 import com.editora.mcp.McpBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

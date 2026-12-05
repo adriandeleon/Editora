@@ -30,6 +30,7 @@ public enum KeySlot {
         return switch (provider) {
             case OPENAI -> OPENAI;
             case LMSTUDIO -> LMSTUDIO;
+            case AGENT -> AGENT;
             default -> ANTHROPIC;
         };
     }

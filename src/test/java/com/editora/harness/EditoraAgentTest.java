@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
 import com.editora.agent.InProcessAcpTransport;
+import com.editora.ai.AgentProviders;
 import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;

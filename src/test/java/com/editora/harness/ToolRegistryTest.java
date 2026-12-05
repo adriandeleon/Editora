@@ -3,6 +3,7 @@ package com.editora.harness;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.ai.AgentProviders;
 import com.editora.mcp.McpBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

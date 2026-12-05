@@ -271,6 +271,11 @@ Pick a provider in Settings:
   AI Actions page and fill in its model (the preset needs one; AI Actions
   themselves need not be enabled). A changed model, endpoint or token applies
   from the next agent session.
+- **Editora Agent**: AI Actions use the [Editora Agent](#editora-agent)'s
+  provider, endpoint, model and key, so one DeepSeek or OpenRouter key serves
+  both. The fields on the AI Actions page show those values but cannot change
+  them; change them on the Editora Agent card. Inline completion uses the same
+  model.
 - **Codex**: use the user-installed `codex-acp` adapter and an existing Codex
   login for Explain, Rewrite, and commit-message generation. Install both with
   `npm install -g @agentclientprotocol/codex-acp @openai/codex`, then sign in

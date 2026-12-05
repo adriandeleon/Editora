@@ -2,6 +2,8 @@ package com.editora.harness;
 
 import java.util.function.Supplier;
 
+import com.editora.ai.AgentProviders;
+
 /**
  * What one Editora Agent runs with, read from Settings when the agent starts: the provider, the resolved endpoint
  * and model, the key, the cost cap, and where the editor state comes from. A changed setting applies from the next
