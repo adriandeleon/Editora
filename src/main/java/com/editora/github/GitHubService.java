@@ -207,6 +207,7 @@ public final class GitHubService {
 
     private final AtomicReference<ProcessRunner.Cancellation> issueListCall = new AtomicReference<>();
     private final AtomicReference<ProcessRunner.Cancellation> runListCall = new AtomicReference<>();
+    private final AtomicReference<ProcessRunner.Cancellation> notificationListCall = new AtomicReference<>();
     private final AtomicReference<ProcessRunner.Cancellation> branchChecksCall = new AtomicReference<>();
 
     /** What is known about {@code gh}'s sign-in; see {@link GhAuthStatus.State}. */
@@ -967,6 +968,45 @@ public final class GitHubService {
                 onResult);
     }
 
+    /** A run's jobs, or why they could not be listed. */
+    public record JobsResult(boolean ok, List<RunJobsParser.Job> jobs, String error) {}
+
+    /** A run's artifacts, or why they could not be listed. */
+    public record ArtifactsResult(boolean ok, List<RunJobsParser.Artifact> artifacts, String error) {}
+
+    /** Whether this forge's runs can be drilled into: jobs, a job's log, artifacts. */
+    public boolean supportsRunJobs() {
+        return cli.supportsRunJobs();
+    }
+
+    /** Lists run {@code id}'s jobs ({@code gh run view <id> --json jobs}). */
+    public ProcessRunner.Cancellation runJobs(Path dir, long id, Consumer<JobsResult> onResult) {
+        return read(null, cancel -> cli.runJobs(calls(dir, cancel), id), onResult);
+    }
+
+    /**
+     * Fetches one job's whole log ({@code gh run view --job <id> --log}), its last {@link #MAX_LOG_LINES} lines kept
+     * as in {@link #runFailedLog}; cancelling the handle kills {@code gh}.
+     */
+    public ProcessRunner.Cancellation jobLog(Path dir, long jobId, Consumer<RunLogResult> onResult) {
+        return call(
+                logs,
+                true,
+                null,
+                cancel -> cli.jobLog(calls(dir, cancel), jobId, new TailLines(MAX_LOG_LINES)),
+                onResult);
+    }
+
+    /** Lists the artifacts run {@code id} uploaded. */
+    public ProcessRunner.Cancellation runArtifacts(Path dir, long id, Consumer<ArtifactsResult> onResult) {
+        return read(null, cancel -> cli.runArtifacts(calls(dir, cancel), id), onResult);
+    }
+
+    /** Downloads run {@code id}'s artifact {@code name} into {@code into} ({@code gh run download}); posts the result. */
+    public void downloadArtifact(Path dir, long id, String name, Path into, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.downloadArtifact(c, id, name, into));
+    }
+
     /** Re-runs a workflow run ({@code gh run rerun <id> [--failed]}); posts the raw result. */
     public void runRerun(Path dir, long id, boolean failedOnly, Consumer<ProcessRunner.Result> onResult) {
         run(dir, onResult, c -> cli.runRerun(c, id, failedOnly));
@@ -975,6 +1015,40 @@ public final class GitHubService {
     /** Cancels an in-flight workflow run ({@code gh run cancel <id>}); posts the raw result. */
     public void runCancel(Path dir, long id, Consumer<ProcessRunner.Result> onResult) {
         run(dir, onResult, c -> cli.runCancel(c, id));
+    }
+
+    // --- notifications (GitHub's) ------------------------------------------------------------------
+
+    /**
+     * A repository's notifications, or why they could not be listed.
+     *
+     * @param more whether the last page read was full, so that there may be more of them
+     */
+    public record NotificationListResult(
+            boolean ok, List<NotificationListParser.Notification> notifications, boolean more, String error) {}
+
+    /** Whether this forge's notifications can be listed here: GitHub's. */
+    public boolean supportsNotifications() {
+        return cli.supportsNotifications();
+    }
+
+    /**
+     * Lists the repository's notifications, the unread ones or {@code all}, {@code limit} of them at least when there
+     * are that many; a newer request supersedes an older one, as a list of pull requests does.
+     */
+    public ProcessRunner.Cancellation listNotifications(
+            Path dir, boolean all, int limit, Consumer<NotificationListResult> onResult) {
+        return read(notificationListCall, cancel -> cli.listNotifications(calls(dir, cancel), all, limit), onResult);
+    }
+
+    /** Marks notification thread {@code threadId} read; posts the raw result. */
+    public void markNotificationRead(Path dir, String threadId, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.markNotificationRead(c, threadId));
+    }
+
+    /** Marks the repository's notifications up to {@code lastReadAt} read; posts the raw result. */
+    public void markAllNotificationsRead(Path dir, String lastReadAt, Consumer<ProcessRunner.Result> onResult) {
+        run(dir, onResult, c -> cli.markAllNotificationsRead(c, lastReadAt));
     }
 
     // --- availability probe (does the repo have anything to review?) -----------------------------

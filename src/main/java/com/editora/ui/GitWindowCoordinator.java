@@ -610,6 +610,39 @@ final class GitWindowCoordinator {
             }
 
             @Override
+            public void showNotifications() {
+                fetchForge(forge, GitHubPanel.Mode.NOTIFICATIONS);
+            }
+
+            @Override
+            public void markNotificationRead(String threadId) {
+                coordinator(forge)
+                        .markNotificationRead(threadId, true, () -> panel(forge).notificationRead(threadId));
+            }
+
+            @Override
+            public void notificationOpened(String threadId) {
+                coordinator(forge)
+                        .markNotificationRead(
+                                threadId, false, () -> panel(forge).notificationRead(threadId));
+            }
+
+            @Override
+            public boolean supportsRunJobs() {
+                return coordinator(forge).supportsRunJobs();
+            }
+
+            @Override
+            public void showRunJobs(long runId, String workflowName) {
+                coordinator(forge).showRunJobs(runId, workflowName);
+            }
+
+            @Override
+            public void downloadRunArtifacts(long runId, String workflowName) {
+                coordinator(forge).downloadRunArtifacts(runId, workflowName);
+            }
+
+            @Override
             public void checkoutPr(int number) {
                 coordinator(forge).checkoutNumber(number);
             }
@@ -634,7 +667,7 @@ final class GitWindowCoordinator {
     /** The forges whose panel's busy indicator follows {@code GitHubCoordinator.callsInFlightProperty()} yet. */
     private final java.util.EnumSet<Forge> busyBound = java.util.EnumSet.noneOf(Forge.class);
 
-    /** Re-fetches the GitHub tool window's current segment (PRs, Issues, or Runs). */
+    /** Re-fetches the GitHub tool window's current segment (PRs, Issues, Runs or Notifications). */
     void reloadGithubPanel() {
         reloadForgePanel(Forge.GITHUB);
     }
@@ -667,6 +700,9 @@ final class GitWindowCoordinator {
             case ISSUES ->
                 coordinator(forge).fetchIssues(query, page -> panel.setIssues(page.items(), page.more()), failed);
             case RUNS -> coordinator(forge).fetchRuns(query, page -> panel.setRuns(page.items(), page.more()), failed);
+            case NOTIFICATIONS ->
+                coordinator(forge)
+                        .fetchNotifications(query, page -> panel.setNotifications(page.items(), page.more()), failed);
         }
         coordinator(forge).panelContext(panel::setContext); // whose rows these are (the repository is cached)
     }

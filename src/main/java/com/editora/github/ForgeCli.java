@@ -95,6 +95,64 @@ public interface ForgeCli {
 
     ProcessRunner.Result runCancel(Calls c, long id);
 
+    /**
+     * Whether this forge's notifications of the repository can be listed and marked read here ({@link
+     * #listNotifications}, {@link #markNotificationRead}, {@link #markAllNotificationsRead}). GitHub's; GitLab's
+     * To-Dos are not wired.
+     */
+    default boolean supportsNotifications() {
+        return false;
+    }
+
+    /**
+     * The repository's notifications, unread ones or {@code all}, at least {@code limit} of them when there are that
+     * many: whole pages, so a full last page says there may be more.
+     */
+    default GitHubService.NotificationListResult listNotifications(Calls c, boolean all, int limit) {
+        return new GitHubService.NotificationListResult(false, List.of(), false, UNSUPPORTED);
+    }
+
+    /** Marks notification thread {@code threadId} read. */
+    default ProcessRunner.Result markNotificationRead(Calls c, String threadId) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /** Marks the repository's notifications up to {@code lastReadAt} (ISO-8601) read. */
+    default ProcessRunner.Result markAllNotificationsRead(Calls c, String lastReadAt) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /**
+     * Whether a run can be drilled into here: its jobs, one job's log, and the artifacts it uploaded ({@link #runJobs},
+     * {@link #jobLog}, {@link #runArtifacts}, {@link #downloadArtifact}). GitHub's; GitLab's are not wired yet.
+     */
+    default boolean supportsRunJobs() {
+        return false;
+    }
+
+    /** The jobs of run {@code id}. */
+    default GitHubService.JobsResult runJobs(Calls c, long id) {
+        return new GitHubService.JobsResult(false, List.of(), UNSUPPORTED);
+    }
+
+    /** One job's whole log, its last lines kept by {@code tail}. */
+    default GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
+        return new GitHubService.RunLogResult(false, List.of(), false, UNSUPPORTED);
+    }
+
+    /** The artifacts run {@code id} uploaded. */
+    default GitHubService.ArtifactsResult runArtifacts(Calls c, long id) {
+        return new GitHubService.ArtifactsResult(false, List.of(), UNSUPPORTED);
+    }
+
+    /** Downloads run {@code id}'s artifact {@code name} into folder {@code into}, unpacked. */
+    default ProcessRunner.Result downloadArtifact(Calls c, long id, String name, java.nio.file.Path into) {
+        return new ProcessRunner.Result(1, "", UNSUPPORTED);
+    }
+
+    /** What a call this forge's client does not have answers. */
+    String UNSUPPORTED = "not supported here";
+
     /** Whether the repository has anything for the tool window to show. */
     GitHubService.Activity activity(Calls c);
 

@@ -242,7 +242,7 @@ The form stays open while `gh` runs. If creation fails, it keeps what you typed.
 
 ## The tool window
 
-The **GitHub** tool window (`M-g p`, or `tool.github`) has three segments:
+The **GitHub** tool window (`M-g p`, or `tool.github`) has four segments:
 
 - **Pull requests** and **Issues**, where a double-click or `Enter` reviews the
   pull request's diff or opens the issue in your browser. Each row's right-click
@@ -253,10 +253,13 @@ The **GitHub** tool window (`M-g p`, or `tool.github`) has three segments:
   waiting for approval on GitHub (⏸, for example a first-time contributor's pull
   request) is not a failure: it has no log and nothing to re-run here; open it
   on GitHub to approve it.
+- **Notifications**, your GitHub notifications for this repository; see
+  [Notifications](#notifications).
 
 **GitHub: Show Pull Requests** (`github.showPrs`), **GitHub: Show Issues**
-(`github.showIssues`) and **GitHub: Show Workflow Runs** (`github.showRuns`)
-open the window on a given segment. The row menus also open with the Menu key,
+(`github.showIssues`), **GitHub: Show Workflow Runs** (`github.showRuns`) and
+**GitHub: Show Notifications** (`github.showNotifications`) open the window on a
+given segment. The row menus also open with the Menu key,
 and the segment buttons can be reached with Tab. A spinner in the toolbar shows
 while `gh` is working.
 
@@ -284,17 +287,19 @@ The pull request and issue lists are fetched for one state at a time. The state
 chooser in the toolbar offers **Open** (the default), **Closed**, **Merged**
 (pull requests only) and **All**. **Mine** (`github.toggleMine`) narrows the
 list to the ones you opened; it applies to pull requests and issues together.
-Runs have neither control. **GitHub: Refresh List** (`github.refreshList`)
+Runs have neither control, and notifications have the state chooser only, with
+**Unread** (the default) and **All**. **GitHub: Refresh List** (`github.refreshList`)
 fetches the shown list again.
 
-A list shows the first 50 pull requests or issues, or the first 30 runs. When
+A list shows the first 50 pull requests, issues or notifications, or the first 30 runs. When
 there are more, the last row reads *Showing the first N — load more*; activating
 it fetches the next batch.
 
 ### Filtering and keys
 
-All three segments share **one filter box**. It matches on everything a row
-shows or tooltips (number, title, author, branch, state, labels), and a leading
+All the segments share **one filter box**. It matches on everything a row
+shows or tooltips (number, title, author, branch, state, labels, and a
+notification's kind and reason), and a leading
 `#` is optional, so `42` and `#42` both find PR 42. The filter clears when you switch
 segment (a query typed against pull requests means nothing for runs) and survives
 a refresh.
@@ -321,6 +326,9 @@ from the palette or bound to keys:
   review or check out the selected pull request.
 - **GitHub: View Failure Log of Selected Run** (`github.viewSelectedRunLog`)
   shows the failed jobs' log of the selected run.
+- **GitHub: Show Jobs of Selected Run** (`github.showRunJobs`) and **GitHub:
+  Download Artifacts of Selected Run** (`github.downloadRunArtifacts`) drill
+  into the selected run; see [A run's jobs and artifacts](#a-runs-jobs-and-artifacts).
 
 - **GitHub: Rerun Selected Workflow Run** (`github.rerunRun`) re-runs the
   selected run. A run still in progress has to finish or be cancelled first.
@@ -330,9 +338,39 @@ from the palette or bound to keys:
   or running run, after asking: a cancelled run can't be resumed, only run again
   from the start.
 - **GitHub: Copy URL of Selected Row** (`github.copyUrl`) copies the GitHub URL
-  of the selected pull request, issue or run.
+  of the selected pull request, issue, run or notification.
+- **GitHub: Mark Selected Notification as Read** (`github.markNotificationRead`)
+  marks the selected notification read on GitHub.
 
 With no row selected, each one says so and asks you to select a row first.
+
+## Notifications
+
+The **Notifications** segment lists your GitHub notifications for this
+repository only (other repositories' stay on GitHub), newest first. Each row
+shows a dot when it is unread, what the notification is about (pull request,
+issue, workflow run or check suite, release, discussion, commit), its title, why
+you got it (review requested, mentioned, assigned, author, comment, CI activity,
+state change, subscribed, team mention, …) and how long ago it changed. The
+state chooser switches between **Unread** and **All**.
+
+Double-click or `Enter` opens the notification: a pull request opens its review
+tab, as its row in Pull Requests does, and anything else opens on GitHub in your
+browser (a workflow run or check suite opens the repository's Actions page).
+Opening a notification marks it read on GitHub. The row menu offers **Mark as
+Read**, open on GitHub, and copy URL.
+
+- **GitHub: Mark Selected Notification as Read** (`github.markNotificationRead`)
+  marks the selected row read without opening it.
+- **GitHub: Mark All Notifications as Read** (`github.markAllNotificationsRead`)
+  marks every notification of this repository read, then lists them again.
+
+Notifications need a `gh` token with the `notifications` (or `repo`) scope. When
+the token lacks it, the segment says so; run `gh auth refresh -s notifications`
+and refresh the list. Editora doesn't poll for notifications or show a badge for
+them: the list is fetched when you open the segment or refresh it.
+
+GitLab's window has no Notifications segment.
 
 ## Reading a failed CI run
 
@@ -352,6 +390,26 @@ Logs are fetched once, because a finished run's log doesn't grow. A very large
 log is trimmed to its last 3,000 lines, which is where the failure is, with a
 note that earlier output was omitted. The console's **Stop** button stops `gh`
 while a log is still downloading, and so does asking for another log.
+
+## A run's jobs and artifacts
+
+A run's row menu also has **Show Jobs…** and **Download Artifacts…**, for any
+run, whatever its state.
+
+**Show Jobs…** (`github.showRunJobs`) lists the run's jobs with their state and
+how long each ran (or *running*, *not started*). Pick one to see its **whole
+log** in the CI tab, with the same clickable stack frames and the same 3,000-line
+tail as a failure log. This is the way into a job that passed, or into a job
+of a run still going.
+
+**Download Artifacts…** (`github.downloadRunArtifacts`) lists what the run
+uploaded, with each artifact's size. Pick one and choose a folder: Editora
+downloads and unpacks it there (`gh run download`) into a folder of the
+artifact's name, and the status bar says where. An artifact past its retention
+days is listed as *expired* and isn't downloaded, since GitHub no longer has its
+files.
+
+Both are GitHub's; GitLab's jobs and artifacts aren't wired up yet.
 
 ## CI checks in the status bar
 
@@ -402,7 +460,7 @@ aren't written to the Output console's **GitHub** transcript.
 ## The Git menu
 
 **Git ▸ GitHub** is a submenu holding the GitHub commands: the tool window and
-its three segments, create, review, check out and submit review, the checks list
+its segments, create, review, check out and submit review, the checks list
 and the CI failure log, the run actions, **Open File on GitHub**, **Copy URL of
 Selected Row**, and **Refresh**.
 
@@ -418,11 +476,16 @@ Selected Row**, and **Refresh**.
 | GitHub: Show Pull Requests | `github.showPrs` |
 | GitHub: Show Issues | `github.showIssues` |
 | GitHub: Show Workflow Runs | `github.showRuns` |
+| GitHub: Show Notifications | `github.showNotifications` |
+| GitHub: Mark Selected Notification as Read | `github.markNotificationRead` |
+| GitHub: Mark All Notifications as Read | `github.markAllNotificationsRead` |
 | GitHub: Show Pull Request Checks | `github.showChecks` |
 | GitHub: View CI Failure Log… | `github.viewRunLog` |
 | GitHub: Rerun Selected Workflow Run | `github.rerunRun` |
 | GitHub: Rerun Failed Jobs of Selected Run | `github.rerunFailedJobs` |
 | GitHub: Cancel Selected Workflow Run | `github.cancelRun` |
+| GitHub: Show Jobs of Selected Run | `github.showRunJobs` |
+| GitHub: Download Artifacts of Selected Run | `github.downloadRunArtifacts` |
 | GitHub: Copy URL of Selected Row | `github.copyUrl` |
 | GitHub: Refresh | `github.refresh` |
 | Tool Window: GitHub | `tool.github` (`M-g p`) |
@@ -431,8 +494,7 @@ Selected Row**, and **Refresh**.
 ## Limitations
 
 The integration can only do what `gh` can, including its `gh api` calls. Comments on files that are not in the pull request's
-diff are not supported, and neither are notifications, job-level drill-down into a run,
-or artifact downloads. Pull request diffs are fetched whole rather than per file
+diff are not supported. Pull request diffs are fetched whole rather than per file
 (see [Large pull requests](#large-pull-requests) for the exception), and a file
 with no text changes, such as a rename, a mode change or a binary file, has no
 diff to show.

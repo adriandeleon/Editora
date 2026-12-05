@@ -54,6 +54,7 @@ import com.editora.github.GitHubListQuery;
 import com.editora.github.GitHubRemote;
 import com.editora.github.GitHubService;
 import com.editora.github.IssueListParser;
+import com.editora.github.NotificationListParser;
 import com.editora.github.PrCreateArgs;
 import com.editora.github.PrDraft;
 import com.editora.github.PrFilesParser;
@@ -65,6 +66,7 @@ import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
 import com.editora.github.PrViewed;
 import com.editora.github.RepoViewParser;
+import com.editora.github.RunJobsParser;
 import com.editora.github.RunListParser;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.process.ProcessRunner;
@@ -1190,6 +1192,103 @@ final class GitHubCoordinator {
         }
     }
 
+    // --- notifications (GitHub's) ----------------------------------------------------------------
+
+    /** What a notification message names as the way to give gh's token the scope notifications need. */
+    static final String SCOPE_COMMAND = "gh auth refresh -s notifications";
+
+    /** Whether this forge's notifications can be shown here: GitHub's. */
+    boolean supportsNotifications() {
+        return service.supportsNotifications();
+    }
+
+    /**
+     * Fetches the repository's notifications for the tool window: the unread ones, or all of them when {@code query}'s
+     * state is {@link GitHubListQuery.State#ALL}, at least its limit of them. As {@link #fetchPrs}, exactly one of the
+     * callbacks runs; a token without the scope to read notifications gets a message that says which scope and how
+     * to add it, not gh's bare "HTTP 403".
+     */
+    void fetchNotifications(
+            GitHubListQuery query,
+            Consumer<GitHubListQuery.Page<NotificationListParser.Notification>> onResult,
+            Consumer<String> onError) {
+        if (!service.supportsNotifications()) {
+            onError.accept(tr("status.notifications.unsupported"));
+            return;
+        }
+        String refused = readyIn(null, dir -> {
+            panelDir = dir;
+            service.listNotifications(dir, query.state() == GitHubListQuery.State.ALL, query.limit(), res -> {
+                if (res.ok()) {
+                    onResult.accept(new GitHubListQuery.Page<>(res.notifications(), res.more()));
+                } else if (NotificationListParser.scopeMissing(res.error())) {
+                    String message = tr("notifications.scopeNeeded", SCOPE_COMMAND);
+                    host.setStatus(message);
+                    onError.accept(message);
+                } else {
+                    listFailed(tr("status.notifications.listFailed"), res.error(), onError);
+                }
+            });
+        });
+        if (refused != null) {
+            onError.accept(refused);
+        }
+    }
+
+    /**
+     * Marks notification thread {@code threadId} read on GitHub, then runs {@code onRead} (the window shows the row
+     * read). {@code say} reports it on the status line: the Mark as Read command does; opening a notification, which
+     * marks it read too, leaves the status line to what it opened. A refusal is said either way.
+     */
+    void markNotificationRead(String threadId, boolean say, Runnable onRead) {
+        if (!service.supportsNotifications()) {
+            host.setStatus(tr("status.notifications.unsupported"));
+            return;
+        }
+        readyIn(
+                panelDir,
+                dir -> service.markNotificationRead(dir, threadId, r -> {
+                    if (r.ok()) {
+                        onRead.run();
+                        if (say) {
+                            host.setStatus(tr("status.notifications.markedRead"));
+                        }
+                    } else {
+                        host.setStatus(
+                                NotificationListParser.scopeMissing(r.message())
+                                        ? tr("notifications.scopeNeeded", SCOPE_COMMAND)
+                                        : failureLine(tr("status.notifications.markReadFailed"), r.message()));
+                    }
+                }));
+    }
+
+    /**
+     * Marks every notification of the repository read, up to now ({@code github.markAllNotificationsRead}), then
+     * fetches the tool window's list again.
+     */
+    void markAllNotificationsRead() {
+        if (!service.supportsNotifications()) {
+            host.setStatus(tr("status.notifications.unsupported"));
+            return;
+        }
+        readyIn(panelDir, dir -> {
+            host.setStatus(tr("status.notifications.markingAll"));
+            String now = java.time.Instant.now()
+                    .truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+                    .toString();
+            service.markAllNotificationsRead(dir, now, r -> {
+                if (r.ok()) {
+                    host.setStatus(tr("status.notifications.allRead"));
+                    ops.reloadGitHubPanel();
+                } else if (NotificationListParser.scopeMissing(r.message())) {
+                    ghError(tr("status.notifications.markAllFailed"), tr("notifications.scopeNeeded", SCOPE_COMMAND));
+                } else {
+                    ghError(tr("status.notifications.markAllFailed"), r.message());
+                }
+            });
+        });
+    }
+
     /** Most working directories whose repository is remembered; the least recently shown goes first. */
     static final int MAX_REPO_INFOS = 32;
 
@@ -1295,13 +1394,26 @@ final class GitHubCoordinator {
     }
 
     private void viewRunLog(@Nullable Path listedIn, long runId, String workflowName) {
-        readyIn(listedIn, dir -> {
+        readyIn(
+                listedIn,
+                dir -> showLog(
+                        tr("github.ci.header", workflowName, forge.cli().displayId(runId)),
+                        done -> service.runFailedLog(dir, runId, done)));
+    }
+
+    /**
+     * Shows a log {@code fetch} brings in the CI tab of the Output console under {@code header}: a run's failure log, or
+     * one job's whole log. A log still downloading is superseded (its gh stopped); the console's Stop stops this one.
+     */
+    private void showLog(
+            String header,
+            java.util.function.Function<Consumer<GitHubService.RunLogResult>, ProcessRunner.Cancellation> fetch) {
+        {
             cancelCiLogFetch(); // a log still downloading is superseded: stop its gh
             long gen = ciLogGen;
             // Stop kills gh (a large log takes a while to download) and drops the pending delivery.
-            ops.ciLogStarted(
-                    tr("github.ci.header", workflowName, forge.cli().displayId(runId)), this::cancelCiLogFetch);
-            ciLogCall = service.runFailedLog(dir, runId, res -> {
+            ops.ciLogStarted(header, this::cancelCiLogFetch);
+            ciLogCall = fetch.apply(res -> {
                 if (gen != ciLogGen) {
                     return; // superseded by another request, or stopped
                 }
@@ -1318,7 +1430,136 @@ final class GitHubCoordinator {
                 }
                 ops.ciLogFinished();
             });
+        }
+    }
+
+    /**
+     * Show Jobs…: run {@code runId}'s jobs in a picker, each with its state and how long it ran; the one picked has its
+     * whole log shown in the CI tab, as a failed run's failure log is.
+     */
+    void showRunJobs(long runId, String workflowName) {
+        if (!service.supportsRunJobs()) {
+            host.setStatus(tr("status.runJobs.unsupported"));
+            return;
+        }
+        long pick = ++pickGen;
+        readyIn(
+                panelDir,
+                dir -> service.runJobs(dir, runId, res -> {
+                    if (pick != pickGen) {
+                        return; // a newer picker was asked for
+                    }
+                    if (!res.ok()) {
+                        ghError(tr("status.runJobs.jobsFailed"), res.error());
+                        return;
+                    }
+                    if (res.jobs().isEmpty()) {
+                        host.setStatus(tr("status.runJobs.noJobs"));
+                        return;
+                    }
+                    List<RunJobsParser.Job> jobs = res.jobs();
+                    QuickOpen<RunJobsParser.Job> picker = new QuickOpen<>(
+                            tr("runJobs.picker.jobTitle", workflowName),
+                            tr("runJobs.picker.jobPrompt"),
+                            () -> jobs,
+                            j -> j.state().glyph() + "  " + j.name(),
+                            this::jobDetail,
+                            RunJobsParser.Job::name,
+                            j -> showLog(
+                                    tr("runJobs.ci.jobHeader", workflowName, j.name()),
+                                    done -> service.jobLog(dir, j.id(), done)));
+                    picker.setOverlayHost(host.overlayHost());
+                    picker.show(host.window());
+                }));
+    }
+
+    /** Whether this forge's runs can be drilled into (jobs, artifacts): GitHub's. */
+    boolean supportsRunJobs() {
+        return service.supportsRunJobs();
+    }
+
+    /** A job's second line in the picker: how long it ran, or that it has not run yet. */
+    String jobDetail(RunJobsParser.Job job) {
+        java.time.Duration d = job.duration();
+        if (d != null) {
+            return RunJobsParser.shortDuration(d);
+        }
+        return job.startedAt().isBlank() ? tr("runJobs.job.notStarted") : tr("runJobs.job.running");
+    }
+
+    /**
+     * Download Artifacts…: run {@code runId}'s artifacts in a picker, each with its size; the one picked is downloaded
+     * ({@code gh run download}) into a folder of its own name, in a folder chosen. An expired artifact (its files gone
+     * from GitHub) is listed, and says so, but is not downloaded.
+     */
+    void downloadRunArtifacts(long runId, String workflowName) {
+        if (!service.supportsRunJobs()) {
+            host.setStatus(tr("status.runJobs.unsupported"));
+            return;
+        }
+        long pick = ++pickGen;
+        readyIn(
+                panelDir,
+                dir -> service.runArtifacts(dir, runId, res -> {
+                    if (pick != pickGen) {
+                        return;
+                    }
+                    if (!res.ok()) {
+                        ghError(tr("status.runJobs.artifactsFailed"), res.error());
+                        return;
+                    }
+                    if (res.artifacts().isEmpty()) {
+                        host.setStatus(tr("status.runJobs.noArtifacts"));
+                        return;
+                    }
+                    List<RunJobsParser.Artifact> artifacts = res.artifacts();
+                    QuickOpen<RunJobsParser.Artifact> picker = new QuickOpen<>(
+                            tr("runJobs.picker.artifactTitle", workflowName),
+                            tr("runJobs.picker.artifactPrompt"),
+                            () -> artifacts,
+                            RunJobsParser.Artifact::name,
+                            a -> a.expired() ? tr("runJobs.artifact.expired") : StatusBar.formatSize(a.sizeBytes()),
+                            RunJobsParser.Artifact::name,
+                            a -> downloadArtifact(dir, runId, a));
+                    picker.setOverlayHost(host.overlayHost());
+                    picker.show(host.window());
+                }));
+    }
+
+    private void downloadArtifact(Path dir, long runId, RunJobsParser.Artifact artifact) {
+        if (artifact.expired()) {
+            host.setStatus(tr("status.runJobs.artifactExpired", artifact.name()));
+            return;
+        }
+        javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
+        chooser.setTitle(tr("runJobs.artifact.chooseFolder", artifact.name()));
+        ChooserStart.set(chooser, dir);
+        var ask = chooseArtifactFolder;
+        java.io.File chosen = ChooserStart.show(chooser, ask != null ? ask : c -> c.showDialog(host.window()));
+        if (chosen == null) {
+            return;
+        }
+        Path into = chosen.toPath().resolve(artifactFolder(artifact.name()));
+        host.setStatus(tr("status.runJobs.artifactDownloading", artifact.name()));
+        service.downloadArtifact(dir, runId, artifact.name(), into, r -> {
+            if (r.ok()) {
+                host.setStatus(tr("status.runJobs.artifactDownloaded", artifact.name(), into.toString()));
+            } else {
+                ghError(tr("status.runJobs.artifactDownloadFailed", artifact.name()), r.message());
+            }
         });
+    }
+
+    /**
+     * Where Download Artifacts… asks for the folder: the native dialog when null. TEST SEAM: a test answers without
+     * the dialog.
+     */
+    java.util.function.@Nullable Function<javafx.stage.DirectoryChooser, java.io.@Nullable File> chooseArtifactFolder;
+
+    /** The folder an artifact is unpacked into: its name, with what no file system takes in a name replaced. Pure. */
+    static String artifactFolder(String name) {
+        String safe = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").strip();
+        return safe.isEmpty() || safe.equals(".") || safe.equals("..") ? "artifact" : safe;
     }
 
     /** Palette flow: pick a run (failed ones only, or all when none failed) and show its failure log. */

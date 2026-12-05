@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
   HTML-only output shows its text and a widget is named. It prints and exports to PDF like Markdown. Settings →
   Editor → File previews → **Jupyter notebook preview** (on).
+- **A GitHub run's jobs and artifacts.** A workflow run's row menu has **Show Jobs…**, which lists its jobs with
+  their state and duration and shows the whole log of the one you pick in the CI tab (a job that passed, or one
+  of a run still going, too), and **Download Artifacts…**, which lists what the run uploaded, with sizes, and
+  downloads and unpacks the one you pick into a folder you choose (`gh run download`). Expired artifacts are
+  listed but not downloaded. Also from the palette: **GitHub: Show Jobs of Selected Run** and **GitHub: Download
+  Artifacts of Selected Run**.
 - **HTML Templates on the HTML language server.** Jinja, Django, Twig, Nunjucks, Liquid, Mustache, ERB, EJS, EEx and
   HEEx pages now get the server's element and attribute completion, hover, tag pairs, outline, links, colours and
   `<script>`/`<style>` checks. The server reads the page with its template tags blanked out where they stand: a
@@ -82,6 +88,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks Editora's own (its program found, a server that keeps failing), named for the server and its languages, and
   its Settings… opens the file. Settings → LSP lists your servers and your languages at the top, with Edit… to open
   `language-servers.json` and `languages.json`.
+- **GitHub notifications.** The GitHub tool window has a **Notifications** segment: your notifications for this
+  repository, each with an unread dot, what it is about, its title, why you got it and when. **Unread** (the default)
+  or **All**; the filter box narrows them. Opening one opens the pull request's review tab, or its page on GitHub,
+  and marks it read. **GitHub: Show Notifications**, **GitHub: Mark Selected Notification as Read** (also in the row
+  menu) and **GitHub: Mark All Notifications as Read**. A `gh` token without the `notifications` scope gets a message
+  that says how to add it (`gh auth refresh -s notifications`). GitHub only; no polling or badge.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
@@ -153,6 +165,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Closing a window while it looks for a markdownlint config no longer throws.** A look that answered after the window
   closed asked for a lint it could no longer run.
 
+- **HTML Live Preview stays responsive while big pages load.** A page of several megabytes was prepared on the threads
+  that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
+  reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
+  live-reload script goes is many times faster.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
@@ -162,6 +178,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
   launch is given: the page never opened and the session ended with "The debugger did not answer within 30 s".
   Editora now starts the Chrome or Edge it found, as F5 on a page does; a configuration's own `runtimeExecutable` wins.
+- **Opening a file on a remote (SFTP) host no longer fails now and then with "not properly nested".** The file's read
+  and the tab's own checks (may it be written? does a save need the administrator?) ask the host about the same file
+  at the same moment, and Apache MINA's SFTP path keeps the count behind its attribute cache in a field that is not
+  safe for that: once in a while the open failed with "Failed to open: SftpPathImpl.cacheAttributes(boolean) not
+  properly nested", or the path kept answering old attributes. Reads of one remote path now take turns.
 - **GitHub: Refresh asks `gh` again even while a check is running.** A refresh (or a command that met "not signed
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
