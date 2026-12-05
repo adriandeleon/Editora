@@ -138,7 +138,7 @@ public final class EditoraAgent {
     }
 
     static String osName() {
-        return System.getProperty("os.name", "unknown") + " " + System.getProperty("os.version", "");
+        return com.editora.Os.name() + " " + com.editora.Os.version();
     }
 
     /** Serves one connection until its input ends; then stops any turn in flight. */

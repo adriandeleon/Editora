@@ -57,6 +57,70 @@ import static com.editora.i18n.Messages.tr;
 
 /** Registers window commands in stable palette order and supplies their feature gates. */
 final class WindowCommandRegistrar {
+    /** The Editora Agent's settings as palette commands: provider, endpoint, model and cost cap. */
+    private void registerEditoraAgentSettings() {
+        host.registry()
+                .register(Command.of(
+                        "agent.setEditoraProvider",
+                        () -> host.editorSettings()
+                                .chooseSetting(
+                                        "agent.setEditoraProvider",
+                                        () -> com.editora.ai.AgentProviders.all().stream()
+                                                .map(com.editora.ai.AgentProviders.Provider::id)
+                                                .toList(),
+                                        SettingsAiPages::agentProviderLabel,
+                                        () -> host.config().getSettings().getAgentProvider(),
+                                        id -> {
+                                            host.config().getSettings().setAgentProvider(id);
+                                            host.requestSave();
+                                            if (host.settingsWindow() != null) {
+                                                host.settingsWindow().syncAll();
+                                            }
+                                            host.setStatus(tr(
+                                                    "status.settingChanged",
+                                                    host.editorSettings().commandTitle("agent.setEditoraProvider"),
+                                                    SettingsAiPages.agentProviderLabel(id)));
+                                        })));
+        host.registry()
+                .register(Command.of(
+                        "agent.setEditoraEndpoint",
+                        () -> host.editorSettings()
+                                .promptStringSetting(
+                                        "agent.setEditoraEndpoint",
+                                        () -> host.config().getSettings().getAgentEndpoint(),
+                                        v -> host.config().getSettings().setAgentEndpoint(v),
+                                        null)));
+        host.registry()
+                .register(Command.of(
+                        "agent.setEditoraModel",
+                        () -> host.editorSettings()
+                                .promptStringSetting(
+                                        "agent.setEditoraModel",
+                                        () -> host.config().getSettings().getAgentModel(),
+                                        v -> host.config().getSettings().setAgentModel(v),
+                                        null)));
+        host.registry()
+                .register(Command.of(
+                        "agent.setEditoraCostCap",
+                        () -> host.editorSettings()
+                                .promptStringSetting(
+                                        "agent.setEditoraCostCap",
+                                        () -> String.format(
+                                                java.util.Locale.ROOT,
+                                                "%.2f",
+                                                host.config().getSettings().getAgentCostCapUsd()),
+                                        v -> {
+                                            Double cap = SettingsAiPages.parseCostCap(v);
+                                            if (cap != null) {
+                                                host.config().getSettings().setAgentCostCapUsd(cap);
+                                            }
+                                        },
+                                        null,
+                                        v -> SettingsAiPages.parseCostCap(v) == null
+                                                ? tr("settings.agent.editora.costCapInvalid")
+                                                : null)));
+    }
+
     private AiProvider aiProvider() {
         return AiProvider.from(host.config().getSettings().getAiProvider());
     }
@@ -1647,6 +1711,7 @@ final class WindowCommandRegistrar {
                                         v -> host.config().getSettings().setAiEndpointFor(aiProvider(), v),
                                         null)));
         host.registry().register(Command.of("ai.testConnection", host.aiCoordinator()::testConnection));
+        registerEditoraAgentSettings();
         host.registry()
                 .register(Command.of(
                         "agent.setLmstudioCommand",

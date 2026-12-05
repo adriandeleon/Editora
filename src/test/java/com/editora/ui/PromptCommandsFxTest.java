@@ -92,6 +92,17 @@ class PromptCommandsFxTest {
         prompts.put("typst.setCommand", new Text("/opt/typst", settings::getTypstPath, "/opt/typst"));
         prompts.put("agent.setCommand", new Text("/opt/claude-acp", settings::getAgentCommand, "/opt/claude-acp"));
         prompts.put("agent.setLmstudioCommand", new Text("/opt/lms", settings::getLmstudioAgentCommand, "/opt/lms"));
+        prompts.put(
+                "agent.setEditoraEndpoint",
+                new Text("https://x.example/v1", settings::getAgentEndpoint, "https://x.example/v1"));
+        prompts.put(
+                "agent.setEditoraModel", new Text("deepseek-reasoner", settings::getAgentModel, "deepseek-reasoner"));
+        prompts.put(
+                "agent.setEditoraCostCap",
+                new Text(
+                        "2.5",
+                        () -> String.format(java.util.Locale.ROOT, "%.2f", settings.getAgentCostCapUsd()),
+                        "2.50"));
         prompts.put("ai.setModel", new Text("model-x", () -> settings.getAiModelFor(provider()), "model-x"));
         prompts.put(
                 "ai.setCompletionModel",

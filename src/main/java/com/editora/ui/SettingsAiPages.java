@@ -459,13 +459,7 @@ final class SettingsAiPages {
         editoraProviderCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
-                if (id == null) {
-                    return "";
-                }
-                // Product names stay as they are; only "Custom" is a word to translate.
-                return id.equals(com.editora.ai.AgentProviders.CUSTOM.id())
-                        ? tr("settings.agent.editora.provider.custom")
-                        : com.editora.ai.AgentProviders.from(id).name();
+                return id == null ? "" : agentProviderLabel(id);
             }
 
             @Override
@@ -521,6 +515,13 @@ final class SettingsAiPages {
                 w.apply();
             }
         });
+    }
+
+    /** An Editora Agent provider's name as lists show it: product names as they are, "Custom" translated. */
+    static String agentProviderLabel(String id) {
+        return id.equals(com.editora.ai.AgentProviders.CUSTOM.id())
+                ? tr("settings.agent.editora.provider.custom")
+                : com.editora.ai.AgentProviders.from(id).name();
     }
 
     /** "0.5", "$1", " 2.00 " → the amount; blank → 0 (no cap); anything else (or negative) → null. Pure. */
