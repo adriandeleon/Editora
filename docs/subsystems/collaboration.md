@@ -1,7 +1,7 @@
-# Live collaboration
+# Live Collab (live collaboration)
 
-How several people edit the same files at once, each in their own Editora. Live collaboration is **beta**. Back to
-[the docs index](../README.md). Users' side: [Live collaboration](../../user-docs/guide/live-collaboration.md). Why it
+How several people edit the same files at once, each in their own Editora. Live Collab is **beta**. Back to
+[the docs index](../README.md). Users' side: [Live Collab](../../user-docs/guide/live-collaboration.md). Why it
 is built this way: [ADR 0020](../decisions/0020-live-collaboration.md). How it was built, phase by phase, with every
 departure and the bugs the tests found: [the plan](../live-collaboration-plan-2026-12-02.md).
 
@@ -37,7 +37,7 @@ From the bottom up; each one is tested without the ones above it.
 6. **The window** — `ui/CollabCoordinator` (the commands, Admit, the status-bar item, Follow), `ui/CollabHosting`
    (a shared project or file: opening guests' files as background tabs, saving through the window's own Save,
    watching listed folders), `ui/CollabJoined` (a joined session: the copies, reconnecting), `ui/CollabPanel` (the
-   Collaboration tool window), `ui/CollabShareRules` (what of a project a guest may see), `ui/CollabLanguage`,
+   Live Collab tool window), `ui/CollabShareRules` (what of a project a guest may see), `ui/CollabLanguage`,
    `ui/CollabRelay`, `ui/CollabMirror` (Mirror into New Window, in one process).
 
 ## What a guest may see
@@ -80,7 +80,7 @@ connection drops; a guest's `GuestSession.Route` is dialled again on every attem
 
 ## Settings
 
-Settings → Collaboration: your name in sessions, the SSH key to join with, the port and address the host listens on,
+Settings → Live Collab: your name in sessions, the SSH key to join with, the port and address the host listens on,
 the address invitations point to, and how long name flags and the wash stay up. `-Deditora.collab.bind` and
 `-Deditora.collab.address` still override the two addresses (tests use them).
 

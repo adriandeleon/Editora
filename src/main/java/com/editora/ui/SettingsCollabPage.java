@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Settings → Collaboration: your name in live-collaboration sessions and the SSH key you join with; where a shared
+ * Settings → Live Collab: your name in live-collaboration sessions and the SSH key you join with; where a shared
  * session listens and the address invitations give; how long the others' name flags and the tint on what they typed
  * stay up.
  */

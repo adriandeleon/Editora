@@ -29,9 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Live collaboration over real TLS on the loopback interface, through the window: Collaborate: Share on a buffer,
+ * Live collaboration over real TLS on the loopback interface, through the window: Live Collab: Share on a buffer,
  * a guest joining with an invitation and a real SSH key (Ed25519, signed through the same code a key file signs
- * with), edits both ways, the status bar's item, the Admit prompt and its "remember this key", and Collaborate: Stop
+ * with), edits both ways, the status bar's item, the Admit prompt and its "remember this key", and Live Collab: Stop
  * ending the guest's session.
  */
 @Tag("fx")
