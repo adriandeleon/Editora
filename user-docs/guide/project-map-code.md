@@ -315,6 +315,18 @@ them; their tooltip says how many. The **Problems** chip in the filter row
 whole project's problems, opening each one's card; typed in a card they go
 through that card's problems first.
 
+## TODOs on the map
+
+Files with TODO comments, and the folders that hold them, have a small accent
+dot on their icon's top corner; their tooltip says how many. They are the
+[TODO window](/docs/todo)'s finds: the Map asks for the project's TODOs when it
+is shown and a moment after a file under it is saved, created or deleted, and
+the TODO window, when open, shows the same scan. The **TODOs** chip in the
+filter row (`projectMap.filterTodos`) highlights them. Next TODO and Previous
+TODO (`todo.next`, `todo.previous`) typed on the map step through the whole
+project's TODOs, opening each one's card, and the status line shows the TODO's
+line. With TODO highlighting off, the Map marks none.
+
 ## Following the debugger
 
 When a debug session pauses while the Map window is open, the Map opens the card

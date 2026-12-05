@@ -352,6 +352,8 @@ final class MapSurface extends Region {
     Set<Path> notedPaths = Set.of();
     /** The errors and warnings of the files, and of the folders that hold them. */
     private ProjectMapProblems problems = ProjectMapProblems.NONE;
+    /** The TODO comments the rows mark and the TODOs chip filters by (Map gaps round 3, item 5). */
+    private ProjectMapTodos todos = ProjectMapTodos.NONE;
 
     private Set<Path> emphasized = Set.of();
     /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection". */
@@ -2402,6 +2404,7 @@ final class MapSurface extends Region {
                         filters.bookmarked(),
                         filters.personalNotes(),
                         filters.problems(),
+                        filters.todos(),
                         filters.type());
         for (ProjectMapModel.Entry entry : entries) {
             Path path = entry.path();
@@ -2420,7 +2423,8 @@ final class MapSurface extends Region {
                     gitChanged(path),
                     bookmarkedPaths.contains(path),
                     notedPaths.contains(path),
-                    problems.has(path))) {
+                    problems.has(path),
+                    todos.has(path))) {
                 direct.add(path);
             }
         }
@@ -2454,6 +2458,7 @@ final class MapSurface extends Region {
                 filters.bookmarked(),
                 filters.personalNotes(),
                 filters.problems(),
+                filters.todos(),
                 filters.type());
         Set<Path> result = new HashSet<>();
         Map<Path, Boolean> fileAccepted = new HashMap<>();
@@ -2473,7 +2478,8 @@ final class MapSurface extends Region {
                             gitChanged(file),
                             bookmarkedPaths.contains(file),
                             notedPaths.contains(file),
-                            problems.has(file)));
+                            problems.has(file),
+                            todos.has(file)));
             if (accepted) {
                 result.add(entry.path());
             }
@@ -2489,7 +2495,7 @@ final class MapSurface extends Region {
     private void addUnloadedMatches(Set<Path> direct, Set<Path> loadedPaths) {
         boolean tabs = filters.open() || filters.modified();
         boolean markers = filters.bookmarked() || filters.personalNotes();
-        if (view.root == null || !tabs && !markers && !filters.problems()) {
+        if (view.root == null || !tabs && !markers && !filters.problems() && !filters.todos()) {
             return;
         }
         Set<Path> candidates = new HashSet<>();
@@ -2500,6 +2506,9 @@ final class MapSurface extends Region {
             }
             if (filters.problems()) {
                 candidates.addAll(problems.files()); // a file with problems inside a collapsed folder lights it
+            }
+            if (filters.todos()) {
+                candidates.addAll(todos.files()); // and a file with TODOs
             }
         } catch (RuntimeException failed) {
             ProjectMapLog.unexpected("listing open and marked files", failed);
@@ -2526,7 +2535,8 @@ final class MapSurface extends Region {
                     false,
                     filters.bookmarked() && safeTest(bookmarkState, path),
                     filters.personalNotes() && safeTest(noteState, path),
-                    filters.problems() && problems.has(path))) {
+                    filters.problems() && problems.has(path),
+                    filters.todos() && todos.has(path))) {
                 direct.add(path);
             }
         }
@@ -4038,6 +4048,9 @@ final class MapSurface extends Region {
         if (problemCount.any()) {
             drawProblemMark(g, problemCount, iconX, iconY, fill);
         }
+        if (!entry.isSymbol() && todos.has(entry.path())) {
+            drawTodoMark(g, iconX, iconY, fill);
+        }
         if (entry.isSymbol()) {
             drawSymbolRow(g, entry, content, focusedSelection, isSelected);
             g.setGlobalAlpha(1);
@@ -4511,6 +4524,33 @@ final class MapSurface extends Region {
         g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
         g.setFill(count.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
         g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+    }
+
+    /**
+     * A row holding TODO comments: a small accent tick on its icon's top corner, clear of the problem dot at the
+     * bottom one. The count is in the row's tooltip.
+     */
+    private void drawTodoMark(GraphicsContext g, double iconX, double iconY, Color ground) {
+        double r = 3.2 * zoom;
+        double cx = iconX + 15 * zoom;
+        double cy = iconY + 1 * zoom;
+        g.setFill(ground);
+        g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
+        g.setFill(color(accentProbe, UNSTYLED));
+        g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+    }
+
+    /** The TODO comments the rows show (the TODO window's project scan), and the TODOs chip filters by. */
+    void setTodos(ProjectMapTodos found) {
+        todos = found;
+        if (filters != null && filters.todos()) {
+            recomputeEmphasis();
+        }
+        repaint();
+    }
+
+    ProjectMapTodos todos() {
+        return todos;
     }
 
     /** The errors and warnings the rows show (the Problems window's), and the Problems chip filters by. */
@@ -5193,6 +5233,10 @@ final class MapSurface extends Region {
         ProjectMapProblems.Count count = problems.of(entry.path());
         if (count.any()) {
             statuses.add(tr("project.map.tooltip.problems", count.errors(), count.warnings()));
+        }
+        int todoCount = todos.of(entry.path());
+        if (todoCount > 0) {
+            statuses.add(tr("project.map.tooltip.todos", todoCount));
         }
         switch (entry.path().equals(selected) ? 0 : dependencyOverlay.mark(entry.path())) {
             case MapDependencyOverlay.USES -> statuses.add(tr("project.map.tooltip.depUsed"));
