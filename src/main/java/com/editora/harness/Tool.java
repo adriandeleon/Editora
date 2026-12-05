@@ -61,6 +61,22 @@ public interface Tool {
 
         /** A file's live text (an open buffer's unsaved text wins), read through the client's guarded file access. */
         String readFile(Path file) throws Failure;
+
+        /**
+         * Writes {@code content} as the file's whole text through the client: an open buffer gets an undoable edit
+         * that stays unsaved, a file without one is written with a Local History copy first.
+         */
+        default void writeFile(Path file, String content) throws Failure {
+            throw new Failure("Changing files is not available here.");
+        }
+
+        /**
+         * Whether the change {@code title} may go ahead: in Edit mode it may; in Ask mode the user is asked; in Plan
+         * mode it may not. Throws, with what to tell the model, when it may not.
+         */
+        default void allowChange(String title) throws Failure {
+            throw new Failure("Changing files is not available here.");
+        }
     }
 
     /** Why a call did not work, said to the model so it can do something else. */

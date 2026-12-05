@@ -479,6 +479,23 @@ public interface McpBridge {
     /** Closes the background tabs {@link #openForLanguageServer} opened, except any the user has changed since. */
     default void releaseLanguageServerFiles() {}
 
+    /**
+     * How many times the language server has published diagnostics for {@code path}: a caller that changed the file
+     * waits for this to move before it reads {@link #getDiagnostics}. -1 when unknown.
+     */
+    default long diagnosticsVersion(String path) {
+        return -1;
+    }
+
+    /**
+     * Renames the symbol at {@code line}:{@code column} (1-based) to {@code newName} through the language server,
+     * across every file it names, as one undoable refactoring (Undo Last Refactoring). Returns a one-line summary;
+     * throws {@link IllegalStateException} with the reason when it cannot.
+     */
+    default String renameSymbol(String path, int line, int column, String newName) {
+        throw new IllegalStateException("Rename is not available here.");
+    }
+
     /** {@link #findInFiles(String, boolean, boolean, boolean)}, only the matches under {@code root} when given. */
     default List<SearchMatch> findInFiles(
             String query, boolean caseSensitive, boolean regex, boolean wholeWord, @Nullable String root) {

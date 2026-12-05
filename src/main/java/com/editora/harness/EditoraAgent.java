@@ -63,7 +63,42 @@ public final class EditoraAgent {
     /** The folder the connection was opened in: a session that names none works here. */
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
-    private final ToolRegistry registry = new ToolRegistry(ReadTools.all());
+    private final ToolRegistry registry = new ToolRegistry(allTools());
+
+    private static List<Tool> allTools() {
+        List<Tool> tools = new ArrayList<>(ReadTools.all());
+        tools.addAll(EditTools.all());
+        return tools;
+    }
+
+    /** The id of the mode selector in {@code configOptions}. */
+    static final String MODE_OPTION = "mode";
+
+    /** What the agent may change: Edit (the default) changes files, Ask asks first, Plan only looks. */
+    enum Mode {
+        EDIT("edit", "Edit", "Changes files as undoable edits."),
+        ASK("ask", "Ask", "Asks before each change."),
+        PLAN("plan", "Plan", "Only looks; changes nothing.");
+
+        final String id;
+        final String title;
+        final String description;
+
+        Mode(String id, String title, String description) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+        }
+
+        static @Nullable Mode from(String id) {
+            for (Mode mode : values()) {
+                if (mode.id.equals(id)) {
+                    return mode;
+                }
+            }
+            return null;
+        }
+    }
 
     /** One chat: its history (without the system prompt), model and what it has spent. */
     private static final class Session {
@@ -72,6 +107,9 @@ public final class EditoraAgent {
         final String systemPrompt;
         final List<ChatRequests.Message> history = new ArrayList<>();
         volatile String model;
+        volatile Mode mode = Mode.EDIT;
+        /** Ask mode's "allow for this chat": no more questions. */
+        volatile boolean changesAllowed;
         /** Written by the turn thread only (turns run one at a time); read by it too. */
         double spentUsd;
 
@@ -159,7 +197,15 @@ public final class EditoraAgent {
                 case "session/new" -> respond(id, newSession(params));
                 case "session/prompt" -> prompt(id, params);
                 case "session/set_config_option" ->
-                    respond(id, setModel(params, params.path("value").asText()));
+                    respond(
+                            id,
+                            MODE_OPTION.equals(params.path("configId").asText())
+                                    ? setMode(params, params.path("value").asText())
+                                    : setModel(params, params.path("value").asText()));
+                case "session/set_mode" -> {
+                    setMode(params, params.path("modeId").asText());
+                    respond(id, m.createObjectNode());
+                }
                 case "session/set_model" -> {
                     setModel(params, params.path("modelId").asText());
                     respond(id, m.createObjectNode());
@@ -205,8 +251,35 @@ public final class EditoraAgent {
         return r;
     }
 
-    /** The model selector: the provider's list, plus the session's model when the list lacks it. */
+    private ObjectNode setMode(JsonNode params, String modeId) {
+        Session s = session(params);
+        Mode mode = Mode.from(modeId);
+        if (mode == null) {
+            throw new IllegalArgumentException("Unknown mode: " + modeId);
+        }
+        s.mode = mode;
+        ObjectNode r = m.createObjectNode().put("sessionId", s.id);
+        addConfigOptions(r, s);
+        return r;
+    }
+
+    /** The model selector (the provider's list, plus the session's model when the list lacks it), then the modes. */
     private void addConfigOptions(ObjectNode r, Session s) {
+        ArrayNode options = r.putArray("configOptions");
+        addModelOption(options, s);
+        ObjectNode modes = options.addObject()
+                .put("type", "select")
+                .put("category", "mode")
+                .put("id", MODE_OPTION)
+                .put("name", "Mode")
+                .put("currentValue", s.mode.id);
+        ArrayNode values = modes.putArray("options");
+        for (Mode mode : Mode.values()) {
+            values.addObject().put("value", mode.id).put("name", mode.title).put("description", mode.description);
+        }
+    }
+
+    private void addModelOption(ArrayNode options, Session s) {
         List<String> ids = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (AgentProviders.Model model : config.provider().models()) {
@@ -220,7 +293,7 @@ public final class EditoraAgent {
         if (ids.isEmpty()) {
             return; // a local server's loaded model: nothing to pick from
         }
-        ArrayNode options = r.putArray("configOptions");
+
         ObjectNode select = options.addObject()
                 .put("type", "select")
                 .put("category", "model")
@@ -325,7 +398,7 @@ public final class EditoraAgent {
                 ModelClient.Result result = client.stream(
                         config.endpoint(),
                         config.apiKey(),
-                        ChatRequests.streaming(m, config.provider(), s.model, request, registry.definitions()),
+                        ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s.mode)),
                         turn,
                         new ChatStream.Listener() {
                             @Override
@@ -442,6 +515,22 @@ public final class EditoraAgent {
         return null;
     }
 
+    /** The tools offered in {@code mode}: Plan mode leaves out the ones that change files. */
+    private ArrayNode definitions(Mode mode) {
+        ArrayNode all = registry.definitions();
+        if (mode != Mode.PLAN) {
+            return all;
+        }
+        ArrayNode readOnly = m.createArrayNode();
+        for (JsonNode d : all) {
+            Tool t = registry.tool(d.path("function").path("name").asText());
+            if (t != null && !t.kind().equals("edit")) {
+                readOnly.add(d);
+            }
+        }
+        return readOnly;
+    }
+
     /** The same failing call this many times in one turn stops it. */
     static final int REPEAT_LIMIT = 3;
 
@@ -484,7 +573,88 @@ public final class EditoraAgent {
                 }
                 return result.path("content").asText("");
             }
+
+            @Override
+            public void writeFile(Path file, String content) throws Tool.Failure {
+                ObjectNode params = m.createObjectNode()
+                        .put("sessionId", s.id)
+                        .put("path", file.toString())
+                        .put("content", content);
+                try {
+                    requestClient("fs/write_text_file", params)
+                            .get(CLIENT_REQUEST_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    throw new Tool.Failure("The editor refused the change: " + cause.getMessage());
+                } catch (java.util.concurrent.TimeoutException e) {
+                    throw new Tool.Failure("Writing " + file + " took too long.");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Tool.Failure("Stopped by the user.");
+                }
+            }
+
+            @Override
+            public void allowChange(String title) throws Tool.Failure {
+                switch (s.mode) {
+                    case PLAN ->
+                        throw new Tool.Failure("Plan mode: changes are off. Describe the change instead; the user"
+                                + " can switch to Edit mode.");
+                    case ASK -> {
+                        if (!s.changesAllowed && !askPermission(s, turn, title)) {
+                            throw new Tool.Failure("The user declined: " + title
+                                    + ". Do not try it again; ask what they want instead.");
+                        }
+                    }
+                    case EDIT -> {}
+                }
+            }
         };
+    }
+
+    /** Asks the user through the panel's permission dialog; true when they allowed it. */
+    private boolean askPermission(Session s, ModelClient.Turn turn, String title) throws Tool.Failure {
+        ObjectNode params = m.createObjectNode().put("sessionId", s.id);
+        params.putObject("toolCall")
+                .put("toolCallId", "ask-" + nextRequestId.get())
+                .put("title", title)
+                .put("kind", "edit");
+        ArrayNode options = params.putArray("options");
+        options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", "allow_always")
+                .put("name", "Allow for this chat")
+                .put("kind", "allow_always");
+        options.addObject().put("optionId", "reject_once").put("name", "Reject").put("kind", "reject_once");
+        var f = requestClient("session/request_permission", params);
+        JsonNode result;
+        try {
+            // No time limit while the user decides; Stop ends the wait.
+            while (true) {
+                try {
+                    result = f.get(1, java.util.concurrent.TimeUnit.SECONDS);
+                    break;
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (turn.stopped()) {
+                        f.cancel(true);
+                        throw new Tool.Failure("Stopped by the user.");
+                    }
+                }
+            }
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Tool.Failure("Stopped by the user.");
+        }
+        JsonNode outcome = result.path("outcome");
+        String chosen = "selected".equals(outcome.path("outcome").asText())
+                ? outcome.path("optionId").asText()
+                : "";
+        if (chosen.equals("allow_always")) {
+            s.changesAllowed = true;
+        }
+        return chosen.startsWith("allow");
     }
 
     /** How long a request to the client (a file read) may take. */

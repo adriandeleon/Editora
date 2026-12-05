@@ -154,13 +154,23 @@ nothing to install, and talks to a model provider you choose on its card in
   selection, the open files, and where a paused debugger stopped. So "what does
   this do?" works without pasting code. **Include editor context in prompts**
   turns that off too.
-- **It looks around the project, but changes nothing yet.** Its tools find
-  their way the way you would in the editor: a file's **outline**, one
-  symbol's source (**read_symbol**), **definition**, **references** and
-  **hover** from the language server, **workspace symbols**, and for the rest
-  **read_file**, **search**, **list_files**, **diagnostics** and **git
-  status**. Each call is a row in the panel. It cannot edit files or run
-  commands; when a change is needed it shows the code.
+- **It looks around the project the way you would in the editor:** a file's
+  **outline**, one symbol's source (**read_symbol**), **definition**,
+  **references** and **hover** from the language server, **workspace
+  symbols**, and for the rest **read_file**, **search**, **list_files**,
+  **diagnostics** and **git status**. Each call is a row in the panel.
+- **It changes code** with **edit_file** (exact text, replaced once unless it
+  asks for every occurrence), **write_file** (a new file, or a short one
+  whole) and **rename_symbol** (the language server's rename, across files;
+  **Undo Last Refactoring** reverts it). Its edits follow the rules above for
+  every agent: an open file gets an undoable, unsaved edit, a file that is not
+  open is written after a Local History copy, and nothing it has not read is
+  overwritten. After each edit it gets the file's **errors and warnings from
+  the language server**, so it fixes what it broke without a build. It cannot
+  run commands yet.
+- **Modes**, in the panel's mode list: **Edit** (the default) changes files
+  without asking; **Ask** asks before each change, with **Allow for this
+  chat** to stop asking; **Plan** only looks and describes changes.
 - Language-server lookups open the file in a **background tab**, never your
   active one, and those tabs close when the turn ends (a tab you changed or
   switched to meanwhile stays). Every path stays inside the project folder,

@@ -49,6 +49,14 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   `releaseLanguageServerFiles` when the turn ends. A turn is a loop of at most `AgentConfig.maxSteps` (40)
   requests; the same failing call three times stops it. Tool calls in a turn keep their reasoning for DeepSeek's
   thinking mode; the history keeps none.
+- Edits (milestone 4): `EditTools` (`edit_file`, `write_file`, `rename_symbol`). Writes go to the client as
+  `fs/write_text_file`, so `AgentCoordinator`'s write rules apply (undoable buffer edit, Local History copy,
+  `ServedText` stale-write refusal, `AgentChangeSets`). `rename_symbol` calls `McpBridge.renameSymbol`
+  (`previewRename` then the workspace-edit path, undone by Undo Last Refactoring). After an edit the tool waits up
+  to 3 s for the file's next diagnostics publish (`LspCoordinator.diagnosticsVersion`) and returns its errors and
+  warnings. Modes are the `mode` select of `configOptions`: Edit, Ask (`session/request_permission`, with "allow
+  for this chat") and Plan (edit tools are not offered, and refused if called). Code actions and the formatter are
+  not tools yet.
 - Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` (through
   `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`.
 

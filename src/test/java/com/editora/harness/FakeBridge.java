@@ -19,6 +19,11 @@ public class FakeBridge implements McpBridge {
     final List<String> openedForLsp = new CopyOnWriteArrayList<>();
     final List<String> lookups = new CopyOnWriteArrayList<>();
     volatile int released;
+    final Map<String, Long> versions = new ConcurrentHashMap<>();
+    final List<String> renames = new CopyOnWriteArrayList<>();
+    /** Diagnostics published once the version is read after an edit (a server that answers). */
+    volatile List<Diagnostic> afterEdit = null;
+
     volatile String hoverText = "";
     volatile GitState git = new GitState(false, null, null, null, 0, 0, List.of());
 
@@ -31,6 +36,24 @@ public class FakeBridge implements McpBridge {
     @Override
     public void releaseLanguageServerFiles() {
         released++;
+    }
+
+    @Override
+    public long diagnosticsVersion(String path) {
+        long v = versions.getOrDefault(path, 0L);
+        if (afterEdit != null) {
+            diagnostics.clear();
+            diagnostics.addAll(afterEdit);
+            afterEdit = null;
+            versions.put(path, v + 1);
+        }
+        return v;
+    }
+
+    @Override
+    public String renameSymbol(String path, int line, int column, String newName) {
+        renames.add(path + ":" + line + ":" + column + " -> " + newName);
+        return "Renamed to " + newName + ": 3 edits in 2 files.";
     }
 
     @Override

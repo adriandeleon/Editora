@@ -57,12 +57,21 @@ class EditoraAgentTest {
             return java.nio.file.Files.readString(Path.of(path));
         }
 
+        final java.util.Map<String, String> writes = new java.util.concurrent.ConcurrentHashMap<>();
+        final List<String> asked = new CopyOnWriteArrayList<>();
+        /** The option the user picks when asked; null = the dialog was dismissed. */
+        volatile String answer;
+
         @Override
-        public void writeTextFile(String path, String content) {}
+        public void writeTextFile(String path, String content) {
+            writes.put(path, content);
+        }
 
         @Override
         public CompletableFuture<String> requestPermission(String title, List<AcpJson.PermissionOption> options) {
-            return CompletableFuture.completedFuture(null);
+            asked.add(title + " "
+                    + options.stream().map(AcpJson.PermissionOption::optionId).toList());
+            return CompletableFuture.completedFuture(answer);
         }
 
         String text(AcpJson.UpdateKind kind) {
@@ -419,6 +428,113 @@ class EditoraAgentTest {
                 String answer =
                         messages(server.requests.get(1)).get(3).path("content").asText();
                 assertTrue(answer.contains("Did you mean read_file?"), answer);
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    // --- edits and modes (milestone 4) -------------------------------------------------------------------------
+
+    private static List<String> toolNames(JsonNode request) {
+        List<String> names = new java.util.ArrayList<>();
+        request.path("tools")
+                .forEach(t -> names.add(t.path("function").path("name").asText()));
+        return names;
+    }
+
+    @Test
+    void inEditModeAnEditIsWrittenThroughTheClientWithoutAsking() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "old\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"old\",\"new_text\":\"new\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Done.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                AcpJson.SessionInfo info = client.newSession(dir).get(30, TimeUnit.SECONDS);
+                assertEquals("edit", info.currentModeId(), "Edit is the default mode");
+                assertEquals(3, info.modes().size());
+                client.prompt(info.sessionId(), "change it").get(30, TimeUnit.SECONDS);
+                assertEquals(
+                        "new\n",
+                        host.writes.get(dir.resolve("a.txt").toRealPath().toString()));
+                assertTrue(host.asked.isEmpty());
+                assertTrue(toolNames(server.requests.get(0)).contains("edit_file"));
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void inAskModeTheUserIsAskedAndAnAllowForTheChatIsRemembered() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "one two\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"one\",\"new_text\":\"1\"}")))
+                    .reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c2", "write_file", "{\"path\":\"b.txt\",\"content\":\"b\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Done.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                client.setMode(session, "ask").get(30, TimeUnit.SECONDS);
+                host.answer = "allow_always";
+                client.prompt(session, "change it").get(30, TimeUnit.SECONDS);
+                assertEquals(
+                        List.of("Edit a.txt [allow_once, allow_always, reject_once]"),
+                        host.asked,
+                        "asked once; 'for this chat' covers the second change");
+                assertEquals(2, host.writes.size());
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void aDeclinedChangeIsNotWrittenAndTheModelIsTold() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "x\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"x\",\"new_text\":\"y\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("OK, I won't.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                client.setMode(session, "ask").get(30, TimeUnit.SECONDS);
+                host.answer = "reject_once";
+                client.prompt(session, "change it").get(30, TimeUnit.SECONDS);
+                assertTrue(host.writes.isEmpty());
+                String told =
+                        messages(server.requests.get(1)).get(3).path("content").asText();
+                assertTrue(told.startsWith("The user declined: Edit a.txt."), told);
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void planModeOffersNoEditToolsAndRefusesOne() throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("a.txt"), "x\n");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"x\",\"new_text\":\"y\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Here is the plan.", 1, 1)));
+            AcpClient client = start(toolConfig(server, new FakeBridge(), 40));
+            try {
+                String session =
+                        client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                client.setMode(session, "plan").get(30, TimeUnit.SECONDS);
+                client.prompt(session, "plan it").get(30, TimeUnit.SECONDS);
+                List<String> offered = toolNames(server.requests.get(0));
+                assertFalse(offered.contains("edit_file"), offered.toString());
+                assertTrue(offered.contains("outline"), offered.toString());
+                assertTrue(host.writes.isEmpty(), "a call the model made anyway is refused");
             } finally {
                 client.dispose();
             }

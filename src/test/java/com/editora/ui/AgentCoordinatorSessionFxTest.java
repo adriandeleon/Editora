@@ -130,6 +130,33 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    /** An Editora Agent edit goes through the coordinator's own write path: the file changes, the row says so. */
+    @Test
+    void theEditoraAgentsEditGoesThroughTheCoordinatorsWritePath(@TempDir Path root) throws Exception {
+        Path file = Files.writeString(root.resolve("a.txt"), "old text\n");
+        try (com.editora.harness.FakeModelServer model = new com.editora.harness.FakeModelServer();
+                Rig rig = new Rig(root, "ok")) {
+            model.reply(com.editora.harness.FakeModelServer.Reply.sse(com.editora.harness.FakeModelServer.toolCall(
+                            "c1", "edit_file", "{\"path\":\"a.txt\",\"old_text\":\"old\",\"new_text\":\"new\"}")))
+                    .reply(com.editora.harness.FakeModelServer.Reply.sse(
+                            com.editora.harness.FakeModelServer.answer("Changed it.", 10, 2)));
+            rig.host.settings.setAgentClient("editora");
+            rig.host.settings.setAgentEndpoint(model.endpoint());
+            rig.host.settings.setAgentApiKey("sk-FAKE");
+
+            rig.prompt("Change old to new");
+
+            assertEquals("new text\n", Files.readString(file));
+            String tool = model.requests
+                    .get(1)
+                    .path("messages")
+                    .get(3)
+                    .path("content")
+                    .asText();
+            assertTrue(tool.startsWith("Edited a.txt: 1 replacement."), tool);
+        }
+    }
+
     @Test
     void laterPromptsReuseTheSession(@TempDir Path root) throws Exception {
         try (Rig rig = new Rig(root, "ok")) {

@@ -1524,6 +1524,46 @@ final class WindowMcpBridge implements McpBridge {
     }
 
     @Override
+    public long diagnosticsVersion(String path) {
+        return host.lspCoordinator().diagnosticsVersion(Path.of(path));
+    }
+
+    @Override
+    public String renameSymbol(String path, int line, int column, String newName) {
+        String refusal = openForLanguageServer(path);
+        if (refusal != null) {
+            throw new IllegalStateException(refusal);
+        }
+        Readable r = mcpOnFx(() -> readable(path, true));
+        if (r.refusal() != null) {
+            throw new IllegalStateException(r.refusal());
+        }
+        Path lsp = java.util.Objects.requireNonNull(r.lspPath());
+        CompletableFuture<com.editora.lsp.WorkspaceEditMapper.Mapped> preview = new CompletableFuture<>();
+        mcpOnFx(() -> {
+            host.lspManager().previewRename(lsp, line - 1, Math.max(0, column - 1), newName, preview::complete);
+            return null;
+        });
+        com.editora.lsp.WorkspaceEditMapper.Mapped mapped = await(preview, "the rename");
+        if (mapped == null || (mapped.edits().isEmpty() && mapped.renames().isEmpty())) {
+            throw new IllegalStateException("The language server found nothing to rename there.");
+        }
+        CompletableFuture<Boolean> applied = new CompletableFuture<>();
+        mcpOnFx(() -> {
+            host.lspCoordinator().applyWorkspaceEditsAsync(mapped, applied::complete);
+            return null;
+        });
+        if (!Boolean.TRUE.equals(await(applied, "the rename to apply"))) {
+            throw new IllegalStateException("The rename was not applied (a file changed or could not be written).");
+        }
+        int edits = mapped.edits().stream().mapToInt(f -> f.edits().size()).sum();
+        return "Renamed to " + newName + ": " + edits + " edits in "
+                + mapped.edits().size() + " files"
+                + (mapped.renames().isEmpty() ? "" : ", " + mapped.renames().size() + " files renamed")
+                + ". Undo Last Refactoring reverts it.";
+    }
+
+    @Override
     public void releaseLanguageServerFiles() {
         if (openedForLanguageServer.isEmpty()) {
             return;
