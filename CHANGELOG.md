@@ -184,6 +184,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
   reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
   live-reload script goes is many times faster.
+- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
+  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
+  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
+  opening a project or expanding a folder. Now only that folder is listed again.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
