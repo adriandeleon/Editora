@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
+  **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
+  IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
+  file, asked once its usage counts are in.
 - **TODOs on the Project Map.** Files with TODO comments, and the folders that hold them, are marked on the map, with
   the count in their tooltip; a **TODOs** chip in the filter row (`projectMap.filterTodos`) highlights them, and Next
   TODO / Previous TODO typed on the map step through the whole project's, opening each one's card. The Map shares the

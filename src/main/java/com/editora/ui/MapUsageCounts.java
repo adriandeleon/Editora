@@ -43,6 +43,9 @@ final class MapUsageCounts {
     private final Predicate<Path> shown;
     private final Runnable onChanged;
     private final Map<Path, Map<Integer, Integer>> counts = new HashMap<>();
+    /** Each file's declarations that override something or are overridden ({@link #OVERRIDES}, {@link #IMPLEMENTED}). */
+    private final Map<Path, Map<Integer, Integer>> markers = new HashMap<>();
+
     private final Map<Path, PauseTransition> waiting = new HashMap<>();
     /** Bumped for a file each time it is asked again or forgotten: an older answer is dropped. */
     private final Map<Path, Long> asked = new HashMap<>();
@@ -71,6 +74,39 @@ final class MapUsageCounts {
         return of == null ? null : of.get(line);
     }
 
+    /** A marker: the declaration overrides a method or extends a type (IntelliJ's ↑; Map gaps round 3, item 4). */
+    static final int OVERRIDES = 1;
+
+    /** A marker: the declaration is overridden or implemented, or the type extended (IntelliJ's ↓). */
+    static final int IMPLEMENTED = 2;
+
+    /** The kinds of declaration asked for markers: what can override or be overridden. */
+    static final Set<String> MARKED_KINDS =
+            Set.of("method", "function", "class", "interface", "enum", "struct", "trait", "type", "record");
+
+    /** The markers of the declaration on {@code file}'s 0-based {@code line}: {@link #OVERRIDES}, {@link #IMPLEMENTED}. */
+    int markers(Path file, int line) {
+        Map<Integer, Integer> of = markers.get(file);
+        return of == null ? 0 : of.getOrDefault(line, 0);
+    }
+
+    /** The glyphs a row shows for {@code marks}: ↑ overrides, ↓ overridden, both, or "". Pure. */
+    static String glyphs(int marks) {
+        return ((marks & OVERRIDES) != 0 ? "↑" : "") + ((marks & IMPLEMENTED) != 0 ? "↓" : "");
+    }
+
+    /** What a tooltip says for {@code marks}, or "" for none. Pure. */
+    static String markersText(int marks) {
+        List<String> said = new ArrayList<>(2);
+        if ((marks & OVERRIDES) != 0) {
+            said.add(tr("project.map.markers.overrides"));
+        }
+        if ((marks & IMPLEMENTED) != 0) {
+            said.add(tr("project.map.markers.implemented"));
+        }
+        return String.join(" · ", said);
+    }
+
     /** What a row says for {@code count} uses: "no uses", "1 use", "12 uses". */
     static String text(int count) {
         return tr("project.map.usages", count);
@@ -95,14 +131,15 @@ final class MapUsageCounts {
         }
         PauseTransition timer = waiting.computeIfAbsent(file, key -> new PauseTransition(QUIET));
         List<Declaration> declarations = declarations(outline);
+        List<Declaration> marked = markable(outline);
         timer.setOnFinished(event -> {
             waiting.remove(file);
-            ask(file, declarations);
+            ask(file, declarations, marked);
         });
         timer.playFromStart();
     }
 
-    private void ask(Path file, List<Declaration> declarations) {
+    private void ask(Path file, List<Declaration> declarations, List<Declaration> marked) {
         MapCardLinks.Source from = source.get();
         if (disposed || from == null || !shown.test(file) || declarations.isEmpty()) {
             return;
@@ -123,6 +160,26 @@ final class MapUsageCounts {
             counts.put(file, Map.copyOf(answer));
             answered.add(file);
             onChanged.run();
+            askMarkers(from, file, marked, id);
+        });
+    }
+
+    /**
+     * After the counts: which of {@code marked} override something or are overridden (round 3, item 4), asked of the
+     * same server and dropped once the file is asked again or forgotten.
+     */
+    private void askMarkers(MapCardLinks.Source from, Path file, List<Declaration> marked, long id) {
+        if (marked.isEmpty()) {
+            return;
+        }
+        from.markers(file, marked, () -> !disposed && Objects.equals(asked.get(file), id), answer -> {
+            if (disposed || !Objects.equals(asked.get(file), id) || answer == null) {
+                return;
+            }
+            Map<Integer, Integer> before = markers.put(file, Map.copyOf(answer));
+            if (!answer.equals(before)) {
+                onChanged.run();
+            }
         });
     }
 
@@ -135,7 +192,8 @@ final class MapUsageCounts {
         asked.merge(file, 1L, Long::sum);
         answered.remove(file);
         inFlight.remove(file);
-        if (counts.remove(file) != null) {
+        boolean hadMarkers = markers.remove(file) != null;
+        if (counts.remove(file) != null || hadMarkers) {
             onChanged.run();
         }
     }
@@ -174,6 +232,28 @@ final class MapUsageCounts {
         waiting.values().forEach(PauseTransition::stop);
         waiting.clear();
         counts.clear();
+        markers.clear();
+    }
+
+    /**
+     * {@code outline}'s declarations that can override or be overridden ({@link #MARKED_KINDS}), depth first, at most
+     * {@link #MAX_COUNTED}: each is two questions to the server. Pure.
+     */
+    static List<Declaration> markable(List<ProjectMapStructure.Node> outline) {
+        List<Declaration> out = new ArrayList<>();
+        collectMarkable(outline, out);
+        return List.copyOf(out.size() > MAX_COUNTED ? out.subList(0, MAX_COUNTED) : out);
+    }
+
+    private static void collectMarkable(List<ProjectMapStructure.Node> nodes, List<Declaration> out) {
+        for (ProjectMapStructure.Node node : nodes) {
+            String kind = node.symbol().kind();
+            String name = ProjectMapView.followName(node.symbol().label());
+            if (kind != null && MARKED_KINDS.contains(kind.toLowerCase(java.util.Locale.ROOT)) && !name.isBlank()) {
+                out.add(new Declaration(node.symbol().line(), name));
+            }
+            collectMarkable(node.children(), out);
+        }
     }
 
     /** {@code outline}'s declarations, depth first, each by its line and the name it is written with. Pure. */

@@ -358,6 +358,19 @@ final class MapCardLinks {
         }
 
         /**
+         * Which of {@code declarations} of {@code file} override something ({@link MapUsageCounts#OVERRIDES}) or are
+         * overridden ({@link MapUsageCounts#IMPLEMENTED}), by declaration line, given once on the FX thread; null when
+         * no running server can say (nothing is started). Stops sending once {@code wanted} says false. Round 3, item 4.
+         */
+        default void markers(
+                Path file,
+                List<MapUsageCounts.Declaration> declarations,
+                BooleanSupplier wanted,
+                Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
+            answer.accept(null);
+        }
+
+        /**
          * The semantic tokens of {@code file} — {@code lineCount} lines, its last {@code lastLineLength} long — from
          * the server that holds it (a card lends it), once on the FX thread; none without one (nothing is started).
          */
