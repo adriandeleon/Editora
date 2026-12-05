@@ -3122,7 +3122,10 @@ for its file (`RunConfigDefaults.forWebApp`): `manage.py` with `runserver`, or a
 cover detection and the targets; `PythonRunWindowFxTest#aWebAppsFileRunsItsDevelopmentServer` Run File with a
 stand-in uvicorn; `PythonWebProbeFxTest` (opt-in, a venv with the four packages: `-Dweb.venv`, by default
 `~/.cache/editora/web-venv`) stops in a Django, a Flask and a FastAPI view before and after a reload, and in a FastAPI
-view debugged from a saved configuration.
+view debugged from a saved configuration. A request answered without a stop fails it at once with the answer (a server
+error says so). CI installs every probe venv's packages at the versions in `.github/python/probe-constraints.txt`
+(`ProbeEnvironmentPinsTest`): an unpinned install once picked up an OpenTelemetry API release that FastAPI could not
+use, and every request came back as a 500.
 
 The Variables tree marks a value that changed since the previous stop
 ([`ui/DebugValueChanges`](../../src/main/java/com/editora/ui/DebugValueChanges.java)). Values are recorded as rows
