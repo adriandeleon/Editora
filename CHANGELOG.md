@@ -166,6 +166,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of files under `/usr/bin` and elsewhere on Linux), which on a cold machine could take longer than the 30 s the
   launch is given: the page never opened and the session ended with "The debugger did not answer within 30 s".
   Editora now starts the Chrome or Edge it found, as F5 on a page does; a configuration's own `runtimeExecutable` wins.
+- **Opening a file on a remote (SFTP) host no longer fails now and then with "not properly nested".** The file's read
+  and the tab's own checks (may it be written? does a save need the administrator?) ask the host about the same file
+  at the same moment, and Apache MINA's SFTP path keeps the count behind its attribute cache in a field that is not
+  safe for that: once in a while the open failed with "Failed to open: SftpPathImpl.cacheAttributes(boolean) not
+  properly nested", or the path kept answering old attributes. Reads of one remote path now take turns.
 - **GitHub: Refresh asks `gh` again even while a check is running.** A refresh (or a command that met "not signed
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
