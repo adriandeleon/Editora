@@ -165,6 +165,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
+  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
+  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
+  opening a project or expanding a folder. Now only that folder is listed again.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as

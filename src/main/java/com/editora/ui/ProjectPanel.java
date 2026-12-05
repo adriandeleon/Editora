@@ -2658,7 +2658,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
     }
 
-    /** Lists again each folder in {@code now} whose loaded rows are not the entries it holds. */
+    /**
+     * Lists again each folder in {@code now} whose loaded rows are not the entries it holds — that folder alone, not
+     * the whole tree.
+     */
     private void relistWhereRowsDiffer(Map<Path, Set<Path>> now) {
         TreeItem<Path> top = tree.getRoot();
         if (top == null || now.isEmpty() || filtering || isMapShowing()) {
@@ -2675,7 +2678,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 rows.add(child.getValue());
             }
             if (!rows.equals(e.getValue())) {
-                watchChanges.add(e.getKey(), List.of(), true);
+                // This folder changed somehow (a batch that names nothing): it is listed again, and only it. Recorded
+                // as an overflow, it rebuilt the whole tree — a first save made just after a folder was expanded or
+                // the project opened did that.
+                watchChanges.add(e.getKey(), List.of(), false);
                 any = true;
             }
         }
