@@ -28,9 +28,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -66,7 +71,8 @@ import org.jspecify.annotations.Nullable;
  * refused outright ({@link SiteRoots#isUnsafeDocRoot}). {@code /} and a folder URL serve that folder's {@code
  * index.html}. Files are streamed (with single-range {@code Range} support), not read whole: only HTML up to
  * {@link #MAX_INJECT_BYTES} (and live text) is held in memory, at most {@value #MAX_BUFFERED} responses at a time
- * (a request that waits {@value #BUFFERED_WAIT_MILLIS} ms for its turn is answered 503).
+ * (a request that waits {@value #BUFFERED_WAIT_MILLIS} ms for its turn is answered 503). Such a page is built on a
+ * platform thread of its own, never on the virtual threads that serve requests ({@link #buildPage}).
  *
  * <p>Lifecycle is owned by {@code HtmlPreviewService} (one server per window). The pure helpers are unit-tested.
  */
@@ -124,7 +130,14 @@ public final class LivePreviewServer {
     /** {@link System#nanoTime()} when a request last began waiting for a permit: a test's timeout reports it. */
     volatile long bufferedWaitStartedForTest;
 
+    /** Runs on the thread that builds a page, before it is read: a test holds a build there. */
+    volatile @Nullable Runnable buildingForTest;
+
     private @Nullable ExecutorService pool;
+
+    /** The {@value #MAX_BUFFERED} platform threads that build pages in memory ({@link #buildPage}). */
+    private volatile @Nullable ExecutorService builders;
+
     private final Semaphore buffered = new Semaphore(MAX_BUFFERED);
     private final Map<Path, Site> sites = new ConcurrentHashMap<>();
     private final AtomicLong clock = new AtomicLong();
@@ -182,6 +195,16 @@ public final class LivePreviewServer {
             // here holds a request open on purpose: the live-reload poll is answered at once.
             pool = Executors.newThreadPerTaskExecutor(
                     Thread.ofVirtual().name("html-preview-http-", 0).factory());
+            // One per permit, so a build never queues; they end after a while without pages to build.
+            ThreadPoolExecutor b = new ThreadPoolExecutor(
+                    MAX_BUFFERED,
+                    MAX_BUFFERED,
+                    30,
+                    TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(),
+                    Thread.ofPlatform().name("html-preview-page-", 0).daemon().factory());
+            b.allowCoreThreadTimeOut(true);
+            builders = b;
         }
     }
 
@@ -293,6 +316,11 @@ public final class LivePreviewServer {
         if (pool != null) {
             pool.shutdownNow();
             pool = null;
+        }
+        ExecutorService b = builders;
+        if (b != null) {
+            b.shutdownNow();
+            builders = null;
         }
     }
 
@@ -437,12 +465,18 @@ public final class LivePreviewServer {
             return;
         }
         try {
-            byte[] bytes = body.read();
-            // Label UTF-8 only when the bytes are UTF-8; otherwise the page's own <meta charset> (or the browser's
-            // sniffing) decides, so a Latin-1 page is not turned into U+FFFD.
-            String type = contentType != null ? contentType : withCharset("text/html", isUtf8(bytes));
+            Page page;
+            try {
+                page = buildPage(contentType, body, script != null);
+            } catch (InterruptedException stopping) {
+                Thread.currentThread().interrupt();
+                sendStatus(ex, 503);
+                return;
+            }
+            byte[] bytes = page.bytes();
+            String type = page.type();
             byte[] s = script == null ? new byte[0] : script.getBytes(StandardCharsets.US_ASCII);
-            int at = script == null ? -1 : injectionPoint(bytes);
+            int at = page.at();
             int extra = at < 0 ? 0 : s.length;
             ex.getResponseHeaders().set("Content-Type", type);
             long length = (long) bytes.length + extra;
@@ -462,6 +496,58 @@ public final class LivePreviewServer {
             }
         } finally {
             buffered.release();
+        }
+    }
+
+    /** A page built in memory: its bytes, its Content-Type, and where the script goes (-1: nowhere). */
+    private record Page(byte[] bytes, String type, int at) {}
+
+    /**
+     * Builds a page (reads it, checks its charset, finds where the script goes) on one of the {@link #builders}, and
+     * waits for it. Those are CPU work on a body of up to {@link #MAX_INJECT_BYTES}, which on a virtual thread would
+     * hold its carrier the whole time: there are as many carriers as CPUs, so {@value #MAX_BUFFERED} big pages built
+     * at once held every carrier of a 4-CPU machine, and every other request (a stylesheet, a reload poll, a 503)
+     * waited seconds for one. Waiting here parks the virtual thread instead.
+     */
+    private Page buildPage(@Nullable String contentType, Body body, boolean splice)
+            throws IOException, InterruptedException {
+        ExecutorService b = builders;
+        if (b == null) {
+            throw new IOException("the preview server has stopped");
+        }
+        Future<Page> built;
+        try {
+            built = b.submit(() -> {
+                Runnable hook = buildingForTest;
+                if (hook != null) {
+                    hook.run();
+                }
+                byte[] bytes = body.read();
+                // Label UTF-8 only when the bytes are UTF-8; otherwise the page's own <meta charset> (or the
+                // browser's sniffing) decides, so a Latin-1 page is not turned into U+FFFD.
+                String type = contentType != null ? contentType : withCharset("text/html", isUtf8(bytes));
+                return new Page(bytes, type, splice ? injectionPoint(bytes) : -1);
+            });
+        } catch (RejectedExecutionException stopped) {
+            throw new IOException("the preview server has stopped", stopped);
+        }
+        try {
+            return built.get();
+        } catch (InterruptedException stopping) {
+            built.cancel(true);
+            throw stopping;
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IOException(cause);
         }
     }
 
@@ -785,8 +871,28 @@ public final class LivePreviewServer {
         if (wide) {
             return -1;
         }
-        int idx = lastBodyClose(html.length, i -> html[i] & 0xFF);
+        int idx = lastBodyClose(html);
         return idx >= 0 ? idx : html.length;
+    }
+
+    /**
+     * The last {@code </body} as below, over bytes in a plain loop: a page with no {@code </body>} is scanned whole,
+     * and a call per byte took about two seconds for 12 MB under the coverage agent.
+     */
+    private static int lastBodyClose(byte[] html) {
+        for (int i = html.length - 6; i >= 0; i--) {
+            // b | 0x20 lowers an ASCII letter and leaves no other byte equal to a lowercase one.
+            if (html[i] == '<'
+                    && html[i + 1] == '/'
+                    && (html[i + 2] | 0x20) == 'b'
+                    && (html[i + 3] | 0x20) == 'o'
+                    && (html[i + 4] | 0x20) == 'd'
+                    && (html[i + 5] | 0x20) == 'y'
+                    && endsTagName(i + 6 < html.length ? html[i + 6] & 0xFF : '>')) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -808,13 +914,17 @@ public final class LivePreviewServer {
             }
             if (match) {
                 int after = i + needle.length();
-                int c = after < length ? at.applyAsInt(after) : '>';
-                if (c == '>' || c == '/' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f') {
+                if (endsTagName(after < length ? at.applyAsInt(after) : '>')) {
                     return i;
                 }
             }
         }
         return -1;
+    }
+
+    /** Whether {@code c}, just after {@code </body}, ends the tag name there ({@code >}, {@code /} or whitespace). */
+    private static boolean endsTagName(int c) {
+        return c == '>' || c == '/' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
     }
 
     /**

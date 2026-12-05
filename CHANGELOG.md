@@ -157,6 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML Live Preview stays responsive while big pages load.** A page of several megabytes was prepared on the threads
+  that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
+  reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
+  live-reload script goes is many times faster.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
