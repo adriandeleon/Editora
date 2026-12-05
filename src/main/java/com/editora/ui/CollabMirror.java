@@ -11,7 +11,7 @@ import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Collaborate: Mirror into New Window — live collaboration with nobody else: the active buffer is shared, and a
+ * Live Collab: Mirror into New Window — live collaboration with nobody else: the active buffer is shared, and a
  * new window gets a guest's copy of it, joined through an {@link InMemoryLink} instead of the network. Typing in
  * either shows in the other at once, with the other's caret and name; Undo in each takes back only its own edits.
  *

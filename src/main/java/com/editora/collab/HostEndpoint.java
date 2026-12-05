@@ -240,18 +240,50 @@ public final class HostEndpoint {
 
     /** An edit made in the host's editor, with the host's selection after it. */
     public void localEdit(TextOp op, @Nullable Selection after) {
+        localEdit(op, after, null);
+    }
+
+    /**
+     * An edit AI agent {@code agent} made through the host's Editora (null: the host itself), with the agent's caret
+     * after it: everyone sees it as the agent's, a participant of its own ({@link AgentNames}).
+     */
+    public void localEdit(TextOp op, @Nullable Selection after, @Nullable String agent) {
         if (closed) {
             return;
         }
-        CollabHost.Integrated in = host.applyLocal(op, self);
+        String as = AgentNames.clean(agent);
+        String author = as == null ? self : AgentNames.of(as, self);
+        CollabHost.Integrated in = host.applyLocal(op, author);
         peers.transform(op);
-        own = after;
+        if (as == null) {
+            own = after;
+        } else if (after != null) {
+            peers.put(author, after);
+        }
         for (Guest g : guests.values()) {
             if (!g.rejoining) {
-                send(g.link(), new CollabMessage.Edit(doc, in.revision(), self, op, after));
+                send(g.link(), new CollabMessage.Edit(doc, in.revision(), author, op, after));
             }
         }
         port.peers(peers.view());
+        if (as != null) {
+            agentSeen(self, author);
+        }
+    }
+
+    /** Told (owner, agent's participant name) when an AI agent edits this document. */
+    private java.util.function.@Nullable BiConsumer<String, String> onAgent;
+
+    /** Runs {@code r} with the owner's and the agent's names whenever an AI agent edits this document. */
+    public void onAgent(java.util.function.BiConsumer<String, String> r) {
+        onAgent = r;
+    }
+
+    private void agentSeen(String owner, String agent) {
+        var r = onAgent;
+        if (r != null) {
+            r.accept(owner, agent);
+        }
     }
 
     /** The host's caret or selection moved. */
@@ -360,14 +392,20 @@ public final class HostEndpoint {
         }
         CollabHost.Integrated in = host.receive(s.revision(), s.op(), s.selection(), peer, s.seq());
         lastSeq.put(peer, s.seq());
-        port.applyRemote(in.op(), peer);
+        // An edit the guest's AI agent made is the agent's: named here from the guest's own name, never as given.
+        String as = AgentNames.clean(s.as());
+        String author = as == null ? peer : AgentNames.of(as, peer);
+        port.applyRemote(in.op(), author);
         peers.transform(in.op());
         if (in.selection() != null) {
-            peers.put(peer, in.selection());
+            peers.put(author, in.selection());
         }
         send(link, new CollabMessage.Ack(doc, in.revision()));
-        forward(peer, new CollabMessage.Edit(doc, in.revision(), peer, in.op(), in.selection()));
+        forward(peer, new CollabMessage.Edit(doc, in.revision(), author, in.op(), in.selection()));
         port.peers(peers.view());
+        if (as != null) {
+            agentSeen(peer, author);
+        }
     }
 
     /** What {@code peer} missed since {@code revision}, then {@link CollabMessage.Resumed}; or the whole document. */
@@ -401,10 +439,19 @@ public final class HostEndpoint {
             return;
         }
         guests.remove(peer);
-        peers.remove(peer);
-        for (Guest other : guests.values()) {
-            if (!other.rejoining) {
-                send(other.link(), new CollabMessage.Gone(doc, peer));
+        List<String> gone = new java.util.ArrayList<>();
+        gone.add(peer);
+        for (String name : peers.view().keySet()) {
+            if (AgentNames.isAgentOf(name, peer)) {
+                gone.add(name); // the guest's agents leave with it
+            }
+        }
+        for (String name : gone) {
+            peers.remove(name);
+            for (Guest other : guests.values()) {
+                if (!other.rejoining) {
+                    send(other.link(), new CollabMessage.Gone(doc, name));
+                }
             }
         }
         port.peers(peers.view());

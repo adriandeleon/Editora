@@ -17,14 +17,23 @@ public sealed interface CollabMessage {
     /**
      * Guest → host: an edit made on the host's document at {@code revision}, with the guest's selection after it.
      * {@code seq} numbers the guest's edits from 1: an edit sent again after a dropped connection (its ack lost) is
-     * recognised by it and not applied twice.
+     * recognised by it and not applied twice. {@code as} names the AI agent that made it through the guest's Editora,
+     * if one did: the host shows it as {@link AgentNames#of} that name and the guest's, and the selection is the
+     * agent's.
      */
     record Submit(
             String doc,
             int revision,
             long seq,
             TextOp op,
-            @Nullable Selection selection) implements CollabMessage {}
+            @Nullable Selection selection,
+            @Nullable String as) implements CollabMessage {
+
+        /** An edit the guest made itself. */
+        public Submit(String doc, int revision, long seq, TextOp op, @Nullable Selection selection) {
+            this(doc, revision, seq, op, selection, null);
+        }
+    }
 
     /** Host → the guest that sent it: its edit became {@code revision}. */
     record Ack(String doc, int revision) implements CollabMessage {}

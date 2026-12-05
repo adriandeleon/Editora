@@ -1254,7 +1254,7 @@ public class WindowManager {
 
     /**
      * A new window kept out of the saved layout and writing no session of its own, so it never comes back on the
-     * next launch: the copy Collaborate: Mirror into New Window opens, which lives only as long as its session.
+     * next launch: the copy Live Collab: Mirror into New Window opens, which lives only as long as its session.
      */
     public Stage newTransientWindow() {
         String key = WindowKeys.UNTITLED_PREFIX + UUID.randomUUID().toString().substring(0, 8);

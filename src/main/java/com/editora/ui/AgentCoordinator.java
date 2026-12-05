@@ -1408,7 +1408,14 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         String was = open.getContent();
         // The agent read getContent() (the whole file), so widen a narrowed buffer rather than nest the file in it.
-        open.applyPreparedWholeText(prepared, body); // the version was checked by the caller
+        // The version was checked by the caller. In a Live Collab session the write is the agent's: a participant of
+        // its own, named after the agent picked here.
+        if (com.editora.editor.collab.BufferCollab.of(open) == null) {
+            open.applyPreparedWholeText(prepared, body);
+        } else {
+            com.editora.editor.collab.BufferCollab.byAgent(
+                    open, activeAgent().displayName(), () -> open.applyPreparedWholeText(prepared, body));
+        }
         AgentChangeSets changes = ops.agentChanges();
         if (changes != null && open.getPath() != null) {
             changes.beforeAgentWrite(open.getPath(), was, true); // the turn's change set: what it was, once applied

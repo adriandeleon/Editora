@@ -64,17 +64,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Unfold, Fold All and Unfold All keys act on the card. **Fold Bodies** in the card menu (or Fold All) folds the
   methods of a class or the functions of a script and keeps the declaration around them open, so more of a file fits
   in a card; **Unfold All** opens them. A debugger stop inside a folded body opens that fold.
-- **Live collaboration** (beta). Several people edit the same project at once, each in their own Editora: everyone
+- **Live Collab** (beta). Several people edit the same project at once, each in their own Editora: everyone
   sees the others' carets and selections in their colour with their name, and what someone just typed stays tinted
-  for a moment. **Collaborate: Share Project** copies an invitation link; a guest joins with it and an SSH key, and the
+  for a moment. **Live Collab: Share Project** copies an invitation link; a guest joins with it and an SSH key, and the
   host lets them in as an editor or a viewer (and can remember the key). Guests browse the host's project in the new
-  **Collaboration** tool window — never what Git ignores, `.env` files, keys or links — open files from it, edit them
+  **Live Collab** tool window — never what Git ignores, `.env` files, keys or links — open files from it, edit them
   with the host, save through the host, and get completion, hover, go to definition, references, problems and the rest
   from the host's language server; nothing that would change files (rename, quick fixes, formatting) is offered to a
   guest. **Follow** keeps someone's caret in view; a dropped connection reconnects and takes back every open file.
   There is no account and no server of ours: guests connect to the host over TLS, pinned by the invitation, or through
-  an SSH host everyone can log in to (**Collaborate: Share Project Through SSH Host…**), with nothing installed there.
-  **Collaborate: Mirror into New Window** shows the same session in one Editora. Settings → Collaboration.
+  an SSH host everyone can log in to (**Live Collab: Share Project Through SSH Host…**), with nothing installed there.
+  An AI agent working through someone's Editora (over MCP, or the Agent panel) takes part as a participant of its
+  own — "Claude Code · Hana", with its own colour, caret and row in the tool window.
+  **Live Collab: Mirror into New Window** shows the same session in one Editora. Settings → Live Collab.
 - **Run Tests with Coverage.** A new command (Run → Build, and the palette) runs the project's tests through its build tool with
   coverage measured and no change to the project: Maven with JaCoCo named in full around `test`, Gradle with JaCoCo
   applied by an init script, `go test -coverprofile=coverage.out`, and `npm run test -- --coverage` for Jest. Test

@@ -708,7 +708,7 @@ public class Settings {
     private boolean coverage = true;
     /** Your name in live-collaboration sessions; blank: {@link #authorName}, else "Host". */
     private String collabName = "";
-    /** The SHA-256 fingerprint of the SSH key Collaborate: Join selects first; blank: the first one found. */
+    /** The SHA-256 fingerprint of the SSH key Live Collab: Join selects first; blank: the first one found. */
     private String collabKey = "";
     /** The port a shared session listens on (1–65535); 0: any free port. */
     private int collabPort = 0;

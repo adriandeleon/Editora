@@ -54,6 +54,9 @@ public final class CollabCodec {
                 if (m.selection() != null) {
                     o.set("sel", selection(m.selection()));
                 }
+                if (m.as() != null) {
+                    o.put("as", m.as());
+                }
             }
             case CollabMessage.Ack m -> o.put("t", "ack").put("d", m.doc()).put("r", m.revision());
             case CollabMessage.Edit m -> {
@@ -114,7 +117,13 @@ public final class CollabCodec {
         String doc = id(o, "d");
         return switch (type) {
             case "submit" ->
-                new CollabMessage.Submit(doc, revision(o), seq(o), readOp(o.get("op")), optionalSelection(o));
+                new CollabMessage.Submit(
+                        doc,
+                        revision(o),
+                        seq(o),
+                        readOp(o.get("op")),
+                        optionalSelection(o),
+                        o.hasNonNull("as") ? AgentNames.clean(text(o, "as", AgentNames.MAX * 4)) : null);
             case "ack" -> new CollabMessage.Ack(doc, revision(o));
             case "edit" ->
                 new CollabMessage.Edit(doc, revision(o), id(o, "p"), readOp(o.get("op")), optionalSelection(o));
@@ -249,6 +258,9 @@ public final class CollabCodec {
                     if (w.doc() != null) {
                         who.put("d", w.doc());
                     }
+                    if (w.agentOf() != null) {
+                        who.put("of", w.agentOf());
+                    }
                 }
             }
             case SessionMessage.Bye m -> o.put("t", "bye");
@@ -323,7 +335,8 @@ public final class CollabCodec {
                             id(who, "n"),
                             who.get("host").booleanValue(),
                             who.get("viewer").booleanValue(),
-                            who.hasNonNull("d") ? path(who, false) : null));
+                            who.hasNonNull("d") ? path(who, false) : null,
+                            who.hasNonNull("of") ? id(who, "of") : null));
                 }
                 yield new SessionMessage.Participants(List.copyOf(people));
             }

@@ -1,12 +1,12 @@
 ---
-title: Live collaboration
+title: Live Collab
 description: Edit the same project with other people in real time, each in their own Editora, with their carets, names and language features — no account and no server of ours.
 category: Workspace
 order: 11
 beta: true
 ---
 
-Live collaboration lets several people edit the same files at the same time, each
+Live Collab lets several people edit the same files at the same time, each
 in their own copy of Editora on their own computer. Everyone sees the others'
 carets and selections in their colour, with their name, and what they just typed
 stays tinted for a moment.
@@ -25,11 +25,11 @@ is encrypted end to end.
 | Copy a new invitation | `collab.copyInvite` |
 | Join | `collab.join` |
 | Stop sharing, or leave | `collab.stop` |
-| The Collaboration tool window | `tool.collaboration` |
+| The Live Collab tool window | `tool.collaboration` |
 
 ## Hosting
 
-Open the project and run **Collaborate: Share Project**. Editora starts
+Open the project and run **Live Collab: Share Project**. Editora starts
 listening and copies an invitation link to the clipboard; send it to one guest.
 Each link is good for one person, once, for ten minutes: **Copy Invitation**
 makes another.
@@ -41,12 +41,12 @@ person gets in next time without asking.
 
 The guests reach your computer at the address in the invitation: on the same
 network, over a VPN or Tailscale, or through an SSH host (below). Editora picks
-your first local network address; Settings → Collaboration sets another, and the
+your first local network address; Settings → Live Collab sets another, and the
 port.
 
 ### What guests can see
 
-Guests browse your project's folders in the Collaboration tool window and open
+Guests browse your project's folders in the Live Collab tool window and open
 files from there. They never see:
 
 - what Git ignores (your `.gitignore` files, nested ones too, and
@@ -62,7 +62,7 @@ changes. Closing a file's tab on your side ends the guests' copies of that file.
 
 ### Through an SSH host
 
-When your guests cannot reach your computer, run **Collaborate: Share Project
+When your guests cannot reach your computer, run **Live Collab: Share Project
 Through SSH Host…** and give an SSH host that you and they can all log in to:
 `host`, `user@host:port`, or a `Host` from your `~/.ssh/config`. Editora logs in
 as it does for [remote files](/docs/remote) and forwards a port on that host to
@@ -77,9 +77,9 @@ the same port, so invitations you already sent still work.
 
 ## Joining
 
-Copy the invitation link, run **Collaborate: Join**, and check the link, your
+Copy the invitation link, run **Live Collab: Join**, and check the link, your
 name and the SSH key to prove who you are (from your SSH agent or `~/.ssh`).
-Once the host lets you in, the Collaboration tool window shows the project's
+Once the host lets you in, the Live Collab tool window shows the project's
 files; open them from there (`Enter`, a double-click, or right-click ▸ Open).
 
 Your tabs are copies: the files stay on the host's computer. Completion, hover,
@@ -94,7 +94,7 @@ every file you had open, with nothing lost.
 
 ## Who is where
 
-The Collaboration tool window lists everyone in the session, the file each one
+The Live Collab tool window lists everyone in the session, the file each one
 is in, and their role. Shared tabs, and files in a joined project's tree, carry
 a dot in the colour of each person there.
 
@@ -104,12 +104,26 @@ a dot in the colour of each person there.
   new invitation.
 - **Stop Sharing** ends the session for everyone; **Leave** ends it for you.
 
+## AI agents
+
+An AI agent working through your Editora — Claude Code or another client of
+[Editora's MCP server](/docs/mcp), or the Agent panel — takes part in the
+session as a participant of its own. When it edits a shared file, everyone sees
+its text tinted in its own colour, its caret with its name, such as
+**Claude Code · Hana**, and a row for it in the Live Collab tool window that
+says whose agent it is. You can follow it like anyone else.
+
+An agent is always named after the person whose Editora it works through, so it
+cannot pass for someone else. It leaves the session when that person does, and
+it has no Remove button of its own: removing the person removes their agents.
+A guest's agent can edit only if the guest is an editor, not a viewer.
+
 ## Settings
 
-Settings → Collaboration:
+Settings → Live Collab:
 
 - **Your name**: what the others see. Blank uses your author name.
-- **SSH key to join with**: the key Collaborate: Join selects first.
+- **SSH key to join with**: the key Live Collab: Join selects first.
 - **Port** and **Listen on**: where your session listens when you host (`0`:
   any free port; blank: every network interface).
 - **Address in invitations**: the address guests use to reach you, when it is
