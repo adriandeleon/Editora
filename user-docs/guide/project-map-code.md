@@ -315,6 +315,28 @@ them; their tooltip says how many. The **Problems** chip in the filter row
 whole project's problems, opening each one's card; typed in a card they go
 through that card's problems first.
 
+## Explain with AI
+
+With an [AI provider](/docs/ai) set up, **Explain with AI** in a code card's
+menu (`projectMap.explainWithAi`) sends the code the card shows — a whole file,
+or one declaration's lines — and the explanation streams into the
+Documentation card beside it, titled *Explanation*, with the provider and model
+at the end. **Explain Folder with AI** in a folder row's menu
+(`projectMap.explainFolderWithAi`) sends the folder's listing and its README
+and explains what the folder is for. Without a provider both rows are greyed
+out and say why. An encrypted file is never sent.
+
+## Test coverage on the map
+
+While [code coverage](/docs/test-runner#code-coverage) is on and a report is
+found, every file and folder of the map that the report speaks of has a thin
+stripe along its top edge: green for the share of its lines the tests ran, red
+for the rest. A folder adds up the files below it. The tooltip gives the
+percentage and the line counts, as the status bar does for the active file. A
+card's gutter has the editor's coverage stripe beside its line numbers. The Map
+finds the report's files in the project itself (a JaCoCo report names them by
+package), leaving out what `.gitignore` leaves out, and follows a new report.
+
 ## TODOs on the map
 
 Files with TODO comments, and the folders that hold them, have a small accent

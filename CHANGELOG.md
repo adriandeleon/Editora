@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
+  and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
+  Documentation card beside it. Encrypted files are never sent.
+- **Test coverage on the Project Map.** While code coverage is on and a report is found, the files and folders it speaks
+  of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
+  in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the
+  project itself, so a JaCoCo report's package paths work too.
 - **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
   **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
   duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
@@ -29,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `.dmg`, the `.msi`, the apt repository, a `.deb` or `.rpm`, the AppImage, a tarball or a jar) and gives the
   command to copy, or a **Download** button for the release file made for your system and processor. Nothing is
   installed or run for you, and files a package manager owns are never replaced.
+- **GitLab To-Dos.** The GitLab tool window gets a **To-Do List** segment, GitLab's counterpart of GitHub's
+  notifications: your to-do items for this project (`glab api todos?project_id=:id`), pending or all, each with its
+  kind (merge request, issue, commit, epic, design, …), title, why it was made and when. `Enter` on a merge request's
+  item opens its review tab, as its Merge Requests row does; anything else opens on GitLab. Opening a pending item
+  marks it done. **GitLab: Mark Selected To-Do Item as Done** and **GitLab: Mark All To-Do Items of This Project as
+  Done** mark them done, the second one item at a time, since GitLab's own "mark all" can't be limited to one
+  project. Also **GitLab: Show To-Do List** in the palette and in Git ▸ GitLab.
 - **Jupyter notebook preview.** A `.ipynb` file's preview shows the notebook instead of its JSON tree: Markdown cells
   rendered (with their attached images), code cells highlighted under their `In [n]:`, and their outputs — printed
   text, values in their text form (a pandas table), PNG, JPEG, GIF and SVG images, and tracebacks. Nothing is run:
@@ -192,6 +206,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
   reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
   live-reload script goes is many times faster.
+- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
+  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
+  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
+  opening a project or expanding a folder. Now only that folder is listed again.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
@@ -210,6 +228,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
   running one ends.
+- **The Markdown Split preview no longer flashes the top of the document when highlighting lands.** A highlighting
+  pass dropped the editor's scroll position to the top until its next layout; the preview followed that at once and
+  showed its own top for a frame before coming back. The editor is now put back in the same turn, and the preview
+  waits for it to settle.
 - **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
   it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
   message for a moment and took it away. The card still closes when the editor really scrolls.

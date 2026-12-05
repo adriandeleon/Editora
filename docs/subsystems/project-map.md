@@ -1130,6 +1130,34 @@ on the FX thread. Folders match the Bookmarks and Personal Notes chips in their 
 mode `git status` names a new folder (`? deep/`), not the files in it, so every row below a path reported as
 untracked counts as untracked (`MapSurface.gitStatusOf`): it matches the Git chip and carries the "U" letter.
 
+**Explain with AI** (Map gaps round 3, item 7). `ProjectMapView.MapAi` is the window's AI, set by `WindowPanels`
+through `ProjectPanel.setMapAi`: `available()` is `AiCoordinator.isActionsAvailable()`, and the two explain calls go to
+`AiCoordinator.explainCodeForMap` / `explainFolderForMap` (the editor's explain prompt, and `AiRequests`'
+`explainFolderSystem` / `explainFolderUser`), which share the editor's readiness check, busy flag, stop handling and
+provenance line and return false when nothing started. An encrypted file — by its extension, or an open tab that is
+encrypted — is refused before anything is sent (ADR 0017). A code card's menu row (`LinkActions.explainWithAi` →
+`MapCards.Host.explainCard`) sends the text the card shows; a folder row's (`explainFolder`) lists the folder off the
+FX thread (`folderListing`: hidden entries left out, at most `EXPLAIN_MAX_ENTRIES`, the README's first
+`EXPLAIN_MAX_README` bytes). The answer streams into the Documentation card (`MapCards.openExplanationCard`,
+`ProjectMapDocCard.showExplanation` / `updateExplanation`, titled `project.map.explain.title`), opened on the first
+words beside the card asked from and drawn again at most every `EXPLAIN_REDRAW`; a card closed or given other
+documentation meanwhile is left alone. Both rows are greyed with `row.unavailable.aiOff` without a provider. Tests:
+`MapAiExplainFxTest`.
+
+**Test coverage on the Map** (Map gaps round 3, item 8). `CoverageCoordinator.setOnReport` tells the Map each report
+shown — a new one read, or `CoverageReport.EMPTY` when coverage is off, there is no project or none is found —
+through `ProjectPanel.setMapCoverage` → `ProjectMapView.setCoverage`. A report names files absolutely, by a path
+relative to the project, or (JaCoCo) relative to a source folder, so `ProjectMapCoverage.resolve` walks the project
+off the FX thread (`ProjectWalk`, `.gitignore` honoured, at most `MAX_FILES`) and asks `CoverageReport.forFile` of each
+file whose name the report holds, as the editor does for an open file; a newer report or root (`coverageAsk`) cancels
+the walk and drops its answer, and while the Map is hidden it waits for the show. `ProjectMapCoverage` adds each
+file's lines that ran (`covered`, which counts partly-run lines), ran in part and count into every folder above it
+below the root. A row the report speaks of has a thin stripe along its top edge, green for `covered / total` and red
+for the rest (the heat meter has the bottom edge), and its tooltip `project.map.tooltip.coverage`. A card's gutter
+(`MapCardGutter.Marks.coverage`, from `MapCardGutterMarks.Window.coverage` → `CoverageCoordinator.lineClasses`) has the
+editor's 4 px `coverage-mark` column, reserved on every row only while the report speaks of the file; a new report
+refreshes the cards' gutters. Tests: `ProjectMapCoverageTest`, `MapCoverageFxTest`, `CoverageFxTest`.
+
 **Problems on the Map** (Map code browser round 2). The rows show the errors and warnings the editor's Problems window
 holds — open files', or the whole project's with its project-wide option — as it holds them (`LspCoordinator`
 tells the Map each time they change, `setOnProblemsShown` → `ProjectPanel.setMapProblems` →

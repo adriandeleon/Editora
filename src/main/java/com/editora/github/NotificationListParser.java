@@ -40,6 +40,10 @@ public final class NotificationListParser {
      * @param reason why it was sent, as GitHub writes it ({@code review_requested}, {@code mention}, …)
      * @param updatedAt when it last changed (ISO-8601)
      * @param repoUrl the repository's web address, {@code ""} when not given
+     * @param webUrl the page it is about when the forge says so outright (a GitLab To-Do's {@code target_url});
+     *     {@code ""} for a GitHub notification, whose page is worked out from its API address
+     * @param iid the merge request's or issue's number when the forge gives it outright (a GitLab To-Do's target);
+     *     0 for a GitHub notification, whose number is in its API address
      */
     public record Notification(
             String id,
@@ -49,11 +53,26 @@ public final class NotificationListParser {
             String apiUrl,
             String reason,
             String updatedAt,
-            String repoUrl) {
+            String repoUrl,
+            String webUrl,
+            int iid) {
 
-        /** Whether the subject is a pull request. */
+        /** A GitHub notification: its page and number are read from its API address. */
+        public Notification(
+                String id,
+                boolean unread,
+                String title,
+                String type,
+                String apiUrl,
+                String reason,
+                String updatedAt,
+                String repoUrl) {
+            this(id, unread, title, type, apiUrl, reason, updatedAt, repoUrl, "", 0);
+        }
+
+        /** Whether the subject is a pull request (a GitLab merge request). */
         public boolean isPullRequest() {
-            return "PullRequest".equals(type);
+            return "PullRequest".equals(type) || "MergeRequest".equals(type);
         }
 
         /** Whether the subject is an issue. */
@@ -61,20 +80,23 @@ public final class NotificationListParser {
             return "Issue".equals(type);
         }
 
-        /** The pull request's or issue's number its API address names, or 0 when it names none. */
+        /** The pull request's or issue's number ({@link #iid}, else what its API address names), or 0 when none. */
         public int number() {
+            if (iid > 0) {
+                return iid;
+            }
             Matcher m = NUMBERED.matcher(apiUrl);
             return m.find() ? Integer.parseInt(m.group(2)) : 0;
         }
 
         /** The page the notification is about, in the browser ({@link #htmlUrl(Notification)}). */
         public String htmlUrl() {
-            return NotificationListParser.htmlUrl(this);
+            return webUrl.isBlank() ? NotificationListParser.htmlUrl(this) : webUrl;
         }
 
-        /** The same thread, read. */
+        /** The same thread, read (a GitLab To-Do: done). */
         public Notification read() {
-            return new Notification(id, false, title, type, apiUrl, reason, updatedAt, repoUrl);
+            return new Notification(id, false, title, type, apiUrl, reason, updatedAt, repoUrl, webUrl, iid);
         }
     }
 

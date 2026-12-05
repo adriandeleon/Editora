@@ -91,6 +91,7 @@ import com.editora.config.PathDisplay;
 import com.editora.config.PathKeys;
 import com.editora.config.ProjectMapState;
 import com.editora.config.ProjectMapWorkingSet;
+import com.editora.coverage.CoverageReport;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -106,6 +107,7 @@ import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
 import com.editora.search.ProjectFileList;
 import com.editora.text.FoldRegions;
+import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
 import com.editora.todo.TodoService;
 import com.editora.vfs.Vfs;
@@ -1944,6 +1946,12 @@ final class ProjectMapView extends VBox {
         bearingsReady = false;
         trails.rootChanged(); // a trail is the folder's being left
         this.root = normalized;
+        if (!coverageSource.isEmpty()) {
+            coverageStale = true; // the report's files below the new folder, found on the show or now
+            if (active) {
+                coverageRebuild();
+            }
+        }
         todosRebuild(); // the TODOs below the new folder, of the scan last given, until a new one lands
         wantTodos();
         cards.closeAll();
@@ -2495,6 +2503,9 @@ final class ProjectMapView extends VBox {
         }
         if (problemsStale) {
             problemsRebuild(); // what the language servers said while the Map was hidden, counted once (S4)
+        }
+        if (coverageStale) {
+            coverageRebuild(); // a report that came while the Map was hidden
         }
         wantTodos(); // the project's TODOs, scanned again for the Map shown
         bearingsRestore(); // the first show of the folder the workspace remembers brings it back (B6)
@@ -3448,6 +3459,13 @@ final class ProjectMapView extends VBox {
         if (entry.directory()) {
             // Its files' sizes, complexity and hotspots, as a card (gap 15).
             items.add(mapMenuItem("project.map.metrics.menu", "projectMap.metrics", () -> openMetrics(entry.path())));
+            // What it is for, from its listing and README, explained by the AI (round 3, item 7).
+            MenuItem explain = mapMenuItem(
+                    "project.map.explain.folderMenu",
+                    "projectMap.explainFolderWithAi",
+                    () -> explainFolder(entry.path()));
+            RowReasons.when(explain, aiAvailable(), "row.unavailable.aiOff");
+            items.add(explain);
         }
         Path closable = surface.closeTargetFor(entry);
         if (closable != null) {
@@ -3659,6 +3677,186 @@ final class ProjectMapView extends VBox {
             kinds.forEach(kind -> cards.showLinks(entry, kind));
         }
         return true;
+    }
+
+    // --- Explain with AI on the Map (Map gaps round 3, item 7) ------------------------------------------
+
+    /** What the Map asks the window's AI: whether it is ready, and to explain code or a folder, streamed. */
+    interface MapAi {
+        /** Whether an AI provider is set up and answers. */
+        boolean available();
+
+        /**
+         * Explains {@code code} of {@code file} (in {@code language}): the answer so far to {@code soFar} as it streams.
+         * False when it did not start (AI not ready, busy, or the file encrypted: the status line says why).
+         */
+        boolean explainCode(Path file, String language, String code, Consumer<String> soFar);
+
+        /** Explains {@code folder} from its {@code entries} and {@code readme}, as {@link #explainCode}. */
+        boolean explainFolder(Path folder, List<String> entries, @Nullable String readme, Consumer<String> soFar);
+    }
+
+    private @Nullable MapAi mapAi;
+
+    /** The window's AI, for Explain with AI on cards and folder rows; null: none, and the rows say why. */
+    void setMapAi(@Nullable MapAi ai) {
+        mapAi = ai;
+    }
+
+    private boolean aiAvailable() {
+        MapAi ai = mapAi;
+        return ai != null && ai.available();
+    }
+
+    /** The most entries of a folder listed for the AI, and the most of its README sent. */
+    static final int EXPLAIN_MAX_ENTRIES = 200;
+
+    static final int EXPLAIN_MAX_README = 16 * 1024;
+
+    /** How often a streaming explanation is drawn again in its card. */
+    static final Duration EXPLAIN_REDRAW = Duration.millis(150);
+
+    /** Explain with AI on a code card: what it shows, explained in the Documentation card beside it. */
+    void explainCard(ProjectMapPreview card) {
+        MapAi ai = mapAi;
+        Path file = card.path();
+        String code = card.editor().getText();
+        if (ai == null || file == null || code.isBlank()) {
+            onStatus.accept(tr(ai == null ? "row.unavailable.aiOff" : "row.unavailable.emptyView"));
+            return;
+        }
+        String language = LanguageRegistry.forFileName(PathDisplay.fileName(file));
+        String name = card.title();
+        Consumer<String> soFar = explainStream(card, file, name);
+        ai.explainCode(file, language, code, soFar);
+    }
+
+    /** Explain with AI on a folder row: its listing and README, read off the FX thread, then explained in a card. */
+    void explainFolder(Path folder) {
+        MapAi ai = mapAi;
+        if (ai == null) {
+            onStatus.accept(tr("row.unavailable.aiOff"));
+            return;
+        }
+        OffFx.then("map-explain-folder", () -> folderListing(folder), answer -> {
+            FolderListing listing = answer.value();
+            if (disposed || listing == null) {
+                return;
+            }
+            String name = PathDisplay.fileName(folder) + "/";
+            ai.explainFolder(folder, listing.entries(), listing.readme(), explainStream(null, folder, name));
+        });
+    }
+
+    /** A folder's entries (folders ending in "/", at most {@link #EXPLAIN_MAX_ENTRIES}) and its README, or null. */
+    record FolderListing(List<String> entries, @Nullable String readme) {}
+
+    /** Lists {@code folder} for the AI. Reads the disk: off the FX thread. Hidden entries are left out. */
+    static FolderListing folderListing(Path folder) throws java.io.IOException {
+        List<String> entries = new ArrayList<>();
+        String readme = null;
+        try (var listing = Files.list(folder)) {
+            for (Path child : listing.sorted().toList()) {
+                String name = PathDisplay.fileName(child);
+                if (name.startsWith(".")) {
+                    continue;
+                }
+                boolean directory = Files.isDirectory(child);
+                if (entries.size() < EXPLAIN_MAX_ENTRIES) {
+                    entries.add(directory ? name + "/" : name);
+                }
+                if (!directory
+                        && readme == null
+                        && name.toLowerCase(Locale.ROOT).startsWith("readme")) {
+                    byte[] head = Files.readAllBytes(child);
+                    readme = new String(head, 0, Math.min(head.length, EXPLAIN_MAX_README), StandardCharsets.UTF_8);
+                }
+            }
+        }
+        return new FolderListing(List.copyOf(entries), readme);
+    }
+
+    /**
+     * Where an explanation of {@code name} (of {@code file}) streams: the Documentation card, opened beside {@code
+     * beside} on the first words, drawn again at most every {@link #EXPLAIN_REDRAW}; a card closed or given other
+     * documentation meanwhile is left alone.
+     */
+    private Consumer<String> explainStream(@Nullable Region beside, Path file, String name) {
+        ProjectMapDocCard[] shown = new ProjectMapDocCard[1];
+        String[] latest = {""};
+        PauseTransition redraw = new PauseTransition(EXPLAIN_REDRAW);
+        redraw.setOnFinished(event -> {
+            ProjectMapDocCard card = shown[0];
+            if (card != null && card == cards.docCard() && card.explanation()) {
+                card.updateExplanation(latest[0]);
+            }
+        });
+        return text -> {
+            if (disposed) {
+                return;
+            }
+            latest[0] = text;
+            if (shown[0] == null) {
+                shown[0] = cards.openExplanationCard(beside, file, name);
+            }
+            if (redraw.getStatus() != Animation.Status.RUNNING) {
+                redraw.playFromStart();
+            }
+        };
+    }
+
+    // --- test coverage on the Map (Map gaps round 3, item 8) ---------------------------------------------
+
+    /** The editor's coverage report, last given ({@link CoverageReport#EMPTY}: none, or coverage off). */
+    private CoverageReport coverageSource = CoverageReport.EMPTY;
+
+    /** Supersedes a resolve in flight when another report, or another folder, comes. */
+    private long coverageAsk;
+
+    /** Whether a report came while the Map was hidden: resolved on the next show. */
+    private boolean coverageStale;
+
+    /**
+     * The editor's coverage report (the gutter's): the rows show each file's and folder's share of lines the tests
+     * ran, and the cards' gutters their lines. Its files are found in the project off the FX thread, again for a new
+     * root; while the Map is hidden that waits for the next show.
+     */
+    void setCoverage(CoverageReport report) {
+        coverageSource = report;
+        if (!active) {
+            coverageStale = true;
+            return;
+        }
+        coverageRebuild();
+    }
+
+    private void coverageRebuild() {
+        coverageStale = false;
+        long ask = ++coverageAsk;
+        Path current = root;
+        CoverageReport report = coverageSource;
+        if (current == null || report.isEmpty()) {
+            surface.setCoverage(ProjectMapCoverage.NONE);
+            cards.refreshGutters(false);
+            return;
+        }
+        OffFx.then(
+                "map-coverage",
+                () -> new ProjectMapCoverage(
+                        ProjectMapCoverage.resolve(report, current, () -> ask != coverageAsk), current),
+                answer -> {
+                    ProjectMapCoverage resolved = answer.value();
+                    if (disposed || ask != coverageAsk || resolved == null) {
+                        return; // superseded, closed, or the walk failed
+                    }
+                    surface.setCoverage(resolved);
+                    cards.refreshGutters(false); // the cards' stripes
+                });
+    }
+
+    /** The coverage the rows show. */
+    ProjectMapCoverage coverage() {
+        return surface.coverage();
     }
 
     // --- problems on the Map -------------------------------------------------------
@@ -5153,6 +5351,16 @@ final class ProjectMapView extends VBox {
             @Override
             public boolean callerCards() {
                 return callerCardsOption.isSelected();
+            }
+
+            @Override
+            public boolean aiAvailable() {
+                return ProjectMapView.this.aiAvailable();
+            }
+
+            @Override
+            public void explainCard(ProjectMapPreview card) {
+                ProjectMapView.this.explainCard(card);
             }
 
             @Override

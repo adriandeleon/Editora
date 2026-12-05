@@ -429,6 +429,14 @@ final class ProjectMapPreview extends StackPane {
         default void keepDocumentation(
                 ProjectMapPreview card, int line, int column, @Nullable String markdown, @Nullable String name) {}
 
+        /** Whether an AI provider is set up and answers, so the card can be explained (round 3, item 7). */
+        default boolean aiAvailable() {
+            return false;
+        }
+
+        /** Explain with AI: the code the card shows, explained in the Documentation card beside it. */
+        default void explainWithAi(ProjectMapPreview card) {}
+
         /** Says {@code message} in the Map's status line. */
         default void say(String message) {}
     }
@@ -3821,6 +3829,13 @@ final class ProjectMapPreview extends StackPane {
         items.add(submenu(tr("project.map.preview.menu.navigate"), navigate));
         items.add(submenu(tr("project.map.preview.menu.hierarchy"), hierarchy));
         items.add(hover);
+        // The code the card shows, explained by the AI in a card beside it (Map gaps round 3, item 7).
+        MenuItem explain = MapButtonCommands.row(
+                new MenuItem(tr("project.map.explain.menu"), Icons.aiGenerate()), "projectMap.explainWithAi");
+        RowReasons.when(
+                explain, text && actions.aiAvailable(), text ? "row.unavailable.aiOff" : "row.unavailable.emptyView");
+        explain.setOnAction(ignored -> actions.explainWithAi(this));
+        items.add(explain);
         items.add(keepDoc);
         return items;
     }

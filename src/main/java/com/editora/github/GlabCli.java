@@ -575,6 +575,115 @@ final class GlabCli implements ForgeCli {
         return c.logged(NETWORK, "api", "--method", "POST", "projects/:fullpath/pipelines/" + id + "/cancel");
     }
 
+    // --- To-Dos (the Notifications segment) ------------------------------------------------------
+
+    /** Most pending To-Dos Mark All reads before marking them done, a page of {@link #MAX_PER_PAGE} at a time. */
+    static final int MAX_MARK_ALL = 1000;
+
+    @Override
+    public boolean supportsNotifications() {
+        return true;
+    }
+
+    /**
+     * The endpoint of page {@code page} ({@code perPage} each) of this project's To-Dos: the pending ones, or all of
+     * them (pending and done). {@code :id} is the project's numeric id, which glab fills in from the working
+     * directory's remote; GitLab's {@code project_id} filter takes only that. Pure.
+     */
+    static String todosEndpoint(boolean all, int perPage, int page) {
+        return "todos?project_id=:id" + (all ? "" : "&state=pending") + "&per_page=" + perPage + "&page=" + page;
+    }
+
+    /**
+     * {@code glab api todos?project_id=:id[&state=pending]&per_page=50&page=n}, page after page until {@code limit}
+     * rows are in or a page comes back short, as GitHub's notifications are read.
+     */
+    @Override
+    public GitHubService.NotificationListResult listNotifications(Calls c, boolean all, int limit) {
+        List<NotificationListParser.Notification> out = new ArrayList<>();
+        int perPage = NotificationListParser.PAGE_SIZE;
+        for (int page = 1; ; page++) {
+            ProcessRunner.Result r = c.logged(NETWORK, "api", todosEndpoint(all, perPage, page));
+            if (!r.ok()) {
+                return page == 1
+                        ? new GitHubService.NotificationListResult(false, List.of(), false, r.message())
+                        : new GitHubService.NotificationListResult(true, out, true, "");
+            }
+            List<NotificationListParser.Notification> got = GlabJson.todos(r.out());
+            out.addAll(got);
+            if (got.size() < perPage) {
+                return new GitHubService.NotificationListResult(true, out, false, "");
+            }
+            if (out.size() >= limit || c.cancelled()) {
+                return new GitHubService.NotificationListResult(true, out, true, "");
+            }
+        }
+    }
+
+    /** {@code glab api --method POST todos/<id>/mark_as_done}. */
+    @Override
+    public ProcessRunner.Result markNotificationRead(Calls c, String threadId) {
+        if (!threadId.matches("\\d{1,19}")) {
+            return failure("glab: not a To-Do: " + threadId); // never a path or an option
+        }
+        return c.logged(NETWORK, "api", "--method", "POST", "todos/" + threadId + "/mark_as_done");
+    }
+
+    /**
+     * Marks this project's pending To-Dos made up to {@code lastReadAt} done, one by one ({@code POST
+     * todos/<id>/mark_as_done}), stopping at the first refusal. GitLab's {@code POST todos/mark_as_done} marks every
+     * To-Do of the user, in every project, and takes no project, so it is not used: the ids are read first
+     * ({@link #MAX_MARK_ALL} at most), then marked.
+     */
+    @Override
+    public ProcessRunner.Result markAllNotificationsRead(Calls c, String lastReadAt) {
+        java.time.Instant until;
+        try {
+            until = java.time.Instant.parse(lastReadAt);
+        } catch (java.time.format.DateTimeParseException e) {
+            until = java.time.Instant.now();
+        }
+        List<String> ids = new ArrayList<>();
+        for (int page = 1; ids.size() < MAX_MARK_ALL && !c.cancelled(); page++) {
+            ProcessRunner.Result r = c.logged(NETWORK, "api", todosEndpoint(false, MAX_PER_PAGE, page));
+            if (!r.ok()) {
+                return r;
+            }
+            ids.addAll(GlabJson.pendingTodoIds(r.out(), until));
+            if (GlabJson.todos(r.out()).size() < MAX_PER_PAGE) {
+                break;
+            }
+        }
+        int marked = 0;
+        for (String id : ids) {
+            if (c.cancelled()) {
+                return new ProcessRunner.Result(-1, "", ProcessRunner.CANCELLED);
+            }
+            ProcessRunner.Result r = markNotificationRead(c, id);
+            if (!r.ok()) {
+                return r;
+            }
+            marked++;
+        }
+        return new ProcessRunner.Result(0, marked + " marked done", "");
+    }
+
+    /**
+     * GitLab refuses a token without the {@code api} (or, to read, {@code read_api}) scope with 403 and
+     * {@code insufficient_scope}.
+     */
+    @Override
+    public boolean notificationScopeMissing(@Nullable String error) {
+        String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
+        return e.contains("insufficient_scope") || e.contains("insufficient scope") || e.contains("403");
+    }
+
+    /** A glab token is given its scopes when it is made: signing in again is how to change them. */
+    @Override
+    public String notificationScopeCommand() {
+        return "glab auth login";
+    }
+
     // --- a pipeline's jobs and artifacts ---------------------------------------------------------
 
     /** Most jobs of one pipeline read (ten pages): far more than a pipeline has. */
