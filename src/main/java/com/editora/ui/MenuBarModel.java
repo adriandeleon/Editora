@@ -160,6 +160,7 @@ final class MenuBarModel {
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.addSelection",
+                        "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",
                         "agent.stop",
                         SEPARATOR,

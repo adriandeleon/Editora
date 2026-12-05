@@ -30,7 +30,8 @@ and Window; turn AI off and the menu goes away. It gathers what is otherwise
 spread over the palette and the right-click menus:
 
 - the **AI Agent**: open it, start or resume a session, add the selection to
-  the prompt, copy its last answer, stop it;
+  the prompt, ask it to fix the problem at the caret, copy its last answer,
+  stop it;
 - the **AI Actions** on the code at the caret (Explain, Review, Fix, Explain
   Error, Suggest Name), with **Edit with AI** for the ones that change it
   (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests);
