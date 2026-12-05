@@ -490,6 +490,13 @@ public final class EditoraAgent {
                 JsonNode raw = registry.parseArguments(call.arguments());
                 if (raw != null) {
                     u.set("rawInput", raw);
+                    Location where = location(s.folder, raw);
+                    if (where != null) {
+                        ObjectNode loc = u.putArray("locations").addObject().put("path", where.path());
+                        if (where.line() != null) {
+                            loc.put("line", where.line());
+                        }
+                    }
                 }
             });
             ToolRegistry.Outcome outcome = registry.call(call.name(), call.arguments(), ctx);
@@ -534,6 +541,34 @@ public final class EditoraAgent {
 
     /** The same failing call this many times in one turn stops it. */
     static final int REPEAT_LIMIT = 3;
+
+    /** The file a tool call names, absolute, and its 1-based line when it names one. */
+    record Location(String path, @Nullable Integer line) {}
+
+    /**
+     * Where a call's arguments point: its {@code path} inside {@code folder}, at its {@code line} or
+     * {@code start_line}. Null when it names no file, or one outside the folder (the tool refuses those).
+     */
+    static @Nullable Location location(Path folder, JsonNode args) {
+        String raw = args.path("path").asText("").strip();
+        if (raw.isEmpty()) {
+            return null;
+        }
+        Path root = folder.toAbsolutePath().normalize();
+        Path resolved;
+        try {
+            Path p = Path.of(raw);
+            resolved = (p.isAbsolute() ? p : root.resolve(p)).normalize();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (!resolved.startsWith(root)) {
+            return null;
+        }
+        JsonNode line = args.hasNonNull("line") ? args.get("line") : args.get("start_line");
+        Integer at = line != null && line.canConvertToInt() && line.asInt() > 0 ? line.asInt() : null;
+        return new Location(resolved.toString(), at);
+    }
 
     /** What a tool row shows of a result: its start. The model gets all of it. */
     static String preview(String text) {

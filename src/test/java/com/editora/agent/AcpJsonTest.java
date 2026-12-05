@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -123,6 +124,63 @@ class AcpJsonTest {
                 "{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"status\":\"failed\"}}"));
         assertEquals(AcpJson.UpdateKind.TOOL_CALL_UPDATE, upd.kind());
         assertEquals("failed", upd.text());
+    }
+
+    @Test
+    void aToolCallKeepsItsIdKindStatusFilesOutputAndCommand() throws Exception {
+        AcpJson.Update call = AcpJson.parseUpdate(m.readTree("""
+                {"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Run tests",
+                 "kind":"execute","status":"in_progress","rawInput":{"command":["mvn","-q","test"]},
+                 "locations":[{"path":"/p/A.java","line":12},{"path":"/p/B.java"},{"path":""}],
+                 "content":[{"type":"content","content":{"type":"text","text":"one"}},
+                            {"type":"diff","path":"/p/C.java","oldText":"a","newText":"b"},
+                            {"type":"content","content":{"type":"text","text":"two"}}]}}"""));
+        assertEquals("Run tests", call.text(), "the old text stays the title");
+        AcpJson.ToolCall t = call.toolCall();
+        assertNotNull(t);
+        assertEquals("t1", t.id());
+        assertEquals("execute", t.kind());
+        assertEquals("in_progress", t.status());
+        assertEquals("mvn -q test", t.command());
+        assertEquals("one\ntwo", t.output());
+        assertEquals(
+                List.of(
+                        new AcpJson.Location("/p/A.java", 12),
+                        new AcpJson.Location("/p/B.java", null),
+                        new AcpJson.Location("/p/C.java", null)),
+                t.locations(),
+                "a diff names its file; an empty path is dropped");
+    }
+
+    @Test
+    void aToolCallUpdateLeavesWhatItDoesNotSayUnset() throws Exception {
+        AcpJson.Update upd = AcpJson.parseUpdate(m.readTree("""
+                {"update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}}"""));
+        AcpJson.ToolCall t = upd.toolCall();
+        assertNotNull(t);
+        assertEquals("completed", t.status());
+        assertNull(t.title());
+        assertNull(t.kind());
+        assertNull(t.command());
+        assertEquals(List.of(), t.locations());
+        assertEquals("", t.output());
+    }
+
+    @Test
+    void aToolCallWithoutAnIdHasNoStructuredForm() throws Exception {
+        AcpJson.Update call =
+                AcpJson.parseUpdate(m.readTree("{\"update\":{\"sessionUpdate\":\"tool_call\",\"title\":\"ls\"}}"));
+        assertNull(call.toolCall());
+        assertEquals("ls", call.text());
+    }
+
+    @Test
+    void aToolCallsOutputIsCappedForThePanel() throws Exception {
+        String big = "x".repeat(AcpJson.MAX_TOOL_OUTPUT_CHARS * 2);
+        AcpJson.Update upd = AcpJson.parseUpdate(
+                m.readTree("{\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"t\",\"content\":"
+                        + "[{\"type\":\"content\",\"content\":{\"type\":\"text\",\"text\":\"" + big + "\"}}]}}"));
+        assertEquals(AcpJson.MAX_TOOL_OUTPUT_CHARS + 1, upd.toolCall().output().length());
     }
 
     @Test

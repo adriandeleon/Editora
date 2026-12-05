@@ -1,17 +1,24 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -131,6 +138,22 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private double lineFontSize = -1;
     /** The currently-streaming agent message's single-child wrapper, or null between messages. */
     private @Nullable VBox currentAgentWrapper;
+    /** The transcript entry holding {@link #currentAgentWrapper} (it and the message's Copy button). */
+    private @Nullable Node currentAgentEntry;
+    /** The tool calls the transcript shows, by id: an update finds its card here. */
+    private final Map<String, AgentToolCard> toolCards = new HashMap<>();
+    /** What the agent is thinking now, or null when it is not. */
+    private @Nullable AgentThoughtBlock currentThought;
+    /** The clock cards and thoughts time themselves with (a test sets its own). */
+    private LongSupplier nanoClock = System::nanoTime;
+    /** Opens a tool call's file at its line (the coordinator resolves and opens it). */
+    private Consumer<AcpJson.Location> onOpenLocation = l -> {};
+    /** Whether the transcript keeps showing its end as it grows: false once the user scrolls up to read. */
+    private boolean followTail = true;
+    /** Set while the panel itself moves the scroll position, so that is not taken for the user's scroll. */
+    private boolean scrolling;
+    /** Shown while the user has scrolled up: brings the end back into view and follows it again. */
+    private final Button jumpButton = new Button();
     /** Raw Markdown accumulated so far for {@link #currentAgentWrapper}. */
     private final StringBuilder currentAgentMarkdown = new StringBuilder();
 
@@ -232,9 +255,21 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         transcriptScroll.setContent(transcriptBox);
         transcriptScroll.setFitToWidth(true);
         transcriptScroll.getStyleClass().add("agent-transcript-scroll");
-        // Always-scroll-to-bottom on new/updated content (matches the old TextArea's behavior); height
-        // changes on every append and every debounced re-render of the in-progress message.
-        transcriptBox.heightProperty().addListener((obs, oldV, newV) -> transcriptScroll.setVvalue(1.0));
+        // The end stays in view as the transcript grows, until the user scrolls up to read: then what they read
+        // stays where it is, and "Jump to latest" brings the end back.
+        transcriptBox.heightProperty().addListener((obs, oldV, newV) -> keepScrollPosition(oldV.doubleValue()));
+        transcriptScroll.vvalueProperty().addListener((obs, oldV, newV) -> {
+            if (!scrolling) {
+                setFollowTail(atEnd());
+            }
+        });
+        jumpButton.setText(tr("agent.jumpToLatest"));
+        jumpButton.getStyleClass().addAll("agent-jump-button", "small");
+        jumpButton.setFocusTraversable(false);
+        jumpButton.setOnAction(e -> scrollToEnd());
+        jumpButton.setVisible(false);
+        StackPane.setAlignment(jumpButton, Pos.BOTTOM_CENTER);
+        StackPane transcriptStack = new StackPane(transcriptScroll, jumpButton);
 
         input.setPromptText(tr("agent.inputPrompt"));
         input.setAccessibleText(tr("agent.inputPrompt"));
@@ -256,6 +291,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // The Send button doubles as Stop while a turn runs (ChatGPT/Claude convention — far more visible
         // than the header ■), so it's never disabled; it just switches action + label + danger styling.
         sendButton.getStyleClass().add("agent-send-button");
+        sendButton.setMinWidth(Region.USE_PREF_SIZE); // "Send"/"Stop" whole, never "…", in a narrow dock
         FocusCommands.bindIf(
                 this,
                 "agent.send",
@@ -277,8 +313,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         inputRow.setAlignment(Pos.BOTTOM_RIGHT);
         HBox.setHgrow(input, Priority.ALWAYS);
 
-        VBox.setVgrow(transcriptScroll, Priority.ALWAYS);
-        getChildren().addAll(header, planBox, transcriptScroll, inputRow);
+        VBox.setVgrow(transcriptStack, Priority.ALWAYS);
+        getChildren().addAll(header, planBox, transcriptStack, inputRow);
         setBusy(false);
         status.setText(tr("agent.idle"));
     }
@@ -334,10 +370,18 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  schedule a debounced Markdown re-render. */
     public void appendChunk(String text) {
         if (currentAgentWrapper == null) {
-            currentAgentWrapper = new VBox();
+            endThought();
+            VBox wrapper = new VBox();
+            currentAgentWrapper = wrapper;
             diagramSurface = "agent-" + MESSAGES.incrementAndGet() + ":";
-            account(currentAgentWrapper, 0); // accounted at its final size when it is finalized
-            transcriptBox.getChildren().add(currentAgentWrapper);
+            StringBuilder markdown = currentAgentMarkdown;
+            Node entry = messageEntry(wrapper, () -> {
+                Object kept = wrapper.getProperties().get(MESSAGE_MARKDOWN);
+                return kept instanceof String md ? md : markdown.toString();
+            });
+            currentAgentEntry = entry;
+            account(entry, 0); // accounted at its final size when it is finalized
+            transcriptBox.getChildren().add(entry);
             trimIfNeeded();
         }
         if (text == null || text.isEmpty()) {
@@ -360,6 +404,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  (flushes) whatever agent message was streaming first, so the next chunk starts a fresh message. */
     public void appendLine(String line) {
         finalizeCurrentMessage();
+        endThought();
         String shown = capEntry(line);
         Label label = new Label(shown);
         label.getStyleClass().add("agent-line");
@@ -402,6 +447,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  Finalizes any streaming agent message first, like {@link #appendLine}. */
     public void appendToolLine(String command) {
         finalizeCurrentMessage();
+        endThought();
         TextFlow flow = new TextFlow();
         flow.getStyleClass().add("agent-line");
         Text glyph = new Text("⚙ ");
@@ -440,9 +486,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         List<Node> entries = transcriptBox.getChildren();
         // Oldest first, by count and by characters; the streaming reply is never dropped from under its render.
         while (entries.size() > 1
-                && entries.get(0) != currentAgentWrapper
+                && entries.get(0) != currentAgentEntry
                 && (entries.size() > MAX_ENTRIES || transcriptChars > MAX_TRANSCRIPT_CHARS)) {
             Node dropped = entries.remove(0);
+            if (dropped instanceof AgentToolCard card) {
+                toolCards.remove(card.id());
+            } else if (dropped == currentThought) {
+                currentThought = null;
+            }
             Object chars = dropped.getProperties().get(ENTRY_CHARS);
             transcriptChars -= chars instanceof Integer c ? c : 0;
         }
@@ -549,8 +600,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                         children.addAll(tail);
                         finishTailRenders++;
                     });
-            account(wrapper, md.length());
+            wrapper.getProperties().put(MESSAGE_MARKDOWN, md);
+            Node entry = currentAgentEntry;
+            account(entry == null ? wrapper : entry, md.length());
             currentAgentWrapper = null;
+            currentAgentEntry = null;
             currentAgentMarkdown.setLength(0);
             streamBlocks = null;
             trimIfNeeded(); // the finished reply's size may have put the transcript over its budget
@@ -764,6 +818,225 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return !s.isEmpty() && !s.contains(" ") && !s.contains("://") && (s.contains("/") || s.startsWith("~"));
     }
 
+    /** Node property of a finished reply's wrapper: its Markdown, for Copy. */
+    private static final Object MESSAGE_MARKDOWN = new Object();
+
+    /**
+     * The transcript entry of an agent reply: the reply, with a Copy button over its top right corner that shows
+     * while the pointer is over it, and Copy in its context menu.
+     */
+    private Node messageEntry(VBox wrapper, java.util.function.Supplier<String> markdown) {
+        wrapper.getStyleClass().add("agent-message");
+        Button copy = new Button();
+        copy.setGraphic(Icons.copy());
+        copy.getStyleClass().addAll("flat", "agent-copy-button");
+        copy.setFocusTraversable(false);
+        Icons.name(copy, tr("agent.copyMessage"));
+        copy.setOnAction(e -> copyText(markdown.get()));
+        StackPane entry = new StackPane(wrapper, copy);
+        entry.getStyleClass().add("agent-message-entry");
+        StackPane.setAlignment(copy, Pos.TOP_RIGHT);
+        copy.visibleProperty().bind(entry.hoverProperty());
+        copyMenu(entry, markdown);
+        return entry;
+    }
+
+    /** Gives {@code entry} a context menu whose Copy puts {@code text} on the clipboard. */
+    private static void copyMenu(Node entry, java.util.function.Supplier<String> text) {
+        entry.setOnContextMenuRequested(e -> {
+            MenuItem copy = new MenuItem(tr("agent.copyMessage"));
+            copy.setOnAction(a -> copyText(text.get()));
+            ContextMenu menu = new ContextMenu(copy);
+            menu.show(entry, e.getScreenX(), e.getScreenY());
+            e.consume();
+        });
+    }
+
+    private static void copyText(String text) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+    }
+
+    /** The reply the transcript shows last, as Markdown; null when it shows none. */
+    @Nullable
+    String lastAnswer() {
+        List<Node> entries = transcriptBox.getChildren();
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            if (entries.get(i) instanceof StackPane entry
+                    && entry.getStyleClass().contains("agent-message-entry")
+                    && entry.getChildren().get(0) instanceof VBox wrapper) {
+                if (wrapper == currentAgentWrapper) {
+                    return currentAgentMarkdown.toString();
+                }
+                return wrapper.getProperties().get(MESSAGE_MARKDOWN) instanceof String md ? md : null;
+            }
+        }
+        return null;
+    }
+
+    /** Agent: Copy Last Answer. Says on the status line when there is none. */
+    boolean copyLastAnswer() {
+        String md = lastAnswer();
+        if (md == null || md.isEmpty()) {
+            return false;
+        }
+        copyText(md);
+        return true;
+    }
+
+    /**
+     * Appends the user's prompt as the start of a turn: "You", the text, and under it what the editor sent along
+     * with it ({@code context}, null for none). The transcript follows its end again.
+     */
+    public void appendUserPrompt(String text, @Nullable String context) {
+        finalizeCurrentMessage();
+        endThought();
+        VBox turn = UiZoom.spacing(new VBox(), 2);
+        turn.getStyleClass().add("agent-user-turn");
+        Label who = new Label(tr("agent.you"));
+        who.getStyleClass().add("agent-user-label");
+        String shown = capEntry(text);
+        Label body = new Label(shown);
+        body.getStyleClass().add("agent-user-text");
+        body.setWrapText(true);
+        applyLineFont(body);
+        turn.getChildren().addAll(who, body);
+        int chars = shown.length();
+        if (context != null && !context.isBlank()) {
+            Label ctx = new Label(context);
+            ctx.getStyleClass().add("agent-user-context");
+            ctx.setWrapText(true);
+            turn.getChildren().add(ctx);
+            chars += context.length();
+        }
+        copyMenu(turn, () -> text);
+        account(turn, chars);
+        transcriptBox.getChildren().add(turn);
+        trimIfNeeded();
+        scrollToEnd();
+    }
+
+    /** Appends a chunk of what the agent is thinking, to the thought it is in or a new one. */
+    public void appendThought(String chunk) {
+        if (chunk == null || chunk.isEmpty()) {
+            return;
+        }
+        AgentThoughtBlock thought = currentThought;
+        if (thought == null) {
+            finalizeCurrentMessage();
+            thought = new AgentThoughtBlock(nanoClock);
+            currentThought = thought;
+            transcriptBox.getChildren().add(thought);
+        }
+        thought.append(chunk);
+        account(thought, thought.chars());
+        trimIfNeeded();
+    }
+
+    /** Ends the thought being shown, if any: its head then says how long it took. */
+    private void endThought() {
+        AgentThoughtBlock thought = currentThought;
+        if (thought != null) {
+            thought.finish();
+            currentThought = null;
+        }
+    }
+
+    /**
+     * Shows a tool call: a new card for an id not seen yet, else the update applied to its card. A new card ends
+     * the reply and the thought before it, so the next text starts a new message under the card.
+     */
+    public void toolCall(AcpJson.ToolCall call) {
+        AgentToolCard card = toolCards.get(call.id());
+        if (card == null) {
+            finalizeCurrentMessage();
+            endThought();
+            card = new AgentToolCard(call.id(), nanoClock, onOpenLocation);
+            toolCards.put(call.id(), card);
+            transcriptBox.getChildren().add(card);
+        }
+        card.apply(call);
+        account(card, card.chars());
+        trimIfNeeded();
+    }
+
+    /** The card of tool call {@code id}, or null (tests). */
+    @Nullable
+    AgentToolCard toolCard(String id) {
+        return toolCards.get(id);
+    }
+
+    /** Sets what opening a tool call's file does. */
+    public void setOnOpenLocation(Consumer<AcpJson.Location> onOpenLocation) {
+        this.onOpenLocation = onOpenLocation;
+    }
+
+    /** Sets the clock tool cards and thoughts time themselves with (tests). */
+    void setNanoClock(LongSupplier clock) {
+        this.nanoClock = clock;
+    }
+
+    /** Whether the transcript follows its end (tests). */
+    boolean followsTail() {
+        return followTail;
+    }
+
+    /** Whether "Jump to latest" shows (tests). */
+    boolean jumpShown() {
+        return jumpButton.isVisible();
+    }
+
+    /** Scrolls to the end and follows it again. */
+    void scrollToEnd() {
+        setFollowTail(true);
+        scrolling = true;
+        try {
+            transcriptScroll.setVvalue(transcriptScroll.getVmax());
+        } finally {
+            scrolling = false;
+        }
+    }
+
+    private void setFollowTail(boolean follow) {
+        followTail = follow;
+        jumpButton.setVisible(!follow);
+    }
+
+    /** Whether the end of the transcript is in view, give or take a line. */
+    private boolean atEnd() {
+        double range =
+                transcriptBox.getHeight() - transcriptScroll.getViewportBounds().getHeight();
+        if (range <= 0) {
+            return true;
+        }
+        double v = transcriptScroll.getVvalue() / Math.max(1e-9, transcriptScroll.getVmax());
+        return (1 - v) * range <= 24;
+    }
+
+    /**
+     * After the transcript's height changed from {@code oldHeight}: shows the end again when following it, else
+     * keeps the same text under the user's eyes (the scroll value is a fraction, so it would drift as it grows).
+     */
+    private void keepScrollPosition(double oldHeight) {
+        scrolling = true;
+        try {
+            if (followTail) {
+                transcriptScroll.setVvalue(transcriptScroll.getVmax());
+                return;
+            }
+            double viewport = transcriptScroll.getViewportBounds().getHeight();
+            double oldRange = oldHeight - viewport;
+            double newRange = transcriptBox.getHeight() - viewport;
+            if (oldRange > 0 && newRange > 0) {
+                double offset = transcriptScroll.getVvalue() / Math.max(1e-9, transcriptScroll.getVmax()) * oldRange;
+                transcriptScroll.setVvalue(Math.min(1, offset / newRange) * transcriptScroll.getVmax());
+            }
+        } finally {
+            scrolling = false;
+        }
+    }
+
     /** Clears the transcript (a new session). */
     public void clearTranscript() {
         transcriptBox.getChildren().clear();
@@ -773,7 +1046,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         streamParse.cancel();
         streamBlocks = null;
         currentAgentWrapper = null;
+        currentAgentEntry = null;
         currentAgentMarkdown.setLength(0);
+        toolCards.clear();
+        currentThought = null;
+        scrollToEnd();
     }
 
     /** Toggles the running state: Stop enabled + status while a prompt turn is in flight. Also finalizes
@@ -791,6 +1068,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         status.setText(tr(busy ? "agent.running" : "agent.idle"));
         if (!busy) {
             finalizeCurrentMessage();
+            endThought();
+            for (AgentToolCard card : toolCards.values()) {
+                card.abandon(); // the turn is over: a call it never finished is not running any more
+            }
         }
     }
 

@@ -131,6 +131,23 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
   taken.
 - Replies appear as they stream. Remote images in a reply are not loaded; the
   alt text and URL are shown instead.
+- Each prompt starts a turn, marked **You**, with the file and line the editor
+  sent along with it underneath.
+- Each tool call the agent makes is a one-line card: an icon for its kind
+  (read, search, edit, run, fetch), its title, and its status, which changes
+  as it runs, ending with ✓ or ✗ and how long it took. Click the card, or
+  press Enter or Space on it, to open it: it lists the files the call touched,
+  each a link to the file at its line, and what the call returned. A call that
+  failed opens by itself. A call still running when the turn ends is marked
+  stopped.
+- What the agent thinks before it answers (models that send their reasoning,
+  such as DeepSeek's reasoner) is one closed line, *Thinking…* while it comes
+  and *Thought for 4 s* after. Open it to read it.
+- The transcript follows the newest text until you scroll up to read. It then
+  stays where you are, and **Jump to latest** takes you back to the end.
+- Point at a reply to show its **Copy** button, or right-click a reply or a
+  prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
+  Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
 - The transcript is bounded: one entry holds up to 200,000 characters (a longer
   tool result keeps its start and says how much was cut), and the whole
   transcript up to 1,000,000 characters or 2,000 entries, the oldest going
@@ -248,7 +265,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

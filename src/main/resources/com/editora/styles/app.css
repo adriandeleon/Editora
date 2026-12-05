@@ -5843,6 +5843,96 @@
     -fx-underline: true;
 }
 
+/* AI Agent: the user's prompt starts a turn — an accent bar on its left, "You" over the text, the context the
+   editor sent with it muted under it. */
+.agent-panel .agent-user-turn {
+    -fx-border-color: transparent transparent transparent -color-accent-emphasis;
+    -fx-border-width: 0 0 0 3;
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 0 4 4 0;
+    -fx-padding: 6 8 6 8;
+}
+.agent-panel .agent-user-label {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.85em;
+    -fx-font-weight: bold;
+}
+.agent-panel .agent-user-text { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-user-context {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+
+/* AI Agent: a reply lines up with the prompts and cards around it; the preview's page margins (48px a side) only
+   squeezed it in a narrow dock. */
+.agent-panel .agent-message .markdown-preview-wrap { -fx-padding: 6 8 4 8; -fx-background-color: transparent; }
+.agent-panel .agent-message .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
+
+/* AI Agent: a reply's Copy button, over its top right corner while the pointer is over the reply. */
+.agent-panel .agent-copy-button { -fx-padding: 2 4 2 4; -fx-opacity: 0.75; }
+.agent-panel .agent-copy-button:hover { -fx-opacity: 1; }
+
+/* AI Agent tool calls: a one-line card (chevron, kind icon, title, status) over a body that opens on demand.
+   The status colours are the state colours: green done, red failed, accent running, muted stopped. */
+.agent-panel .agent-tool-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+.agent-panel .agent-tool-card.failed { -fx-border-color: -color-danger-emphasis; }
+.agent-panel .agent-tool-head,
+.agent-panel .agent-thought-head {
+    -fx-padding: 3 6 3 6;
+    -fx-cursor: hand;
+}
+.agent-panel .agent-tool-head:hover,
+.agent-panel .agent-thought-head:hover { -fx-background-color: -color-bg-inset; }
+.agent-panel .agent-tool-head:focused,
+.agent-panel .agent-thought-head:focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+}
+.agent-panel .agent-tool-chevron { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-tool-icon .toolbar-icon { -fx-fill: -color-fg-muted; }
+.agent-panel .agent-tool-icon .icon-line { -fx-stroke: -color-fg-muted; }
+.agent-panel .agent-tool-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-tool-status { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.agent-panel .agent-tool-card.running .agent-tool-status { -fx-text-fill: -color-accent-fg; }
+.agent-panel .agent-tool-card.completed .agent-tool-status { -fx-text-fill: -color-success-fg; }
+.agent-panel .agent-tool-card.failed .agent-tool-status { -fx-text-fill: -color-danger-fg; }
+.agent-panel .agent-tool-body { -fx-padding: 0 8 6 26; }
+.agent-panel .agent-tool-location {
+    -fx-text-fill: -color-accent-fg;
+    -fx-cursor: hand;
+}
+.agent-panel .agent-tool-location:hover,
+.agent-panel .agent-tool-location:focused { -fx-underline: true; }
+.agent-panel .agent-tool-output {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 0.9em;
+    -fx-text-fill: -color-fg-muted;
+}
+.agent-panel .agent-tool-none { -fx-text-fill: -color-fg-muted; }
+
+/* AI Agent: what the agent thought — one muted, italic line until opened. */
+.agent-panel .agent-thought-title {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-style: italic;
+}
+.agent-panel .agent-thought-body {
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 0 8 4 26;
+}
+
+/* AI Agent: "Jump to latest", over the transcript's bottom edge while the user reads further up. */
+.agent-panel .agent-jump-button {
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+    -fx-translate-y: -8;
+}
+
 /* Green play glyph for the gutter Run marker (compact source main line) + the right-click Run item. */
 .run-marker { -fx-fill: -state-green; }
 .fold-gutter .run-slot:hover .run-marker { -fx-fill: derive(-state-green, 25%); }

@@ -173,6 +173,11 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
+        /** Opens {@code file} with the caret on 0-based {@code line}. FX-thread only. */
+        default void openPathAt(Path file, int line) {
+            openPath(file);
+        }
+
         /** Records a prompt in {@code sessionId} in the persisted resume history (title + agentId set once
          *  from {@code candidateLabel}/{@code agentId}; position/timestamp bumped on every call). FX-thread only. */
         void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId);
@@ -249,6 +254,7 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnSend(this::sendPrompt);
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
+            panel.setOnOpenLocation(this::openLocation);
             applyPanelFont();
         }
         return panel;
@@ -540,14 +546,11 @@ final class AgentCoordinator implements AcpClient.Host {
         if (!mayStartIn(ops.projectRoot())) {
             return;
         }
-        panel().appendLine("❯ " + text);
         // The Editora Agent sends a fuller editor-state block of its own (caret symbol, open files, debugger), so
         // this header would only repeat part of it.
         String context =
                 host.settings().isAgentIncludeContext() && !activeAgent().inProcess() ? activeBufferContext() : null;
-        if (context != null) {
-            panel().appendLine(context);
-        }
+        panel().appendUserPrompt(text, context);
         String composed = context == null ? text : context + "\n\n" + text;
         long now = Instant.now().getEpochSecond();
         AgentChangeSets changes = ops.agentChanges();
@@ -1116,6 +1119,29 @@ final class AgentCoordinator implements AcpClient.Host {
         host.setStatus(message);
     }
 
+    /**
+     * Opens a tool call's file at its line (1-based; none opens it where it was). A relative path is resolved
+     * against {@link #sessionCwd()}; whether it exists is asked off the FX thread.
+     */
+    private void openLocation(AcpJson.Location location) {
+        Path resolved = PathKeys.resolveUserInput(location.path(), sessionCwd(), System.getProperty("user.home"));
+        ExternalLinks.looked(
+                "agent-path-look", () -> resolved != null && Files.isRegularFile(resolved) ? resolved : null, found -> {
+                    if (found == null) {
+                        host.setStatus(tr("status.agent.pathNotFound", location.path()));
+                    } else if (location.line() != null && location.line() > 0) {
+                        ops.openPathAt(found, location.line() - 1);
+                    } else {
+                        ops.openPath(found);
+                    }
+                });
+    }
+
+    /** Agent: Copy Last Answer. */
+    void copyLastAnswer() {
+        host.setStatus(tr(panel().copyLastAnswer() ? "status.agent.answerCopied" : "status.agent.noAnswer"));
+    }
+
     /** {@link AgentPanel}'s inline-code-path click handler: resolves a clicked span's raw text to a file
      *  (relative paths against {@link #sessionCwd()}, {@code ~} expands to the user's home — reusing
      *  {@link PathKeys#resolveUserInput}, the same resolver the Save-As prompt uses) and opens it if it
@@ -1240,19 +1266,28 @@ final class AgentCoordinator implements AcpClient.Host {
     private void applyUpdate(AcpJson.Update update) {
         switch (update.kind()) {
             case AGENT_MESSAGE -> panel().appendChunk(update.text());
-            case TOOL_CALL -> panel().appendToolLine(update.text());
+            case TOOL_CALL -> {
+                if (update.toolCall() != null) {
+                    panel().toolCall(update.toolCall());
+                } else {
+                    panel().appendToolLine(update.text()); // an agent that names no call id gets a plain line
+                }
+            }
             case TOOL_CALL_UPDATE -> {
-                if ("failed".equals(update.text())) {
+                if (update.toolCall() != null) {
+                    panel().toolCall(update.toolCall());
+                } else if ("failed".equals(update.text())) {
                     panel().appendLine("⚙ ✗ " + tr("agent.toolFailed"));
                 }
             }
+            case AGENT_THOUGHT -> panel().appendThought(update.text());
             case PLAN -> panel().setPlan(update.planEntries());
             case MODE_CHANGED -> {
                 currentModeId = update.text();
                 panel().setModeLabel(modeDisplayName(modes, update.text()));
             }
-            case AGENT_THOUGHT, OTHER -> {
-                // thoughts are noisy in a plain transcript; unknown updates are ignored (forward-compatible)
+            case OTHER -> {
+                // unknown updates are ignored (forward-compatible)
             }
         }
     }

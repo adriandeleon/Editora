@@ -322,6 +322,24 @@ class EditoraAgentTest {
     }
 
     @Test
+    void aCallsLocationIsItsPathInsideTheFolderAtItsLine() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        Path root = dir.toAbsolutePath().normalize();
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("src/A.java").toString(), 7),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"src/A.java\",\"line\":7}")));
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("B.java").toString(), 30),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"B.java\",\"start_line\":30}")));
+        assertEquals(
+                new EditoraAgent.Location(root.resolve("C.java").toString(), null),
+                EditoraAgent.location(dir, m.readTree("{\"path\":\"C.java\",\"line\":0}")),
+                "line 0 is no line");
+        assertEquals(null, EditoraAgent.location(dir, m.readTree("{\"path\":\"../outside.txt\"}")), "outside");
+        assertEquals(null, EditoraAgent.location(dir, m.readTree("{\"query\":\"Foo\"}")), "no file named");
+    }
+
+    @Test
     void aToolCallReadsThroughTheClientShowsARowAndGoesBackToTheModel() throws Exception {
         java.nio.file.Files.writeString(dir.resolve("a.txt"), "one\ntwo\n");
         FakeBridge bridge = new FakeBridge();
@@ -339,6 +357,23 @@ class EditoraAgentTest {
                 assertEquals("Read a.txt", host.text(AcpJson.UpdateKind.TOOL_CALL));
                 assertEquals("completed", host.text(AcpJson.UpdateKind.TOOL_CALL_UPDATE));
                 assertEquals("It says one, two.", host.text(AcpJson.UpdateKind.AGENT_MESSAGE));
+                AcpJson.ToolCall row = host.updates.stream()
+                        .filter(u -> u.kind() == AcpJson.UpdateKind.TOOL_CALL)
+                        .findFirst()
+                        .orElseThrow()
+                        .toolCall();
+                assertNotNull(row);
+                assertEquals("c1", row.id());
+                assertEquals("read", row.kind());
+                assertEquals(
+                        List.of(new AcpJson.Location(
+                                dir.toAbsolutePath()
+                                        .normalize()
+                                        .resolve("a.txt")
+                                        .toString(),
+                                null)),
+                        row.locations(),
+                        "the row links the file it read");
 
                 assertTrue(server.requests.get(0).has("tools"), "the model is offered the tools");
                 List<JsonNode> second = messages(server.requests.get(1));

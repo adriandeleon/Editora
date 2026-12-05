@@ -77,8 +77,8 @@ class AgentPanelBudgetFxTest {
                 panel.appendChunk(chunk);
             }
             panel.appendLine("done"); // finalizes the reply
-            VBox wrapper = (VBox) transcript(panel).getChildren().get(0);
-            String shown = textOf(wrapper);
+            Node reply = transcript(panel).getChildren().get(0);
+            String shown = textOf(reply);
             assertTrue(shown.length() <= AgentPanel.MAX_ENTRY_CHARS + 100, "kept " + shown.length());
             assertTrue(shown.contains(tr("output.charactersCut", 20 * chunk.length() - AgentPanel.MAX_ENTRY_CHARS)));
             assertTrue(panel.transcriptChars() <= AgentPanel.MAX_ENTRY_CHARS + 100 + 4);

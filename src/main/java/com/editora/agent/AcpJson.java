@@ -220,7 +220,40 @@ public final class AcpJson {
 
     /** One parsed {@code session/update} notification. {@code planEntries} is non-empty only for
      *  {@link UpdateKind#PLAN}; {@code sessionId} is null when the agent's notification named none. */
-    public record Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {}
+    public record Update(
+            @Nullable String sessionId,
+            UpdateKind kind,
+            String text,
+            List<PlanEntry> planEntries,
+            @Nullable ToolCall toolCall) {
+
+        public Update(@Nullable String sessionId, UpdateKind kind, String text, List<PlanEntry> planEntries) {
+            this(sessionId, kind, text, planEntries, null);
+        }
+    }
+
+    /**
+     * A {@code tool_call} or {@code tool_call_update} as the panel shows it, keyed by {@code id}. In an update a
+     * null field (and an empty list or output) means "unchanged": an agent sends only what changed.
+     *
+     * @param kind {@code read}, {@code edit}, {@code delete}, {@code move}, {@code search}, {@code execute},
+     *     {@code think}, {@code fetch}, {@code switch_mode} or {@code other}
+     * @param status {@code pending}, {@code in_progress}, {@code completed} or {@code failed}
+     * @param locations the files it reads or changes
+     * @param output the text of its {@code content} blocks, joined; a diff block is named by its path
+     * @param command the command it runs, for an {@code execute} call that says so in {@code rawInput}
+     */
+    public record ToolCall(
+            String id,
+            @Nullable String title,
+            @Nullable String kind,
+            @Nullable String status,
+            List<Location> locations,
+            String output,
+            @Nullable String command) {}
+
+    /** A file a tool call touches, with its 1-based line when known. */
+    public record Location(String path, @Nullable Integer line) {}
 
     /** A permission option offered by {@code session/request_permission}. */
     public record PermissionOption(String optionId, String name, String kind) {}
@@ -256,9 +289,15 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_MESSAGE, contentText(update), List.of());
             case "agent_thought_chunk" ->
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
-            case "tool_call" -> new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of());
+            case "tool_call" ->
+                new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of(), toolCall(update));
             case "tool_call_update" ->
-                new Update(sessionId, UpdateKind.TOOL_CALL_UPDATE, textOrEmpty(update, "status"), List.of());
+                new Update(
+                        sessionId,
+                        UpdateKind.TOOL_CALL_UPDATE,
+                        textOrEmpty(update, "status"),
+                        List.of(),
+                        toolCall(update));
             case "plan" -> new Update(sessionId, UpdateKind.PLAN, planText(update), parsePlanEntries(update));
             case "current_mode_update" ->
                 new Update(sessionId, UpdateKind.MODE_CHANGED, textOrEmpty(update, "currentModeId"), List.of());
@@ -397,6 +436,80 @@ public final class AcpJson {
             return title;
         }
         return textOrEmpty(update, "kind");
+    }
+
+    /** Most characters of a tool call's output kept for the panel: it shows a preview, not the whole result. */
+    static final int MAX_TOOL_OUTPUT_CHARS = 20_000;
+
+    /** The structured form of a {@code tool_call} or {@code tool_call_update}; null when it names no call. */
+    static @Nullable ToolCall toolCall(JsonNode update) {
+        String id = textOf(update, "toolCallId");
+        if (id == null) {
+            return null;
+        }
+        List<Location> locations = new ArrayList<>();
+        JsonNode locs = update.get("locations");
+        if (locs != null && locs.isArray()) {
+            for (JsonNode l : locs) {
+                String path = textOf(l, "path");
+                if (path != null && !path.isEmpty()) {
+                    JsonNode line = l.get("line");
+                    locations.add(new Location(path, line != null && line.canConvertToInt() ? line.asInt() : null));
+                }
+            }
+        }
+        StringBuilder output = new StringBuilder();
+        JsonNode content = update.get("content");
+        if (content != null && content.isArray()) {
+            for (JsonNode block : content) {
+                String piece = switch (textOrEmpty(block, "type")) {
+                    case "content" -> textOf(block.get("content"), "text");
+                    case "diff" -> textOf(block, "path");
+                    default -> null;
+                };
+                if (piece == null || piece.isEmpty()) {
+                    continue;
+                }
+                if ("diff".equals(textOf(block, "type"))) {
+                    boolean known = false;
+                    for (Location l : locations) {
+                        known |= l.path().equals(piece);
+                    }
+                    if (!known) {
+                        locations.add(new Location(piece, null));
+                    }
+                    continue;
+                }
+                if (output.length() > 0) {
+                    output.append('\n');
+                }
+                output.append(piece);
+                if (output.length() > MAX_TOOL_OUTPUT_CHARS) {
+                    output.setLength(MAX_TOOL_OUTPUT_CHARS);
+                    output.append('…');
+                    break;
+                }
+            }
+        }
+        JsonNode cmd = update.path("rawInput").path("command");
+        String command = null;
+        if (cmd.isTextual()) {
+            command = cmd.asText();
+        } else if (cmd.isArray()) {
+            StringBuilder joined = new StringBuilder();
+            for (JsonNode part : cmd) {
+                joined.append(joined.length() == 0 ? "" : " ").append(part.asText());
+            }
+            command = joined.toString();
+        }
+        return new ToolCall(
+                id,
+                textOf(update, "title"),
+                textOf(update, "kind"),
+                textOf(update, "status"),
+                List.copyOf(locations),
+                output.toString(),
+                command);
     }
 
     private static String planText(JsonNode update) {

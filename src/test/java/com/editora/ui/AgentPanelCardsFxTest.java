@@ -1,0 +1,283 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Labeled;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+
+import com.editora.agent.AcpJson;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The transcript shows tool calls as cards kept up to date, thoughts closed to a line, and prompts as turns. */
+@Tag("fx")
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
+class AgentPanelCardsFxTest {
+
+    @BeforeAll
+    static void bootToolkit() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    private final AtomicLong now = new AtomicLong();
+    private final List<AcpJson.Location> opened = new ArrayList<>();
+
+    private AgentPanel panel() {
+        AgentPanel panel = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
+        panel.setNanoClock(now::get);
+        panel.setOnOpenLocation(opened::add);
+        return panel;
+    }
+
+    private static VBox transcript(AgentPanel panel) {
+        return FxTestSupport.field(panel, "transcriptBox");
+    }
+
+    private static AcpJson.ToolCall call(String id, String title, String kind, String status) {
+        return new AcpJson.ToolCall(id, title, kind, status, List.of(), "", null);
+    }
+
+    private static AcpJson.ToolCall status(String id, String status) {
+        return new AcpJson.ToolCall(id, null, null, status, List.of(), "", null);
+    }
+
+    @Test
+    void aToolCallIsOneCardUpdatedInPlaceWithItsStatusAndTime() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(call("t1", "Read Foo.java", "read", "in_progress"));
+            AgentToolCard card = panel.toolCard("t1");
+            assertNotNull(card);
+            assertEquals("running", AgentToolCard.styleOf(card.status()));
+            assertTrue(card.getStyleClass().contains("running"));
+
+            now.set(400_000_000L);
+            panel.toolCall(new AcpJson.ToolCall(
+                    "t1", null, null, "completed", List.of(new AcpJson.Location("/p/Foo.java", 3)), "class Foo", null));
+            assertEquals(1, transcript(panel).getChildren().size(), "the update changed the card, added nothing");
+            assertSame(card, panel.toolCard("t1"));
+            assertTrue(card.getStyleClass().contains("completed"));
+            assertFalse(card.getStyleClass().contains("running"));
+            assertTrue(textOf(card).contains("Read Foo.java"), textOf(card));
+            assertTrue(textOf(card).contains("✓ 0.4 s"), textOf(card));
+            assertFalse(card.expanded(), "a call that worked stays one line");
+            assertEquals(
+                    tr("agent.tool.accessibleClosed", "Read Foo.java", tr("agent.tool.status.completed")),
+                    card.accessibleName());
+        });
+    }
+
+    @Test
+    void openingACardShowsItsFilesAsLinksAndItsOutput() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            AcpJson.Location where = new AcpJson.Location("/p/src/Foo.java", 12);
+            panel.toolCall(
+                    new AcpJson.ToolCall("t", "Find Foo", "search", "completed", List.of(where), "3 hits", null));
+            AgentToolCard card = panel.toolCard("t");
+            assertFalse(textOf(card).contains("3 hits"), "closed: the output is not laid out");
+            card.setExpanded(true);
+            assertTrue(textOf(card).contains("Foo.java:12"), textOf(card));
+            assertTrue(textOf(card).contains("3 hits"), textOf(card));
+            com.editora.editor.PressableLabel link =
+                    (com.editora.editor.PressableLabel) card.lookup(".agent-tool-location");
+            assertNotNull(link);
+            link.fire();
+            assertEquals(List.of(where), opened);
+        });
+    }
+
+    @Test
+    void aFailedCallOpensByItself() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(call("t", "Edit Foo.java", "edit", "in_progress"));
+            panel.toolCall(new AcpJson.ToolCall("t", null, null, "failed", List.of(), "no match for old_text", null));
+            AgentToolCard card = panel.toolCard("t");
+            assertTrue(card.expanded());
+            assertTrue(card.getStyleClass().contains("failed"));
+            assertTrue(textOf(card).contains("no match for old_text"));
+        });
+    }
+
+    @Test
+    void anUpdateForACallNotSeenStartsItsCard() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(status("late", "completed"));
+            assertNotNull(panel.toolCard("late"));
+            assertTrue(textOf(panel.toolCard("late")).contains(tr("agent.tool.untitled")));
+        });
+    }
+
+    @Test
+    void anExecuteCallShowsItsCommand() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(new AcpJson.ToolCall("t", "Terminal", "execute", "in_progress", List.of(), "", "ls -la"));
+            assertTrue(textOf(panel.toolCard("t")).contains("ls -la"), textOf(panel.toolCard("t")));
+        });
+    }
+
+    @Test
+    void theEndOfATurnStopsCallsLeftRunning() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.setBusy(true);
+            panel.toolCall(call("a", "Read A", "read", "in_progress"));
+            panel.toolCall(call("b", "Read B", "read", "completed"));
+            panel.setBusy(false);
+            assertEquals("cancelled", panel.toolCard("a").status());
+            assertEquals("completed", panel.toolCard("b").status());
+        });
+    }
+
+    @Test
+    void aThoughtIsOneClosedLineThatSaysHowLongItTookOnceTheAnswerStarts() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.appendThought("Let me look ");
+            panel.appendThought("at Foo first.");
+            List<Node> entries = transcript(panel).getChildren();
+            assertEquals(1, entries.size(), "the chunks share one thought");
+            AgentThoughtBlock thought = (AgentThoughtBlock) entries.get(0);
+            assertEquals(tr("agent.thinking"), thought.titleText());
+            assertFalse(textOf(thought).contains("Let me look"), "closed: the text is not laid out");
+
+            now.set(2_000_000_000L);
+            panel.appendChunk("Foo is a class.");
+            assertEquals(tr("agent.thoughtFor", "2.0 s"), thought.titleText());
+            assertEquals("Let me look at Foo first.", thought.text());
+            thought.setExpanded(true);
+            assertTrue(textOf(thought).contains("Let me look at Foo first."));
+
+            panel.appendThought("Now Bar.");
+            assertEquals(3, entries.size(), "a thought after the answer is a new one");
+        });
+    }
+
+    @Test
+    void aPromptIsATurnWithTheContextUnderIt() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.appendUserPrompt("Rename Foo", "Active file: Foo.java (line 3)");
+            Node turn = transcript(panel).getChildren().get(0);
+            assertTrue(turn.getStyleClass().contains("agent-user-turn"));
+            assertEquals(tr("agent.you") + "Rename Foo" + "Active file: Foo.java (line 3)", textOf(turn));
+            panel.appendUserPrompt("Again", null);
+            assertEquals(
+                    tr("agent.you") + "Again",
+                    textOf(transcript(panel).getChildren().get(1)));
+        });
+    }
+
+    @Test
+    void theLastAnswerIsItsMarkdownWhileStreamingAndOnceFinished() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            assertNull(panel.lastAnswer());
+            panel.appendUserPrompt("Hi", null);
+            panel.appendChunk("**Hello** ");
+            assertEquals("**Hello** ", panel.lastAnswer(), "while it streams");
+            panel.appendChunk("there");
+            panel.toolCall(call("t", "Read", "read", "completed"));
+            assertEquals("**Hello** there", panel.lastAnswer(), "finished, past a tool card");
+            panel.appendChunk("Second.");
+            panel.setBusy(false);
+            assertEquals("Second.", panel.lastAnswer());
+        });
+    }
+
+    @Test
+    void scrollingUpStopsFollowingTheEndAndJumpBringsItBack() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            Scene scene = new Scene(panel, 400, 300);
+            for (int i = 0; i < 60; i++) {
+                panel.appendLine("line " + i);
+            }
+            panel.applyCss();
+            panel.layout();
+            javafx.scene.control.ScrollPane scroll = FxTestSupport.field(panel, "transcriptScroll");
+            assertTrue(panel.followsTail());
+            assertFalse(panel.jumpShown());
+
+            scroll.setVvalue(0.2); // the user scrolls up to read
+            assertFalse(panel.followsTail());
+            assertTrue(panel.jumpShown());
+
+            panel.scrollToEnd();
+            assertTrue(panel.followsTail());
+            assertFalse(panel.jumpShown());
+            assertEquals(scroll.getVmax(), scroll.getVvalue());
+            assertNotNull(scene);
+        });
+    }
+
+    @Test
+    void cardsTrimmedFromTheTranscriptAreForgotten() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(call("old", "Read", "read", "completed"));
+            for (int i = 0; i < 2_100; i++) {
+                panel.appendLine("l" + i);
+            }
+            assertNull(panel.toolCard("old"), "its card was trimmed, so an update for it starts a new one");
+        });
+    }
+
+    @Test
+    void pureHelpersSayStatusDurationAndPlace() {
+        assertEquals("✓", AgentToolCard.glyphFor("completed"));
+        assertEquals("✗", AgentToolCard.glyphFor("failed"));
+        assertEquals("…", AgentToolCard.glyphFor("in_progress"));
+        assertEquals("○", AgentToolCard.glyphFor("pending"));
+        assertEquals("running", AgentToolCard.styleOf("whatever"));
+        assertEquals("0.0 s", AgentToolCard.duration(0));
+        assertEquals("9.5 s", AgentToolCard.duration(9_500_000_000L));
+        assertEquals("12 s", AgentToolCard.duration(12_000_000_000L));
+        assertEquals("2 min 5 s", AgentToolCard.duration(125_000_000_000L));
+        assertEquals("Foo.java:4", AgentToolCard.locationText(new AcpJson.Location("/a/b/Foo.java", 4)));
+        assertEquals("Foo.java", AgentToolCard.locationText(new AcpJson.Location("Foo.java", null)));
+    }
+
+    private static String textOf(Node node) {
+        StringBuilder out = new StringBuilder();
+        collect(node, out);
+        return out.toString();
+    }
+
+    private static void collect(Node node, StringBuilder out) {
+        if (!node.isVisible()) {
+            return;
+        }
+        if (node instanceof Text text) {
+            out.append(text.getText());
+        } else if (node instanceof Labeled labeled) {
+            if (labeled.getText() != null) {
+                out.append(labeled.getText());
+            }
+            if (labeled.getGraphic() != null) {
+                collect(labeled.getGraphic(), out);
+            }
+        } else if (node instanceof javafx.scene.Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                collect(child, out);
+            }
+        }
+    }
+}

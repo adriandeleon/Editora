@@ -1606,6 +1606,7 @@ final class WindowCommandRegistrar {
                                         v -> host.config().getSettings().setAgentEditoraTools(v),
                                         () -> {})));
         host.registry().register(Command.of("agent.addSelection", host.agentCoordinator()::addSelectionToPrompt));
+        host.registry().register(Command.of("agent.copyLastAnswer", host.agentCoordinator()::copyLastAnswer));
         host.registry().register(Command.of("agent.stop", host.agentCoordinator()::stopTurn));
         host.registry().register(Command.of("agent.selectModel", host.agentCoordinator()::pickModel));
         host.registry().register(Command.of("agent.selectMode", host.agentCoordinator()::pickMode));
