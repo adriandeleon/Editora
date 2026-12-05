@@ -31,6 +31,10 @@ final class ProjectMapDocCard extends MapFloatingCard {
     private int line = -1;
     private @Nullable String name;
     private String markdown = "";
+    /** Whether it shows an AI explanation (Map gaps round 3, item 7) rather than Quick Documentation. */
+    private boolean explanation;
+
+    private Consumer<String> linkOpener = url -> {};
 
     ProjectMapDocCard() {
         super("project-map-doc-card", Icons.documentation(), MIN_WIDTH, MIN_HEIGHT);
@@ -49,6 +53,38 @@ final class ProjectMapDocCard extends MapFloatingCard {
      * line} of {@code file}, from its first line; links open through {@code openUrl}.
      */
     void show(Path file, int line, @Nullable String name, String markdown, Consumer<String> openUrl) {
+        explanation = false;
+        fill(file, line, name, markdown, openUrl);
+    }
+
+    /**
+     * Shows the AI's explanation of {@code name} — a file, a declaration or a folder of {@code file} — as it starts:
+     * {@code markdown}, the answer so far; {@link #updateExplanation} follows it as it streams.
+     */
+    void showExplanation(Path file, String name, String markdown, Consumer<String> openUrl) {
+        explanation = true;
+        fill(file, -1, name, markdown, openUrl);
+    }
+
+    /** The explanation streamed on: {@code markdown}, all of it so far; the card stays where it was scrolled. */
+    void updateExplanation(String markdown) {
+        if (!explanation) {
+            return;
+        }
+        double scrolled = scroll.getVvalue();
+        this.markdown = markdown;
+        Consumer<String> openUrl = linkOpener;
+        scroll.setContent(MarkdownRenderer.renderedLater(markdown, ast -> MarkdownRenderer.renderPopup(ast, openUrl)));
+        scroll.setVvalue(scrolled);
+    }
+
+    /** Whether it shows an AI explanation. */
+    boolean explanation() {
+        return explanation;
+    }
+
+    private void fill(Path file, int line, @Nullable String name, String markdown, Consumer<String> openUrl) {
+        linkOpener = openUrl;
         this.file = file;
         this.line = line;
         this.name = name == null || name.isBlank() ? null : name;
@@ -63,6 +99,9 @@ final class ProjectMapDocCard extends MapFloatingCard {
     @Override
     String title() {
         String shown = name;
+        if (explanation) {
+            return tr("project.map.explain.title", shown == null ? "" : shown);
+        }
         return shown == null ? tr("project.map.doc.titleUnnamed") : tr("project.map.doc.title", shown);
     }
 

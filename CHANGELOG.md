@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
+  and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
+  Documentation card beside it. Encrypted files are never sent.
 - **Test coverage on the Project Map.** While code coverage is on and a report is found, the files and folders it speaks
   of have a thin green-and-red stripe for the share of their lines the tests ran, with the percentage and line counts
   in their tooltip, and a card's gutter has the editor's coverage stripe. The Map finds a report's files in the

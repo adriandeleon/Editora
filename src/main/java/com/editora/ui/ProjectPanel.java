@@ -1681,6 +1681,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                                 : tr("project.map.status.searchingHost", host));
     }
 
+    /** The window's AI, for the Map's Explain with AI on cards and folder rows (Map gaps round 3, item 7). */
+    void setMapAi(ProjectMapView.MapAi ai) {
+        toMap("ai", () -> mapView().setMapAi(ai));
+    }
+
     /** The editor's coverage report, for the Map's rows and cards (Map gaps round 3, item 8). */
     void setMapCoverage(CoverageReport report) {
         toMap("coverage", () -> mapView().setCoverage(report));
