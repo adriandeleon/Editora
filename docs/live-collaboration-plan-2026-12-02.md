@@ -613,6 +613,18 @@ not merged.
        is what counts): a key in a 10,000-line buffer, median 10.4 ms with no session, 10.3 ms shared with a guest
        in one process, 8.2 ms with a guest over TLS; a guest's key reached the host's buffer in 20 ms median over
        loopback (both ends on one FX thread here). Sharing adds nothing measurable to the host's typing.
+     - *Two real machines* (2026-12-04, this Linux machine and a MacBook Pro on the same Wi-Fi, a probe of the
+       network layer with no window — TLS, the handshake with a key proof, a shared document, random edits both ways):
+       - Direct: the guest on the Mac joined in 497 ms (TCP, TLS, key proof, admission); an edit until the host's ack
+         took 4.3 ms median (p95 6.9, max 18.7); 40 s of concurrent random edits (989 by the host, 985 by the guest)
+         ended in the same text on both machines (same SHA-256).
+       - Through an SSH host, the Mac's own OpenSSH: host and guest each logged in with Editora's SSH layer (the
+         `mac` entry of `~/.ssh/config`, its key), the host forwarded the Mac's port back to its session on loopback,
+         the guest forwarded a local port to it; joined in 697 ms, a round trip 16 ms median (p95 37: each edit
+         crosses the Wi-Fi to the Mac and back twice), 30 s of concurrent edits (738 and 844) ended identical.
+       - Found on the way, not Live Collab's: Editora's SSH layer looks a host up in `known_hosts` by the case
+         `~/.ssh/config` gives (`HostName Adrians-MacBook-Pro.local`), where OpenSSH lowercases it, so a host
+         OpenSSH trusts is asked about as unknown.
      - All eight catalogs were filled phase by phase; the translations need a native speaker's review, like every
        other string.
 4. **After v1** — rename, code actions and formatting from guests (they write files: they need their own
