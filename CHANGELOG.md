@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
+  **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
+  duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
+  artifacts archive, with sizes, and downloads the one you pick by its job's id (`glab api
+  projects/:fullpath/jobs/<id>/artifacts`), then unpacks it into a folder you choose. An archive with an entry that
+  would land outside that folder is refused whole; expired ones are listed but not downloaded. Also from the palette:
+  **GitLab: Show Jobs of Selected Pipeline** and **GitLab: Download Artifacts of Selected Pipeline**.
 - **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
   **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
   IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
@@ -165,10 +172,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
-  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
-  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
-  opening a project or expanding a folder. Now only that folder is listed again.
+- **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
+  Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
+  chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was
+  swallowed. A list's own keys now reach it, whatever the keymap binds them to.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as
@@ -177,6 +184,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that answer the browser, so on a 4-core machine four of them at once left every other request (stylesheets, the
   reload poll) waiting until they were ready. Pages are now prepared on threads of their own, and finding where the
   live-reload script goes is many times faster.
+- **A file made just as a folder starts being watched no longer rebuilds the whole project tree.** A folder is
+  watched a moment after it is listed, and what came or went in between is found by listing it again; that difference
+  was taken for a lost batch of events, so the tree was rebuilt from the root, as after a first save right after
+  opening a project or expanding a folder. Now only that folder is listed again.
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now

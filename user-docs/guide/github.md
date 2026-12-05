@@ -409,7 +409,7 @@ artifact's name, and the status bar says where. An artifact past its retention
 days is listed as *expired* and isn't downloaded, since GitHub no longer has its
 files.
 
-Both are GitHub's; GitLab's jobs and artifacts aren't wired up yet.
+GitLab's pipelines have both too; see [GitLab](/docs/gitlab#a-pipelines-jobs-and-artifacts).
 
 ## CI checks in the status bar
 

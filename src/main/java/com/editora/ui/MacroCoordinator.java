@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 import javafx.application.Platform;
 import javafx.event.EventHandler;
@@ -98,6 +99,12 @@ final class MacroCoordinator implements MacroCapture {
      * it, as it waits for a prompt or an overlay, so a replay lands where the live keys did (PERF-01, Pauta 6.2.0).
      */
     BooleanSupplier workPending = () -> false;
+
+    /**
+     * The clock a replay's slices and waits are timed by, in nanoseconds. TEST SEAM: a test sets one that moves a
+     * fixed step per reading, so a replay yields after the same steps however fast or slow the machine is.
+     */
+    LongSupplier clock = System::nanoTime;
 
     private final Ops ops;
     private final CommandRegistry registry;
@@ -659,7 +666,7 @@ final class MacroCoordinator implements MacroCapture {
             if (run != this) {
                 return;
             }
-            long sliceStart = System.nanoTime();
+            long sliceStart = clock.getAsLong();
             long budget = async ? SLICE_NANOS : FIRST_SLICE_NANOS;
             try {
                 while (true) {
@@ -673,7 +680,7 @@ final class MacroCoordinator implements MacroCapture {
                         return;
                     }
                     MacroReplay.Readiness ready = readiness(step);
-                    long now = System.nanoTime();
+                    long now = clock.getAsLong();
                     if (ready != MacroReplay.Readiness.READY) {
                         if (waitingSince == 0) {
                             waitingSince = now;
@@ -690,7 +697,7 @@ final class MacroCoordinator implements MacroCapture {
                     waitingSince = 0;
                     player.advance();
                     deliver(step);
-                    if (System.nanoTime() - sliceStart > budget) {
+                    if (clock.getAsLong() - sliceStart > budget) {
                         pause(true);
                         return;
                     }

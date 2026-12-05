@@ -7,7 +7,10 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import javafx.scene.Node;
+import javafx.scene.input.KeyCharacterCombination;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
@@ -38,6 +41,22 @@ class KeyDispatcherTest {
     @Test
     void modifierOrderIsControlMetaShift() {
         assertEquals("C-S-p", KeyDispatcher.chord(press(KeyCode.P, true, true, false, false)));
+    }
+
+    /** A key combination is named as the same keys pressed would be, so a component can claim it by that name. */
+    @Test
+    void aKeyCombinationIsNamedAsItsPress() {
+        KeyCombination altG = new KeyCodeCombination(KeyCode.G, KeyCombination.ALT_DOWN);
+        assertEquals(
+                KeyDispatcher.chord(press(KeyCode.G, false, false, true, false)), KeyDispatcher.chord(altG, false));
+        assertEquals("M-g", KeyDispatcher.chord(altG, true), "Option on macOS is Alt as well");
+        KeyCombination all = new KeyCodeCombination(
+                KeyCode.ENTER, KeyCombination.CONTROL_DOWN, KeyCombination.ALT_DOWN, KeyCombination.SHIFT_DOWN);
+        assertEquals("C-M-S-enter", KeyDispatcher.chord(all, false));
+        KeyCombination shortcut = new KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN);
+        assertEquals("C-k", KeyDispatcher.chord(shortcut, false));
+        assertEquals("Cmd-k", KeyDispatcher.chord(shortcut, true));
+        assertNull(KeyDispatcher.chord(new KeyCharacterCombination("g", KeyCombination.ALT_DOWN), false));
     }
 
     @Test

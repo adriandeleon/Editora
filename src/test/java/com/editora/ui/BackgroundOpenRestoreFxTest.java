@@ -75,6 +75,11 @@ class BackgroundOpenRestoreFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        c = null;
+        workflows = null;
+        registry = null;
+        config = null;
     }
 
     @Test
