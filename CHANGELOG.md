@@ -145,6 +145,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Markdown preview at its end stays exactly at its end through a re-render.** On macOS a re-render that kept the
+  reader's place came back a pixel short of the end.
+- **Closing a window while it looks for a markdownlint config no longer throws.** A look that answered after the window
+  closed asked for a lint it could no longer run.
+
 - **A window closed while a long file was being highlighted is released from memory at once.** Highlighting runs one
   file of a language at a time, and a closed tab's highlight still waiting its turn kept the tab, and its whole
   window, in memory until the files of the same language ahead of it (in any window) were done. A closed tab now
