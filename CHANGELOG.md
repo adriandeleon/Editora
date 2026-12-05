@@ -186,6 +186,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A screen reader names each commit in the interactive rebase list** (its action, hash and subject); the rows had
+  no name.
+
+- **A Markdown preview at its end stays exactly at its end through a re-render.** On macOS a re-render that kept the
+  reader's place came back a pixel short of the end.
+- **Closing a window while it looks for a markdownlint config no longer throws.** A look that answered after the window
+  closed asked for a lint it could no longer run.
+
 - **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
   Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
   chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was

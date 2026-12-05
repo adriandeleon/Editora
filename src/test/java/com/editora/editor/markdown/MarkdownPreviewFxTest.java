@@ -664,6 +664,42 @@ class MarkdownPreviewFxTest {
         });
     }
 
+    /**
+     * A reader at the end stays exactly there through a re-render. The render the opened text's settled edit asks for
+     * landed after Go to End on macOS CI and kept the place through a source line, which came back a pixel short
+     * (goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.999894, twice).
+     */
+    @Test
+    void aRerenderAtTheEndStaysAtTheEnd() throws Exception {
+        StringBuilder md = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            md.append("Paragraph ")
+                    .append(i)
+                    .append(' ')
+                    .append("word ".repeat(i >= 100 ? 150 : 1))
+                    .append("\n\n");
+        }
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(md.toString());
+            stage[0] = EditorFx.show(ref[0], 600, 400);
+        });
+        EditorBuffer buffer = ref[0];
+        open(buffer, MarkdownViewMode.PREVIEW);
+        EditorFx.onFx(() -> assertTrue(buffer.scrollPreview(Double.POSITIVE_INFINITY)));
+        EditorFx.awaitPulses(3);
+        for (int i = 0; i < 3; i++) {
+            rerender(buffer, () -> {});
+            EditorFx.awaitPulses(2);
+            EditorFx.onFx(() -> assertEquals(1.0, pane(buffer).getVvalue(), 0.0, "still exactly at the end"));
+        }
+        EditorFx.onFx(() -> {
+            stage[0].close();
+            buffer.dispose();
+        });
+    }
+
     @Test
     void aModeSwitchAndARerenderKeepTheReadersPlace() throws Exception {
         EditorBuffer[] ref = new EditorBuffer[1];

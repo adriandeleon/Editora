@@ -83,6 +83,25 @@ public final class MarkdownLintService {
         long mine = gen.incrementAndGet();
         latest.put(key, mine);
         Set<String> off = disabled == null ? Set.of() : Set.copyOf(disabled);
+        if (exec.isShutdown()) {
+            return; // the window closed: a lint asked by a look that answered late has nothing to report to
+        }
+        try {
+            submit(key, mine, source, off, options, targets, onResult);
+        } catch (java.util.concurrent.RejectedExecutionException closedMeanwhile) {
+            // shut down between the check and the submit: as above (MainControllerWindowFxTest on macOS CI threw
+            // this on the FX thread from a markdownlint config look that answered after its window closed)
+        }
+    }
+
+    private void submit(
+            Object key,
+            long mine,
+            String source,
+            Set<String> off,
+            MarkdownLintOptions options,
+            MarkdownLint.@Nullable LinkTargets targets,
+            Consumer<List<MarkdownLint.Diagnostic>> onResult) {
         exec.submit(() -> {
             if (!isLatest(key, mine)) {
                 return; // superseded while queued: skip the scan as well as the delivery

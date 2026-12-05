@@ -108,12 +108,29 @@ class DebugSessionFlowFxTest {
             set(manager, "debugFile", file);
             FxTestSupport.call(manager, "setState", new Class<?>[] {DapManager.State.class}, DapManager.State.RUNNING);
         });
-        return adapter.awaitSession();
+        lastSession = adapter.awaitSession();
+        return lastSession;
     }
 
+    /** The adapter side of the session {@link #connect} made last, for a failure to say what it was asked. */
+    private FakeDebugAdapter.Session lastSession;
+
     private void awaitState(DapManager.State wanted) throws Exception {
-        EventuallyFx.untilOnFx(
-                "the session never became " + wanted, Duration.ofSeconds(10), () -> manager.state() == wanted);
+        try {
+            EventuallyFx.untilOnFx(
+                    "the session never became " + wanted, Duration.ofSeconds(10), () -> manager.state() == wanted);
+        } catch (AssertionError e) {
+            // macOS CI once waited past 10 s for a stop that takes 0.7 s: say where the stop got to.
+            FakeDebugAdapter.Session s = lastSession;
+            String where = FxTestSupport.callOnFx(() -> "state=" + manager.state()
+                    + " stoppedThreads=" + FxTestSupport.field(manager, "stoppedThreads")
+                    + " stopCount=" + FxTestSupport.field(manager, "stopCount"));
+            throw new AssertionError(
+                    e.getMessage() + "; " + where + "; the adapter was asked: "
+                            + (s == null ? "(no session)" : s.requests)
+                            + "; the FX thread is in:" + FxTestSupport.fxThreadStack(),
+                    e);
+        }
         FxTestSupport.drainFx();
     }
 

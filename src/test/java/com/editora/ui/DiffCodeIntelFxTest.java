@@ -71,6 +71,7 @@ class DiffCodeIntelFxTest {
             assertEquals(file.toRealPath(), onFx(pane::localFile).toRealPath());
 
             assertNull(onFx(() -> fx.controller.diffIntel.at()), "the keyboard is not on the file side yet");
+            FocusProbe.untilInWindow(onFx(pane::localArea), "the file side");
             FocusProbe focus = FxTestSupport.callOnFx(() -> {
                 var area = pane.localArea();
                 FocusProbe asked = FocusProbe.request(area);
@@ -122,6 +123,7 @@ class DiffCodeIntelFxTest {
             }
             int b = rowOfB;
             int c = rowOfC;
+            FocusProbe.untilInWindow(left, "the revision side");
             FocusProbe focus = FxTestSupport.callOnFx(() -> {
                 FocusProbe asked = FocusProbe.request(left);
                 left.moveTo(b, 0); // "b": unchanged, the file's line 3 (after "new")
@@ -154,6 +156,7 @@ class DiffCodeIntelFxTest {
             }
             int add = added;
             int rem = removed;
+            FocusProbe.untilInWindow(unified, "the unified view");
             FocusProbe unifiedFocus = FxTestSupport.callOnFx(() -> {
                 FocusProbe asked = FocusProbe.request(unified);
                 unified.moveTo(add, 1);
@@ -200,6 +203,7 @@ class DiffCodeIntelFxTest {
             Await.until(() -> onFx(() -> FxTestSupport.field(pane, "rightArea") != null), "the sides are built");
             boolean[] folded = onFx(() -> FxTestSupport.field(pane, "sideCollapsed"));
             assertTrue(folded.length > 0 && folded[0], "the first rows are folded away");
+            FocusProbe.untilInWindow(onFx(pane::localArea), "the file side");
             FocusProbe focus = FxTestSupport.callOnFx(() -> {
                 var area = pane.localArea();
                 FocusProbe asked = FocusProbe.request(area);

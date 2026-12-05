@@ -131,6 +131,7 @@ class DiffCodeIntelRevisionFxTest {
         DiffViewerPane pane = onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane());
         Await.until(() -> onFx(() -> FxTestSupport.field(pane, "leftArea") != null), "the sides are built");
         CodeArea left = onFx(() -> FxTestSupport.field(pane, "leftArea"));
+        FocusProbe.untilInWindow(left, "the revision side"); // built is not shown: see untilInWindow
         int row = rowOf(pane, line);
         FocusProbe focus = FxTestSupport.callOnFx(() -> {
             FocusProbe asked = FocusProbe.request(left);
