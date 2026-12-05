@@ -282,6 +282,30 @@ final class TerminalCoordinator {
         panel().newTerminal(dir);
     }
 
+    /**
+     * Types {@code command} at the current terminal's prompt without running it (AI: Shell Command from
+     * Description). With no terminal ready, it opens one and returns false: the caller puts the command on the
+     * clipboard instead, since a new shell takes a moment to start.
+     */
+    boolean typeCommand(String command) {
+        TerminalPanel shown = panel;
+        if (shown != null && shown.hasAnyTerminals()) {
+            Tab current = shown.currentTab();
+            if (current != null && !shown.isInEditor(current)) {
+                ops.showToolWindow();
+            }
+            if (shown.typeIntoCurrent(command)) {
+                return true;
+            }
+        }
+        ops.showToolWindow();
+        TerminalPanel p = panel();
+        if (!p.hasTerminals()) {
+            p.newTerminal();
+        }
+        return false;
+    }
+
     /** {@code terminal.find}: the find bar over the selected terminal (opening the window, and a shell, if needed). */
     void find() {
         TerminalPanel shown = panel;

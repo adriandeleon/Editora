@@ -8,8 +8,12 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import javafx.animation.PauseTransition;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.util.Duration;
 
 import com.editora.agent.AcpAgentRegistry;
@@ -21,7 +25,10 @@ import com.editora.ai.AiService;
 import com.editora.ai.AiStop;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.github.Forge;
+import com.editora.text.LspDiagnostic;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional.Bias;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -63,6 +70,35 @@ final class AiCoordinator {
 
         /** Shows/hides the Commit tool window's "Generate Commit Message" (AI) button. */
         void setCommitAiAvailable(boolean available);
+
+        // The actions added after the first three: no-ops by default, so a window (or test) without them still builds.
+
+        /** Fetches {@code git diff base...HEAD} off-thread; delivers the diff (or null on failure) on FX. */
+        default void branchDiff(Path root, String base, Consumer<@Nullable String> onResult) {
+            onResult.accept(null);
+        }
+
+        /** Whether the active buffer's language server can rename the symbol under the caret. */
+        default boolean canRenameSymbol() {
+            return false;
+        }
+
+        /** Starts the language server's rename of the symbol under the caret, its prompt holding {@code suggested}. */
+        default void renameSymbol(String suggested) {}
+
+        /** Opens the editor's Find bar on {@code pattern} with regular expressions on. */
+        default void findWithRegex(String pattern) {}
+
+        /**
+         * Types {@code command} at the terminal's prompt without running it; false (after opening a terminal) when
+         * none was ready to take it.
+         */
+        default boolean typeInTerminal(String command) {
+            return false;
+        }
+
+        /** Opens the forge's create-PR form with its description being written by AI. */
+        default void createPrWithAi() {}
     }
 
     private final CoordinatorHost host;
@@ -452,13 +488,432 @@ final class AiCoordinator {
                 + ":** " + usedModel + "\n";
     }
 
-    // --- ai.rewriteSelection --------------------------------------------------------------------------
+    // --- ai.rewriteSelection and the preset rewrites (Fix, Simplify, Add Types, Convert) ---------------------
+
+    /** A selection an action replaces: where it is and the text it held when the action started. */
+    private record Target(EditorBuffer buffer, CodeArea area, int start, int end, String text) {}
+
+    /**
+     * The active buffer's selection, when an AI action may replace it (an editable, unencrypted buffer; a selection
+     * small enough to send whole); otherwise null, with the status saying why.
+     */
+    private @Nullable Target editableSelection() {
+        EditorBuffer b = host.activeBuffer();
+        if (b == null || !b.isEditable()) {
+            host.setStatus(tr("status.ai.needSelection"));
+            return null;
+        }
+        if (b.encryption().isEncrypted()) {
+            host.setStatus(tr("encryption.status.noAi"));
+            return null;
+        }
+        CodeArea area = b.getFocusedArea();
+        var sel = area.getSelection();
+        String selection = area.getSelectedText();
+        if (selection.isEmpty()) {
+            host.setStatus(tr("status.ai.needSelection"));
+            return null;
+        }
+        // The request carries at most MAX_INPUT_CHARS of the selection, but the answer replaces all of
+        // it: sending the head would trade the rest of the selection for a rewrite of its beginning.
+        if (!AiRequests.fitsInput(selection)) {
+            host.setStatus(tr("status.ai.cannotRewriteLarge", selection.length(), AiRequests.MAX_INPUT_CHARS));
+            return null;
+        }
+        return new Target(b, area, sel.getStart(), sel.getEnd(), selection);
+    }
 
     void rewriteSelection() {
         ifReady(() -> {
+            Target t = editableSelection();
+            if (t == null) {
+                return;
+            }
+            host.promptText(tr("command.ai.rewriteSelection"), tr("ai.rewritePrompt"), "", instruction -> {
+                if (instruction == null || instruction.isBlank()) {
+                    return;
+                }
+                rewrite(t, "command.ai.rewriteSelection", instruction.strip());
+            });
+        });
+    }
+
+    /** {@code ai.fixSelection}: fixes the selection, or the lines of the problem under the caret, using the
+     *  language server's diagnostics there. */
+    void fixSelection() {
+        ifReady(() -> {
             EditorBuffer b = host.activeBuffer();
-            if (b == null || !b.isEditable()) {
-                host.setStatus(tr("status.ai.needSelection"));
+            if (b != null && b.getFocusedArea().getSelection().getLength() == 0) {
+                selectProblemLines(b);
+            }
+            Target t = editableSelection();
+            if (t == null) {
+                return;
+            }
+            int firstLine = t.area().offsetToPosition(t.start(), Bias.Forward).getMajor();
+            int lastLine = t.area().offsetToPosition(t.end(), Bias.Backward).getMajor();
+            List<String> problems = problemLines(t.buffer().lspDiagnostics(), firstLine, lastLine);
+            rewrite(t, "command.ai.fixSelection", AiRequests.fixInstruction(problems));
+        });
+    }
+
+    /** With no selection, selects the whole lines of the problems on the caret's line; nothing when there are none. */
+    private static void selectProblemLines(EditorBuffer b) {
+        CodeArea area = b.getFocusedArea();
+        int caretLine = area.getCurrentParagraph();
+        int first = Integer.MAX_VALUE;
+        int last = -1;
+        for (LspDiagnostic d : b.lspDiagnostics()) {
+            if (!d.tagOnlyHint() && d.startLine() <= caretLine && caretLine <= d.endLine()) {
+                first = Math.min(first, d.startLine());
+                last = Math.max(last, d.endLine());
+            }
+        }
+        int paragraphs = area.getParagraphs().size();
+        if (last < 0 || first >= paragraphs) {
+            return;
+        }
+        last = Math.min(last, paragraphs - 1);
+        area.selectRange(
+                area.getAbsolutePosition(first, 0), area.getAbsolutePosition(last, area.getParagraphLength(last)));
+    }
+
+    /**
+     * The problems reported on lines {@code firstLine}..{@code lastLine} (0-based), one line each for the Fix prompt:
+     * "line N: message (source: code)", N counted from the selection's first line. Tag-only hints (unused, deprecated)
+     * are left out. Pure.
+     */
+    static List<String> problemLines(List<LspDiagnostic> diagnostics, int firstLine, int lastLine) {
+        List<String> out = new ArrayList<>();
+        for (LspDiagnostic d : diagnostics) {
+            if (d.tagOnlyHint() || d.endLine() < firstLine || d.startLine() > lastLine) {
+                continue;
+            }
+            String origin = d.origin();
+            out.add("line " + (Math.max(d.startLine(), firstLine) - firstLine + 1) + ": "
+                    + d.message().strip() + (origin.isEmpty() ? "" : " (" + origin + ")"));
+        }
+        return out;
+    }
+
+    /** {@code ai.simplifySelection}. */
+    void simplifySelection() {
+        presetRewrite("command.ai.simplifySelection", AiRequests.simplifyInstruction());
+    }
+
+    /** {@code ai.addTypes}. */
+    void addTypes() {
+        presetRewrite("command.ai.addTypes", AiRequests.addTypesInstruction());
+    }
+
+    /** A conversion Convert offers: its label's key and the target the model is told to convert to. */
+    record Conversion(String labelKey, String target) {}
+
+    /** Convert's choices, in the picker's order; the last asks for a target of the user's own. */
+    static final List<Conversion> CONVERSIONS = List.of(
+            new Conversion("ai.convert.functional", "a functional style (map, filter, streams or comprehensions)"),
+            new Conversion("ai.convert.loops", "plain loops and conditionals"),
+            new Conversion("ai.convert.async", "async/await"),
+            new Conversion("ai.convert.json", "JSON"),
+            new Conversion("ai.convert.yaml", "YAML"),
+            new Conversion("ai.convert.other", ""));
+
+    /** {@code ai.convertSelection}: a picker of conversions, then the rewrite. */
+    void convertSelection() {
+        ifReady(() -> {
+            Target t = editableSelection();
+            if (t == null) {
+                return;
+            }
+            LspCoordinator.pickOne(
+                    host,
+                    tr("command.ai.convertSelection"),
+                    tr("ai.convert.prompt"),
+                    CONVERSIONS,
+                    c -> tr(c.labelKey()),
+                    c -> "",
+                    c -> {
+                        if (!c.target().isEmpty()) {
+                            rewrite(t, "command.ai.convertSelection", AiRequests.convertInstruction(c.target()));
+                            return;
+                        }
+                        host.promptText(tr("command.ai.convertSelection"), tr("ai.convert.otherPrompt"), "", to -> {
+                            if (to != null && !to.isBlank()) {
+                                rewrite(t, "command.ai.convertSelection", AiRequests.convertInstruction(to.strip()));
+                            }
+                        });
+                    });
+        });
+    }
+
+    private void presetRewrite(String titleKey, String instruction) {
+        ifReady(() -> {
+            Target t = editableSelection();
+            if (t != null) {
+                rewrite(t, titleKey, instruction);
+            }
+        });
+    }
+
+    /**
+     * Rewrites {@code t}'s selection by {@code instruction} and replaces it with the answer as one undoable edit —
+     * only a whole answer, and only while the selection still holds the text that was sent. {@code titleKey} names
+     * the action for the no-undo guard.
+     */
+    private void rewrite(Target t, String titleKey, String instruction) {
+        if (!checkReady()) {
+            return; // a picker or prompt stood open while another action started
+        }
+        EditorBuffer b = t.buffer();
+        CodeArea area = t.area();
+        int start = t.start();
+        int end = t.end();
+        String selection = t.text();
+        StringBuilder out = new StringBuilder();
+        start(tr("status.ai.rewriting"));
+        generate(
+                AiRequests.rewriteSystem(),
+                AiRequests.rewriteUser(b.getLanguage(), instruction, selection),
+                new AiService.Callbacks() {
+                    @Override
+                    public void onText(String delta) {
+                        out.append(delta);
+                    }
+
+                    @Override
+                    public void onDone(String stopReason) {
+                        busy = false;
+                        // The document stores CRLF as one newline: the selection below is measured on the LF
+                        // form.
+                        String replacement = LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
+                        // Only a whole, non-empty answer may replace the selection: a reply cut off at the
+                        // output limit or by a closed connection is the start of a rewrite, not a rewrite.
+                        if (!usable(stopReason, replacement)) {
+                            return;
+                        }
+                        // Abort if the buffer changed under us — the range no longer means the same text.
+                        if (area.getLength() < end || !area.getText(start, end).equals(selection)) {
+                            host.setStatus(tr("status.ai.bufferChanged"));
+                            return;
+                        }
+                        if (!NoUndoGuard.allow(b, tr(titleKey))) {
+                            return; // no undo here and no safety copy could be taken: the guard said why
+                        }
+                        area.replaceText(start, end, replacement);
+                        area.selectRange(start, start + replacement.length());
+                        host.setStatus(ChordHint.tr("status.ai.rewritten", "edit.undo"));
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        fail(message);
+                    }
+                });
+    }
+
+    // --- ai.addDocs -----------------------------------------------------------------------------------------
+
+    /** Where a doc comment goes: above the selection's first line, or (Python) inside, after its first line. */
+    enum DocPlacement {
+        ABOVE,
+        AFTER_FIRST_LINE
+    }
+
+    static DocPlacement docPlacement(String language) {
+        return language != null && language.toLowerCase(java.util.Locale.ROOT).startsWith("python")
+                ? DocPlacement.AFTER_FIRST_LINE
+                : DocPlacement.ABOVE;
+    }
+
+    /**
+     * The indentation of a Python docstring for a definition whose first line is indented {@code defIndent}: the
+     * indentation of {@code bodyLine} (the next non-blank line), when that is deeper, else four spaces more. Pure.
+     */
+    static String bodyIndent(String defIndent, @Nullable String bodyLine) {
+        if (bodyLine != null && !bodyLine.isBlank()) {
+            String indent = leadingWhitespace(bodyLine);
+            if (indent.length() > defIndent.length()) {
+                return indent;
+            }
+        }
+        return defIndent + "    ";
+    }
+
+    private static String leadingWhitespace(String line) {
+        int i = 0;
+        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+            i++;
+        }
+        return line.substring(0, i);
+    }
+
+    /** {@code ai.addDocs}: writes the selection's doc comment and inserts it as one undoable edit. */
+    void addDocs() {
+        ifReady(() -> {
+            Target t = editableSelection();
+            if (t == null) {
+                return;
+            }
+            EditorBuffer b = t.buffer();
+            CodeArea area = t.area();
+            String language = b.getLanguage();
+            StringBuilder out = new StringBuilder();
+            start(tr("status.ai.documenting"));
+            generate(
+                    AiRequests.docCommentSystem(),
+                    AiRequests.docCommentUser(language, t.text()),
+                    new AiService.Callbacks() {
+                        @Override
+                        public void onText(String delta) {
+                            out.append(delta);
+                        }
+
+                        @Override
+                        public void onDone(String stopReason) {
+                            busy = false;
+                            String reply = LineEndings.toLf(out.toString());
+                            if (!usable(stopReason, reply)) {
+                                return;
+                            }
+                            if (area.getLength() < t.end()
+                                    || !area.getText(t.start(), t.end()).equals(t.text())) {
+                                host.setStatus(tr("status.ai.bufferChanged"));
+                                return;
+                            }
+                            int line = area.offsetToPosition(t.start(), Bias.Forward)
+                                    .getMajor();
+                            String first = area.getParagraph(line).getText();
+                            int at;
+                            String comment;
+                            if (docPlacement(language) == DocPlacement.AFTER_FIRST_LINE) {
+                                String next = line + 1 < area.getParagraphs().size()
+                                        ? area.getParagraph(line + 1).getText()
+                                        : null;
+                                comment = AiRequests.indentedComment(reply, bodyIndent(leadingWhitespace(first), next));
+                                at = area.getAbsolutePosition(line, first.length());
+                                comment = "\n" + comment.substring(0, Math.max(0, comment.length() - 1));
+                            } else {
+                                comment = AiRequests.indentedComment(reply, leadingWhitespace(first));
+                                at = area.getAbsolutePosition(line, 0);
+                            }
+                            if (comment.isBlank()) {
+                                host.setStatus(tr("status.ai.cannotApplyEmpty"));
+                                return;
+                            }
+                            if (!NoUndoGuard.allow(b, tr("command.ai.addDocs"))) {
+                                return;
+                            }
+                            area.insertText(at, comment);
+                            host.setStatus(ChordHint.tr("status.ai.documented", "edit.undo"));
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            fail(message);
+                        }
+                    });
+        });
+    }
+
+    // --- ai.generateTests, ai.reviewSelection, ai.explainError ----------------------------------------------
+
+    /** The selection of the active buffer when it may be sent (unencrypted, non-empty), else null with the status. */
+    private @Nullable String readableSelection(@Nullable EditorBuffer b) {
+        if (b != null && b.encryption().isEncrypted()) {
+            host.setStatus(tr("encryption.status.noAi")); // ADR 0017: decrypted text is not sent anywhere
+            return null;
+        }
+        String selection = b == null ? "" : b.getFocusedArea().getSelectedText();
+        if (selection.isEmpty()) {
+            host.setStatus(tr("status.ai.needSelection"));
+            return null;
+        }
+        return selection;
+    }
+
+    /** {@code ai.generateTests}: unit tests for the selection, streamed into a new tab named like its test file. */
+    void generateTests() {
+        ifReady(() -> {
+            EditorBuffer b = host.activeBuffer();
+            String selection = readableSelection(b);
+            if (b == null || selection == null) {
+                return;
+            }
+            Path path = b.getPath();
+            String fileName = path != null ? String.valueOf(path.getFileName()) : b.getDisplayName();
+            String extension = fileName == null || fileName.lastIndexOf('.') < 0
+                    ? null
+                    : fileName.substring(fileName.lastIndexOf('.') + 1);
+            EditorBuffer target = new EditorBuffer();
+            target.setDisplayName(AiRequests.testFileName(fileName, extension));
+            ops.openTab(target);
+            start(tr("status.ai.writingTests"));
+            StringBuilder out = new StringBuilder();
+            generate(
+                    AiRequests.testsSystem(),
+                    AiRequests.testsUser(b.getLanguage(), fileName, selection),
+                    new AiService.Callbacks() {
+                        @Override
+                        public void onText(String delta) {
+                            out.append(delta);
+                            target.getArea().appendText(delta);
+                        }
+
+                        @Override
+                        public void onDone(String stopReason) {
+                            busy = false;
+                            switch (AiStop.classify(stopReason)) {
+                                case COMPLETE -> {
+                                    // the model fenced it after all: the tab holds code, so drop the fence
+                                    String code = LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
+                                    if (!code.equals(target.getArea().getText())) {
+                                        target.getArea().replaceText(code + "\n");
+                                    }
+                                    host.setStatus(tr("status.ai.testsReady"));
+                                }
+                                case REFUSED -> host.setStatus(tr("status.ai.refused"));
+                                case CANCELLED -> host.setStatus(tr("status.ai.cancelled"));
+                                default -> host.setStatus(tr("status.ai.testsIncomplete"));
+                            }
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            fail(message);
+                        }
+                    });
+        });
+    }
+
+    /** {@code ai.reviewSelection}: a short review of the selection in a new Markdown tab. */
+    void reviewSelection() {
+        ifReady(() -> {
+            EditorBuffer b = host.activeBuffer();
+            String selection = readableSelection(b);
+            if (b == null || selection == null) {
+                return;
+            }
+            streamToMarkdown(
+                    "review.md",
+                    tr("status.ai.reviewing"),
+                    AiRequests.reviewSelectionSystem(),
+                    AiRequests.reviewSelectionUser(b.getLanguage(), selection),
+                    "status.ai.reviewIncomplete");
+        });
+    }
+
+    /** How many lines either side of a problem Explain Error sends with it. */
+    static final int ERROR_CONTEXT_LINES = 12;
+
+    /**
+     * {@code ai.explainError}: explains the problem under the caret (the worst one on its line) with the code around
+     * it; with none there, the selection is taken as the error (a stack trace, a compiler message).
+     */
+    void explainError() {
+        ifReady(() -> {
+            EditorBuffer b = host.activeBuffer();
+            if (b == null) {
+                host.setStatus(tr("status.ai.noError"));
                 return;
             }
             if (b.encryption().isEncrypted()) {
@@ -466,66 +921,301 @@ final class AiCoordinator {
                 return;
             }
             CodeArea area = b.getFocusedArea();
-            var sel = area.getSelection();
-            String selection = area.getSelectedText();
-            if (selection.isEmpty()) {
-                host.setStatus(tr("status.ai.needSelection"));
-                return;
-            }
-            // The request carries at most MAX_INPUT_CHARS of the selection, but the answer replaces all of
-            // it: sending the head would trade the rest of the selection for a rewrite of its beginning.
-            if (!AiRequests.fitsInput(selection)) {
-                host.setStatus(tr("status.ai.cannotRewriteLarge", selection.length(), AiRequests.MAX_INPUT_CHARS));
-                return;
-            }
-            host.promptText(tr("command.ai.rewriteSelection"), tr("ai.rewritePrompt"), "", instruction -> {
-                if (instruction == null || instruction.isBlank()) {
+            LspDiagnostic d = worstOnLine(b.lspDiagnostics(), area.getCurrentParagraph());
+            String error;
+            String code;
+            if (d != null) {
+                String origin = d.origin();
+                error = d.message().strip() + (origin.isEmpty() ? "" : " (" + origin + ")");
+                int paragraphs = area.getParagraphs().size();
+                int from = Math.max(0, d.startLine() - ERROR_CONTEXT_LINES);
+                int to = Math.min(paragraphs - 1, d.endLine() + ERROR_CONTEXT_LINES);
+                code = from > to ? "" : area.getText(from, 0, to, area.getParagraphLength(to));
+            } else {
+                String selection = area.getSelectedText();
+                if (selection.isBlank()) {
+                    host.setStatus(tr("status.ai.noError"));
                     return;
                 }
-                int start = sel.getStart();
-                int end = sel.getEnd();
-                StringBuilder out = new StringBuilder();
-                start(tr("status.ai.rewriting"));
-                generate(
-                        AiRequests.rewriteSystem(),
-                        AiRequests.rewriteUser(b.getLanguage(), instruction.strip(), selection),
-                        new AiService.Callbacks() {
-                            @Override
-                            public void onText(String delta) {
-                                out.append(delta);
-                            }
+                error = selection;
+                code = "";
+            }
+            streamToMarkdown(
+                    "error.md",
+                    tr("status.ai.explainingError"),
+                    AiRequests.explainErrorSystem(),
+                    AiRequests.explainErrorUser(b.getLanguage(), error, code),
+                    "status.ai.explainIncomplete");
+        });
+    }
 
-                            @Override
-                            public void onDone(String stopReason) {
-                                busy = false;
-                                // The document stores CRLF as one newline: the selection below is measured on the LF
-                                // form.
-                                String replacement = LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
-                                // Only a whole, non-empty answer may replace the selection: a reply cut off at the
-                                // output limit or by a closed connection is the start of a rewrite, not a rewrite.
-                                if (!usable(stopReason, replacement)) {
-                                    return;
-                                }
-                                // Abort if the buffer changed under us — the range no longer means the same text.
-                                if (area.getLength() < end
-                                        || !area.getText(start, end).equals(selection)) {
-                                    host.setStatus(tr("status.ai.bufferChanged"));
-                                    return;
-                                }
-                                if (!NoUndoGuard.allow(b, tr("command.ai.rewriteSelection"))) {
-                                    return; // no undo here and no safety copy could be taken: the guard said why
-                                }
-                                area.replaceText(start, end, replacement);
-                                area.selectRange(start, start + replacement.length());
-                                host.setStatus(ChordHint.tr("status.ai.rewritten", "edit.undo"));
-                            }
+    /** The most severe problem on {@code line} (0-based), tag-only hints left out; null when there is none. Pure. */
+    static @Nullable LspDiagnostic worstOnLine(List<LspDiagnostic> diagnostics, int line) {
+        LspDiagnostic worst = null;
+        for (LspDiagnostic d : diagnostics) {
+            if (d.tagOnlyHint() || line < d.startLine() || line > d.endLine()) {
+                continue;
+            }
+            if (worst == null || d.severity().ordinal() < worst.severity().ordinal()) {
+                worst = d;
+            }
+        }
+        return worst;
+    }
 
-                            @Override
-                            public void onError(String message) {
-                                fail(message);
+    // --- ai.suggestName -------------------------------------------------------------------------------------
+
+    /** How many lines either side of the caret Suggest Name sends as context. */
+    static final int NAME_CONTEXT_LINES = 25;
+
+    /**
+     * {@code ai.suggestName}: names for the symbol under the caret in a picker; the chosen one goes into the
+     * language server's rename (all its uses), or onto the clipboard where no server can rename.
+     */
+    void suggestName() {
+        ifReady(() -> {
+            EditorBuffer b = host.activeBuffer();
+            if (b == null) {
+                host.setStatus(tr("status.ai.needSymbol"));
+                return;
+            }
+            if (b.encryption().isEncrypted()) {
+                host.setStatus(tr("encryption.status.noAi"));
+                return;
+            }
+            CodeArea area = b.getFocusedArea();
+            String current = LspCoordinator.wordAtCaret(area);
+            if (current.isBlank()) {
+                host.setStatus(tr("status.ai.needSymbol"));
+                return;
+            }
+            int caretLine = area.getCurrentParagraph();
+            int from = Math.max(0, caretLine - NAME_CONTEXT_LINES);
+            int to = Math.min(area.getParagraphs().size() - 1, caretLine + NAME_CONTEXT_LINES);
+            String context = area.getText(from, 0, to, area.getParagraphLength(to));
+            StringBuilder out = new StringBuilder();
+            start(tr("status.ai.naming", current));
+            generate(
+                    AiRequests.nameSystem(),
+                    AiRequests.nameUser(b.getLanguage(), current, context),
+                    new AiService.Callbacks() {
+                        @Override
+                        public void onText(String delta) {
+                            out.append(delta);
+                        }
+
+                        @Override
+                        public void onDone(String stopReason) {
+                            busy = false;
+                            if (!usable(stopReason, out.toString())) {
+                                return;
                             }
-                        });
-            });
+                            List<String> names = AiRequests.parseNames(out.toString(), current);
+                            if (names.isEmpty()) {
+                                host.setStatus(tr("status.ai.noNames"));
+                                return;
+                            }
+                            host.setStatus("");
+                            LspCoordinator.pickOne(
+                                    host,
+                                    tr("command.ai.suggestName"),
+                                    tr("ai.suggestName.prompt", current),
+                                    names,
+                                    n -> n,
+                                    n -> "",
+                                    chosen -> {
+                                        if (host.activeBuffer() == b && ops.canRenameSymbol()) {
+                                            ops.renameSymbol(chosen);
+                                        } else {
+                                            copyToClipboard(chosen);
+                                            host.setStatus(tr("status.ai.nameCopied", chosen));
+                                        }
+                                    });
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            fail(message);
+                        }
+                    });
+        });
+    }
+
+    // --- ai.regexFromDescription, ai.shellCommandFromDescription ----------------------------------------------
+
+    /** {@code ai.regexFromDescription}: a regular expression from a description, opened in the Find bar. */
+    void regexFromDescription() {
+        ifReady(() -> host.promptText(tr("command.ai.regexFromDescription"), tr("ai.regex.prompt"), "", description -> {
+            if (description == null || description.isBlank() || !checkReady()) {
+                return;
+            }
+            oneLineAnswer(
+                    tr("status.ai.writingRegex"),
+                    AiRequests.regexSystem(),
+                    AiRequests.regexUser(description.strip()),
+                    pattern -> {
+                        if (!validRegex(pattern)) {
+                            copyToClipboard(pattern);
+                            host.setStatus(tr("status.ai.badRegex", pattern));
+                            return;
+                        }
+                        ops.findWithRegex(pattern);
+                        host.setStatus(tr("status.ai.regexReady"));
+                    });
+        }));
+    }
+
+    /** Whether {@code pattern} compiles as a Java regular expression. Pure. */
+    static boolean validRegex(String pattern) {
+        try {
+            Pattern.compile(pattern);
+            return true;
+        } catch (PatternSyntaxException e) {
+            return false;
+        }
+    }
+
+    /**
+     * {@code ai.shellCommandFromDescription}: a shell command from a description, typed at the terminal's prompt
+     * without being run, or put on the clipboard when no terminal is ready for it.
+     */
+    void shellCommandFromDescription() {
+        ifReady(() -> host.promptText(
+                tr("command.ai.shellCommandFromDescription"), tr("ai.shell.prompt"), "", description -> {
+                    if (description == null || description.isBlank() || !checkReady()) {
+                        return;
+                    }
+                    oneLineAnswer(
+                            tr("status.ai.writingCommand"),
+                            AiRequests.shellCommandSystem(),
+                            AiRequests.shellCommandUser(
+                                    shellName(System.getProperty("os.name", "")), description.strip()),
+                            command -> {
+                                if (ops.typeInTerminal(command)) {
+                                    host.setStatus(tr("status.ai.commandTyped"));
+                                } else {
+                                    copyToClipboard(command);
+                                    host.setStatus(tr("status.ai.commandCopied"));
+                                }
+                            });
+                }));
+    }
+
+    /** The shell the terminal runs by default on {@code osName}, as the prompt names it. Pure. */
+    static String shellName(String osName) {
+        String os = osName == null ? "" : osName.toLowerCase(java.util.Locale.ROOT);
+        if (os.startsWith("windows")) {
+            return "PowerShell on Windows";
+        }
+        return os.startsWith("mac") ? "zsh on macOS" : "bash on Linux";
+    }
+
+    /** Generates a one-line answer ({@link AiRequests#oneLine}) and hands it to {@code onLine} when it is whole. */
+    private void oneLineAnswer(String status, String system, String user, Consumer<String> onLine) {
+        StringBuilder out = new StringBuilder();
+        start(status);
+        generate(system, user, new AiService.Callbacks() {
+            @Override
+            public void onText(String delta) {
+                out.append(delta);
+            }
+
+            @Override
+            public void onDone(String stopReason) {
+                busy = false;
+                String line = AiRequests.oneLine(out.toString());
+                if (usable(stopReason, line)) {
+                    onLine.accept(line);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                fail(message);
+            }
+        });
+    }
+
+    private static void copyToClipboard(String text) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+    }
+
+    // --- ai.generatePrDescription and the create-PR form's Write with AI -------------------------------------
+
+    /** {@code ai.generatePrDescription}: opens the create-PR form with its description being written. */
+    void generatePrDescription() {
+        ifReady(ops::createPrWithAi);
+    }
+
+    /**
+     * The forge {@code ai.generatePrDescription} opens its form on: GitLab only when it is the one turned on (the
+     * form's own Write with AI button serves either). Pure.
+     */
+    static Forge prForge(boolean githubOn, boolean gitlabOn) {
+        return gitlabOn && !githubOn ? Forge.GITLAB : Forge.GITHUB;
+    }
+
+    /** The create-PR form's {@link GitHubCoordinator.PrDescriber}: AI writes the description of the branch's diff. */
+    GitHubCoordinator.PrDescriber prDescriber() {
+        return new GitHubCoordinator.PrDescriber() {
+            @Override
+            public boolean available() {
+                return isActionsAvailable();
+            }
+
+            @Override
+            public void describe(Path root, String baseRef, String log, Consumer<@Nullable String> onBody) {
+                describePr(root, baseRef, log, onBody);
+            }
+        };
+    }
+
+    private void describePr(Path root, String baseRef, String log, Consumer<@Nullable String> onBody) {
+        if (!checkReady()) {
+            onBody.accept(null);
+            return;
+        }
+        ops.branchDiff(root, baseRef, diff -> {
+            if (diff == null || diff.isBlank()) {
+                host.setStatus(tr("status.ai.noBranchChanges", baseRef));
+                onBody.accept(null);
+                return;
+            }
+            if (!checkReady()) {
+                onBody.accept(null);
+                return;
+            }
+            StringBuilder out = new StringBuilder();
+            start(tr("status.ai.writingPr"));
+            generate(
+                    AiRequests.prDescriptionSystem(),
+                    AiRequests.prDescriptionUser(baseRef, log, diff),
+                    new AiService.Callbacks() {
+                        @Override
+                        public void onText(String delta) {
+                            out.append(delta);
+                        }
+
+                        @Override
+                        public void onDone(String stopReason) {
+                            busy = false;
+                            // The form may hold the user's own text: only a whole answer replaces it.
+                            if (!usable(stopReason, out.toString())) {
+                                onBody.accept(null);
+                                return;
+                            }
+                            host.setStatus(tr("status.ai.prReady"));
+                            onBody.accept(out.toString().strip());
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            fail(message);
+                            onBody.accept(null);
+                        }
+                    });
         });
     }
 

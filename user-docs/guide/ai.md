@@ -35,6 +35,18 @@ Actions**:
 | Generate a commit message from the staged diff | `ai.generateCommitMessage` |
 | Explain the selection (into a new Markdown buffer) | `ai.explainSelection` |
 | Rewrite the selection per an instruction (undoable) | `ai.rewriteSelection` |
+| Fix the selection, or the problem under the caret, from the language server's diagnostics (undoable) | `ai.fixSelection` |
+| Simplify the selection without changing what it does (undoable) | `ai.simplifySelection` |
+| Add type annotations, type hints or null annotations (undoable) | `ai.addTypes` |
+| Convert the selection: functional style, plain loops, async/await, JSON, YAML, or a target you type (undoable) | `ai.convertSelection` |
+| Write the selection's doc comment and insert it (undoable) | `ai.addDocs` |
+| Write unit tests for the selection into a new tab | `ai.generateTests` |
+| Review the selection for bugs (into a new Markdown buffer) | `ai.reviewSelection` |
+| Explain the problem under the caret, or a selected error or stack trace | `ai.explainError` |
+| Suggest names for the symbol under the caret, then rename it | `ai.suggestName` |
+| Write a regular expression from a description, into the Find bar | `ai.regexFromDescription` |
+| Write a shell command from a description, at the terminal's prompt | `ai.shellCommandFromDescription` |
+| Write a pull request's description from the branch's diff | `ai.generatePrDescription` |
 | Stop the running generation | `ai.cancel` |
 | Test the provider connection | `ai.testConnection` |
 
@@ -48,7 +60,38 @@ writes to a buffer of its own, so a partial explanation is kept and marked as
 incomplete.
 
 Rewrite refuses a selection longer than 120,000 characters instead of sending
-part of it, because the reply replaces the whole selection.
+part of it, because the reply replaces the whole selection. Fix, Simplify, Add
+Types and Convert are Rewrite with a built-in instruction, so the same rules
+apply to them.
+
+The floating bar over a selection has **Explain** and **Rewrite**, and a
+**More** menu with the rest. The editor's right-click **AI Actions** submenu
+lists them all. Actions that change the text are left out of a read-only
+buffer.
+
+- **Fix** with no selection takes the lines of the problem under the caret. It
+  tells the model the language server's messages for those lines; without a
+  server it asks the model to find the bugs itself.
+- **Add Docs** writes the doc comment the language uses (Javadoc, JSDoc, KDoc,
+  `///` and so on) and inserts it above the selection's first line, at its
+  indentation. In Python the docstring goes inside the definition, under its
+  first line.
+- **Generate Tests** opens a new, unsaved tab named like the test file
+  (`FooTest.java`, `test_foo.py`, `foo.test.ts`, `foo_test.go`). Save it where
+  your tests live.
+- **Suggest Name** offers five names in a picker. The one you pick goes into
+  the language server's **Rename** prompt, so every use changes. Where no server
+  can rename, the name is copied to the clipboard instead.
+- **Regex from Description** puts the pattern in the Find bar with regular
+  expressions on. A pattern that does not compile is copied to the clipboard
+  instead, and the status bar says so.
+- **Shell Command from Description** types the command at the terminal's
+  prompt but does not run it; check it and press **Enter**. If no terminal is
+  ready, it opens one and puts the command on the clipboard.
+- **Write Pull Request Description** opens **Create Pull Request** with the
+  description being written. In that form, **Write with AI** under
+  *Description* does the same at any time. It replaces what the description box
+  holds.
 
 The top of the **AI Actions** page has a status pill that shows whether the
 provider answers: a green *Connected*, or a red *Not working* with the reason.
@@ -340,6 +383,18 @@ the endpoint you configured for a local or LM Studio provider, or the
 - **Generate commit message** sends the staged diff (`git diff --cached`).
 - **Explain** sends the selected text and the file's language name.
 - **Rewrite** sends the selected text, the language name, and your instruction.
+- **Fix**, **Simplify**, **Add Types**, **Convert**, **Add Docs**, **Generate
+  Tests** and **Review** send the selected text and the language name. Fix also
+  sends the language server's messages for those lines, and Generate Tests the
+  file's name.
+- **Explain Error** sends the problem's message and up to 12 lines on either
+  side of it, or the selected text when there is no problem under the caret.
+- **Suggest Name** sends the name under the caret and up to 25 lines on either
+  side of it.
+- **Regex from Description** and **Shell Command from Description** send what
+  you typed (and, for the command, your platform's usual shell).
+- **Write Pull Request Description** sends the branch's commit subjects and
+  its committed diff against the base branch (`git diff base...HEAD`).
 - A staged diff, or a selection sent to Explain, longer than 120,000 characters
   is cut at that length. Rewrite does not send a selection over that length at
   all.

@@ -3831,6 +3831,31 @@ public final class GitService {
     }
 
     /**
+     * What a pull request from {@code HEAD} into {@code base} changes, as one unified diff ({@code git diff
+     * base...HEAD}: from where the branch forked, committed changes only), or {@code null} when {@code base} is not
+     * a safe revision or the diff cannot be read. The hardened background path, like {@link #stagedDiff}.
+     */
+    public void branchDiff(Path root, String base, Consumer<@Nullable String> onResult) {
+        submit(exec, () -> {
+            String range = base + "...HEAD";
+            String posted = null;
+            if (gitAvailable(root)
+                    && root != null
+                    && base != null
+                    && !base.isBlank()
+                    && GitSafety.isSafeRevision(range)) {
+                List<String> args = new ArrayList<>(List.of("diff", "--no-color"));
+                args.addAll(GitSafety.revisionArgs(endOfOptions(root), range));
+                args.add("--");
+                ProcessRunner.Result r = git(root, QUICK, args.toArray(String[]::new));
+                posted = r.ok() ? r.out() : null;
+            }
+            String result = posted;
+            Platform.runLater(() -> onResult.accept(result));
+        });
+    }
+
+    /**
      * Applies a generated patch after first checking it against the current worktree/index. The check and
      * mutation share the service's serial executor, so a stale diff fails cleanly instead of applying to a
      * different file state. {@code cached} targets the index; otherwise the working tree is targeted.

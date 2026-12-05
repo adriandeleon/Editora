@@ -1034,6 +1034,20 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         return tabs.getTabs().size();
     }
 
+    /**
+     * Types {@code text} at the prompt of the terminal the commands act on ({@link #currentTab}) and gives it the
+     * keyboard. False when there is none or its shell is still starting.
+     */
+    boolean typeIntoCurrent(String text) {
+        Tab tab = currentTab();
+        TerminalView view = tab == null ? null : views.get(tab);
+        if (view == null || !view.typeText(text)) {
+            return false;
+        }
+        view.requestFocus();
+        return true;
+    }
+
     /** The selected tab's view, or null. */
     @Nullable
     TerminalView activeView() {

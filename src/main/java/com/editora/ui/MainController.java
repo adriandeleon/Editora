@@ -958,6 +958,8 @@ public class MainController implements McpBridge {
         applyMcpSupport(); // MCP server (loopback HTTP) off when disabled (default)
         applyAgentSupport(); // AI Agent chat window off when disabled (default)
         aiCoordinator.applySupport(); // floating selection Explain/Rewrite bar off when disabled (default)
+        github.setPrDescriber(aiCoordinator.prDescriber()); // the create-PR form's Write with AI
+        gitlab.setPrDescriber(aiCoordinator.prDescriber());
         lspCoordinator.applySupport(); // configure the LSP manager; servers/diagnostics off when disabled (default)
         debugCoordinator
                 .applySupport(); // configure DAP; debugging off when disabled (default) — after LSP (it layers on

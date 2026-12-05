@@ -742,6 +742,18 @@ final class LspRefactorings {
      * applies through {@link #applyWorkspaceEdits}.
      */
     void rename() {
+        rename(null);
+    }
+
+    /** Whether the active buffer's server can rename the symbol under the caret (an editable buffer it serves). */
+    boolean canRename() {
+        EditorBuffer b = lsp.activeLspBuffer();
+        Path path = b == null ? null : lsp.lspPath(b);
+        return path != null && lspManager.supportsRename(path) && ops.activeEditable();
+    }
+
+    /** {@link #rename()}, with the prompt pre-filled with {@code suggested} (AI: Suggest Name) when it is not null. */
+    void rename(@Nullable String suggested) {
         EditorBuffer b = lsp.activeLspBuffer();
         if (b == null) {
             return;
@@ -777,10 +789,10 @@ final class LspRefactorings {
                         col,
                         old,
                         host::setStatus,
-                        rule -> promptAndRename(b, path, line, col, old, rule));
+                        rule -> promptAndRename(b, path, line, col, old, suggested, rule));
             });
         } else {
-            promptAndRename(b, path, line, col, LspCoordinator.wordAtCaret(area), name -> null);
+            promptAndRename(b, path, line, col, LspCoordinator.wordAtCaret(area), suggested, name -> null);
         }
     }
 
@@ -790,8 +802,10 @@ final class LspRefactorings {
             int line,
             int col,
             String placeholder,
+            @Nullable String suggested,
             Function<String, @Nullable String> refusal) {
-        host.promptText(tr("dialog.lsp.rename.title"), tr("dialog.lsp.rename.label"), placeholder, newName -> {
+        String initial = suggested == null ? placeholder : suggested;
+        host.promptText(tr("dialog.lsp.rename.title"), tr("dialog.lsp.rename.label"), initial, newName -> {
             String name = newName == null ? "" : newName.trim();
             if (name.isEmpty() || name.equals(placeholder)) {
                 return; // nothing to do

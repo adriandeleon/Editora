@@ -348,6 +348,17 @@ public class FindReplaceBar extends HBox {
     }
 
     /**
+     * Opens the bar on {@code query}, with regular expressions on or off: AI: Regex from Description fills it this
+     * way. The text replaces whatever the selection seeded.
+     */
+    public void showWith(String query, boolean regexOn) {
+        show(false);
+        regex.setSelected(regexOn);
+        findField.setText(query);
+        findField.selectAll();
+    }
+
+    /**
      * If the editor has a non-empty selection that stays on a single line, use it as the search query —
      * matching the VS Code / browser convention of opening Find on the selected text. A multi-line
      * selection is left alone (it isn't a sensible find term), keeping whatever query was already there.

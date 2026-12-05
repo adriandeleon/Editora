@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Twelve more AI actions.** Besides Explain and Rewrite, the selection bar's new **More** menu and the editor's
+  **AI Actions** submenu offer **Fix** (from the language server's diagnostics, or the problem under the caret),
+  **Simplify**, **Add Types**, **Convert…** (functional style, plain loops, async/await, JSON, YAML, or your own
+  target), **Add Docs** (the language's doc comment, inserted above; a docstring inside a Python definition),
+  **Generate Tests** (into a new tab named like the test file), **Review Selection**, **Explain Error** (the problem
+  under the caret, or a selected stack trace) and **Suggest Name** (five names, then the language server's rename).
+  From the palette: **AI: Regex from Description…** fills the Find bar, **AI: Shell Command from Description…** types
+  the command at the terminal's prompt without running it, and **AI: Write Pull Request Description** opens Create
+  Pull Request with the description written from the branch's diff; the form itself has a **Write with AI** button,
+  on GitHub and GitLab.
+
 - **Explain with AI on the Project Map.** With an AI provider set up, a code card's menu explains the code it shows,
   and a folder row's menu explains what the folder is for from its listing and README; the answer streams into the
   Documentation card beside it. Encrypted files are never sent.
@@ -188,6 +199,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
+  the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
   changed measured its toolbar while it could not be measured, and kept its old height when it came back; a closed
   window also restyled its toolbar on every zoom step until it was collected.

@@ -909,6 +909,18 @@ public class EditorBuffer implements TabContent {
         selectionBars.requestRewriteSelection();
     }
 
+    /** Runs an AI command by id for the selection bar's More menu and the context menu's AI Actions submenu. */
+    private java.util.function.Consumer<String> aiCommandRunner = id -> {};
+
+    /** Injects how the AI selection actions beyond Explain and Rewrite run: by their command id. */
+    public void setAiCommandRunner(java.util.function.Consumer<String> runner) {
+        this.aiCommandRunner = runner;
+    }
+
+    void requestAiCommand(String commandId) {
+        aiCommandRunner.accept(commandId);
+    }
+
     public void setAiActionsEnabled(boolean enabled) {
         selectionBars.setAiActionsEnabled(enabled);
     }
@@ -2045,6 +2057,11 @@ public class EditorBuffer implements TabContent {
 
     public void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
         lsp.setLspDiagnostics(diagnostics);
+    }
+
+    /** The language server's diagnostics on screen now (none until a server pushes, and none just after an edit). */
+    public List<LspDiagnostic> lspDiagnostics() {
+        return lspOverlay == null ? List.of() : lspOverlay.diagnostics();
     }
 
     void suppressStaleDiagnostics() {

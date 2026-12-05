@@ -6122,6 +6122,16 @@ final class LspCoordinator {
         refactorings.rename();
     }
 
+    /** {@link LspRefactorings#rename(String)}: the rename prompt, pre-filled with {@code suggested}. */
+    void rename(String suggested) {
+        refactorings.rename(suggested);
+    }
+
+    /** {@link LspRefactorings#canRename}. */
+    boolean canRename() {
+        return refactorings.canRename();
+    }
+
     String previewLabel(RenamePreview.FileChange change) {
         return refactorings.previewLabel(change);
     }

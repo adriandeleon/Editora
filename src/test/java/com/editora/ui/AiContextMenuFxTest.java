@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -8,6 +9,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -46,11 +48,22 @@ class AiContextMenuFxTest {
                         .findFirst()
                         .orElseThrow();
                 assertEquals(
-                        List.of(tr("command.ai.explainSelection"), tr("command.ai.rewriteSelection")),
-                        ai.getItems().stream().map(MenuItem::getText).toList());
+                        List.of(
+                                tr("command.ai.explainSelection"),
+                                tr("command.ai.rewriteSelection"),
+                                tr("command.ai.fixSelection"),
+                                tr("command.ai.simplifySelection"),
+                                tr("command.ai.addTypes"),
+                                tr("command.ai.convertSelection"),
+                                tr("command.ai.addDocs"),
+                                tr("command.ai.generateTests"),
+                                tr("command.ai.reviewSelection"),
+                                tr("command.ai.explainError"),
+                                tr("command.ai.suggestName")),
+                        actions(ai).stream().map(MenuItem::getText).toList());
                 assertNotNull(ai.getGraphic());
-                assertTrue(ai.getItems().stream().allMatch(item -> item.getGraphic() != null));
-                assertTrue(ai.getItems().stream().noneMatch(MenuItem::isDisable));
+                assertTrue(actions(ai).stream().allMatch(item -> item.getGraphic() != null));
+                assertTrue(actions(ai).stream().noneMatch(MenuItem::isDisable));
 
                 fixture.buffer.setAiActionsEnabled(false);
                 assertFalse(fixture.open().stream().anyMatch(AiContextMenuFxTest::isAiMenu));
@@ -67,17 +80,52 @@ class AiContextMenuFxTest {
                 fixture.buffer.setAiActionHandlers(explainCalls::incrementAndGet, rewriteCalls::incrementAndGet);
                 fixture.buffer.setAiActionsEnabled(true);
 
+                List<String> ran = new ArrayList<>();
+                fixture.buffer.setAiCommandRunner(ran::add);
+
                 Menu withoutSelection = fixture.aiMenu();
-                assertTrue(withoutSelection.getItems().stream().allMatch(MenuItem::isDisable));
+                // Suggest Name acts on the name under the caret, so it needs no selection.
+                assertEquals(
+                        List.of(tr("command.ai.suggestName")),
+                        actions(withoutSelection).stream()
+                                .filter(item -> !item.isDisable())
+                                .map(MenuItem::getText)
+                                .toList());
 
                 fixture.buffer.getArea().selectRange(0, 4);
                 Menu withSelection = fixture.aiMenu();
-                withSelection.getItems().get(0).fire();
-                withSelection.getItems().get(1).fire();
+                actions(withSelection).get(0).fire();
+                actions(withSelection).get(1).fire();
+                actions(withSelection).get(2).fire();
                 assertEquals(1, explainCalls.get());
                 assertEquals(1, rewriteCalls.get());
+                assertEquals(List.of("ai.fixSelection"), ran);
             }
         });
+    }
+
+    @Test
+    void aReadOnlyBufferLeavesOutTheActionsThatEdit() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            try (MenuFixture fixture = new MenuFixture()) {
+                fixture.buffer.setReadOnly(true);
+                fixture.buffer.getArea().selectRange(0, 4);
+                fixture.buffer.setAiActionsEnabled(true);
+                List<String> texts = actions(fixture.aiMenu()).stream()
+                        .map(MenuItem::getText)
+                        .toList();
+                assertFalse(texts.contains(tr("command.ai.fixSelection")), texts.toString());
+                assertFalse(texts.contains(tr("command.ai.addDocs")), texts.toString());
+                assertTrue(texts.contains(tr("command.ai.generateTests")), texts.toString());
+            }
+        });
+    }
+
+    /** The submenu's actions, its separator left out. */
+    private static List<MenuItem> actions(Menu menu) {
+        return menu.getItems().stream()
+                .filter(item -> !(item instanceof SeparatorMenuItem))
+                .toList();
     }
 
     private static boolean isAiMenu(MenuItem item) {
