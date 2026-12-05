@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A session this window joined: the {@link GuestShare} on the connection, a tab for each shared file opened here
  * (a copy that the host saves: Save asks it to, and the tab shows the host's unsaved marker), reconnecting when the
- * connection drops, and what the Collaboration tool window shows — who is here, and for a shared project its
+ * connection drops, and what the Live Collab tool window shows — who is here, and for a shared project its
  * folders as the host lists them.
  */
 final class CollabJoined implements GuestShare.Listener {

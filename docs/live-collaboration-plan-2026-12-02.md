@@ -636,6 +636,8 @@ Taken by adl on 2026-12-03 unless noted.
    phase 4.
 5. **Identity** — **a display name plus an SSH key**: the guest proves it holds the key; the host sees the
    fingerprint, admits, and may remember the key.
-6. **Agents as participants** — open (phase 4).
-7. **Name of the feature** — "Collaborate", already in use for the mirror command; open if adl prefers
-   another.
+6. **Agents as participants** — **yes** (adl, 2026-12-04): AI agents can join a session as participants. Not in
+   the first pull request (#2001): it comes after, as phase 4 planned, unless adl wants it in.
+7. **Name of the feature** — **Live Collab** (adl, 2026-12-04). The commands are **Live Collab: …**, the tool window
+   and the Settings page are **Live Collab**, in every language (a name, not translated); the guide's page keeps
+   its address, `/docs/live-collaboration`.

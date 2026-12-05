@@ -2506,7 +2506,7 @@ public class SettingsWindow {
     /** Settings → Web; see {@link SettingsWebPage}. */
     final SettingsWebPage webPage;
 
-    /** Settings → Collaboration; see {@link SettingsCollabPage}. */
+    /** Settings → Live Collab; see {@link SettingsCollabPage}. */
     private final SettingsCollabPage collabPage;
 
     /** Settings → Spell Check; see {@link SettingsSpellPage}. */

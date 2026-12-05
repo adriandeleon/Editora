@@ -370,7 +370,7 @@ final class WindowCommandRegistrar {
 
         void onNew();
 
-        /** Collaborate: Mirror into New Window (live collaboration's test bed, see {@code CollabMirror}). */
+        /** Live Collab: Mirror into New Window (live collaboration's test bed, see {@code CollabMirror}). */
         void mirrorActiveIntoNewWindow();
 
         /** Live collaboration over the network, for this window. */

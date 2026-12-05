@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Collaborate commands from the palette: with nothing shared they say so and do nothing; Share shares the active
+ * The Live Collab commands from the palette: with nothing shared they say so and do nothing; Share shares the active
  * file alone; Copy Invitation copies a fresh, different link each time; Remove disconnects a guest; Stop ends what
  * the active file is in, and with the joined copy in front, leaves.
  */

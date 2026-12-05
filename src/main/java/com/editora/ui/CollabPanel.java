@@ -28,7 +28,7 @@ import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The Collaboration tool window: each session of this window — shared or joined — with who is in it, the file each
+ * The Live Collab tool window: each session of this window — shared or joined — with who is in it, the file each
  * person is looking at, Follow (and for the host, Remove), the session's own actions, and for a joined project the
  * host's folders, opened from here, with a dot of each person's colour on the file they are in.
  */

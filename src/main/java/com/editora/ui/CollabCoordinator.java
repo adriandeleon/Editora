@@ -54,9 +54,9 @@ import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Live collaboration over the network, for one window: Collaborate: Share Project (the project, browsed by guests),
+ * Live collaboration over the network, for one window: Live Collab: Share Project (the project, browsed by guests),
  * Share (the active file alone), Join (a link, a name and one of the person's SSH keys), Copy Invitation, Stop, the
- * host's Admit prompt, the status bar's session item, the Collaboration tool window, and Follow.
+ * host's Admit prompt, the status bar's session item, the Live Collab tool window, and Follow.
  *
  * <p>The host listens on every interface ({@code -Deditora.collab.bind} narrows it) on a free port, and invites to
  * this machine's first site-local IPv4 address ({@code -Deditora.collab.address} overrides it — a VPN or Tailscale
@@ -156,7 +156,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
         return List.copyOf(joins);
     }
 
-    /** The Collaboration tool window's content, built on first use. */
+    /** The Live Collab tool window's content, built on first use. */
     CollabPanel panel() {
         if (panel == null) {
             panel = new CollabPanel(this);
@@ -208,7 +208,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
     }
 
     /**
-     * Collaborate: Share Project Through SSH Host: asks for an SSH host this person and the guests can all log in to,
+     * Live Collab: Share Project Through SSH Host: asks for an SSH host this person and the guests can all log in to,
      * then shares the project through it — nothing installed there, no port open to the network (phase 3d).
      */
     void shareProjectThroughSsh() {
@@ -276,7 +276,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
         });
     }
 
-    /** Collaborate: Share Project: shares this window's project and copies a fresh invitation for one guest. */
+    /** Live Collab: Share Project: shares this window's project and copies a fresh invitation for one guest. */
     void shareProject() {
         CollabHosting h = projectHosting();
         if (h == null) {
@@ -305,7 +305,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
         changed();
     }
 
-    /** Collaborate: Share: shares the active file alone (once) and copies a fresh invitation for one guest. */
+    /** Live Collab: Share: shares the active file alone (once) and copies a fresh invitation for one guest. */
     void share() {
         EditorBuffer buffer = mc.activeBuffer();
         if (buffer == null) {
@@ -346,7 +346,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
         changed();
     }
 
-    /** Collaborate: Copy Invitation: another invitation to the active file's share, or to this window's project. */
+    /** Live Collab: Copy Invitation: another invitation to the active file's share, or to this window's project. */
     void copyInvite() {
         EditorBuffer buffer = mc.activeBuffer();
         CollabHosting h = buffer == null ? null : HOSTED.get(buffer);
@@ -376,7 +376,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
     }
 
     /**
-     * Collaborate: Stop: stops the share the active file is in (or this window's project share), or leaves the
+     * Live Collab: Stop: stops the share the active file is in (or this window's project share), or leaves the
      * session the active file is a copy of.
      */
     void stop() {
@@ -659,7 +659,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
     /** What the Join dialog asked for. */
     record JoinRequest(Invite invite, String name, SshIdentities.Identity key) {}
 
-    /** Collaborate: Join: asks for the invitation, a name and a key, then joins. */
+    /** Live Collab: Join: asks for the invitation, a name and a key, then joins. */
     void join() {
         List<SshIdentities.Identity> keys = SshIdentities.available();
         if (keys.isEmpty()) {
