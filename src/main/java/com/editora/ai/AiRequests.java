@@ -5,6 +5,7 @@ import java.util.List;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Pure builders for the Anthropic Messages API requests + the feature prompts (commit message /
@@ -70,6 +71,28 @@ public final class AiRequests {
     public static String explainUser(String language, String code) {
         return "Explain this " + (language == null || language.isEmpty() ? "code" : language) + " snippet:\n\n```"
                 + safeLang(language) + "\n" + truncate(code) + "\n```";
+    }
+
+    /** The Project Map's Explain on a folder (Map gaps round 3, item 7): what the folder is for. */
+    public static String explainFolderSystem() {
+        return "You are a senior engineer orienting a colleague in an unfamiliar codebase. From a folder's listing"
+                + " (and its README, when there is one) explain what the folder is for, how it is organised, and"
+                + " where to start reading. Say when the listing is not enough to tell. Be concise; use Markdown"
+                + " with short sections.";
+    }
+
+    /** The folder {@code name} of a project: {@code entries} (one per line, folders ending in "/"), its README. */
+    public static String explainFolderUser(String name, List<String> entries, @Nullable String readme) {
+        StringBuilder out =
+                new StringBuilder("Explain the folder \"").append(name).append("\" of a project.\n\n");
+        out.append("Its entries:\n");
+        for (String entry : entries) {
+            out.append("- ").append(entry).append('\n');
+        }
+        if (readme != null && !readme.isBlank()) {
+            out.append("\nIts README:\n\n```\n").append(truncate(readme)).append("\n```\n");
+        }
+        return out.toString();
     }
 
     public static String rewriteSystem() {

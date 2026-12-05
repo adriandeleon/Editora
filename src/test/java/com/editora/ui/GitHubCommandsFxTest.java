@@ -811,25 +811,28 @@ class GitHubCommandsFxTest {
     }
 
     @Test
-    void theNotificationsAreGitHubsOnly() throws Exception {
+    void bothForgesHaveTheSegmentAndItsCommandsGitLabsNamedForToDos() throws Exception {
         CommandRegistry registry = FxTestSupport.field(w.fx.controller, "registry");
         List<String> ids = List.of("showNotifications", "markNotificationRead", "markAllNotificationsRead");
         for (String id : ids) {
             assertTrue(registry.get("github." + id).isPresent(), "github." + id);
-            assertFalse(registry.get("gitlab." + id).isPresent(), "gitlab." + id + " is not registered");
+            assertTrue(registry.get("gitlab." + id).isPresent(), "gitlab." + id + " (GitLab's To-Dos)");
         }
-        assertTrue(registry.get("gitlab.showRuns").isPresent(), "GitLab's own commands are registered");
 
         GitWindowCoordinator windows = FxTestSupport.field(w.fx.controller, "gitWindows");
         GitHubPanel gitHub = FxTestSupport.field(w.fx.controller, "githubPanel");
-        boolean[] shown = FxTestSupport.callOnFx(() -> {
+        Object[] shown = FxTestSupport.callOnFx(() -> {
             GitHubPanel gitLab = new GitHubPanel(Forge.GITLAB, windows.forgeActions(Forge.GITLAB));
             ToggleButton gitLabs = FxTestSupport.field(gitLab, "notificationsToggle");
             ToggleButton gitHubs = FxTestSupport.field(gitHub, "notificationsToggle");
-            return new boolean[] {gitHubs.isVisible(), gitLabs.isVisible() || gitLabs.isManaged()};
+            return new Object[] {
+                gitHubs.isVisible(), gitLabs.isVisible() && gitLabs.isManaged(), gitHubs.getText(), gitLabs.getText()
+            };
         });
-        assertTrue(shown[0], "GitHub's window has the segment");
-        assertFalse(shown[1], "GitLab's has none");
+        assertEquals(true, shown[0], "GitHub's window has the segment");
+        assertEquals(true, shown[1], "GitLab's too");
+        assertEquals(tr("notifications.panel.segment"), shown[2]);
+        assertEquals(tr("gitlab.notifications.panel.segment"), shown[3], "named for GitLab's To-Dos");
     }
 
     // --- links -------------------------------------------------------------------------------------

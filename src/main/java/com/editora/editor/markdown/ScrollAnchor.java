@@ -80,10 +80,30 @@ public final class ScrollAnchor {
     public static void setStyleSpans(CodeArea area, int from, StyleSpans<Collection<String>> spans) {
         Double before = area.estimatedScrollYProperty().getValue();
         int top = before != null && before > 1 ? firstVisibleLine(area) : -1;
-        area.setStyleSpans(from, spans);
-        Double after = area.estimatedScrollYProperty().getValue();
-        if (before != null && before > 1 && (after == null || after <= 1)) {
-            restore(area, top, before);
+        area.getProperties().put(RESTYLING, Boolean.TRUE);
+        try {
+            area.setStyleSpans(from, spans);
+            Double after = area.estimatedScrollYProperty().getValue();
+            if (before != null && before > 1 && (after == null || after <= 1)) {
+                restore(area, top, before);
+                // Laid out now, not at the next pulse: until then the offset read 0, and whatever followed it (the
+                // Split preview) followed the top. Only a collapse pays for this layout.
+                area.layout();
+            }
+        } finally {
+            area.getProperties().remove(RESTYLING);
         }
+    }
+
+    /** The {@code area} property set while {@link #setStyleSpans} runs (see {@link #restyling}). */
+    private static final String RESTYLING = "editora.restyling";
+
+    /**
+     * Whether {@code area} is being restyled by {@link #setStyleSpans} right now. Its scroll offset then reads the
+     * collapse a restyle causes (0, or an end, over a height estimate of a few cells) and the put-back, both in the
+     * same turn: neither is a place the reader scrolled to, and the Markdown preview must not follow them.
+     */
+    public static boolean restyling(CodeArea area) {
+        return area.hasProperties() && area.getProperties().containsKey(RESTYLING);
     }
 }

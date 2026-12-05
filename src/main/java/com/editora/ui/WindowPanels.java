@@ -18,6 +18,7 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.github.Forge;
 import com.editora.vfs.Vfs;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -216,6 +217,40 @@ final class WindowPanels {
         panel.setMapServerSymbols(file -> mc.structurePanel == null ? null : mc.structurePanel.serverSymbolsFor(file));
         panel.shareIndexes(mc.indexCoordinator, mc.lspManager); // "@name" in the Map; Search Everywhere's files
         mc.lspCoordinator.setOnProblemsShown(panel::setMapProblems); // the Problems window's errors and warnings
+        panel.setMapAi(
+                new ProjectMapView.MapAi() { // Explain with AI on the Map's cards and folders
+                    @Override
+                    public boolean available() {
+                        return mc.aiCoordinator.isActionsAvailable();
+                    }
+
+                    @Override
+                    public boolean explainCode(
+                            java.nio.file.Path file,
+                            String language,
+                            String code,
+                            java.util.function.Consumer<String> soFar) {
+                        // ADR 0017: an encrypted file's text is never sent anywhere, its card's or its open tab's.
+                        EditorBuffer open = mc.openBufferFor(file);
+                        if (com.editora.crypto.EncryptedFiles.hasEncryptionExtension(String.valueOf(file.getFileName()))
+                                || open != null && open.encryption().isEncrypted()) {
+                            mc.setStatus(tr("encryption.status.noAi"));
+                            return false;
+                        }
+                        return mc.aiCoordinator.explainCodeForMap(language, code, soFar);
+                    }
+
+                    @Override
+                    public boolean explainFolder(
+                            java.nio.file.Path folder,
+                            java.util.List<String> entries,
+                            @Nullable String readme,
+                            java.util.function.Consumer<String> soFar) {
+                        return mc.aiCoordinator.explainFolderForMap(
+                                String.valueOf(folder.getFileName()), entries, readme, soFar);
+                    }
+                });
+        mc.coverage.setOnReport(panel::setMapCoverage); // the coverage report, on the Map's rows and card gutters
         mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
         panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
         panel.setMapCardAids(

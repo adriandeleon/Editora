@@ -198,6 +198,25 @@ class CoverageFxTest {
         });
     }
 
+    /** The Project Map is told each report shown, and an empty one when coverage goes off (round 3, item 8). */
+    @Test
+    void theMapIsToldEachReportAndNoneWhenCoverageGoesOff() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<com.editora.coverage.CoverageReport> told = new java.util.ArrayList<>();
+            c().setOnReport(told::add);
+            assertEquals(1, told.size(), "told at once what is shown: nothing yet");
+            assertTrue(told.getLast().isEmpty());
+            c().reload();
+            assertEquals(2, told.size());
+            assertEquals(1, told.getLast().files().size());
+            c().refresh(); // the same reports: not read again, not told again
+            assertEquals(2, told.size());
+            settings.setCoverage(false);
+            c().settingsChanged();
+            assertTrue(told.getLast().isEmpty(), "off: the Map shows none");
+        });
+    }
+
     @Test
     void turnedOffThereAreNoMarksAndNoSlot() throws Exception {
         FxTestSupport.runOnFx(() -> {

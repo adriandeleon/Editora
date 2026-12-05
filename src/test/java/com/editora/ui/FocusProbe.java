@@ -39,6 +39,24 @@ final class FocusProbe {
         this.asked = state(node);
     }
 
+    /**
+     * Waits until {@code node} is in a window that is showing: a node asked for the keyboard before that never gets
+     * it (macOS CI: "asked: … inScene=false", then in a focused window with no focus owner and no move since).
+     */
+    static void untilInWindow(Node node, String what) throws Exception {
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> node.getScene() != null
+                                && node.getScene().getWindow() != null
+                                && node.getScene().getWindow().isShowing());
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                what + " is in a window");
+    }
+
     /** FX thread: asks for the focus on {@code node} and watches what becomes of it. */
     static FocusProbe request(Node node) {
         return new FocusProbe(node);

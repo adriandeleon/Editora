@@ -352,6 +352,8 @@ final class MapSurface extends Region {
     Set<Path> notedPaths = Set.of();
     /** The errors and warnings of the files, and of the folders that hold them. */
     private ProjectMapProblems problems = ProjectMapProblems.NONE;
+    /** The test coverage the rows show (Map gaps round 3, item 8). */
+    private ProjectMapCoverage coverage = ProjectMapCoverage.NONE;
     /** The TODO comments the rows mark and the TODOs chip filters by (Map gaps round 3, item 5). */
     private ProjectMapTodos todos = ProjectMapTodos.NONE;
 
@@ -4038,6 +4040,18 @@ final class MapSurface extends Region {
             drawReviewMark(g, box, review);
         }
         activityDrawHeatMeter(g, box, heat, focusedSelection, fill);
+        if (!entry.isSymbol()) {
+            MapRowMarks.coverageStripe(
+                    g,
+                    box.x(),
+                    box.y(),
+                    box.width(),
+                    zoom,
+                    coverage.of(entry.path()),
+                    focusedSelection,
+                    color(successProbe, UNSTYLED),
+                    color(dangerProbe, UNSTYLED));
+        }
         drawOpenMarker(g, entry, content, focusedSelection);
 
         double iconX = content.x() + 7 * zoom;
@@ -4046,10 +4060,16 @@ final class MapSurface extends Region {
         ProjectMapProblems.Count problemCount =
                 entry.isSymbol() ? ProjectMapProblems.Count.ZERO : problems.of(entry.path());
         if (problemCount.any()) {
-            drawProblemMark(g, problemCount, iconX, iconY, fill);
+            MapRowMarks.problemDot(
+                    g,
+                    iconX,
+                    iconY,
+                    zoom,
+                    fill,
+                    problemCount.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
         }
         if (!entry.isSymbol() && todos.has(entry.path())) {
-            drawTodoMark(g, iconX, iconY, fill);
+            MapRowMarks.todoDot(g, iconX, iconY, zoom, fill, color(accentProbe, UNSTYLED));
         }
         if (entry.isSymbol()) {
             drawSymbolRow(g, entry, content, focusedSelection, isSelected);
@@ -4511,33 +4531,14 @@ final class MapSurface extends Region {
         g.fillRoundRect(box.x() + 2 * zoom, box.y() + 7 * zoom, 3 * zoom, box.height() - 14 * zoom, 3 * zoom, 3 * zoom);
     }
 
-    /**
-     * A row's problems: a dot on its icon's lower corner, red with an error, amber with only warnings, ringed in the
-     * row's {@code ground} so it stands off the icon. The tooltip says how many.
-     */
-    private void drawProblemMark(
-            GraphicsContext g, ProjectMapProblems.Count count, double iconX, double iconY, Color ground) {
-        double r = 3.6 * zoom;
-        double cx = iconX + 15 * zoom;
-        double cy = iconY + 15 * zoom;
-        g.setFill(ground);
-        g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
-        g.setFill(count.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
-        g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+    /** The test coverage the rows show: the editor's report, resolved to the project's files. */
+    void setCoverage(ProjectMapCoverage shown) {
+        coverage = shown;
+        repaint();
     }
 
-    /**
-     * A row holding TODO comments: a small accent tick on its icon's top corner, clear of the problem dot at the
-     * bottom one. The count is in the row's tooltip.
-     */
-    private void drawTodoMark(GraphicsContext g, double iconX, double iconY, Color ground) {
-        double r = 3.2 * zoom;
-        double cx = iconX + 15 * zoom;
-        double cy = iconY + 1 * zoom;
-        g.setFill(ground);
-        g.fillOval(cx - r - 1.2 * zoom, cy - r - 1.2 * zoom, 2 * (r + 1.2 * zoom), 2 * (r + 1.2 * zoom));
-        g.setFill(color(accentProbe, UNSTYLED));
-        g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+    ProjectMapCoverage coverage() {
+        return coverage;
     }
 
     /** The TODO comments the rows show (the TODO window's project scan), and the TODOs chip filters by. */
@@ -5233,6 +5234,10 @@ final class MapSurface extends Region {
         ProjectMapProblems.Count count = problems.of(entry.path());
         if (count.any()) {
             statuses.add(tr("project.map.tooltip.problems", count.errors(), count.warnings()));
+        }
+        ProjectMapCoverage.Lines covered = coverage.of(entry.path());
+        if (covered.any()) {
+            statuses.add(tr("project.map.tooltip.coverage", covered.percent(), covered.covered(), covered.total()));
         }
         int todoCount = todos.of(entry.path());
         if (todoCount > 0) {

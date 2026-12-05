@@ -304,6 +304,71 @@ final class AiCoordinator {
         });
     }
 
+    // --- the Project Map's Explain with AI (Map gaps round 3, item 7) ----------------------------------
+
+    /**
+     * Explains {@code code} (in {@code language}) for the Project Map: the answer so far goes to {@code soFar} as it
+     * streams, with the provenance line once it is whole; the status line says how it ended. False, and nothing
+     * started, when AI is not ready or busy (the status says why).
+     */
+    boolean explainCodeForMap(String language, String code, Consumer<String> soFar) {
+        return explainForMap(AiRequests.explainSystem(), AiRequests.explainUser(language, code), soFar);
+    }
+
+    /** Explains a project folder for the Project Map from its listing and README, as {@link #explainCodeForMap}. */
+    boolean explainFolderForMap(String name, List<String> entries, @Nullable String readme, Consumer<String> soFar) {
+        return explainForMap(
+                AiRequests.explainFolderSystem(), AiRequests.explainFolderUser(name, entries, readme), soFar);
+    }
+
+    /** False when it did not start: AI not ready, or busy (the status says why). */
+    private boolean explainForMap(String system, String user, Consumer<String> soFar) {
+        if (!checkReady()) {
+            return false;
+        }
+        {
+            start(tr("status.ai.explaining"));
+            StringBuilder out = new StringBuilder();
+            AiProvider actionProvider = provider();
+            String[] usedModel = {model()};
+            generate(system, user, new AiService.Callbacks() {
+                @Override
+                public void onModel(String model) {
+                    if (model != null && !model.isBlank()) {
+                        usedModel[0] = model.trim();
+                    }
+                }
+
+                @Override
+                public void onText(String delta) {
+                    out.append(delta);
+                    soFar.accept(out.toString());
+                }
+
+                @Override
+                public void onDone(String stopReason) {
+                    busy = false;
+                    switch (AiStop.classify(stopReason)) {
+                        case COMPLETE -> {
+                            out.append(explanationProvenance(actionProvider, usedModel[0]));
+                            soFar.accept(out.toString());
+                            host.setStatus(tr("status.ai.done"));
+                        }
+                        case REFUSED -> host.setStatus(tr("status.ai.refused"));
+                        case CANCELLED -> host.setStatus(tr("status.ai.cancelled"));
+                        default -> host.setStatus(tr("status.ai.explainIncomplete"));
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    fail(message);
+                }
+            });
+        }
+        return true;
+    }
+
     // --- diff.reviewWalkthroughAi ---------------------------------------------------------------------
 
     /**

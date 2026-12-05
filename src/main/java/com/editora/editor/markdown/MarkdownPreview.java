@@ -1092,6 +1092,9 @@ public final class MarkdownPreview {
         Entry topEntry = null;
         double topOffset = 0;
         double keptY = 0;
+        // At the end, a re-render that keeps the place keeps the end: through a source line it came back a pixel
+        // short on macOS (0.999976), so Go to End did not stay at the end once the settled edit's render landed.
+        boolean atEnd = line < 0 && isShowing() && pane != null && pane.getVvalue() >= pane.getVmax();
         if (line < 0 && isShowing()) {
             double y = scrollY();
             keptY = y;
@@ -1215,6 +1218,10 @@ public final class MarkdownPreview {
         } else if (aboveFirstBlock) {
             setScrollY(keptY); // nothing above the first block is re-measured: the same offset is the same place
             layoutNow();
+        }
+        if (atEnd && pane != null) {
+            pane.setVvalue(pane.getVmax());
+            layoutNow(); // the blocks now at the end, built before the frame
         }
         find.reapply(); // rebuilt blocks lost their marks
         showEmptyNote(allEmpty());

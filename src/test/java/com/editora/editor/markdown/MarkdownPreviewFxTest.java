@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import javax.imageio.ImageIO;
 
@@ -41,6 +42,7 @@ import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
+import org.fxmisc.richtext.model.StyleSpansBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -421,6 +423,74 @@ class MarkdownPreviewFxTest {
         return y >= -2 && y < 60;
     }
 
+    /**
+     * A highlighting pass restyles the editor, and for that turn its scroll offset reads the top (or an end, over a
+     * height estimate of a few cells) before {@link ScrollAnchor#setStyleSpans} puts it back. The Split preview
+     * followed the first read at once: it went to its top, and stayed there until a follow queued for the next turn
+     * brought it back, so a frame showed the top of the document (#2023's CI log: "editor y 2768 -> 0 -> 2768",
+     * "preview -> 0.0"). The preview now waits for the editor to settle and never leaves the line it shows.
+     */
+    @Test
+    void aHighlightingPassDoesNotSendTheSplitPreviewToItsTop() throws Exception {
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(sections());
+            ref[0].getArea().moveTo(0);
+            stage[0] = EditorFx.show(ref[0], 900, 400);
+        });
+        EditorBuffer buffer = ref[0];
+        try {
+            open(buffer, MarkdownViewMode.SPLIT);
+            EditorFx.onFx(() -> {
+                buffer.getArea().showParagraphAtTop(lineOf(buffer, "## Marker 20"));
+                buffer.getArea().layout();
+            });
+            layout(buffer);
+            Object sync = EditorFx.callFx(() -> EditorFx.field(buffer, "scrollSync"));
+            assertTrue(
+                    Await.holdsWithin(
+                            EditorFx.checkOnFx(() -> !followQueued(sync) && markerAtTop(pane(buffer), 20)),
+                            Await.DEFAULT_TIMEOUT),
+                    "the preview first follows the editor to Marker 20");
+            List<Double> editorReads = new ArrayList<>();
+            List<Double> previewMoves = new ArrayList<>();
+            EditorFx.onFx(() -> {
+                CodeArea area = buffer.getArea();
+                double before = area.getEstimatedScrollY();
+                area.estimatedScrollYProperty().addListener((o, was, now) -> editorReads.add(now));
+                pane(buffer).vvalueProperty().addListener((o, was, now) -> previewMoves.add(now.doubleValue()));
+                // Every paragraph restyled, as a first highlighting pass does.
+                StyleSpansBuilder<Collection<String>> spans = new StyleSpansBuilder<>();
+                int pars = area.getParagraphs().size();
+                for (int par = 0; par < pars; par++) {
+                    spans.add(List.of(par % 2 == 0 ? "keyword" : "comment"), area.getParagraphLength(par));
+                    if (par < pars - 1) {
+                        spans.add(List.of(), 1);
+                    }
+                }
+                ScrollAnchor.setStyleSpans(area, 0, spans.create());
+                assertTrue(
+                        editorReads.stream().anyMatch(y -> y <= 1),
+                        "the restyle drops the editor's offset to the top for a moment: " + editorReads);
+                assertEquals(before, area.getEstimatedScrollY(), 1.0, "and puts it back");
+                // What a frame drawn now would show: the preview where it was, not at its top.
+                assertFalse(previewMoves.contains(pane(buffer).getVmin()), "never at its top: " + previewMoves);
+                assertTrue(markerAtTop(pane(buffer), 20), "the preview stays at Marker 20: " + previewMoves);
+            });
+            assertTrue(
+                    Await.holdsWithin(
+                            EditorFx.checkOnFx(() -> !followQueued(sync) && markerAtTop(pane(buffer), 20)),
+                            Await.DEFAULT_TIMEOUT),
+                    "and once the editor has settled, still at Marker 20");
+        } finally {
+            EditorFx.onFx(() -> {
+                stage[0].close();
+                buffer.dispose();
+            });
+        }
+    }
+
     @Test
     void theSplitPreviewShowsTheEditorsTopLineWhateverSitsAboveIt() throws Exception {
         EditorBuffer[] ref = new EditorBuffer[1];
@@ -594,6 +664,42 @@ class MarkdownPreviewFxTest {
         });
     }
 
+    /**
+     * A reader at the end stays exactly there through a re-render. The render the opened text's settled edit asks for
+     * landed after Go to End on macOS CI and kept the place through a source line, which came back a pixel short
+     * (goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.999894, twice).
+     */
+    @Test
+    void aRerenderAtTheEndStaysAtTheEnd() throws Exception {
+        StringBuilder md = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            md.append("Paragraph ")
+                    .append(i)
+                    .append(' ')
+                    .append("word ".repeat(i >= 100 ? 150 : 1))
+                    .append("\n\n");
+        }
+        EditorBuffer[] ref = new EditorBuffer[1];
+        Stage[] stage = new Stage[1];
+        EditorFx.onFx(() -> {
+            ref[0] = markdown(md.toString());
+            stage[0] = EditorFx.show(ref[0], 600, 400);
+        });
+        EditorBuffer buffer = ref[0];
+        open(buffer, MarkdownViewMode.PREVIEW);
+        EditorFx.onFx(() -> assertTrue(buffer.scrollPreview(Double.POSITIVE_INFINITY)));
+        EditorFx.awaitPulses(3);
+        for (int i = 0; i < 3; i++) {
+            rerender(buffer, () -> {});
+            EditorFx.awaitPulses(2);
+            EditorFx.onFx(() -> assertEquals(1.0, pane(buffer).getVvalue(), 0.0, "still exactly at the end"));
+        }
+        EditorFx.onFx(() -> {
+            stage[0].close();
+            buffer.dispose();
+        });
+    }
+
     @Test
     void aModeSwitchAndARerenderKeepTheReadersPlace() throws Exception {
         EditorBuffer[] ref = new EditorBuffer[1];
@@ -638,7 +744,8 @@ class MarkdownPreviewFxTest {
     }
 
     /** A highlighting pass that lands just before the switch: until the next layout the editor's scroll estimate
-     *  reads 0 wherever it is, and the preview used to come up at the top from that. */
+     *  read 0 wherever it was, and the preview used to come up at the top from that. ScrollAnchor now lays the
+     *  editor out in the same turn, so the switch reads the reader's place. */
     @Test
     void aSwitchRightAfterAHighlightPassStillKeepsTheReadersPlace() throws Exception {
         EditorBuffer[] ref = new EditorBuffer[1];
@@ -658,7 +765,7 @@ class MarkdownPreviewFxTest {
             CodeArea area = buffer.getArea();
             // Styles that differ from the ones it has, as the first highlighting pass brings.
             ScrollAnchor.setStyleSpans(area, 0, StyleSpans.singleton(List.of("text"), area.getLength()));
-            assertTrue(area.estimatedScrollYProperty().getValue() <= 1, "the window this is about");
+            assertTrue(area.estimatedScrollYProperty().getValue() > 1, "the restyle's drop to 0 is already undone");
             buffer.setMarkdownViewMode(MarkdownViewMode.PREVIEW);
         });
         layout(buffer);
