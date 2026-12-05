@@ -33,32 +33,58 @@ final class GitHunkPopup {
     /** Most lines a side shows before it scrolls. */
     static final int MAX_ROWS = 12;
 
+    /**
+     * What the card is about: a change against {@code HEAD} (Revert, Stage), or an agent change you have not reviewed
+     * (its {@code revert} button is Undo, its {@code stage} button Keep, first and with the focus).
+     */
+    enum Mode {
+        GIT,
+        AGENT
+    }
+
     /** What the card's buttons do. Each runs after the card has closed, except {@code copied}. */
     record Actions(
             Runnable revert, Runnable stage, Runnable previous, Runnable next, Runnable openDiff, Runnable copied) {}
 
     private final OverlayHost overlayHost;
     private final Label title = new Label();
-    private final Label oldCaption = new Label(tr("diff.side.head"));
-    private final Label newCaption = new Label(tr("diff.side.working"));
+    private final Label oldCaption;
+    private final Label newCaption;
     private final TextArea oldText = side("git-hunk-old");
     private final TextArea newText = side("git-hunk-new");
-    private final Button revert = button("git.hunk.revert");
-    private final Button stage = button("git.hunk.stage");
+    private final Button revert;
+    private final Button stage;
     private final Button copyOld = button("git.hunk.copyOld");
     private final Button previous = button("git.hunk.previous");
     private final Button next = button("git.hunk.next");
-    private final Button openDiff = button("git.hunk.openDiff");
+    private final Button openDiff;
+    private final Mode mode;
     private final VBox card;
     private @Nullable Actions actions;
     private boolean showing;
 
     GitHunkPopup(OverlayHost overlayHost) {
+        this(overlayHost, Mode.GIT);
+    }
+
+    GitHunkPopup(OverlayHost overlayHost, Mode mode) {
         this.overlayHost = overlayHost;
+        this.mode = mode;
+        boolean agent = mode == Mode.AGENT;
+        oldCaption = new Label(tr(agent ? "agent.review.before" : "diff.side.head"));
+        newCaption = new Label(tr(agent ? "agent.review.now" : "diff.side.working"));
+        revert = button(agent ? "agent.review.undo" : "git.hunk.revert");
+        stage = button(agent ? "agent.review.keep" : "git.hunk.stage");
+        openDiff = button(agent ? "agent.review.openReview" : "git.hunk.openDiff");
+        if (agent) {
+            stage.getStyleClass().add("accent");
+        }
         title.getStyleClass().add("palette-title");
         oldCaption.getStyleClass().add("git-hunk-caption");
         newCaption.getStyleClass().add("git-hunk-caption");
-        WrapRow buttons = new WrapRow(6, 6, previous, next, revert, stage, copyOld, openDiff);
+        WrapRow buttons = agent
+                ? new WrapRow(6, 6, stage, revert, previous, next, copyOld, openDiff)
+                : new WrapRow(6, 6, previous, next, revert, stage, copyOld, openDiff);
         buttons.getStyleClass().add("git-hunk-actions");
         card = UiZoom.spacing(new VBox(title, oldCaption, oldText, newCaption, newText, buttons), 4);
         card.getStyleClass().addAll("command-palette", "git-hunk-popup");
@@ -68,8 +94,15 @@ final class GitHunkPopup {
         // (and Escape never reaches the host).
         card.getProperties().put("editora.ownsKeys", Boolean.TRUE);
         // Previous / Next open the card on the next change, as no other command does; Copy Old has none either.
-        FocusCommands.press(card, "git.peekPreviousChange", previous);
-        FocusCommands.press(card, "git.peekNextChange", next);
+        if (agent) {
+            FocusCommands.press(card, "agent.previousChange", previous);
+            FocusCommands.press(card, "agent.nextChange", next);
+            FocusCommands.press(card, "agent.keepChange", stage);
+            FocusCommands.press(card, "agent.undoChange", revert);
+        } else {
+            FocusCommands.press(card, "git.peekPreviousChange", previous);
+            FocusCommands.press(card, "git.peekNextChange", next);
+        }
         FocusCommands.press(card, "git.copyPeekedOldLines", copyOld);
         revert.setOnAction(e -> closeThen(Actions::revert));
         stage.setOnAction(e -> closeThen(Actions::stage));
@@ -141,7 +174,7 @@ final class GitHunkPopup {
                 anchor[0],
                 anchor[1],
                 anchor[2],
-                () -> (hunk.oldLines().isEmpty() ? next : oldText).requestFocus(),
+                () -> (mode == Mode.AGENT ? stage : hunk.oldLines().isEmpty() ? next : oldText).requestFocus(),
                 () -> showing = false);
     }
 

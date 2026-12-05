@@ -201,4 +201,24 @@ class AgentChangeSetsTest {
                 !DiffCoordinator.revertQuestion(third, List.of()).message().contains("later turn"),
                 "said only when there are some");
     }
+
+    @Test
+    void keepingAChangeMovesWhatYouReviewedAndTellsTheListener() {
+        Path a = Path.of("/p/A.java");
+        int[] heard = {0};
+        sets.setOnChanged(() -> heard[0]++);
+        sets.beginTurn("Editora Agent");
+        sets.beforeAgentWrite(a, "old\n", false);
+        sets.endTurn();
+        assertEquals(1, heard[0], "a write");
+        assertEquals("old\n", sets.sinceReview().get(a));
+
+        sets.keep(a, "half kept\n");
+        assertEquals("half kept\n", sets.sinceReview().get(a), "the baseline moved");
+        assertEquals(2, heard[0], "a keep");
+
+        sets.keep(Path.of("/p/Other.java"), "x");
+        assertEquals(2, heard[0], "no agent wrote it: nothing to keep, nothing heard");
+        assertNull(sets.sinceReview().get(Path.of("/p/Other.java")));
+    }
 }
