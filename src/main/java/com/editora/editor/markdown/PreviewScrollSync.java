@@ -77,7 +77,13 @@ public final class PreviewScrollSync {
         area.currentParagraphProperty().addListener((o, was, now) -> markCaretBlock());
         area.estimatedScrollYProperty().addListener((o, ov, nv) -> {
             if (editorDrives() && !syncing) {
-                previewFollowsEditor();
+                if (ScrollAnchor.restyling(area) && lines() != null) {
+                    // A highlighting pass: the offset drops to the top (or reads an end) and is put back in the same
+                    // turn. Followed at once, the preview showed its top for a frame (#2023): check once laid out.
+                    followLater(false);
+                } else {
+                    previewFollowsEditor();
+                }
             }
         });
     }
@@ -265,9 +271,19 @@ public final class PreviewScrollSync {
             // An end read in the middle of the editor's layout can be wrong (a jump of 20 sections read 243 px of
             // 415, the bottom, then 0, the top, before 4194 of 7164): the follow below checks it once laid out.
         }
-        // The editor reports its new scroll offset before it has laid out the lines that are now visible,
-        // so its first visible line is only right after that layout: follow it one pulse later, on the values
-        // it has then, ends included.
+        followLater(evenWhenOff);
+    }
+
+    /**
+     * The line-accurate follow, queued once however many offsets the editor reports before it runs: the editor
+     * reports its new scroll offset before it has laid out the lines that are now visible, so its first visible
+     * line is only right after that layout. It follows one pulse later, on the values it has then, ends included.
+     */
+    private void followLater(boolean evenWhenOff) {
+        ScrollPane p = pane.get();
+        if (p == null) {
+            return;
+        }
         queuedFollowForced |= evenWhenOff;
         if (!followQueued) {
             followQueued = true;

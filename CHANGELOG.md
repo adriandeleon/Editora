@@ -165,6 +165,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Markdown Split preview no longer flashes the top of the document when highlighting lands.** A highlighting
+  pass dropped the editor's scroll position to the top until its next layout; the preview followed that at once and
+  showed its own top for a frame before coming back. The editor is now put back in the same turn, and the preview
+  waits for it to settle.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as
