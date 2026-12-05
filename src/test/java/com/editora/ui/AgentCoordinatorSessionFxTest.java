@@ -105,6 +105,31 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    /** The Editora Agent through the real coordinator and panel: in-process, its answer streamed, its cost shown. */
+    @Test
+    void theEditoraAgentAnswersInThePanelAndShowsWhatTheChatCost(@TempDir Path root) throws Exception {
+        try (com.editora.harness.FakeModelServer model = new com.editora.harness.FakeModelServer();
+                Rig rig = new Rig(root, "ok")) {
+            model.reply(com.editora.harness.FakeModelServer.Reply.sse(
+                    com.editora.harness.FakeModelServer.answer("Hello from DeepSeek.", 2_000, 10)));
+            rig.host.settings.setAgentClient("editora");
+            rig.host.settings.setAgentEndpoint(model.endpoint());
+            rig.host.settings.setAgentApiKey("sk-FAKE");
+
+            rig.prompt("Hi");
+
+            assertEquals(
+                    List.of("❯ Hi", "Hello from DeepSeek."),
+                    rig.transcript().stream().map(String::strip).toList());
+            assertEquals(tr("agent.clientLabel", "Editora Agent"), rig.label("agentLabel"));
+            assertEquals(tr("agent.modelLabel", "DeepSeek Chat"), rig.label("modelLabel"));
+            String usage = FxTestSupport.callOnFx(rig.panel::usageText);
+            assertTrue(usage.startsWith("$0.0006 · "), usage);
+            assertTrue(rig.agents().isEmpty(), "no process: the agent runs inside the editor");
+            assertEquals("Bearer sk-FAKE", model.authorizations.get(0));
+        }
+    }
+
     @Test
     void laterPromptsReuseTheSession(@TempDir Path root) throws Exception {
         try (Rig rig = new Rig(root, "ok")) {

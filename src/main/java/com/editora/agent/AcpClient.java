@@ -51,6 +51,9 @@ public final class AcpClient {
         /** The complete model/mode selector state changed (reader thread). */
         default void onSessionConfig(String sessionId, AcpJson.SessionInfo info) {}
 
+        /** The agent reported what the session has used and cost ({@code usage_update}, reader thread). */
+        default void onUsage(String sessionId, AcpJson.Usage usage) {}
+
         /**
          * The agent process exited by itself — it quit or crashed (reader thread). Not called for a process
          * this client stopped through {@link AcpClient#dispose()}.
@@ -362,13 +365,14 @@ public final class AcpClient {
     private void handleNotification(String method, JsonNode params) {
         if ("session/update".equals(method)) {
             try {
-                if (params != null
-                        && "config_option_update"
-                                .equals(params.path("update")
-                                        .path("sessionUpdate")
-                                        .asText())) {
+                String kind = params == null
+                        ? ""
+                        : params.path("update").path("sessionUpdate").asText();
+                if ("config_option_update".equals(kind)) {
                     host.onSessionConfig(
                             params.path("sessionId").asText(), rememberSessionConfig(params.path("update")));
+                } else if ("usage_update".equals(kind)) {
+                    host.onUsage(params.path("sessionId").asText(), AcpJson.parseUsage(params.path("update")));
                 } else {
                     host.onUpdate(AcpJson.parseUpdate(params));
                 }

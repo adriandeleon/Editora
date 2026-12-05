@@ -31,6 +31,11 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public com.editora.mcp.McpBridge editorBridge() {
+        return mc.mcpBridge;
+    }
+
+    @Override
     public AgentChangeSets agentChanges() {
         return mc.agentChanges;
     }

@@ -56,8 +56,8 @@ public final class ApiKeyVault {
         FILE_SET_ASIDE
     }
 
-    /** The providers that take a key (Codex uses its own login). */
-    static final List<AiProvider> PROVIDERS = List.of(AiProvider.ANTHROPIC, AiProvider.OPENAI, AiProvider.LMSTUDIO);
+    /** Every key the vault keeps: the providers that take one (Codex uses its own login) and the Editora Agent's. */
+    static final List<KeySlot> SLOTS = List.of(KeySlot.values());
 
     /** One daemon thread for every vault, so the writes reach the store in the order they were made. */
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
@@ -68,7 +68,7 @@ public final class ApiKeyVault {
 
     private final SecretStore keychain;
     private final EncryptedFileStore file;
-    private final Map<AiProvider, String> keys = new ConcurrentHashMap<>();
+    private final Map<KeySlot, String> keys = new ConcurrentHashMap<>();
     /** The store writes go to: the keychain, the file, or null (session only). */
     private volatile @Nullable SecretStore active;
 
@@ -89,7 +89,11 @@ public final class ApiKeyVault {
 
     /** The account a provider's key is filed under, in the keychain and in the file alike. */
     static String account(AiProvider provider) {
-        return "ai-api-key." + provider.id();
+        return KeySlot.of(provider).account();
+    }
+
+    static String account(KeySlot slot) {
+        return slot.account();
     }
 
     /**
@@ -122,7 +126,7 @@ public final class ApiKeyVault {
         }
         // The keys are in the store, or held for the session: settings.json lets go of them either way. Its fields
         // are read from the file, never written to it (Settings), so the save this asks for drops them.
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             if (!settings.rawApiKey(p).isBlank()) {
                 settings.setRawApiKey(p, "");
                 vault.changed = true;
@@ -137,7 +141,7 @@ public final class ApiKeyVault {
 
     /** Keychain first: what it holds, then the file's keys (newer: typed while it did not answer), then settings'. */
     private void openOnKeychain(Settings s) throws SecretStoreException {
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             keychain.read(account(p)).filter(v -> !v.isBlank()).ifPresent(v -> keys.put(p, v));
         }
         Map<String, String> inFile = Map.of();
@@ -146,14 +150,14 @@ public final class ApiKeyVault {
         } catch (SecretStoreException unreadable) {
             noteUnreadable(unreadable);
         }
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             String fromFile = inFile.get(account(p));
             if (fromFile != null && !fromFile.isBlank()) {
                 writeChecked(keychain, p, fromFile);
                 keys.put(p, fromFile);
             }
         }
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             String raw = s.rawApiKey(p);
             if (!raw.isBlank()) {
                 writeChecked(keychain, p, raw);
@@ -161,7 +165,7 @@ public final class ApiKeyVault {
             }
         }
         // Everything the file held is in the keychain now and read back: only then does the file let go of it.
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             if (inFile.containsKey(account(p))) {
                 file.delete(account(p));
             }
@@ -175,7 +179,7 @@ public final class ApiKeyVault {
     private void openOnFile(Settings s) {
         try {
             Map<String, String> inFile = file.readAll();
-            for (AiProvider p : PROVIDERS) {
+            for (KeySlot p : SLOTS) {
                 String value = inFile.get(account(p));
                 if (value != null && !value.isBlank()) {
                     keys.put(p, value);
@@ -184,14 +188,14 @@ public final class ApiKeyVault {
         } catch (SecretStoreException unreadable) {
             noteUnreadable(unreadable);
         }
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             String raw = s.rawApiKey(p);
             if (!raw.isBlank()) {
                 keys.put(p, raw);
             }
         }
         try {
-            for (AiProvider p : PROVIDERS) {
+            for (KeySlot p : SLOTS) {
                 if (!s.rawApiKey(p).isBlank()) {
                     writeChecked(file, p, s.rawApiKey(p));
                 }
@@ -238,7 +242,11 @@ public final class ApiKeyVault {
     }
 
     String get(AiProvider provider) {
-        return keys.getOrDefault(provider, "");
+        return get(KeySlot.of(provider));
+    }
+
+    String get(KeySlot slot) {
+        return keys.getOrDefault(slot, "");
     }
 
     /**
@@ -246,6 +254,10 @@ public final class ApiKeyVault {
      * thread: never the caller's, which is the FX thread when Settings saves a key.
      */
     void put(AiProvider provider, @Nullable String key) {
+        put(KeySlot.of(provider), key);
+    }
+
+    void put(KeySlot provider, @Nullable String key) {
         String value = key == null ? "" : key;
         if (value.equals(get(provider))) {
             return;
@@ -264,7 +276,7 @@ public final class ApiKeyVault {
      */
     boolean absorb(Settings s) {
         boolean moved = false;
-        for (AiProvider p : PROVIDERS) {
+        for (KeySlot p : SLOTS) {
             String raw = s.rawApiKey(p);
             if (!raw.isBlank()) {
                 put(p, raw);
@@ -297,7 +309,7 @@ public final class ApiKeyVault {
     }
 
     /** On the vault's thread: one key to the active store; a refusal moves every key down to the next store. */
-    private void store(AiProvider provider, String value) {
+    private void store(KeySlot provider, String value) {
         SecretStore target = active;
         if (target == null) {
             return; // session only
@@ -321,7 +333,7 @@ public final class ApiKeyVault {
     }
 
     /** Writes, then reads back: a key counts as stored only when the store gives the same text back. */
-    private static void writeChecked(SecretStore store, AiProvider provider, String value) throws SecretStoreException {
+    private static void writeChecked(SecretStore store, KeySlot provider, String value) throws SecretStoreException {
         store.write(account(provider), value);
         String back = store.read(account(provider)).orElse("");
         if (!back.equals(value)) {
@@ -339,7 +351,7 @@ public final class ApiKeyVault {
         active = file;
         storage = Storage.ENCRYPTED_FILE;
         if (opening != null) {
-            for (AiProvider p : PROVIDERS) {
+            for (KeySlot p : SLOTS) {
                 String raw = opening.rawApiKey(p);
                 if (!raw.isBlank()) {
                     keys.put(p, raw);
@@ -347,7 +359,7 @@ public final class ApiKeyVault {
             }
         }
         try {
-            for (AiProvider p : PROVIDERS) {
+            for (KeySlot p : SLOTS) {
                 String held = keys.get(p);
                 if (held != null && !held.isBlank()) {
                     writeChecked(file, p, held);

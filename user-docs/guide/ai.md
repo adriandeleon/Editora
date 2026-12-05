@@ -74,8 +74,9 @@ bundled**. Each client has a card with its command and a line saying whether
 it is there, for example *claude-code-acp: found (/usr/local/bin/claude-code-acp)*
 or *gemini: not found*; the card of the client in use is marked **In use**.
 
-Seven clients have cards. Pick one in the **Active agent client** list; a card's
-command field replaces its default command.
+Pick a client in the **Active agent client** list. Seven are external tools
+with cards of their own, where the command field replaces the default command;
+the eighth, the [Editora Agent](#editora-agent), is built in.
 
 | Client | Default command |
 | --- | --- |
@@ -86,6 +87,7 @@ command field replaces its default command.
 | Qwen Code | `qwen --acp` |
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
+| Editora Agent | none: it runs inside Editora |
 
 - While the [MCP server](/docs/mcp) is on, each new session also gets
   **Editora's own tools**: your open files, edits you can undo or approve,
@@ -133,6 +135,42 @@ command field replaces its default command.
   tool result keeps its start and says how much was cut), and the whole
   transcript up to 1,000,000 characters or 2,000 entries, the oldest going
   first.
+
+### Editora Agent
+
+The **Editora Agent** is Editora's own agent. It runs inside the editor, with
+nothing to install, and talks to a model provider you choose on its card in
+**Settings → AI Agent**, with its own key and model, separate from AI Actions:
+
+| Provider | Endpoint | Key |
+| --- | --- | --- |
+| DeepSeek (the default) | `https://api.deepseek.com/chat/completions` | needed |
+| OpenRouter | `https://openrouter.ai/api/v1/chat/completions` | needed |
+| LM Studio / Bionic | `http://127.0.0.1:1234/v1/chat/completions` | optional |
+| Custom | any OpenAI-compatible chat-completions URL; a server URL or a `/v1` base is completed | optional |
+
+- **This version chats only.** It cannot read files, run commands or change
+  anything yet. Each prompt carries a short description of what you are looking
+  at: the active file, the caret line and the method or class around it, the
+  selection, the open files, and where a paused debugger stopped. So "what does
+  this do?" works without pasting code. **Include editor context in prompts**
+  turns that off too.
+- The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
+  project's instructions.
+- The panel header shows what the chat has used and cost so far, for example
+  *$0.0031 · 12k / 128k tokens*. The cost uses the provider's own figure when
+  it gives one (OpenRouter), else its list price; a model without a known price
+  shows tokens only.
+- **Cost cap per chat** (default $0.50; 0 for none): once a chat has spent it,
+  the agent stops and says so instead of sending the next prompt. Start a new
+  chat, or raise the cap.
+- The model list in the panel header switches the model for the rest of the
+  chat. A setting changed in Settings applies from the next chat.
+- A chat lives as long as the agent: it cannot be resumed from the history
+  list after the agent stops.
+- The key is kept like the AI Actions keys, under
+  [Where API keys are kept](#where-api-keys-are-kept), and is refused over
+  plain `http` to anything but this machine.
 
 ### Adding code to the prompt
 
@@ -287,6 +325,11 @@ on (the default; `view.toggleAgentContext`), each prompt is also prefixed with
 the active file's path, the cursor line, and the first 200 characters of any
 selection. Anything else the agent reads, it requests itself, within the limits
 listed under [AI Agent](#ai-agent).
+
+The **Editora Agent** sends its conversation to the provider on its card: your
+prompts, its answers, the project's `AGENTS.md` and `CLAUDE.md`, and with each
+prompt the editor description above (paths, the caret line and symbol, up to
+4,000 characters of selection, and the paused debugger frame).
 
 The text of an open [encrypted file](/docs/encrypted-files#what-editora-keeps-out-of-an-encrypted-file)
 is never sent: AI actions refuse it, and the agent's editor context leaves its

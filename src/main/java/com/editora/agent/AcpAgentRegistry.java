@@ -26,7 +26,9 @@ public final class AcpAgentRegistry {
         CODEX("codex", "Codex CLI", "codex-acp"),
         QWEN("qwen", "Qwen Code", "qwen --acp"),
         OPENCODE("opencode", "OpenCode", "opencode acp"),
-        LMSTUDIO("lmstudio", "LM Studio / Bionic (OpenCode)", "opencode acp");
+        LMSTUDIO("lmstudio", "LM Studio / Bionic (OpenCode)", "opencode acp"),
+        /** Editora's own agent: it runs inside the editor ({@link InProcessAcpTransport}), so it has no command. */
+        EDITORA("editora", "Editora Agent", "");
 
         private final String id;
         private final String displayName;
@@ -48,6 +50,11 @@ public final class AcpAgentRegistry {
 
         public String defaultCommand() {
             return defaultCommand;
+        }
+
+        /** Whether the agent runs inside the editor rather than as a command. */
+        public boolean inProcess() {
+            return this == EDITORA;
         }
     }
 

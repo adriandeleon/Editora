@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 201;
+    public static final int SCHEMA_VERSION = 202;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -890,6 +890,20 @@ public class Settings {
      * the keychain does not answer can say the keys are there, not lost.
      */
     private boolean aiApiKeysInKeychain = false;
+    /**
+     * The Editora Agent's model provider: {@code deepseek}, {@code openrouter}, {@code lmstudio} or {@code custom}
+     * (see {@code harness.AgentProviders}). Its own settings, never shared with AI Actions.
+     */
+    private String agentProvider = "deepseek";
+    /** The agent's chat-completions endpoint; blank uses the provider's own. */
+    private String agentEndpoint = "";
+    /** The agent's model id; blank uses the provider's default model. */
+    private String agentModel = "";
+    /** What one agent chat may spend, in US dollars, before it stops and asks; 0 = no cap. */
+    private double agentCostCapUsd = 0.50;
+    /** The agent's key, read from an older or hand-edited file only: it lives in the vault. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private String agentApiKey = "";
     /** Where the AI keys live this session; null (no vault opened) means the fields above, for the session only. */
     @JsonIgnore
     private transient @Nullable ApiKeyVault apiKeyVault;
@@ -2073,6 +2087,22 @@ public class Settings {
         return vault != null ? vault.get(aiSlot(provider)) : rawApiKey(aiSlot(provider));
     }
 
+    /** The Editora Agent's API key: from the vault, else held for the session. Never an AI Actions provider's. */
+    public String getAgentApiKey() {
+        ApiKeyVault vault = apiKeyVault;
+        return vault != null ? vault.get(KeySlot.AGENT) : rawApiKey(KeySlot.AGENT);
+    }
+
+    /** Sets the Editora Agent's API key: into the vault (written off the caller's thread), else for the session. */
+    public void setAgentApiKey(String key) {
+        ApiKeyVault vault = apiKeyVault;
+        if (vault != null) {
+            vault.put(KeySlot.AGENT, key);
+        } else {
+            setRawApiKey(KeySlot.AGENT, key);
+        }
+    }
+
     /**
      * Sets the API key for {@code provider}: into the vault, which writes its store off the caller's thread, else
      * into its field for the session (never saved to settings.json).
@@ -2091,19 +2121,62 @@ public class Settings {
 
     /** The key field of {@code provider} as an older {@code settings.json} held it (blank once moved). */
     String rawApiKey(AiProvider provider) {
-        return switch (provider) {
-            case LMSTUDIO -> getAiApiKeyLmstudio();
-            case OPENAI -> getAiApiKeyOpenai();
-            default -> getAiApiKey();
-        };
+        return rawApiKey(KeySlot.of(provider));
     }
 
     void setRawApiKey(AiProvider provider, String key) {
-        switch (provider) {
+        setRawApiKey(KeySlot.of(provider), key);
+    }
+
+    /** The key field of {@code slot} as a {@code settings.json} held it (blank once moved to the vault). */
+    String rawApiKey(KeySlot slot) {
+        return switch (slot) {
+            case LMSTUDIO -> getAiApiKeyLmstudio();
+            case OPENAI -> getAiApiKeyOpenai();
+            case AGENT -> agentApiKey == null ? "" : agentApiKey;
+            case ANTHROPIC -> getAiApiKey();
+        };
+    }
+
+    void setRawApiKey(KeySlot slot, String key) {
+        switch (slot) {
             case LMSTUDIO -> setAiApiKeyLmstudio(key);
             case OPENAI -> setAiApiKeyOpenai(key);
-            default -> setAiApiKey(key);
+            case AGENT -> agentApiKey = key;
+            case ANTHROPIC -> setAiApiKey(key);
         }
+    }
+
+    public String getAgentProvider() {
+        return agentProvider == null || agentProvider.isBlank() ? "deepseek" : agentProvider;
+    }
+
+    public void setAgentProvider(String value) {
+        agentProvider = value;
+    }
+
+    public String getAgentEndpoint() {
+        return agentEndpoint == null ? "" : agentEndpoint;
+    }
+
+    public void setAgentEndpoint(String value) {
+        agentEndpoint = value;
+    }
+
+    public String getAgentModel() {
+        return agentModel == null ? "" : agentModel;
+    }
+
+    public void setAgentModel(String value) {
+        agentModel = value;
+    }
+
+    public double getAgentCostCapUsd() {
+        return Double.isFinite(agentCostCapUsd) && agentCostCapUsd >= 0 ? agentCostCapUsd : 0.50;
+    }
+
+    public void setAgentCostCapUsd(double value) {
+        agentCostCapUsd = value;
     }
 
     /** Attaches the vault the keys are read from and written to (see {@link ApiKeyVault#open}). */

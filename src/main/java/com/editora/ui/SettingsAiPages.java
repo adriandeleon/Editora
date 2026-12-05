@@ -118,6 +118,7 @@ final class SettingsAiPages {
             });
             agentCommandFields.put(a.id(), field);
         }
+        buildEditoraAgentControls();
         agentIncludeContextCheck = new CheckBox(tr("settings.agent.includeContext"));
         agentIncludeContextCheck.selectedProperty().addListener((obs, was, now) -> {
             config.getSettings().setAgentIncludeContext(now);
@@ -207,6 +208,11 @@ final class SettingsAiPages {
     private CheckBox agentCheck;
     private @Nullable AgentCoordinator agentCoordinator; // injected; backs the AI Agent page's detection status rows
     private ComboBox<String> agentClientCombo;
+    private ComboBox<String> editoraProviderCombo;
+    private TextField editoraEndpointField;
+    private TextField editoraModelField;
+    private PasswordField editoraKeyField;
+    private javafx.scene.control.Spinner<Double> editoraCostCapSpinner;
     private final Map<String, TextField> agentCommandFields = new LinkedHashMap<>();
     private final Map<String, ToolStatusRow> agentStatusLabels = new LinkedHashMap<>();
     private CheckBox agentIncludeContextCheck;
@@ -390,6 +396,35 @@ final class SettingsAiPages {
                 Settings::isAgentEditoraTools,
                 Settings::setAgentEditoraTools,
                 "ai agent acp mcp tools editora buffers diagnostics review comments edits");
+        Card editora = w.card(p, tr("settings.agent.editora.title"));
+        SettingsDependents.bind(aiMasterCheck.selectedProperty(), editora.box());
+        String keys = "ai agent editora harness model provider deepseek openrouter lm studio ";
+        w.cardRow(editora, Category.AGENT, wrappedNote("settings.agent.editora.hint"), keys + "built in cheap");
+        w.cardRow(
+                editora,
+                Category.AGENT,
+                w.labeledRow(tr("settings.agent.editora.provider"), editoraProviderCombo),
+                keys + "provider");
+        w.cardRow(
+                editora,
+                Category.AGENT,
+                w.labeledRow(tr("settings.agent.editora.endpoint"), editoraEndpointField),
+                keys + "endpoint url server");
+        w.cardRow(
+                editora,
+                Category.AGENT,
+                w.labeledRow(tr("settings.agent.editora.model"), editoraModelField),
+                keys + "model");
+        w.cardRow(
+                editora,
+                Category.AGENT,
+                w.labeledRow(tr("settings.agent.editora.apiKey"), editoraKeyField),
+                keys + "api key token secret");
+        w.cardRow(
+                editora,
+                Category.AGENT,
+                w.labeledRow(tr("settings.agent.editora.costCap"), editoraCostCapSpinner),
+                keys + "cost cap budget spend limit dollars money");
         // One (untitled) card per agent client, mirroring the Language Servers page: the command row
         // names the client, so a title would just repeat it in every locale.
         for (AgentClientUi a : agentClientUis()) {
@@ -414,6 +449,100 @@ final class SettingsAiPages {
             }
         }
         return p;
+    }
+
+    /** The Editora Agent's own settings: provider, endpoint, model, key and cost cap (never AI Actions'). */
+    private void buildEditoraAgentControls() {
+        editoraProviderCombo = new ComboBox<>();
+        com.editora.harness.AgentProviders.all()
+                .forEach(p -> editoraProviderCombo.getItems().add(p.id()));
+        editoraProviderCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String id) {
+                if (id == null) {
+                    return "";
+                }
+                // Product names stay as they are; only "Custom" is a word to translate.
+                return id.equals(com.editora.harness.AgentProviders.CUSTOM.id())
+                        ? tr("settings.agent.editora.provider.custom")
+                        : com.editora.harness.AgentProviders.from(id).name();
+            }
+
+            @Override
+            public String fromString(String str) {
+                return str;
+            }
+        });
+        editoraProviderCombo.valueProperty().addListener((obs, was, now) -> {
+            if (!w.loading && now != null) {
+                config.getSettings().setAgentProvider(now);
+                w.apply();
+            }
+            syncEditoraPrompts();
+        });
+        editoraEndpointField = new TextField();
+        w.commitOnEnterOrBlur(editoraEndpointField, () -> config.getSettings().getAgentEndpoint(), now -> {
+            config.getSettings().setAgentEndpoint(now.strip());
+            w.apply();
+        });
+        editoraModelField = new TextField();
+        w.commitOnEnterOrBlur(editoraModelField, () -> config.getSettings().getAgentModel(), now -> {
+            config.getSettings().setAgentModel(now.strip());
+            w.apply();
+        });
+        editoraKeyField = new PasswordField();
+        editoraKeyField.setPromptText(tr("settings.ai.apiKeyPrompt"));
+        w.commitOnEnterOrBlur(editoraKeyField, () -> config.getSettings().getAgentApiKey(), now -> {
+            config.getSettings().setAgentApiKey(now.strip());
+            w.apply();
+            refreshKeyNoteAfterWrites();
+        });
+        // Dollars, in quarter steps; 0 = no cap. Typed text that is not an amount leaves the cap as it was.
+        var factory = new javafx.scene.control.SpinnerValueFactory.DoubleSpinnerValueFactory(0, 1_000, 0.50, 0.25);
+        factory.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Double value) {
+                return value == null ? "" : String.format(java.util.Locale.ROOT, "%.2f", value);
+            }
+
+            @Override
+            public Double fromString(String text) {
+                Double parsed = parseCostCap(text);
+                return parsed == null || parsed > 1_000 ? factory.getValue() : parsed;
+            }
+        });
+        editoraCostCapSpinner = new javafx.scene.control.Spinner<>(factory);
+        editoraCostCapSpinner.setEditable(true);
+        editoraCostCapSpinner.setAccessibleText(tr("settings.agent.editora.costCap"));
+        UiZoom.prefWidth(editoraCostCapSpinner, 110);
+        editoraCostCapSpinner.valueProperty().addListener((obs, was, now) -> {
+            if (!w.loading && now != null) {
+                config.getSettings().setAgentCostCapUsd(now);
+                w.apply();
+            }
+        });
+    }
+
+    /** "0.5", "$1", " 2.00 " → the amount; blank → 0 (no cap); anything else (or negative) → null. Pure. */
+    static @Nullable Double parseCostCap(String text) {
+        String t = text == null ? "" : text.strip().replace("$", "").replace(',', '.');
+        if (t.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            double v = Double.parseDouble(t);
+            return Double.isFinite(v) && v >= 0 ? v : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** The endpoint and model fields show the chosen provider's defaults as their prompts. */
+    private void syncEditoraPrompts() {
+        var provider = com.editora.harness.AgentProviders.from(editoraProviderCombo.getValue());
+        editoraEndpointField.setPromptText(
+                provider.endpoint().isEmpty() ? tr("settings.ai.endpointPrompt") : provider.endpoint());
+        editoraModelField.setPromptText(provider.defaultModel());
     }
 
     /** A grey note row of {@code key}'s text, wrapped to the kit's description width. */
@@ -778,6 +907,13 @@ final class SettingsAiPages {
         }
         refreshAgentClientStatus();
         agentIncludeContextCheck.setSelected(settings.isAgentIncludeContext());
+        editoraProviderCombo.setValue(com.editora.harness.AgentProviders.from(settings.getAgentProvider())
+                .id());
+        syncEditoraPrompts();
+        editoraEndpointField.setText(settings.getAgentEndpoint());
+        editoraModelField.setText(settings.getAgentModel());
+        editoraKeyField.setText(settings.getAgentApiKey());
+        editoraCostCapSpinner.getValueFactory().setValue(settings.getAgentCostCapUsd());
         aiCheck.setSelected(settings.isAiSupport());
         aiInlineCheck.setSelected(settings.isAiInlineCompletion());
         aiProviderCombo.setValue(AiProvider.from(settings.getAiProvider()).id());

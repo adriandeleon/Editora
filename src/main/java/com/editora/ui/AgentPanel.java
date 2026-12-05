@@ -95,6 +95,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     static final int RENDER_INTERVAL_MILLIS = 120;
 
     private final Label status = new Label();
+    /** What the session has used and cost, when the agent reports it (the Editora Agent does). */
+    private final Label usageLabel = new Label();
     // The client, the model and the mode each open their picker: buttons to the keyboard and a screen reader.
     private final PressableLabel agentLabel = new PressableLabel(() -> {});
     private final PressableLabel modelLabel = new PressableLabel(() -> {});
@@ -189,6 +191,9 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         UiZoom.padding(this, 6);
 
         status.getStyleClass().add("agent-status");
+        usageLabel.getStyleClass().add("agent-usage");
+        usageLabel.setVisible(false);
+        usageLabel.managedProperty().bind(usageLabel.visibleProperty());
         agentLabel.getStyleClass().add("agent-header-label");
         agentLabel.setAction(onPickAgentClient);
         modelLabel.getStyleClass().add("agent-header-label");
@@ -211,6 +216,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                         agentLabel,
                         modelLabel,
                         modeLabel,
+                        usageLabel,
                         spacer(),
                         detachButton,
                         historyButton,
@@ -796,6 +802,18 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** Sets the model-picker label's text (e.g. "Model: Claude Opus"); {@code null}/blank shows a placeholder. */
     public void setModelLabel(@Nullable String name) {
         modelLabel.setText(tr("agent.modelLabel", name == null || name.isEmpty() ? "—" : name));
+    }
+
+    /** Shows what the session has used and cost ({@code null} hides it: a new chat, or an agent that never says). */
+    public void setUsage(@Nullable String text) {
+        boolean show = text != null && !text.isBlank();
+        usageLabel.setText(show ? text : "");
+        usageLabel.setVisible(show);
+    }
+
+    /** The usage text shown, empty when hidden. For tests. */
+    String usageText() {
+        return usageLabel.isVisible() ? usageLabel.getText() : "";
     }
 
     /** Sets the mode-picker label's text (e.g. "Mode: Plan"); {@code null}/blank shows a placeholder. */

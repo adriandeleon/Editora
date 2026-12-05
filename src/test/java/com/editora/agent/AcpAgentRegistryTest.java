@@ -11,11 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AcpAgentRegistryTest {
 
     @Test
-    void allReturnsSevenAgentsInOrder() {
+    void allReturnsEightAgentsInOrder() {
         List<AcpAgentRegistry.AgentDef> all = AcpAgentRegistry.all();
-        assertEquals(7, all.size());
+        assertEquals(8, all.size());
         assertEquals(
-                List.of("claude", "gemini", "copilot", "codex", "qwen", "opencode", "lmstudio"),
+                List.of("claude", "gemini", "copilot", "codex", "qwen", "opencode", "lmstudio", "editora"),
                 all.stream().map(AcpAgentRegistry.AgentDef::id).toList());
     }
 
@@ -56,5 +56,17 @@ class AcpAgentRegistryTest {
         assertEquals("Codex CLI", AcpAgentRegistry.displayNameFor("codex"));
         assertEquals("mystery", AcpAgentRegistry.displayNameFor("mystery"));
         assertEquals("", AcpAgentRegistry.displayNameFor(null));
+    }
+
+    /** The Editora Agent runs inside the editor: no command, and the only agent that is in-process. */
+    @Test
+    void onlyTheEditoraAgentRunsInProcessAndItHasNoCommand() {
+        assertEquals("", AcpAgentRegistry.defaultCommandFor("editora"));
+        assertEquals(
+                List.of("editora"),
+                AcpAgentRegistry.all().stream()
+                        .filter(AcpAgentRegistry.AgentDef::inProcess)
+                        .map(AcpAgentRegistry.AgentDef::id)
+                        .toList());
     }
 }

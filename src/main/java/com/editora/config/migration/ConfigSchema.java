@@ -508,7 +508,11 @@ public enum ConfigSchema {
                     // collabFlagMillis, collabWashMillis — live collaboration's settings. Additive: absent is the
                     // default (the author name, the first key, any port, every interface, the automatic address, 3 s
                     // and 2.5 s).
-                    Map.entry(200, (Migration) ConfigMigrations::identity)),
+                    Map.entry(200, (Migration) ConfigMigrations::identity),
+                    // v201→202: + agentProvider, agentEndpoint, agentModel, agentCostCapUsd — the Editora Agent's
+                    // own settings (its key lives in the vault). Additive: absent is the default (DeepSeek, its
+                    // endpoint and default model, a $0.50 cap per chat).
+                    Map.entry(201, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

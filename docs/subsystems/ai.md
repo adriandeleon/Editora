@@ -20,6 +20,30 @@ and requested model at launch, then prefers the response model. Missing metadata
 requested model, or explicitly shows Unknown if both are absent. This identifies the direct AI
 Actions provider; the independently selected ACP chat agent does not generate these explanations.
 
+## Editora Agent
+
+Editora's own agent (`com.editora.harness`), planned in `docs/agent-harness-plan.md`. It is the `editora`
+row of `AcpAgentRegistry` (`inProcess()`): `AgentCoordinator.spawnClient` builds an `AgentConfig` from
+Settings on the FX thread and opens `EditoraAgent.server(config)` over an `InProcessAcpTransport`, so the
+panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
+
+- `EditoraAgent` answers `initialize`, `session/new`, `session/prompt`, `session/cancel` and the model
+  selector (`configOptions`, category `model`). Turns run one at a time on its own thread; a cancel stops
+  the request in flight through `ModelClient.Turn`. `session/resume` is refused: chats are in memory only.
+- `ModelClient` streams OpenAI-compatible chat completions (JDK `HttpClient`, `SseParser`), with an idle
+  watchdog and the cleartext-key refusal. `ChatStream` reads text, reasoning (`reasoning_content` or
+  `reasoning`), finish reason and usage; reasoning is shown as thoughts and never sent back.
+- `SystemPrompt` is built once per chat and stays byte-identical, so the provider's prompt cache serves it.
+  `EditorState` (captured through the window's `McpBridge` at each prompt) goes in front of the user's text
+  instead; the coordinator's own context header is skipped for this agent.
+- Cost: `Usage.cost` prefers the provider's `usage.cost`, else `AgentProviders` list prices (verify them
+  when they change). The agent sends a `usage_update` after each request; `AcpClient` routes it to
+  `Host.onUsage` and the panel's usage label. The per-chat cap is checked before each request.
+- Settings: `agentProvider`, `agentEndpoint`, `agentModel`, `agentCostCapUsd` (schema 202); the key is the
+  vault's `KeySlot.AGENT` (`ai-api-key.agent`), never an AI Actions provider's.
+- Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` (through
+  `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`.
+
 ## Codex
 
 The Codex provider uses `Settings.codexAgentCommand` (default `codex-acp`) and the adapter's
