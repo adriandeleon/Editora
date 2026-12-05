@@ -145,6 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A screen reader names each commit in the interactive rebase list** (its action, hash and subject); the rows had
+  no name.
+
 - **A Markdown preview at its end stays exactly at its end through a re-render.** On macOS a re-render that kept the
   reader's place came back a pixel short of the end.
 - **Closing a window while it looks for a markdownlint config no longer throws.** A look that answered after the window

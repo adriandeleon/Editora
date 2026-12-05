@@ -88,11 +88,14 @@ final class InteractiveRebaseDialog {
                 getStyleClass().remove("danger");
                 if (empty || row == null) {
                     setGraphic(null);
+                    setAccessibleText(null);
                     return;
                 }
                 act.setText(actionName(row.action));
                 hash.setText(GitFormat.shortHash(row.commit.hash()));
                 subject.setText(row.action == Action.REWORD ? firstLine(row.message.get()) : row.commit.subject());
+                // The row is three labels in a graphic, which a screen reader does not read as the row's name.
+                setAccessibleText(act.getText() + " " + hash.getText() + " " + subject.getText());
                 if (row.action == Action.DROP) {
                     getStyleClass().add("danger"); // a dropped commit reads red, as destructive rows do
                 }
