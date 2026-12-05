@@ -103,7 +103,9 @@ one. A breakpoint that waits for another says which, such as *Waits until
 shelf.js:12 is hit*, and one in a [group](#breakpoint-groups) names it, such as
 *Group: checkout*. Type to filter it, by file, code or group name; Enter jumps
 to the selected breakpoint, Alt+E enables or disables it, Alt+D removes it,
-Alt+G turns its whole group on or off, and Alt+M mutes them all. Java
+Alt+G turns its whole group on or off, and Alt+M mutes them all. These keys are
+the list's own in every keymap: in Emacs, Alt+G here does not start the `M-g`
+go-to keys. Java
 [method breakpoints and field watchpoints](#method-breakpoints-and-field-watchpoints)
 are listed after the line breakpoints.
 

@@ -575,6 +575,115 @@ final class GlabCli implements ForgeCli {
         return c.logged(NETWORK, "api", "--method", "POST", "projects/:fullpath/pipelines/" + id + "/cancel");
     }
 
+    // --- a pipeline's jobs and artifacts ---------------------------------------------------------
+
+    /** Most jobs of one pipeline read (ten pages): far more than a pipeline has. */
+    static final int MAX_JOBS = 1000;
+
+    @Override
+    public boolean supportsRunJobs() {
+        return true;
+    }
+
+    /** The endpoint of one page of pipeline {@code id}'s jobs (the latest try of each; GitLab's order). Pure. */
+    static String jobsEndpoint(long id, int perPage, int page) {
+        return "projects/:fullpath/pipelines/" + id + "/jobs?per_page=" + perPage + "&page=" + page;
+    }
+
+    /** Every page of pipeline {@code id}'s jobs, or why the first could not be read. */
+    private static Paged pipelineJobs(Calls c, long id) {
+        return pages(
+                c,
+                MAX_JOBS,
+                (per, page) -> jobsEndpoint(id, per, page),
+                out -> GlabJson.runJobs(out).size());
+    }
+
+    /** {@code glab api projects/:fullpath/pipelines/<id>/jobs}, page after page. */
+    @Override
+    public GitHubService.JobsResult runJobs(Calls c, long id) {
+        Paged p = pipelineJobs(c, id);
+        return p.ok()
+                ? new GitHubService.JobsResult(true, GlabJson.runJobs(p.out()), "")
+                : new GitHubService.JobsResult(false, List.of(), p.error());
+    }
+
+    /**
+     * {@code glab api projects/:fullpath/jobs/<id>/trace}: the job's log as it is now, its last lines kept. Not
+     * {@code glab ci trace}, which follows a running job until it ends.
+     */
+    @Override
+    public GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
+        ProcessRunner.Result r = c.tail(LOG, tail, "api", "projects/:fullpath/jobs/" + jobId + "/trace");
+        return r.ok()
+                ? new GitHubService.RunLogResult(true, tail.lines(), tail.truncated(), "")
+                : new GitHubService.RunLogResult(false, List.of(), false, r.message());
+    }
+
+    /**
+     * A pipeline's artifacts are its jobs' archives: the jobs answer lists each one's ({@link
+     * GlabJson#pipelineArtifacts}), named by its job.
+     */
+    @Override
+    public GitHubService.ArtifactsResult runArtifacts(Calls c, long id) {
+        Paged p = pipelineJobs(c, id);
+        return p.ok()
+                ? new GitHubService.ArtifactsResult(
+                        true, GlabJson.pipelineArtifacts(p.out(), java.time.Instant.now()), "")
+                : new GitHubService.ArtifactsResult(false, List.of(), p.error());
+    }
+
+    /** A GitLab artifact is named by its job's id: see the {@link RunJobsParser.Artifact} overload. */
+    @Override
+    public ProcessRunner.Result downloadArtifact(Calls c, long id, String name, java.nio.file.Path into) {
+        return failure("glab: an artifact is downloaded by its job's id");
+    }
+
+    /**
+     * {@code glab api projects/:fullpath/jobs/<job id>/artifacts}, its output (the job's {@code artifacts.zip}) written
+     * to a file beside {@code into}, then unpacked into {@code into} by {@link ArtifactZip}, which refuses an archive
+     * with an entry that would land outside it. The archive is fetched by job id, never by name, so a job name is
+     * never an argument (it cannot be read as an option), and it is this pipeline's job, not the latest on its branch
+     * ({@code glab job artifact <ref> <job>} would be). The downloaded file is deleted whatever happens.
+     */
+    @Override
+    public ProcessRunner.Result downloadArtifact(
+            Calls c, long id, RunJobsParser.Artifact artifact, java.nio.file.Path into) {
+        if (artifact.id() <= 0) {
+            return failure("glab: the artifact names no job");
+        }
+        java.nio.file.Path parent = into.toAbsolutePath().getParent();
+        java.nio.file.Path zip = null;
+        try {
+            if (parent != null) {
+                java.nio.file.Files.createDirectories(parent);
+            }
+            zip = parent != null
+                    ? java.nio.file.Files.createTempFile(parent, ".editora-artifact-", ".zip")
+                    : java.nio.file.Files.createTempFile("editora-artifact-", ".zip");
+            ProcessRunner.Result r =
+                    c.toFile(CHECKOUT, zip, "api", "projects/:fullpath/jobs/" + artifact.id() + "/artifacts");
+            if (!r.ok()) {
+                return r;
+            }
+            if (r.outTruncated()) {
+                return failure("glab: the download of " + artifact.name() + " was cut short");
+            }
+            int files = ArtifactZip.extract(zip, into);
+            return new ProcessRunner.Result(0, files + " files", "");
+        } catch (java.io.IOException e) {
+            return failure("glab: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+        } finally {
+            if (zip != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(zip);
+                } catch (java.io.IOException ignored) {
+                    // a temporary file left behind; nothing else to do
+                }
+            }
+        }
+    }
+
     // --- the repository --------------------------------------------------------------------------
 
     /**
