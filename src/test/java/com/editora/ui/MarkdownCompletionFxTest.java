@@ -71,6 +71,9 @@ class MarkdownCompletionFxTest {
             fx.dispose();
         }
         BufferCompletion.offerRunnerForTest(null);
+        fx = null;
+        buf = null;
+        actions = null;
     }
 
     private static void settle() throws Exception {

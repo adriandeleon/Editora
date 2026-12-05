@@ -52,6 +52,12 @@ final class FxWindowFixture implements AutoCloseable {
     /** Set to leave the config directory in place on {@link #dispose()} — for a test that starts again on it. */
     boolean keepConfigDir;
 
+    /**
+     * {@link #dispose} leaves the SharedConfig running, as a test that built its own and never shut it down did: for
+     * the test that a window is released all the same (WindowReleasedOnCloseFxTest).
+     */
+    boolean keepSharedConfigRunning;
+
     private boolean disposed;
 
     private FxWindowFixture(Path configDir, SharedConfig shared, WindowManager wm, MainController controller) {
@@ -403,7 +409,9 @@ final class FxWindowFixture implements AutoCloseable {
             failure = combine(failure, e);
         }
         try {
-            shared.shutdown();
+            if (!keepSharedConfigRunning) {
+                shared.shutdown();
+            }
         } catch (RuntimeException e) {
             failure = combine(failure, e);
         }

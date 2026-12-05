@@ -61,6 +61,8 @@ class GitLabServiceFxTest {
                 *"merge_requests"*"&page=1"*) cat "$D/page1.json";;
                 *"merge_requests"*"&page=2"*) cat "$D/page2.json";;
                 *"merge_requests"*) printf '[%s]' "$(cat "$D/mr.json")";;
+                *"pipelines/78/jobs"*) cat "$D/jobs78.json";;
+                *"jobs/501/artifacts"*) cat "$D/artifacts.zip";;
                 *"pipelines/77/jobs?per_page=100&scope"*) printf '%s\\n' '[{"id":501,"name":"test","stage":"test","status":"failed"},{"id":502,"name":"lint","stage":"test","status":"failed","allow_failure":true}]';;
                 *"pipelines/77/jobs"*) printf '%s\\n' '[{"id":501,"name":"test","stage":"test","status":"failed","web_url":"https://gitlab.example.com/g/p/-/jobs/501"},{"id":500,"name":"build","stage":"build","status":"success"}]';;
                 *"jobs/"*"/trace"*) echo "log of $*"; echo "ERROR: boom";;
@@ -229,6 +231,44 @@ class GitLabServiceFxTest {
         assertTrue(log.ok(), log.error());
         assertTrue(logged("jobs/501/trace"));
         assertFalse(logged("pipelines/"), "no pipeline was looked up for one job's log");
+    }
+
+    @Test
+    void aJobsArchiveIsDownloadedByItsIdAndUnpackedIntoItsFolder() throws Exception {
+        Files.writeString(dir.resolve("jobs78.json"), com.editora.github.GlabCliRunJobsTest.JOBS);
+        byte[] binary = new byte[256];
+        for (int i = 0; i < binary.length; i++) {
+            binary[i] = (byte) i;
+        }
+        Path zip = dir.resolve("artifacts.zip");
+        try (var z = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("reports/junit.xml"));
+            z.write("<testsuite/>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            z.putNextEntry(new java.util.zip.ZipEntry("bin/all-bytes"));
+            z.write(binary);
+        }
+
+        CompletableFuture<GitHubService.ArtifactsResult> listed = new CompletableFuture<>();
+        service.runArtifacts(dir, 78, listed::complete);
+        GitHubService.ArtifactsResult artifacts = listed.get(20, TimeUnit.SECONDS);
+        assertTrue(artifacts.ok(), artifacts.error());
+        assertEquals(2, artifacts.artifacts().size());
+        assertTrue(logged("api projects/:fullpath/pipelines/78/jobs?per_page=100&page=1"));
+
+        Path into = Files.createDirectories(dir.resolve("chosen")).resolve("test");
+        CompletableFuture<ProcessRunner.Result> got = new CompletableFuture<>();
+        service.downloadArtifact(dir, 78, artifacts.artifacts().get(0), into, got::complete);
+        ProcessRunner.Result r = got.get(20, TimeUnit.SECONDS);
+        assertTrue(r.ok(), r.message());
+        assertTrue(logged("api projects/:fullpath/jobs/501/artifacts"));
+        assertEquals("<testsuite/>", Files.readString(into.resolve("reports/junit.xml")));
+        assertEquals(
+                java.util.Arrays.toString(binary),
+                java.util.Arrays.toString(Files.readAllBytes(into.resolve("bin/all-bytes"))),
+                "the archive's bytes reached the file unchanged");
+        try (var left = Files.list(dir.resolve("chosen"))) {
+            assertEquals(List.of(into), left.toList(), "the downloaded archive is deleted");
+        }
     }
 
     @Test

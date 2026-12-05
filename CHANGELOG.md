@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A GitLab pipeline's jobs and artifacts.** The GitLab tool window's pipeline rows get **Show Jobs…** and
+  **Download Artifacts…**, as GitHub's runs did. Show Jobs lists the pipeline's jobs with their stage, state and
+  duration and shows the whole log of the one you pick in the CI tab. Download Artifacts lists the jobs that kept an
+  artifacts archive, with sizes, and downloads the one you pick by its job's id (`glab api
+  projects/:fullpath/jobs/<id>/artifacts`), then unpacks it into a folder you choose. An archive with an entry that
+  would land outside that folder is refused whole; expired ones are listed but not downloaded. Also from the palette:
+  **GitLab: Show Jobs of Selected Pipeline** and **GitLab: Download Artifacts of Selected Pipeline**.
 - **Override markers on the Project Map.** A method or type row in a Structure column, the Map's or a card's, shows
   **↑** when it overrides or extends something and **↓** when it is overridden, implemented or extended elsewhere, as
   IntelliJ's gutter does, with the tooltip saying which. They come from the language server already running for the
@@ -165,10 +172,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The Markdown Split preview no longer flashes the top of the document when highlighting lands.** A highlighting
-  pass dropped the editor's scroll position to the top until its next layout; the preview followed that at once and
-  showed its own top for a frame before coming back. The editor is now put back in the same turn, and the preview
-  waits for it to settle.
+- **The Breakpoints list's Alt keys work in every keymap.** Alt+E, Alt+D, Alt+G and Alt+M in Debug: Breakpoints (and
+  Alt+C in Loaded Sources' Modules list) went to the window's keymap first: in Emacs, Alt+G started the `M-g` go-to
+  chord and waited for its second key, and in the other keymaps on Windows and Linux an Alt key they do not bind was
+  swallowed. A list's own keys now reach it, whatever the keymap binds them to.
 - **A host `ssh` already trusts connects without the Unknown Host Key question when its name has capitals.** `ssh`
   looks hosts up in `known_hosts` lower-cased, and on Debian and Ubuntu writes them hashed; Editora hashed the name
   as written, so `HostName Adrians-MacBook-Pro.local` missed the entry `ssh` had saved and asked about the host as
@@ -195,6 +202,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in") made while Editora was already asking `gh` took that check's answer, which could predate the change: after
   `gh auth logout` the status bar could still say GitHub was ready. Such a request now gets a check of its own once the
   running one ends.
+- **The Markdown Split preview no longer flashes the top of the document when highlighting lands.** A highlighting
+  pass dropped the editor's scroll position to the top until its next layout; the preview followed that at once and
+  showed its own top for a frame before coming back. The editor is now put back in the same turn, and the preview
+  waits for it to settle.
 - **The hover card stays open while the editor restyles.** A highlighting pass landing while the card was up closed
   it, though nothing scrolled: **Show Problem at Caret** just after a file opened showed the whole
   message for a moment and took it away. The card still closes when the editor really scrolls.

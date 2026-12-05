@@ -58,6 +58,10 @@ class MarkdownSettingsPageFxTest {
                     () -> FxTestSupport.<Stage>field(window, "stage").hide());
             fx.dispose();
         }
+        fx = null;
+        window = null;
+        registry = null;
+        settings = null;
     }
 
     private static <T> T control(String name) {

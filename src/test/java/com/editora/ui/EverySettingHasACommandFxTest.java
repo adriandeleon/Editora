@@ -119,6 +119,10 @@ class EverySettingHasACommandFxTest {
             });
             fx.dispose();
         }
+        fx = null;
+        registry = null;
+        window = null;
+        main = null;
     }
 
     private static Settings settings() {

@@ -11,6 +11,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
 import com.editora.config.Breakpoint;
 import com.editora.config.MemberBreakpoint;
 import com.editora.editor.EditorBuffer;
@@ -186,6 +187,68 @@ class BreakpointsListFxTest {
                 3,
                 FxTestSupport.<List<Object>>callOnFx(() -> OverlayDriver.choices(fx.controller))
                         .size());
+    }
+
+    /**
+     * Regression: the list's Alt keys never reached it when the keymap had a use for the chord. In Emacs, M-g is the
+     * go-to prefix, so Alt+G started a chord and the list waited for its second key; in the other keymaps an unbound
+     * plain-Alt chord is swallowed on Windows and Linux (so it cannot open the native menu). The list claims its own
+     * keys, so each of them is the list's in every keymap.
+     */
+    @Test
+    void everyRowKeyReachesTheListWhateverTheKeymapBindsTheChordTo() throws Exception {
+        EditorBuffer b = open(script);
+        BreakpointManager mgr = b.getBreakpointManager();
+        FxTestSupport.runOnFx(() -> {
+            b.toggleBreakpoint(1);
+            b.toggleBreakpoint(2);
+            mgr.setGroup(1, "Setup");
+            mgr.setGroup(2, "Setup");
+        });
+        KeymapManager keymap = FxTestSupport.field(fx.controller, "keymap");
+        String before = FxTestSupport.callOnFx(() -> fx.shared.getSettings().getKeymap());
+        try {
+            for (String name : List.of("emacs", "cua", "vscode", "intellij", "sublime")) {
+                FxTestSupport.runOnFx(() -> keymap.loadNamed(name));
+                // Alt+G on the first row turns its whole group off, then on again; no chord is left pending.
+                run("debug.breakpoints");
+                altKey(KeyCode.G);
+                assertFalse(FxTestSupport.callOnFx(() -> mgr.get(1).enabled()), name + ": Alt+G, the group off");
+                assertFalse(FxTestSupport.callOnFx(() -> mgr.get(2).enabled()), name + ": the group's other one");
+                assertTrue(
+                        FxTestSupport.callOnFx(() -> OverlayDriver.showing(fx.controller)), name + ": the list stays");
+                altKey(KeyCode.G);
+                assertTrue(FxTestSupport.callOnFx(() -> mgr.get(1).enabled()), name + ": Alt+G again, on");
+                // Alt+E: the row alone off and on.
+                altKey(KeyCode.E);
+                assertFalse(FxTestSupport.callOnFx(() -> mgr.get(1).enabled()), name + ": Alt+E, the row off");
+                assertTrue(FxTestSupport.callOnFx(() -> mgr.get(2).enabled()), name + ": only the row");
+                altKey(KeyCode.E);
+                // Alt+M mutes them all, and again unmutes.
+                altKey(KeyCode.M);
+                assertTrue(FxTestSupport.callOnFx(() -> debug.breakpointsMuted), name + ": Alt+M mutes");
+                altKey(KeyCode.M);
+                assertFalse(FxTestSupport.callOnFx(() -> debug.breakpointsMuted), name + ": Alt+M again unmutes");
+                FxTestSupport.runOnFx(() -> OverlayDriver.dismiss(fx.controller));
+            }
+            // Alt+D, last: it removes the row's breakpoint.
+            FxTestSupport.runOnFx(() -> keymap.loadNamed("emacs"));
+            run("debug.breakpoints");
+            altKey(KeyCode.D);
+            assertEquals(List.of(2), FxTestSupport.callOnFx(() -> List.copyOf(mgr.lines())), "Alt+D removes the row");
+        } finally {
+            FxTestSupport.runOnFx(() -> keymap.loadNamed(before));
+        }
+    }
+
+    /** Alt+{@code code} pressed in the list's query field, as the window delivers it (its key dispatcher first). */
+    private void altKey(KeyCode code) throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            var input = OverlayDriver.card(fx.controller).lookup(".text-field");
+            input.requestFocus();
+            String text = code.getName().toLowerCase(java.util.Locale.ROOT);
+            Event.fireEvent(input, new KeyEvent(KeyEvent.KEY_PRESSED, text, text, code, false, false, true, false));
+        });
     }
 
     @Test

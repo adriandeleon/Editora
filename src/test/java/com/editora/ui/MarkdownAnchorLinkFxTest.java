@@ -63,6 +63,10 @@ class MarkdownAnchorLinkFxTest {
         if (fx != null) {
             fx.dispose();
         }
+        fx = null;
+        c = null;
+        workflows = null;
+        registry = null;
     }
 
     @Test
