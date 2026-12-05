@@ -4,6 +4,11 @@ AI actions use `AiCoordinator` → `AiService` → `AiClient`; the agent panel u
 `AgentCoordinator` → `AcpClient` over stdio. Both remain behind the master AI switch,
 but their individual enable flags are independent.
 
+`AcpClient` reaches its agent through an `AcpTransport`: `ProcessAcpTransport` spawns an external agent
+and speaks over its stdio; `InProcessAcpTransport` runs an agent inside the editor on a daemon thread, over two
+in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFsGuard`, the panel) is the same
+for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
+
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
 LM Studio / Bionic provider, and Codex. All palette actions resolve through
 `WindowCommandRegistrar`.

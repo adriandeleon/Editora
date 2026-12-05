@@ -241,10 +241,10 @@ class AcpFsGuardTest {
         RecordingHost host = new RecordingHost(config);
         CapturingProcess process = new CapturingProcess();
         AcpClient client = new AcpClient(List.of("unused"), root, host);
-        Field processField = AcpClient.class.getDeclaredField("process");
-        processField.setAccessible(true);
-        processField.set(client, process);
-        // start() is what normally pairs the process with its ordered writer; this test attaches a fake.
+        Field connectionField = AcpClient.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(client, AcpTestConnections.alive(process.getOutputStream()));
+        // start() is what normally opens the connection and pairs it with its ordered writer; this test attaches fakes.
         Field writerField = AcpClient.class.getDeclaredField("writer");
         writerField.setAccessible(true);
         writerField.set(client, process.writer);
@@ -291,7 +291,7 @@ class AcpFsGuardTest {
             assertTrue(
                     request(client, process, "fs/read_text_file", path(inside)).has("error"));
         } finally {
-            processField.set(client, null); // fake transport has no operating-system process to reap
+            connectionField.set(client, null); // the fake connection has nothing to stop
             client.dispose();
         }
     }
@@ -307,9 +307,9 @@ class AcpFsGuardTest {
         RecordingHost host = new RecordingHost(null);
         CapturingProcess process = new CapturingProcess();
         AcpClient client = new AcpClient(List.of("unused"), root, host);
-        Field processField = AcpClient.class.getDeclaredField("process");
-        processField.setAccessible(true);
-        processField.set(client, process);
+        Field connectionField = AcpClient.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(client, AcpTestConnections.alive(process.getOutputStream()));
         Field writerField = AcpClient.class.getDeclaredField("writer");
         writerField.setAccessible(true);
         writerField.set(client, process.writer);
@@ -333,7 +333,7 @@ class AcpFsGuardTest {
                 assertTrue(Path.of(handed).isAbsolute(), handed);
             }
         } finally {
-            processField.set(client, null);
+            connectionField.set(client, null); // the fake connection has nothing to stop
             client.dispose();
         }
     }
