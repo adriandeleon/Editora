@@ -125,6 +125,13 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void showToolWindow() {
+        if (mc.agentToolWindow != null) {
+            mc.toolWindows.setVisible(mc.agentToolWindow, true);
+        }
+    }
+
+    @Override
     public void refreshProjectTree() {
         mc.refreshProjectTreeIfBuilt();
     }
@@ -137,6 +144,28 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     @Override
     public void openPath(@Nullable Path file) {
         mc.fileWorkflows.openPath(file);
+    }
+
+    @Override
+    public void openAgentSettings() {
+        mc.settingsWindow.showAgent(mc.stage);
+    }
+
+    @Override
+    public void agentActivity(@Nullable String text, boolean needsYou) {
+        if (javafx.application.Platform.isFxApplicationThread()) {
+            mc.statusBar.setAgentActivity(text, needsYou);
+        } else {
+            javafx.application.Platform.runLater(() -> mc.statusBar.setAgentActivity(text, needsYou));
+        }
+    }
+
+    @Override
+    public void openCodeTab(String code, String language) {
+        com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
+        buffer.setDisplayName(AgentCoordinator.snippetName(language));
+        buffer.getArea().replaceText(code);
+        mc.addBuffer(buffer, true);
     }
 
     @Override

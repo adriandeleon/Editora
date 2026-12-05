@@ -80,7 +80,8 @@ final class PanelRowCommands {
                     mc.reviewsToolWindow,
                     () -> mc.reviewCoordinator.panel().runMenuRow(id));
         }
-        for (String id : List.of("test.goToSelected", "test.rerunSelected", "test.debugSelected")) {
+        for (String id : List.of(
+                "test.goToSelected", "test.rerunSelected", "test.debugSelected", "test.askAgentAboutSelected")) {
             menuRow(
                     mc,
                     id,

@@ -1085,6 +1085,8 @@ class AgentCoordinatorSessionFxTest {
                                 lines.add(label.getText());
                             } else if (added.getStyleClass().contains("agent-user-turn")) {
                                 lines.add("❯ " + ((Label) added.lookup(".agent-user-text")).getText());
+                            } else if (added.getStyleClass().contains("agent-error")) {
+                                lines.add("✗ " + ((Label) added.lookup(".agent-error-text")).getText());
                             } else if (added.getStyleClass().contains("agent-message-entry")) {
                                 lines.add(STREAMING);
                             }
@@ -1193,6 +1195,10 @@ class AgentCoordinatorSessionFxTest {
         private List<String> entries() {
             List<String> out = new ArrayList<>();
             for (Node entry : transcriptBox().getChildren()) {
+                if (entry.getStyleClass().contains("agent-error")) {
+                    out.add("✗ " + ((Label) entry.lookup(".agent-error-text")).getText()); // a failed turn's card
+                    continue;
+                }
                 if (entry.getStyleClass().contains("agent-user-turn")) {
                     // A prompt reads as "❯ text", and the context sent with it as the line after it.
                     for (Node part : ((Parent) entry).getChildrenUnmodifiable()) {

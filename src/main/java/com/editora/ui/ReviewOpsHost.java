@@ -47,8 +47,7 @@ final class ReviewOpsHost implements ReviewCoordinator.Ops {
 
     @Override
     public void sendToAgent(String prompt) {
-        mc.toolWindows.open(mc.agentToolWindow, true);
-        mc.agentCoordinator.sendPrompt(prompt);
+        mc.agentCoordinator.ask(prompt, java.util.List.of()); // waits for a turn that runs, rather than racing it
     }
 
     @Override

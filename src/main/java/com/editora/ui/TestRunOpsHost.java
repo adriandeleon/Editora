@@ -99,4 +99,14 @@ final class TestRunOpsHost implements TestRunCoordinator.Ops {
     public boolean debugSessionActive() {
         return mc.debugCoordinator.testAttachSessionActive(); // the run's own session, whichever is focused
     }
+
+    @Override
+    public boolean agentAvailable() {
+        return mc.agentCoordinator.isEnabled();
+    }
+
+    @Override
+    public void askAgent(com.editora.test.TestNode test) {
+        mc.agentCoordinator.askAboutTest(test);
+    }
 }

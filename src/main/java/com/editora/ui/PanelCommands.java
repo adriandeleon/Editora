@@ -200,6 +200,7 @@ final class PanelCommands {
             "buffer.noticeAction",
             "structure.bookmarkSelected",
             "structure.noteSelected",
+            "problems.fixSelectedWithAgent",
             "problems.openSelectedRuleDocs",
             "problems.copySelectedCode",
             "welcome.copyFocusedPath",

@@ -1743,7 +1743,7 @@ public final class MarkdownRenderer {
     }
 
     /** Node property of a code block's wrapper holding the fence's language, as written. */
-    static final String LANGUAGE_KEY = "editora.md.language";
+    public static final String LANGUAGE_KEY = "editora.md.language";
 
     /**
      * A code block's corner: the fence's language ({@code ```java} says "java"), the first word of the info

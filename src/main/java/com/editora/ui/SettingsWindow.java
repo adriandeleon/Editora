@@ -616,6 +616,11 @@ public class SettingsWindow {
         showAt(Category.TOOLBAR, owner);
     }
 
+    /** Opens Settings on the AI Agent page (the Agent panel's "Set up" card). */
+    public void showAgent(Window owner) {
+        showAt(Category.AGENT, owner);
+    }
+
     /** Opens Settings on the Keymaps page, the searchable list of every key (the {@code help.keyboardShortcuts} command). */
     public void showKeymaps(Window owner) {
         showAt(Category.KEYMAPS, owner);

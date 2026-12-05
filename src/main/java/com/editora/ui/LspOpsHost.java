@@ -232,4 +232,14 @@ final class LspOpsHost implements LspCoordinator.Ops {
     public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         mc.fileWorkflows.saveThen(buffer, then); // the write off the FX thread, no nested wait (PERF-01)
     }
+
+    @Override
+    public boolean agentAvailable() {
+        return mc.agentCoordinator.isEnabled();
+    }
+
+    @Override
+    public void fixWithAgent(java.nio.file.Path file, com.editora.text.LspDiagnostic d) {
+        mc.agentCoordinator.fixProblem(file, d);
+    }
 }

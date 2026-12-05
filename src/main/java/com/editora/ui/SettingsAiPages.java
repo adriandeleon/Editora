@@ -84,6 +84,9 @@ final class SettingsAiPages {
         agentCheck.selectedProperty().addListener((obs, was, now) -> {
             config.getSettings().setAgentSupport(now);
             w.apply();
+            if (now && !w.loading && agentCoordinator != null) {
+                agentCoordinator.showToolWindow(); // enabling the agent turns its tool window on too
+            }
             refreshAgentClientStatus(); // the pills turn red/neutral with the switch
         });
         agentClientCombo = new ComboBox<>();

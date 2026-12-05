@@ -75,6 +75,14 @@ final class TestRunCoordinator implements TestRunHook {
         /** Opens (and focuses) the Test Results tool window. */
         void openTestResults();
 
+        /** Whether the AI Agent is on (a failed test's "Ask AI Agent About This Failure"). */
+        default boolean agentAvailable() {
+            return false;
+        }
+
+        /** Asks the AI Agent about failed test {@code test}. */
+        default void askAgent(com.editora.test.TestNode test) {}
+
         /** Shows/hides the Test Results stripe (available once a run has occurred). */
         void setTestResultsAvailable(boolean available);
 
@@ -274,6 +282,7 @@ final class TestRunCoordinator implements TestRunHook {
             panel.setOnActivate(this::activate);
             panel.setOnRerunOne(this::rerunOne);
             panel.setOnDebugOne(this::debugOne);
+            panel.setOnAskAgent(ops::askAgent, ops::agentAvailable);
             // A row's Debug item: an external (Python) run's own debugger, else the build tool's (Java).
             panel.setDebugAvailable(() -> external != null ? external.canDebug() : ops.debugAvailable());
             if (outputFontFamily != null) {
