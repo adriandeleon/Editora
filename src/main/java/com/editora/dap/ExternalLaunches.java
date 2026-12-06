@@ -1,11 +1,8 @@
 package com.editora.dap;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -479,8 +476,7 @@ final class ExternalLaunches {
         CompletableFuture<Integer> port = new CompletableFuture<>();
         Thread reader = new Thread(
                 () -> {
-                    try (BufferedReader in =
-                            new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    try (BoundedLines in = BoundedLines.utf8(proc.getInputStream())) {
                         String line;
                         while ((line = in.readLine()) != null) {
                             int found = port.isDone() ? -1 : external.announcedPort(line);
@@ -510,7 +506,7 @@ final class ExternalLaunches {
     private void drainToConsole(InputStream out, long epoch) {
         Thread t = new Thread(
                 () -> {
-                    try (BufferedReader in = new BufferedReader(new InputStreamReader(out, StandardCharsets.UTF_8))) {
+                    try (BoundedLines in = BoundedLines.utf8(out)) {
                         String line;
                         while ((line = in.readLine()) != null) {
                             dap.sessionEvents.onOutput(epoch, line + "\n", "stdout");

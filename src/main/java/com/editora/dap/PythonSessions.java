@@ -120,25 +120,41 @@ final class PythonSessions {
         });
     }
 
-    /** Hands each subprocess debugpy asks for to the window ({@link DapManager.Listener#onChildSession}), while it is current. */
-    private Function<Map<String, Object>, CompletableFuture<Void>> childSessions(long epoch, DapClient c) {
+    /**
+     * Hands each subprocess debugpy asks for to the window ({@link DapManager.Listener#onChildSession}), while it is
+     * current. debugpy's {@code startDebugging} is answered once the subprocess's session has been made, or refused with
+     * the reason when this session is no longer current, the window is closed, or the session cannot be started: it used
+     * to be answered success at once, even when no session would ever attach (LSP/DAP review 2026-12-06, D15).
+     */
+    Function<Map<String, Object>, CompletableFuture<Void>> childSessions(long epoch, DapClient c) {
         return configuration -> {
+            CompletableFuture<Void> started = new CompletableFuture<>();
             dap.fx(() -> {
-                if (dap.isCurrent(epoch, c)) {
-                    dap.listener.onChildSession(configuration);
+                if (dap.managerClosed) {
+                    started.completeExceptionally(new IllegalStateException("the debug session's window is closed"));
+                } else if (!dap.isCurrent(epoch, c)) {
+                    started.completeExceptionally(new IllegalStateException("the debug session has ended"));
+                } else {
+                    try {
+                        dap.listener.onChildSession(configuration, started);
+                    } catch (RuntimeException e) {
+                        started.completeExceptionally(e);
+                    }
                 }
             });
-            return CompletableFuture.completedFuture(null);
+            return started;
         };
     }
 
     /**
      * Debugs a subprocess of a Python session in this (new) manager: attaches to the port debugpy named for it in
      * {@code configuration} ({@link DapManager.Listener#onChildSession}), anchored at the parent's file {@code anchor}. Stop
-     * detaches: the subprocess runs on, and ends with its program.
+     * detaches: the subprocess runs on, and ends with its program. {@code started} completes once its session has been
+     * made, and fails with the reason when it cannot be (D15): it is debugpy's answer to {@code startDebugging}.
      */
-    void startPythonChild(@Nullable Path anchor, Map<String, Object> configuration) {
+    void startPythonChild(@Nullable Path anchor, Map<String, Object> configuration, CompletableFuture<Void> started) {
         if (dap.managerClosed) {
+            started.completeExceptionally(new IllegalStateException("the debug session's window is closed"));
             return;
         }
         int port = configuration.get("connect") instanceof Map<?, ?> connect && connect.get("port") instanceof Number n
@@ -147,6 +163,8 @@ final class PythonSessions {
         DapServerRegistry.DapServerSpec spec = DapServerRegistry.specFor("python");
         if (spec == null || port <= 0) {
             dap.listener.onError(tr("debug.error.noAdapter"));
+            started.completeExceptionally(new IllegalStateException(
+                    spec == null ? "no Python debug adapter" : "the subprocess's configuration names no port"));
             return;
         }
         if (dap.client != null) {
@@ -159,47 +177,77 @@ final class PythonSessions {
         List<DapModels.FileBreakpoints> bps = dap.shared.breakpointsSupplier.get();
         List<String> filters = dap.filtersFor("python");
         Map<String, Object> attach = new LinkedHashMap<>(configuration);
-        dap.startupTask = dap.io.submit(() -> {
-            try {
-                if (!dap.isCurrent(epoch)) {
+        // A start cancelled before it runs (the next session began) refuses debugpy's request rather than leave it.
+        var task =
+                new java.util.concurrent.FutureTask<Void>(
+                        () -> startChildSession(epoch, spec, port, bps, filters, attach, started), null) {
+                    @Override
+                    protected void done() {
+                        if (isCancelled()) {
+                            started.completeExceptionally(
+                                    new IllegalStateException("the subprocess's session was replaced"));
+                        }
+                    }
+                };
+        try {
+            dap.startupTask = task;
+            dap.io.execute(task);
+        } catch (RuntimeException rejected) {
+            started.completeExceptionally(rejected); // the window closed while this was handed over
+        }
+    }
+
+    private void startChildSession(
+            long epoch,
+            DapServerRegistry.DapServerSpec spec,
+            int port,
+            List<DapModels.FileBreakpoints> bps,
+            @Nullable List<String> filters,
+            Map<String, Object> attach,
+            CompletableFuture<Void> started) {
+        try {
+            if (!dap.isCurrent(epoch)) {
+                started.completeExceptionally(new IllegalStateException("the subprocess's session was replaced"));
+                return;
+            }
+            DapClient c = new DapClient(dap.sessionHost(epoch));
+            c.setPaths(DapPaths.LOCAL);
+            c.setBreakpoints(bps);
+            c.setExceptionFilters(filters);
+            c.setTerminateOnDisconnect(false);
+            // A subprocess's own subprocesses (multiprocessing's fork server forks the workers) are sessions of
+            // their own too, not connections folded into this one.
+            c.setChildSessions(childSessions(epoch, c));
+            if (!dap.publishClient(epoch, c)) {
+                c.dispose();
+                started.completeExceptionally(new IllegalStateException("the subprocess's session was replaced"));
+                return;
+            }
+            started.complete(null); // its session is made: debugpy may go on, and the subprocess is attached to
+            c.connect(port, spec.adapterId()).whenComplete((caps, e) -> {
+                if (e != null) {
+                    dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)));
                     return;
                 }
-                DapClient c = new DapClient(dap.sessionHost(epoch));
-                c.setPaths(DapPaths.LOCAL);
-                c.setBreakpoints(bps);
-                c.setExceptionFilters(filters);
-                c.setTerminateOnDisconnect(false);
-                // A subprocess's own subprocesses (multiprocessing's fork server forks the workers) are sessions of
-                // their own too, not connections folded into this one.
-                c.setChildSessions(childSessions(epoch, c));
-                if (!dap.publishClient(epoch, c)) {
+                if (!dap.isCurrent(epoch)) {
                     c.dispose();
                     return;
                 }
-                c.connect(port, spec.adapterId()).whenComplete((caps, e) -> {
-                    if (e != null) {
-                        dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)));
-                        return;
+                c.attach(attach).whenComplete((v, ae) -> {
+                    if (ae != null) {
+                        dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
                     }
-                    if (!dap.isCurrent(epoch)) {
-                        c.dispose();
-                        return;
-                    }
-                    c.attach(attach).whenComplete((v, ae) -> {
-                        if (ae != null) {
-                            dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
-                        }
-                    });
-                    dap.fx(() -> {
-                        if (dap.isCurrent(epoch, c)) {
-                            dap.setState(DapManager.State.RUNNING);
-                        }
-                    });
                 });
-            } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
-            }
-        });
+                dap.fx(() -> {
+                    if (dap.isCurrent(epoch, c)) {
+                        dap.setState(DapManager.State.RUNNING);
+                    }
+                });
+            });
+        } catch (Exception e) {
+            started.completeExceptionally(e); // nothing if it was already answered
+            dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+        }
     }
 
     /**

@@ -212,9 +212,13 @@ public final class DapManager {
         /**
          * The program started a subprocess that the adapter can debug in a session of its own (debugpy's
          * {@code startDebugging}): {@code configuration} is what to attach that session with
-         * ({@link #startPythonChild}). Only for a launch that asked for its subprocesses.
+         * ({@link #startPythonChild}). Only for a launch that asked for its subprocesses. {@code started} is the
+         * adapter's answer: completed once the subprocess's session is made, failed with the reason when it is not (a
+         * window that does not debug subprocesses refuses it).
          */
-        default void onChildSession(Map<String, Object> configuration) {}
+        default void onChildSession(Map<String, Object> configuration, CompletableFuture<Void> started) {
+            started.completeExceptionally(new IllegalStateException("this window does not debug subprocesses"));
+        }
     }
 
     final LspManager lsp;
@@ -1506,8 +1510,9 @@ public final class DapManager {
     }
 
     /** See {@link PythonSessions#startPythonChild}. */
-    public void startPythonChild(@Nullable Path anchor, Map<String, Object> configuration) {
-        pythonSessions.startPythonChild(anchor, configuration);
+    public void startPythonChild(
+            @Nullable Path anchor, Map<String, Object> configuration, CompletableFuture<Void> started) {
+        pythonSessions.startPythonChild(anchor, configuration, started);
     }
 
     /** See {@link PythonSessions#startPythonTest}. */
