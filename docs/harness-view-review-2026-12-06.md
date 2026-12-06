@@ -211,3 +211,25 @@ from the plan while building it:
 |---|---|---|
 | Agent layout, a finished turn | ![](images/harness-view-review-2026-12-06/after-02-agent-layout-chat-light.png) | ![](images/harness-view-review-2026-12-06/after-02-agent-layout-chat-dark.png) |
 | A file and the Terminal beside the chat | ![](images/harness-view-review-2026-12-06/after-04-terminal-beside-chat-light.png) | ![](images/harness-view-review-2026-12-06/after-04-terminal-beside-chat-dark.png) |
+
+### In the real app
+
+Editora built from this branch, on a virtual display (Xvfb, 1600×1000), `editora --agent` on a small Maven
+project. The Editora Agent talked to a local, scripted stand-in for the model (same wire format as the tests'
+`FakeModelServer`), so the turn below is a real one: the agent read two files, searched, and made the edit.
+
+| Launch (`--agent`, after the window was resized) | A finished turn, dark |
+|---|---|
+| ![](images/harness-view-review-2026-12-06/real-app-launch-light.png) | ![](images/harness-view-review-2026-12-06/real-app-turn-dark.png) |
+
+The real run found six things the headless shots did not. All are fixed in this PR, each with a test:
+
+- the chat stayed narrow after the window was resized
+- turning the layout off left the chat as wide as the window
+- the open edit card repeated the tool's output under its diff
+- the status line said the context twice
+- the placeholder wrapped onto a clipped second line in a narrow panel
+- the Workspace counts went stale after a turn
+
+Left as is: with the keyboard in the Terminal, `Ctrl+Shift+J` goes to the shell, not to Editora. Getting to the
+chat from there takes the chat's button or a click.

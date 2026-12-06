@@ -244,6 +244,20 @@ class AgentPanelLayoutFxTest {
         });
     }
 
+    /** Regression (found running the real app): the Workspace counts stayed as they were before the turn. */
+    @Test
+    void theEndOfATurnIsHeardSoTheCountsFollowIt() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            int[] ended = {0};
+            panel.setOnTurnEnded(() -> ended[0]++);
+            panel.setBusy(true);
+            assertEquals(0, ended[0]);
+            panel.setBusy(false);
+            assertEquals(1, ended[0]);
+        });
+    }
+
     @Test
     void thePromptIsOneLineThatGrowsWithItsLines() {
         assertEquals(1, AgentPanel.promptRows(null));

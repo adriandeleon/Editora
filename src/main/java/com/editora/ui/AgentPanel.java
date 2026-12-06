@@ -529,6 +529,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         this.onReviewDiff = onReviewDiff;
     }
 
+    private Runnable onTurnEnded = () -> {};
+
+    /** Sets what runs when a turn ends (the agent layout counts its Workspace links again). */
+    void setOnTurnEnded(Runnable onTurnEnded) {
+        this.onTurnEnded = onTurnEnded;
+    }
+
     /** Sets what the header's "Back to the chat" does (the window's agent layout). */
     void setOnBackToChat(Runnable onBackToChat) {
         this.onBackToChat = onBackToChat;
@@ -2116,6 +2123,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 card.abandon(); // the turn is over: a call it never finished is not running any more
             }
             cancelPermissions(); // and nothing waits for an answer any more
+            onTurnEnded.run();
             Outgoing next = queued;
             if (next != null) {
                 queued = null;

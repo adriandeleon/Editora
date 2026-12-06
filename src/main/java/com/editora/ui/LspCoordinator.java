@@ -1935,6 +1935,14 @@ final class LspCoordinator {
             problemsPanel.setProblems(problems); // an unbuilt panel shows the map when it is built
         }
         onProblemsShown.accept(problems);
+        afterProblemsShown.run();
+    }
+
+    /** Told after the Problems window's diagnostics changed (paced as its rebuilds): the agent layout's counts. */
+    private Runnable afterProblemsShown = () -> {};
+
+    void setAfterProblemsShown(Runnable listener) {
+        afterProblemsShown = listener;
     }
 
     /** Told each time the Problems window's diagnostics change: the Project Map marks them. */

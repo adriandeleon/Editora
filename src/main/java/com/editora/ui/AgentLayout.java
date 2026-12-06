@@ -230,6 +230,13 @@ final class AgentLayout {
             return;
         }
         watchingTabs = true;
+        // The Workspace counts follow the problems as the language servers report them (paced like the Problems
+        // window's own rebuilds), and the turn's end (what it changed, the tests it ran).
+        mc.lspCoordinator.setAfterProblemsShown(() -> {
+            if (on()) {
+                refreshPanel();
+            }
+        });
         mc.editorArea.addSelectionListener((obs, was, now) -> {
             if (now != null && now != mc.welcomeTab && mc.welcomeTab != null && on()) {
                 javafx.application.Platform.runLater(this::closeWelcome); // not while the tabs are changing
@@ -337,6 +344,11 @@ final class AgentLayout {
         }
         panel.setOnLayoutSummary(mc.statusBar::setAgentLayoutLine);
         panel.setOnBackToChat(this::backToChat);
+        panel.setOnTurnEnded(() -> {
+            if (on()) {
+                refreshPanel();
+            }
+        });
         panel.setLayoutState(on(), chatOnly());
         panel.setWorkspaceLinks(workspaceLinks());
     }
