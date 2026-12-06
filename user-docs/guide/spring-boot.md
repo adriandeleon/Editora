@@ -134,6 +134,17 @@ window's **Running app** tab shows what the app says about itself:
   set `management.endpoint.env.show-values=always` in a profile you run, never
   in production.
 
+While it runs, the app's Java files show **live notes** after their lines, as
+code lenses do, even with code lenses switched off:
+
+- On a bean, what it is wired to: `→ OrderController` (this bean is injected
+  there) or `← OrderService` (this one is injected here). Click it to see the
+  running app's hover for it, with the details.
+- On a request mapping, its URL in the running app, such as
+  `http://127.0.0.1:8080/orders`. Click it to open it in the browser.
+
+The notes go when the app stops.
+
 The tab connects when the app starts, and lets go of it when it ends. It takes
 a few seconds after startup, while the app starts up: the tab says so. To find
 the app, the Spring Boot server looks at your own user's Java processes

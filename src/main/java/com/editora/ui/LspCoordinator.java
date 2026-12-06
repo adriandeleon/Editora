@@ -86,6 +86,7 @@ import com.editora.lsp.RenamePreview;
 import com.editora.lsp.RootResolver;
 import com.editora.lsp.ServerProgramName;
 import com.editora.lsp.ServerStatusNarrator;
+import com.editora.lsp.SpringBootLenses;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.StartRefusal;
 import com.editora.lsp.SymbolNode;
@@ -3162,7 +3163,7 @@ final class LspCoordinator {
                 || !host.settings().isCodeLens()
                 || !lspManager.isManaged(path)
                 || !lspManager.supportsCodeLens(path)) {
-            buffer.setCodeLenses(null);
+            setLenses(buffer, path, null);
             return;
         }
         codeLensTarget = new WeakReference<>(buffer);
@@ -3179,7 +3180,7 @@ final class LspCoordinator {
                 || !host.settings().isCodeLens()
                 || !lspManager.isManaged(path)
                 || !lspManager.supportsCodeLens(path)) {
-            buffer.setCodeLenses(null);
+            setLenses(buffer, path, null);
             return;
         }
         int[] window = paddedWindow(buffer.visibleLineWindow(), CODE_LENS_WINDOW_PAD, buffer.lineCount());
@@ -3193,9 +3194,35 @@ final class LspCoordinator {
             for (LspManager.CodeLensSpan span : spans) {
                 lenses.add(new EditorBuffer.CodeLens(span.line(), span.title(), span));
             }
-            buffer.setCodeLensHandler((line, clicked) -> openCodeLens(buffer, line, clicked));
-            buffer.setCodeLenses(lenses);
+            setLenses(buffer, path, lenses);
         });
+    }
+
+    /** The code-lens request's answers and the Spring Boot server's live notes, per open file. */
+    private final CodeLensLayers lensLayers = new CodeLensLayers();
+
+    /**
+     * The Spring Boot server's live notes on {@code file} arrived: drawn after its lines, with the code lenses
+     * the file has, whether or not code lenses are switched on (these say what a running app says). FX thread.
+     */
+    void showSpringBootLenses(Path file, List<SpringBootLenses.Lens> lenses) {
+        lensLayers.setLive(file, lenses);
+        Path key = CodeLensLayers.key(file);
+        host.forEachBuffer(b -> {
+            Path p = lspPath(b);
+            if (p != null && CodeLensLayers.key(p).equals(key)) {
+                setLenses(b, p, lensLayers.requested(key));
+            }
+        });
+    }
+
+    /** Draws {@code requested} (the code-lens request's, or null for none) with {@code path}'s live notes. */
+    private void setLenses(EditorBuffer buffer, @Nullable Path path, @Nullable List<EditorBuffer.CodeLens> requested) {
+        List<EditorBuffer.CodeLens> all = lensLayers.draw(path, requested);
+        if (all != null) {
+            buffer.setCodeLensHandler((line, clicked) -> openCodeLens(buffer, line, clicked));
+        }
+        buffer.setCodeLenses(all);
     }
 
     /** A lens was clicked: with several on the line the user says which one. */
@@ -3216,6 +3243,16 @@ final class LspCoordinator {
 
     /** Puts the caret on the declaration's name and runs the navigation the lens stands for. */
     private void openCodeLens(EditorBuffer buffer, int line, EditorBuffer.CodeLens lens) {
+        if (buffer == host.activeBuffer() && lens.token() instanceof SpringBootLenses.Lens live) {
+            // a Spring Boot live note: the running app's URL opens, a bean's wiring shows in its hover
+            if (live.action() == SpringBootLenses.Action.OPEN_URL && live.url() != null) {
+                host.openExternalUrl(live.url());
+            } else {
+                LspNavigation.gotoInBuffer(buffer, live.line(), live.character());
+                showHover();
+            }
+            return;
+        }
         if (buffer != host.activeBuffer() || !(lens.token() instanceof LspManager.CodeLensSpan span)) {
             return;
         }
@@ -3538,6 +3575,9 @@ final class LspCoordinator {
             buffer.setInlayHintsActive(false);
             buffer.setInlayHints(null);
             buffer.setCodeLenses(null);
+            if (path != null) {
+                lensLayers.forget(path);
+            }
             buffer.setSemanticActive(false);
             if (path != null && lspManager.isManaged(path)) {
                 lspManager.closeDocument(path);
@@ -5978,7 +6018,7 @@ final class LspCoordinator {
 
     /** What a language server asks, asked in this window. */
     private LspServerPrompts serverPrompts() {
-        return new LspServerPrompts(host, this::serverLabel, ops::openAndGoto);
+        return new LspServerPrompts(host, this::serverLabel, ops::openAndGoto, this::showSpringBootLenses);
     }
 
     /** Java roots already offered a Lombok download in this window. */

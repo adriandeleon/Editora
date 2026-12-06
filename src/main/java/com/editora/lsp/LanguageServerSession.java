@@ -1994,11 +1994,16 @@ final class LanguageServerSession implements LanguageClient {
     void attachWiredForTest(LanguageServer testServer, ServerCapabilities caps) throws IOException {
         TestPipe up = new TestPipe();
         TestPipe down = new TestPipe();
-        LSPLauncher.createServerLauncher(testServer, up.in, down.out).startListening();
+        var launcher = LSPLauncher.createServerLauncher(testServer, up.in, down.out);
+        wiredServerEndpointForTest = launcher.getRemoteEndpoint();
+        launcher.startListening();
         connect(down.in, up.out, "lsp-writer-test");
         LanguageServer wired = Objects.requireNonNull(server, "connected");
         attachForTest(wired, caps);
     }
+
+    /** TEST SEAM — the wired fake server's end: what it sends this session ({@code notify}) goes over the wire. */
+    org.eclipse.lsp4j.jsonrpc.@Nullable RemoteEndpoint wiredServerEndpointForTest;
 
     /** A pipe for {@link #attachWiredForTest}: chunks handed over a queue, whichever threads read and write. */
     private static final class TestPipe {
@@ -4585,6 +4590,23 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("metals/status")
     public void metalsStatus(MetalsStatus status) {
         metals.status(status);
+    }
+
+    /**
+     * {@code sts/highlight}: the Spring Boot server's live notes on an open Java file, from the running app it is
+     * connected to ({@link SpringBootLenses}). Passed to the window to draw with the file's code lenses.
+     */
+    @org.eclipse.lsp4j.jsonrpc.services.JsonNotification(SpringBootLenses.NOTIFICATION)
+    public void stsHighlight(com.google.gson.JsonObject params) {
+        LspClientUi ui = clientUi();
+        SpringBootLenses.Highlight highlight = SpringBootLenses.parse(params);
+        if (ui == null || isDisposed() || highlight == null) {
+            return;
+        }
+        Path file = DocumentUris.toPath(named.toKey(highlight.uri()));
+        if (file != null) {
+            ui.springBootLenses(file, highlight.lenses());
+        }
     }
 
     /** {@code metals/executeClientCommand}: an action Metals asks the editor for ({@link MetalsExtensions}). */

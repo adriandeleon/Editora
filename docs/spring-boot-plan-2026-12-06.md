@@ -142,8 +142,10 @@ From a read of the codebase (file:line are on master 9f383affd):
   Spring Boot run's pid when it starts and ends; the server is pushed `boot-java.live-information.all-local-java-
   processes` (attach API, this user's JVMs only), finds the pid with `sts/livedata/listProcesses`, connects to it
   alone, and the tool window's Running app tab reads `mappings`, `beans` and `properties` (`lsp.SpringBootLive`).
-  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
-  `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
+  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Then, after M2 merged, the
+  live notes in Java files: `sts/highlight` through `LanguageServerSession.stsHighlight` → `LspClientUi` →
+  `LspCoordinator.showSpringBootLenses`, drawn with the code lenses; a click opens the URL or shows the hover.
+  Inlay hints were not needed: the server sends its live data as these lenses.
 
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:
