@@ -472,7 +472,7 @@ final class LanguageServerSession implements LanguageClient {
 
     /** How much longer a request that has run out of {@code timeout} may wait: the user may be answering. */
     private long holdMillis(Duration timeout) {
-        if (!openQuestions.isEmpty()) {
+        if (!openQuestions.isEmpty() || editsBeingApplied.get() > 0) {
             return timeout.toMillis();
         }
         long since = (System.nanoTime() - questionAnsweredAt) / 1_000_000;
@@ -706,6 +706,8 @@ final class LanguageServerSession implements LanguageClient {
         volatile @Nullable LspClientUi ui;
         volatile Function<String, @Nullable FormattingIndent> indentForUri = uri -> null;
         volatile BooleanSupplier focused = () -> false;
+        /** Whether this window ran a command whose {@code workspace/applyEdit} is awaited (see {@link #applyEdit}). */
+        volatile BooleanSupplier awaitsApplyEdit = () -> false;
         /** Told (on the reader's thread) of the libraries whose sources jdtls attached: every window's tabs reload. */
         volatile Consumer<Set<String>> onSourceInvalidated = roots -> {};
 
@@ -1996,6 +1998,7 @@ final class LanguageServerSession implements LanguageClient {
      */
     private void connect(InputStream in, OutputStream rawOut, String writerName) {
         AsyncPipeWriter out = new AsyncPipeWriter(rawOut, writerName, this::onInputStalled);
+        out.setEndOnEncodeFailure(true); // a dropped document change leaves the server's copy behind for good (S9)
         writer = out;
         // The builder keeps its JSON handler to itself; the deferred encoding needs the same one LSP4J encodes
         // every other message with.
@@ -2387,14 +2390,36 @@ final class LanguageServerSession implements LanguageClient {
                 return;
             }
             if (!initialized) {
-                if (collapseKey != null) {
-                    pending.removeIf(p -> collapseKey.equals(p.key()));
+                Pending next = new Pending(collapseKey, action, onUnavailable);
+                int superseded = collapseKey == null ? -1 : supersededIndex(collapseKey);
+                if (superseded >= 0) {
+                    pending.set(superseded, next);
+                } else {
+                    pending.add(next);
                 }
-                pending.add(new Pending(collapseKey, action, onUnavailable));
                 return;
             }
         }
         action.run();
+    }
+
+    /**
+     * The queued entry with {@code key} that a new one may take the place of, or -1. Only when nothing but other keyed
+     * entries (other documents' changes) follows it: a request, {@code didSave} or close queued after it was meant for
+     * the text it carries. Removing it and appending the new one put that request before the change it followed
+     * (LSP/DAP review 2026-12-06, S10). Under the lock.
+     */
+    private int supersededIndex(String key) {
+        for (int i = pending.size() - 1; i >= 0; i--) {
+            Pending p = pending.get(i);
+            if (p.key() == null) {
+                return -1; // a barrier: the new one goes after it
+            }
+            if (key.equals(p.key())) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** A queued call, with an optional key identifying entries a later one supersedes. */
@@ -3022,6 +3047,24 @@ final class LanguageServerSession implements LanguageClient {
         return sb.toString();
     }
 
+    /** {@code workspace/applyEdit}s being applied, perhaps behind a confirmation: request timeouts wait (M8). */
+    private final java.util.concurrent.atomic.AtomicInteger editsBeingApplied =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * The window a {@code workspace/applyEdit} goes to: the one that ran the command it comes from, which holds what
+     * the edit was computed against; else the focused one. Routed by focus alone, a user who had switched windows
+     * during a slow refactor had the edit refused there while the other window reported success (M9).
+     */
+    private Client applyEditClient() {
+        for (Client c : clients) {
+            if (c.awaitsApplyEdit.getAsBoolean()) {
+                return c;
+            }
+        }
+        return routed();
+    }
+
     /**
      * {@code workspace/applyEdit} — the server asks <b>us</b> to apply a workspace edit (how a jdtls
      * quick-fix command lands its changes). lsp4j's default implementation throws, so before this existed
@@ -3035,9 +3078,18 @@ final class LanguageServerSession implements LanguageClient {
             out.complete(new ApplyWorkspaceEditResponse(false));
             return out; // a server that is being shut down must not edit the workspace on its way out
         }
+        // While the edit is applied — a confirmation it asks for may stay open a while — the command that sent it is
+        // waiting on the user, not on the server: it must not time out under the dialog and say it failed, only for
+        // the edit to land when the dialog is answered (LSP/DAP review 2026-12-06, M8).
+        editsBeingApplied.incrementAndGet();
+        out.whenComplete((r, e) -> {
+            questionAnsweredAt = System.nanoTime(); // the command's time runs again from the edit's end
+            editsBeingApplied.decrementAndGet();
+        });
         try {
-            routed().onApplyEdit
-                    .accept( // the window the user is working in made the request that led here
+            applyEditClient()
+                    .onApplyEdit
+                    .accept(
                             params == null ? null : params.getEdit(),
                             applied -> out.complete(new ApplyWorkspaceEditResponse(Boolean.TRUE.equals(applied))));
         } catch (RuntimeException e) {
@@ -3144,10 +3196,49 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** Notifies the server of external file changes ({@code workspace/didChangeWatchedFiles}) so its
-     *  project model tracks a git checkout / CLI build / external editor (#677). Dropped when not ready —
-     *  a starting server reads the disk fresh anyway. */
+     *  project model tracks a git checkout / CLI build / external editor (#677). Held while the server starts
+     *  and sent once it is ready: dropped, a change made while a restarted server was still in its handshake
+     *  never reached it, and its model stayed stale (LSP/DAP review 2026-12-06, S12). */
     void didChangeWatchedFiles(List<FileEvent> events) {
-        if (!ready() || events == null || events.isEmpty()) {
+        if (events == null || events.isEmpty() || disposed) {
+            return;
+        }
+        if (!ready()) {
+            boolean first;
+            synchronized (this) {
+                first = heldWatchedFiles.isEmpty();
+                if (heldWatchedFiles.size() + events.size() <= MAX_HELD_WATCHED_FILES) {
+                    heldWatchedFiles.addAll(events);
+                } // past that many (a branch switch), the server's own rescan on start is what catches it up
+            }
+            if (first) {
+                whenReady(null, this::sendHeldWatchedFiles);
+            }
+            return;
+        }
+        sendWatchedFiles(events);
+    }
+
+    /** External changes heard while the server started, sent once it is ready ({@link #didChangeWatchedFiles}). */
+    private final List<FileEvent> heldWatchedFiles = new ArrayList<>();
+
+    /** At most this many changes are held for a starting server. */
+    static final int MAX_HELD_WATCHED_FILES = 10_000;
+
+    private void sendHeldWatchedFiles() {
+        List<FileEvent> held;
+        synchronized (this) {
+            held = List.copyOf(heldWatchedFiles);
+            heldWatchedFiles.clear();
+        }
+        if (!held.isEmpty()) {
+            sendWatchedFiles(held);
+        }
+    }
+
+    /** Sends {@code events}; also from the handshake's flush of the queue, which runs before {@link #ready}. */
+    private void sendWatchedFiles(List<FileEvent> events) {
+        if (server == null || disposed) {
             return;
         }
         try {
@@ -3578,10 +3669,19 @@ final class LanguageServerSession implements LanguageClient {
      * take.
      */
     void didRenameFile(Path from, Path to) {
+        if (!ready()) {
+            whenReady(null, () -> sendRename(from, to)); // not lost in a restart's handshake (S12)
+            return;
+        }
+        sendRename(from, to);
+    }
+
+    /** {@link #didRenameFile}'s notification; also from the handshake's flush, which runs before {@link #ready}. */
+    private void sendRename(Path from, Path to) {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (!ready() || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
+        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
             return;
         }
         server().getWorkspaceService()
@@ -3591,10 +3691,19 @@ final class LanguageServerSession implements LanguageClient {
 
     /** {@code workspace/didDeleteFiles}: {@code file} was deleted (or moved to the trash) in the Project tree. */
     void didDeleteFile(Path file) {
+        if (!ready()) {
+            whenReady(null, () -> sendDelete(file)); // not lost in a restart's handshake (S12)
+            return;
+        }
+        sendDelete(file);
+    }
+
+    /** {@link #didDeleteFile}'s notification; also from the handshake's flush, which runs before {@link #ready}. */
+    private void sendDelete(Path file) {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (!ready() || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
+        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
             return;
         }
         server().getWorkspaceService()

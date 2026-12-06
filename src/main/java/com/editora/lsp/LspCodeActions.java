@@ -222,8 +222,52 @@ final class LspCodeActions {
         });
     }
 
-    /** Request-time snapshots and eventual apply result for one command-driven edit per session. */
-    record PendingApply(EditBasis expected, AtomicReference<Boolean> applied) {}
+    /**
+     * Request-time snapshots and eventual apply result for one command-driven edit per session. A command may send
+     * several {@code workspace/applyEdit}s, and may answer before the last is applied: its outcome is told only once
+     * every edit has been, and is a success only when every one was (LSP/DAP review 2026-12-06, M9).
+     */
+    record PendingApply(
+            EditBasis expected,
+            AtomicReference<Boolean> applied,
+            java.util.concurrent.atomic.AtomicInteger outstanding,
+            AtomicReference<@Nullable Runnable> whenSettled) {
+
+        PendingApply(EditBasis expected) {
+            this(
+                    expected,
+                    new AtomicReference<>(),
+                    new java.util.concurrent.atomic.AtomicInteger(),
+                    new AtomicReference<>());
+        }
+
+        /** An edit of this command is being applied. */
+        void editStarted() {
+            outstanding.incrementAndGet();
+        }
+
+        /** An edit of this command ended, {@code ok} or not; the last one runs what {@link #afterEdits} left. */
+        void editEnded(boolean ok) {
+            applied.accumulateAndGet(ok, (before, now) -> before == null ? now : before && now);
+            if (outstanding.decrementAndGet() == 0) {
+                Runnable then = whenSettled.getAndSet(null);
+                if (then != null) {
+                    then.run();
+                }
+            }
+        }
+
+        /** Runs {@code then} once no edit of this command is being applied: now, or when the last one ends. */
+        void afterEdits(Runnable then) {
+            whenSettled.set(then);
+            if (outstanding.get() == 0) {
+                Runnable now = whenSettled.getAndSet(null);
+                if (now != null) {
+                    now.run();
+                }
+            }
+        }
+    }
 
     final Map<LanguageServerSession, PendingApply> pendingApplyExpected = new ConcurrentHashMap<>();
 
@@ -234,8 +278,7 @@ final class LspCodeActions {
             return;
         }
         // The server computes this edit while it runs the command, so closed files are judged against now.
-        PendingApply pending =
-                new PendingApply((expected == null ? EditBasis.UNKNOWN : expected).sentNow(), new AtomicReference<>());
+        PendingApply pending = new PendingApply((expected == null ? EditBasis.UNKNOWN : expected).sentNow());
         if (pendingApplyExpected.putIfAbsent(session, pending) != null) {
             Platform.runLater(() -> cb.accept(false));
             return; // do not let concurrent commands share or overwrite each other's stale-edit guard
@@ -244,9 +287,12 @@ final class LspCodeActions {
             if (error != null) {
                 lastCodeActionFailure = LspManager.failureReason(error);
             }
-            pendingApplyExpected.remove(session, pending);
-            Boolean applied = pending.applied().get();
-            cb.accept(error == null && !Boolean.FALSE.equals(applied));
+            pending.afterEdits(
+                    () -> { // not while one of its edits is still being applied (M9)
+                        pendingApplyExpected.remove(session, pending);
+                        Boolean applied = pending.applied().get();
+                        cb.accept(error == null && !Boolean.FALSE.equals(applied));
+                    });
         });
     }
 
@@ -408,11 +454,14 @@ final class LspCodeActions {
     void onServerApplyEdit(LanguageServerSession session, WorkspaceEdit edit, Consumer<Boolean> respond) {
         PendingApply pending = pendingApplyExpected.get(session);
         EditBasis expected = pending == null ? WorkspaceEditDrafts.versionedBasis(session, edit) : pending.expected();
+        if (pending != null) {
+            pending.editStarted();
+        }
         Platform.runLater(() -> applyWorkspaceEdit(edit, expected, applied -> {
-            if (pending != null) {
-                pending.applied().set(applied);
-            }
             respond.accept(applied);
+            if (pending != null) {
+                pending.editEnded(Boolean.TRUE.equals(applied));
+            }
         }));
     }
 }

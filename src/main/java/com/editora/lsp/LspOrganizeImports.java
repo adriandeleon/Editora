@@ -4,7 +4,6 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -97,7 +96,7 @@ final class LspOrganizeImports {
      */
     private void organizeTypeScriptImports(LanguageServerSession s, Path file, Consumer<OrganizeOutcome> cb) {
         LspCodeActions.PendingApply pending =
-                new LspCodeActions.PendingApply(WorkspaceEditDrafts.editBasis(s).sentNow(), new AtomicReference<>());
+                new LspCodeActions.PendingApply(WorkspaceEditDrafts.editBasis(s).sentNow());
         if (m.codeActions.pendingApplyExpected.putIfAbsent(s, pending) != null) {
             Platform.runLater(() -> cb.accept(OrganizeOutcome.UNCHANGED));
             return;
@@ -109,12 +108,17 @@ final class LspOrganizeImports {
             serverPath = URI.create(m.serverUri(file)).getPath();
         }
         m.executeCommand(file, "_typescript.organizeImports", List.of(serverPath), (result, error) -> {
-            m.codeActions.pendingApplyExpected.remove(s, pending);
-            Boolean applied = pending.applied().get();
-            cb.accept(
-                    error != null
-                            ? OrganizeOutcome.UNSUPPORTED
-                            : Boolean.TRUE.equals(applied) ? OrganizeOutcome.ORGANIZED : OrganizeOutcome.UNCHANGED);
+            pending.afterEdits(
+                    () -> { // the edit it sent may still be being applied (M9)
+                        m.codeActions.pendingApplyExpected.remove(s, pending);
+                        Boolean applied = pending.applied().get();
+                        cb.accept(
+                                error != null
+                                        ? OrganizeOutcome.UNSUPPORTED
+                                        : Boolean.TRUE.equals(applied)
+                                                ? OrganizeOutcome.ORGANIZED
+                                                : OrganizeOutcome.UNCHANGED);
+                    });
         });
     }
 

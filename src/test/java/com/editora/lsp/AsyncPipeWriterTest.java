@@ -214,6 +214,42 @@ class AsyncPipeWriterTest {
     }
 
     @Test
+    void aLanguageServersWriterEndsTheConnectionWhenAChangeCannotBeEncoded() throws Exception {
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        var ended = new java.util.concurrent.CountDownLatch(1);
+        AsyncPipeWriter writer = new AsyncPipeWriter(sink, "test-writer", ended::countDown);
+        writer.setEndOnEncodeFailure(true); // as LanguageServerSession sets it
+        try {
+            writer.write(bytes("a"));
+            writer.writeDeferred(4, () -> {
+                throw new IllegalStateException("cannot encode");
+            });
+            assertTrue(ended.await(5, TimeUnit.SECONDS), "a dropped change ends the connection, not silently (S9)");
+            assertThrows(IOException.class, () -> writer.write(bytes("b")), "later writes fail fast");
+            assertEquals("a", sink.toString(StandardCharsets.UTF_8));
+        } finally {
+            writer.close();
+        }
+    }
+
+    @Test
+    void anErrorWhileEncodingEndsTheConnectionInsteadOfKillingTheWriter() throws Exception {
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        var ended = new java.util.concurrent.CountDownLatch(1);
+        AsyncPipeWriter writer = new AsyncPipeWriter(sink, "test-writer", ended::countDown);
+        try {
+            writer.writeDeferred(4, () -> {
+                throw new OutOfMemoryError("encoding a huge document");
+            });
+            // The writer thread died with `writing` still set: every later write queued forever (S9).
+            assertTrue(ended.await(5, TimeUnit.SECONDS), "the owner is told");
+            assertThrows(IOException.class, () -> writer.write(bytes("b")), "later writes fail fast");
+        } finally {
+            writer.close();
+        }
+    }
+
+    @Test
     void aClosedWriterRefusesDeferredEntriesToo() {
         AsyncPipeWriter writer = new AsyncPipeWriter(new ByteArrayOutputStream(), "test-writer", () -> {});
         writer.close();

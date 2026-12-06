@@ -1762,8 +1762,32 @@ public final class LspManager {
         }
         if (s != null) {
             s.didClose(uri, this);
+            resyncLoanFromDisk(file, uri, s);
             maybeScheduleEviction(s, folderKey);
         }
+    }
+
+    /**
+     * An editor closed a document the Project Map still has on loan: the server keeps it open for the loan, with the
+     * editor's last text, which a "Don't save" has just thrown away. References and diagnostics were then computed on
+     * text that no longer existed anywhere. The file as it is on disk is sent instead, read off the FX thread
+     * (LSP/DAP review 2026-12-06, S8).
+     */
+    private void resyncLoanFromDisk(Path file, String uri, LanguageServerSession s) {
+        Loan loan = lentDocuments.get(uri);
+        if (loan == null || loan.session() != s || loan.heldElsewhere() || !s.isOpen(uri)) {
+            return;
+        }
+        BlockingTasks.named("lsp-loan-resync").execute(() -> {
+            try {
+                String disk = Files.readString(file);
+                if (!s.isDisposed() && s.isOpen(uri) && lentDocuments.get(uri) == loan) {
+                    s.didChange(uri, disk);
+                }
+            } catch (IOException | RuntimeException e) {
+                LOG.log(Level.FINE, "could not re-read a lent document", e);
+            }
+        });
     }
 
     // --- Idle-session eviction (#669) -----------------------------------------------------------
@@ -2194,12 +2218,29 @@ public final class LspManager {
             session.reportEndedForAll(); // the other windows reopen their documents on a new server
         }
         String workspace = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
+        watching.releaseUnused(liveRoots()); // a stopped or evicted server's root needs its watcher no more (M5)
         CompletableFuture<Void> gone =
                 session.exited().whenComplete((done, error) -> JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspace));
         if (!gone.isDone()) {
             exiting.put(key, gone);
             gone.whenComplete((done, error) -> exiting.remove(key, gone));
         }
+    }
+
+    /** The roots of every session still in use here, each folder that joined one included (normalized). */
+    private Set<Path> liveRoots() {
+        Set<Path> roots = new java.util.HashSet<>();
+        Set<LanguageServerSession> sessions = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        sessions.addAll(sessionsByRoot.values());
+        sessions.addAll(folderAliases.values());
+        for (LanguageServerSession s : sessions) {
+            if (s.isDisposed()) {
+                continue;
+            }
+            roots.add(s.root().toAbsolutePath().normalize());
+            s.folderRoots().forEach(r -> roots.add(r.toAbsolutePath().normalize()));
+        }
+        return roots;
     }
 
     /** TEST SEAM — completes once every deliberately disposed session's process has gone and released
@@ -2432,6 +2473,7 @@ public final class LspManager {
         };
         client.onApplyEdit =
                 (edit, respond) -> codeActions.onServerApplyEdit(session, edit, respond); // server-side fix (#670)
+        client.awaitsApplyEdit = () -> codeActions.pendingApplyExpected.containsKey(session); // M9
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
         client.focused = () -> windowFocused.getAsBoolean();
         client.onSourceInvalidated = roots -> Platform.runLater(() -> onSourceInvalidated.accept(roots));
