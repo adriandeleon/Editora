@@ -106,6 +106,16 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   longer than 300 characters before the last two user turns become a one-line stub; when the estimate is still
   above half the window, the turns before those two are summarized by the same model (no tools) and replaced by
   the summary and an acknowledgement. `/compact` (advertised with `available_commands_update`) forces both.
+- Attention: `AgentOpsHost.agentActivity` feeds each window's `AgentAttention` (the state it last saw); a change
+  to NEEDS_YOU, or to idle from a turn, while neither the window nor the detached chat has the focus posts
+  `DesktopNotifier.post` (setting `agentNotify`, on). Tests swap `AgentOpsHost.poster`; surefire sets
+  `editora.desktopNotifications=off` so no test reaches the desktop.
+- Chats navigation: `agent.nextChat` / `agent.previousChat` → `AgentCoordinator.stepChat` →
+  `AgentSessionsSidebar.step`, which moves from the selected row (else the open chat) and opens through the
+  column's own `open` action (a worktree chat's window comes forward).
+- Step detail: `agent.toggleStepDetail` → `AgentPanel.setStepDetail`, a `detail` flag on every `AgentStepGroup`,
+  `AgentToolCard` and `AgentThoughtBlock` that shows them open without touching their own state, and is given to
+  new ones as they come.
 - Agent layout: `view.agentLayout` (`AgentLayout`, per window, saved as `WorkspaceState.agentLayout`) is a chrome
   overlay like Zen, folded into `WindowChromeCoordinator.applyChromeVisibility` (`agentLayoutActive`): toolbar and
   tool stripes hidden, the AI Agent tool window headerless (`ToolWindowManager.setHeaderShown`). Inside it the chat

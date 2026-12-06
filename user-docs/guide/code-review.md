@@ -166,6 +166,18 @@ They work on any thread, a comment of yours too.
 A dismissed finding stays dismissed: an agent that tries to add a finding on
 the same lines again is refused and told your reason.
 
+### Sending all your comments at once
+
+**Send Review Comments to Agent** (`review.sendWaitingToAgent`, in the AI menu,
+and **Send to Agent** at the top of the Review Comments window) sends the AI
+Agent every open thread of the repository you are reviewing whose last word is
+yours, in one message, file by file and line by line. Comment on the lines of a
+diff as you read it, then send them all: the agent's fixes come back as its
+next turn, which you review like any other. The button counts the threads
+waiting. Each thread is sent once; reply to it (after the agent answered, say)
+and it waits again. An agent's own finding is not sent back to it until you
+reply. Resolve each thread once it is done.
+
 ## Keeping threads in the project
 
 Threads are kept in `reviews.json` in Editora's

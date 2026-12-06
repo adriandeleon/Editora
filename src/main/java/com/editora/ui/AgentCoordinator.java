@@ -358,6 +358,11 @@ final class AgentCoordinator implements AcpClient.Host {
         return panel;
     }
 
+    /** Whether the panel's own window (detached) has the focus. */
+    boolean detachedFocused() {
+        return detachedStage != null && detachedStage.isFocused();
+    }
+
     /** Whether the chat panel is currently popped out into its own window. */
     boolean isDetached() {
         return detachedStage != null;
@@ -1385,6 +1390,30 @@ final class AgentCoordinator implements AcpClient.Host {
                 ops.openToolWindow(false);
             }
             panel().toggleChats();
+        });
+    }
+
+    /** Agent: Show Every Step: every step of the transcript open, or each back as it was; says which. */
+    void toggleStepDetail() {
+        ifAgent(() -> {
+            AgentPanel p = panel();
+            p.setStepDetail(!p.stepDetail());
+            host.setStatus(tr(p.stepDetail() ? "status.agent.stepDetailOn" : "status.agent.stepDetailOff"));
+        });
+    }
+
+    /**
+     * Agent: Next Chat / Previous Chat: the chat below or above the open one in the Chats column (a worktree chat's
+     * window comes to the front). The column need not show: the header names the chat that opened.
+     */
+    void stepChat(int delta) {
+        ifAgent(() -> {
+            if (detachedStage == null) {
+                ops.openToolWindow(false);
+            }
+            if (!panel().chats().step(delta)) {
+                host.setStatus(tr(delta > 0 ? "status.agent.noNextChat" : "status.agent.noPreviousChat"));
+            }
         });
     }
 

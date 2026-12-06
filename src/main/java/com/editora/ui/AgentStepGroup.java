@@ -35,6 +35,8 @@ final class AgentStepGroup extends VBox {
     private final List<AgentToolCard> cards = new ArrayList<>();
     private boolean expanded;
     private boolean userToggled;
+    /** Every step is shown (Agent: Show Every Step): the group is open, whatever its own open state. */
+    private boolean detail;
 
     AgentStepGroup() {
         getStyleClass().add("agent-step-group");
@@ -54,7 +56,7 @@ final class AgentStepGroup extends VBox {
         UiZoom.spacing(head, 6);
         head.setAction(() -> {
             userToggled = true;
-            expanded = !expanded;
+            expanded = !expanded();
             refresh();
         });
         members.getStyleClass().add("agent-step-members");
@@ -63,6 +65,7 @@ final class AgentStepGroup extends VBox {
 
     /** Takes {@code card} as its newest step. */
     void add(AgentToolCard card) {
+        card.setDetail(detail);
         cards.add(card);
         members.getChildren().add(card);
         refresh();
@@ -77,8 +80,18 @@ final class AgentStepGroup extends VBox {
         return cards.stream().allMatch(AgentToolCard::quiet);
     }
 
+    /** Whether its steps show: opened, or every step shown. */
     boolean expanded() {
-        return expanded;
+        return expanded || detail;
+    }
+
+    /** Agent: Show Every Step: on, the group and each of its steps open; off, they are as they were. */
+    void setDetail(boolean on) {
+        detail = on;
+        for (AgentToolCard c : cards) {
+            c.setDetail(on);
+        }
+        refresh();
     }
 
     /** The head's text (tests). */
@@ -95,10 +108,10 @@ final class AgentStepGroup extends VBox {
         }
         head.setVisible(!one);
         head.setManaged(!one);
-        boolean open = one || expanded;
+        boolean open = one || expanded();
         members.setVisible(open);
         members.setManaged(open);
-        chevron.setText(expanded ? "▾" : "▸");
+        chevron.setText(expanded() ? "▾" : "▸");
         List<String> titles = new ArrayList<>();
         for (AgentToolCard c : cards) {
             titles.add(c.titleText());
@@ -111,7 +124,7 @@ final class AgentStepGroup extends VBox {
                 .add(AgentToolCard.styleOf(
                         statusOf(cards.stream().map(AgentToolCard::status).toList())));
         head.setAccessibleText(tr(
-                expanded ? "agent.tool.accessibleOpen" : "agent.tool.accessibleClosed",
+                expanded() ? "agent.tool.accessibleOpen" : "agent.tool.accessibleClosed",
                 summary.getText(),
                 tr("agent.tool.status."
                         + AgentToolCard.styleOf(statusOf(

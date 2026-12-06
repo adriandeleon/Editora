@@ -28,6 +28,8 @@ final class AgentThoughtBlock extends VBox {
     private long elapsedNanos = -1;
     private long cut;
     private boolean expanded;
+    /** Every step is shown (Agent: Show Every Step): the thought shows, whatever its own open state. */
+    private boolean detail;
 
     AgentThoughtBlock(LongSupplier nanoClock) {
         this.nanoClock = nanoClock;
@@ -39,7 +41,7 @@ final class AgentThoughtBlock extends VBox {
         head.getStyleClass().add("agent-thought-head");
         head.setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(head, 6);
-        head.setAction(() -> setExpanded(!expanded));
+        head.setAction(() -> setExpanded(!(expanded || detail)));
         body.getStyleClass().add("agent-thought-body");
         body.setWrapText(true);
         body.setManaged(false);
@@ -56,7 +58,7 @@ final class AgentThoughtBlock extends VBox {
             chunk = chunk.substring(0, Math.max(0, room));
         }
         text.append(chunk);
-        if (expanded) {
+        if (expanded || detail) {
             body.setText(shownText());
         }
     }
@@ -94,13 +96,27 @@ final class AgentThoughtBlock extends VBox {
         return cut > 0 ? text + "\n" + tr("output.charactersCut", cut) : text.toString();
     }
 
+    /** Agent: Show Every Step: on, the thought shows; off, it is as it was. */
+    void setDetail(boolean on) {
+        if (detail != on) {
+            detail = on;
+            refresh();
+        }
+    }
+
+    /** Whether its text shows (tests). */
+    boolean shown() {
+        return expanded || detail;
+    }
+
     private void refresh() {
-        chevron.setText(expanded ? "▾" : "▸");
+        boolean open = expanded || detail;
+        chevron.setText(open ? "▾" : "▸");
         title.setText(
                 elapsedNanos < 0 ? tr("agent.thinking") : tr("agent.thoughtFor", AgentToolCard.duration(elapsedNanos)));
         head.setAccessibleText(title.getText());
-        body.setManaged(expanded);
-        body.setVisible(expanded);
-        body.setText(expanded ? shownText() : "");
+        body.setManaged(open);
+        body.setVisible(open);
+        body.setText(open ? shownText() : "");
     }
 }

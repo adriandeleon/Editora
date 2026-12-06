@@ -172,6 +172,42 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    /**
+     * Agent: Next Chat / Previous Chat (docs/harness-ui-comparison-2026-12-06.md, item 3) walk the Chats list. A
+     * worktree chat opens in its own window, so this window's open chat stays: the next step goes on from the row it
+     * opened, not back to the same one.
+     */
+    @Test
+    void nextAndPreviousChatWalkTheChatsListThroughWorktreeChats(@TempDir Path dir) throws Exception {
+        Path root = Files.createDirectories(dir.resolve("shop"));
+        Path one = Files.createDirectories(dir.resolve("shop-agent-one"));
+        Path two = Files.createDirectories(dir.resolve("shop-agent-two"));
+        try (Rig rig = new Rig(root, "ok")) {
+            rig.ops.trees = List.of(
+                    new com.editora.git.GitWorktrees.Worktree(
+                            root.toString(), "h", "main", true, false, false, false, false),
+                    new com.editora.git.GitWorktrees.Worktree(
+                            one.toString(), "h", "agent/one", false, false, false, false, false),
+                    new com.editora.git.GitWorktrees.Worktree(
+                            two.toString(), "h", "agent/two", false, false, false, false, false));
+            FxTestSupport.runOnFx(() -> rig.ops.history.setAll(
+                    new AgentSessionHistory.Entry("w1", one.toString(), "One", 200, "editora"),
+                    new AgentSessionHistory.Entry("w2", two.toString(), "Two", 100, "editora")));
+            FxTestSupport.runOnFx(() -> {
+                rig.coordinator.stepChat(1);
+                rig.coordinator.stepChat(1);
+                assertEquals(List.of("open shop-agent-one", "open shop-agent-two"), rig.ops.worktreeCalls);
+                rig.coordinator.stepChat(1);
+                assertEquals(tr("status.agent.noNextChat"), rig.host.lastStatus(), "the oldest is the last");
+                rig.coordinator.stepChat(-1);
+                assertEquals("open shop-agent-one", rig.ops.worktreeCalls.get(2));
+                rig.coordinator.stepChat(-1);
+                assertEquals(tr("status.agent.noPreviousChat"), rig.host.lastStatus());
+                assertEquals(3, rig.ops.worktreeCalls.size());
+            });
+        }
+    }
+
     private static List<String> ids(List<AgentSessionHistory.Entry> entries) {
         return entries.stream().map(AgentSessionHistory.Entry::sessionId).toList();
     }

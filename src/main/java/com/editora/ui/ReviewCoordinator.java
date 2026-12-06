@@ -805,7 +805,8 @@ final class ReviewCoordinator {
             panel = new ReviewsPanel(
                     () -> {
                         Place p = activePlace();
-                        return new ReviewsPanel.Scope(p, p == null ? List.of() : threadsOf(p.repoKey()));
+                        return new ReviewsPanel.Scope(
+                                p, p == null ? List.of() : threadsOf(p.repoKey()), waitingCount());
                     },
                     new ReviewsPanel.Actions() {
                         @Override
@@ -836,6 +837,11 @@ final class ReviewCoordinator {
                         @Override
                         public void dismiss(Place place, ReviewThread t) {
                             ReviewCoordinator.this.dismiss(place, t);
+                        }
+
+                        @Override
+                        public void sendWaitingToAgent() {
+                            ReviewCoordinator.this.sendWaitingToAgent();
                         }
                     });
         }
@@ -1008,6 +1014,85 @@ final class ReviewCoordinator {
     /** The fix prompt for {@code t}, built from its file as it is now (read off the FX thread when not open). */
     private void withFixPrompt(Place place, ReviewThread t, Consumer<String> then) {
         withThreadText(place, t, (file, text) -> then.accept(fixPrompt(file, t, text)));
+    }
+
+    // --- sending every comment that waits for the agent ------------------------------------------------
+
+    /**
+     * The threads sent by {@link #sendWaitingToAgent}, by id, with the {@code updatedAt} they were sent at: a thread
+     * is sent once, and again only after it changes (you reply to the agent, or reopen it).
+     */
+    private final Map<String, Long> sentToAgent = new java.util.HashMap<>();
+
+    /** Pure: whether {@code t} waits for an agent: it is open and the last word in it is the user's. */
+    static boolean waitsForAgent(ReviewThread t) {
+        return t.open()
+                && !t.comments().isEmpty()
+                && t.comments().get(t.comments().size() - 1).author().kind() == ReviewAuthor.Kind.USER;
+    }
+
+    /** The threads of {@code place}'s repository that wait for the agent and were not sent as they are, by file and line. */
+    List<ReviewThread> waitingForAgent(Place place) {
+        return threadsOf(place.repoKey()).stream()
+                .filter(t -> waitsForAgent(t)
+                        && !Long.valueOf(t.updatedAt()).equals(sentToAgent.get(t.id()))
+                        && ReviewKeys.resolve(place.root(), t.path()) != null)
+                .sorted(Comparator.comparing(ReviewThread::path)
+                        .thenComparingInt(t -> t.anchor().line()))
+                .toList();
+    }
+
+    /** The repository being reviewed: the active file's, else the active diff's. */
+    @Nullable
+    Place currentPlace() {
+        Place p = activePlace();
+        if (p != null) {
+            return p;
+        }
+        DiffViewerPane pane = ops.activeDiffPane();
+        return pane == null ? null : diffPlaces.get(pane);
+    }
+
+    /** How many threads of the repository being reviewed wait for the agent (the tool window's Send button). */
+    int waitingCount() {
+        Place p = currentPlace();
+        return p == null ? 0 : waitingForAgent(p).size();
+    }
+
+    /**
+     * {@code review.sendWaitingToAgent}: every open thread of the repository being reviewed whose last word is yours,
+     * in one message to the AI Agent, file by file. Each is sent once; the agent's fixes come back as its next turn.
+     */
+    void sendWaitingToAgent() {
+        Place place = currentPlace();
+        if (place == null) {
+            host.setStatus(tr("status.review.none"));
+            return;
+        }
+        if (!ops.agentEnabled()) {
+            host.setStatus(tr("status.review.agentOff"));
+            return;
+        }
+        List<ReviewThread> waiting = waitingForAgent(place);
+        if (waiting.isEmpty()) {
+            host.setStatus(tr("status.review.noneWaiting"));
+            return;
+        }
+        String[] prompts = new String[waiting.size()];
+        int[] left = {waiting.size()};
+        for (int i = 0; i < waiting.size(); i++) {
+            int at = i;
+            ReviewThread t = waiting.get(i);
+            withThreadText(place, t, (file, text) -> {
+                prompts[at] = fixPrompt(file, t, text);
+                if (--left[0] == 0) {
+                    ops.sendToAgent(ReviewText.fixAllPrompt(List.of(prompts)));
+                    waiting.forEach(w -> sentToAgent.put(w.id(), w.updatedAt()));
+                    refresh(place.repoKey());
+                    host.setStatus(tr("status.review.sentAllToAgent", waiting.size()));
+                }
+            });
+        }
     }
 
     /** {@code t}'s file and its text now: the open buffer's, else read off the FX thread. */

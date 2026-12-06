@@ -244,6 +244,42 @@ final class AgentSessionsSidebar extends VBox {
         }
     }
 
+    /**
+     * Agent: Next Chat ({@code delta} 1) / Previous Chat (-1): opens the chat below or above the selected row (the
+     * last one stepped to or clicked), else the open one, in the list as shown (newest first, filtered); from a new
+     * chat, Next opens the newest. A worktree chat opens in its own window and this one's open chat stays, so the
+     * selection is what moves. False when there is none.
+     */
+    boolean step(int delta) {
+        AgentSessionHistory.Entry selected = list.getSelectionModel().getSelectedItem();
+        AgentSessionHistory.Entry to =
+                neighbour(list.getItems(), selected != null ? selected.sessionId() : current, delta);
+        if (to == null) {
+            return false;
+        }
+        list.getSelectionModel().select(to);
+        list.scrollTo(to);
+        actions.open(to);
+        return true;
+    }
+
+    /**
+     * Pure: the row {@code delta} away from the one whose session is {@code current} in {@code rows}; from none
+     * (a new chat, or one filtered out), the first row going down and none going up. Null past either end.
+     */
+    static AgentSessionHistory.@Nullable Entry neighbour(
+            List<AgentSessionHistory.Entry> rows, @Nullable String current, int delta) {
+        int at = -1;
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).sessionId().equals(current)) {
+                at = i;
+                break;
+            }
+        }
+        int to = at < 0 ? (delta > 0 ? 0 : -1) : at + delta;
+        return to < 0 || to >= rows.size() ? null : rows.get(to);
+    }
+
     /** The rows shown now. */
     List<AgentSessionHistory.Entry> shown() {
         return List.copyOf(list.getItems());

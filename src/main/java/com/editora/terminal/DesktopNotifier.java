@@ -42,6 +42,9 @@ public final class DesktopNotifier {
 
     private static final String APP = "Editora";
 
+    /** "off" posts nothing (the tests set it: a test's terminal or agent must not reach the developer's desktop). */
+    static final String PROPERTY = "editora.desktopNotifications";
+
     /** The environment variables the Windows script reads the text from. */
     static final String TITLE_VARIABLE = "EDITORA_NOTIFY_TITLE";
 
@@ -156,6 +159,9 @@ public final class DesktopNotifier {
      * has an answer in the Debug Log: no program to run, one that could not start, the timeout, a bad exit.
      */
     public static void post(String title, String body) {
+        if ("off".equals(System.getProperty(PROPERTY))) {
+            return;
+        }
         WORKER.execute(() -> {
             Command command = command(Os.current(), title.isBlank() ? APP : title, body, PrimarySelection::find);
             if (command == null) {
