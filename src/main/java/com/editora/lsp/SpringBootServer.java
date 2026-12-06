@@ -29,6 +29,12 @@ public final class SpringBootServer {
     /** The route (and protocol) language id of a Spring Boot {@code .properties} file. */
     public static final String PROPERTIES_LANGUAGE_ID = "spring-boot-properties";
 
+    /**
+     * The route id a Spring Boot project's {@code .java} file is opened under on the Spring Boot server, as the
+     * <i>companion</i> of jdtls (see {@code LspCompanions}); the server is sent {@code java}.
+     */
+    public static final String JAVA_LANGUAGE_ID = "spring-boot-java";
+
     /** The route (and protocol) language id of a Spring Boot {@code .yml} or {@code .yaml} file. */
     public static final String YAML_LANGUAGE_ID = "spring-boot-properties-yaml";
 

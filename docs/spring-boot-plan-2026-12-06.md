@@ -128,7 +128,11 @@ From a read of the codebase (file:line are on master 9f383affd):
 ## Status
 
 - **M1 built** on branch `feat/spring-boot` (2026-12-06): install, routing, trust gate, install banner, Doctor,
-  sample, user-guide page. `SpringBootServerProbeTest` passes against the real 2.4.0 jar.
+  sample, user-guide page. `SpringBootServerProbeTest` passes against the real 2.4.0 jar. PR #2072.
+- **M2 built** (2026-12-06, same branch and PR): companion servers (`LspCompanions`): diagnostics, completion,
+  hover and workspace symbols merged; the Spring Boot server attached to a Spring Boot project's `.java` files.
+  Moved out: the outline stays jdtls's (Spring's `@+`/`@/` entries would crowd it); inlay hints and the
+  `sts/highlight` lenses go to M4 (they are live data, empty without a running app).
 
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:

@@ -117,6 +117,42 @@ class SpringBootServerProbeTest {
                                     .limit(10)
                                     .toList());
 
+            // A Java file, opened as it is beside jdtls: Spring's request-mapping symbols, and completion of a
+            // property key inside @Value("${…}").
+            Path javaFile = SAMPLE.resolve("src/main/java/com/example/greeting/GreetingApplication.java");
+            String javaUri = javaFile.toUri().toString();
+            String javaText = Files.readString(javaFile).replace("${greeting.template:Hello, %s!}", "${server.po}");
+            s.didOpen(javaUri, LspServerRegistry.protocolLanguageId(SpringBootServer.JAVA_LANGUAGE_ID), javaText);
+            Await.until(
+                    () -> {
+                        try {
+                            return String.valueOf(s.workspaceSymbol("@/").get(30, TimeUnit.SECONDS))
+                                    .contains("@/greeting");
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    },
+                    "the /greeting mapping among the workspace symbols",
+                    Duration.ofSeconds(120));
+            List<String> javaLines = javaText.lines().toList();
+            int valueLine = -1;
+            for (int i = 0; i < javaLines.size(); i++) {
+                if (javaLines.get(i).contains("${server.po}")) {
+                    valueLine = i;
+                }
+            }
+            int column = javaLines.get(valueLine).indexOf("server.po") + "server.po".length();
+            var inValue = s.completion(javaUri, new Position(valueLine, column)).get(60, TimeUnit.SECONDS);
+            List<CompletionItem> valueItems =
+                    inValue.isLeft() ? inValue.getLeft() : inValue.getRight().getItems();
+            assertTrue(
+                    valueItems.stream().anyMatch(i -> "server.port".equals(i.getLabel())),
+                    "@Value completes property keys: "
+                            + valueItems.stream()
+                                    .map(CompletionItem::getLabel)
+                                    .limit(10)
+                                    .toList());
+
             // Hover of a key: its type and description.
             int portLine = typed.lines().toList().indexOf("server.port=8080");
             Hover hover = s.hover(props, new Position(portLine, 3)).get(60, TimeUnit.SECONDS);

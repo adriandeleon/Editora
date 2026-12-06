@@ -78,13 +78,14 @@ class LspCoordinatorSpringBootFxTest {
     void setUp() throws Exception {
         manager = new LspManager((f, d) -> {}, (t, m) -> {});
         LspTestHooks.useFakeSessions(manager);
-        manager.configure(true, Map.of());
+        manager.configure(true, Map.of("java", "jdtls", SpringBootServer.SERVER_ID, "java -jar spring.jar"));
         host = new FakeHost();
         ops = new FakeOps();
         ops.config = new ConfigManager(root.resolve("config"));
         FxTestSupport.runOnFx(() -> {
             coordinator = new LspCoordinator(host, manager, ops);
             coordinator.setServerAvailableForTest("yaml", true);
+            coordinator.setServerAvailableForTest("java", true);
         });
     }
 
@@ -185,5 +186,87 @@ class LspCoordinatorSpringBootFxTest {
         FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, true));
 
         assertEquals("yaml", server(yml));
+    }
+
+    /** A Java file under {@code root/<name>}, whose pom is {@code pom}. */
+    private EditorBuffer javaFile(String name, String pom) throws Exception {
+        Path project = Files.createDirectories(root.resolve(name));
+        Files.writeString(project.resolve("pom.xml"), pom);
+        Path f = Files.createDirectories(project.resolve("src/main/java/shop")).resolve("Shop.java");
+        Files.writeString(f, "package shop;\nclass Shop {}\n");
+        return FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(f);
+            b.setContent("package shop;\nclass Shop {}\n");
+            host.buffers.add(b);
+            return b;
+        });
+    }
+
+    /** Syncs {@code b} until the project has been looked at and the root found, then once more. */
+    private boolean companionAfterSync(EditorBuffer b) throws Exception {
+        Await.until(
+                () -> {
+                    fx(() -> {
+                        coordinator.syncBuffer(b);
+                        return null;
+                    });
+                    return fx(() -> coordinator.springBootProjectKnownForTest(b)) != null
+                            && fx(() -> manager.isManaged(b.getPath()));
+                },
+                "the file opened on jdtls and its project looked at");
+        fx(() -> {
+            coordinator.syncBuffer(b);
+            return null;
+        });
+        return fx(() -> manager.hasCompanion(b.getPath()));
+    }
+
+    @Test
+    void aSpringBootProjectsJavaFileGetsTheSpringBootServerBesideJdtls() throws Exception {
+        EditorBuffer java = javaFile("shop", BOOT_POM);
+        ops.config.getTrustStore().trust(root);
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, true));
+
+        assertTrue(companionAfterSync(java));
+        assertEquals("java", server(java), "jdtls stays its server");
+
+        // switched off: the companion goes, jdtls stays
+        host.settings.setSpringBootLspEnabled(false);
+        FxTestSupport.runOnFx(() -> coordinator.syncBuffer(java));
+        assertFalse(fx(() -> manager.hasCompanion(java.getPath())));
+        assertTrue(fx(() -> manager.isManaged(java.getPath())));
+    }
+
+    @Test
+    void anotherProjectsOrAnUntrustedFoldersJavaFileGetsNone() throws Exception {
+        EditorBuffer quarkus = javaFile("quarkus", "<artifactId>quarkus-bom</artifactId>");
+        EditorBuffer untrusted = javaFile("shop", BOOT_POM);
+        ops.config.getTrustStore().trust(root.resolve("quarkus"));
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, true));
+
+        assertFalse(companionAfterSync(quarkus), "not a Spring Boot project");
+        assertFalse(companionAfterSync(untrusted), "the server would build the project's model: trust first");
+    }
+
+    @Test
+    void withTheServerMissingAJavaFileIsNotEvenLookedAt() throws Exception {
+        EditorBuffer java = javaFile("shop", BOOT_POM);
+        ops.config.getTrustStore().trust(root);
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, false));
+        Await.until(
+                () -> {
+                    fx(() -> {
+                        coordinator.syncBuffer(java);
+                        return null;
+                    });
+                    return fx(() -> manager.isManaged(java.getPath()));
+                },
+                "the file opened on jdtls");
+
+        assertFalse(fx(() -> manager.hasCompanion(java.getPath())));
+        assertNull(
+                fx(() -> coordinator.springBootProjectKnownForTest(java)),
+                "no build file read for a Java file while the server is not installed");
     }
 }
