@@ -39,7 +39,7 @@ final class RemoteDelveLaunch {
 
     void attach() {
         if (!ready()) {
-            d.host.setStatus(d.unavailableMessage("go", null));
+            d.sayUnavailable("go", null);
             return;
         }
         d.host.promptText(tr("debug.remoteGo.title"), tr("debug.remoteGo.addressPrompt"), lastAddress, input -> {
@@ -74,7 +74,7 @@ final class RemoteDelveLaunch {
     /** launch.json's {@code go} configuration with {@code mode: remote}, named {@code name}. */
     void startConfigured(String name, Map<String, Object> request) {
         if (!ready()) {
-            d.host.setStatus(d.unavailableMessage("go", null));
+            d.sayUnavailable("go", null);
             return;
         }
         String host = GoLaunch.remoteHost(request);

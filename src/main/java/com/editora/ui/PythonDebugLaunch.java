@@ -136,7 +136,7 @@ final class PythonDebugLaunch {
         // A module has no file of its own: the session is anchored in its folder (where its venv is looked for).
         Path anchor = module || script == null ? cwd.resolve("__main__.py") : script;
         if (!d.debugEffectiveFor("python", anchor)) {
-            d.host.setStatus(d.unavailableMessage("python", anchor));
+            d.sayUnavailable("python", anchor);
             return;
         }
         if (DebugPlanning.envProblem(d.host, d.ops::editConfiguration, cfg, plan.env(), plan.envError())) {
@@ -266,7 +266,7 @@ final class PythonDebugLaunch {
     void debugPythonTests(
             Path anchor, Path cwd, List<String> pytestIds, List<String> unittestIds, @Nullable String label) {
         if (!d.debugEffectiveFor("python", anchor)) {
-            d.host.setStatus(d.unavailableMessage("python", anchor));
+            d.sayUnavailable("python", anchor);
             return;
         }
         EditorBuffer open = d.ops.bufferForPath(anchor);

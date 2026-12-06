@@ -244,7 +244,11 @@ class InstallCoordinatorFxTest {
 
             assertEquals(List.of(false), rig.outcomes);
             assertEquals(
-                    List.of(Alert.AlertType.ERROR + ": HTTP 404 for " + InstallCatalog.LEMMINX_MAVEN_ZIP_URL),
+                    List.of(Alert.AlertType.ERROR + ": "
+                            + tr(
+                                    "install.error.http",
+                                    404,
+                                    com.editora.install.InstallService.hostOf(InstallCatalog.LEMMINX_MAVEN_ZIP_URL))),
                     rig.alerts);
             assertEquals("", rig.host.settings.getMavenPomLspCommand(), "no command for a server that is not there");
             assertEquals(0, rig.window.redetected);

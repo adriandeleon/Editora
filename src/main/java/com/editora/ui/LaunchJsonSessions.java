@@ -588,7 +588,7 @@ final class LaunchJsonSessions {
             case JAVA -> debugJavaConfiguration(name, body, workspace);
             case DEBUGPY -> {
                 if (!d.debugEffectiveFor("python")) {
-                    d.host.setStatus(d.unavailableMessage("python", null));
+                    d.sayUnavailable("python", null);
                 } else if (route.attach()) {
                     String[] where = DebugLaunchArgs.attachAddress(body, 5678);
                     d.ops.openToolWindow();
@@ -610,7 +610,7 @@ final class LaunchJsonSessions {
             }
             case JS_DEBUG -> {
                 if (!d.debugEffectiveFor("javascript")) {
-                    d.host.setStatus(d.unavailableMessage("javascript", null));
+                    d.sayUnavailable("javascript", null);
                 } else if (route.attach()) {
                     String[] where = DebugLaunchArgs.attachAddress(body, JsLaunch.DEFAULT_INSPECTOR_PORT);
                     d.ops.openToolWindow();
@@ -635,7 +635,7 @@ final class LaunchJsonSessions {
             }
             case BROWSER -> {
                 if (!d.debugEffectiveFor("javascript")) {
-                    d.host.setStatus(d.unavailableMessage("javascript", null));
+                    d.sayUnavailable("javascript", null);
                 } else {
                     Map<String, Object> config = route.request();
                     String browser = BrowserLaunch.browserFor(String.valueOf(config.get("type")));

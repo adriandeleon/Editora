@@ -1085,6 +1085,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("lsp.trustProjectSettings", host.lspCoordinator()::trustProjectSettings));
         host.registry().register(Command.of("debug.toggleAdapter", host.debugCoordinator()::chooseAdapterToggle));
         host.registry().register(Command.of("debug.setAdapterPath", host.debugCoordinator()::chooseAdapterPath));
+        host.registry().register(Command.of("debug.showAdapterLog", host.debugCoordinator()::showAdapterLog));
         host.registry()
                 .register(Command.of(
                         "install.javaSupport",
@@ -1108,6 +1109,9 @@ final class WindowCommandRegistrar {
                 .register(Command.of(
                         "install.shellTools", () -> host.installCoordinator().installShellTools()));
         host.registry().register(Command.of("install.languageServer", host::chooseInstallServer));
+        host.registry()
+                .register(Command.of(
+                        "install.cancel", () -> host.installCoordinator().cancelInstall()));
         // The project's JDK, Maven, Gradle, sbt and GraalVM (jkit.toml, .sdkmanrc, .editora/settings.json), and every
         // jkit command (jkit-project.dev).
         host.registry()
@@ -3059,6 +3063,11 @@ final class WindowCommandRegistrar {
                 .register(Command.of("lsp.pickColor", () -> host.ifLsp(host.lspCoordinator()::pickColorAtCaret)));
         host.registry()
                 .register(Command.of("lsp.restartServers", () -> host.ifLsp(host.lspCoordinator()::restartServers)));
+        host.registry()
+                .register(
+                        Command.of("lsp.restartServer", () -> host.ifLsp(host.lspCoordinator()::chooseServerRestart)));
+        host.registry()
+                .register(Command.of("lsp.showServerLog", () -> host.ifLsp(host.lspCoordinator()::chooseServerLog)));
         // The user's own servers (language-servers.json) and languages (languages.json, grammars/).
         host.registry()
                 .register(Command.of(

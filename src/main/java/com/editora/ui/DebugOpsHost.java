@@ -37,6 +37,11 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
+    public void installDebugAdapter(String installId) {
+        mc.installCoordinator.installSettingsKey(installId);
+    }
+
+    @Override
     public void openToolWindow() {
         mc.toolWindows.open(mc.debugToolWindow, false); // never takes focus
     }

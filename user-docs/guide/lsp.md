@@ -47,6 +47,21 @@ over once the server has been silent for 30 seconds, so the ready line, and the
 end of the loading bar, always come. A line that repeats the one just shown is
 skipped.
 
+The status bar's **LSP** item names the server of the file in front and what it
+is doing: **LSP: jdtls · starting**, **· working** while it imports or indexes,
+**· not responding** when its requests time out, and nothing after the name
+once it is ready. When the server was given up on (it kept crashing, failed its
+requests, or refused to start) the item stays, marked, as **· stopped**. Click
+it for a menu: restart that server, show its log, open Problems, Doctor, or its
+settings. The loading bar follows the same server: another file's server
+finishing its work does not stop it.
+
+*LSP: Show Server Log…* (`lsp.showServerLog`) opens what a server said, the
+active file's unless you pick another: what it wrote to stderr, every log
+message it sent (the Info ones too, which the Application Log leaves out) and
+its notices. A server that crashed or was stopped keeps its last log until
+another one of the same kind ends.
+
 External file changes are forwarded to the running servers, so a server's
 project model stays current after a `git checkout`, a branch switch, a CLI build
 or an edit in an external editor. In a window without a project, and for a
@@ -66,8 +81,7 @@ the first failure of each request kind is announced in the status bar, such as
 Three internal errors in a row with no good answer between them stop the
 server for that project only: the same server on another project keeps
 running. The status bar says so, Doctor shows the server as a warning with the
-reason, and *LSP: Restart Language Servers* (`lsp.restartServers`) tries it
-again. An answer that only says the request's position is out of date (which a
+reason, and *LSP: Restart Server…* (`lsp.restartServer`) tries it again. An answer that only says the request's position is out of date (which a
 fast edit can cause) or that the server lacks the feature is announced, but
 never stops the server.
 
@@ -400,10 +414,15 @@ show its diagnostics; a window that opens while jdtls is still importing the
 project waits for it to finish before it says the project is ready. A question
 the server asks, such as which class to import,
 goes to the window you are working in. Closing one window leaves the server to
-the other, and it stops when the last window closes. **Restart Language
-Servers** in either window restarts it for both, and the other window reopens
-its files on the new server. It restarts only the current project's jdtls: a
-second project open in the same window keeps its server and its problems. Projects on a remote host, in a container or in
+the other, and it stops when the last window closes. Restarting it in either
+window restarts it for both, and the other window reopens its files on the new
+server.
+
+*LSP: Restart Server…* (`lsp.restartServer`) restarts one server, the active
+file's unless you pick another, and leaves every other server running. *LSP:
+Restart Language Servers* (`lsp.restartServers`) restarts every server in the
+window, on every project. Either asks first when a Java debug session is running
+inside the Java server, since restarting it ends that session. Projects on a remote host, in a container or in
 WSL, and other language servers, still get one server per window.
 
 jdtls keeps an index for every Java folder you have opened, under
