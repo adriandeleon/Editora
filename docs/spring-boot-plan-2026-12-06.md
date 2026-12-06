@@ -130,6 +130,13 @@ From a read of the codebase (file:line are on master 9f383affd):
 - **M1 built** on branch `feat/spring-boot` (2026-12-06): install, routing, trust gate, install banner, Doctor,
   sample, user-guide page. `SpringBootServerProbeTest` passes against the real 2.4.0 jar.
 
+- **M4, first part built** (2026-12-06, branch `feat/spring-boot-run`): the Spring Boot app run configuration type
+  (`spring-boot`, `RunConfiguration.isSpringBoot`): launched and debugged as a Java main class (`isJava()` covers
+  it), its `target` field holding the active profiles (no new field, no store migration), JMX/live-data options and
+  the profiles argument added in `JavaLaunchPlan.forConfiguration` (so Run, deployed Run and Debug all get them).
+  The live connection, live view and lenses wait for M2 (#2079) and M3 (#2084): they need the companion and the tool
+  window.
+
 ## Milestones
 
 Each milestone is shippable on its own and adds the user-guide page, the sample and the tests it needs.

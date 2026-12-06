@@ -30,6 +30,7 @@ import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
 import com.editora.build.GradleHostClasspath;
 import com.editora.build.NpmPackageManager;
+import com.editora.build.SpringBootRun;
 import com.editora.config.PathKeys;
 import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
@@ -2745,14 +2746,16 @@ final class RunCoordinator {
                     BlockingSites.enter("JavaLaunchPlan.plan");
                     Path root = ops.javaProjectRoot(routing);
                     if (root == null) {
-                        return new JavaConfigPlan(null, false, null, null, "");
+                        return new JavaConfigPlan(null, false, null, null, "", false);
                     }
                     boolean maven = ops.mavenProjectAt(root);
                     var planned =
                             JavaLaunchPlan.forConfiguration(cfg, JavaLaunchPlan.Inputs.of(root, settingsJdk, maven));
                     Path module = maven ? mavenModuleOf(root, project, cfg) : null;
                     String inherited = maven ? JdkToolchain.inheritedJavaExecutable(System.getenv()) : "";
-                    return new JavaConfigPlan(root, maven, planned, module, inherited);
+                    // A Spring Boot app without the actuator runs, but has no live data to read: said at launch.
+                    boolean noActuator = cfg.isSpringBoot() && !SpringBootRun.hasActuator(root);
+                    return new JavaConfigPlan(root, maven, planned, module, inherited, noActuator);
                 },
                 ready -> runJavaConfigPlanned(cfg, routing, ready));
     }
@@ -2763,9 +2766,13 @@ final class RunCoordinator {
             boolean maven,
             JavaLaunchPlan.@Nullable Result planned,
             @Nullable Path module,
-            String inheritedJava) {}
+            String inheritedJava,
+            boolean noActuator) {}
 
     private void runJavaConfigPlanned(RunConfiguration cfg, Path routing, JavaConfigPlan ready) {
+        if (ready.noActuator()) {
+            host.setStatus(tr("status.run.springBootNoActuator"));
+        }
         Path root = ready.root();
         JavaLaunchPlan.Result planned = ready.planned();
         if (root == null || planned == null) {

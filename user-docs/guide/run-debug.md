@@ -389,6 +389,7 @@ Pick a **Type** in the project's **Run Configurations** window:
 | Type | Launches |
 | --- | --- |
 | Java main class | a `main` in the project, via the language server or the build tool |
+| Spring Boot app | a Spring Boot application's `main`, as a Java main class runs, with its active profiles and live data on (see [Spring Boot](/docs/spring-boot#running-a-spring-boot-app)) |
 | Python script | a `.py` file with the project's Python (see [Python scripts](/docs/python#running)) |
 | Python module | a module by its name, as `python -m app.main` does, from the project root |
 | Shell script | a script with the interpreter its shebang names (or `bash`), unless **Interpreter** is set |

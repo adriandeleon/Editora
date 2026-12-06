@@ -73,6 +73,30 @@ keys: build the project once, or let the server resolve them when it starts.
 A key that comes from your own `@ConfigurationProperties` class is known once
 the project has been compiled with Spring Boot's configuration processor.
 
+## Running a Spring Boot app
+
+A **Spring Boot app** run configuration runs a Spring Boot application's `main`
+the way a Java main class configuration does: Run, Debug, the toolbar's
+chooser, before-launch steps and deployments all work the same way. It adds:
+
+- **Profiles**: the profiles to activate, such as `dev, local`. They're passed
+  as `--spring.profiles.active=dev,local`, ahead of the program arguments, so
+  an argument of your own can still override them. Blank runs the default
+  profile.
+- **Live data on**: the app starts with JMX enabled and its actuator endpoints
+  readable over JMX (not over HTTP), named for its project. That is what lets
+  the Spring Boot server read a running app's beans, mappings and environment.
+  Each of these options you set yourself in **VM arguments** is kept as you set
+  it.
+
+**Run: Save Run Configuration…** (`run.saveConfig`) on a class annotated
+`@SpringBootApplication` makes a Spring Boot app configuration. In the
+Run Configurations window, choose **Spring Boot app** as the type.
+
+Live data needs the actuator (`spring-boot-starter-actuator`) in the project's
+build. Without it the app runs as usual, and the status line says there will be
+no live data.
+
 ## Trust
 
 To learn the classpath, the server builds the project's Maven model, or its

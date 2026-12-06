@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
+  `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
+  options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
+  class makes one; running one without the actuator says there will be no live data.
+
 - **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
   their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of
