@@ -280,7 +280,7 @@ class ProjectMapDataReview3FxTest {
     private static List<String> iconKinds(Region surface) {
         try {
             return FxTestSupport.callOnFx(() -> {
-                Map<?, ?> images = FxTestSupport.field(surface, "iconImages");
+                Map<?, ?> images = FxTestSupport.field(FxTestSupport.field(surface, "icons"), "images");
                 List<String> kinds = new ArrayList<>();
                 for (Object key : images.keySet()) {
                     kinds.add((String) FxTestSupport.call(key, "kind", new Class<?>[0]));

@@ -115,8 +115,10 @@ class MotionFxTest {
 
     /** The files that hold an {@link AnimationTimer}, with how many, and what each is. */
     private static final Map<String, Integer> ANIMATION_TIMERS = Map.of(
-            // These two coalesce repaints and warm icons; the flash of a revealed row is a Motion.Animation.
-            "ui/MapSurface.java", 2,
+            // Coalesces repaints; the flash of a revealed row is a Motion.Animation.
+            "ui/MapSurface.java", 1,
+            // Rasterises the Map's row icons a few per pulse, and the ones a draw owed: spread-out work.
+            "ui/MapSurfaceIcons.java", 1,
             // Draws the terminal once a frame while it has something new: a repaint, not an animation.
             "terminal/TerminalView.java", 1,
             // Waits two frames before a first render: a delay, not an animation.
