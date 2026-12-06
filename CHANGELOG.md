@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
+  you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.
+  Drag the chip (or Alt+arrows on it) to move the group; its menu saves, tidies, closes or dissolves the group, or
+  picks its colour. Cards you open from a grouped card join its group, Gather Cards keeps each group together, and
+  the groups come back after a restart.
 - **An AI menu.** While AI is on (Settings → AI, or View: Toggle AI), the menu bar has an **AI** menu between Tools
   and Window: the AI Agent and its sessions, the AI Actions on the selection (with an **Edit with AI** submenu), the
   ones that write a commit message, a pull request description, a regex or a shell command, reviewing and reverting

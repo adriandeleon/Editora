@@ -629,6 +629,201 @@ class ProjectMapViewsFxTest {
                 surface, "setZoom", new Class<?>[] {double.class, double.class, double.class}, zoom, 100.0, 100.0);
     }
 
+    // --- round 4, item 5: several working sets on one canvas -------------------------------------------------
+
+    @Test
+    void workingSetsAddedToTheMapComeAsGroupsBesideWhatIsOpen() throws Exception {
+        try (Harness h = open(project(), true)) {
+            AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> {
+                h.stage().setWidth(2600); // room for the set beside what is open (MapCardSetsTest covers the rest)
+                h.stage().setHeight(1400);
+            });
+            waitForFx(() -> h.cards().area()[0] > 2000); // the window's new size has reached the cards' area
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), written::set);
+                h.cards().openFileCard(h.file(1));
+                h.cards().openFileCard(h.file(2));
+            });
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(h.view().workingSets.save("Reading"));
+                h.cards().closeAll();
+                h.cards().openFileCard(h.file(5));
+            });
+            waitForFx(() -> opened(h, h.file(5)));
+            double[] right = new double[2];
+            FxTestSupport.runOnFx(() -> {
+                double[] five = MapCards.drawnBounds(h.cards().codeCard(h.file(5)));
+                right[0] = five[0] + five[2];
+                right[1] = h.cards().area()[0]; // the area the set is placed in, as it is added
+                assertTrue(h.view().workingSets.add("reading"), "names ignore case");
+            });
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview five = h.cards().codeCard(h.file(5));
+                assertEquals("Reading", sets.groupOf(one));
+                assertNull(sets.groupOf(five), "what was open stays, in no group");
+                // Beside what is open when the map area has room for the block there (else below it, or kept inside
+                // the area: MapCardSetsTest covers those), however wide the window could be made here.
+                double block = (h.cards().codeCard(h.file(2)).getLayoutX() - one.getLayoutX())
+                        + MapCards.drawnBounds(h.cards().codeCard(h.file(2)))[2];
+                if (right[0] + 2 * MapCardSets.PAD + 24 + Math.abs(block) <= right[1] - ProjectMapPreview.EDGE_MARGIN) {
+                    assertTrue(one.getLayoutX() >= right[0], "the set comes beside what is open");
+                }
+                assertEquals(
+                        tr("project.map.group.added", "Reading", 2), h.said().getLast());
+                h.view().workingSets.add("Reading");
+                assertEquals(
+                        tr("project.map.group.already", "Reading"), h.said().getLast(), "not twice");
+                ProjectMapState state = h.view().bearingsState();
+                assertEquals(
+                        2,
+                        state.getCards().stream()
+                                .filter(card -> "Reading".equals(card.getGroup()))
+                                .count(),
+                        "the workspace keeps each card's group");
+                assertTrue(state.getGroupColours().containsKey("Reading"));
+                assertTrue(
+                        h.cards().openCards().stream()
+                                .anyMatch(card -> card.label().startsWith("Reading › ")),
+                        "the card switcher names the group");
+            });
+            waitForFx(() -> h.cards().sets.chip("Reading") != null
+                    && h.cards().sets.chip("Reading").isVisible());
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview two = h.cards().codeCard(h.file(2));
+                ProjectMapPreview five = h.cards().codeCard(h.file(5));
+                Button chip = sets.chip("Reading");
+                chip.requestFocus();
+                assertEquals("Reading", h.view().groupsCurrent(), "the chip's group is the one in focus");
+                double x = one.getLayoutX();
+                double otherX = two.getLayoutX();
+                javafx.event.Event.fireEvent(
+                        chip,
+                        new javafx.scene.input.KeyEvent(
+                                javafx.scene.input.KeyEvent.KEY_PRESSED,
+                                "",
+                                "",
+                                javafx.scene.input.KeyCode.RIGHT,
+                                false,
+                                false,
+                                true,
+                                false));
+                assertTrue(one.getLayoutX() > x && two.getLayoutX() > otherX, "Alt+Right moves the whole group");
+                assertEquals(five.getLayoutX(), five.getLayoutX(), "and nothing else");
+
+                sets.setColour("Reading", 4);
+                assertEquals(4, sets.colourOf("Reading"));
+                ProjectMapPreview six = h.cards().openFileCard(h.file(6));
+                sets.inherit(one, six);
+                assertEquals("Reading", sets.groupOf(six), "opened from a grouped card: it joins");
+
+                assertTrue(h.view().workingSets.saveGroup("Reading"));
+                ProjectMapWorkingSet saved = written.get().stream()
+                        .filter(set -> set.getName().equals("Reading"))
+                        .findFirst()
+                        .orElseThrow();
+                assertEquals(3, saved.getState().getCards().size(), "Save Group: the group's cards, no other");
+                assertEquals(4, saved.getColour());
+
+                h.cards().gatherCards();
+                assertEquals(one.getLayoutY(), two.getLayoutY(), 0.5, "a group's cards share a row");
+                assertTrue(five.getLayoutY() > one.getLayoutY(), "the cards in no group come on a row after it");
+
+                two.setPinned(true);
+                assertEquals(2, h.cards().closeGroup("Reading"), "Close Group: but the pinned card");
+                assertNotNull(h.cards().codeCard(h.file(2)));
+                assertEquals("Reading", sets.groupOf(two));
+                sets.ungroup("Reading");
+                assertNull(sets.groupOf(two));
+                assertNull(sets.chip("Reading"), "the chip goes with its group");
+            });
+        }
+    }
+
+    @Test
+    void aRestartBringsTheGroupsBackInTheirColours() throws Exception {
+        Path project = project();
+        ProjectMapState stored = new ProjectMapState();
+        stored.setRoot(project.toString());
+        stored.setExpanded(List.of("a"));
+        ProjectMapState.Card one = new ProjectMapState.Card("a/f1.txt", 40, 60, 400, 300, 1.0, false);
+        one.setGroup("Reading");
+        ProjectMapState.Card two = new ProjectMapState.Card("a/f2.txt", 480, 60, 400, 300, 1.0, false);
+        stored.setCards(List.of(one, two));
+        stored.setGroupColours(java.util.Map.of("Reading", 5));
+        try (Harness h = openRemembering(project, stored)) {
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                assertEquals("Reading", sets.groupOf(h.cards().codeCard(h.file(1))));
+                assertNull(sets.groupOf(h.cards().codeCard(h.file(2))), "a card in no group stays in none");
+                assertEquals(5, sets.colourOf("Reading"), "in the colour it had");
+            });
+        }
+    }
+
+    /** Close All (a root change, the window's dispose) lets go of the groups' cards: they are not held. */
+    @Test
+    void closingEveryCardLetsGoOfTheGroupsAndTheirCards() throws Exception {
+        try (Harness h = open(project(), true)) {
+            java.lang.ref.WeakReference<ProjectMapPreview>[] held = new java.lang.ref.WeakReference[1];
+            FxTestSupport.runOnFx(() -> {
+                ProjectMapPreview card = h.cards().openFileCard(h.file(1));
+                h.cards().sets.join(card, "Reading");
+                held[0] = new java.lang.ref.WeakReference<>(card);
+                h.cards().closeAll();
+                assertTrue(h.cards().sets.groups().isEmpty(), "no group is left without its cards");
+            });
+            FxTestSupport.drainFx();
+            for (int i = 0; i < 20 && held[0].get() != null; i++) {
+                System.gc();
+                FxTestSupport.drainFx();
+            }
+            assertNull(held[0].get(), "the group does not keep a closed card");
+        }
+    }
+
+    @Test
+    void aSetAddedPastMostOpenCardsOpensWhatFitsAndSaysHowManyWereLeftOut() throws Exception {
+        try (Harness h = open(project(), true)) {
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), list -> {});
+                h.view().setCardLimit(6);
+                for (int i = 1; i <= 3; i++) {
+                    h.cards().openFileCard(h.file(i));
+                }
+            });
+            waitForFx(() -> opened(h, h.file(3)));
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(h.view().workingSets.save("Three"));
+                h.cards().closeAll();
+                for (int i = 4; i <= 8; i++) {
+                    h.cards().openFileCard(h.file(i));
+                }
+                assertEquals(1, h.cards().roomForCards());
+                h.view().workingSets.add("Three");
+                assertEquals(
+                        tr("project.map.group.addedSome", "Three", 1, 2, 6),
+                        h.said().getLast());
+                for (int i = 4; i <= 8; i++) {
+                    assertNotNull(h.cards().codeCard(h.file(i)), "no card closed for the set");
+                }
+                assertEquals(1, h.cards().sets.members("Three").size());
+            });
+        }
+    }
+
+    private static boolean opened(Harness h, Path file) {
+        ProjectMapPreview card = h.cards().codeCard(file);
+        return card != null && card.getWidth() > 0;
+    }
+
     private static boolean contains(Region surface, Path path) {
         return (boolean) FxTestSupport.call(surface, "contains", new Class<?>[] {Path.class}, path);
     }

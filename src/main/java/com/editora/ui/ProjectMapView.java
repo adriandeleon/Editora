@@ -468,6 +468,7 @@ final class ProjectMapView extends VBox {
         cardStructures = cards.cardStructures;
         previewConnectors = cards.previewConnectors;
         workingSets = new ProjectMapWorkingSets(this);
+        groupsBindCommands(); // Save, Tidy, Close and Ungroup Group, its colour; a card's group (round 4, item 5)
         trails = new ProjectMapTrails(this);
         FlowPane filters = buildFilters();
         HBox navigation = buildNavigation();
@@ -2103,10 +2104,13 @@ final class ProjectMapView extends VBox {
                 kept.setCaretColumn(code.editor().getCaretColumn());
                 kept.setTopLine(code.topFileLine());
                 kept.setAnswers(cards.links.savedAnswers(code, current)); // its answers and their edges
+                String group = cards.sets.groupOf(code);
+                kept.setGroup(group == null ? "" : group); // its group on the canvas (round 4, item 5)
                 open.add(kept);
             }
         }
         state.setCards(open);
+        state.setGroupColours(cards.sets.colours());
         return state;
     }
 
@@ -2275,6 +2279,7 @@ final class ProjectMapView extends VBox {
         }
         bearingsPendingCards.clear();
         viewsCardThen.clear();
+        cards.sets.rememberColours(stored.getGroupColours()); // each group comes back in its colour
         for (ProjectMapState.Card card : stored.getCards()) {
             Path key = bearingsResolve(current, card.getPath());
             if (key != null && !key.equals(current) && bearingsExists(key)) {
@@ -2354,6 +2359,9 @@ final class ProjectMapView extends VBox {
         if (opened != null && card.isPinned()) {
             opened.setPinned(true);
         }
+        if (opened != null && !card.getGroup().isBlank()) {
+            cards.sets.join(opened, card.getGroup()); // back in its group (round 4, item 5)
+        }
         Path current = root;
         if (opened != null && current != null) {
             opened.restoreView(card.getCaretLine(), card.getCaretColumn(), card.getTopLine());
@@ -2366,6 +2374,212 @@ final class ProjectMapView extends VBox {
     }
 
     // --- views: working sets and trails (Map explore, views group) ------------------------------------------------
+
+    /**
+     * Add to Map (round 4, item 5): {@code state}'s cards — a working set's — open beside the cards open now, as the
+     * group {@code group} in its {@code colour} (-1: the first free one); nothing else of the Map changes. They come as
+     * one block, as they were placed among themselves, to the right of the cards open now. Only as many as fit under
+     * Most Open Cards open, no card closing for them; the status line says how many were left out. A group already on
+     * the canvas is brought into view instead.
+     */
+    void viewsAdd(ProjectMapState state, String group, int colour) {
+        Path current = root;
+        if (disposed || current == null || state == null || !current.toString().equals(state.getRoot())) {
+            return;
+        }
+        String onCanvas = cards.sets.find(group);
+        List<ProjectMapPreview> members = onCanvas == null ? List.of() : cards.sets.members(onCanvas);
+        if (!members.isEmpty()) {
+            cards.bringIntoView(members.getFirst());
+            onStatus.accept(tr("project.map.group.already", onCanvas));
+            return;
+        }
+        List<ProjectMapState.Card> wanted = new ArrayList<>();
+        for (ProjectMapState.Card card : state.getCards()) {
+            Path key = bearingsResolve(current, card.getPath());
+            if (key != null && !key.equals(current) && bearingsExists(key)) {
+                wanted.add(card);
+            }
+        }
+        int room = cards.roomForCards();
+        List<ProjectMapState.Card> taken = wanted.subList(0, Math.min(room, wanted.size()));
+        if (taken.isEmpty()) {
+            onStatus.accept(tr(wanted.isEmpty() ? "project.map.group.nothing" : "project.map.group.noRoom", group));
+            return;
+        }
+        double[] shift = viewsAddShift(
+                taken,
+                cards.openCards().stream().map(MapCards.OpenCard::bounds).toList(),
+                cards.area()[0],
+                cards.area()[1],
+                surface.zoom);
+        if (colour >= 0) {
+            cards.sets.rememberColours(Map.of(group, colour));
+        }
+        for (ProjectMapState.Card card : taken) {
+            ProjectMapState.Card moved = card.copy();
+            if (!Double.isNaN(card.getX())) {
+                moved.setX(card.getX() + shift[0]);
+                moved.setY(card.getY() + shift[1]);
+            }
+            moved.setGroup(group);
+            bearingsPendingCards.add(moved);
+            Path key = bearingsResolve(current, card.getPath());
+            if (key != null && ProjectMapStructure.isSymbolPath(key)) {
+                structure.ensure(bearingsFileOf(key)); // its card opens once the file is outlined
+            }
+        }
+        bearingsRestoreCards();
+        int left = wanted.size() - taken.size();
+        onStatus.accept(
+                left == 0
+                        ? tr("project.map.group.added", group, taken.size())
+                        : tr("project.map.group.addedSome", group, taken.size(), left, cards.maxCards()));
+    }
+
+    /**
+     * How far a working set's {@code cards} move to come as one block beside the cards open now ({@code open}, each
+     * {@code {x, y, w, h}} as drawn) inside a map area {@code width × height}, the cards drawn at {@code scale}: to the
+     * right of them, level with the highest, when the block fits there; else below them, from the leftmost; else to
+     * the right all the same (the cards then keep inside the area as any card does). With none open, the map's top
+     * left. {@code {dx, dy}}. Pure.
+     */
+    static double[] viewsAddShift(
+            List<ProjectMapState.Card> cards, List<double[]> open, double width, double height, double scale) {
+        double left = Double.MAX_VALUE;
+        double top = Double.MAX_VALUE;
+        double right = -Double.MAX_VALUE;
+        double bottom = -Double.MAX_VALUE;
+        for (ProjectMapState.Card card : cards) {
+            if (!Double.isNaN(card.getX())) {
+                left = Math.min(left, card.getX());
+                top = Math.min(top, card.getY());
+                right = Math.max(right, card.getX() + Math.max(card.getWidth(), 0) * scale);
+                bottom = Math.max(bottom, card.getY() + Math.max(card.getHeight(), 0) * scale);
+            }
+        }
+        if (left == Double.MAX_VALUE) {
+            return new double[] {0, 0};
+        }
+        double margin = ProjectMapPreview.EDGE_MARGIN;
+        if (open.isEmpty()) {
+            return new double[] {margin - left, margin - top};
+        }
+        double openLeft = Double.MAX_VALUE;
+        double openTop = Double.MAX_VALUE;
+        double openRight = -Double.MAX_VALUE;
+        double openBottom = -Double.MAX_VALUE;
+        for (double[] box : open) {
+            openLeft = Math.min(openLeft, box[0]);
+            openTop = Math.min(openTop, box[1]);
+            openRight = Math.max(openRight, box[0] + box[2]);
+            openBottom = Math.max(openBottom, box[1] + box[3]);
+        }
+        double gap = 2 * MapCardSets.PAD + 24;
+        double blockWidth = right - left;
+        double blockHeight = bottom - top;
+        double besideX = openRight + gap;
+        if (besideX + blockWidth <= width - margin) {
+            return new double[] {besideX - left, openTop - top};
+        }
+        double belowY = openBottom + gap;
+        if (belowY + blockHeight <= height - margin) {
+            return new double[] {openLeft - left, belowY - top};
+        }
+        return new double[] {besideX - left, openTop - top};
+    }
+
+    /**
+     * Move to Group… on {@code card}: the groups on the canvas and New Group…; picking one moves the card into it, and
+     * New Group… asks for a name.
+     */
+    void groupsPickFor(ProjectMapPreview card) {
+        List<String> groups = cards.sets.groups();
+        List<String> rows = new ArrayList<>(groups);
+        rows.add(tr("project.map.group.new"));
+        String now = cards.sets.groupOf(card);
+        pick("projectMap.cardGroup", rows, now == null ? -1 : groups.indexOf(now), index -> {
+            if (index < groups.size()) {
+                cards.sets.join(card, groups.get(index));
+                return;
+            }
+            OverlayInput.Prompt prompt = viewsPrompt;
+            if (prompt != null) {
+                prompt.show(tr("project.map.group.newTitle"), tr("project.map.group.newLabel"), "", name -> {
+                    if (name != null && !name.isBlank()) {
+                        cards.sets.join(card, name.strip());
+                    }
+                });
+            }
+        });
+    }
+
+    /** The group a group command acts on: the one whose chip has the keyboard, else the group of the card that has. */
+    @Nullable
+    String groupsCurrent() {
+        String chip = cards.sets.focusedChip();
+        if (chip != null) {
+            return chip;
+        }
+        ProjectMapPreview card = focusedCard();
+        return card == null ? null : cards.sets.groupOf(card);
+    }
+
+    /** Runs {@code action} on the current group ({@link #groupsCurrent}), or says there is none. */
+    private void groupsRun(Consumer<String> action) {
+        String group = groupsCurrent();
+        if (group == null) {
+            onStatus.accept(tr("row.unavailable.noGroup"));
+            return;
+        }
+        action.accept(group);
+    }
+
+    /** The group commands (round 4, item 5): each acts on the group in focus, as its chip's menu row does. */
+    private void groupsBindCommands() {
+        MapButtonCommands.bind(this, "projectMap.groupSave", () -> groupsRun(workingSets::saveGroup));
+        MapButtonCommands.bind(
+                this,
+                "projectMap.groupTidy",
+                () -> groupsRun(
+                        group -> onStatus.accept(tr("project.map.group.tidied", cards.tidyGroup(group), group))));
+        MapButtonCommands.bind(
+                this,
+                "projectMap.groupClose",
+                () -> groupsRun(
+                        group -> onStatus.accept(tr("project.map.group.closed", cards.closeGroup(group), group))));
+        MapButtonCommands.bind(this, "projectMap.ungroup", () -> groupsRun(cards.sets::ungroup));
+        MapButtonCommands.bind(
+                this,
+                "projectMap.groupColour",
+                () -> groupsRun(group -> {
+                    List<String> names = new ArrayList<>();
+                    for (int i = 0; i < MapCardSets.COLOURS; i++) {
+                        names.add(tr(MapCardSets.COLOUR_KEYS.get(i)));
+                    }
+                    pick(
+                            "projectMap.groupColour",
+                            names,
+                            cards.sets.colourOf(group),
+                            index -> cards.sets.setColour(group, index));
+                }));
+        MapButtonCommands.bind(this, "projectMap.cardGroup", () -> {
+            ProjectMapPreview card = focusedCard();
+            if (card == null) {
+                onStatus.accept(tr("project.map.group.noCard"));
+            } else {
+                groupsPickFor(card);
+            }
+        });
+        MapButtonCommands.bind(this, "projectMap.cardUngroup", () -> {
+            ProjectMapPreview card = focusedCard();
+            if (card == null || cards.sets.groupOf(card) == null) {
+                onStatus.accept(tr("row.unavailable.noGroup"));
+            } else {
+                cards.sets.leave(card);
+            }
+        });
+    }
 
     /** The ⋯ menu's Working sets: named views of the Map, kept per workspace. */
     final ProjectMapWorkingSets workingSets;
@@ -5346,6 +5560,21 @@ final class ProjectMapView extends VBox {
             @Override
             public boolean pushCardsAside() {
                 return pushAsideOption.isSelected();
+            }
+
+            @Override
+            public void groupsChanged() {
+                bearingsChanged(); // the workspace remembers the groups
+            }
+
+            @Override
+            public void saveGroup(String group) {
+                workingSets.saveGroup(group);
+            }
+
+            @Override
+            public void pickGroupFor(ProjectMapPreview card) {
+                groupsPickFor(card);
             }
 
             @Override

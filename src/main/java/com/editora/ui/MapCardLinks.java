@@ -2194,6 +2194,12 @@ final class MapCardLinks {
         return false;
     }
 
+    /** The card {@code key}'s card is being opened from (a result, the next stop's), or null: nothing is taken. */
+    @Nullable
+    ProjectMapPreview sourceOf(Path key) {
+        return placeBeside.get(key);
+    }
+
     /**
      * Whether {@code key}'s card is a result card still to be placed beside the card it was asked from. Unlike {@link
      * #besideSource} it takes nothing: a check before the placement does not move the card from beside its source.
