@@ -183,6 +183,56 @@ class WebSocketServerTest {
     }
 
     /**
+     * A client that goes in the middle of a frame's extended length: the connection ends, is no longer listed, and no
+     * message is passed on. No other test sets out to reach {@code readByte}'s end-of-stream failure.
+     */
+    @Test
+    void aClientThatGoesInsideAFrameHeaderIsDropped() throws Exception {
+        try (WebSocketServer ws = server(4, 10_000);
+                Socket s = socket(ws.port())) {
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+            OutputStream out = s.getOutputStream();
+            out.write(new byte[] {(byte) 0x81, (byte) (0x80 | 126), 0}); // one of the two length bytes
+            out.flush();
+            s.shutdownOutput();
+            assertEquals(-1, s.getInputStream().read(), "the server ends the connection");
+            Await.until(() -> ws.connections().isEmpty(), "the connection is no longer listed");
+            assertArrayEquals(new Object[0], received.toArray(), "no message was let through");
+        }
+    }
+
+    /**
+     * A handler that closes its connection while handling a message: the server reads no further frame from it and
+     * ends it. Before, only {@link #closeClosesTheClientsSockets} could reach this, and only when the server closed
+     * between two of a client's frames, so the package's line coverage went up and down between runs (PR #2086's CI).
+     */
+    @Test
+    void aConnectionItsHandlerClosedReadsNoFurther() throws Exception {
+        try (WebSocketServer ws = new WebSocketServer(
+                        0,
+                        h -> true,
+                        WebSocketServer.onMessage((c, text) -> {
+                            received.add(text);
+                            c.close(1000);
+                        }),
+                        4,
+                        10_000);
+                Socket s = socket(ws.port())) {
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+            OutputStream out = s.getOutputStream();
+            byte[] bye = {(byte) 0x81, (byte) 0x83, 0, 0, 0, 0, 'b', 'y', 'e'}; // masked with zeros: as is
+            out.write(bye);
+            out.write(bye); // sent before the server could close: never read
+            out.flush();
+            InputStream in = s.getInputStream();
+            assertEquals(1000, readClose(in), "the handler's close");
+            assertEquals(-1, in.read(), "and the connection ends");
+            Await.until(() -> ws.connections().isEmpty(), "the connection is no longer listed");
+            assertArrayEquals(new Object[] {"bye"}, received.toArray(), "the second frame was not read");
+        }
+    }
+
+    /**
      * Regression: the connection was added to {@link WebSocketServer#connections} only after the {@code 101} had gone
      * out, so a client that acted the moment its upgrade completed (Claude Code's first selection) found the server
      * with no connection, and what it caused was never sent ({@code ClaudeIdeWindowFxTest} flaked on this). Here the
