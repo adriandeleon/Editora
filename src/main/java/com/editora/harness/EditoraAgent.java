@@ -79,6 +79,7 @@ public final class EditoraAgent {
         tools.addAll(EditTools.all());
         tools.addAll(IdeTools.all());
         tools.addAll(RunTools.all());
+        tools.addAll(DebugTools.all());
         return tools;
     }
 

@@ -464,6 +464,36 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public long debugStops() {
+        return windows.home().debugStops();
+    }
+
+    @Override
+    public long debugStarts() {
+        return windows.home().debugStarts();
+    }
+
+    @Override
+    public @Nullable String setBreakpoint(String path, int line) {
+        return windows.home().setBreakpoint(path, line);
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        windows.home().removeBreakpoint(path, line);
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        return windows.home().hasBreakpoint(path, line);
+    }
+
+    @Override
+    public String evaluate(String expression) {
+        return windows.home().evaluate(expression);
+    }
+
+    @Override
     public void agentHookEvent(String event, @Nullable String session, @Nullable String path) {
         windows.home().agentHookEvent(event, session, path);
     }

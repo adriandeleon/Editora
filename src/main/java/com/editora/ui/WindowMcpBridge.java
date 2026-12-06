@@ -139,6 +139,24 @@ final class WindowMcpBridge implements McpBridge {
             return null;
         }
 
+        /** The focused debug session's manager, for an evaluation; null without a debugger. FX thread. */
+        default com.editora.dap.@Nullable DapManager debugManager() {
+            return null;
+        }
+
+        /** Whether a breakpoint may be set in {@code file} (a debuggable language, a place it runs). FX thread. */
+        default boolean breakpointsOn(Path file) {
+            return false;
+        }
+
+        /** {@code file}'s breakpoint lines, 0-based (an open tab's, else the stored ones). FX thread. */
+        default java.util.Set<Integer> breakpointLines(Path file) {
+            return java.util.Set.of();
+        }
+
+        /** Toggles the breakpoint at 0-based {@code line} of {@code file}, whose text is {@code text}. FX thread. */
+        default void toggleBreakpoint(Path file, int line, String text) {}
+
         /** The focused debug session's panel, or null when there is none. */
         default @Nullable DebugPanel debugPanel() {
             return null;
@@ -1137,6 +1155,109 @@ final class WindowMcpBridge implements McpBridge {
             }
             return new DebugState(s.state(), frames, s.selectedFrameId(), vars);
         });
+    }
+
+    @Override
+    public long debugStops() {
+        return mcpOnFx(() -> {
+            DebugPanel panel = host.debugPanel();
+            return panel == null ? 0L : panel.stopStamp();
+        });
+    }
+
+    @Override
+    public long debugStarts() {
+        return mcpOnFx(() -> {
+            DebugPanel panel = host.debugPanel();
+            return panel == null ? 0L : panel.startStamp();
+        });
+    }
+
+    @Override
+    public @Nullable String setBreakpoint(String path, int line) {
+        Path file;
+        try {
+            file = Path.of(path).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return "Not a file path: " + path;
+        }
+        if (!Files.isRegularFile(file)) {
+            return "No such file: " + path;
+        }
+        String text;
+        try {
+            text = LineEndings.toLf(Files.readString(file));
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return "Could not read " + path + ".";
+        }
+        if (line < 1 || line > text.split("\n", -1).length) {
+            return "Line " + line + " is outside " + file.getFileName() + ".";
+        }
+        String body = text;
+        return mcpOnFx(() -> {
+            if (!host.breakpointsOn(file)) {
+                return "Breakpoints cannot be set in " + file.getFileName()
+                        + " (not a language the debugger runs here, or debugging is off).";
+            }
+            if (!host.breakpointLines(file).contains(line - 1)) {
+                host.toggleBreakpoint(file, line - 1, body);
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        mcpOnFx(() -> {
+            if (host.breakpointLines(file).contains(line - 1)) {
+                host.toggleBreakpoint(file, line - 1, "");
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        return mcpOnFx(() -> host.breakpointLines(file).contains(line - 1));
+    }
+
+    /** How long an evaluation may take before the agent is told it did not answer. */
+    static final long EVALUATE_MILLIS = 10_000;
+
+    @Override
+    public String evaluate(String expression) {
+        java.util.concurrent.CompletableFuture<com.editora.dap.ConsoleEvaluation> answer =
+                new java.util.concurrent.CompletableFuture<>();
+        String refused = mcpOnFx(() -> {
+            com.editora.dap.DapManager dap = host.debugManager();
+            DebugPanel panel = host.debugPanel();
+            if (dap == null || panel == null || dap.state() != com.editora.dap.DapManager.State.SUSPENDED) {
+                return "The program is not paused: evaluate needs a paused frame.";
+            }
+            dap.evaluate(expression, panel.selectedFrameId(), "repl", answer::complete);
+            return null;
+        });
+        if (refused != null) {
+            throw new IllegalStateException(refused);
+        }
+        try {
+            com.editora.dap.ConsoleEvaluation e =
+                    answer.get(EVALUATE_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (e.failed()) {
+                throw new IllegalStateException(e.text().isBlank() ? "The evaluation failed." : e.text());
+            }
+            return e.text();
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException("The debugger did not answer within " + EVALUATE_MILLIS / 1000 + " s.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted.");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException(String.valueOf(cause.getMessage()));
+        }
     }
 
     /** The largest file a terminal Claude Code's change keeps the text of (a turn holds it in memory). */

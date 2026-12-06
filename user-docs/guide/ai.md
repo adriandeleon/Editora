@@ -336,6 +336,14 @@ nothing to install, and talks to a model provider you choose on its card in
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
   run_shell does not reach SSH, WSL or container projects yet.
+- **It debugs the failing test:** **debug_test** runs one test (or its class)
+  under Editora's debugger with the breakpoints it chooses, and gets back
+  where the test stopped: the call stack and the paused frame's variables.
+  From there **evaluate** an expression in that frame, **debug_step**
+  (continue, over, into, out), **debug_state** and **debug_stop**. The
+  session is the Debug window's own, so you can watch it or take it over, and
+  the breakpoints it set stay in the gutter. Starting a debug run and
+  evaluating (which can run code) ask first; Plan mode only reads the state.
 - **Modes**, in the panel's mode list: **Edit** (the default) changes files
   without asking; **Ask** asks before each change, with **Allow for this
   chat** to stop asking; **Plan** only looks and describes changes.

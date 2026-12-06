@@ -112,12 +112,100 @@ public class FakeBridge implements McpBridge {
         boolean known = commands.stream().anyMatch(c -> c.id().equals(id));
         if (known) {
             ran.add(id);
+            debugCommand(id);
             if (id.startsWith("test.run") && nextTestRun != null) {
                 testSummary = nextTestRun;
                 testStart = System.nanoTime();
             }
         }
         return known;
+    }
+
+    // --- a debugger: a debug-test command pauses at the first breakpoint; steps move a line; continue ends ---
+
+    public volatile DebugState debug = new DebugState("INACTIVE", List.of(), -1, List.of());
+    public volatile long stops;
+    public volatile long starts;
+    public final java.util.Set<String> breakpoints = ConcurrentHashMap.newKeySet();
+    /** Whether a debug-test command starts a session at all. */
+    public volatile boolean debugStarts = true;
+
+    public volatile String evaluated = "42";
+
+    private void pausedAt(String path, int line) {
+        debug = new DebugState(
+                "SUSPENDED",
+                List.of(new Frame(7, "addsUp", path, line, 1), new Frame(8, "main", "", 0, 0)),
+                7,
+                List.of(new Variable(0, "total", "int", "5"), new Variable(1, "inner", "String", "x")));
+        stops++;
+    }
+
+    private void debugCommand(String id) {
+        switch (id) {
+            case "test.debugAtCaret", "test.debugClassAtCaret" -> {
+                if (!debugStarts) {
+                    return;
+                }
+                starts++;
+                String first = breakpoints.stream().sorted().findFirst().orElse(null);
+                if (first == null) {
+                    debug = new DebugState("TERMINATED", List.of(), -1, List.of());
+                } else {
+                    int colon = first.lastIndexOf(':');
+                    pausedAt(first.substring(0, colon), Integer.parseInt(first.substring(colon + 1)));
+                }
+            }
+            case "debug.stepOver" -> {
+                Frame top = debug.frames().get(0);
+                pausedAt(top.path(), top.line() + 1);
+            }
+            case "debug.continue" -> debug = new DebugState("TERMINATED", List.of(), -1, List.of());
+            case "debug.stop" -> debug = new DebugState("INACTIVE", List.of(), -1, List.of());
+            default -> {}
+        }
+    }
+
+    @Override
+    public DebugState debugState() {
+        return debug;
+    }
+
+    @Override
+    public long debugStops() {
+        return stops;
+    }
+
+    @Override
+    public long debugStarts() {
+        return starts;
+    }
+
+    @Override
+    public String setBreakpoint(String path, int line) {
+        if (path.endsWith(".txt")) {
+            return "Breakpoints cannot be set in " + path;
+        }
+        breakpoints.add(path + ":" + line);
+        return null;
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        breakpoints.remove(path + ":" + line);
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        return breakpoints.contains(path + ":" + line);
+    }
+
+    @Override
+    public String evaluate(String expression) {
+        if (!"SUSPENDED".equals(debug.state())) {
+            throw new IllegalStateException("The program is not paused.");
+        }
+        return evaluated;
     }
 
     /** What a test command's run ends with; null: a test command starts no run. */

@@ -277,6 +277,43 @@ public interface McpBridge {
     }
 
     /**
+     * A stamp of the focused debug session's last stop, taken once its call stack arrived; it changes with each new
+     * stop (a breakpoint hit, a step ended). -1 when there is no debugger.
+     */
+    default long debugStops() {
+        return -1;
+    }
+
+    /** A stamp of the focused debug session's last start; it changes with each new session. -1: no debugger. */
+    default long debugStarts() {
+        return -1;
+    }
+
+    /**
+     * Sets a line breakpoint at {@code line} (1-based) of {@code path}; nothing when one is there. Null when it is
+     * set (it may land a moment later: a blank or comment line is checked first), else why not.
+     */
+    default @Nullable String setBreakpoint(String path, int line) {
+        return "Breakpoints are not available.";
+    }
+
+    /** Removes the line breakpoint at {@code line} (1-based) of {@code path}, if there is one. */
+    default void removeBreakpoint(String path, int line) {}
+
+    /** Whether a breakpoint is set at {@code line} (1-based) of {@code path}. */
+    default boolean hasBreakpoint(String path, int line) {
+        return false;
+    }
+
+    /**
+     * Evaluates {@code expression} in the paused frame shown, as the Debug window's evaluate field does. The value as
+     * text; throws {@link IllegalStateException} with why when it cannot (not paused, the adapter's error).
+     */
+    default String evaluate(String expression) {
+        throw new IllegalStateException("The debugger is not available.");
+    }
+
+    /**
      * A Claude Code hook in a terminal session ({@code editora hook}): {@code pre} before it writes {@code path}, so
      * the file as it is now joins that session's change set; {@code stop} when its turn ends. {@code session} keeps
      * concurrent sessions apart. Default: ignored.

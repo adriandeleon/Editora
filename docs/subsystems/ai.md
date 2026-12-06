@@ -71,6 +71,14 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   (`test.runAtCaret`, `test.runClassAtCaret` after `McpBridge.openFile`, or `test.run`), tells its run from the
   last by `McpBridge.lastTestRunStart`, waits for it to end (`test.stop` on Stop or timeout) and answers from
   `McpBridge.testResults`. A file opened this way brings the editor back in the agent layout.
+- Debug (milestone 6): `DebugTools` (`debug_test`, `debug_state`, `evaluate`, `debug_step`, `debug_stop`) drive the
+  window's debugger. `debug_test` refuses while a session is live, asks (`allowAction`, key `debug`), saves edits,
+  sets breakpoints through `McpBridge.setBreakpoint` (`MapDebugFollow.toggleCardBreakpoint`, only when the line
+  has none), opens the test at its line and runs `test.debugAtCaret` / `test.debugClassAtCaret`. It waits on two
+  stamps from `DebugPanel` (a shared, only-growing sequence): `debugStarts` (a session began) and `debugStops` (a
+  stop's call stack arrived), so a run that starts and ends between two looks is still told, and a step's new stop
+  is told from the old one. `evaluate` (asks, key `evaluate`) calls `DapManager.evaluate` in the selected frame
+  (`repl` context, 10 s). `debug_state` is read-only and stays in Plan mode.
 - Chats between runs: `ChatStore` keeps each chat as `<config>/agent-chats/<id>.json` (owner-only, the newest 40),
   written before a reply's tool calls run and when the turn ends. Reasoning is never kept. On load, `repair`
   answers any call without a recorded result with `ChatStore.INTERRUPTED` (never re-run), and the agent replays
