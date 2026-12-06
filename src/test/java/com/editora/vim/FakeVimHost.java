@@ -271,6 +271,15 @@ final class FakeVimHost implements VimHost {
         return files.get(path);
     }
 
+    /** The file this buffer is, for {@code expand('%')}; null for an unsaved buffer. */
+    @Nullable
+    String fileName;
+
+    @Override
+    public @Nullable String fileName() {
+        return fileName;
+    }
+
     @Override
     public boolean open(String path) {
         opened = path;
