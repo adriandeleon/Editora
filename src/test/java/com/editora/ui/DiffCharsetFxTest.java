@@ -9,6 +9,8 @@ import java.util.Map;
 import com.editora.diff.PatchWriter;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.testkit.Await;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,10 +68,14 @@ class DiffCharsetFxTest {
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
         Object ops = FxTestSupport.field(diff, "ops");
 
-        applyState(git, repo(repo, "main"));
         int before = FxTestSupport.callOnFx(
                 () -> ((List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {})).size());
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file));
+        // The window's Git state and the diff in one FX turn: a refresh between them could replace the repository
+        // the diff is asked against (DiffEditableResultIntegrationFxTest had the same split).
+        FxTestSupport.runOnFx(() -> {
+            FxTestSupport.call(git, "applyState", new Class<?>[] {GitService.RepoState.class}, repo(repo, "main"));
+            FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file);
+        });
 
         Object pane = awaitNewPane(ops, before);
         // It sometimes never came on macOS CI (after exportedPatchAppliesToACrlfFile in the same window, then fine
@@ -88,7 +94,7 @@ class DiffCharsetFxTest {
             long waited = System.nanoTime();
             Object late = awaitNewPane(ops, before);
             String after = late == null
-                    ? "; still none 6 s later"
+                    ? "; still none after another wait"
                     : "; it came " + (System.nanoTime() - waited) / 1_000_000 + " ms after the wait ended";
             assertNotNull(pane, "a diff pane should be created; " + state + after);
         }
@@ -123,10 +129,14 @@ class DiffCharsetFxTest {
         Object git = FxTestSupport.field(fx.controller, "git");
         Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
         Object ops = FxTestSupport.field(diff, "ops");
-        applyState(git, repo(repo, "main"));
         int before = FxTestSupport.callOnFx(
                 () -> ((List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {})).size());
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file));
+        // The window's Git state and the diff in one FX turn: a refresh between them could replace the repository
+        // the diff is asked against (DiffEditableResultIntegrationFxTest had the same split).
+        FxTestSupport.runOnFx(() -> {
+            FxTestSupport.call(git, "applyState", new Class<?>[] {GitService.RepoState.class}, repo(repo, "main"));
+            FxTestSupport.call(diff, "diffPathVsHead", new Class<?>[] {Path.class}, file);
+        });
 
         DiffViewerPane pane = (DiffViewerPane) awaitNewPane(ops, before);
         assertNotNull(pane, "a diff pane should be created");
@@ -163,20 +173,19 @@ class DiffCharsetFxTest {
 
     // --- helpers ---
 
-    private void applyState(Object git, GitService.RepoState state) throws Exception {
-        FxTestSupport.runOnFx(
-                () -> FxTestSupport.call(git, "applyState", new Class<?>[] {GitService.RepoState.class}, state));
-    }
-
     private static GitService.RepoState repo(Path root, String branch) {
         GitStatus status = new GitStatus(true, branch, null, 0, 0, List.of());
         return new GitService.RepoState(root, status, Map.of(), Map.of());
     }
 
-    /** The diff pane opened since {@code before} panes were open (the fixture's window is shared). */
-    private Object awaitNewPane(Object ops, int before) throws Exception {
+    /**
+     * The diff pane opened since {@code before} panes were open (the fixture's window is shared), or null when none
+     * came with its text within the default wait. Null, not a failure: the caller says what the window held then,
+     * which a thrown timeout kept it from doing (the macOS CI misses only ever said "timed out").
+     */
+    private @Nullable Object awaitNewPane(Object ops, int before) throws Exception {
         Object[] found = new Object[1];
-        EventuallyFx.until("a new diff pane with its text", () -> {
+        boolean came = EventuallyFx.holdsWithin(Await.DEFAULT_TIMEOUT, () -> {
             Object pane = FxTestSupport.callOnFx(() -> {
                 List<?> panes = (List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
                 return panes.size() > before ? panes.get(panes.size() - 1) : null;
@@ -184,7 +193,7 @@ class DiffCharsetFxTest {
             found[0] = pane != null && FxTestSupport.field(pane, "leftText") != null ? pane : null;
             return found[0] != null;
         });
-        return found[0];
+        return came ? found[0] : null;
     }
 
     private static void git(Path dir, String... args) throws Exception {
