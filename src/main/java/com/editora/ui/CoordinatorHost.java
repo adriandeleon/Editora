@@ -49,6 +49,13 @@ interface CoordinatorHost {
 
     boolean simpleModeActive();
 
+    /**
+     * Re-grays the menu bar's rows for the state as it stands now: told when something a row depends on moved
+     * without a tab switch (an AI Action or an agent turn started or ended). The macOS system menu bar does not ask
+     * on opening, so without this its Stop would stay grayed through a turn.
+     */
+    default void refreshMenuEnablement() {}
+
     /** Whether the app/editor theme is dark (e.g. Mermaid renders a dark diagram to match). */
     boolean appThemeDark();
 

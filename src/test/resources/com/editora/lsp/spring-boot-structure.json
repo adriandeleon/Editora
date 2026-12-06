@@ -1,0 +1,219 @@
+[
+ {
+  "attributes": {
+   "text": "greeting",
+   "icon": "project",
+   "projectId": "greeting",
+   "nodeId": "n"
+  },
+  "children": [
+   {
+    "attributes": {
+     "text": "com.example.greeting",
+     "icon": "library",
+     "nodeId": "n"
+    },
+    "children": [
+     {
+      "attributes": {
+       "text": "Request Mappings (Spring Web)",
+       "icon": "globe",
+       "hover": "defined in: [stereotypes.json]",
+       "reference": {
+        "uri": "jar:nested:/server.jar/!stereotypes.json",
+        "range": {
+         "start": {
+          "line": 76,
+          "character": 2
+         },
+         "end": {
+          "line": 80,
+          "character": 3
+         }
+        }
+       },
+       "nodeId": "n"
+      },
+      "children": [
+       {
+        "attributes": {
+         "text": "@/greeting -- GET",
+         "location": {
+          "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+          "range": {
+           "start": {
+            "line": 39,
+            "character": 11
+           },
+           "end": {
+            "line": 39,
+            "character": 19
+           }
+          }
+         },
+         "icon": "symbol-method",
+         "nodeId": "n"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "attributes": {
+       "text": "Configuration classes (Spring)",
+       "icon": "gear",
+       "hover": "defined in: [stereotypes.json]",
+       "reference": {
+        "uri": "jar:nested:/server.jar/!stereotypes.json",
+        "range": {
+         "start": {
+          "line": 11,
+          "character": 2
+         },
+         "end": {
+          "line": 15,
+          "character": 3
+         }
+        }
+       },
+       "nodeId": "n"
+      },
+      "children": [
+       {
+        "attributes": {
+         "text": "c.e.g.GreetingApplication",
+         "location": {
+          "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+          "range": {
+           "start": {
+            "line": 11,
+            "character": 13
+           },
+           "end": {
+            "line": 11,
+            "character": 32
+           }
+          }
+         },
+         "icon": "symbol-class",
+         "nodeId": "n"
+        },
+        "children": []
+       }
+      ]
+     },
+     {
+      "attributes": {
+       "text": "Controllers (Spring Web)",
+       "icon": "globe",
+       "hover": "defined in: [stereotypes.json]",
+       "reference": {
+        "uri": "jar:nested:/server.jar/!stereotypes.json",
+        "range": {
+         "start": {
+          "line": 68,
+          "character": 2
+         },
+         "end": {
+          "line": 75,
+          "character": 3
+         }
+        }
+       },
+       "nodeId": "n"
+      },
+      "children": [
+       {
+        "attributes": {
+         "text": "c.e.g.GreetingController",
+         "location": {
+          "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+          "range": {
+           "start": {
+            "line": 30,
+            "character": 6
+           },
+           "end": {
+            "line": 30,
+            "character": 24
+           }
+          }
+         },
+         "icon": "symbol-class",
+         "nodeId": "n"
+        },
+        "children": [
+         {
+          "attributes": {
+           "text": "@/greeting -- GET",
+           "location": {
+            "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+            "range": {
+             "start": {
+              "line": 38,
+              "character": 4
+             },
+             "end": {
+              "line": 38,
+              "character": 28
+             }
+            }
+           },
+           "icon": "symbol-method",
+           "nodeId": "n"
+          },
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "attributes": {
+       "text": "Services (Spring)",
+       "icon": "record",
+       "hover": "defined in: [stereotypes.json]",
+       "reference": {
+        "uri": "jar:nested:/server.jar/!stereotypes.json",
+        "range": {
+         "start": {
+          "line": 28,
+          "character": 2
+         },
+         "end": {
+          "line": 31,
+          "character": 3
+         }
+        }
+       },
+       "nodeId": "n"
+      },
+      "children": [
+       {
+        "attributes": {
+         "text": "c.e.g.GreetingService",
+         "location": {
+          "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+          "range": {
+           "start": {
+            "line": 19,
+            "character": 6
+           },
+           "end": {
+            "line": 19,
+            "character": 21
+           }
+          }
+         },
+         "icon": "symbol-class",
+         "nodeId": "n"
+        },
+        "children": []
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

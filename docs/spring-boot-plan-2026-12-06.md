@@ -137,6 +137,13 @@ From a read of the codebase (file:line are on master 9f383affd):
   The live connection, live view and lenses wait for M2 (#2079) and M3 (#2084): they need the companion and the tool
   window.
 
+- **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
+  open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:
+  Spring's server installs its command handlers only for a client that declares `workspace/executeCommand`, which
+  Editora declared for lemminx alone. It now does for the Spring Boot server too, so before M3 no `sts/*` command
+  could run. The Boot upgrade lens (`sts/upgrade/spring-boot-patch`, OpenRewrite) moved to its own milestone: it
+  rewrites the build and needs a review flow of its own.
+
 ## Milestones
 
 Each milestone is shippable on its own and adds the user-guide page, the sample and the tests it needs.

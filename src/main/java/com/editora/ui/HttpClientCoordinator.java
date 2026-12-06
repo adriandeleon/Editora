@@ -1106,6 +1106,26 @@ final class HttpClientCoordinator {
         return new CurlImported(request, clip.contains("{{"), CurlImport.alteredBodyLines(request));
     }
 
+    /**
+     * Adds {@code request} (one request in the {@code .http} format) to the active {@code .http} file, after a
+     * {@code ###}, or opens it in a new {@code requests.http} tab; the caret ends on it. What the Spring Boot tool
+     * window's Create HTTP Request does with a request mapping. Returns whether it went into the active file.
+     */
+    boolean addRequest(String request) {
+        EditorBuffer b = host.activeBuffer();
+        if (b != null && b.isHttpFile() && b.isEditable()) {
+            String snippet = (b.getArea().getLength() == 0 ? "" : "\n") + "###\n" + request + "\n";
+            b.getArea().insertText(b.getArea().getLength(), snippet);
+            b.getArea().moveTo(b.getArea().getLength());
+            return true;
+        }
+        EditorBuffer nb = new EditorBuffer();
+        nb.setDisplayName("requests.http");
+        ops.openTab(nb);
+        nb.setContentLater(request + "\n", () -> {}); // its line endings are looked at off the FX thread
+        return false;
+    }
+
     private void applyCurlImport(CurlImported imported) {
         String request = imported.request();
         boolean escaped = imported.escaped();

@@ -94,7 +94,99 @@ public final class SpringBoot {
         return false;
     }
 
+    /**
+     * The project folder of {@code file}: the nearest folder at or above it with a {@code pom.xml},
+     * {@code build.gradle} or {@code build.gradle.kts}, or null when there is none. Reads files: off the FX thread.
+     */
+    public static @Nullable Path projectRoot(@Nullable Path file) {
+        Path dir = file == null ? null : file.toAbsolutePath().normalize();
+        if (dir != null && !Files.isDirectory(dir)) {
+            dir = dir.getParent();
+        }
+        for (int level = 0; dir != null && level < MAX_LEVELS; level++, dir = dir.getParent()) {
+            for (String name : BUILD_FILES) {
+                if (Files.isRegularFile(dir.resolve(name))) {
+                    return dir;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The port a Spring Boot app listens on when its configuration names none. */
+    public static final int DEFAULT_PORT = 8080;
+
+    /**
+     * The port {@code project}'s app listens on: {@code server.port} in its {@code src/main/resources/
+     * application.properties}, else in its {@code application.yml} or {@code .yaml}, else {@link #DEFAULT_PORT}. A
+     * literal number only: a {@code ${PORT:8081}} placeholder, or {@code 0} (a random port), counts as none. Reads
+     * files: call it off the FX thread.
+     */
+    public static int serverPort(@Nullable Path project) {
+        if (project == null) {
+            return DEFAULT_PORT;
+        }
+        Path resources = project.resolve("src/main/resources");
+        Integer port = propertiesPort(readQuietly(resources.resolve("application.properties")));
+        for (String yaml : List.of("application.yml", "application.yaml")) {
+            if (port == null) {
+                port = yamlPort(readQuietly(resources.resolve(yaml)));
+            }
+        }
+        return port == null ? DEFAULT_PORT : port;
+    }
+
+    /** {@code server.port=N} (or {@code :} {@code N}) on a line of a {@code .properties} text, else null. Pure. */
+    static @Nullable Integer propertiesPort(String text) {
+        for (String line : text.split("\\R")) {
+            String s = line.strip();
+            if (s.startsWith("server.port")) {
+                String rest = s.substring("server.port".length()).stripLeading();
+                if (!rest.isEmpty() && (rest.charAt(0) == '=' || rest.charAt(0) == ':')) {
+                    return port(rest.substring(1));
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * {@code port: N} indented under a {@code server:} at the start of a line of a YAML text, else null. Read line by
+     * line, so no text can make it slow. Pure.
+     */
+    static @Nullable Integer yamlPort(String text) {
+        boolean underServer = false;
+        for (String line : text.split("\\R")) {
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
+                continue;
+            }
+            boolean indented = line.charAt(0) == ' ' || line.charAt(0) == '\t';
+            if (!indented) {
+                underServer = line.strip().equals("server:");
+            } else if (underServer) {
+                String s = line.strip();
+                if (s.startsWith("port:")) {
+                    return port(s.substring("port:".length()));
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A literal port number (1–65535), else null: a placeholder or {@code 0} is no port. */
+    private static @Nullable Integer port(String value) {
+        String v = value.strip();
+        if (v.isEmpty() || v.length() > 5 || !v.chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        int port = Integer.parseInt(v);
+        return port > 0 && port <= 65_535 ? port : null;
+    }
+
     private static String readQuietly(Path f) {
+        if (!Files.isRegularFile(f)) {
+            return "";
+        }
         try {
             return Files.readString(f);
         } catch (IOException | RuntimeException e) {

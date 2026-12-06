@@ -54,7 +54,10 @@ Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeN
 `SpringBootServer.JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
 only a Spring Boot project's `application*.properties`/`*.yml`, routed by file name like `pom.xml` under the route
 ids `spring-boot-properties` and `spring-boot-properties-yaml`, once `build.SpringBoot.inSpringBootProject` has said
-so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`), Scala
+so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`; it is told the client runs
+`workspace/executeCommand`, without which it installs none of its `sts/*` commands; the Spring Boot tool window
+(`ui.SpringBootCoordinator`) asks it for `sts/spring-boot/structure` through `LspManager.projectCommand`, which
+starts it for a project folder with no document open), Scala
 (Metals 1.6.9, resolved by a pinned coursier into `plugins/lsp/scala/lib` and run with
 `java … -cp "lib/*" scala.meta.metals.Main` on the Settings JDK), Clojure (clojure-lsp, a GraalVM native binary;
 the installer pins the 2026.10.15 release per platform by SHA-256, else `clojure-lsp` on PATH; it serves `.clj`,
