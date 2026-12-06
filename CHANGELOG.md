@@ -282,6 +282,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
   then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
   un-maximizing it still brings back the size it had before.
+- **Startup no longer waits for your shell profile.** Since 0.29.0 the first window waited while Editora ran your
+  login shell to learn its PATH (to look for ElixirLS), which with sdkman, nvm or conda in the profile can take half a
+  second or more. On a Mac with sdkman, the window now appears about 0.45 s sooner, back to where 0.28.0 was; the
+  full PATH is still read, behind the window, and a language server found only through it is still found.
 - **A language server that refused to start no longer shows as OK** in Doctor and Settings.
 - **A language server's error messages are shown as errors.** rust-analyzer's "Failed to load workspace" and the
   like are kept in the Message Log instead of flashing by as a status line.

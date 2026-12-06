@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
@@ -45,6 +47,8 @@ import org.jspecify.annotations.Nullable;
  * overloads.
  */
 public final class ProcessRunner {
+
+    private static final Logger LOG = Logger.getLogger(ProcessRunner.class.getName());
 
     /** How long to wait for the output pipes' tail after the child has exited. */
     private static final long DRAIN_GRACE_MS = 500;
@@ -643,10 +647,15 @@ public final class ProcessRunner {
         if (cached != null) {
             return cached;
         }
-        if (onFxThread()) {
+        boolean[] noWait = NO_LOGIN_SHELL_WAIT.get();
+        if (onFxThread() || noWait != null) {
             // Cold on the FX thread (PERF-01, Pauta 6.2.0): the login shell may take seconds. Answer with what is
-            // known without it, start the warm-up, and let the next caller have the full PATH.
+            // known without it, start the warm-up, and let the next caller have the full PATH. The same inside
+            // withoutLoginShellWait, which also hears that the answer was the provisional one.
             warmAugmentedPathAsync();
+            if (noWait != null) {
+                noWait[0] = true;
+            }
             return provisionalPath();
         }
         BlockingSites.enter("ProcessRunner.augmentedPath");
@@ -664,7 +673,76 @@ public final class ProcessRunner {
         }
         String built = String.join(File.pathSeparator, dirs);
         cachedPath = built;
+        runWhenPathReady();
         return built;
+    }
+
+    /** Set while {@link #withoutLoginShellWait} runs on this thread: whether the provisional PATH was answered. */
+    private static final ThreadLocal<boolean @Nullable []> NO_LOGIN_SHELL_WAIT = new ThreadLocal<>();
+
+    /**
+     * Runs {@code work} on this thread with {@link #augmentedPath()} never waiting for the login shell: while the
+     * PATH is not built, it answers {@link #provisionalPath()} (and starts the build), as it does on the FX thread.
+     * True when it did, so the caller knows an answer it kept may change once {@link #whenAugmentedPathReady} runs.
+     *
+     * <p>For the launch's warm-up, which the first window waits for: an interactive login shell takes from tens of
+     * milliseconds to seconds, depending on the user's profile (sdkman, nvm, conda...), and the window must not wait
+     * for that to look up a server it may never start.
+     */
+    public static boolean withoutLoginShellWait(Runnable work) {
+        boolean[] before = NO_LOGIN_SHELL_WAIT.get();
+        boolean[] provisional = {false};
+        NO_LOGIN_SHELL_WAIT.set(provisional);
+        try {
+            work.run();
+        } finally {
+            if (before == null) {
+                NO_LOGIN_SHELL_WAIT.remove();
+            } else {
+                NO_LOGIN_SHELL_WAIT.set(before);
+                before[0] |= provisional[0];
+            }
+        }
+        return provisional[0];
+    }
+
+    /** What waits for the built PATH ({@link #whenAugmentedPathReady}); guarded by itself. */
+    private static final List<Runnable> WHEN_PATH_READY = new ArrayList<>();
+
+    /**
+     * Runs {@code then} once {@link #augmentedPath()} is built: now, on this thread, when it already is; else on the
+     * thread that builds it (never the FX thread), which this starts. One-shot. What it throws is logged and ignored.
+     */
+    public static void whenAugmentedPathReady(Runnable then) {
+        synchronized (WHEN_PATH_READY) {
+            if (!augmentedPathReady()) {
+                WHEN_PATH_READY.add(then);
+                warmAugmentedPathAsync();
+                return;
+            }
+        }
+        runQuietly(then);
+    }
+
+    /** Runs what was waiting for the PATH: called once {@link #cachedPath} is set. */
+    private static void runWhenPathReady() {
+        List<Runnable> waiting;
+        synchronized (WHEN_PATH_READY) {
+            if (WHEN_PATH_READY.isEmpty()) {
+                return;
+            }
+            waiting = List.copyOf(WHEN_PATH_READY);
+            WHEN_PATH_READY.clear();
+        }
+        waiting.forEach(ProcessRunner::runQuietly);
+    }
+
+    private static void runQuietly(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Work waiting for the PATH failed", e);
+        }
     }
 
     /**
@@ -703,7 +781,7 @@ public final class ProcessRunner {
     }
 
     /** TEST SEAM — forgets the built PATH, so the next {@link #augmentedPath()} builds it again. */
-    static void forgetAugmentedPathForTest() {
+    public static void forgetAugmentedPathForTest() {
         cachedPath = null;
         PATH_WARM_STARTED.set(false);
     }

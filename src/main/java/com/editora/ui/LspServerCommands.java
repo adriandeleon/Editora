@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import com.editora.lsp.JvmServerCommand;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.SpringBootServer;
 import com.editora.perf.ProbeCache;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /** The language server ids Editora knows and each one's configured command from {@link com.editora.config.Settings}. Pure. */
@@ -229,12 +231,24 @@ final class LspServerCommands {
         }
     }
 
-    /** Looks up, on the calling thread, every server's launch command for {@code s}: the launch's warm-up. */
+    /**
+     * Looks up, on the calling thread, every server's launch command for {@code s}: the launch's warm-up, which the
+     * first window waits for. A probe that looks on the PATH (ElixirLS's, say) is answered from the PATH known
+     * without the login shell rather than waiting for it (an interactive login shell can take most of a second), and
+     * is looked at again once the full PATH is built.
+     */
     static void prepareOwnCopies(Settings s, @Nullable Path configDir) {
         String jdk = s.getMavenJdkHome() == null ? "" : s.getMavenJdkHome();
-        commandsForAllServers(s)
-                .forEach((id, command) ->
-                        OWN_COPIES.prepare(new OwnCopyKey(id, command == null ? "" : command, configDir, jdk)));
+        List<OwnCopyKey> provisional = new ArrayList<>();
+        commandsForAllServers(s).forEach((id, command) -> {
+            OwnCopyKey key = new OwnCopyKey(id, command == null ? "" : command, configDir, jdk);
+            if (ProcessRunner.withoutLoginShellWait(() -> OWN_COPIES.prepare(key))) {
+                provisional.add(key);
+            }
+        });
+        if (!provisional.isEmpty()) {
+            ProcessRunner.whenAugmentedPathReady(() -> provisional.forEach(OWN_COPIES::prepare));
+        }
     }
 
     /** Looks at every kept launch command again, off the FX thread; {@code onChange} when one moved. */
