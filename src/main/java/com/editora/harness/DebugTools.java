@@ -367,14 +367,7 @@ final class DebugTools {
         if (f.path().isBlank()) {
             return "";
         }
-        String path;
-        try {
-            Path r = root.toAbsolutePath().normalize();
-            Path p = Path.of(f.path()).toAbsolutePath().normalize();
-            path = p.startsWith(r) ? r.relativize(p).toString().replace('\\', '/') : f.path();
-        } catch (RuntimeException e) {
-            path = f.path();
-        }
+        String path = ProjectPaths.relativeOr(root, f.path());
         return f.line() > 0 ? path + ":" + f.line() : path;
     }
 
