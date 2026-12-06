@@ -154,8 +154,6 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private Consumer<AcpJson.Location> onOpenLocation = l -> {};
     /** Whether the transcript keeps showing its end as it grows: false once the user scrolls up to read. */
     private boolean followTail = true;
-    /** Set while the panel itself moves the scroll position, so that is not taken for the user's scroll. */
-    private boolean scrolling;
     /** Permission requests not answered yet, oldest first. */
     private final List<AgentPermissionCard> pendingPermissions = new ArrayList<>();
     /** The clock a permission card's grace period is measured on (the coordinator's, a test seam). */
@@ -271,9 +269,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // The end stays in view as the transcript grows, until the user scrolls up to read: then what they read
         // stays where it is, and "Jump to latest" brings the end back.
         transcriptBox.heightProperty().addListener((obs, oldV, newV) -> keepScrollPosition(oldV.doubleValue()));
-        transcriptScroll.vvalueProperty().addListener((obs, oldV, newV) -> {
-            if (!scrolling) {
-                setFollowTail(atEnd());
+        // Only the user's own scrolling stops following the end: the wheel or a trackpad, the scroll bar, or the
+        // paging keys. A position the layout moves by itself (a reply re-rendered, old entries trimmed) is not the
+        // user reading back, and used to stop the transcript following its end in the middle of a reply.
+        transcriptScroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, e -> afterUserScroll());
+        transcriptScroll.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED, e -> afterUserScroll());
+        transcriptScroll.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            switch (e.getCode()) {
+                case PAGE_UP, PAGE_DOWN, HOME, END, UP, DOWN -> afterUserScroll();
+                default -> {}
             }
         });
         jumpButton.setText(tr("agent.jumpToLatest"));
@@ -300,6 +304,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // Chat convention: Enter sends, Shift+Enter inserts a newline; Esc stops an in-flight turn. While the @ or /
         // list shows, its keys go to it. Up at the start of the prompt (Down at its end) walks the prompts sent.
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onInputKey);
+        // The keymap's own editing keys (Emacs: C-a, C-e, C-f, C-b, M-f, C-k, C-y, …), as in every other prompt: the
+        // panel claims its keys, so the window's dispatcher does not run them here. Added after the prompt's filter,
+        // which claims what means something here first (Enter, the @ and / list, history).
+        com.editora.command.TextInputKeymap.installShared(input);
         input.textProperty().addListener((obs, was, now) -> updateSuggestions());
         input.caretPositionProperty().addListener((obs, was, now) -> updateSuggestions());
         input.focusedProperty().addListener((obs, was, now) -> {
@@ -820,27 +828,42 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return false;
     }
 
-    private void onInputKey(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown()) {
-            if (pasteAttachments(Clipboard.getSystemClipboard())) {
-                e.consume();
-                return;
-            }
+    /** The command the configured keymap binds {@code e}'s chord to ({@code nav.lineDown} for Emacs C-n), or null. */
+    private static @Nullable String keymapCommand(KeyEvent e) {
+        com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+        if (keymap == null) {
+            return null;
         }
+        String chord = com.editora.command.KeyDispatcher.chord(e);
+        return chord == null ? null : keymap.commandFor(chord);
+    }
+
+    private void onInputKey(KeyEvent e) {
+        String command = keymapCommand(e);
+        boolean paste = (e.isShortcutDown() && e.getCode() == KeyCode.V && !e.isShiftDown() && !e.isAltDown())
+                || "edit.paste".equals(command); // Emacs C-y too
+        if (paste && pasteAttachments(Clipboard.getSystemClipboard())) {
+            e.consume();
+            return;
+        }
+        // The keymap's line up/down (Emacs C-p/C-n) and cancel (C-g) do here what the arrows and Esc do.
+        boolean down = e.getCode() == KeyCode.DOWN || "nav.lineDown".equals(command);
+        boolean up = e.getCode() == KeyCode.UP || "nav.lineUp".equals(command);
+        boolean cancel = e.getCode() == KeyCode.ESCAPE || "edit.cancel".equals(command);
         if (suggestions.showing()) {
-            switch (e.getCode()) {
-                case DOWN -> suggestions.move(1);
-                case UP -> suggestions.move(-1);
-                case ENTER, TAB -> {
-                    if (e.isShiftDown() && e.getCode() == KeyCode.ENTER) {
-                        return;
-                    }
-                    suggestions.choose();
-                }
-                case ESCAPE -> suggestions.hide();
-                default -> {
+            if (down) {
+                suggestions.move(1);
+            } else if (up) {
+                suggestions.move(-1);
+            } else if (cancel) {
+                suggestions.hide();
+            } else if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.TAB) {
+                if (e.isShiftDown() && e.getCode() == KeyCode.ENTER) {
                     return;
                 }
+                suggestions.choose();
+            } else {
+                return;
             }
             e.consume();
             return;
@@ -852,7 +875,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         } else if (e.getCode() == KeyCode.ESCAPE && busy) {
             e.consume();
             onStop.run();
-        } else if (e.getCode() == KeyCode.UP && input.getCaretPosition() == 0 && historyAt > 0) {
+        } else if (up && input.getCaretPosition() == 0 && historyAt > 0) {
             e.consume();
             if (historyAt == history.size()) {
                 historyDraft = text;
@@ -860,9 +883,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             historyAt--;
             input.setText(history.get(historyAt));
             input.positionCaret(0);
-        } else if (e.getCode() == KeyCode.DOWN
-                && input.getCaretPosition() == text.length()
-                && historyAt < history.size()) {
+        } else if (down && input.getCaretPosition() == text.length() && historyAt < history.size()) {
             e.consume();
             historyAt++;
             input.setText(historyAt == history.size() ? historyDraft : history.get(historyAt));
@@ -1718,15 +1739,20 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return jumpButton.isVisible();
     }
 
+    /** After the user scrolled (once the scroll has moved the view): follow the end only if they are at it. */
+    private void afterUserScroll() {
+        javafx.application.Platform.runLater(this::userScrolled);
+    }
+
+    /** The user scrolled to where the view is now: it follows the end while that is in view. */
+    void userScrolled() {
+        setFollowTail(atEnd());
+    }
+
     /** Scrolls to the end and follows it again. */
     void scrollToEnd() {
         setFollowTail(true);
-        scrolling = true;
-        try {
-            transcriptScroll.setVvalue(transcriptScroll.getVmax());
-        } finally {
-            scrolling = false;
-        }
+        transcriptScroll.setVvalue(transcriptScroll.getVmax());
     }
 
     private void setFollowTail(boolean follow) {
@@ -1750,21 +1776,16 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * keeps the same text under the user's eyes (the scroll value is a fraction, so it would drift as it grows).
      */
     private void keepScrollPosition(double oldHeight) {
-        scrolling = true;
-        try {
-            if (followTail) {
-                transcriptScroll.setVvalue(transcriptScroll.getVmax());
-                return;
-            }
-            double viewport = transcriptScroll.getViewportBounds().getHeight();
-            double oldRange = oldHeight - viewport;
-            double newRange = transcriptBox.getHeight() - viewport;
-            if (oldRange > 0 && newRange > 0) {
-                double offset = transcriptScroll.getVvalue() / Math.max(1e-9, transcriptScroll.getVmax()) * oldRange;
-                transcriptScroll.setVvalue(Math.min(1, offset / newRange) * transcriptScroll.getVmax());
-            }
-        } finally {
-            scrolling = false;
+        if (followTail) {
+            transcriptScroll.setVvalue(transcriptScroll.getVmax());
+            return;
+        }
+        double viewport = transcriptScroll.getViewportBounds().getHeight();
+        double oldRange = oldHeight - viewport;
+        double newRange = transcriptBox.getHeight() - viewport;
+        if (oldRange > 0 && newRange > 0) {
+            double offset = transcriptScroll.getVvalue() / Math.max(1e-9, transcriptScroll.getVmax()) * oldRange;
+            transcriptScroll.setVvalue(Math.min(1, offset / newRange) * transcriptScroll.getVmax());
         }
     }
 
