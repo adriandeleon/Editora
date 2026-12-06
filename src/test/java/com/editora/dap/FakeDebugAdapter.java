@@ -1461,6 +1461,12 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public final List<Integer> terminatedThreads = new CopyOnWriteArrayList<>();
 
         @Override
+        public CompletableFuture<Void> terminate(org.eclipse.lsp4j.debug.TerminateArguments args) {
+            record("terminate");
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
         public CompletableFuture<Void> terminateThreads(org.eclipse.lsp4j.debug.TerminateThreadsArguments args) {
             record("terminateThreads");
             for (int id : args.getThreadIds()) {

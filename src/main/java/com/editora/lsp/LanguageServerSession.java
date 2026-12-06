@@ -1109,6 +1109,9 @@ final class LanguageServerSession implements LanguageClient {
                     // once a project is ready; this universal signal covers every server — and a clean file that
                     // never publishes a diagnostic — with a null message so it doesn't write to the echo area.
                     onStatus.accept("ServiceReady", null);
+                    // A launcher that spawns its server rather than exec'ing it (jdtls's Python script, a shell
+                    // shim): what it started is ended with it even once the launcher itself has died (M2, L10).
+                    ProcessRegistry.rememberDescendants(process);
                 })
                 .exceptionally(t -> {
                     LOG.log(Level.WARNING, "initialize failed", t);

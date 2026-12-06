@@ -561,6 +561,11 @@ public final class RunService {
         }
     }
 
+    /** The program's process while it runs, else null (it has not started, or has ended). */
+    public @Nullable Process process() {
+        return current;
+    }
+
     /** Final owner shutdown: stop the process and discard callbacks queued for a window that is closing. */
     public void shutdown() {
         shutDown = true;

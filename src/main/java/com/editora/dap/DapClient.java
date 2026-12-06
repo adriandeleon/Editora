@@ -1117,6 +1117,44 @@ public final class DapClient implements IDebugProtocolClient {
         }
     }
 
+    /**
+     * Wires the DAP launcher to an adapter in this process ({@code fromAdapter}/{@code toAdapter}, ended by closing
+     * {@code transport}: {@link com.editora.dap.jvm.JvmDebugServer#open}) and sends {@code initialize}. No port is
+     * opened, so no other local user can reach the adapter (M4). It starts no child sessions.
+     */
+    public CompletableFuture<Capabilities> connectStreams(
+            InputStream fromAdapter, OutputStream toAdapter, AutoCloseable transport, String adapterId) {
+        try {
+            if (disposed) {
+                transport.close();
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
+            }
+            streamTransport = transport;
+            closeOnDispose.add(transport);
+            if (disposed) {
+                transport.close();
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
+            }
+            this.adapterId = adapterId;
+            Launcher<IDebugProtocolServer> launcher = DSPLauncher.createClientLauncher(
+                    this, quietOnClose(fromAdapter), orderedWriter(toAdapter), executor, c -> c);
+            server = launcher.getRemoteProxy();
+            endpoint = launcher.getRemoteEndpoint();
+            watchTransport(launcher.startListening());
+            return timed(server.initialize(initArgs(adapterId, false, runsDebuggee)))
+                    .thenApply(c -> {
+                        this.capabilities = c;
+                        return c;
+                    });
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "Failed to wire an in-process debug adapter", e);
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    /** The in-process connection {@link #connectStreams} wired, closed when the transport is cut; else null. */
+    private volatile @Nullable AutoCloseable streamTransport;
+
     /** The ordered writer to the adapter; null until connected. */
     private volatile com.editora.lsp.@Nullable AsyncPipeWriter writer;
 
@@ -1142,10 +1180,20 @@ public final class DapClient implements IDebugProtocolClient {
             if (s != null) {
                 s.close(); // also releases the writer thread blocked in the socket write
             }
+            AutoCloseable streams = streamTransport;
+            if (streams != null) {
+                streams.close();
+            }
         } catch (Exception ignored) {
             // best effort
         }
         ProcessRegistry.killTree(adapterProcess);
+    }
+
+    /** Completes when the adapter subprocess has exited; at once when Editora did not start one. */
+    public CompletableFuture<?> adapterExited() {
+        Process p = adapterProcess;
+        return p == null ? CompletableFuture.completedFuture(null) : p.onExit();
     }
 
     /** Records the adapter subprocess (socket transports that spawn their own server, e.g. js-debug) so
@@ -1313,6 +1361,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     private CompletableFuture<Void> launchTimed(CompletableFuture<Void> future) {
         Duration wait = launchWait;
+        future.thenRun(() -> rememberProgram(true)); // most adapters have started the program when they answer
         return withTimeout(future, wait)
                 .exceptionallyCompose(e -> CompletableFuture.failedFuture(
                         e instanceof TimeoutException ? new NoAnswer(wait.toSeconds()) : e));
@@ -1393,6 +1442,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     @Override
     public void stopped(StoppedEventArguments args) {
+        rememberProgram(false);
         Integer tid = args.getThreadId();
         if (tid == null) {
             // threadId is optional: a stop that names none is of the thread that stopped last, else of the first the
@@ -1725,6 +1775,7 @@ public final class DapClient implements IDebugProtocolClient {
     /** A thread started or exited: the Threads view lists them again. */
     @Override
     public void thread(ThreadEventArguments args) {
+        rememberProgram(false); // a thread started: the program the adapter runs is up
         if (!disposed) {
             host.onThreadsChanged();
         }
@@ -1779,6 +1830,35 @@ public final class DapClient implements IDebugProtocolClient {
      * session whose adapter died (jdtls crashed) could not end that program, which then ran on with nothing
      * left to stop it.
      */
+    @Override
+    public void process(org.eclipse.lsp4j.debug.ProcessEventArguments args) {
+        rememberProgram(true); // the adapter says it started (or attached to) the program
+    }
+
+    /** When {@link #rememberProgram} last looked, so a burst of events walks the process table once. */
+    private volatile long rememberedAtNanos;
+
+    /**
+     * Notes the processes this session's adapter has started (its program, and theirs), so that ending the adapter
+     * ends them even once it has died ({@link ProcessRegistry#rememberDescendants}): a program a dead adapter had
+     * launched ran on, holding its port (LSP/DAP review 2026-12-06, M2). {@code always}: the answer to launch or a
+     * {@code process} event, each once a session; otherwise (a stop, a thread starting) at most once a second. The
+     * walk runs off this thread.
+     */
+    private void rememberProgram(boolean always) {
+        DapClient owner = root == null ? this : root;
+        Process adapter = owner.adapterProcess;
+        if (adapter == null || disposed) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (!always && now - owner.rememberedAtNanos < TimeUnit.SECONDS.toNanos(1)) {
+            return;
+        }
+        owner.rememberedAtNanos = now;
+        ProcessRegistry.rememberDescendants(adapter);
+    }
+
     @JsonNotification("processid")
     public void processId(ProcessIdNotification args) {
         if (args != null && args.processId > 0 && !disposed) {
@@ -3327,6 +3407,10 @@ public final class DapClient implements IDebugProtocolClient {
             releaseBeforeDetach = false; // once: the dispose that follows detaches
             awaitRelease(s);
         }
+        if (terminateFirst && !disposed && s != null) {
+            terminateFirst = false; // once: the disconnect that follows ends the session (D13: was skipped here)
+            awaitTerminate(s);
+        }
         CompletableFuture<Void> disconnect = beginDispose(false);
         if (disconnect != null) {
             finishDispose(disconnect);
@@ -3345,7 +3429,7 @@ public final class DapClient implements IDebugProtocolClient {
         IDebugProtocolServer s = server;
         if (releaseBeforeDetach && !disposed && s != null) {
             releaseBeforeDetach = false; // once: the dispose that follows detaches
-            Thread.ofPlatform().daemon().name("dap-release").start(() -> {
+            inBackground("dap-release", () -> {
                 awaitRelease(s);
                 disposeInBackground();
             });
@@ -3353,28 +3437,43 @@ public final class DapClient implements IDebugProtocolClient {
         }
         if (terminateFirst && !disposed && s != null) {
             terminateFirst = false; // once: the dispose that follows disconnects
-            CompletableFuture<Void> terminated;
-            try {
-                terminated = s.terminate(new TerminateArguments());
-            } catch (RuntimeException e) {
-                terminated = CompletableFuture.completedFuture(null);
-            }
-            CompletableFuture<Void> answer = terminated;
-            Thread.ofPlatform().daemon().name("dap-terminate").start(() -> {
-                try {
-                    answer.get(TERMINATE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException | TimeoutException e) {
-                    // refused, or not answered in time: disconnect and end it anyway
-                }
+            inBackground("dap-terminate", () -> {
+                awaitTerminate(s);
                 disposeInBackground();
             });
             return;
         }
         CompletableFuture<Void> disconnect = beginDispose(true);
         if (disconnect != null) {
-            Thread.ofPlatform().daemon().name("dap-dispose").start(() -> finishDispose(disconnect));
+            inBackground("dap-dispose", () -> finishDispose(disconnect));
+        }
+    }
+
+    /**
+     * Runs a step of ending the session on a daemon thread that quitting waits for (bounded): stopped mid-way by the
+     * JVM exiting, a Flutter app was left running on its device and a remote program stopped at a breakpoint with
+     * nobody to resume it (LSP/DAP review 2026-12-06, D13).
+     */
+    private static void inBackground(String name, Runnable step) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        ProcessRegistry.cleanupUnderway(done);
+        Thread.ofPlatform().daemon().name(name).start(() -> {
+            try {
+                step.run();
+            } finally {
+                done.complete(null);
+            }
+        });
+    }
+
+    /** Asks the adapter to end the program ({@code terminate}), waiting {@link #TERMINATE_WAIT_MILLIS} at most. */
+    private static void awaitTerminate(IDebugProtocolServer s) {
+        try {
+            s.terminate(new TerminateArguments()).get(TERMINATE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            // refused, or not answered in time: disconnect and end it anyway
         }
     }
 
