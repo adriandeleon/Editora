@@ -512,7 +512,10 @@ public enum ConfigSchema {
                     // v201→202: + agentProvider, agentEndpoint, agentModel, agentCostCapUsd — the Editora Agent's
                     // own settings (its key lives in the vault). Additive: absent is the default (DeepSeek, its
                     // endpoint and default model, a $0.50 cap per chat).
-                    Map.entry(201, (Migration) ConfigMigrations::identity)),
+                    Map.entry(201, (Migration) ConfigMigrations::identity),
+                    // v202→203: + springBootLspCommand ("" = not installed) and springBootLspEnabled (on) — the
+                    // Spring Boot language server for application.properties/.yml. Additive: absent is the default.
+                    Map.entry(202, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
@@ -624,7 +627,9 @@ public enum ConfigSchema {
                     // v40→41: + projectMapNoCallerCards (additive; absent means a stop opens its callers' cards too)
                     Map.entry(40, ConfigMigrations::identity),
                     // v41→42: + projectMapCardLimit (additive; absent or 0 means the default of eight cards)
-                    Map.entry(41, ConfigMigrations::identity))),
+                    Map.entry(41, ConfigMigrations::identity),
+                    // v42→43: + card groups (a card's group, the groups' colours, a working set's colour; additive)
+                    Map.entry(42, ConfigMigrations::identity))),
     // v1 → v2: Bookmark gained `mnemonic` (additive; absent ⇒ none). The bump is what makes an older build
     // set the file aside rather than rewrite it without the field.
     BOOKMARKS(BookmarkStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),

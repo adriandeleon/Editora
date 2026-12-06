@@ -45,6 +45,67 @@ final class ProjectMapWorkingSets {
         // Its lists of sets are a pick away from the keyboard too (KBD-01, MENU-05).
         MapButtonCommands.bind(view, "projectMap.showWorkingSet", () -> pick(false));
         MapButtonCommands.bind(view, "projectMap.deleteWorkingSet", () -> pick(true));
+        MapButtonCommands.bind(view, "projectMap.addWorkingSet", this::pickToAdd);
+    }
+
+    /** Add Working Set to Map…: the folder's sets, the one picked added beside the cards open (round 4, item 5). */
+    private void pickToAdd() {
+        Path root = view.root;
+        List<ProjectMapWorkingSet> mine = root != null && Vfs.isLocal(root) ? forRoot() : List.of();
+        view.pick(
+                "projectMap.addWorkingSet",
+                mine.stream().map(ProjectMapWorkingSet::getName).toList(),
+                -1,
+                index -> add(mine.get(index).getName()));
+    }
+
+    /**
+     * Add to Map: the set {@code name}'s cards open beside the cards open now, as a group named after it, in its
+     * colour; nothing else of the Map changes ({@link ProjectMapView#viewsAdd}). False when there is no such set.
+     */
+    boolean add(String name) {
+        int index = indexOf(name);
+        if (index < 0) {
+            return false;
+        }
+        ProjectMapWorkingSet set = sets.get(index);
+        view.viewsAdd(copyOf(set.getState()), set.getName(), set.getColour());
+        return true;
+    }
+
+    /**
+     * Save Group: the card group {@code group}'s cards saved as the working set of that name — replaced where it
+     * stands, it being where the group came from, else added — with the group's colour. The rest of the view (the
+     * open folders, zoom and pan) is the Map's now. False when nothing was saved.
+     */
+    boolean saveGroup(String group) {
+        ProjectMapState state = view.bearingsState();
+        if (state == null || group.isBlank()) {
+            return false;
+        }
+        state.setHistory(List.of());
+        state.setHistoryIndex(-1);
+        state.setCards(state.getCards().stream()
+                .filter(card -> group.equals(card.getGroup()))
+                .toList());
+        Integer colour = state.getGroupColours().get(group);
+        state.setGroupColours(colour == null ? java.util.Map.of() : java.util.Map.of(group, colour));
+        int index = indexOf(group);
+        ProjectMapWorkingSet saved =
+                new ProjectMapWorkingSet(index >= 0 ? sets.get(index).getName() : group, state);
+        saved.setColour(colour == null ? -1 : colour);
+        if (index >= 0) {
+            sets.set(index, saved);
+            view.onStatus.accept(tr("project.map.status.workingSet.updated", saved.getName()));
+        } else if (forRoot().size() >= MAX_SETS) {
+            view.onStatus.accept(tr("project.map.status.workingSet.full", MAX_SETS));
+            return false;
+        } else {
+            sets.add(saved);
+            view.onStatus.accept(tr("project.map.status.workingSet.saved", saved.getName()));
+        }
+        changed();
+        return true;
     }
 
     /** Show Working Set… ({@code delete} false) and Delete Working Set…: the folder's sets, the one picked shown or deleted. */
@@ -103,6 +164,7 @@ final class ProjectMapWorkingSets {
         } else if (mine.isEmpty()) {
             items.add(disabled(tr("project.map.workingSets.none")));
         }
+        Menu adds = new Menu(tr("project.map.workingSets.add")); // beside what is open, as a group (round 4, item 5)
         Menu delete = new Menu(tr("project.map.workingSets.delete"));
         delete.getStyleClass().add("danger"); // a destructive row reads red, and so does each set under it
         for (ProjectMapWorkingSet set : mine) {
@@ -110,6 +172,11 @@ final class ProjectMapWorkingSets {
             show.setMnemonicParsing(false);
             show.setOnAction(event -> show(set.getName()));
             items.add(show);
+            MenuItem add =
+                    new MenuItem(set.getName(), set.getColour() >= 0 ? MapCards.colourSwatch(set.getColour()) : null);
+            add.setMnemonicParsing(false);
+            add.setOnAction(event -> add(set.getName()));
+            adds.getItems().add(add);
             MenuItem remove = new MenuItem(set.getName());
             remove.setMnemonicParsing(false);
             remove.getStyleClass().add("danger");
@@ -118,6 +185,7 @@ final class ProjectMapWorkingSets {
         }
         if (!mine.isEmpty()) {
             items.add(new SeparatorMenuItem());
+            items.add(adds);
             items.add(delete);
         }
         menu.getItems().setAll(items);
@@ -287,6 +355,7 @@ final class ProjectMapWorkingSets {
             cards.add(card.copy()); // its caret and answers too (gap 9)
         }
         copy.setCards(cards);
+        copy.setGroupColours(state.getGroupColours());
         return copy;
     }
 }

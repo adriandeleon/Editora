@@ -1,0 +1,10 @@
+# The "dev" profile. YAML keys complete and are checked the same way as in application.properties.
+server:
+  port: 8081
+logging:
+  level:
+    com.example.greeting: debug
+spring:
+  application:
+    # Reported: Spring Boot's key is spring.application.name.
+    title: greeting-dev

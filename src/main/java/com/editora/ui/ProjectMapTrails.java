@@ -802,6 +802,21 @@ final class ProjectMapTrails {
         return plays.get();
     }
 
+    /** The name an unsaved trail plays under (an agent's tour); no file of it is ever written. */
+    static final String UNSAVED = "agent-tour";
+
+    /**
+     * Plays {@code trail} without a file: an agent's walk through the code, from its first stop. It is read-only (its
+     * ✎ is off) and is gone once closed or replaced. False when it cannot be played (no local folder on the Map).
+     */
+    boolean playUnsaved(MapTrails.Trail trail) {
+        Path root = root();
+        if (root == null) {
+            return false;
+        }
+        return play(new MapTrails.Listed(UNSAVED, MapTrails.folderFor(root).resolve(UNSAVED), trail, null, true), 0);
+    }
+
     /** Plays {@code listed} from its stop {@code index}; false when it cannot be played. */
     private boolean play(MapTrails.Listed listed, int index) {
         MapTrails.Trail trail = listed.trail();

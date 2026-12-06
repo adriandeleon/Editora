@@ -125,6 +125,30 @@ class LspSharedServerFxTest {
         assertEquals(2, servers.get(0).opened.size(), "both windows' documents are open on it");
     }
 
+    @Test
+    void aRestartNobodyAskedForWaitsForTheDebugSessionInsideTheServerInEitherWindow() throws Exception {
+        Path one = javaFile("A.java");
+        a.openDocument(one, root, "java", "class A {}");
+        b.openDocument(javaFile("B.java"), root, "java", "class B {}");
+        var ranNow = new AtomicBoolean();
+        assertTrue(b.afterDebugSessions("java", () -> ranNow.set(true)), "no debug session: at once");
+        assertTrue(ranNow.get());
+
+        Runnable lease = a.retain(one); // a Java debug session in window A runs inside the shared jdtls
+        assertTrue(a.heldByDebug("java"));
+        assertTrue(b.heldByDebug(null), "window B sees it: a restart there would end it too (M1)");
+        var ranLater = new AtomicBoolean();
+        assertFalse(b.afterDebugSessions("java", () -> ranLater.set(true)), "deferred");
+        drainFx();
+        assertFalse(ranLater.get(), "not while the debug session runs");
+
+        lease.run(); // the debug session ends
+        awaitFx(ranLater::get, "the restart runs once it has ended");
+        assertFalse(a.heldByDebug("java"));
+        lease.run(); // a handle released twice counts once
+        assertFalse(b.heldByDebug(null));
+    }
+
     /**
      * Doctor's Update replaces the install folder: the server stops in every window, and none starts it again
      * until the install is done. It stopped only in the window that clicked Update.

@@ -31,6 +31,59 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public com.editora.dap.@org.jspecify.annotations.Nullable DapManager debugManager() {
+        return mc.debugCoordinator == null
+                ? null
+                : mc.debugCoordinator.sessions().focused().dap;
+    }
+
+    @Override
+    public boolean breakpointsOn(java.nio.file.Path file) {
+        return mc.debugCoordinator != null && mc.debugCoordinator.mapFollow.cardBreakpointsOn(file);
+    }
+
+    @Override
+    public java.util.Set<Integer> breakpointLines(java.nio.file.Path file) {
+        return mc.debugCoordinator == null
+                ? java.util.Set.of()
+                : java.util.Set.copyOf(
+                        mc.debugCoordinator.mapFollow.cardBreakpoints(file).keySet());
+    }
+
+    @Override
+    public void toggleBreakpoint(java.nio.file.Path file, int line, String text) {
+        if (mc.debugCoordinator != null) {
+            mc.debugCoordinator.mapFollow.toggleCardBreakpoint(file, line, text);
+        }
+    }
+
+    @Override
+    public @org.jspecify.annotations.Nullable String showMapTour(
+            String title, java.util.List<com.editora.mcp.McpBridge.MapStop> stops) {
+        java.nio.file.Path root = mc.projectRoot();
+        if (root == null) {
+            return "No project is open: the Project Map shows a project.";
+        }
+        java.nio.file.Path base = root.toAbsolutePath().normalize();
+        java.util.List<com.editora.config.MapTrails.Stop> made = new java.util.ArrayList<>();
+        for (com.editora.mcp.McpBridge.MapStop s : stops) {
+            java.nio.file.Path file =
+                    java.nio.file.Path.of(s.path()).toAbsolutePath().normalize();
+            if (!file.startsWith(base)) {
+                return s.path() + " is outside the project.";
+            }
+            made.add(new com.editora.config.MapTrails.Stop(
+                    base.relativize(file).toString(), "", s.startLine(), s.endLine(), s.title(), s.note()));
+        }
+        mc.projectPanel.openMapWindow(true);
+        boolean plays = mc.projectPanel
+                .mapView()
+                .trails
+                .playUnsaved(new com.editora.config.MapTrails.Trail(com.editora.config.MapTrails.VERSION, title, made));
+        return plays ? null : "The Project Map could not show it (it shows local project folders only).";
+    }
+
+    @Override
     public void revealEditor() {
         mc.revealEditorBesideAgent();
     }

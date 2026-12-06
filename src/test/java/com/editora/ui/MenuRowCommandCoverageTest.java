@@ -38,6 +38,11 @@ class MenuRowCommandCoverageTest {
                     "AgentPanel",
                     1,
                     "Copy on a reply or prompt copies that one (agent.copyLastAnswer copies the latest from the keys)"),
+            allow(
+                    "AgentSessionsSidebar",
+                    3,
+                    "a chat's Open, Rename and Delete act on that row: Enter, F2 and Delete on the selected row do the"
+                            + " same"),
             allow("BufferSpell", 3, "two disabled placeholders; a suggestion names a word (spell.correctWord)"),
             allow("SnippetSession", 1, "the choice list of a snippet placeholder: a picker"),
             allow("TerminalView", 1, "the menu's row helper: the window ties each row (setRowTagger)"),
@@ -88,7 +93,11 @@ class MenuRowCommandCoverageTest {
                     "ProjectMapView",
                     9,
                     "rows marked by MapMenuCommands; the options are marked where the menu is built"),
-            allow("ProjectMapWorkingSets", 3, "a working set's rows name it: projectMap commands pick a set"),
+            allow(
+                    "ProjectMapWorkingSets",
+                    4,
+                    "a working set's rows name it: projectMap commands pick a set (show, add to the map, delete)"),
+            allow("MapCards", 1, "a card group's Colour ▸ rows name a colour: projectMap.groupColour picks one"),
             allow("RemoteCoordinator", 1, "an ssh-config host fills the Connect form's field (a value in a dialog)"),
             allow("RunConfigurationsWindow", 2, "an npm script fills a field of the editing window; a placeholder"),
             allow("StructurePanel", 1, "a symbol kind, in the drop-down structure.filterKinds opens"),

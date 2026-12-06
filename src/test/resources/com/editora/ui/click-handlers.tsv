@@ -41,6 +41,7 @@ com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom previ
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
 com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)
+com/editora/ui/AgentSessionsSidebar.java	this	setOnMouseClicked	a ListCell (a Control): Enter on the selected row does the same
 com/editora/ui/AgentSuggestions.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter or Tab in the Agent prompt chooses the selected row, as the click does
 com/editora/ui/BookmarksPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/BranchPopup.java	more	setOnMouseClicked	a Button (a Control)
@@ -78,6 +79,7 @@ com/editora/ui/MacroCoordinator.java	scene	addEventFilter	scene filter that reco
 com/editora/ui/MacroSettingsPane.java	commands	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/MapCallStack.java	this	addEventHandler	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/MapCardGutter.java	chevron	setOnMouseClicked	a card gutter's fold chevron; view.toggleFold / view.fold / view.unfold typed in the card are the keyboard path
+com/editora/ui/MapCardSets.java	chip	addEventHandler	drags a card group by its chip; not an action (the chip's Enter or context menu opens its menu, Alt+arrows move the group, projectMap.groupTidy and the group commands act on it)
 com/editora/ui/MapFloatingCard.java	resizeGrip	addEventHandler	resizes the card by dragging; not an action (projectMap.cardZoomIn and projectMap.cardZoomOut scale it from the keyboard)
 com/editora/ui/MapFloatingCard.java	this	addEventFilter	a press raises the card; focus does the same (focusWithin)
 com/editora/ui/MapFloatingCard.java	titleBar	addEventHandler	drags the card; not an action (projectMap.cardClose, projectMap.cardPin and the other card commands act on it from the keyboard)

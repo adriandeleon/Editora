@@ -80,6 +80,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -1772,6 +1773,66 @@ class LspCoordinatorCommandsFxTest {
                 String.valueOf(fx.host.statuses));
         assertFalse(FxTestSupport.callOnFx(b::isLspActive), "its tabs are no longer served");
         assertEquals("unknownMethod", LspCoordinator.methodLabel("unknownMethod"));
+    }
+
+    @Test
+    void aServerErrorMessageIsSaidAsAnError() throws Exception {
+        fx.open("A.java", SOURCE);
+        fx.run(() -> fx.coordinator.onServerStatus(
+                "java", root, com.editora.lsp.LspManager.MESSAGE_ERROR, "Failed to load workspace"));
+        assertEquals(
+                tr("status.lsp.server", tr("install.lang.java"), "Failed to load workspace"),
+                fx.host.lastError(),
+                "kept as an error, not flashed by as a progress line (M16)");
+    }
+
+    @Test
+    void restartingTheServersUnderADebugSessionAsksFirst() throws Exception {
+        fx.open("A.java", SOURCE);
+        Path file = root.resolve("A.java");
+        int sessions = fx.fakes.size();
+        Runnable lease = FxTestSupport.callOnFx(() -> fx.manager.retain(file)); // a Java debug session runs in it
+        var asked = new java.util.ArrayList<String>();
+        Confirm.answerWith(q -> {
+            asked.add(q.message());
+            return false;
+        });
+        try {
+            fx.run(() -> fx.coordinator.restartServers());
+            assertEquals(List.of(tr("dialog.lsp.restartDuringDebug.message")), asked);
+            assertEquals(tr("status.lsp.restartKept"), fx.host.lastStatus(), "kept: the debug session goes on (M1)");
+            assertTrue(FxTestSupport.callOnFx(() -> fx.manager.isManaged(file)));
+            assertEquals(sessions, fx.fakes.size(), "no new server was started");
+        } finally {
+            Confirm.answerWith(null);
+            lease.run();
+        }
+        asked.clear();
+        fx.run(() -> fx.coordinator.restartServers());
+        assertTrue(asked.isEmpty(), "no debug session: no question");
+        assertEquals(tr("status.lsp.restarted"), fx.host.lastStatus());
+    }
+
+    @Test
+    void aServerGivenUpOnOneProjectKeepsServingAnother() throws Exception {
+        Files.createDirectories(root.resolve("a"));
+        Files.createDirectories(root.resolve("b"));
+        Files.writeString(root.resolve("a/pom.xml"), "<project/>");
+        Files.writeString(root.resolve("b/pom.xml"), "<project/>");
+        EditorBuffer a = fx.open("a/A.java", "class A {}\n");
+        EditorBuffer b = fx.open("b/B.java", "class B {}\n");
+        Path rootA = FxTestSupport.callOnFx(() -> fx.manager.sessionRoot(root.resolve("a/A.java")));
+        Path rootB = FxTestSupport.callOnFx(() -> fx.manager.sessionRoot(root.resolve("b/B.java")));
+        assertNotEquals(rootA, rootB, "precondition: one java server per project");
+
+        fx.run(() -> fx.coordinator.onRequestError("java", rootA, "textDocument/hover", "NPE in hover", true, true));
+        fx.quiesce();
+
+        assertFalse(FxTestSupport.callOnFx(a::isLspActive), "the failing project's tabs are no longer served");
+        assertTrue(
+                FxTestSupport.callOnFx(() -> fx.manager.isManaged(root.resolve("b/B.java"))),
+                "the healthy project's server was not stopped with it (LSP/DAP review H3)");
+        assertTrue(FxTestSupport.callOnFx(b::isLspActive));
     }
 
     // --- project-level problems after an import ------------------------------------

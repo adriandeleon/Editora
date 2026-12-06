@@ -20,7 +20,7 @@ debugging) is on that language's page: [Java](/docs/java),
 [Python](/docs/python), [JavaScript & TypeScript](/docs/javascript-typescript),
 [HTML](/docs/html), [CSS & JSON](/docs/html-css-json), [XML & pom.xml](/docs/xml),
 [Shell & Bash](/docs/shell), [Kotlin](/docs/kotlin), [Groovy](/docs/groovy),
-[Scala](/docs/scala), [Clojure](/docs/clojure), [Go](/docs/go),
+[Spring Boot](/docs/spring-boot), [Scala](/docs/scala), [Clojure](/docs/clojure), [Go](/docs/go),
 [Rust](/docs/rust), [C & C++](/docs/c-cpp), [C#](/docs/csharp),
 [Ruby](/docs/ruby), [PHP](/docs/php), [Elixir](/docs/elixir),
 [PowerShell](/docs/powershell), [Dart](/docs/dart), [Lua](/docs/lua) and
@@ -63,9 +63,22 @@ one with nothing to say. The error is logged with the server's own detail, and
 the first failure of each request kind is announced in the status bar, such as
 `lemminx-maven: internal error on hover — see the log`. Hover then says
 *Hover failed: …* with the reason instead of "No documentation at the caret".
-Three failures in a row with no good answer between them stop the server: the
-status bar says so, Doctor shows the server as a warning with the reason, and
-*LSP: Restart Language Servers* (`lsp.restartServers`) tries it again.
+Three internal errors in a row with no good answer between them stop the
+server for that project only: the same server on another project keeps
+running. The status bar says so, Doctor shows the server as a warning with the
+reason, and *LSP: Restart Language Servers* (`lsp.restartServers`) tries it
+again. An answer that only says the request's position is out of date (which a
+fast edit can cause) or that the server lacks the feature is announced, but
+never stops the server.
+
+A server that sends an error message of its own, such as rust-analyzer's
+*Failed to load workspace*, shows it as an error and keeps it in the Message
+Log, rather than as a status line the next one replaces.
+
+A Java debug session runs inside the Java language server. *Restart Language
+Servers* asks before it ends one, and a restart Editora would make on its own
+(after installing Lombok, or when the debugger's bundle changes) waits until
+the debug session ends.
 
 ## Servers are auto-detected, never bundled
 
@@ -229,6 +242,7 @@ not [trusted](/docs/trusted-folders), Editora holds that back:
 | Java (jdtls) | Starts without the Maven or Gradle build. Syntax checks, the JDK's types and navigation within the file still work. |
 | Kotlin | Waits when the folder has a `pom.xml`, `build.gradle(.kts)` or `settings.gradle(.kts)`. |
 | Groovy | Waits when the folder, or a folder one level down, has a Gradle or Maven build (or its wrapper) or a `.bsp` folder, or a parent folder has a `settings.gradle(.kts)`: the server resolves the build's dependencies when it starts. |
+| Spring Boot | Not used: a Spring Boot `application.properties` or `.yml` stays on its plain language's server. The server builds the project's Maven model, or its Gradle model, which runs the build scripts. |
 | Scala (Metals) | Waits when the folder has a `build.sbt`, `build.sc`, `build.mill`, `build.mill.yaml` or `project.scala`, or a `.bsp` or `.bloop` folder. |
 | Rust (rust-analyzer) | Waits when the folder or any folder one level down (dot folders and `build/` included) has a `Cargo.toml` or `rust-project.json`, or a parent folder has one. |
 | Ruby (Ruby LSP) | Always waits: the server loads every Ruby LSP add-on (`ruby_lsp/**/addon.rb`) anywhere in the folder, and runs Bundler on a `Gemfile` here or in a parent folder. |

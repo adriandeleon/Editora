@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  * server failing every request inside itself (the lemminx-maven bundle without its {@code provided} jars) shipped
  * unnoticed. Now a server-side fault — {@code InternalError} (-32603), {@code InvalidParams} (-32602),
  * {@code MethodNotFound} (-32601) — is logged with the server's {@code data} (where lemminx puts the stack trace),
- * announced once per server and method in the echo area, and counted: {@link #CONSECUTIVE_LIMIT} such errors
+ * announced once per server and method in the echo area, and an {@code InternalError} is counted:
+ * {@link #CONSECUTIVE_LIMIT} of them
  * in a row with no successful answer in between mark the server as failing, which the coordinator treats like
  * a start that failed. A successful answer resets the count; a restart forgets the server.
  *
@@ -89,10 +90,32 @@ final class RequestErrorTracker {
         return "";
     }
 
-    /** Records a server fault of {@code method} on {@code serverKey} and says what to do about it. */
+    /**
+     * Whether a fault with {@code code} counts toward giving the server up. Only {@code InternalError} does: an
+     * {@code InvalidParams} follows a position a fast edit made stale, and a {@code MethodNotFound} is one feature
+     * the server lacks. Either is said, but stopping the server for it took its diagnostics and every other
+     * feature with it (LSP/DAP review 2026-12-06, H3). Pure.
+     */
+    static boolean countsTowardFailing(int code) {
+        return code == ResponseErrorCode.InternalError.getValue();
+    }
+
+    /** Records an {@code InternalError} of {@code method} on {@code serverKey}; see {@link #onError(String, String, int)}. */
     synchronized Verdict onError(String serverKey, String method) {
+        return onError(serverKey, method, ResponseErrorCode.InternalError.getValue());
+    }
+
+    /**
+     * Records a server fault with {@code code} of {@code method} on {@code serverKey} and says what to do about it.
+     * A fault that does not {@linkplain #countsTowardFailing count} is announced but leaves the run as it was.
+     */
+    synchronized Verdict onError(String serverKey, String method, int code) {
         State s = byServer.getOrDefault(serverKey, new State(new HashSet<>(), 0));
         boolean announce = s.announced().add(method);
+        if (!countsTowardFailing(code)) {
+            byServer.put(serverKey, s);
+            return new Verdict(announce, false);
+        }
         int consecutive = s.consecutive() + 1;
         byServer.put(serverKey, new State(s.announced(), consecutive));
         return new Verdict(announce, consecutive == CONSECUTIVE_LIMIT);

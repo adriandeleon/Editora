@@ -118,15 +118,9 @@ class MapCardCostFxTest {
 
             FxTestSupport.runOnFx(() -> view.cards.closeAll());
             OnFx.pulses(120);
-            // A card's queued work on the cards' shared loader (two threads every window and every earlier test class
-            // shares) holds it until it runs: in a JVM other classes loaded, it ran after one look and 19 of 24
-            // closed cards were still held. A leak holds them for good; waiting out the queue lets go of the rest.
+            // One look: a closed card has nothing left to wait for. (19 of 24 held here was the map's card area
+            // dropped from its scene's dirty list by an icon snapshot inside a layout pass: MapIconSnapshotFxTest.)
             long alive = reachable(refs);
-            for (long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-                    alive > 0 && System.nanoTime() < until; ) {
-                OnFx.pulses(30);
-                alive = reachable(refs);
-            }
             report("cards_reachable_after_close", alive, 0);
             assertEquals(0, alive, "a closed card is still reachable: every card opened leaks its editor");
             assertWithin("MB of live heap per open Map card", heapPerCard, HEAP_MB_PER_CARD);

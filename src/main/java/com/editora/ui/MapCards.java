@@ -43,6 +43,7 @@ import javafx.util.Duration;
 
 import com.editora.config.PersonalNote;
 import com.editora.dap.DapModels;
+import com.editora.editor.RowReasons;
 import com.editora.lsp.InlayHintFilter;
 import com.editora.perf.OffFx;
 import com.editora.text.FoldRegions;
@@ -162,6 +163,15 @@ final class MapCards {
         default boolean callerCards() {
             return false;
         }
+
+        /** The card groups changed: the workspace remembers them. */
+        default void groupsChanged() {}
+
+        /** Move to Group…: {@code card} into a group on the canvas, or a new one the user names. */
+        default void pickGroupFor(ProjectMapPreview card) {}
+
+        /** Save Group: {@code group} saved as a working set of its own (round 4, item 5). */
+        default void saveGroup(String group) {}
 
         /** Whether an AI provider is set up and answers (the cards' Explain with AI; round 3, item 7). */
         default boolean aiAvailable() {
@@ -283,6 +293,8 @@ final class MapCards {
     private final Pane canvasHost;
     /** Linked reference cards: the result cards a card's question opened, and the edges to them (explore 5). */
     final MapCardLinks links;
+    /** The card groups on the canvas: several working sets at once (Map gaps round 4, item 5). */
+    final MapCardSets sets;
 
     final Canvas previewConnectorCanvas = new Canvas(1, 1);
     /** Each code card's connector as last drawn, by key. For tests. */
@@ -396,6 +408,60 @@ final class MapCards {
         cardDiskRefresh.setOnFinished(event -> refreshCards(false));
         cardPoll.setOnFinished(event -> refreshCards(true));
         links = new MapCardLinks(linksCards(), structure, canvasHost, previewConnectorCanvas);
+        sets = new MapCardSets(setsHost());
+    }
+
+    /** What the card groups need of the cards. */
+    private MapCardSets.Host setsHost() {
+        return new MapCardSets.Host() {
+            @Override
+            public List<ProjectMapPreview> openCards() {
+                return List.copyOf(previews.values());
+            }
+
+            @Override
+            public double[] drawnBounds(ProjectMapPreview card) {
+                return cardFootprint(card);
+            }
+
+            @Override
+            public double zoom() {
+                return host.zoom();
+            }
+
+            @Override
+            public Pane canvasHost() {
+                return canvasHost;
+            }
+
+            @Override
+            public void move(List<ProjectMapPreview> cards, double dx, double dy) {
+                moveCards(cards, dx, dy);
+            }
+
+            @Override
+            public List<MenuItem> groupMenu(String group) {
+                return MapCards.this.groupMenu(group);
+            }
+
+            @Override
+            public void changed() {
+                repaintPreviewConnectors();
+                host.groupsChanged();
+            }
+        };
+    }
+
+    /** Moves {@code cards} by {@code dx}, {@code dy}, what is stuck on them with them; the connectors follow. */
+    void moveCards(List<? extends Region> cards, double dx, double dy) {
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+            return;
+        }
+        for (Region card : cards) {
+            card.relocate(card.getLayoutX() + dx, card.getLayoutY() + dy);
+            ProjectMapPreview.announceGeometry(card, cardScale(card));
+        }
+        canvasHost.requestLayout(); // the connectors follow, and the workspace remembers the new places
     }
 
     /** What the linked reference cards need of the cards. */
@@ -1810,7 +1876,10 @@ final class MapCards {
     /** Every open card, the most recently used first. */
     List<OpenCard> openCards() {
         List<OpenCard> open = new ArrayList<>();
-        previews.forEach((key, card) -> open.add(new OpenCard(key, card, card.title(), false)));
+        previews.forEach((key, card) -> {
+            String group = sets.groupOf(card);
+            open.add(new OpenCard(key, card, group == null ? card.title() : group + " › " + card.title(), false));
+        });
         notePreviews.forEach((key, card) -> open.add(new OpenCard(key, card, card.title(), true)));
         ProjectMapOverviewCard overview = overviewCard;
         Path root = host.root();
@@ -2718,6 +2787,8 @@ final class MapCards {
         previews.put(path, preview);
         cardTouches.put(preview, ++cardTouchSequence);
         canvasHost.getChildren().add(preview);
+        sets.inherit(links.sourceOf(path), preview); // opened from a grouped card: it joins that card's group
+        preview.setGroupMenu(() -> cardGroupMenu(preview));
         return preview;
     }
 
@@ -3333,6 +3404,16 @@ final class MapCards {
         }
     }
 
+    /** The cards' area: its width, then its height, in pixels — where a card is kept. */
+    double[] area() {
+        return new double[] {canvasHost.getWidth(), canvasHost.getHeight()};
+    }
+
+    /** How many more code or note cards fit under the bound without closing one. */
+    int roomForCards() {
+        return Math.max(0, maxCards - previews.size() - notePreviews.size());
+    }
+
     /** The most code and note cards open at once: ⋯ → Most Open Cards, {@link #MAX_OPEN_PREVIEWS} by default. */
     int maxCards() {
         return maxCards;
@@ -3537,6 +3618,7 @@ final class MapCards {
         }
         boolean focused = focusReturnsFrom(preview);
         previews.entrySet().removeIf(entry -> entry.getValue() == preview);
+        sets.cardClosed(preview);
         cardTouches.remove(preview);
         pinnedCards.remove(preview);
         cardColumnCards.remove(preview);
@@ -3582,6 +3664,7 @@ final class MapCards {
         cardsGitRequests.clear();
         List<ProjectMapPreview> open = List.copyOf(previews.values());
         open.forEach(host::cardClosed);
+        sets.clear(); // the groups go with their cards, which they no longer hold (round 4, item 5)
         previews.clear();
         List<CardAttachment> stuck = allAttachments();
         stickyNotes.clear();
@@ -3805,12 +3888,108 @@ final class MapCards {
      * fit go on below, where panning reaches them. How many cards moved.
      */
     int gatherCards() {
-        List<Region> cards = arrangedCards();
+        // Each group's cards together, a row of their own (round 4, item 5); the cards in no group after them.
+        List<Region> arranged = arrangedCards();
+        Map<String, List<Region>> byGroup = new LinkedHashMap<>();
+        List<Region> loose = new ArrayList<>();
+        for (Region card : arranged) {
+            String group = card instanceof ProjectMapPreview code ? sets.groupOf(code) : null;
+            if (group == null) {
+                loose.add(card);
+            } else {
+                byGroup.computeIfAbsent(group, ignored -> new ArrayList<>()).add(card);
+            }
+        }
+        List<Region> cards = new ArrayList<>();
+        Set<Integer> breaks = new HashSet<>();
+        for (List<Region> members : byGroup.values()) {
+            breaks.add(cards.size());
+            cards.addAll(members);
+        }
+        if (!byGroup.isEmpty() && !loose.isEmpty()) {
+            breaks.add(cards.size());
+        }
+        cards.addAll(loose);
         List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
         double gap = COLUMN_GAP * host.zoom();
         double[][] corners = MapCardArrange.gather(
-                footprints, canvasHost.getWidth(), ProjectMapPreview.EDGE_MARGIN, gap, host.chrome());
+                footprints, canvasHost.getWidth(), ProjectMapPreview.EDGE_MARGIN, gap, host.chrome(), breaks);
         return moveFootprints(cards, footprints, corners);
+    }
+
+    /** Tidy Group: {@code group}'s cards moved off one another, as Tidy Cards moves them all. How many moved. */
+    int tidyGroup(String group) {
+        List<Region> cards = new ArrayList<>();
+        for (ProjectMapPreview card : sets.members(group)) {
+            if (card.isVisible() && card.getWidth() > 0) {
+                cards.add(card);
+            }
+        }
+        List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
+        double gap = COLUMN_GAP * host.zoom();
+        return moveFootprints(cards, footprints, MapCardArrange.tidy(footprints, host.horizontalFlow(), gap));
+    }
+
+    /** Close Group: {@code group}'s cards close, but a pinned one; how many closed. */
+    int closeGroup(String group) {
+        int closed = 0;
+        for (ProjectMapPreview card : sets.members(group)) {
+            if (!pinnedCards.contains(card)) {
+                closePreview(card);
+                closed++;
+            }
+        }
+        return closed;
+    }
+
+    /**
+     * A group's menu, as its chip shows it (round 4, item 5): Save Group, Tidy Group, Close Group, Ungroup and the
+     * Colour ▸ submenu; each row is a command's.
+     */
+    List<MenuItem> groupMenu(String group) {
+        MenuItem save = MapButtonCommands.row(new MenuItem(tr("project.map.group.save")), "projectMap.groupSave");
+        save.setOnAction(event -> host.saveGroup(group));
+        MenuItem tidy = MapButtonCommands.row(new MenuItem(tr("project.map.group.tidy")), "projectMap.groupTidy");
+        tidy.setOnAction(event -> host.status(tr("project.map.group.tidied", tidyGroup(group), group)));
+        MenuItem close = MapButtonCommands.row(new MenuItem(tr("project.map.group.close")), "projectMap.groupClose");
+        close.setOnAction(event -> host.status(tr("project.map.group.closed", closeGroup(group), group)));
+        MenuItem ungroup = MapButtonCommands.row(new MenuItem(tr("project.map.group.ungroup")), "projectMap.ungroup");
+        ungroup.setOnAction(event -> sets.ungroup(group));
+        javafx.scene.control.Menu colour = new javafx.scene.control.Menu(tr("project.map.group.colour"));
+        javafx.scene.control.ToggleGroup choices = new javafx.scene.control.ToggleGroup();
+        for (int i = 0; i < MapCardSets.COLOURS; i++) {
+            int index = i;
+            javafx.scene.control.RadioMenuItem item =
+                    new javafx.scene.control.RadioMenuItem(tr(MapCardSets.COLOUR_KEYS.get(i)));
+            item.setToggleGroup(choices);
+            item.setSelected(sets.colourOf(group) == i);
+            item.setGraphic(colourSwatch(i));
+            item.setOnAction(event -> sets.setColour(group, index));
+            colour.getItems().add(item);
+        }
+        return List.of(save, tidy, close, ungroup, new javafx.scene.control.SeparatorMenuItem(), colour);
+    }
+
+    /**
+     * A card's group rows (round 4, item 5): Move to Group…, which picks a group on the canvas or names a new one, and
+     * Remove from Group.
+     */
+    List<MenuItem> cardGroupMenu(ProjectMapPreview card) {
+        MenuItem move = MapButtonCommands.row(new MenuItem(tr("project.map.group.moveTo")), "projectMap.cardGroup");
+        move.setOnAction(event -> host.pickGroupFor(card));
+        MenuItem remove = MapButtonCommands.row(new MenuItem(tr("project.map.group.remove")), "projectMap.cardUngroup");
+        String group = sets.groupOf(card);
+        RowReasons.when(remove, group != null, "row.unavailable.noGroup");
+        remove.setOnAction(event -> sets.leave(card));
+        return List.of(move, remove);
+    }
+
+    /** A small square of the group palette's colour {@code index}, for a row that names it. */
+    static javafx.scene.Node colourSwatch(int index) {
+        javafx.scene.shape.Rectangle swatch = new javafx.scene.shape.Rectangle(10, 10, MapCardSets.colour(index));
+        swatch.setArcWidth(3);
+        swatch.setArcHeight(3);
+        return swatch;
     }
 
     /**
@@ -4795,6 +4974,7 @@ final class MapCards {
         g.setFill(host.note());
         allAttachments().forEach(stuck -> stuck.drawConnectors(g));
         links.drawFrameChain(g); // the debugger's frame chain: caller's card to callee's
+        sets.draw(g); // the card groups' outlines and chips (round 4, item 5)
         g.setGlobalAlpha(1);
     }
 

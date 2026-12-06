@@ -214,6 +214,12 @@ final class AgentCoordinator implements AcpClient.Host {
         /** The persisted resume history, most-recently-used first (backs the resume picker). */
         ObservableList<AgentSessionHistory.Entry> sessionHistory();
 
+        /** Gives chat {@code sessionId} the title {@code label} in the history. FX thread. */
+        default void renameSession(String sessionId, String label) {}
+
+        /** Forgets chat {@code sessionId} from the history. FX thread. */
+        default void forgetSession(String sessionId) {}
+
         /** Hands {@link #sessionHistory()} to {@code then} on the FX thread once it is read (it may be read late). */
         default void withSessionHistory(Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
             then.accept(sessionHistory());
@@ -291,6 +297,7 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnInsertCode(this::insertCode);
             panel.setOnCodeToTab(ops::openCodeTab);
             panel.setPictureSaver(AgentCoordinator::savePicture);
+            wireChats(panel.chats());
             refreshContextChip();
             applyPanelFont();
         }
@@ -1086,8 +1093,147 @@ final class AgentCoordinator implements AcpClient.Host {
         return PathDisplay.collapseHome(full);
     }
 
+    // --- the Chats column ---------------------------------------------------------------------------------
+
+    /** The history the Chats column lists, once read; null before. FX thread. */
+    private @Nullable ObservableList<AgentSessionHistory.Entry> chatHistory;
+
+    /** Gives the panel's Chats column its rows, its actions, and keeps it current as chats are used. FX thread. */
+    private void wireChats(AgentSessionsSidebar chats) {
+        chats.setDetail(e -> sessionDetailShort(e, Instant.now().getEpochSecond()));
+        chats.setActions(new AgentSessionsSidebar.Actions() {
+            @Override
+            public void open(AgentSessionHistory.Entry entry) {
+                resumeSession(entry);
+            }
+
+            @Override
+            public void rename(AgentSessionHistory.Entry entry) {
+                renameChat(entry);
+            }
+
+            @Override
+            public void delete(AgentSessionHistory.Entry entry) {
+                deleteChat(entry);
+            }
+
+            @Override
+            public void allChats() {
+                resumeSessionPicker();
+            }
+        });
+        ops.withSessionHistory(history -> {
+            chatHistory = history;
+            history.addListener((javafx.beans.InvalidationListener) obs -> refreshChats());
+            refreshChats();
+        });
+    }
+
+    /** Lists this project's chats in the Chats column and marks the one open. FX thread. */
+    void refreshChats() {
+        if (panel == null) {
+            return;
+        }
+        ObservableList<AgentSessionHistory.Entry> history = chatHistory;
+        panel.chats().setEntries(history == null ? List.of() : chatsFor(history, ops.projectRoot()));
+        panel.chats().setCurrent(sessionId);
+    }
+
+    /** The chats that ran in {@code root} (every chat when there is no project). Pure. */
+    static List<AgentSessionHistory.Entry> chatsFor(List<AgentSessionHistory.Entry> history, @Nullable Path root) {
+        if (root == null) {
+            return List.copyOf(history);
+        }
+        Path want = root.toAbsolutePath().normalize();
+        List<AgentSessionHistory.Entry> out = new ArrayList<>();
+        for (AgentSessionHistory.Entry e : history) {
+            try {
+                if (Path.of(e.cwd()).toAbsolutePath().normalize().equals(want)) {
+                    out.add(e);
+                }
+            } catch (RuntimeException notAPath) {
+                // a malformed entry is left out
+            }
+        }
+        return out;
+    }
+
+    /** A Chats row's second line: how long ago it was used, and which agent ran it. Pure. */
+    static String sessionDetailShort(AgentSessionHistory.Entry entry, long nowSeconds) {
+        return relativeTimeLabel(entry.updatedAt(), nowSeconds) + " · "
+                + AcpAgentRegistry.from(entry.agentId()).displayName();
+    }
+
+    /** {@code agent.toggleChats}: shows or hides the Chats column, opening the chat window when it is closed. */
+    void toggleChats() {
+        ifAgent(() -> {
+            if (detachedStage == null) {
+                ops.openToolWindow(false);
+            }
+            panel().toggleChats();
+        });
+    }
+
+    /** Rename…: a new title for a chat, in its row and, when it is the open one, the panel's header. FX thread. */
+    private void renameChat(AgentSessionHistory.Entry entry) {
+        host.promptText(tr("agent.chats.renameTitle"), tr("agent.chats.renameLabel"), displayLabel(entry), value -> {
+            String title = value == null ? "" : value.strip();
+            if (title.isEmpty()) {
+                return;
+            }
+            ops.renameSession(entry.sessionId(), title);
+            if (entry.sessionId().equals(sessionId)) {
+                panel().setSessionTitle(title);
+            }
+        });
+    }
+
+    /**
+     * Delete…: after the user confirms, the chat leaves the list and, for the Editora Agent, its saved copy goes
+     * too. Deleting the open chat starts a new one. FX thread.
+     */
+    private void deleteChat(AgentSessionHistory.Entry entry) {
+        javafx.scene.control.Label question =
+                new javafx.scene.control.Label(tr("agent.chats.deleteConfirm", displayLabel(entry)));
+        question.setWrapText(true);
+        OverlayInput.show(
+                host.overlayHost(),
+                tr("agent.chats.deleteTitle"),
+                question,
+                null,
+                tr("agent.chats.deleteOk"),
+                null,
+                () -> {
+                    if (entry.sessionId().equals(sessionId)) {
+                        disposeClient();
+                        panel().clearTranscript();
+                    }
+                    ops.forgetSession(entry.sessionId());
+                    if (AcpAgentRegistry.from(entry.agentId()).inProcess()) {
+                        java.nio.file.Path configDir = host.configDir();
+                        if (configDir != null) {
+                            java.nio.file.Path chats = configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER);
+                            OffFx.run(
+                                    "AgentCoordinator.deleteChat",
+                                    () -> com.editora.harness.EditoraAgent.deleteChat(chats, entry.sessionId()),
+                                    failed -> {
+                                        if (failed != null) {
+                                            host.setStatus(tr(
+                                                    "status.agent.chatDeleteFailed",
+                                                    String.valueOf(failed.getMessage())));
+                                        }
+                                    });
+                        }
+                    }
+                    host.setStatus(tr("status.agent.chatDeleted", displayLabel(entry)));
+                },
+                null,
+                false);
+    }
+
     /** Pushes the current agent/model/mode display state to the panel header (after a fresh session starts). */
     private void refreshPanelHeader() {
+        refreshChats();
         panel().setAgentLabel(activeAgent().displayName());
         panel().setModelLabel(modelDisplayName(models, currentModelId));
         panel().setModeLabel(modeDisplayName(modes, currentModeId));
@@ -1241,6 +1387,9 @@ final class AgentCoordinator implements AcpClient.Host {
      * FX thread: at every settings apply ({@link #applySupport}) and before every prompt.
      */
     void projectChanged() {
+        if (Platform.isFxApplicationThread()) {
+            refreshChats(); // another project's chats
+        }
         if (client == null || Objects.equals(sessionProject, ops.projectRoot())) {
             return;
         }

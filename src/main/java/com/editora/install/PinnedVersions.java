@@ -84,6 +84,12 @@ public final class PinnedVersions {
             new Pin("js-debug", InstallCatalog.JS_DEBUG_VERSION, null, Lang.JAVASCRIPT, false),
             new Pin(InstallCatalog.LEMMINX_MAVEN_STEP, InstallCatalog.LEMMINX_MAVEN_VERSION, "maven-pom", null, false),
             new Pin("gls", InstallCatalog.GLS_VERSION, "groovy", null, false),
+            new Pin(
+                    InstallCatalog.SPRING_BOOT_LS_STEP,
+                    InstallCatalog.SPRING_BOOT_LS_VERSION,
+                    "spring-boot",
+                    null,
+                    false),
             new Pin("metals", InstallCatalog.METALS_VERSION, "scala", null, false),
             new Pin(InstallCatalog.KOTLIN_LSP_STEP, InstallCatalog.KOTLIN_LSP_VERSION, "kotlin", null, false),
             new Pin(InstallCatalog.CLOJURE_LSP_ID, InstallCatalog.CLOJURE_LSP_VERSION, "clojure", null, false),
@@ -175,6 +181,8 @@ public final class PinnedVersions {
 
     private static final Pattern LEMMINX_MAVEN_JAR = Pattern.compile("lemminx-maven-(\\d[\\w.-]*)\\.jar");
     private static final Pattern GLS_JAR = Pattern.compile("gls-(\\d[\\w.-]*)\\.jar");
+    private static final Pattern SPRING_BOOT_LS_JAR =
+            Pattern.compile("spring-boot-language-server-(\\d[\\w.-]*)\\.jar");
     private static final Pattern METALS_JAR = Pattern.compile("metals_2\\.13-(\\d[\\w.-]*)\\.jar");
 
     /** vscode-js-debug's bundle names itself and its version side by side: {@code "js-debug",Uu="1.117.0"}. */
@@ -182,7 +190,7 @@ public final class PinnedVersions {
 
     /**
      * The version an install shows without a receipt, or null: the core bundle's name for jdtls
-     * ({@code location} may be its launcher), a jar's name for the Maven, Groovy and Scala servers, the bundle's
+     * ({@code location} may be its launcher), a jar's name for the Maven, Groovy, Spring Boot and Scala servers, the bundle's
      * own constant for vscode-js-debug, the npm package.json for the web servers and typescript-language-server. The Kotlin server and the native tools say nothing in their files.
      */
     public static @Nullable String fingerprint(String stepId, Path location) {
@@ -194,6 +202,7 @@ public final class PinnedVersions {
                 }
                 case InstallCatalog.LEMMINX_MAVEN_STEP -> jarVersion(location, LEMMINX_MAVEN_JAR);
                 case "gls" -> jarVersion(location, GLS_JAR);
+                case InstallCatalog.SPRING_BOOT_LS_STEP -> jarVersion(location, SPRING_BOOT_LS_JAR);
                 case "metals" -> jarVersion(location.resolve("lib"), METALS_JAR);
                 case "js-debug" -> jsDebugVersion(location.resolve("js-debug/src/dapDebugServer.js"));
                 case InstallCatalog.WEB_LS_PACKAGE -> WebServerInstall.installedVersion(location);

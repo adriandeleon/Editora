@@ -551,13 +551,20 @@ class ProjectMapLayoutFxTest {
             assertTrue(near(focused.getColor(x, inside), accent, 0.04), "accent fill with focus");
             assertTrue(near(focused.getColor(x, ring), probe(surface, "focusRingProbe"), 0.2), "ring outside");
 
-            Map<?, ?> icons = FxTestSupport.field(surface, "iconImages");
+            // The snapshot's draw ran inside its layout pass: the glyph is owed, not snapshotted mid-pass.
             assertTrue(
-                    icons.keySet().stream()
-                            .anyMatch(key -> "project-map-icon-on-accent"
-                                    .equals(FxTestSupport.call(key, "statusClass", new Class<?>[0]))),
-                    "the selected row's glyph is rasterised in the on-accent ink");
+                    onAccentKey(FxTestSupport.field(FxTestSupport.field(surface, "icons"), "owed")),
+                    "the on-accent glyph is owed");
         });
+        OnFx.until(
+                () -> onAccentKey(FxTestSupport.field(FxTestSupport.field(surface, "icons"), "images")),
+                "the selected row's glyph is rasterised in the on-accent ink at the next pulse");
+    }
+
+    private static boolean onAccentKey(Map<?, ?> icons) {
+        return icons.keySet().stream()
+                .anyMatch(key ->
+                        "project-map-icon-on-accent".equals(FxTestSupport.call(key, "statusClass", new Class<?>[0])));
     }
 
     @Test
@@ -567,14 +574,14 @@ class ProjectMapLayoutFxTest {
             mapView.setStyle("-color-fg-emphasis: #ff00ff;");
             mapView.applyCss();
             Image normal = (Image) FxTestSupport.call(
-                    surface,
+                    FxTestSupport.field(surface, "icons"),
                     "rasterizeIcon",
                     new Class<?>[] {String.class, boolean.class, String.class},
                     "Main.java",
                     false,
                     GitFileStatus.MODIFIED.cssClass());
             Image onAccent = (Image) FxTestSupport.call(
-                    surface,
+                    FxTestSupport.field(surface, "icons"),
                     "rasterizeIcon",
                     new Class<?>[] {String.class, boolean.class, String.class},
                     "Main.java",

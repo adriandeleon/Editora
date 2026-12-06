@@ -112,12 +112,189 @@ public class FakeBridge implements McpBridge {
         boolean known = commands.stream().anyMatch(c -> c.id().equals(id));
         if (known) {
             ran.add(id);
+            debugCommand(id);
             if (id.startsWith("test.run") && nextTestRun != null) {
                 testSummary = nextTestRun;
                 testStart = System.nanoTime();
             }
         }
         return known;
+    }
+
+    // --- a debugger: a debug-test command pauses at the first breakpoint; steps move a line; continue ends ---
+
+    public volatile DebugState debug = new DebugState("INACTIVE", List.of(), -1, List.of());
+    public volatile long stops;
+    public volatile long starts;
+    public final java.util.Set<String> breakpoints = ConcurrentHashMap.newKeySet();
+    /** Whether a debug-test command starts a session at all. */
+    public volatile boolean debugStarts = true;
+
+    public volatile String evaluated = "42";
+
+    private void pausedAt(String path, int line) {
+        debug = new DebugState(
+                "SUSPENDED",
+                List.of(new Frame(7, "addsUp", path, line, 1), new Frame(8, "main", "", 0, 0)),
+                7,
+                List.of(new Variable(0, "total", "int", "5"), new Variable(1, "inner", "String", "x")));
+        stops++;
+    }
+
+    private void debugCommand(String id) {
+        switch (id) {
+            case "test.debugAtCaret", "test.debugClassAtCaret" -> {
+                if (!debugStarts) {
+                    return;
+                }
+                starts++;
+                String first = breakpoints.stream().sorted().findFirst().orElse(null);
+                if (first == null) {
+                    debug = new DebugState("TERMINATED", List.of(), -1, List.of());
+                } else {
+                    int colon = first.lastIndexOf(':');
+                    pausedAt(first.substring(0, colon), Integer.parseInt(first.substring(colon + 1)));
+                }
+            }
+            case "debug.stepOver" -> {
+                Frame top = debug.frames().get(0);
+                pausedAt(top.path(), top.line() + 1);
+            }
+            case "debug.continue" -> debug = new DebugState("TERMINATED", List.of(), -1, List.of());
+            case "debug.stop" -> debug = new DebugState("INACTIVE", List.of(), -1, List.of());
+            default -> {}
+        }
+    }
+
+    @Override
+    public DebugState debugState() {
+        return debug;
+    }
+
+    @Override
+    public long debugStops() {
+        return stops;
+    }
+
+    @Override
+    public long debugStarts() {
+        return starts;
+    }
+
+    @Override
+    public String setBreakpoint(String path, int line) {
+        if (path.endsWith(".txt")) {
+            return "Breakpoints cannot be set in " + path;
+        }
+        breakpoints.add(path + ":" + line);
+        return null;
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        breakpoints.remove(path + ":" + line);
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        return breakpoints.contains(path + ":" + line);
+    }
+
+    @Override
+    public String evaluate(String expression) {
+        if (!"SUSPENDED".equals(debug.state())) {
+            throw new IllegalStateException("The program is not paused.");
+        }
+        return evaluated;
+    }
+
+    // --- review comments, proposals, the Map ---------------------------------------------------------------
+
+    public final List<String> reviews = new CopyOnWriteArrayList<>();
+    public final List<String> replies = new CopyOnWriteArrayList<>();
+    /** What a proposal is answered with; null: it waits until interrupted (then "closed"). */
+    public volatile ProposalOutcome proposalAnswer = new ProposalOutcome("accepted", "");
+
+    public final List<String> proposals = new CopyOnWriteArrayList<>();
+    public volatile String mapTitle;
+    public volatile List<MapStop> mapStops;
+
+    @Override
+    public ReviewAdded addReview(
+            String path,
+            int startLine,
+            int endLine,
+            String body,
+            String suggestion,
+            String severity,
+            String category,
+            String agent) {
+        if (path.endsWith(".bin")) {
+            return new ReviewAdded(null, "Not in a Git repository.", 0, 0);
+        }
+        reviews.add(path + ":" + startLine + "-" + endLine + " " + severity + " " + agent + ": " + body);
+        return new ReviewAdded("t" + reviews.size(), null, startLine, endLine);
+    }
+
+    @Override
+    public List<ReviewThreadInfo> listReviews(String path, boolean all) {
+        return reviews.isEmpty()
+                ? List.of()
+                : List.of(new ReviewThreadInfo(
+                        "t1",
+                        "/p/A.java",
+                        3,
+                        4,
+                        false,
+                        "open",
+                        null,
+                        "minor",
+                        null,
+                        List.of(new ReviewCommentInfo("c1", "agent", "Editora Agent", "Rename this", null, 0))));
+    }
+
+    @Override
+    public String replyReview(String threadId, String body, String suggestion, String agent) {
+        if (!threadId.equals("t1")) {
+            return "No thread " + threadId;
+        }
+        replies.add("reply " + threadId + ": " + body);
+        return null;
+    }
+
+    @Override
+    public String resolveReview(String threadId, String note, String agent) {
+        replies.add("resolve " + threadId + ": " + note);
+        return null;
+    }
+
+    @Override
+    public ProposalOutcome proposeEdit(
+            String path,
+            String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean wholeBuffer,
+            String why,
+            String agent) {
+        proposals.add(path + ": " + oldText + " -> " + newText + " (" + why + ")");
+        ProposalOutcome answer = proposalAnswer;
+        if (answer != null) {
+            return answer;
+        }
+        try {
+            new java.util.concurrent.CountDownLatch(1).await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return new ProposalOutcome("closed", "");
+    }
+
+    @Override
+    public String showOnMap(String title, List<MapStop> stops) {
+        mapTitle = title;
+        mapStops = List.copyOf(stops);
+        return null;
     }
 
     /** What a test command's run ends with; null: a test command starts no run. */
