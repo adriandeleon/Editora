@@ -1346,10 +1346,15 @@ public class ToolWindowManager {
         if (idx < 0 || divider < 0 || divider >= outer.getDividers().size()) {
             return;
         }
+        if (maximizedSplit == outer) {
+            rememberRestorePosition(divider, pos); // where it goes back to; the maximize keeps the split
+            return;
+        }
         outer.setDividerPosition(divider, pos);
         Platform.runLater(() -> {
             if (sideContainers.get(side) == container
-                    && divider < outer.getDividers().size()) {
+                    && divider < outer.getDividers().size()
+                    && maximizedSplit != outer) {
                 outer.setDividerPosition(divider, pos);
             }
         });
@@ -1366,7 +1371,14 @@ public class ToolWindowManager {
             // size through any later window resize, a start-up maximize included.
             double pos =
                     ToolWindowFit.positionFor(rememberedPixels(tw), splitExtent(side), side == ToolWindow.Side.LEFT);
-            outer.setDividerPosition(dividerIdx, pos == ToolWindowFit.NO_CHANGE ? fraction : pos);
+            double at = pos == ToolWindowFit.NO_CHANGE ? fraction : pos;
+            if (maximizedSplit == outer) {
+                // Opened and maximized in one step (the agent layout, a window restored maximized): this is where
+                // it goes back to, not where it is now; the maximize keeps the split.
+                rememberRestorePosition(dividerIdx, at);
+                return;
+            }
+            outer.setDividerPosition(dividerIdx, at);
             // A pulse later, so the fit sees the panel at its remembered width rather than the previous
             // layout's — a SplitPane only settles a position on a layout pass.
             if (firstOpen && side != ToolWindow.Side.BOTTOM) {
@@ -1547,6 +1559,14 @@ public class ToolWindowManager {
         }
         split.setDividerPositions(positions);
         setPanelMaximized(tw, true);
+    }
+
+    /** Sets where divider {@code index} of the maximized split goes back to when the maximize ends. */
+    private void rememberRestorePosition(int index, double position) {
+        double[] positions = maximizedRestorePositions;
+        if (positions != null && index >= 0 && index < positions.length) {
+            positions[index] = position;
+        }
     }
 
     /**
@@ -1978,6 +1998,9 @@ public class ToolWindowManager {
      * the scrollbar back.
      */
     private void fitToContent(@Nullable Region panel, int dividerIdx, boolean leftSide) {
+        if (maximizedSplit == hSplit) {
+            return; // a maximized window has the room; its fit is for when it is docked again
+        }
         if (panel == null
                 || dividerIdx < 0
                 || dividerIdx >= hSplit.getDividers().size()
