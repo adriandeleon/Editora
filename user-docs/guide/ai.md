@@ -366,8 +366,18 @@ nothing to install, and talks to a model provider you choose on its card in
   active one, and those tabs close when the turn ends (a tab you changed or
   switched to meanwhile stays). Every path stays inside the project folder,
   and file reads see your unsaved text.
-- A turn stops after 40 model requests, or when the same tool call fails three
-  times in a row, and says so; your next message lets it go on.
+- A turn stops after 40 model requests, when the same tool call fails three
+  times, or when it makes the very same call five times (from the third it is
+  told it already has that answer), and says so; your next message lets it go
+  on.
+- **It rides out a bad moment at the provider.** A rate limit, an overloaded
+  or failing server or a dropped connection is tried again up to three more
+  times, waiting 1, 2 then 4 seconds (or what the provider asks for, at most
+  30), shown as a thought; never once part of the reply has been shown. When
+  the chat no longer fits the model's context window, it is compacted (see
+  below) and the step sent again. A reply cut off at the model's length limit
+  goes on where it stopped (twice at most), and one that only thought and said
+  nothing is asked once for its answer.
 - The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
   project's instructions.
 - The panel header shows what the chat has used and cost so far, for example

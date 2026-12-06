@@ -72,6 +72,10 @@ public final class EditoraAgent {
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
     private final ToolRegistry registry = new ToolRegistry(allTools());
+
+    /** The first wait before a failed request is sent again, doubled each time (a test shortens it). */
+    long retryBaseMillis = 1_000;
+
     private final @Nullable ChatStore store;
 
     private static List<Tool> allTools() {
@@ -387,8 +391,8 @@ public final class EditoraAgent {
             int end = c.indexOf("</editor_state>");
             c = end < 0 ? c : c.substring(end + "</editor_state>".length());
         }
-        if (c.startsWith(Compaction.SUMMARY_OPEN)) {
-            return "";
+        if (c.startsWith(Compaction.SUMMARY_OPEN) || Endurance.isNote(c)) {
+            return ""; // a summary or a note the agent added: not something the user typed
         }
         return c.strip();
     }
@@ -578,18 +582,18 @@ public final class EditoraAgent {
             state = EditorState.NONE;
         }
         String block = state.render();
-        List<ChatRequests.Message> messages = new ArrayList<>();
-        messages.add(new ChatRequests.Message("system", s.systemPrompt));
-        synchronized (s.history) {
-            messages.addAll(s.history);
-        }
+        List<ChatRequests.Message> messages = withHistory(s);
         // This turn's messages: the prompt, each reply and each tool result. They join the history at its end.
         List<ChatRequests.Message> turnMessages = new ArrayList<>();
         turnMessages.add(new ChatRequests.Message("user", block.isEmpty() ? text : block + "\n\n" + text));
         Tool.Context ctx = toolContext(s, turn);
         Map<String, Integer> failures = new java.util.HashMap<>();
+        Map<String, Integer> calls = new java.util.HashMap<>();
         StringBuilder answer = new StringBuilder();
         String stopReason = "max_turn_requests";
+        int continuations = 0;
+        boolean nudged = false;
+        boolean compactedToFit = false;
         try {
             for (int step = 1; step <= config.maxSteps(); step++) {
                 if (config.costCapUsd() > 0 && s.spentUsd >= config.costCapUsd()) {
@@ -601,38 +605,66 @@ public final class EditoraAgent {
                 request.addAll(turnMessages);
                 StringBuilder thinking = new StringBuilder();
                 answer.setLength(0);
-                ModelClient.Result result = client.stream(
-                        config.endpoint(),
-                        config.apiKey(),
-                        ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s.mode)),
-                        turn,
-                        new ChatStream.Listener() {
-                            @Override
-                            public void onText(String delta) {
-                                answer.append(delta);
-                                chunk(s, delta);
-                            }
+                boolean[] shown = {false};
+                ModelClient.Result result;
+                try {
+                    result = requestWithRetry(
+                            s,
+                            turn,
+                            ChatRequests.streaming(m, config.provider(), s.model, request, definitions(s.mode)),
+                            new ChatStream.Listener() {
+                                @Override
+                                public void onText(String delta) {
+                                    shown[0] = true;
+                                    answer.append(delta);
+                                    chunk(s, delta);
+                                }
 
-                            @Override
-                            public void onReasoning(String delta) {
-                                thinking.append(delta);
-                                update(
-                                        s,
-                                        "agent_thought_chunk",
-                                        u -> u.putObject("content")
-                                                .put("type", "text")
-                                                .put("text", delta));
-                            }
-                        });
+                                @Override
+                                public void onReasoning(String delta) {
+                                    shown[0] = true;
+                                    thinking.append(delta);
+                                    update(
+                                            s,
+                                            "agent_thought_chunk",
+                                            u -> u.putObject("content")
+                                                    .put("type", "text")
+                                                    .put("text", delta));
+                                }
+                            },
+                            shown);
+                } catch (ModelClient.ModelException e) {
+                    if (e.kind() != Endurance.Kind.CONTEXT_FULL || compactedToFit) {
+                        throw e;
+                    }
+                    // The window is full: compact the history once, then send the step again.
+                    compactedToFit = true;
+                    String note = compact(s, turn, true);
+                    thought(s, note);
+                    messages = withHistory(s);
+                    step--;
+                    continue;
+                }
                 account(s, result.usage());
                 turnMessages.add(ChatRequests.Message.assistant(
                         result.text(), result.toolCalls(), thinking.isEmpty() ? null : thinking.toString()));
                 if (result.toolCalls().isEmpty()) {
-                    stopReason = "length".equals(result.finishReason()) ? "max_tokens" : "end_turn";
+                    boolean cut = "length".equals(result.finishReason());
+                    if (cut && continuations < Endurance.MAX_CONTINUATIONS) {
+                        continuations++;
+                        turnMessages.add(new ChatRequests.Message("user", Endurance.CONTINUE));
+                        continue;
+                    }
+                    if (!cut && result.text().isBlank() && !nudged) {
+                        nudged = true; // it thought, then said nothing: ask once for the answer
+                        turnMessages.add(new ChatRequests.Message("user", Endurance.ANSWER_NOW));
+                        continue;
+                    }
+                    stopReason = cut ? "max_tokens" : "end_turn";
                     break;
                 }
                 save(s, turnMessages); // before the calls run: a crash leaves them "interrupted", not lost
-                String repeated = runTools(s, result.toolCalls(), ctx, turn, turnMessages, failures);
+                String repeated = runTools(s, result.toolCalls(), ctx, turn, turnMessages, failures, calls);
                 if (repeated != null) {
                     chunk(s, tr("agent.editora.repeating", repeated));
                     stopReason = "end_turn";
@@ -676,7 +708,8 @@ public final class EditoraAgent {
             Tool.Context ctx,
             ModelClient.Turn turn,
             List<ChatRequests.Message> turnMessages,
-            Map<String, Integer> failures)
+            Map<String, Integer> failures,
+            Map<String, Integer> seen)
             throws ModelClient.Stopped {
         for (int i = 0; i < calls.size(); i++) {
             ChatRequests.ToolCall call = calls.get(i);
@@ -705,7 +738,11 @@ public final class EditoraAgent {
                     }
                 }
             });
-            ToolRegistry.Outcome outcome = registry.call(call.name(), call.arguments(), ctx);
+            ToolRegistry.Outcome ran = registry.call(call.name(), call.arguments(), ctx);
+            int times = seen.merge(Endurance.callKey(call.name(), call.arguments()), 1, Integer::sum);
+            ToolRegistry.Outcome outcome = times >= Endurance.LOOP_WARN && ran.ok()
+                    ? new ToolRegistry.Outcome(Endurance.loopNote(times - 1) + ran.text(), true, ran.title())
+                    : ran;
             Tool.Report report = ctx.takeReport();
             update(s, "tool_call_update", u -> {
                 u.put("toolCallId", call.id()).put("status", outcome.ok() ? "completed" : "failed");
@@ -726,6 +763,12 @@ public final class EditoraAgent {
                 }
             });
             turnMessages.add(ChatRequests.Message.toolResult(call.id(), outcome.text()));
+            if (times >= Endurance.LOOP_STOP) {
+                for (ChatRequests.ToolCall left : calls.subList(i + 1, calls.size())) {
+                    turnMessages.add(ChatRequests.Message.toolResult(left.id(), "Not run: the turn stopped."));
+                }
+                return title;
+            }
             if (!outcome.ok()) {
                 String key = call.name() + " " + call.arguments().strip();
                 if (failures.merge(key, 1, Integer::sum) >= REPEAT_LIMIT) {
@@ -737,6 +780,58 @@ public final class EditoraAgent {
             }
         }
         return null;
+    }
+
+    /** The system prompt, then the chat's history so far: what each request of a turn starts with. */
+    private static List<ChatRequests.Message> withHistory(Session s) {
+        List<ChatRequests.Message> messages = new ArrayList<>();
+        messages.add(new ChatRequests.Message("system", s.systemPrompt));
+        synchronized (s.history) {
+            messages.addAll(s.history);
+        }
+        return messages;
+    }
+
+    /**
+     * Sends {@code request}, and sends it again after a wait when it failed for a reason that passes (a rate limit,
+     * an overloaded server, a dropped connection) and nothing of the reply was shown yet ({@code shown}), at most
+     * {@link Endurance#MAX_ATTEMPTS} times in all. The panel is told of each wait as a thought.
+     */
+    private ModelClient.Result requestWithRetry(
+            Session s, ModelClient.Turn turn, JsonNode request, ChatStream.Listener listener, boolean[] shown)
+            throws ModelClient.Stopped, ModelClient.ModelException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return client.stream(config.endpoint(), config.apiKey(), request, turn, listener);
+            } catch (ModelClient.ModelException e) {
+                if (e.kind() != Endurance.Kind.TRANSIENT || shown[0] || attempt >= Endurance.MAX_ATTEMPTS) {
+                    throw e;
+                }
+                long wait = Endurance.waitMillis(attempt, e.retryAfterMillis(), retryBaseMillis);
+                thought(s, tr("agent.editora.retrying", String.valueOf(e.getMessage()), (wait + 999) / 1000) + "\n");
+                long until = System.nanoTime() + wait * 1_000_000;
+                while (System.nanoTime() < until) {
+                    if (turn.stopped()) {
+                        throw new ModelClient.Stopped();
+                    }
+                    try {
+                        Thread.sleep(Math.min(100, Math.max(1, (until - System.nanoTime()) / 1_000_000)));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new ModelClient.Stopped();
+                    }
+                }
+            }
+        }
+    }
+
+    private void thought(Session s, String text) {
+        if (!text.isEmpty()) {
+            update(
+                    s,
+                    "agent_thought_chunk",
+                    u -> u.putObject("content").put("type", "text").put("text", text));
+        }
     }
 
     /** The tools offered in {@code mode}: Plan mode leaves out the ones that change files. */

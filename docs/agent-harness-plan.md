@@ -306,6 +306,9 @@ prices against the official page.
 
 **Status (2026-12-06):** all four built on `feat/agent-run-resume` as one PR, milestone 6 (debug the failing
 test: `debug_test`, `debug_state`, `evaluate`, `debug_step`, `debug_stop`) and milestone 7 (answer in the editor:
-review comments, `propose_edit`, `show_on_map` as an unsaved Map trail) added to it. Left from the proposal's list
+review comments, `propose_edit`, `show_on_map` as an unsaved Map trail) added to it. #2067 was merged before
+milestones 6 and 7 landed on it, so they went to the next PR together with milestone 8 (endurance: retries with
+backoff, context-full recovery, continuation of cut-off replies, a nudge for empty ones, loop detection, and the
+opt-in live probe `EditoraAgentProbeTest`). The probe has not been run yet; tune the loop on its numbers. Left from the proposal's list
 for later: the sessions sidebar, worktree isolation, secret redaction, and
 `run_shell` for remote projects.

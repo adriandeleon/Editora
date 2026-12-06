@@ -86,6 +86,16 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   proposal tab closes). `show_on_map` parses `path:start-end | title | note` lines into `McpBridge.MapStop`s;
   `WindowMcpHost.showMapTour` opens the Map window and plays them as an unsaved, read-only trail
   (`ProjectMapTrails.playUnsaved`, name `agent-tour`): no file is written into `.editora/map-trails`.
+- Endurance (milestone 8): `Endurance` holds the pure decisions. `ModelClient.ModelException` carries a kind
+  (`classify`: 408/409/425/429/529/5xx and network or mid-stream breaks are `TRANSIENT`; a 400/413/422 whose message
+  speaks of the context length is `CONTEXT_FULL`) and the `Retry-After` wait. `EditoraAgent.requestWithRetry` sends a
+  step up to `MAX_ATTEMPTS` (4) times while nothing of the reply was shown, waiting `waitMillis` (1, 2, 4 s × the
+  base, or Retry-After, capped at 30 s; Stop-aware) with a thought saying so. `CONTEXT_FULL` compacts once (forced)
+  and resends the step. A `length` finish with no tool calls adds `Endurance.CONTINUE` (at most 2 per turn); an
+  empty reply adds `ANSWER_NOW` once. Both start with `NOTE_TAG`, which `shownPrompt` hides from a replay. The same
+  call (`callKey`) gets `loopNote` from the third time and stops the turn at the fifth. `EditoraAgentProbeTest`
+  (opt-in: `-Deditora.harness.probe=true`, `EDITORA_AGENT_API_KEY`) runs three tasks against a real model with a
+  $0.10 cap each and prints requests, tool calls, tokens and cost per task.
 - Chats between runs: `ChatStore` keeps each chat as `<config>/agent-chats/<id>.json` (owner-only, the newest 40),
   written before a reply's tool calls run and when the turn ends. Reasoning is never kept. On load, `repair`
   answers any call without a recorded result with `ChatStore.INTERRUPTED` (never re-run), and the agent replays
