@@ -93,5 +93,7 @@
   "Cmd-S-h": "view.agentLayout",
   "Cmd-S-j": "agent.focusChat",
   "Cmd-S-u": "agent.newSession",
-  "Cmd-S-period": "agent.toggleChats"
+  "Cmd-S-period": "agent.toggleChats",
+  "Cmd-S-[": "agent.previousChat",
+  "Cmd-S-]": "agent.nextChat"
 }

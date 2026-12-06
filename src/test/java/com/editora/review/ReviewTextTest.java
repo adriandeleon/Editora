@@ -62,6 +62,16 @@ class ReviewTextTest {
         assertFalse(plain.contains("Severity"));
         assertFalse(plain.contains("suggested replacement"));
     }
+
+    @Test
+    void severalFixPromptsGoAsOneMessageNumberedInOrderAndOneAloneAsItIs() {
+        assertEquals("Fix A.", ReviewText.fixAllPrompt(List.of("Fix A.")));
+        String all = ReviewText.fixAllPrompt(List.of("Fix A.\n", "Fix B."));
+        assertTrue(all.startsWith("Address these 2 code review comments, one at a time"), all);
+        assertTrue(all.contains("## Comment 1 of 2\n\nFix A.\n"), all);
+        assertTrue(all.indexOf("Fix A.") < all.indexOf("## Comment 2 of 2\n\nFix B."), all);
+    }
+
     /** Review 2026-11-29 (39): lines holding a fence of their own closed the prompt's three-backtick block early. */
     @Test
     void theFixPromptsFenceIsLongerThanAnyInTheLines() {

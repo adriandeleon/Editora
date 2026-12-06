@@ -399,6 +399,14 @@ final class SettingsAiPages {
                 Settings::isAgentEditoraTools,
                 Settings::setAgentEditoraTools,
                 "ai agent acp mcp tools editora buffers diagnostics review comments edits");
+        w.switchRow(
+                mainCard,
+                Category.AGENT,
+                "agentNotify",
+                true,
+                Settings::isAgentNotify,
+                Settings::setAgentNotify,
+                "ai agent chat notification notify desktop toast worktree window finished waiting permission");
         Card editora = w.card(p, tr("settings.agent.editora.title"));
         SettingsDependents.bind(aiMasterCheck.selectedProperty(), editora.box());
         String keys = "ai agent editora harness model provider deepseek openrouter lm studio ";
