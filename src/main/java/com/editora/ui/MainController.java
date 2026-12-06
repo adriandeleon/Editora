@@ -674,6 +674,41 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public long debugStops() {
+        return mcpBridge.debugStops();
+    }
+
+    @Override
+    public long debugStarts() {
+        return mcpBridge.debugStarts();
+    }
+
+    @Override
+    public @Nullable String setBreakpoint(String path, int line) {
+        return mcpBridge.setBreakpoint(path, line);
+    }
+
+    @Override
+    public void removeBreakpoint(String path, int line) {
+        mcpBridge.removeBreakpoint(path, line);
+    }
+
+    @Override
+    public boolean hasBreakpoint(String path, int line) {
+        return mcpBridge.hasBreakpoint(path, line);
+    }
+
+    @Override
+    public @Nullable String showOnMap(String title, List<MapStop> stops) {
+        return mcpBridge.showOnMap(title, stops);
+    }
+
+    @Override
+    public String evaluate(String expression) {
+        return mcpBridge.evaluate(expression);
+    }
+
+    @Override
     public @Nullable String saveBuffer(@Nullable String path) {
         return mcpBridge.saveBuffer(path);
     }

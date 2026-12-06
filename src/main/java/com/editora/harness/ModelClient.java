@@ -45,10 +45,31 @@ public final class ModelClient implements AutoCloseable {
         return t;
     });
 
-    /** Why a request failed, in words the panel can show. */
+    /**
+     * Why a request failed, in words the panel can show; its {@link Endurance.Kind} says whether another try may
+     * work, and {@code retryAfterMillis} what the provider asked to wait (null when it did not say).
+     */
     public static final class ModelException extends Exception {
+        private final Endurance.Kind kind;
+        private final @Nullable Long retryAfterMillis;
+
         public ModelException(String message) {
+            this(message, Endurance.Kind.OTHER, null);
+        }
+
+        ModelException(String message, Endurance.Kind kind, @Nullable Long retryAfterMillis) {
             super(message);
+            this.kind = kind;
+            this.retryAfterMillis = retryAfterMillis;
+        }
+
+        Endurance.Kind kind() {
+            return kind;
+        }
+
+        @Nullable
+        Long retryAfterMillis() {
+            return retryAfterMillis;
         }
     }
 
@@ -163,7 +184,10 @@ public final class ModelClient implements AutoCloseable {
                 throw new Stopped();
             }
             Throwable cause = e.getCause() == null ? e : e.getCause();
-            throw new ModelException("Could not reach " + AiEndpoints.hostOf(endpoint) + ": " + describe(cause));
+            throw new ModelException(
+                    "Could not reach " + AiEndpoints.hostOf(endpoint) + ": " + describe(cause),
+                    Endurance.Kind.TRANSIENT,
+                    null);
         } finally {
             turn.pending = null;
         }
@@ -174,7 +198,12 @@ public final class ModelClient implements AutoCloseable {
                 throw new Stopped();
             }
             if (response.statusCode() / 100 != 2) {
-                throw new ModelException(httpError(response.statusCode(), body));
+                String message = httpError(response.statusCode(), body);
+                throw new ModelException(
+                        message,
+                        Endurance.classify(response.statusCode(), message),
+                        Endurance.retryAfterMillis(
+                                response.headers().firstValue("retry-after").orElse(null)));
             }
             return read(body, turn, listener);
         } finally {
@@ -231,7 +260,7 @@ public final class ModelClient implements AutoCloseable {
             if (idled[0]) {
                 throw new ModelException("The model sent nothing for " + idleTimeout.toSeconds() + " seconds.");
             }
-            throw new ModelException("The connection broke: " + describe(e));
+            throw new ModelException("The connection broke: " + describe(e), Endurance.Kind.TRANSIENT, null);
         } finally {
             watchdog.cancel(false);
         }
@@ -242,7 +271,7 @@ public final class ModelClient implements AutoCloseable {
             throw new ModelException("The provider reported an error: " + stream.error());
         }
         if (!stream.done() && stream.finishReason() == null) {
-            throw new ModelException("The reply ended before it was complete.");
+            throw new ModelException("The reply ended before it was complete.", Endurance.Kind.TRANSIENT, null);
         }
         return new Result(text.toString(), stream.finishReason(), stream.usage(), stream.model(), stream.toolCalls());
     }

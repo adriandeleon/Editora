@@ -342,6 +342,23 @@ nothing to install, and talks to a model provider you choose on its card in
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
   run_shell does not reach SSH, WSL or container projects yet.
+- **It debugs the failing test:** **debug_test** runs one test (or its class)
+  under Editora's debugger with the breakpoints it chooses, and gets back
+  where the test stopped: the call stack and the paused frame's variables.
+  From there **evaluate** an expression in that frame, **debug_step**
+  (continue, over, into, out), **debug_state** and **debug_stop**. The
+  session is the Debug window's own, so you can watch it or take it over, and
+  the breakpoints it set stay in the gutter. Starting a debug run and
+  evaluating (which can run code) ask first; Plan mode only reads the state.
+- **It answers in the editor, not only in the chat:** **add_review_comment**
+  leaves a comment on lines, in the gutter and the Reviews window, for you to
+  answer and resolve like any review comment (it can also list, reply to and
+  resolve threads); **propose_edit** shows a change as a diff for you to accept
+  or reject, and nothing changes unless you accept; **show_on_map** walks you
+  through the places its answer is about on the Project Map, a card per stop
+  with its note beside it, stepped with the trail bar (an unsaved, read-only
+  trail: nothing is written into the project). None of these changes a file
+  by itself, so Plan mode keeps them.
 - **Modes**, in the panel's mode list: **Edit** (the default) changes files
   without asking; **Ask** asks before each change, with **Allow for this
   chat** to stop asking; **Plan** only looks and describes changes.
@@ -349,8 +366,18 @@ nothing to install, and talks to a model provider you choose on its card in
   active one, and those tabs close when the turn ends (a tab you changed or
   switched to meanwhile stays). Every path stays inside the project folder,
   and file reads see your unsaved text.
-- A turn stops after 40 model requests, or when the same tool call fails three
-  times in a row, and says so; your next message lets it go on.
+- A turn stops after 40 model requests, when the same tool call fails three
+  times, or when it makes the very same call five times (from the third it is
+  told it already has that answer), and says so; your next message lets it go
+  on.
+- **It rides out a bad moment at the provider.** A rate limit, an overloaded
+  or failing server or a dropped connection is tried again up to three more
+  times, waiting 1, 2 then 4 seconds (or what the provider asks for, at most
+  30), shown as a thought; never once part of the reply has been shown. When
+  the chat no longer fits the model's context window, it is compacted (see
+  below) and the step sent again. A reply cut off at the model's length limit
+  goes on where it stopped (twice at most), and one that only thought and said
+  nothing is asked once for its answer.
 - The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
   project's instructions.
 - The panel header shows what the chat has used and cost so far, for example

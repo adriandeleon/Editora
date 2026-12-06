@@ -1615,6 +1615,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             valueChanges.reset();
             consoleTree.endSession(); // a group the program left open does not indent what comes next
         }
+        if (state == DapManager.State.STARTING && lastState != DapManager.State.STARTING) {
+            startStamp = STAMPS.incrementAndGet();
+        }
         if (state == DapManager.State.STARTING && lastState == DapManager.State.INACTIVE) {
             stopHistory.reset(); // a new session: the last one's stops were kept until now
         }
@@ -2292,6 +2295,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         framesAsked++;
         if (historyStopPending && lastState == DapManager.State.SUSPENDED) {
             historyStopPending = false;
+            stopStamp = STAMPS.incrementAndGet();
             stopHistory.newStop(historyReason, LocalTime.now(), historyThreadId, frames, index, framesDepth);
             refreshHistoryControls();
         }
@@ -4481,6 +4485,25 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** The program stopped; the stop is recorded when its call stack arrives. */
     private boolean historyStopPending;
+
+    /**
+     * Stamps that only grow, shared by every panel: one is taken when a session starts and when a stop's call stack
+     * arrives, so an agent tells a new session or stop from the last by its stamp changing, also across panels.
+     */
+    private static final java.util.concurrent.atomic.AtomicLong STAMPS = new java.util.concurrent.atomic.AtomicLong();
+
+    private long stopStamp;
+    private long startStamp;
+
+    /** The stamp of this panel's last stop shown with its call stack (0: none). FX thread. */
+    long stopStamp() {
+        return stopStamp;
+    }
+
+    /** The stamp of this panel's last session start (0: none). FX thread. */
+    long startStamp() {
+        return startStamp;
+    }
 
     /** Why the program stopped, and which thread did, for the stop recorded next. */
     private String historyReason = "";
