@@ -194,7 +194,7 @@ final class BufferInlays {
 
     /** The inlays of one line: its hints, its code lens, then a {@code .http} request's last result. */
     java.util.@Nullable List<Inlay> inlaysOn(int line) {
-        List<Inlay> lsp = lspInlaysOn(line);
+        List<Inlay> lsp = b.pluginMarkup.withNotes(line, lspInlaysOn(line));
         return b.httpResults.isEmpty()
                         || line < 0
                         || line >= b.area.getParagraphs().size()
@@ -443,6 +443,12 @@ final class BufferInlays {
                     return;
                 }
             }
+            PluginMarkup.Note note = noteAt(a, e);
+            if (note != null && note.key() != null) {
+                e.consume(); // a plugin's clickable note: its decorator is told
+                b.pluginMarkup.clickNote(note, lensLineAt(a, e));
+                return;
+            }
             ColorSwatch swatch = e.isShortcutDown() ? null : swatchAt(a, e);
             if (swatch != null) {
                 e.consume(); // the colour picker for its literal, as VS Code opens it from the swatch
@@ -462,11 +468,67 @@ final class BufferInlays {
             Node lens = review != null ? review : lensAt(a, e);
             hoverLens(a, lens != null ? lens : swatchNodeAt(a, e));
             hoverHint(a, e, hintAt(a, e));
+            hoverNote(a, e, noteAt(a, e));
         });
         a.addEventFilter(MouseEvent.MOUSE_EXITED, e -> {
             hoverLens(a, null);
             hoverHint(a, e, null);
+            hoverNote(a, e, null);
         });
+    }
+
+    /** The plugin note the pointer is over, or null. Looks for one only on a line that has notes. */
+    private PluginMarkup.@Nullable Note noteAt(CodeArea a, MouseEvent e) {
+        if (!b.pluginMarkup.hasNotes()) {
+            return null;
+        }
+        int line = lensLineAt(a, e);
+        if (b.pluginMarkup.markup().notes().get(line) == null) {
+            return null;
+        }
+        Node node = labelAt(
+                a,
+                e.getSceneX(),
+                e.getSceneY(),
+                classes -> classes.stream().anyMatch(c -> c.startsWith(BufferPluginMarkup.NOTE_STYLE_PREFIX)));
+        String text = node instanceof javafx.scene.text.Text t
+                ? t.getText()
+                : node instanceof javafx.scene.control.Labeled l ? l.getText() : null;
+        return text == null ? null : b.pluginMarkup.noteLabelled(line, text);
+    }
+
+    private PluginMarkup.@Nullable Note hoveredNote;
+
+    /** Shows a plugin note's tooltip while the pointer is on it, and the hand cursor on a clickable one. */
+    private void hoverNote(CodeArea a, MouseEvent e, PluginMarkup.@Nullable Note note) {
+        if (note == hoveredNote) {
+            return;
+        }
+        boolean wasClickable = hoveredNote != null && hoveredNote.key() != null;
+        hoveredNote = note;
+        if (wasClickable) {
+            a.setCursor(null);
+        }
+        if (note != null && note.key() != null) {
+            a.setCursor(javafx.scene.Cursor.HAND);
+        }
+        if (hoveredHint != null) {
+            return; // the hint's own tooltip is showing
+        }
+        if (hintTip != null) {
+            hintTip.hide();
+        }
+        String text = note == null ? null : note.tooltip();
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        if (hintTip == null) {
+            hintTip = ControlNames.tooltip();
+            hintTip.setWrapText(true);
+            hintTip.setMaxWidth(560);
+        }
+        hintTip.setText(text);
+        hintTip.show(a, e.getScreenX() + 12, e.getScreenY() + 16);
     }
 
     /**

@@ -136,7 +136,7 @@ final class BufferLspAssists {
             }
         });
         a.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
-            if (!b.lspActive
+            if (!b.diagnosticsShown() // a server's problems, or a plugin's (plugin API level 2)
                     || b.lspOverlay == null
                     || b.lspOverlay.diagnostics().isEmpty()) {
                 hideTooltip();

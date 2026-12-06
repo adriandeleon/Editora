@@ -689,6 +689,12 @@
                                 <include>com/editora/plugin/ActiveEditor.class</include>
                                 <include>com/editora/plugin/ToolWindowSide.class</include>
                                 <include>com/editora/plugin/PluginApi.class</include>
+                                <include>com/editora/plugin/Decorator.class</include>
+                                <include>com/editora/plugin/DecoratorHandle.class</include>
+                                <include>com/editora/plugin/DocumentInfo.class</include>
+                                <include>com/editora/plugin/DocumentSnapshot.class</include>
+                                <include>com/editora/plugin/Decorations.class</include>
+                                <include>com/editora/plugin/Decorations$*.class</include>
                             </includes>
                         </configuration>
                     </execution>

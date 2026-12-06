@@ -336,7 +336,7 @@ final class JavaDebugLaunch {
         // in front, only on a Java file being open somewhere in its project.
         Path routing = RunCoordinator.routingFor(d.host, cfg);
         if (!d.debugEffectiveFor("java", routing)) { // a remote project is debugged on its host
-            d.host.setStatus(d.unavailableMessage("java", routing));
+            d.sayUnavailable("java", routing);
             return;
         }
         if (routing == null) {
@@ -542,7 +542,7 @@ final class JavaDebugLaunch {
             return;
         }
         if (!d.debugEffectiveFor(cfg.type(), script)) {
-            d.host.setStatus(d.unavailableMessage(cfg.type(), script));
+            d.sayUnavailable(cfg.type(), script);
             return;
         }
         if (DebugPlanning.envProblem(d.host, d.ops::editConfiguration, cfg, read.env(), read.envError())) {
@@ -649,7 +649,7 @@ final class JavaDebugLaunch {
         boolean nativeCode = ScriptRunCommand.C.equals(type) || ScriptRunCommand.CPP.equals(type);
         String language = nativeCode ? "cpp" : type;
         if (!d.debugEffectiveFor(language, source)) {
-            d.host.setStatus(d.unavailableMessage(language, source));
+            d.sayUnavailable(language, source);
             return;
         }
         if (DebugPlanning.envProblem(d.host, d.ops::editConfiguration, cfg, read.env(), read.envError())) {
@@ -772,7 +772,7 @@ final class JavaDebugLaunch {
             return;
         }
         if (!d.debugEffectiveFor("java", b == null ? null : b.getPath())) {
-            d.host.setStatus(d.unavailableMessage("java", b == null ? null : b.getPath()));
+            d.sayUnavailable("java", b == null ? null : b.getPath());
             return;
         }
         if (b == null || b.getPath() == null || !"java".equals(b.getLanguage())) {

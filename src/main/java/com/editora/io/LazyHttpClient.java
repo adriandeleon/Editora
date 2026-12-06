@@ -32,6 +32,7 @@ public final class LazyHttpClient implements AutoCloseable {
         return new LazyHttpClient(() -> HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NORMAL)
+                .proxy(Proxies.selector(System.getenv())) // HTTPS_PROXY, else the JVM's own (U11)
                 .build());
     }
 

@@ -516,9 +516,12 @@ public enum ConfigSchema {
                     // v202→203: + springBootLspCommand ("" = not installed) and springBootLspEnabled (on) — the
                     // Spring Boot language server for application.properties/.yml. Additive: absent is the default.
                     Map.entry(202, (Migration) ConfigMigrations::identity),
-                    // v203→204: + agentNotify (on) — a desktop notification when another window's AI Agent needs
+                    // v203→204: + pluginDecorationsOff ([]) — the plugins whose decorations (plugin API level 2) the
+                    // user switched off in Settings → Plugins. Additive: absent = every plugin's decorations shown.
+                    Map.entry(203, (Migration) ConfigMigrations::identity),
+                    // v204→205: + agentNotify (on) — a desktop notification when another window's AI Agent needs
                     // you or finishes. Additive: absent is the default.
-                    Map.entry(203, (Migration) ConfigMigrations::identity)),
+                    Map.entry(204, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

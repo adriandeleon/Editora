@@ -72,6 +72,65 @@ final class BufferHighlighter {
     final HighlightDirty semanticDirty = new HighlightDirty();
     /** Line count of the text {@link #semanticTokens} were anchored to. */
     private int semanticLines;
+    /**
+     * Plugins' text colours (plugin API level 2), anchored to the text of {@link #pluginLines}' time and laid under the
+     * server's semantic tokens. They go stale on an edit like the server's: the lines the edit touched lose them (the
+     * lexical pass restyles those without them) and the rest keep theirs, moved with the text, until the next answer.
+     */
+    private List<SemanticToken> pluginTokens = List.of();
+    /** The document changed since {@link #pluginTokens} were anchored: they are left out of new passes. */
+    boolean pluginStale;
+    /** Where {@link #pluginTokens} are no longer painted since they were anchored. */
+    final HighlightDirty pluginDirty = new HighlightDirty();
+    /** Line count of the text {@link #pluginTokens} were anchored to. */
+    private int pluginLines;
+    /** The server's and the plugins' tokens laid together, and the two lists it was made from (by identity). */
+    private @Nullable List<SemanticToken> layered;
+
+    private @Nullable List<SemanticToken> layeredServer;
+    private @Nullable List<SemanticToken> layeredPlugins;
+
+    /** An edit at {@code position}: the plugins' tokens go stale where it reached. FX thread. */
+    void pluginEdited(int position, int removed, int inserted) {
+        if (!pluginTokens.isEmpty()) {
+            pluginDirty.edited(position, removed, inserted);
+            pluginStale = true;
+        }
+    }
+
+    /**
+     * Sets the plugins' text colours, anchored to the text of {@code version}; dropped when the document has moved on
+     * since. Only the lines whose colours change are restyled. FX thread.
+     */
+    void setPluginTokens(List<SemanticToken> tokens, long version) {
+        if (version != b.docVersion() || b.largeFile) {
+            return;
+        }
+        List<SemanticToken> next = tokens == null ? List.of() : List.copyOf(tokens);
+        int lines = b.area.getParagraphs().size();
+        int erasedFirst = pluginStale ? lineOfOffset(pluginDirty.start()) : -1;
+        int[] range = SemanticToken.changedLines(
+                pluginTokens, next, erasedFirst, lineOfOffset(pluginDirty.end()), lines - pluginLines);
+        if (range != null || pluginStale) {
+            pluginTokens = next;
+        }
+        pluginStale = false;
+        pluginDirty.applied();
+        pluginLines = lines;
+        if (range != null) {
+            int last = Math.min(range[1], lines - 1);
+            highlightDirty.include(
+                    b.area.getAbsolutePosition(Math.min(range[0], last), 0),
+                    b.area.getAbsolutePosition(last, b.area.getParagraphLength(last)));
+            applyHighlighting();
+        }
+    }
+
+    /** The plugins' text colours now (tests). */
+    List<SemanticToken> pluginTokensForTest() {
+        return pluginTokens;
+    }
+
     /** A grammar or CSV pass may have styled the document, so losing the grammar leaves styles to clear. */
     private boolean styled;
     /** Turns LSP semantic highlighting on/off for this buffer (server supports it + feature enabled). Off in
@@ -145,9 +204,27 @@ final class BufferHighlighter {
                 .getMajor();
     }
 
-    /** The semantic tokens a pass dispatched now should overlay, or null (off, stale, or none). */
+    /**
+     * The tokens a pass dispatched now should overlay, or null (off, stale, or none): the server's semantic tokens over
+     * the plugins' text colours. The same list object while neither changed, so a pass can tell whether tokens
+     * arrived while it ran.
+     */
     private java.util.@Nullable List<SemanticToken> semanticOverlay() {
-        return semanticActive && !semanticStale && !semanticTokens.isEmpty() ? semanticTokens : null;
+        List<SemanticToken> server =
+                semanticActive && !semanticStale && !semanticTokens.isEmpty() ? semanticTokens : null;
+        List<SemanticToken> plugins = !pluginStale && !pluginTokens.isEmpty() ? pluginTokens : null;
+        if (plugins == null) {
+            return server;
+        }
+        if (server == null) {
+            return plugins;
+        }
+        if (layered == null || layeredServer != server || layeredPlugins != plugins) {
+            layered = SemanticToken.layered(server, plugins);
+            layeredServer = server;
+            layeredPlugins = plugins;
+        }
+        return layered;
     }
 
     /** Per-column "rainbow" coloring for CSV/TSV buffers (replaces the source.csv grammar highlighting). */
@@ -383,6 +460,9 @@ final class BufferHighlighter {
                 if (r.symbolsChanged()) {
                     b.symbols = r.symbols();
                     b.onSymbolsChanged.run();
+                }
+                if (pluginStale) {
+                    pluginDirty.include(r.fromOffset(), r.fromOffset() + r.length()); // plugins' colours gone here
                 }
                 if (semanticActive && semanticStale) {
                     semanticDirty.include(r.fromOffset(), r.fromOffset() + r.length()); // overlay gone here

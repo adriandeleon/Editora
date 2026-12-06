@@ -234,6 +234,11 @@ final class DoctorCoordinator {
         /** Runs a registered command (a feature's {@code view.toggle…} for a row's "Turn on"). */
         default void runCommand(String commandId) {}
 
+        /** Restarts one language server ({@code LspCoordinator.restartServer}). */
+        default void restartServer(String serverId) {
+            runCommand("lsp.restartServers");
+        }
+
         /** Shows {@code path} in the system file manager (a row's "Reveal"). */
         default void reveal(Path path) {}
     }
@@ -313,6 +318,17 @@ final class DoctorCoordinator {
             @Override
             public void restartServers() {
                 ops.runCommand("lsp.restartServers"); // a given-up server gets a fresh start
+                runChecks();
+            }
+
+            @Override
+            public void restartServer(DoctorCheck check) {
+                String id = check.id();
+                if (id.startsWith("lsp.")) {
+                    ops.restartServer(id.substring("lsp.".length())); // that server alone (U1)
+                } else {
+                    ops.runCommand("lsp.restartServers");
+                }
                 runChecks();
             }
         });

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -366,6 +367,28 @@ final class SettingsPluginsPage {
         header.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(cb, Priority.SOMETIMES);
         VBox entry = UiZoom.spacing(new VBox(header), 2);
+        List<String> decorationsOff = config.getSettings().getPluginDecorationsOff();
+        if (PluginDecorations.decorates(d.id()) || decorationsOff.contains(d.id())) {
+            // A plugin that decorates files (plugin API level 2): its decorations can be quietened, the plugin kept.
+            CheckBox show = new CheckBox(tr("settings.plugins.showDecorations"));
+            show.setAccessibleText(tr("settings.plugins.showDecorationsNamed", name));
+            show.setSelected(!decorationsOff.contains(d.id()));
+            SettingsDependents.bind(pluginCheck.selectedProperty(), show); // greyed with the row while plugins are off
+            show.selectedProperty().addListener((obs, was, now) -> {
+                if (w.loading) {
+                    return;
+                }
+                List<String> off = new ArrayList<>(config.getSettings().getPluginDecorationsOff());
+                off.remove(d.id());
+                if (!now) {
+                    off.add(d.id());
+                }
+                config.getSettings().setPluginDecorationsOff(off);
+                w.apply();
+            });
+            UiZoom.padding(show, 0, 0, 0, 20);
+            entry.getChildren().add(show);
+        }
         String pillText = PluginRowState.text(pill, pluginManager.pendingUpdate(d.id()));
         if (pillText != null) {
             Label restartPill = new Label(pillText);

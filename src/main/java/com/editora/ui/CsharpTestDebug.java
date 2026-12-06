@@ -121,7 +121,7 @@ final class CsharpTestDebug {
 
     private void debugInProject(Path file, Path project, DotnetTests.Target target) {
         if (!d.debugEffectiveFor("csharp")) {
-            host.setStatus(d.unavailableMessage("csharp", file));
+            d.sayUnavailable("csharp", file);
             return;
         }
         Path root = project.toAbsolutePath().getParent();

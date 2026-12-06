@@ -2,6 +2,7 @@ package com.editora.plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -35,18 +36,39 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>a member is not listed — an addition: bump {@link PluginApi#VERSION} and list it at the new level, so a
  *       plugin that uses it can say it needs that level ({@code apiVersion});
  *   <li>a level has nothing listed at it, or a line names a level above {@link PluginApi#VERSION};
- *   <li>{@link Plugin}, which plugins implement, gains an abstract method — every existing plugin would fail to
- *       load with {@code AbstractMethodError}; new methods there are {@code default}.
+ *   <li>{@link Plugin} or {@link Decorator}, which plugins implement, gains an abstract method after the level it
+ *       arrived at — every existing plugin would fail to load with {@code AbstractMethodError}; new methods there
+ *       are {@code default}.
  * </ul>
  */
 @Tag("guard")
 class PluginApiCompatibilityTest {
 
-    private static final List<Class<?>> API =
-            List.of(Plugin.class, PluginContext.class, ActiveEditor.class, ToolWindowSide.class, PluginApi.class);
+    private static final List<Class<?>> API = List.of(
+            Plugin.class,
+            PluginContext.class,
+            ActiveEditor.class,
+            ToolWindowSide.class,
+            PluginApi.class,
+            Decorator.class,
+            DecoratorHandle.class,
+            DocumentInfo.class,
+            DocumentSnapshot.class,
+            Decorations.class,
+            Decorations.Range.class,
+            Decorations.TokenRole.class,
+            Decorations.Tint.class,
+            Decorations.Severity.class,
+            Decorations.GutterIcon.class,
+            Decorations.TokenStyle.class,
+            Decorations.Highlight.class,
+            Decorations.Problem.class,
+            Decorations.InlineNote.class,
+            Decorations.GutterMark.class,
+            Decorations.Builder.class);
 
     /** The API types a plugin implements, rather than calls. */
-    private static final List<Class<?>> IMPLEMENTED_BY_PLUGINS = List.of(Plugin.class);
+    private static final List<Class<?>> IMPLEMENTED_BY_PLUGINS = List.of(Plugin.class, Decorator.class);
 
     @Test
     void theApiAPluginWasBuiltAgainstIsStillThere() throws IOException {
@@ -94,11 +116,16 @@ class PluginApiCompatibilityTest {
     void whatPluginsImplementGainsOnlyDefaultMethods() throws IOException {
         Map<String, Integer> listed = listed();
         for (Class<?> type : IMPLEMENTED_BY_PLUGINS) {
+            // The level the type arrived at: its abstract methods are the ones it came with, and none came later.
+            int arrived = Arrays.stream(type.getDeclaredMethods())
+                    .mapToInt(m -> listed.getOrDefault(signature(type, m), Integer.MAX_VALUE))
+                    .min()
+                    .orElse(1);
             for (Method m : type.getDeclaredMethods()) {
                 if (Modifier.isAbstract(m.getModifiers())) {
                     assertEquals(
-                            1,
-                            listed.getOrDefault(signature(type, m), 1),
+                            arrived,
+                            listed.getOrDefault(signature(type, m), arrived),
                             "an abstract method added to " + type.getSimpleName()
                                     + " breaks every plugin built before it; make it default: " + m);
                 }
@@ -132,14 +159,29 @@ class PluginApiCompatibilityTest {
                     out.add(signature(type, m));
                 }
             }
+            for (Constructor<?> c : type.getDeclaredConstructors()) {
+                if (Modifier.isPublic(c.getModifiers()) && !c.isSynthetic()) {
+                    out.add(name(type) + " new("
+                            + Arrays.stream(c.getParameterTypes())
+                                    .map(Class::getName)
+                                    .collect(Collectors.joining(", "))
+                            + ")");
+                }
+            }
             for (Field f : type.getDeclaredFields()) {
                 if (Modifier.isPublic(f.getModifiers()) && !f.isSynthetic()) {
-                    out.add(type.getSimpleName() + (f.isEnumConstant() ? " constant " : " field ")
+                    out.add(name(type) + (f.isEnumConstant() ? " constant " : " field ")
                             + f.getType().getName() + " " + f.getName());
                 }
             }
         }
         return out;
+    }
+
+    /** The type as a plugin names it: {@code Decorations.Range} for a nested one. */
+    private static String name(Class<?> type) {
+        Class<?> outer = type.getEnclosingClass();
+        return outer == null ? type.getSimpleName() : name(outer) + "." + type.getSimpleName();
     }
 
     private static String signature(Class<?> type, Method m) {
@@ -151,7 +193,7 @@ class PluginApiCompatibilityTest {
         } else if (Modifier.isAbstract(m.getModifiers())) {
             kind.add("abstract");
         }
-        return type.getSimpleName() + " " + String.join(" ", kind) + " "
+        return name(type) + " " + String.join(" ", kind) + " "
                 + m.getReturnType().getName() + " "
                 + m.getName() + "("
                 + Arrays.stream(m.getParameterTypes()).map(Class::getName).collect(Collectors.joining(", ")) + ")";

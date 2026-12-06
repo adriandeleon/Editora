@@ -139,7 +139,7 @@ building:
 2. **Notifications** use `DesktopNotifier`, the same one the terminal uses (notify-send or gdbus, osascript, a
    PowerShell toast), so there is no taskbar flash. They post when a window's agent first waits for you, or
    finishes a turn, while neither that window nor its detached chat has the focus. The setting is **Settings →
-   AI → Notify me when a chat in another window needs me** (`agentNotify`, on; settings schema 204).
+   AI → Notify me when a chat in another window needs me** (`agentNotify`, on; settings schema 205).
 3. **Agent: Next Chat / Previous Chat:** `Ctrl+Shift+]` / `[` (`Cmd` on a Mac). In the Sublime keymap on Linux
    and Windows they are `Ctrl+Alt+Shift+]` / `[`, because the shorter keys fold there. The walk goes from the
    list's selected row, so stepping through worktree chats moves on even though this window's open chat stays the

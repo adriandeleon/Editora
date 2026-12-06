@@ -69,7 +69,7 @@ final class ElixirDebugLaunch {
             return false;
         }
         if (!d.debugEffectiveFor("elixir", file)) {
-            d.host.setStatus(d.unavailableMessage("elixir", file));
+            d.sayUnavailable("elixir", file);
             return true;
         }
         int caret = DebugCoordinator.caretLine(b);

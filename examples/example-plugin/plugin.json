@@ -3,7 +3,7 @@
   "name": "Example Plugin",
   "version": "1.0.0",
   "main": "com.example.editora.HelloPlugin",
-  "apiVersion": 1,
+  "apiVersion": 2,
   "keymap": {
     "C-M-S-e": "insertStamp"
   },

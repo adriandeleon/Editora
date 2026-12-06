@@ -115,9 +115,38 @@ public final class StatusBar extends HBox {
         ControlNames.tip(label, hint);
         return label;
     }
-    /** Active language server for the current file (e.g. "LSP: jdtls"); clickable → Problems. Hidden when
-     *  the active buffer isn't served by LSP. */
-    private final Label lsp = segment("tool.problems", tr("statusbar.tip.lsp"));
+    /**
+     * The active file's language server and its state ("LSP: jdtls · working"); clicking opens its menu (restart, log,
+     * Problems, Doctor, settings). Shown while the file is served, and while its server is stopped or failed, marked
+     * as a problem: it used to vanish the moment a server crashed (LSP/DAP review 2026-12-06, U3).
+     */
+    private final StatusSegment lsp = lspSegment();
+
+    private Runnable onLspClicked = () -> registry().run("tool.problems");
+
+    private StatusSegment lspSegment() {
+        StatusSegment label = new StatusSegment(() -> this.onLspClicked.run());
+        label.getStyleClass().addAll("status-segment", "status-lsp");
+        String hint = tr("statusbar.tip.lsp");
+        label.setAccessibleHelp(hint);
+        ControlNames.tip(label, hint);
+        return label;
+    }
+
+    /** Sets what clicking the language-server segment does (its menu). */
+    public void setOnLspClicked(Runnable action) {
+        this.onLspClicked = action == null ? () -> registry().run("tool.problems") : action;
+    }
+
+    /** The language-server segment, so its menu can anchor to it. */
+    public javafx.scene.Node lspSegmentNode() {
+        return lsp;
+    }
+
+    /** The state shown after the server's name ("working"), or empty; and whether it is a problem (stopped). */
+    private String lspState = "";
+
+    private boolean lspProblem;
     /**
      * The active {@code .http} file's environment ("Env: dev", "No environment"); clicking opens its environment menu
      * above the segment. Hidden for every other buffer and while the HTTP Client is off.
@@ -980,7 +1009,17 @@ public final class StatusBar extends HBox {
      * (segment shown); null/blank → the segment is hidden (no language server for this file).
      */
     public void setLsp(@Nullable String serverName) {
+        setLsp(serverName, null, false);
+    }
+
+    /**
+     * As {@link #setLsp(String)}, with the server's {@code state} after its name ("starting", "not responding") and
+     * whether that is a {@code problem} (the segment is marked: stopped, failed, not responding).
+     */
+    public void setLsp(@Nullable String serverName, @Nullable String state, boolean problem) {
         lspServerName = serverName == null ? "" : serverName;
+        lspState = state == null ? "" : state;
+        lspProblem = problem;
         applyLspStatusVisibility();
     }
 
@@ -1042,7 +1081,13 @@ public final class StatusBar extends HBox {
      *  scene and starve repaints — see field comment). */
     private void applyLspStatusVisibility() {
         boolean showLsp = !lspServerName.isBlank() && !simpleMode;
-        lsp.setText(lspServerName.isBlank() ? "" : tr("statusbar.lsp", lspServerName));
+        lsp.setText(
+                lspServerName.isBlank()
+                        ? ""
+                        : lspState.isBlank()
+                                ? tr("statusbar.lsp", lspServerName)
+                                : tr("statusbar.lspState", lspServerName, lspState));
+        lsp.pseudoClassStateChanged(PseudoClass.getPseudoClass("warning"), lspProblem && !lspServerName.isBlank());
         lsp.setVisible(showLsp);
         lsp.setManaged(showLsp);
         boolean showProgress = lspLoadingState;

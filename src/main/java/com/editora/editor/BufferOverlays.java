@@ -335,10 +335,11 @@ final class BufferOverlays {
      *  inside the minimap (over the editor scrollbar, which ends at the minimap's left edge). */
     void updateDiagnosticStripe() {
         boolean minimapShown = b.minimapVisible && !b.largeFile && !b.heavyFile;
-        if (b.lspActive || b.diagnosticStripe != null) {
+        boolean shown = b.diagnosticsShown();
+        if (shown || b.diagnosticStripe != null) {
             DiagnosticStripe stripe = b.diagnosticStripe();
             AnchorPane.setRightAnchor(stripe, minimapShown ? Minimap.WIDTH : 0d);
-            stripe.setActive(b.lspActive);
+            stripe.setActive(shown);
         }
         updateMarkdownLintStripe();
     }

@@ -101,7 +101,7 @@ final class DebugAttach {
         if (jvmLanguage != null) {
             // A Kotlin (or Groovy) program of a build: Editora's JVM adapter, which binds by source name.
             if (!d.debugEffectiveFor(jvmLanguage, anchorFile)) {
-                d.host.setStatus(d.unavailableMessage(jvmLanguage, anchorFile));
+                d.sayUnavailable(jvmLanguage, anchorFile);
                 releaseAttachWaiter(); // refused: the run attaches nothing here
                 return;
             }
@@ -113,7 +113,7 @@ final class DebugAttach {
         }
         // On a remote anchor's host the adapter attaches from there: "localhost" is the host itself.
         if (!d.debugEffectiveFor("java", anchorFile)) {
-            d.host.setStatus(d.unavailableMessage("java", anchorFile));
+            d.sayUnavailable("java", anchorFile);
             releaseAttachWaiter(); // refused: the run attaches nothing here
             return;
         }
@@ -162,7 +162,7 @@ final class DebugAttach {
         }
         String adapterLanguage = jvmLanguage != null ? jvmLanguage : "java";
         if (!d.debugEffectiveFor(adapterLanguage, b.getPath())) { // a remote file attaches from its host
-            d.host.setStatus(d.unavailableMessage(adapterLanguage, b.getPath()));
+            d.sayUnavailable(adapterLanguage, b.getPath());
             return null;
         }
         return adapterLanguage;
@@ -279,7 +279,7 @@ final class DebugAttach {
             }
             case NODE -> {
                 if (!d.debugEffectiveFor("javascript")) {
-                    d.host.setStatus(d.unavailableMessage("javascript", null));
+                    d.sayUnavailable("javascript", null);
                     return;
                 }
                 EditorBuffer b = d.host.activeBuffer();
@@ -317,7 +317,7 @@ final class DebugAttach {
      */
     private void attachToNative(long pid, String name, DebugLanguage language) {
         if (!d.debugEffectiveFor(language.id())) {
-            d.host.setStatus(d.unavailableMessage(language.id(), null));
+            d.sayUnavailable(language.id(), null);
             return;
         }
         EditorBuffer b = d.host.activeBuffer();
@@ -385,7 +385,7 @@ final class DebugAttach {
 
     private void openCoreDump(Path core, Path program, DebugLanguage language) {
         if (!d.debugEffectiveFor(language.id())) {
-            d.host.setStatus(d.unavailableMessage(language.id(), null));
+            d.sayUnavailable(language.id(), null);
             return;
         }
         EditorBuffer b = d.host.activeBuffer();
@@ -408,7 +408,7 @@ final class DebugAttach {
      */
     private void attachToGo(long pid, String name) {
         if (!d.debugEffectiveFor("go")) {
-            d.host.setStatus(d.unavailableMessage("go", null));
+            d.sayUnavailable("go", null);
             return;
         }
         EditorBuffer b = d.host.activeBuffer();
@@ -519,7 +519,7 @@ final class DebugAttach {
      */
     private void attachToNode(EditorBuffer b) {
         if (!d.debugEffectiveFor("javascript")) {
-            d.host.setStatus(d.unavailableMessage("javascript", null));
+            d.sayUnavailable("javascript", null);
             return;
         }
         String defaultAddress = "localhost:" + JsLaunch.DEFAULT_INSPECTOR_PORT;

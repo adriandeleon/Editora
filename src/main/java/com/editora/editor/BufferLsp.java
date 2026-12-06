@@ -145,12 +145,13 @@ final class BufferLsp {
         // is implied by hugeFile (see setReadOnly), so this single guard covers both.
         b.lspActive = on && isLspLanguage() && !b.largeFile && (!b.heavyFile || heavyFileLspAllowed);
         lastLspSentVersion = -1; // an (de)activation re-syncs via didOpen; force the next change-send to fire
-        if (b.lspActive || b.lspOverlay != null) {
-            b.lspOverlay().setActive(b.lspActive);
+        boolean shown = b.diagnosticsShown(); // a plugin's problems are drawn without a server too
+        if (shown || b.lspOverlay != null) {
+            b.lspOverlay().setActive(shown);
         }
         // The minimap stripes only draw while LSP is active for this file, regardless of any stale list.
-        b.minimap.setDiagnosticsEnabled(b.lspActive);
-        if (!b.lspActive) {
+        b.minimap.setDiagnosticsEnabled(shown);
+        if (!shown) {
             if (b.lspOverlay != null) {
                 b.lspOverlay.setDiagnostics(List.of());
             }
@@ -167,15 +168,28 @@ final class BufferLsp {
     }
     /** Pushes the latest diagnostics for this buffer into the overlay + minimap/scrollbar stripes. */
     void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
-        if (b.lspActive || b.lspOverlay != null) {
+        // A plugin's problems are drawn where no server runs too (plugin API level 2): then the overlay, the minimap
+        // and the stripe are switched on here, as setLspActive switches them on for a server.
+        boolean shown = b.diagnosticsShown();
+        boolean serverless = shown && !b.lspActive;
+        if (shown || b.lspOverlay != null) {
+            if (serverless) {
+                b.lspOverlay().setActive(true);
+            }
             b.lspOverlay().setDiagnostics(diagnostics);
         }
-        if (b.lspActive) {
+        if (shown) {
             b.problemCounter.show(diagnostics);
         }
         b.bulb.schedule(); // a problem that arrived on the caret line may bring a fix
+        if (serverless) {
+            b.minimap.setDiagnosticsEnabled(true);
+        }
         b.minimap.setDiagnostics(diagnostics);
-        if (b.lspActive || b.diagnosticStripe != null) {
+        if (shown || b.diagnosticStripe != null) {
+            if (serverless) {
+                b.updateDiagnosticStripe();
+            }
             b.diagnosticStripe().setDiagnostics(diagnostics);
         }
     }

@@ -110,6 +110,19 @@ public final class LspTestHooks {
         manager.sessionForTest(serving).publishDiagnostics(params);
     }
 
+    /** Plays {@code file}'s server beginning ({@code begin}) or ending work-done progress {@code token}. */
+    public static void progress(LspManager manager, Path file, String token, boolean begin) {
+        org.eclipse.lsp4j.WorkDoneProgressNotification value =
+                begin ? new org.eclipse.lsp4j.WorkDoneProgressBegin() : new org.eclipse.lsp4j.WorkDoneProgressEnd();
+        if (value instanceof org.eclipse.lsp4j.WorkDoneProgressBegin b) {
+            b.setTitle("Indexing");
+        }
+        manager.sessionForTest(file)
+                .notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                        org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(token),
+                        org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(value)));
+    }
+
     /** Makes {@code other} share {@code manager}'s servers, as a second window of the process does. */
     public static void shareServers(LspManager manager, LspManager other) {
         manager.shareServersForTest(other);

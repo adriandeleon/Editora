@@ -184,6 +184,13 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
+    public void restartServer(String serverId) {
+        if (mc.lspEnabled()) {
+            mc.lspCoordinator.restartServer(serverId);
+        }
+    }
+
+    @Override
     public void reveal(Path path) {
         // whether it is a folder is looked at off the FX thread (PERF-01, Pauta 6.2.0)
         OffFx.then(

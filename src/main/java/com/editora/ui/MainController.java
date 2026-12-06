@@ -883,6 +883,7 @@ public class MainController implements McpBridge {
         this.statusBar = new StatusBar(this::activeBuffer, registry, config::getSettings);
         statusBar.setOnOpenDoctor(welcome::showDoctor); // the message log's "Open Doctor"
         this.vim = new VimSupport(this);
+        statusBar.setOnLspClicked(() -> lspCoordinator.showStatusMenu(statusBar.lspSegmentNode())); // U3
         statusBar.setOnHttpEnvironmentClicked(
                 () -> httpClient.showEnvironmentMenu(activeBuffer(), statusBar.httpEnvSegmentNode(), Side.TOP));
         this.breadcrumb = new FileBreadcrumb(fileWorkflows::openPath, this::windowProjectRoot);
