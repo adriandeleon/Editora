@@ -85,6 +85,13 @@ final class ChatStore {
         prune();
     }
 
+    /** Deletes the chat saved as {@code id}, if there is one. */
+    void delete(String id) throws IOException {
+        if (validId(id)) {
+            Files.deleteIfExists(dir.resolve(id + ".json"));
+        }
+    }
+
     /** The chat saved as {@code id}, its history repaired; null when there is none or it cannot be read. */
     @Nullable
     Saved load(String id) {

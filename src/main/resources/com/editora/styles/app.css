@@ -6073,6 +6073,22 @@
 
 /* AI Agent: the empty transcript — what the agent does, ways to start, or the card that sets it up. */
 .agent-panel .agent-empty { -fx-padding: 24 16 24 16; }
+/* The Chats column: this project's chats, the open one marked like a user turn's edge. */
+.agent-panel .agent-chats {
+    -fx-border-color: transparent -color-border-muted transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 0 8 0 0;
+}
+.agent-panel .agent-chats-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-chats-empty { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-chats-list { -fx-background-color: transparent; }
+.agent-panel .agent-chats-list .list-cell { -fx-padding: 4 6 4 6; }
+.agent-panel .agent-chats-list .list-cell:current {
+    -fx-border-color: transparent transparent transparent -color-accent-emphasis;
+    -fx-border-width: 0 0 0 3;
+}
+.agent-panel .agent-chat-title { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-chat-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
 .agent-panel .agent-empty-icon .toolbar-icon { -fx-fill: -color-fg-muted; -fx-scale-x: 2; -fx-scale-y: 2; }
 .agent-panel .agent-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-empty-lead,

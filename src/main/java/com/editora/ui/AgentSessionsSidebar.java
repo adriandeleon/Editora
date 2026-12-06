@@ -1,0 +1,256 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Function;
+
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+import com.editora.config.AgentSessionHistory;
+import com.editora.editor.UiZoom;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The AI Agent panel's Chats column: this project's chats, newest first, the one open marked. A click (or Enter)
+ * reopens one; its menu (or F2 and Delete) renames or deletes it; the field above filters by words in the titles.
+ * "All chats…" under an empty list opens the picker over every project's. It shows by itself when the panel is wide
+ * (the agent layout) and is toggled from the panel's header.
+ */
+final class AgentSessionsSidebar extends VBox {
+
+    /** What the column's choices do. */
+    interface Actions {
+        void open(AgentSessionHistory.Entry entry);
+
+        void rename(AgentSessionHistory.Entry entry);
+
+        void delete(AgentSessionHistory.Entry entry);
+
+        /** The picker over every project's chats. */
+        void allChats();
+    }
+
+    /** The column's width. */
+    static final double WIDTH = 220;
+
+    private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
+
+    private final TextField search = new TextField();
+    private final ListView<AgentSessionHistory.Entry> list = new ListView<>();
+    private final Label empty = new Label();
+    private final Hyperlink allChats = new Hyperlink(tr("agent.chats.all"));
+    private List<AgentSessionHistory.Entry> entries = List.of();
+    private @Nullable String current;
+    private Actions actions = new Actions() {
+        @Override
+        public void open(AgentSessionHistory.Entry entry) {}
+
+        @Override
+        public void rename(AgentSessionHistory.Entry entry) {}
+
+        @Override
+        public void delete(AgentSessionHistory.Entry entry) {}
+
+        @Override
+        public void allChats() {}
+    };
+    private Function<AgentSessionHistory.Entry, String> detail = e -> "";
+
+    AgentSessionsSidebar() {
+        getStyleClass().add("agent-chats");
+        UiZoom.spacing(this, 4);
+        setMinWidth(WIDTH);
+        setPrefWidth(WIDTH);
+        setMaxWidth(WIDTH);
+
+        Label title = new Label(tr("agent.chats.title"));
+        title.getStyleClass().add("agent-chats-title");
+        search.setPromptText(tr("agent.chats.search"));
+        search.setAccessibleText(tr("agent.chats.search"));
+        search.getStyleClass().add("agent-chats-search");
+        search.textProperty().addListener((obs, was, now) -> show());
+        search.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.DOWN && !list.getItems().isEmpty()) {
+                list.requestFocus();
+                list.getSelectionModel().selectFirst();
+                e.consume();
+            }
+        });
+
+        list.getStyleClass().add("agent-chats-list");
+        list.setAccessibleText(tr("agent.chats.title"));
+        list.setCellFactory(v -> new Cell());
+        RowContextMenu.install(list); // the Menu key and Shift+F10 open the selected row's menu
+        list.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            AgentSessionHistory.Entry chosen = list.getSelectionModel().getSelectedItem();
+            if (chosen == null) {
+                return;
+            }
+            switch (e.getCode()) {
+                case ENTER -> actions.open(chosen);
+                case F2 -> actions.rename(chosen);
+                case DELETE, BACK_SPACE -> actions.delete(chosen);
+                default -> {
+                    return;
+                }
+            }
+            e.consume();
+        });
+        VBox.setVgrow(list, Priority.ALWAYS);
+
+        empty.getStyleClass().add("agent-chats-empty");
+        empty.setWrapText(true);
+        allChats.getStyleClass().add("agent-chats-all");
+        allChats.setOnAction(e -> actions.allChats());
+        VBox emptyBox = UiZoom.spacing(new VBox(empty, allChats), 2);
+        emptyBox.setAlignment(Pos.TOP_LEFT);
+        emptyBox.visibleProperty().bind(javafx.beans.binding.Bindings.isEmpty(list.getItems()));
+        emptyBox.managedProperty().bind(emptyBox.visibleProperty());
+        list.visibleProperty().bind(emptyBox.visibleProperty().not());
+        list.managedProperty().bind(list.visibleProperty());
+
+        getChildren().addAll(title, search, list, emptyBox);
+        show();
+    }
+
+    void setActions(Actions actions) {
+        this.actions = actions;
+    }
+
+    /** The second line of a chat's row: when it was used, and which agent ran it. */
+    void setDetail(Function<AgentSessionHistory.Entry, String> detail) {
+        this.detail = detail;
+        list.refresh();
+    }
+
+    /** The chats to list (this project's); shown newest first, filtered by the search field. */
+    void setEntries(List<AgentSessionHistory.Entry> entries) {
+        this.entries = List.copyOf(entries);
+        show();
+    }
+
+    /** The chat open in the panel, marked in the list; null for none. */
+    void setCurrent(@Nullable String sessionId) {
+        if (!Objects.equals(current, sessionId)) {
+            current = sessionId;
+            list.refresh();
+        }
+    }
+
+    /** The rows shown now. */
+    List<AgentSessionHistory.Entry> shown() {
+        return List.copyOf(list.getItems());
+    }
+
+    ListView<AgentSessionHistory.Entry> list() {
+        return list;
+    }
+
+    TextField search() {
+        return search;
+    }
+
+    private void show() {
+        List<AgentSessionHistory.Entry> rows = filter(entries, search.getText());
+        list.getItems().setAll(rows);
+        empty.setText(entries.isEmpty() ? tr("agent.chats.none") : tr("agent.chats.noMatch"));
+    }
+
+    /**
+     * {@code entries} newest first, keeping those whose title holds every word of {@code query} (any case). Pure.
+     */
+    static List<AgentSessionHistory.Entry> filter(List<AgentSessionHistory.Entry> entries, @Nullable String query) {
+        String[] words = query == null
+                ? new String[0]
+                : query.toLowerCase(Locale.ROOT).strip().split("\\s+");
+        List<AgentSessionHistory.Entry> out = new ArrayList<>();
+        for (AgentSessionHistory.Entry e : entries) {
+            String label = AgentCoordinator.displayLabel(e).toLowerCase(Locale.ROOT);
+            boolean all = true;
+            for (String w : words) {
+                all &= w.isEmpty() || label.contains(w);
+            }
+            if (all) {
+                out.add(e);
+            }
+        }
+        out.sort(Comparator.comparingLong(AgentSessionHistory.Entry::updatedAt).reversed());
+        return out;
+    }
+
+    private final class Cell extends ListCell<AgentSessionHistory.Entry> {
+        private final Label title = new Label();
+        private final Label sub = new Label();
+        private final VBox box = new VBox(title, sub);
+        private final ContextMenu menu = new ContextMenu();
+
+        Cell() {
+            title.getStyleClass().add("agent-chat-title");
+            title.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+            sub.getStyleClass().add("agent-chat-detail");
+            box.getStyleClass().add("agent-chat-row");
+            // A long title ends in "…" inside the column: no row is wider than the list, so no sideways scroll.
+            setPrefWidth(0);
+            title.setMinWidth(0);
+            sub.setMinWidth(0);
+            sub.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+            MenuItem open = new MenuItem(tr("agent.chats.open"));
+            open.setOnAction(e -> act(actions::open));
+            MenuItem rename = new MenuItem(tr("agent.chats.rename"));
+            rename.setOnAction(e -> act(actions::rename));
+            MenuItem delete = new MenuItem(tr("agent.chats.delete"));
+            delete.setOnAction(e -> act(actions::delete));
+            menu.getItems().addAll(open, rename, delete);
+            setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY && getItem() != null) {
+                    actions.open(getItem());
+                }
+            });
+        }
+
+        private void act(java.util.function.Consumer<AgentSessionHistory.Entry> action) {
+            AgentSessionHistory.Entry e = getItem();
+            if (e != null) {
+                action.accept(e);
+            }
+        }
+
+        @Override
+        protected void updateItem(AgentSessionHistory.@Nullable Entry item, boolean emptyCell) {
+            super.updateItem(item, emptyCell);
+            if (emptyCell || item == null) {
+                setGraphic(null);
+                setContextMenu(null);
+                pseudoClassStateChanged(CURRENT, false);
+                setAccessibleText(null);
+                return;
+            }
+            title.setText(AgentCoordinator.displayLabel(item));
+            sub.setText(detail.apply(item));
+            setGraphic(box);
+            setContextMenu(menu);
+            boolean isCurrent = item.sessionId().equals(current);
+            pseudoClassStateChanged(CURRENT, isCurrent);
+            setAccessibleText(
+                    title.getText() + ", " + sub.getText() + (isCurrent ? ", " + tr("agent.chats.currentChat") : ""));
+        }
+    }
+}

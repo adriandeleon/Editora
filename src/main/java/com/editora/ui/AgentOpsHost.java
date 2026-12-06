@@ -204,6 +204,16 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void renameSession(String sessionId, String label) {
+        mc.config.shared().agentSessions(history -> history.rename(sessionId, label));
+    }
+
+    @Override
+    public void forgetSession(String sessionId) {
+        mc.config.shared().agentSessions(history -> history.remove(sessionId));
+    }
+
+    @Override
     public void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId) {
         // The history's first read runs on a thread of its own (PERF-01, Pauta 6.2.0); the entry lands after it.
         mc.config
