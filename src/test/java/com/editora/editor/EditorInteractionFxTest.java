@@ -575,6 +575,52 @@ class EditorInteractionFxTest {
     }
 
     @Test
+    void withAiActionsOffTheFormatBarHasNoDividerOrAiButtons() throws Exception {
+        EditorBuffer[] bufs = new EditorBuffer[2];
+        Stage[] stages = new Stage[2];
+        EditorFx.onFx(() -> {
+            bufs[0] = buffer("markdown", "some words to select\n"); // AI on, then turned off while the bar is up
+            bufs[1] = buffer("markdown", "some words to select\n"); // AI never on
+            bufs[0].setAiActionHandlers(() -> {}, () -> {});
+            bufs[0].setAiActionsEnabled(true);
+            for (int i = 0; i < 2; i++) {
+                stages[i] = EditorFx.show(bufs[i], 900, 300);
+                bufs[i].getArea().selectRange(5, 10);
+                bufs[i].selectionBars.scheduleFormatBar();
+            }
+        });
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            Pane on = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[0].selectionBars, "formatBar")
+                    .node();
+            assertTrue(on.isVisible());
+            assertTrue(hasAiPart(on), "AI on: divider and AI buttons at the end");
+            Pane never = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[1].selectionBars, "formatBar")
+                    .node();
+            assertTrue(never.isVisible());
+            assertFalse(hasAiPart(never), "AI off: no divider, no AI buttons");
+            // Settings turns AI Actions off while the bar is up: the scheduled update takes them away.
+            bufs[0].setAiActionsEnabled(false);
+        });
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            Pane on = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[0].selectionBars, "formatBar")
+                    .node();
+            assertTrue(on.isVisible(), "the format bar stays");
+            assertFalse(hasAiPart(on), "turned off: the divider and AI buttons are gone");
+            for (int i = 0; i < 2; i++) {
+                stages[i].hide();
+                bufs[i].dispose();
+            }
+        });
+    }
+
+    /** Whether the format bar carries the AI divider or any AI actions button. */
+    private static boolean hasAiPart(Pane bar) {
+        return bar.lookup(".md-fmt-ai-divider") != null || bar.lookup(".ai-actions-btn") != null;
+    }
+
+    @Test
     void theMenuGroupsMarkupBuildAiBookmarkAndNoteActions(@TempDir Path dir) throws Exception {
         EditorFx.onFx(() -> {
             String table = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
