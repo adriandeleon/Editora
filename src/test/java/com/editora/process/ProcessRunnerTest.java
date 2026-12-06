@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -154,5 +156,60 @@ class ProcessRunnerTest {
             ProcessRunner.useAugmentedPathForTest(null);
         }
         assertNotEquals("/the/test/path", ProcessRunner.augmentedPath(), "the built PATH again once the test's ends");
+    }
+
+    /**
+     * Startup regression (0.29.0, about 0.45 s on a Mac): the launch's warm-up, which the first window waits for,
+     * looked a server up on the PATH and so waited for the interactive login shell. Inside withoutLoginShellWait an
+     * unbuilt PATH answers the provisional one at once, says so, and what waits for the real one runs when it lands.
+     */
+    @Test
+    void withoutLoginShellWaitAnswersTheProvisionalPathAndTheRealOneFollows() throws Exception {
+        ProcessRunner.forgetAugmentedPathForTest();
+        CountDownLatch release = new CountDownLatch(1);
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.equals("ProcessRunner.augmentedPath")) {
+                try {
+                    release.await(); // every build of the PATH is held: the login shell "takes" until released
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            AtomicReference<String> answered = new AtomicReference<>();
+            boolean[] provisional = {false};
+            Thread asker = Thread.ofVirtual()
+                    .start(() -> provisional[0] =
+                            ProcessRunner.withoutLoginShellWait(() -> answered.set(ProcessRunner.augmentedPath())));
+            asker.join(TimeUnit.SECONDS.toMillis(20));
+            assertFalse(asker.isAlive(), "the answer did not wait for the PATH's build");
+            assertTrue(provisional[0], "the provisional PATH was answered");
+            assertEquals(ProcessRunner.provisionalPath(), answered.get());
+
+            CountDownLatch ready = new CountDownLatch(1);
+            ProcessRunner.whenAugmentedPathReady(ready::countDown);
+            assertEquals(1, ready.getCount(), "nothing runs before the PATH is built");
+            release.countDown();
+            assertTrue(ready.await(60, TimeUnit.SECONDS), "it runs once the PATH is built");
+            assertTrue(ProcessRunner.augmentedPathReady());
+            assertFalse(
+                    ProcessRunner.withoutLoginShellWait(ProcessRunner::augmentedPath), "a built PATH is the real one");
+        } finally {
+            release.countDown();
+            BlockingSites.listenForTest(null);
+        }
+    }
+
+    @Test
+    void whenAugmentedPathReadyRunsAtOnceWhenItIsBuilt() {
+        ProcessRunner.useAugmentedPathForTest("/the/test/path");
+        try {
+            Thread[] ranOn = new Thread[1];
+            ProcessRunner.whenAugmentedPathReady(() -> ranOn[0] = Thread.currentThread());
+            assertEquals(Thread.currentThread(), ranOn[0]);
+        } finally {
+            ProcessRunner.useAugmentedPathForTest(null);
+        }
     }
 }

@@ -251,6 +251,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Startup no longer waits for your shell profile.** Since 0.29.0 the first window waited while Editora ran your
+  login shell to learn its PATH (to look for ElixirLS), which with sdkman, nvm or conda in the profile can take half a
+  second or more. On a Mac with sdkman, the window now appears about 0.45 s sooner, back to where 0.28.0 was; the
+  full PATH is still read, behind the window, and a language server found only through it is still found.
 - **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
   the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
