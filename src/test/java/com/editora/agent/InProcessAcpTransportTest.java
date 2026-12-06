@@ -121,7 +121,13 @@ class InProcessAcpTransportTest {
         try {
             String session = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
             assertEquals("end_turn", client.prompt(session, "#read a.txt").get(30, TimeUnit.SECONDS));
-            assertEquals(List.of(dir.resolve("a.txt").toRealPath().toString()), host.reads);
+            // One read, of that file. Compared as files, not spellings: the agent process names it from its own
+            // working directory, which the OS resolves (macOS: /private/var for /var; Windows: the long name for
+            // RUNNER~1), and the host matches buffers by canonical path anyway.
+            assertEquals(1, host.reads.size(), host.reads.toString());
+            assertEquals(
+                    dir.resolve("a.txt").toRealPath(),
+                    Path.of(host.reads.get(0)).toRealPath());
             assertTrue(host.messageText().contains("file text"), host.messageText());
         } finally {
             client.dispose();
