@@ -150,6 +150,33 @@ class LspSharedServerFxTest {
     }
 
     /**
+     * A window that leaves a server it shares with another closes the documents it had lent on it (a Project Map card's):
+     * the loan's end handle finds it taken out of the table, so the server kept the document open under the window that
+     * had gone, for good (pass-5 review, settled loans).
+     */
+    @Test
+    void aWindowThatLeavesASharedServerClosesWhatItHadLentOnIt() throws Exception {
+        Path one = javaFile("A.java");
+        Path card = javaFile("Card.java");
+        a.openDocument(one, root, "java", "class A {}");
+        b.openDocument(javaFile("B.java"), root, "java", "class B {}");
+        Runnable loan = a.lendDocument(card, "class Card {}");
+        org.junit.jupiter.api.Assertions.assertNotNull(loan, "precondition: lent on the shared jdtls");
+        FakeLanguageServer server = servers.get(0);
+        String cardUri = LspTestHooks.uri(card);
+        assertTrue(server.opened.stream()
+                .anyMatch(o -> o.getTextDocument().getUri().equals(cardUri)));
+
+        a.shutdownAll(); // window A closes: B keeps the server
+
+        assertTrue(
+                server.closed.stream()
+                        .anyMatch(c -> c.getTextDocument().getUri().equals(cardUri)),
+                "the card's document is closed on the server B goes on using");
+        loan.run(); // the card's own end, later: nothing left to do, and nothing fails
+    }
+
+    /**
      * Doctor's Update replaces the install folder: the server stops in every window, and none starts it again
      * until the install is done. It stopped only in the window that clicked Update.
      */

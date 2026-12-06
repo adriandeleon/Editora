@@ -23,7 +23,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -232,19 +231,25 @@ public final class LspManager {
         return startsRunning.get() == 0;
     }
 
-    final Map<String, LanguageServerSession> sessionsByRoot = new ConcurrentHashMap<>();
-    final Map<String, LanguageServerSession> sessionByDocUri = new ConcurrentHashMap<>();
+    /**
+     * This window's sessions, and everything kept about each: one owner, whose operations are atomic, so no two maps
+     * can disagree about a session ({@link SessionTable}).
+     */
+    private final SessionTable table = new SessionTable();
+
+    /** Session key → session (read-only view of {@link #table}). */
+    final Map<String, LanguageServerSession> sessionsByRoot = table.roots();
+
+    /** Document key → the session an editor opened it on (read-only view of {@link #table}). */
+    final Map<String, LanguageServerSession> sessionByDocUri = table.documents();
 
     /**
      * Multi-root: the session key of a root that joined another root's server as one more workspace folder →
      * that session (which {@link #sessionsByRoot} holds under its own first root's key, once). Lookups by
      * {@code (server, root)} go through {@link #sessionAt}; an entry whose session left {@link #sessionsByRoot} is
-     * stale and dropped there.
+     * stale and dropped there. Read-only view of {@link #table}.
      */
-    final Map<String, LanguageServerSession> folderAliases = new ConcurrentHashMap<>();
-
-    /** Document key → the session key of the root it was opened under (its folder on a multi-root session). */
-    private final Map<String, String> docFolderKeys = new ConcurrentHashMap<>();
+    final Map<String, LanguageServerSession> folderAliases = table.aliases();
 
     /** Whether a new root may join a running server that takes workspace-folder changes ({@link MultiRootFolders}). */
     private volatile boolean multiRootFolders = MultiRootFolders.enabledByDefault();
@@ -256,19 +261,7 @@ public final class LspManager {
 
     /** The session serving {@code key}'s root: its own, or the one it joined as a workspace folder; else null. */
     private @Nullable LanguageServerSession sessionAt(String key) {
-        LanguageServerSession own = sessionsByRoot.get(key);
-        if (own != null) {
-            return own;
-        }
-        LanguageServerSession joined = folderAliases.get(key);
-        if (joined == null) {
-            return null;
-        }
-        if (joined.isDisposed() || !sessionsByRoot.containsValue(joined)) {
-            folderAliases.remove(key, joined); // its server stopped meanwhile
-            return null;
-        }
-        return joined;
+        return table.sessionAt(key);
     }
 
     /**
@@ -320,7 +313,7 @@ public final class LspManager {
      * (found off the FX thread; Pyright asks for it per folder).
      */
     private void joinFolder(String key, LanguageServerSession session, Path root) {
-        folderAliases.put(key, session);
+        table.join(key, session);
         session.addWorkspaceFolder(root);
         String serverId = session.serverId();
         BlockingTasks.named("lsp-root-watcher").execute(() -> {
@@ -385,12 +378,6 @@ public final class LspManager {
     }
 
     private volatile Map<String, LanguageServerSession> sharedServers = SHARED_SERVERS;
-
-    /** This window's client on each session it uses: the primary one on a session it started. */
-    private final Map<LanguageServerSession, LanguageServerSession.Client> clientOf = new ConcurrentHashMap<>();
-
-    /** Sessions this window stopped, so the drop that follows is not taken for another window's doing. */
-    private final Set<LanguageServerSession> endedHere = ConcurrentHashMap.newKeySet();
 
     /** Whether this window has the focus: a question a shared server asks goes to the focused window. */
     volatile BooleanSupplier windowFocused = () -> false;
@@ -1683,12 +1670,10 @@ public final class LspManager {
         String folderKey = sessionKey(session.serverId(), root);
         cancelEviction(folderKey); // a reopened document keeps an idle session (or its folder) alive (#669)
         String uri = uri(file);
-        docFolderKeys.put(uri, folderKey);
-        sessionByDocUri.put(uri, session);
-        if (session.isDisposed()) {
-            // The start executor withheld or failed this session's start while this thread was between
-            // sessionForRoot and the put above: dropSession ran already, so its removal missed this entry.
-            sessionByDocUri.remove(uri, session);
+        if (!table.bindDocument(uri, session, folderKey)) {
+            // The session died, or its start was withheld or failed, while this thread was between sessionForRoot
+            // and here: dropSession has run, so the document must not be left on it (L7). The crash notice (or the
+            // failed start's) reopens it on the next server.
             return;
         }
         String languageId = LspServerRegistry.protocolLanguageId(routeLanguageId, file);
@@ -1741,7 +1726,7 @@ public final class LspManager {
         String folderKey = sessionKey(session.serverId(), root);
         cancelEviction(folderKey);
         companions.put(uri, session, folderKey);
-        if (session.isDisposed()) {
+        if (session.ended()) { // died or disposed meanwhile: its drop has run, so this entry would outlive it (L7)
             companions.remove(uri);
             return;
         }
@@ -1946,8 +1931,9 @@ public final class LspManager {
         }
         String uri = uri(file);
         closeCompanion(uri);
-        LanguageServerSession s = sessionByDocUri.remove(uri);
-        String folderKey = docFolderKeys.remove(uri);
+        SessionTable.Binding binding = table.unbindDocument(uri);
+        LanguageServerSession s = binding == null ? null : binding.session();
+        String folderKey = binding == null ? null : binding.folderKey();
         documentIndents.remove(uri);
         semanticTokens.semanticTokenState.remove(uri); // the next open starts from a full request (#679)
         semanticTokens.semanticRequestGeneration.remove(uri);
@@ -1978,14 +1964,14 @@ public final class LspManager {
      * (LSP/DAP review 2026-12-06, S8).
      */
     private void resyncLoanFromDisk(Path file, String uri, LanguageServerSession s) {
-        Loan loan = lentDocuments.get(uri);
+        SessionTable.Loan loan = table.loan(uri);
         if (loan == null || loan.session() != s || loan.heldElsewhere() || !s.isOpen(uri)) {
             return;
         }
         BlockingTasks.named("lsp-loan-resync").execute(() -> {
             try {
                 String disk = Files.readString(file);
-                if (!s.isDisposed() && s.isOpen(uri) && lentDocuments.get(uri) == loan) {
+                if (!s.isDisposed() && s.isOpen(uri) && table.loan(uri) == loan) {
                     s.didChange(uri, disk);
                 }
             } catch (IOException | RuntimeException e) {
@@ -2021,21 +2007,10 @@ public final class LspManager {
         return t;
     });
 
-    /** Session key → its pending idle-eviction timer (cancelled when a document reopens on that session). */
-    private final Map<String, ScheduledFuture<?>> pendingEvictions = new ConcurrentHashMap<>();
-
     /** The {@code sessionsByRoot} key currently holding {@code session}, or null (it was dropped). */
     private @Nullable String keyOf(LanguageServerSession session) {
-        for (var e : sessionsByRoot.entrySet()) {
-            if (e.getValue() == session) {
-                return e.getKey();
-            }
-        }
-        return null;
+        return table.keyOf(session);
     }
-
-    /** Sessions something other than an open document depends on, with a use count; see {@link #retain}. */
-    private final Map<LanguageServerSession, Integer> retained = new ConcurrentHashMap<>();
 
     /**
      * Keeps the session serving {@code file} alive until the returned handle is run, even with no document
@@ -2050,13 +2025,13 @@ public final class LspManager {
         if (session == null) {
             return () -> {};
         }
-        retained.merge(session, 1, Integer::sum);
+        table.retain(session);
         session.lease(); // on the session itself, so a window sharing it sees it too
         cancelEviction(session);
         var released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)) {
-                retained.computeIfPresent(session, (k, n) -> n > 1 ? n - 1 : null);
+                table.release(session);
                 session.unlease();
                 maybeScheduleEviction(session);
             }
@@ -2105,15 +2080,6 @@ public final class LspManager {
     // --- Documents lent to a running server without an editor (Project Map linked cards) ------------
 
     /**
-     * A document lent to {@code session} for requests no editor tab asked: how many loans hold it, the opener the
-     * first of them opened it under, and whether another window's editor held it then (nothing was opened).
-     */
-    private record Loan(LanguageServerSession session, int count, Object opener, boolean heldElsewhere) {}
-
-    /** The documents lent now, by document key (see {@link #lendDocument}). */
-    private final Map<String, Loan> lentDocuments = new ConcurrentHashMap<>();
-
-    /**
      * Lends {@code file}, with {@code text} as its content, to the language server that already runs for it in this
      * window, so a few requests can be asked about a file no editor tab has open — the Project Map's linked cards.
      * Nothing is started and no editor is opened or raised. While lent, the requests that take a file (references,
@@ -2135,43 +2101,32 @@ public final class LspManager {
             return null;
         }
         cancelEviction(session);
-        Loan earlier = lentDocuments.get(key);
-        if (earlier != null && earlier.session() == session) {
-            // Lent already (an outline loan and a question, two quick questions): this loan shares the first one's
-            // hold, and the server hears didClose only when the last of them ends — the first to end used to close
-            // it while the other still asked about it.
-            lentDocuments.put(key, new Loan(session, earlier.count() + 1, earlier.opener(), earlier.heldElsewhere()));
-        } else {
-            // Another window's editor may hold the document on this (shared) session already: its text is the one
-            // the server knows, unsaved edits and all. Opening it again would send the disk text over it as a
-            // change, so the loan only routes requests to the session and leaves the document as that editor has it.
-            boolean heldElsewhere = session.isOpen(key);
-            Object opener = new Object();
-            lentDocuments.put(key, new Loan(session, 1, opener, heldElsewhere));
-            if (!heldElsewhere) {
-                String name =
-                        file.getFileName() == null ? "" : file.getFileName().toString();
-                String language = LanguageRegistry.forFileName(name);
-                session.didOpen(
-                        key, LspServerRegistry.protocolLanguageId(language, file), text == null ? "" : text, opener);
-            }
+        // Lent already (an outline loan and a question, two quick questions): this loan shares the first one's hold,
+        // and the server hears didClose only when the last of them ends — the first to end used to close it while the
+        // other still asked about it. Else another window's editor may hold the document on this (shared) session
+        // already: its text is the one the server knows, unsaved edits and all. Opening it again would send the disk
+        // text over it as a change, so the loan only routes requests to the session and leaves the document as that
+        // editor has it.
+        SessionTable.Loan loan = table.lend(key, session, session.isOpen(key));
+        if (loan == null) {
+            return null; // the session ended meanwhile
+        }
+        if (loan.count() == 1 && !loan.heldElsewhere()) {
+            String name = file.getFileName() == null ? "" : file.getFileName().toString();
+            String language = LanguageRegistry.forFileName(name);
+            session.didOpen(
+                    key, LspServerRegistry.protocolLanguageId(language, file), text == null ? "" : text, loan.opener());
         }
         AtomicBoolean ended = new AtomicBoolean();
         return () -> {
             if (ended.compareAndSet(false, true)) {
-                Loan held = lentDocuments.get(key);
-                if (held != null && held.session() == session) {
-                    if (held.count() > 1) {
-                        lentDocuments.put(
-                                key, new Loan(session, held.count() - 1, held.opener(), held.heldElsewhere()));
-                    } else {
-                        lentDocuments.remove(key);
-                        if (!sessionByDocUri.containsKey(key)) {
-                            diagnostics.forget(key); // a card's problems were kept while it was lent
-                        }
-                        if (!held.heldElsewhere()) {
-                            session.didClose(key, held.opener());
-                        }
+                SessionTable.Loan last = table.endLoan(key, session);
+                if (last != null) {
+                    if (!sessionByDocUri.containsKey(key)) {
+                        diagnostics.forget(key); // a card's problems were kept while it was lent
+                    }
+                    if (!last.heldElsewhere()) {
+                        session.didClose(key, last.opener());
                     }
                 }
                 maybeScheduleEviction(session);
@@ -2179,11 +2134,27 @@ public final class LspManager {
         };
     }
 
+    /**
+     * Settles loans a drop or a teardown took out of the table: the handles that end them later find nothing. Each
+     * loan's problems are forgotten when no editor holds the file, and a server still running (shared with another
+     * window, which this one is leaving) is told the loan's document is closed, or it stayed open there under this
+     * window's opener for good.
+     */
+    private void settleLoans(Map<String, SessionTable.Loan> loans) {
+        loans.forEach((key, loan) -> {
+            if (!sessionByDocUri.containsKey(key)) {
+                diagnostics.forget(key);
+            }
+            if (!loan.heldElsewhere() && !loan.session().ended()) {
+                loan.session().didClose(key, loan.opener());
+            }
+        });
+    }
+
     /** The session {@code key}, a document URI, is lent to now, or null (see {@link #lendDocument}). */
     @Nullable
     LanguageServerSession lentTo(String key) {
-        Loan loan = lentDocuments.get(key);
-        return loan == null ? null : loan.session();
+        return table.lentTo(key);
     }
 
     /** Whether {@code key}, a document URI, is open on {@code session} in this window: in an editor, or lent. */
@@ -2305,7 +2276,7 @@ public final class LspManager {
      * root's still open, only this root leaves its workspace (multi-root, {@link #evictIfIdle}).
      */
     private void maybeScheduleEviction(LanguageServerSession session, @Nullable String folderKey) {
-        if (retained.containsKey(session)) {
+        if (table.isRetained(session)) {
             return; // pinned by a debug session
         }
         String primary = keyOf(session);
@@ -2316,30 +2287,23 @@ public final class LspManager {
         if (servesDocumentsUnder(session, key, primary)) {
             return; // still serving other open documents there
         }
-        var prev = pendingEvictions.put(
+        table.armEviction(
                 key,
+                session,
                 evictExec.schedule(
                         // The decision runs on the FX thread — openDocument/closeDocument are FX-thread calls,
                         // so re-checking there means no eviction can race a concurrent re-open.
                         () -> Platform.runLater(() -> evictIfIdle(key, session)),
                         idleEvictionGrace.toMillis(),
                         TimeUnit.MILLISECONDS));
-        if (prev != null) {
-            prev.cancel(false);
-        }
     }
 
     /**
      * Whether {@code session} has an open document under the root of session key {@code key}: one opened under
-     * it ({@link #docFolderKeys}; a document with none counts as its first root's, {@code primary}). O(documents).
+     * it (a document with none counts as its first root's, {@code primary}). O(documents).
      */
     private boolean servesDocumentsUnder(LanguageServerSession session, String key, String primary) {
-        for (Map.Entry<String, LanguageServerSession> e : sessionByDocUri.entrySet()) {
-            if (e.getValue() == session && key.equals(docFolderKeys.getOrDefault(e.getKey(), primary))) {
-                return true;
-            }
-        }
-        return companions.servesUnder(session, key, primary);
+        return table.servesDocumentsUnder(session, key, primary) || companions.servesUnder(session, key, primary);
     }
 
     /** Cancels every pending idle eviction for {@code session}'s roots (a document was just lent to it). */
@@ -2357,10 +2321,7 @@ public final class LspManager {
 
     /** Cancels a pending idle eviction for the root of session key {@code key} (a document just [re]opened there). */
     private void cancelEviction(String key) {
-        var f = pendingEvictions.remove(key);
-        if (f != null) {
-            f.cancel(false);
-        }
+        table.cancelEviction(key);
     }
 
     /**
@@ -2369,16 +2330,16 @@ public final class LspManager {
      * {@code didChangeWorkspaceFolders}, removed), else by disposing the session.
      */
     private void evictIfIdle(String key, LanguageServerSession session) {
-        pendingEvictions.remove(key);
+        table.evictionFired(key);
         String primary = keyOf(session);
         if (primary == null
                 || sessionAt(key) != session
-                || retained.containsKey(session)
+                || table.isRetained(session)
                 || servesDocumentsUnder(session, key, primary)) {
             return; // replaced, already dropped, pinned, or a document reopened during the grace period
         }
         if (sessionByDocUri.containsValue(session) || companions.serves(session)) {
-            folderAliases.remove(key, session);
+            table.leave(key, session);
             for (Path folder : session.folderRoots()) {
                 if (sessionKey(session.serverId(), folder).equals(key)) {
                     session.removeWorkspaceFolder(folder); // its server stays for the other roots' documents
@@ -2386,10 +2347,8 @@ public final class LspManager {
             }
             return;
         }
-        sessionsByRoot.remove(primary, session);
-        folderAliases.values().removeIf(s -> s == session);
         if (!leaveShared(primary, session)) {
-            disposeDeliberately(primary, session);
+            disposeDeliberately(primary, session); // its loans, if any, go with it: none hands back a dead session
         }
     }
 
@@ -2413,16 +2372,23 @@ public final class LspManager {
      * before starting ({@link #awaitPriorExit}), instead of launching into a locked workspace.
      */
     private void disposeDeliberately(String key, LanguageServerSession session) {
-        keepEndedLog(session);
+        keepEndedLog(session); // a stopped server's last words stay readable (U2)
+        // Every trace of it goes BEFORE it stops: this window's own drop must not read as another's, and nothing
+        // (a document, a loan, a lease, an eviction) is left on it (L14).
+        settleLoans(table.drop(key, session).loans());
+        companions.drop(session);
+        codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
         workspaceDiagnostics.forget(session);
         sharedServers.remove(key, session);
-        clientOf.remove(session);
-        endHere(session);
+        // Taken before the death is reported below: the drop that report brings would release the claim at once,
+        // while the process still holds the workspace. It is released once the process has gone (L8).
+        String workspace = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
+        // Not endHere: dropped already, so the drop its death brings finds nothing of this window's to tell apart.
+        session.dispose();
         if (session.wasShared()) {
             session.reportEndedForAll(); // the other windows reopen their documents on a new server
         }
-        String workspace = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
         watching.releaseUnused(liveRoots()); // a stopped or evicted server's root needs its watcher no more (M5)
         CompletableFuture<Void> gone =
                 session.exited().whenComplete((done, error) -> JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspace));
@@ -2491,10 +2457,15 @@ public final class LspManager {
         return commands.get(serverId);
     }
 
+    /** TEST SEAM — whether nothing of any session is left in this window's {@link SessionTable}. */
+    boolean sessionTableEmptyForTest() {
+        return table.isEmptyForTest();
+    }
+
     /** TEST SEAM — whether an idle-eviction timer is pending for {@code (serverId, root)}: with none pending, nothing
      *  can evict the session, so a test sees "not evicted" without waiting out the grace (QUAL-07, Pauta 6.2.0). */
     boolean evictionPendingForTest(String serverId, Path root) {
-        return pendingEvictions.containsKey(sessionKey(serverId, root));
+        return table.evictionPending(sessionKey(serverId, root));
     }
 
     /** TEST SEAM — whether a session is currently cached for {@code (serverId, root)}. Lets a test observe
@@ -2698,12 +2669,11 @@ public final class LspManager {
             sharedServers.remove(key, session);
             return null;
         }
-        LanguageServerSession prev = sessionsByRoot.putIfAbsent(key, session);
-        if (prev != null && prev != session) {
+        LanguageServerSession holder = table.register(key, session, client);
+        if (holder != session) {
             session.detach(client);
-            return prev;
+            return holder;
         }
-        clientOf.put(session, client);
         // The tree walk (a stat and a read of each folder's .gitignore) is off the FX thread this join runs on.
         Path watchRoot = session.root();
         String watchServer = session.serverId();
@@ -2735,30 +2705,27 @@ public final class LspManager {
      * user, and the caller stops it.
      */
     private boolean leaveShared(String key, LanguageServerSession session) {
-        LanguageServerSession.Client client = clientOf.get(session);
+        LanguageServerSession.Client client = table.clientOf(session);
         if (client == null || session.clientCount() <= 1) {
             return false;
         }
-        sessionByDocUri.forEach((uri, s) -> {
-            if (s == session) {
-                session.didClose(uri, this);
-            }
-        });
+        for (String uri : table.documentsOf(session)) {
+            session.didClose(uri, this);
+        }
         for (String uri : companions.documentsOf(session)) {
             session.didClose(uri, this);
         }
-        sessionByDocUri.values().removeIf(s -> s == session);
+        settleLoans(table.drop(key, session).loans()); // the shared server runs on: its loans are closed on it
         companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
         session.detach(client);
-        clientOf.remove(session);
         return true; // its workspace claim stays with the session, for the window that stops it to release
     }
 
     /** Disposes {@code session} as this window's own doing. */
     private void endHere(LanguageServerSession session) {
-        endedHere.add(session);
+        table.markEndedHere(session);
         session.dispose();
     }
 
@@ -2847,13 +2814,12 @@ public final class LspManager {
                 sharedServers.replace(key, rival, session); // it died in between: this one takes its place
             }
         }
-        LanguageServerSession prev = sessionsByRoot.putIfAbsent(key, session);
-        if (prev != null) {
+        LanguageServerSession holder = table.register(key, session, session.primaryClient());
+        if (holder != session) {
             sharedServers.remove(key, session);
             releaseJdtlsWorkspace(session); // this un-started session's claim must not leak
-            return prev; // another open created it first (rare) — use that one; this un-started session is dropped
+            return holder; // another open created it first (rare) — use that one; this un-started session is dropped
         }
-        clientOf.put(session, session.primaryClient());
         if (sessionStarterForTest != null) {
             // The production path below creates the workspace on startExec. The fake starter is deliberately
             // synchronous, so preserve that test seam's observable contract without moving production I/O back
@@ -3267,17 +3233,28 @@ public final class LspManager {
         JdtlsWorkspaces.releaseJdtlsWorkspaceName(JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session));
     }
 
+    /** TEST SEAM: run in {@link #dropSession} once the table has dropped the session, before it is disposed. */
+    private volatile @Nullable Runnable dropProbeForTest;
+
+    void setDropProbeForTest(@Nullable Runnable probe) {
+        dropProbeForTest = probe;
+    }
+
     /** Removes a session that can no longer serve requests, so the next open starts a fresh one. */
     private void dropSession(String key, LanguageServerSession session) {
         keepEndedLog(session); // a crash's last words stay readable (U2)
         requestErrors.forget(key);
         workspaceDiagnostics.forget(session);
-        boolean wasMine = sessionsByRoot.remove(key, session);
-        folderAliases.values().removeIf(s -> s == session); // the roots that joined it go with it
+        // Every trace at once: the roots that joined it, its documents, loans, leases and evictions (L7, L14).
+        SessionTable.Dropped dropped = table.drop(key, session);
+        settleLoans(dropped.loans());
+        boolean wasMine = dropped.heldAtKey();
+        boolean endedByThisWindow = dropped.endedHere();
+        Runnable probe = dropProbeForTest;
+        if (probe != null) {
+            probe.run();
+        }
         sharedServers.remove(key, session);
-        clientOf.remove(session);
-        boolean endedByThisWindow = endedHere.remove(session);
-        sessionByDocUri.values().removeIf(s -> s == session);
         companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         String workspaceName = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
@@ -3290,8 +3267,7 @@ public final class LspManager {
         if (!session.isDisposed() && refused != null && !LspServerRegistry.JAVA_SERVER_ID.equals(session.serverId())) {
             // The server answered initialize with an error and exited: the same start would only be refused
             // again, so say why instead of restarting it into the crash-loop cap.
-            endHere(session);
-            endedHere.remove(session);
+            session.dispose(); // dropped already: nothing to mark as this window's doing
             JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
             StartRefusal refusal = new StartRefusal(StartRefusal.Kind.SERVER_REFUSED, refused);
             Platform.runLater(() -> {
@@ -3305,8 +3281,7 @@ public final class LspManager {
             boolean failedJdtlsInitialization = workspaceName != null
                     && LspServerRegistry.JAVA_SERVER_ID.equals(session.serverId())
                     && !session.initializedOnce();
-            endHere(session); // hygiene: stop its executor + untrack the dead process
-            endedHere.remove(session);
+            session.dispose(); // hygiene: stop its executor + untrack the dead process (dropped already)
             if (failedJdtlsInitialization) {
                 repairAfterExit(key, session.exited(), workspaceName);
             } else {
@@ -3391,13 +3366,8 @@ public final class LspManager {
         if (file == null) {
             return null;
         }
-        String key = uri(file);
-        LanguageServerSession open = sessionByDocUri.get(key);
-        if (open != null || lentDocuments.isEmpty()) {
-            return open;
-        }
-        Loan loan = lentDocuments.get(key);
-        return loan == null ? null : loan.session(); // lent for a request with no editor (see lendDocument)
+        // open in an editor, else lent for a request with no editor (see lendDocument); never a dead session
+        return table.sessionFor(uri(file));
     }
 
     // --- Request errors (a broken server must not look like a quiet one) ---------
@@ -4910,9 +4880,7 @@ public final class LspManager {
         XmlServerSettings.unlisten(catalogLearned);
         watching.closeRootWatchers();
         pythonLibraries.close();
-        shutdownAll();
-        pendingEvictions.values().forEach(timer -> timer.cancel(false));
-        pendingEvictions.clear();
+        shutdownAll(); // clears the table, pending evictions included
         detectExec.shutdown();
         startExec.shutdown();
         SHADOW_WORK.execute(
@@ -4949,13 +4917,13 @@ public final class LspManager {
 
     private void endAll(boolean everywhere) {
         Map<String, LanguageServerSession> sessions = new HashMap<>(sessionsByRoot);
-        sessionsByRoot.clear(); // before they stop: this window's own drop must not read as another's
-        folderAliases.clear();
-        docFolderKeys.clear();
         if (!everywhere) {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
         }
-        sessionByDocUri.clear();
+        // Before they stop: this window's own drop must not read as another's. Every trace goes, the loans, leases
+        // and pending evictions too (L14).
+        settleLoans(table.takeLoans());
+        table.clear();
         companions.clear();
         workspaceDiagnostics.stopAll();
         diagnostics.rawDiagnostics.clear();
@@ -4981,17 +4949,11 @@ public final class LspManager {
      */
     public boolean shutdownSessionsOnAnotherTarget() {
         boolean any = false;
-        var it = sessionsByRoot.entrySet().iterator();
-        while (it.hasNext()) {
-            var e = it.next();
+        for (var e : List.copyOf(sessionsByRoot.entrySet())) {
             LanguageServerSession s = e.getValue();
             String started = s.targetId();
             if (started != null && !started.equals(ExecTargets.forPath(s.root()).id())) {
-                it.remove(); // before it stops: this window's own drop must not read as another's
-                sessionByDocUri.values().removeIf(v -> v == s);
-                companions.drop(s);
-                codeActions.pendingApplyExpected.remove(s);
-                disposeDeliberately(e.getKey(), s);
+                disposeDeliberately(e.getKey(), s); // dropped from the table before it stops
                 any = true;
             }
         }
@@ -5025,18 +4987,11 @@ public final class LspManager {
     public void shutdownServerAt(String serverId, @Nullable Path root) {
         String prefix = sessionKeyPrefix(serverId);
         Path only = root == null ? null : root.toAbsolutePath().normalize();
-        var it = sessionsByRoot.entrySet().iterator();
-        while (it.hasNext()) {
-            var e = it.next();
+        for (var e : List.copyOf(sessionsByRoot.entrySet())) {
             if (e.getKey().startsWith(prefix)
                     && (only == null
                             || only.equals(e.getValue().root().toAbsolutePath().normalize()))) {
-                LanguageServerSession s = e.getValue();
-                it.remove(); // before it stops: this window's own drop must not read as another's
-                sessionByDocUri.values().removeIf(v -> v == s);
-                companions.drop(s);
-                codeActions.pendingApplyExpected.remove(s);
-                disposeDeliberately(e.getKey(), s);
+                disposeDeliberately(e.getKey(), e.getValue()); // dropped from the table before it stops
             }
         }
     }
@@ -5380,11 +5335,7 @@ public final class LspManager {
             Platform.runLater(() -> done.accept(false));
             return;
         }
-        sessionsByRoot.remove(key);
-        sessionByDocUri.values().removeIf(x -> x == s);
-        companions.drop(s);
-        codeActions.pendingApplyExpected.remove(s);
-        disposeDeliberately(key, s);
+        disposeDeliberately(key, s); // dropped from the table before it stops
         String exitedKey = key;
         Path workspace = base.resolve(name);
         // Every start on this key — this window's reopen, and another window's that shared the server — waits

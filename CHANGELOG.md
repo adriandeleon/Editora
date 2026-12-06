@@ -302,6 +302,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in your language, and downloads go through `HTTPS_PROXY` when it is set.
 - **Translations name commands as the commands themselves are named.** Several named the restart command or the
   log window differently (German, Italian, Dutch, Polish).
+- **A language server that dies while a file opens no longer keeps the file, and stopping servers leaves nothing of
+  them behind.** A file opened in the moment its server crashed stayed attached to the dead server, looking served; a
+  Project Map card could keep asking a server that had been stopped; and a Java server stopped between claiming its
+  project's workspace and starting could let its replacement start on the still-locked workspace. One table now
+  owns what a window knows of its servers, and a server's exit is waited for until its process has really gone.
+- **Debugging JavaScript (and any adapter with child sessions) ends the way the adapter says.** The adapter closing
+  its connection just after reporting the program's end no longer reads as "the debugger exited"; a child session
+  whose connection crashes now says the debugger exited, with what it wrote to stderr, instead of ending quietly as if
+  the program had finished; and two child sessions (a program and its worker) that number their threads alike no
+  longer send Continue or a step for one to the other.
 - **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
   the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom

@@ -203,6 +203,22 @@ public final class DapClient implements IDebugProtocolClient {
         }
 
         /**
+         * The session ended, for {@code reason} ({@link SessionEnd}): told once per session, whichever of its
+         * {@code terminated} event, its transport closing and its last child ending came first. {@code error} is what
+         * closed the transport of a {@link SessionEnd.Reason#LOST lost} session (null: it closed cleanly). By default
+         * {@link SessionEnd.Reason#TERMINATED} and {@link SessionEnd.Reason#CHILD_FAILED} are {@link #onTerminated},
+         * {@link SessionEnd.Reason#LOST} is {@link #onTransportClosed}; a {@link SessionEnd.Reason#STOPPED} session is
+         * never reported (whoever stopped it knows).
+         */
+        default void onEnded(SessionEnd.Reason reason, @Nullable Throwable error) {
+            switch (reason) {
+                case LOST -> onTransportClosed(error);
+                case TERMINATED, CHILD_FAILED -> onTerminated();
+                case STOPPED -> {}
+            }
+        }
+
+        /**
          * What the adapter says about {@code file}'s breakpoints. {@code whole} is a {@code setBreakpoints}
          * answer, standing for every breakpoint of the file (one not listed has no answer yet); otherwise
          * the statuses are {@code breakpoint} events, each changing one breakpoint and leaving the rest.
@@ -293,6 +309,9 @@ public final class DapClient implements IDebugProtocolClient {
 
     private volatile @Nullable IDebugProtocolServer server;
     private volatile boolean disposed;
+
+    /** How this session ended: every way it can end records its reason here, and the host is told once. */
+    private final SessionEnd end = new SessionEnd();
     /** The breakpoints to install when the adapter signals {@code initialized} (snapshot taken on the FX
      *  thread at session start, so this never reads UI state off-thread). */
     private volatile List<DapModels.FileBreakpoints> initialBreakpoints = List.of();
@@ -374,12 +393,88 @@ public final class DapClient implements IDebugProtocolClient {
         return this;
     }
 
+    /** A thread as its child session names it: the id that session's adapter gave it. */
+    private record ChildThread(DapClient child, int threadId) {}
+
     /**
-     * Root only: which child session each thread belongs to. A program's child processes and workers are separate
-     * js-debug sessions; their threads are listed together, and a request about a thread goes to the
-     * session that owns it.
+     * The first id a root gives a child's thread whose own id another child's thread already has. Above the ids
+     * adapters hand out (js-debug numbers threads from 1), so a collision is rare and the usual id is kept.
      */
-    private final Map<Integer, DapClient> threadOwners = new ConcurrentHashMap<>();
+    static final int FIRST_SYNTHETIC_THREAD_ID = 1 << 24;
+
+    /**
+     * Root only: which child session each thread the UI knows belongs to, by the id the UI uses for it. A program's
+     * child processes and workers are separate js-debug sessions, each numbering its own threads: their threads are
+     * listed together, and a request about a thread goes to the session that owns it, under that session's id for it.
+     * A thread keeps its own id unless another child's thread has it already; then it gets a synthetic one ({@link
+     * #FIRST_SYNTHETIC_THREAD_ID} up). Before, one map keyed by the adapters' ids held both, so two children's thread 1
+     * sent Continue and the steps to whichever had stopped last (LSP/DAP review 2026-12-06, D11). Guarded by itself.
+     */
+    private final Map<Integer, ChildThread> childThreads = new HashMap<>();
+
+    /** Root only: the UI's id of each child thread, the reverse of {@link #childThreads}. Guarded by that map. */
+    private final Map<ChildThread, Integer> uiThreadIds = new HashMap<>();
+
+    /** Root only: the next synthetic thread id to try. Guarded by {@link #childThreads}. */
+    private int nextSyntheticThreadId = FIRST_SYNTHETIC_THREAD_ID;
+
+    /** Root only: the id the UI knows {@code child}'s thread {@code threadId} by (given it now if it has none yet). */
+    private int uiThreadId(DapClient child, int threadId) {
+        ChildThread key = new ChildThread(child, threadId);
+        synchronized (childThreads) {
+            Integer known = uiThreadIds.get(key);
+            if (known != null) {
+                return known;
+            }
+            int id = threadId;
+            if (childThreads.containsKey(id)) {
+                while (childThreads.containsKey(nextSyntheticThreadId)) {
+                    nextSyntheticThreadId++;
+                }
+                id = nextSyntheticThreadId++;
+            }
+            childThreads.put(id, key);
+            uiThreadIds.put(key, id);
+            return id;
+        }
+    }
+
+    /** Root only: the child thread the UI's {@code threadId} stands for, or null when it names none. */
+    private @Nullable ChildThread childThread(int threadId) {
+        synchronized (childThreads) {
+            return childThreads.get(threadId);
+        }
+    }
+
+    /**
+     * The id the session a request about the UI's {@code threadId} goes to ({@link #target(int)}) knows that thread
+     * by: a child's own id for it on a root, else {@code threadId} itself (a session without children, or a child).
+     */
+    private int childThreadId(int threadId) {
+        ChildThread t = childThread(threadId);
+        return t == null ? threadId : t.threadId();
+    }
+
+    /** Root only: the UI's ids of every thread of {@code child} it knows. */
+    private List<Integer> uiThreadIdsOf(DapClient child) {
+        List<Integer> ids = new ArrayList<>();
+        synchronized (childThreads) {
+            childThreads.forEach((id, t) -> {
+                if (t.child() == child) {
+                    ids.add(id);
+                }
+            });
+        }
+        return ids;
+    }
+
+    /** Root only: forgets the threads of {@code child}, which ended. */
+    private void forgetThreadsOf(DapClient child) {
+        synchronized (childThreads) {
+            childThreads.values().removeIf(t -> t.child() == child);
+            uiThreadIds.keySet().removeIf(t -> t.child() == child);
+        }
+    }
 
     /**
      * The session a request about {@code threadId} goes to: the child that owns it (which then becomes the focus,
@@ -406,7 +501,8 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** The live child session that owns {@code threadId}, or null. */
     private @Nullable DapClient ownerOf(int threadId) {
-        DapClient owner = threadOwners.get(threadId);
+        ChildThread t = childThread(threadId);
+        DapClient owner = t == null ? null : t.child();
         return owner != null && !owner.disposed && children.contains(owner) ? owner : null;
     }
 
@@ -1283,9 +1379,11 @@ public final class DapClient implements IDebugProtocolClient {
             } catch (RuntimeException e) {
                 failure = e;
             }
-            if (!disposed) {
-                host.onTransportClosed(failure);
-            }
+            // A child session that reported its program's exit and then closed, with no terminated of its own, ended
+            // normally: only a child that closes with its program unaccounted for was lost (pass-5 review, D9).
+            endWith(
+                    root != null && programExited ? SessionEnd.Reason.TERMINATED : SessionEnd.Reason.LOST,
+                    failure); // after a terminated (or a Stop) this changes nothing
         });
     }
 
@@ -1294,11 +1392,9 @@ public final class DapClient implements IDebugProtocolClient {
             // On a thread of its own: the host may wait a moment for the adapter's last stderr lines, which must not
             // hold the thread that reports every process's exit.
             process.onExit()
-                    .thenRun(() -> Thread.ofVirtual().name("dap-adapter-exit").start(() -> {
-                        if (!disposed) {
-                            host.onTransportClosed(null);
-                        }
-                    }));
+                    .thenRun(() -> Thread.ofVirtual()
+                            .name("dap-adapter-exit")
+                            .start(() -> endWith(SessionEnd.Reason.LOST, null)));
         }
     }
 
@@ -1904,26 +2000,49 @@ public final class DapClient implements IDebugProtocolClient {
 
     @Override
     public void terminated(TerminatedEventArguments args) {
-        if (root == null && !children.isEmpty()) {
-            // The debuggee's last output and its own `terminated` travel on the child's connection, and
-            // nothing orders the two sockets: ending here would dispose the child with that output still
-            // unread (measured against js-debug: the root's event overtakes the child's). The session ends
-            // when the last child does (childEnded); this is only the fallback for a child that never says so.
-            CompletableFuture.delayedExecutor(CHILD_DRAIN_MILLIS, TimeUnit.MILLISECONDS)
-                    .execute(() -> {
-                        if (!disposed) {
-                            host.onTerminated();
-                        }
-                    });
+        endWith(SessionEnd.Reason.TERMINATED, null);
+    }
+
+    /**
+     * Records that this session ended for {@code reason} ({@link SessionEnd}: the first end recorded wins, a later one
+     * changes nothing) and tells the host — at once, except for a root that terminated while it has children. The
+     * debuggee's last output and its own {@code terminated} travel on a child's connection, and nothing orders the
+     * sockets: telling the end then would dispose the child with that output still unread (measured against js-debug:
+     * the root's event overtakes the child's). Its end is told when the last child ends ({@link #childEnded}), or after
+     * {@link #CHILD_DRAIN_MILLIS} for a child that never says so. Recorded at once all the same: the connection closing
+     * within that wait used to read as the adapter lost (LSP/DAP review 2026-12-06, D8).
+     */
+    private void endWith(SessionEnd.Reason reason, @Nullable Throwable error) {
+        if (!end.record(reason, error)) {
             return;
         }
-        host.onTerminated();
+        if (reason == SessionEnd.Reason.TERMINATED && root == null && !children.isEmpty()) {
+            CompletableFuture.delayedExecutor(CHILD_DRAIN_MILLIS, TimeUnit.MILLISECONDS)
+                    .execute(this::tellEnd);
+            return;
+        }
+        tellEnd();
     }
+
+    /** Tells the host how this session ended, once, unless it is disposed (Stop: nothing more is reported). */
+    private void tellEnd() {
+        if (disposed) {
+            return;
+        }
+        SessionEnd.Outcome outcome = end.claimDelivery();
+        if (outcome != null) {
+            host.onEnded(outcome.reason(), outcome.error());
+        }
+    }
+
+    /** Whether this session's adapter said its program exited (an {@code exited} event). */
+    private volatile boolean programExited;
 
     @Override
     public void exited(ExitedEventArguments args) {
         // The debuggee process exited; the session ends on the following `terminated` event. The code is what
         // the console reports — a Python program's sys.exit(3) used to end without a word.
+        programExited = true;
         if (args != null && !disposed) {
             host.onExited(args.getExitCode());
         }
@@ -2055,7 +2174,7 @@ public final class DapClient implements IDebugProtocolClient {
                 // Said, and ended like any child: the last one gone ends the session. It sat in RUNNING with
                 // nothing to debug and nothing said (LSP/DAP review 2026-12-06, M12).
                 host.onError(Messages.tr("debug.error.targetFailed", DapErrors.userText(error.getMessage())));
-                childEnded(child); // disposes it in the background (possibly on the child's own reader thread)
+                child.endWith(SessionEnd.Reason.CHILD_FAILED, error); // childEnded, which disposes it in the background
                 return;
             }
             // The adapter binds this connection to the pending target named in the configuration it sent.
@@ -2072,7 +2191,7 @@ public final class DapClient implements IDebugProtocolClient {
                     return;
                 }
                 host.onError(Messages.tr("debug.error.targetFailed", DapErrors.userText(launchError.getMessage())));
-                childEnded(child);
+                child.endWith(SessionEnd.Reason.CHILD_FAILED, launchError);
             });
             started.complete(null);
         });
@@ -2098,10 +2217,9 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onStopped(int threadId, String reason, boolean allThreadsStopped) {
                 focus = child; // inspection and stepping now address the session that stopped
-                threadOwners.put(threadId, child);
                 // A child's "all threads" are its own: beside other live children, the program's are not all stopped
                 // (the Threads view showed the others' running threads as paused).
-                host.onStopped(threadId, reason, allThreadsStopped && isOnlyChild(child));
+                host.onStopped(uiThreadId(child, threadId), reason, allThreadsStopped && isOnlyChild(child));
             }
 
             @Override
@@ -2118,7 +2236,7 @@ public final class DapClient implements IDebugProtocolClient {
                     host.onContinued(resumed, false);
                 }
                 if (allThreadsContinued && isOnlyChild(child)) {
-                    host.onContinued(threadId, true); // the child's threads are all the session has
+                    host.onContinued(uiThreadId(child, threadId), true); // the child's threads are all the session has
                 }
             }
 
@@ -2148,7 +2266,12 @@ public final class DapClient implements IDebugProtocolClient {
 
             @Override
             public void onTerminated() {
-                childEnded(child);
+                childEnded(child, SessionEnd.Reason.TERMINATED, null);
+            }
+
+            @Override
+            public void onEnded(SessionEnd.Reason reason, @Nullable Throwable error) {
+                childEnded(child, reason, error);
             }
 
             @Override
@@ -2158,7 +2281,7 @@ public final class DapClient implements IDebugProtocolClient {
 
             @Override
             public void onTransportClosed(@Nullable Throwable error) {
-                childEnded(child);
+                childEnded(child, SessionEnd.Reason.LOST, error);
             }
 
             @Override
@@ -2183,7 +2306,7 @@ public final class DapClient implements IDebugProtocolClient {
 
             @Override
             public void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {
-                host.onInvalidated(areas, threadId);
+                host.onInvalidated(areas, threadId == null ? null : uiThreadId(child, threadId));
             }
 
             @Override
@@ -2209,19 +2332,16 @@ public final class DapClient implements IDebugProtocolClient {
      * child's may still be stopped. Empty when the child is the only one, whose "all" is the whole session's.
      */
     private List<Integer> continuedThreads(DapClient child, int threadId, boolean allThreadsContinued) {
+        int id = uiThreadId(child, threadId);
         if (!allThreadsContinued) {
-            return List.of(threadId);
+            return List.of(id);
         }
         if (isOnlyChild(child)) {
             return List.of();
         }
         Set<Integer> resumed = new LinkedHashSet<>();
-        resumed.add(threadId);
-        threadOwners.forEach((thread, owner) -> {
-            if (owner == child) {
-                resumed.add(thread);
-            }
-        });
+        resumed.add(id);
+        resumed.addAll(uiThreadIdsOf(child));
         return List.copyOf(resumed);
     }
 
@@ -2246,25 +2366,40 @@ public final class DapClient implements IDebugProtocolClient {
      * A child session ended. The others keep running; when it was the last one the debuggee is gone, so the
      * whole session ends — the root session has nothing left to debug.
      */
-    private void childEnded(DapClient child) {
+    private void childEnded(DapClient child, SessionEnd.Reason reason, @Nullable Throwable error) {
         if (!children.remove(child)) {
-            return; // already handled (terminated is followed by the transport closing)
+            return; // already handled (the child's own SessionEnd tells it once; a dispose ends it quietly)
         }
-        threadOwners.values().removeIf(owner -> owner == child);
+        forgetThreadsOf(child);
         boolean wasFocus = focus == child;
         if (wasFocus) {
             focus = null;
         }
-        // In the background: this runs on the child's own reader thread, which a synchronous dispose would hold for
-        // the whole disconnect wait and then interrupt (shutting the child's executor down) before the calls below.
-        child.disposeInBackground();
-        if (disposed) {
-            return;
-        }
-        if (children.isEmpty()) {
-            host.onTerminated();
-        } else if (wasFocus) {
-            host.onContinued(); // the stop being shown belonged to the session that just ended
+        try {
+            if (disposed) {
+                return;
+            }
+            if (children.isEmpty()) {
+                if (end.ended()) {
+                    tellEnd(); // this root terminated and was waiting for its children's last output (D8)
+                } else {
+                    // The last child's end is the session's: a child whose connection crashed is the adapter lost,
+                    // with its stderr, not a normal end (LSP/DAP review 2026-12-06, D9).
+                    endWith(reason, error);
+                }
+            } else {
+                if (reason == SessionEnd.Reason.LOST) {
+                    LOG.log(Level.WARNING, "a child debug session's connection closed without its terminated", error);
+                }
+                if (wasFocus) {
+                    host.onContinued(); // the stop being shown belonged to the session that just ended
+                }
+            }
+        } finally {
+            // In the background, and after the host is told: this runs on the child's own reader thread, which a
+            // synchronous dispose would hold for the whole disconnect wait and then interrupt (shutting the child's
+            // executor down) — the host waits on it a moment for the adapter's last stderr of a lost session.
+            child.disposeInBackground();
         }
     }
 
@@ -2501,7 +2636,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<DapModels.ExceptionInfo> exceptionInfo(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.exceptionInfo(threadId);
+            return session.exceptionInfo(childThreadId(threadId));
         }
         String stopText = stopTexts.get(threadId);
         DapModels.ExceptionInfo fromStop = stopText == null ? null : new DapModels.ExceptionInfo("", stopText);
@@ -2596,7 +2731,10 @@ public final class DapClient implements IDebugProtocolClient {
         }
         DapClient session = target();
         if (session != this) {
-            return session.threads();
+            return session.threads()
+                    .thenApply(list -> list.stream()
+                            .map(t -> new DapModels.ThreadInfo(uiThreadId(session, t.id()), t.name()))
+                            .toList());
         }
         return timed(server().threads()).thenApply(r -> {
             List<DapModels.ThreadInfo> out = new ArrayList<>();
@@ -2621,9 +2759,9 @@ public final class DapClient implements IDebugProtocolClient {
             Set<Integer> seen = new HashSet<>();
             for (int i = 0; i < live.size(); i++) {
                 for (DapModels.ThreadInfo t : asked.get(i).join()) {
-                    if (seen.add(t.id())) { // a clash keeps the first session's thread
-                        threadOwners.putIfAbsent(t.id(), live.get(i));
-                        out.add(t);
+                    int id = uiThreadId(live.get(i), t.id()); // two children's thread 1 are two threads (D11)
+                    if (seen.add(id)) {
+                        out.add(new DapModels.ThreadInfo(id, t.name()));
                     }
                 }
             }
@@ -2652,7 +2790,7 @@ public final class DapClient implements IDebugProtocolClient {
             int threadId, boolean focusThread, int startFrame, int levels) {
         DapClient session = focusThread ? target(threadId) : targetQuietly(threadId);
         if (session != this) {
-            return session.stackPage(threadId, focusThread, startFrame, levels);
+            return session.stackPage(childThreadId(threadId), focusThread, startFrame, levels);
         }
         int asked = Math.max(1, Math.min(levels, STACK_FRAME_LIMIT - startFrame));
         StackTraceArguments a = new StackTraceArguments();
@@ -2963,7 +3101,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Boolean> resume(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.resume(threadId);
+            return session.resume(childThreadId(threadId));
         }
         ContinueArguments a = new ContinueArguments();
         a.setThreadId(threadId);
@@ -2975,7 +3113,7 @@ public final class DapClient implements IDebugProtocolClient {
     public void pause(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            session.pause(threadId);
+            session.pause(childThreadId(threadId));
             return;
         }
         PauseArguments a = new PauseArguments();
@@ -2996,7 +3134,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> terminateThread(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.terminateThread(threadId);
+            return session.terminateThread(childThreadId(threadId));
         }
         org.eclipse.lsp4j.debug.TerminateThreadsArguments a = new org.eclipse.lsp4j.debug.TerminateThreadsArguments();
         a.setThreadIds(new int[] {threadId});
@@ -3011,7 +3149,7 @@ public final class DapClient implements IDebugProtocolClient {
     public void pauseAll(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            session.pauseAll(threadId);
+            session.pauseAll(childThreadId(threadId));
             return;
         }
         RemoteEndpoint ep = endpoint;
@@ -3029,7 +3167,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Boolean> resumeAll(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.resumeAll(threadId);
+            return session.resumeAll(childThreadId(threadId));
         }
         RemoteEndpoint ep = endpoint;
         if (ep == null || disposed) {
@@ -3067,7 +3205,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> gotoTarget(int threadId, int targetId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.gotoTarget(threadId, targetId);
+            return session.gotoTarget(childThreadId(threadId), targetId);
         }
         GotoArguments a = new GotoArguments();
         a.setThreadId(threadId);
@@ -3083,7 +3221,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> next(int threadId, boolean instruction) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.next(threadId, instruction);
+            return session.next(childThreadId(threadId), instruction);
         }
         NextArguments a = new NextArguments();
         a.setThreadId(threadId);
@@ -3101,7 +3239,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> stepIn(int threadId, boolean instruction) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.stepIn(threadId, instruction);
+            return session.stepIn(childThreadId(threadId), instruction);
         }
         StepInArguments a = new StepInArguments();
         a.setThreadId(threadId);
@@ -3390,7 +3528,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> stepOut(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.stepOut(threadId);
+            return session.stepOut(childThreadId(threadId));
         }
         StepOutArguments a = new StepOutArguments();
         a.setThreadId(threadId);
@@ -3485,6 +3623,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (disposed) {
             return null;
         }
+        end.record(SessionEnd.Reason.STOPPED); // before disposed: a transport closing now is not "lost"
         disposed = true;
         focus = null;
         for (DapClient child : children) {
@@ -3809,7 +3948,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> stepBack(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.stepBack(threadId);
+            return session.stepBack(childThreadId(threadId));
         }
         StepBackArguments a = new StepBackArguments();
         a.setThreadId(threadId);
@@ -3820,7 +3959,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> reverseContinue(int threadId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.reverseContinue(threadId);
+            return session.reverseContinue(childThreadId(threadId));
         }
         ReverseContinueArguments a = new ReverseContinueArguments();
         a.setThreadId(threadId);
@@ -3859,7 +3998,7 @@ public final class DapClient implements IDebugProtocolClient {
     public CompletableFuture<Void> stepIn(int threadId, int targetId) {
         DapClient session = target(threadId);
         if (session != this) {
-            return session.stepIn(threadId, targetId);
+            return session.stepIn(childThreadId(threadId), targetId);
         }
         StepInArguments a = new StepInArguments();
         a.setThreadId(threadId);

@@ -10,12 +10,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -33,6 +36,9 @@ class DapClientChildSessionTest {
         final BlockingQueue<String> stops = new LinkedBlockingQueue<>();
         final BlockingQueue<String> output = new LinkedBlockingQueue<>();
         final BlockingQueue<String> errors = new LinkedBlockingQueue<>();
+        /** How the session ended, as the host was told: "terminated" or "lost", in order. */
+        final BlockingQueue<String> ends = new LinkedBlockingQueue<>();
+
         final CountDownLatch terminated = new CountDownLatch(1);
         final CountDownLatch continued = new CountDownLatch(1);
 
@@ -53,7 +59,13 @@ class DapClientChildSessionTest {
 
         @Override
         public void onTerminated() {
+            ends.add("terminated");
             terminated.countDown();
+        }
+
+        @Override
+        public void onTransportClosed(@Nullable Throwable error) {
+            ends.add("lost");
         }
 
         @Override
@@ -238,6 +250,108 @@ class DapClientChildSessionTest {
             sessions[0].terminate();
 
             assertTrue(host.terminated.await(10, TimeUnit.SECONDS), "the bounded wait for children must expire");
+            client.dispose();
+        }
+    }
+
+    /**
+     * D8 (LSP/DAP review 2026-12-06): the root's {@code terminated} arrived while a child still spoke, so its end waited
+     * for the child — and was only decided then. The adapter closing the root connection within that wait read as the
+     * adapter lost ("the debugger exited") although it had said the session was over.
+     */
+    @Test
+    void theRootsConnectionClosingAfterItsTerminatedIsANormalEnd() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            FakeDebugAdapter.Session[] sessions = launch(adapter, client);
+
+            sessions[0].terminate();
+            sessions[0].awaitDelivered();
+            sessions[0].dropConnection(); // the adapter closes the root connection, the child has not ended yet
+
+            assertEquals("terminated", next(host.ends, "the session's end"), "the adapter said it was over");
+            assertNull(host.ends.poll(), "told once");
+            client.dispose();
+        }
+    }
+
+    /**
+     * D9 (LSP/DAP review 2026-12-06): a child session whose connection closed with no {@code terminated} of its own
+     * ended the session as if the program had finished, and the host never said the adapter was gone (or what it wrote
+     * to stderr, which the manager adds to a lost session's message).
+     */
+    @Test
+    void aChildWhoseConnectionCrashesEndsTheSessionAsLost() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            FakeDebugAdapter.Session[] sessions = launch(adapter, client);
+
+            sessions[1].dropConnection(); // the debuggee's session vanishes without a word
+
+            assertEquals("lost", next(host.ends, "the session's end"), "a crash, not the program ending");
+            assertEquals(0, client.childCount());
+            assertNull(host.ends.poll(), "told once");
+            client.dispose();
+        }
+    }
+
+    /**
+     * A child that reports its program's exit and then closes without a terminated of its own ended normally: only a
+     * child that closes with its program unaccounted for is a crash (pass-5 review).
+     */
+    @Test
+    void aChildThatReportedItsExitAndThenClosedEndedNormally() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            FakeDebugAdapter.Session[] sessions = launch(adapter, client);
+
+            sessions[1].exited(0); // the program ended…
+            sessions[1].dropConnection(); // …and the child closed, saying no more
+
+            assertEquals("terminated", next(host.ends, "the session's end"), "a normal end, not a crash");
+            client.dispose();
+        }
+    }
+
+    /**
+     * D11 (LSP/DAP review 2026-12-06): each child session numbers its own threads, and js-debug's children can both
+     * have a thread 7. One map keyed by the adapters' ids sent Continue for the first child's thread 7 to whichever
+     * child had stopped last. The second child's thread now has an id of its own, translated back for its requests.
+     */
+    @Test
+    void twoChildSessionsThreadsWithTheSameIdStayApart() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            FakeDebugAdapter.Session[] sessions = launch(adapter, client);
+            FakeDebugAdapter.Session first = sessions[1];
+            sessions[0].requestChild();
+            FakeDebugAdapter.Session second = adapter.awaitSession(); // its main thread is 7 as well
+            assertTrue(second.configured.await(10, TimeUnit.SECONDS), "the second child was never configured");
+
+            first.stop(7, "breakpoint");
+            assertEquals("7:breakpoint", next(host.stops, "the first child's stop"), "the first keeps its id");
+            second.stop(7, "step");
+            String[] stop = next(host.stops, "the second child's stop").split(":");
+            int secondThread = Integer.parseInt(stop[0]);
+            assertNotEquals(7, secondThread, "the second child's thread 7 is another thread");
+            assertEquals(
+                    List.of(7, secondThread),
+                    client.threads().get(10, TimeUnit.SECONDS).stream()
+                            .map(DapModels.ThreadInfo::id)
+                            .toList());
+
+            client.resume(7).get(10, TimeUnit.SECONDS);
+            first.awaitRequest("continue");
+            assertEquals(List.of(7), first.continuedThreads);
+            assertFalse(second.requests.contains("continue"), "thread 7 is the first child's");
+
+            client.resume(secondThread).get(10, TimeUnit.SECONDS);
+            second.awaitRequest("continue");
+            assertEquals(List.of(7), second.continuedThreads, "sent under the id its own session knows it by");
             client.dispose();
         }
     }
