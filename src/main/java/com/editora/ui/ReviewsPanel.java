@@ -45,8 +45,11 @@ import static com.editora.i18n.Messages.tr;
  */
 final class ReviewsPanel extends VBox implements ToolWindowContent {
 
-    /** What the panel shows: a repository's threads, or none when the active file is in none. */
-    record Scope(ReviewCoordinator.@Nullable Place place, List<ReviewThread> threads) {}
+    /**
+     * What the panel shows: a repository's threads, or none when the active file is in none, and how many threads
+     * wait for the agent (the Send to Agent button).
+     */
+    record Scope(ReviewCoordinator.@Nullable Place place, List<ReviewThread> threads, int waiting) {}
 
     /** What the rows do. */
     interface Actions {
@@ -61,6 +64,9 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
         void copyFixPrompt(ReviewCoordinator.Place place, ReviewThread t);
 
         void dismiss(ReviewCoordinator.Place place, ReviewThread t);
+
+        /** Sends the AI Agent every open thread whose last word is yours. */
+        void sendWaitingToAgent();
     }
 
     private sealed interface Row permits FileRow, ThreadRow {}
@@ -75,6 +81,8 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
     private final ToggleButton showClosed = new ToggleButton(tr("review.panel.showClosed"));
     /** Agent findings only, every file together, the most severe first. */
     private final ToggleButton findings = new ToggleButton(tr("review.panel.findings"));
+    /** Every open thread whose last word is yours, to the AI Agent in one message. */
+    private final Button sendWaiting = new Button(tr("review.panel.sendWaiting"));
 
     private final TreeView<Row> tree = new TreeView<>();
     private final Label placeholder = new Label();
@@ -112,7 +120,11 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
         findings.setFocusTraversable(false);
         CommandTips.name(findings, "review.toggleFindings");
         findings.selectedProperty().addListener((o, w, n) -> refresh());
-        HBox header = UiZoom.spacing(new HBox(filterField, clear, findings, showClosed), 6);
+        sendWaiting.getStyleClass().addAll("flat", "review-send-waiting");
+        sendWaiting.setFocusTraversable(false);
+        CommandTips.name(sendWaiting, "review.sendWaitingToAgent");
+        sendWaiting.setOnAction(e -> actions.sendWaitingToAgent());
+        HBox header = UiZoom.spacing(new HBox(filterField, clear, sendWaiting, findings, showClosed), 6);
         header.getStyleClass().add("project-filter-bar");
         header.setAlignment(Pos.CENTER_LEFT);
 
@@ -152,6 +164,11 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
     @Override
     public void focusFirstItem() {
         filterField.requestFocus();
+    }
+
+    /** The Send to Agent button (tests). */
+    Button sendWaitingButton() {
+        return sendWaiting;
     }
 
     /** Findings only — as a click on the toggle. */
@@ -196,6 +213,11 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
             });
         }
         tree.setRoot(root);
+        sendWaiting.setText(
+                scope.waiting() == 0
+                        ? tr("review.panel.sendWaiting")
+                        : tr("review.panel.sendWaitingCount", scope.waiting()));
+        sendWaiting.setDisable(scope.waiting() == 0);
         boolean empty = root.getChildren().isEmpty();
         placeholder.setText(tr(
                 scope.place() == null

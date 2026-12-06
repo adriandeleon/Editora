@@ -422,6 +422,12 @@ The column shows by itself when the panel is wide, as in the
 **Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
 The newest 40 chats are kept.
 
+**Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
+`Ctrl+Shift+[`, `Cmd` on a Mac; `Ctrl+Alt+Shift+]` and `[` in the Sublime keymap
+on Linux and Windows, where the shorter keys fold) open the chat below or above
+in the list, whether the column shows or not. A worktree chat brings its window
+forward, and the next step goes on from it.
+
 ### Chats in worktrees of their own
 
 **Agent: New Chat in Worktree…** (also **New chat in worktree…** in the Chats
@@ -446,6 +452,11 @@ worktree chat's menu adds:
   removes the worktree, asking first, as **Git: Worktrees** does. The branch
   stays.
 
+When the agent of a window you are not using asks you something or finishes
+its turn, Editora posts a desktop notification naming the window's folder, so
+you can leave chats running and come back when one needs you. Turn it off with
+**Settings → AI → Notify me when a chat in another window needs me**.
+
 ### Agent layout
 
 **View: Agent Layout** (in the AI menu, `Ctrl+Shift+H`, `Cmd+Shift+H` on a Mac)
@@ -459,7 +470,9 @@ The chat is one centred column: its title on top, the conversation, and the
 prompt with the mode and the model under it. Steps that only look (reading a
 file, a search) fold into one quiet line you can open. A change the agent makes
 shows open, with its first changed lines and **Open diff beside the chat**; it
-closes again when your next prompt starts.
+closes again when your next prompt starts. **Agent: Show Every Step** opens
+every quiet line, tool output and thought of the chat, for when you want to see
+exactly what the agent did; run it again to put each back as it was.
 
 Beside the Chats list, **Workspace** links open the Project, Commit, Terminal,
 Test Results, Problems and Debug windows next to the chat, each with what it

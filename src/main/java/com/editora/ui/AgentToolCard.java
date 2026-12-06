@@ -68,6 +68,8 @@ final class AgentToolCard extends VBox {
     private List<DiffPreview> diffs = List.of();
     private AcpJson.@Nullable Problems problems;
     private boolean expanded;
+    /** Every step is shown (Agent: Show Every Step): the body shows, whatever its own open state. */
+    private boolean detail;
     /** Whether the user opened or closed it: then a status change no longer opens it by itself. */
     private boolean userToggled;
     /** Whether it opened by itself to show its change (an edit), to close again when the next turn starts. */
@@ -132,8 +134,17 @@ final class AgentToolCard extends VBox {
         return status;
     }
 
+    /** Whether its body shows: opened, or every step shown (Agent: Show Every Step). */
     boolean expanded() {
-        return expanded;
+        return expanded || detail;
+    }
+
+    /** Agent: Show Every Step: on, the body shows whatever its own state; off, it is as it was. */
+    void setDetail(boolean on) {
+        if (detail != on) {
+            detail = on;
+            refresh();
+        }
     }
 
     /** The head's text as a screen reader says it (tests). */
@@ -251,7 +262,7 @@ final class AgentToolCard extends VBox {
 
     private void toggleByUser() {
         userToggled = true;
-        setExpanded(!expanded);
+        setExpanded(!expanded());
     }
 
     static boolean finished(String status) {
@@ -264,7 +275,8 @@ final class AgentToolCard extends VBox {
         if (quiet()) {
             getStyleClass().add("quiet");
         }
-        chevron.setText(expanded ? "▾" : "▸");
+        boolean open = expanded();
+        chevron.setText(open ? "▾" : "▸");
         String shownKind = kind == null ? "" : kind;
         if (!shownKind.equals(iconSlot.getUserData())) {
             iconSlot.getChildren().setAll(iconFor(kind));
@@ -284,12 +296,12 @@ final class AgentToolCard extends VBox {
         statusLabel.setText(statusText());
         refreshBadges();
         head.setAccessibleText(tr(
-                expanded ? "agent.tool.accessibleOpen" : "agent.tool.accessibleClosed",
+                open ? "agent.tool.accessibleOpen" : "agent.tool.accessibleClosed",
                 command != null ? command : titleText,
                 tr("agent.tool.status." + styleOf(status)) + (problems == null ? "" : ", " + problemsText(problems))));
-        body.setManaged(expanded);
-        body.setVisible(expanded);
-        if (expanded) {
+        body.setManaged(open);
+        body.setVisible(open);
+        if (open) {
             fillBody();
         }
     }

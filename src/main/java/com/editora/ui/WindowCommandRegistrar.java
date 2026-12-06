@@ -1634,6 +1634,13 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("agent.selectClient", host.agentCoordinator()::pickAgentClient));
         host.registry().register(Command.of("agent.resumeSession", host.agentCoordinator()::resumeSessionPicker));
         host.registry().register(Command.of("agent.toggleChats", host.agentCoordinator()::toggleChats));
+        host.registry()
+                .register(Command.of(
+                        "agent.nextChat", () -> host.agentCoordinator().stepChat(1)));
+        host.registry()
+                .register(Command.of(
+                        "agent.previousChat", () -> host.agentCoordinator().stepChat(-1)));
+        host.registry().register(Command.of("agent.toggleStepDetail", host.agentCoordinator()::toggleStepDetail));
         host.registry().register(Command.of("agent.newChatInWorktree", host.agentCoordinator()::newChatInWorktree));
         host.registry()
                 .register(Command.of(
@@ -2387,6 +2394,10 @@ final class WindowCommandRegistrar {
                 .register(Command.of(
                         "review.addToAgentPrompt",
                         () -> host.reviewCoordinator().addAtCaretToAgentPrompt()));
+        host.registry()
+                .register(Command.of(
+                        "review.sendWaitingToAgent",
+                        () -> host.reviewCoordinator().sendWaitingToAgent()));
         host.registry()
                 .register(Command.of(
                         "tool.notes",

@@ -67,6 +67,40 @@ class AgentPanelLayoutFxTest {
                 new AcpJson.Problems(0, 0));
     }
 
+    /**
+     * Agent: Show Every Step (docs/harness-ui-comparison-2026-12-06.md, item 4): every quiet line, card and thought
+     * opens, including those still to come, and turning it off puts each back as it was.
+     */
+    @Test
+    void showEveryStepOpensEveryStepAndOffPutsEachBack() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.toolCall(call("r1", "Read Foo.java", "read", "completed"));
+            panel.toolCall(call("r2", "Read Bar.java", "read", "completed"));
+            panel.toolCall(call("x1", "mvn test", "execute", "completed"));
+            AgentStepGroup group =
+                    assertInstanceOf(AgentStepGroup.class, entries(panel).get(0));
+            AgentToolCard command =
+                    assertInstanceOf(AgentToolCard.class, entries(panel).get(1));
+            assertFalse(group.expanded());
+            assertFalse(command.expanded());
+
+            panel.setStepDetail(true);
+            assertTrue(group.expanded(), "the quiet line opens");
+            assertTrue(group.cards().stream().allMatch(AgentToolCard::expanded), "and each of its steps");
+            assertTrue(command.expanded());
+            panel.toolCall(call("r3", "Read Baz.java", "read", "completed"));
+            AgentStepGroup later =
+                    assertInstanceOf(AgentStepGroup.class, entries(panel).get(2));
+            assertTrue(later.cards().get(0).expanded(), "a step that comes later shows open too");
+
+            panel.setStepDetail(false);
+            assertFalse(group.expanded(), "each back as it was");
+            assertFalse(command.expanded());
+            assertFalse(later.cards().get(0).expanded());
+        });
+    }
+
     @Test
     void callsThatOnlyLookFoldIntoOneQuietLineAndAnEditKeepsItsCard() throws Exception {
         FxTestSupport.runOnFx(() -> {
