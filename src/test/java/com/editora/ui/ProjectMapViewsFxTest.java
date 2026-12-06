@@ -967,7 +967,9 @@ class ProjectMapViewsFxTest {
                 ContextMenu menu = FxTestSupport.field(h.cards().sets, "chipMenu");
                 assertTrue(menu.isShowing());
                 menu.hide();
-                assertEquals("Drag", h.cards().sets.focusedChip(), "a press gives the chip the keyboard");
+                // The scene's focus owner, not isFocused(): that is also false while the OS has not given this
+                // test's window focus, which on a CI display depends on the FX tests run before it in the JVM.
+                assertEquals(chip, chip.getScene().getFocusOwner(), "a press gives the chip the keyboard");
             });
         }
     }
