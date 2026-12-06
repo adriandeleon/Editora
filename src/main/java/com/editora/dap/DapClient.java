@@ -1319,6 +1319,7 @@ public final class DapClient implements IDebugProtocolClient {
             }
             for (String address : hosts) {
                 Socket s = newSocket(address);
+                remoteTransport = !isLoopback(address);
                 try {
                     s.connect(new InetSocketAddress(address, port), timeoutMillis);
                     return s;
@@ -1455,6 +1456,18 @@ public final class DapClient implements IDebugProtocolClient {
      */
     static final int TIMEOUTS_IN_A_ROW_LOST = 3;
 
+    /**
+     * Whether this session's adapter is on another machine (a remote attach). Only there do timeouts in a row end the
+     * session: a local adapter that is briefly slow — java-debug busy, three requests sent together for a stop — would
+     * otherwise be cut off while healthy, and a local one that dies closes its pipe or socket anyway.
+     */
+    private volatile boolean remoteTransport;
+
+    /** Treats this session's adapter as remote (tests: the fake adapter listens on loopback). */
+    void setRemoteTransportForTest(boolean remote) {
+        this.remoteTransport = remote;
+    }
+
     /** Requests that ran out of {@link #requestWait} since the adapter last answered one. */
     private final AtomicInteger timeoutsInARow = new AtomicInteger();
 
@@ -1487,6 +1500,9 @@ public final class DapClient implements IDebugProtocolClient {
                 timeoutsInARow.set(0);
             }
             return;
+        }
+        if (!remoteTransport) {
+            return; // a local adapter's slowness is not a lost network (see remoteTransport)
         }
         if (timeoutsInARow.incrementAndGet() >= TIMEOUTS_IN_A_ROW_LOST && !disposed) {
             LOG.warning("Debug adapter answered none of " + TIMEOUTS_IN_A_ROW_LOST + " requests in a row; ending");

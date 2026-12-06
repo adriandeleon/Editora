@@ -57,6 +57,7 @@ class DapClientTimeoutsInARowTest {
 
     /** Sends {@code threads}, held by the adapter, and waits for it to run out of the short wait. */
     private static void timesOut(DapClient client) {
+        client.setRemoteTransportForTest(true); // the rule is for an adapter on another machine
         client.setRequestWait(SHORT_WAIT);
         CompletableFuture<?> threads = client.threads();
         ExecutionException e = assertThrows(ExecutionException.class, () -> threads.get(10, TimeUnit.SECONDS));
@@ -111,6 +112,43 @@ class DapClientTimeoutsInARowTest {
             } finally {
                 client.dispose();
             }
+        }
+    }
+
+    @Test
+    void aLocalAdapterIsNotCutOffForBeingSlow() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            var lost = new java.util.concurrent.atomic.AtomicBoolean();
+            DapClient client = new DapClient(new DapClient.Host() {
+                @Override
+                public void onStopped(int threadId, String reason) {}
+
+                @Override
+                public void onContinued() {}
+
+                @Override
+                public void onOutput(String text, String category) {}
+
+                @Override
+                public void onTerminated() {}
+
+                @Override
+                public void onTransportClosed(@Nullable Throwable error) {
+                    lost.set(true);
+                }
+
+                @Override
+                public void onError(String message) {}
+            });
+            client.connect(adapter.port(), "test").get(10, TimeUnit.SECONDS);
+            adapter.threadsGate = new CompletableFuture<>(); // the adapter is busy: threads is not answered
+            client.setRequestWait(SHORT_WAIT);
+            for (int i = 0; i < DapClient.TIMEOUTS_IN_A_ROW_LOST + 1; i++) {
+                CompletableFuture<?> threads = client.threads();
+                assertThrows(ExecutionException.class, () -> threads.get(10, TimeUnit.SECONDS));
+            }
+            assertFalse(lost.get(), "a slow local adapter keeps its session");
+            client.dispose();
         }
     }
 
