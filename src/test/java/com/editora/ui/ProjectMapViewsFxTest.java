@@ -36,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -635,11 +636,9 @@ class ProjectMapViewsFxTest {
     void workingSetsAddedToTheMapComeAsGroupsBesideWhatIsOpen() throws Exception {
         try (Harness h = open(project(), true)) {
             AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
-            FxTestSupport.runOnFx(() -> {
-                h.stage().setWidth(2600); // room for the set beside what is open (MapCardSetsTest covers the rest)
-                h.stage().setHeight(1400);
-            });
-            waitForFx(() -> h.cards().area()[0] > 2000); // the window's new size has reached the cards' area
+            // Zoomed out, the cards are drawn small enough for the set to come beside the open card in this window
+            // (a window wider than the headless screen overruns its frame buffer).
+            FxTestSupport.runOnFx(() -> setZoom(h.surface(), 0.5));
             FxTestSupport.runOnFx(() -> {
                 h.view().setRememberedWorkingSets(List.of(), written::set);
                 h.cards().openFileCard(h.file(1));
@@ -817,6 +816,183 @@ class ProjectMapViewsFxTest {
                 assertEquals(1, h.cards().sets.members("Three").size());
             });
         }
+    }
+
+    /** Every way a group is made, used and left: the chip's mouse, its menu, the commands with and without a group. */
+    @Test
+    void theGroupsAnswerEveryWayTheyAreUsed() throws Exception {
+        try (Harness h = open(project(), true)) {
+            AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), written::set);
+                MapCardSets sets = h.cards().sets;
+                // Nothing in focus: each group command says so, and Add of an unknown set does nothing.
+                for (String command : List.of(
+                        "projectMap.groupSave",
+                        "projectMap.groupTidy",
+                        "projectMap.groupClose",
+                        "projectMap.ungroup",
+                        "projectMap.groupColour",
+                        "projectMap.cardUngroup")) {
+                    MapButtonCommands.Found found = MapButtonCommands.find(h.view(), command);
+                    assertNotNull(found, command);
+                    found.action().getAsBoolean();
+                    assertEquals(tr("row.unavailable.noGroup"), h.said().getLast(), command);
+                }
+                MapButtonCommands.find(h.view(), "projectMap.cardGroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(tr("project.map.group.noCard"), h.said().getLast());
+                assertFalse(h.view().workingSets.add("Nothing"));
+                assertFalse(h.view().workingSets.saveGroup(" "), "no name: nothing saved");
+
+                // Membership's edges: a blank name, leaving no group, inheriting from nothing or onto a member.
+                ProjectMapPreview one = h.cards().openFileCard(h.file(1));
+                ProjectMapPreview two = h.cards().openFileCard(h.file(2));
+                sets.join(one, "  ");
+                assertNull(sets.groupOf(one), "a blank name is no group");
+                sets.leave(one);
+                sets.inherit(null, one);
+                sets.inherit(two, one);
+                assertNull(sets.groupOf(one));
+                sets.join(one, "Alpha");
+                sets.join(two, "Beta");
+                sets.inherit(one, two);
+                assertEquals("Beta", sets.groupOf(two), "a card in a group keeps it");
+                assertEquals("Alpha", sets.find("alpha"));
+                assertNull(sets.find("gamma"));
+                assertNotEquals(sets.colourOf("Alpha"), sets.colourOf("Beta"), "a new group takes a free colour");
+                sets.setColour("Gamma", 2); // no such group: nothing
+                sets.rememberColours(java.util.Map.of(" ", 1, "Delta", 9));
+                assertEquals(3, sets.colourOf("Delta"), "a remembered colour wraps into the palette");
+                assertEquals(List.of("Alpha", "Beta", "Delta"), sets.groups());
+
+                // The card's own Group rows: Remove is there for a grouped card, greyed for one in no group.
+                List<MenuItem> rows = h.cards().cardGroupMenu(one);
+                assertFalse(rows.get(1).isDisable());
+                rows.get(1).fire();
+                assertNull(sets.groupOf(one));
+                assertTrue(h.cards().cardGroupMenu(one).get(1).isDisable());
+                one.focusContent();
+                MapButtonCommands.find(h.view(), "projectMap.cardUngroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(tr("row.unavailable.noGroup"), h.said().getLast());
+
+                // Move to Group…: a group on the map, then New Group… named in the prompt, then a blank name.
+                int[] pickRow = {0};
+                h.view().setPicker((title, listed, current, chosen) -> chosen.accept(pickRow[0]));
+                String first = sets.groups().getFirst(); // Alpha went with its last card: Beta
+                h.view().groupsPickFor(one);
+                assertEquals(first, sets.groupOf(one), "the first row: the first group");
+                pickRow[0] = sets.groups().size(); // New Group…
+                h.answers().add("Gamma");
+                h.view().groupsPickFor(one);
+                assertEquals("Gamma", sets.groupOf(one));
+                h.answers().add("  ");
+                h.view().groupsPickFor(one);
+                assertEquals("Gamma", sets.groupOf(one), "a blank name changes nothing");
+                pickRow[0] = 0;
+                MapButtonCommands.find(h.view(), "projectMap.cardGroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(sets.groups().getFirst(), sets.groupOf(one), "the command picks for the focused card");
+                MapButtonCommands.find(h.view(), "projectMap.groupColour")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(0, sets.colourOf(sets.groupOf(one)), "the colour picked");
+                // Add Working Set to Map… picks from this folder's sets.
+                assertTrue(h.view().workingSets.save("Picked"));
+                pickRow[0] = 0;
+                MapButtonCommands.find(h.view(), "projectMap.addWorkingSet")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(
+                        tr("project.map.group.added", "Picked", 2), h.said().getLast());
+                sets.ungroup("Picked");
+            });
+            FxTestSupport.drainFx();
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview two = h.cards().codeCard(h.file(2));
+                sets.join(one, "Alpha");
+                assertEquals("Alpha", sets.groupOf(one));
+                one.focusContent();
+                assertEquals("Alpha", h.view().groupsCurrent(), "the focused card's group");
+
+                // The chip's menu, row by row.
+                List<MenuItem> menu = h.cards().groupMenu("Alpha");
+                assertEquals(6, menu.size());
+                menu.get(1).fire(); // Tidy Group
+                assertEquals(
+                        tr("project.map.group.tidied", 0, "Alpha"), h.said().getLast());
+                menu.get(0).fire(); // Save Group: a new set
+                assertTrue(written.get().stream().anyMatch(set -> set.getName().equals("Alpha")));
+                javafx.scene.control.Menu colour = (javafx.scene.control.Menu) menu.get(5);
+                colour.getItems().get(4).fire();
+                assertEquals(4, sets.colourOf("Alpha"));
+                menu.get(3).fire(); // Ungroup
+                assertNull(sets.groupOf(one));
+
+                // Close Group from its row, and the colour command's pick list.
+                sets.join(two, "Beta");
+                h.cards().groupMenu("Beta").get(2).fire();
+                assertEquals(tr("project.map.group.closed", 1, "Beta"), h.said().getLast());
+                assertNull(h.cards().codeCard(h.file(2)));
+            });
+        }
+    }
+
+    /** The chip's mouse: a press and a drag move the group; a click that did not drag opens its menu. */
+    @Test
+    void aGroupsChipMovesItsGroupWhenDraggedAndOpensItsMenuWhenClicked() throws Exception {
+        try (Harness h = open(project(), true)) {
+            FxTestSupport.runOnFx(() -> {
+                ProjectMapPreview one = h.cards().openFileCard(h.file(1));
+                h.cards().sets.join(one, "Drag");
+            });
+            waitForFx(() -> opened(h, h.file(1))
+                    && h.cards().sets.chip("Drag") != null
+                    && h.cards().sets.chip("Drag").isVisible());
+            FxTestSupport.runOnFx(() -> {
+                Button chip = h.cards().sets.chip("Drag");
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                double x = one.getLayoutX();
+                javafx.event.Event.fireEvent(chip, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 100, 100));
+                javafx.event.Event.fireEvent(chip, mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, 130, 110));
+                assertEquals(x + 30, one.getLayoutX(), 0.5, "dragged 30 px right: the group moved with it");
+                chip.fire(); // the click that ended the drag: no menu
+                chip.fire(); // a click: the menu
+                ContextMenu menu = FxTestSupport.field(h.cards().sets, "chipMenu");
+                assertTrue(menu.isShowing());
+                menu.hide();
+                assertEquals("Drag", h.cards().sets.focusedChip(), "a press gives the chip the keyboard");
+            });
+        }
+    }
+
+    private static javafx.scene.input.MouseEvent mouse(
+            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x, double y) {
+        return new javafx.scene.input.MouseEvent(
+                type,
+                0,
+                0,
+                x,
+                y,
+                javafx.scene.input.MouseButton.PRIMARY,
+                1,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                null);
     }
 
     private static boolean opened(Harness h, Path file) {
