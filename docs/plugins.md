@@ -169,8 +169,47 @@ plugin's `lib/` jars and `META-INF/services`.
 | `pluginDir()` / `dataDir()` / `configDir()` | Paths (a writable per-plugin `data/`, made at launch, so it exists when `start` runs). `data/` survives an update of the plugin: the rest of the folder is replaced, `data/` is carried over, and a file the user already has wins over one of the same name shipped in the archive. Removing the plugin deletes it. |
 | `log(msg)` / `setStatus(msg)` | Debug log / status echo. |
 | `openUrl(url)` | Opens a web address in the browser (through the same checks as a link in a document). |
+| `registerDecorator(id, decorator)` | **Plugin API level 2.** Decorates files from the plugin's code: text colours, washes behind ranges, problems, inline notes and gutter marks. See [Decorators](#decorators-plugin-api-level-2). The id is namespaced like a command's; the returned handle asks for a fresh pass (`refresh()`, `refresh(path)`) or removes the decorator (`remove()`), from any thread. |
 
-**The supported API is `Plugin`, `PluginContext`, `ActiveEditor` and `ToolWindowSide`.** Other public types
+### Decorators (plugin API level 2)
+
+A `Decorator` is asked about files; it never tracks them. Editora calls `decorate(DocumentSnapshot)` **off the
+FX thread** when a file is shown, a pause (400 ms) after each edit, and on `refresh()`; a tab in the background
+is asked when it comes to the front. `appliesTo(DocumentInfo)` runs first, on the FX thread, and should only look
+at `languageId()` or the file name. Untitled buffers, files in large-file mode and narrowed buffers are not asked.
+
+The answer is a `Decorations` value: plain records with positions (0-based line, column in UTF-16 units) and
+**theme roles**, never colours or nodes, so they look right in every theme:
+
+| Record | Drawn as | Notes |
+| --- | --- | --- |
+| `TokenStyle(range, role, bold, italic)` | The text coloured as `KEYWORD`, `STRING`, `TYPE`… | Over the grammar's colours, under a language server's semantic ones. Only in files Editora highlights with a grammar. |
+| `Highlight(range, tint)` | A wash behind the range | `ACCENT`, `INFO`, `SUCCESS`, `WARNING`, `ERROR` or `MUTED`. |
+| `Problem(range, severity, message, code, url)` | A squiggle, a scrollbar mark, a row in **Problems** (source: the plugin's name), and the hover | Also where no language server runs. |
+| `InlineNote(line, col, text, tint, tooltip, key)` | Text inline that is not part of the file | `col` = `END_OF_LINE` puts it after the line. |
+| `GutterMark(line, icon, tint, tooltip, key)` | A shape in its own gutter column | `DOT`, `BAR`, `ARROW`, `CHECK`, `CROSS`, `FLAG`, `STAR`, `DIAMOND`; one per line, the first decorator's. |
+
+A note or mark with a `key` is clickable: `clicked(doc, key, line)` runs on the FX thread with the line as the
+text is now.
+
+- **Stale answers are dropped.** A pass answers for one text version; if the user typed meanwhile, the answer is
+  thrown away and a newer pass answers. Until then what was drawn follows the text: whatever lies on the lines an
+  edit touched is hidden, the rest moves with its lines. A pass for the same file cancels the one before it
+  (`DocumentSnapshot.cancelled()` turns true; check it in a long loop).
+- **Caps.** At most 50,000 tokens, 10,000 highlights, 5,000 problems, 2,000 notes and 5,000 gutter marks per
+  decorator and file (`Decorations.MAX_*`); the rest are left out and the Message Log says so once.
+- **Failures.** A `decorate` or `appliesTo` that throws is named in the status line once per window and logged.
+  After three failures in a row on a file the decorator rests there until the file is edited. A pass slower than
+  2 s is named in the Message Log once.
+- **The user's switch.** Settings → Plugins shows **Show decorations** under a plugin that registered a
+  decorator; turning it off takes its decorations away in every window without disabling the plugin.
+- **Threads.** Two passes run at a time across all windows, on a pool of their own, with the plugin's class
+  loader as the context loader.
+
+See `examples/example-plugin`, whose decorator marks every TODO and FIXME.
+
+**The supported API is `Plugin`, `PluginContext`, `ActiveEditor` and `ToolWindowSide`, and from level 2 `Decorator`,
+`DecoratorHandle`, `DocumentInfo`, `DocumentSnapshot` and `Decorations`.** Other public types
 in `com.editora.plugin` (`PluginManager`, `PluginInstaller`, `PluginRegistry`, …) and in the other exported
 packages (`command`, `ui`, `editor`, `config`) can be reached, because the module exports them, but they are
 Editora's internals: they change without notice, and reaching around the facade (for example to a tab's
@@ -193,8 +232,9 @@ in the public surface fails the build.
 
 ### Compiling against the API, and its versions
 
-The API is five types in `com.editora.plugin`: `Plugin`, `PluginContext`, `ActiveEditor`, `ToolWindowSide` and
-`PluginApi`. They name nothing of Editora beyond each other (`PluginApiJarTest`), so each release attaches them on
+The API is ten types in `com.editora.plugin`: `Plugin`, `PluginContext`, `ActiveEditor`, `ToolWindowSide`,
+`PluginApi`, and from level 2 `Decorator`, `DecoratorHandle`, `DocumentInfo`, `DocumentSnapshot` and
+`Decorations` (with the records and enums nested in it). They name nothing of Editora beyond each other (`PluginApiJarTest`), so each release attaches them on
 their own as **`Editora-<version>-plugin-api.jar`**: compile against it and JavaFX's `javafx-base`,
 `javafx-graphics` and `javafx-controls` (`provided` scope in Maven: Editora supplies both at run time), not against
 Editora's whole build. `./mvnw package` builds the same jar as `target/editora-<version>-plugin-api.jar`.
@@ -209,8 +249,8 @@ is the plugin's `apiVersion` or higher. Three tests hold Editora to that:
 
 - `PluginApiCompatibilityTest` (guard) compares the API, member by member, with
   `src/test/resources/com/editora/plugin/plugin-api.txt`. A member removed or changed fails it. A member added
-  fails it until `PluginApi.VERSION` goes up and the member is listed at the new level. `Plugin`, which plugins
-  implement, may only gain `default` methods.
+  fails it until `PluginApi.VERSION` goes up and the member is listed at the new level. `Plugin` and `Decorator`,
+  which plugins implement, may only gain `default` methods.
 - `PublishedPluginsLinkTest` loads every plugin the registry published, as released (the archives under
   `src/test/resources/com/editora/plugin/published/`), and checks that each method, field and class its code
   refers to outside its own jars (the API, JavaFX, the JDK) still resolves.
@@ -374,12 +414,12 @@ Editora fetches `<registry-url>.sig` alongside the index and verifies it. If you
 (it can't be signed with Editora's bundled key), either turn off "Require a signed registry" or ship a build
 with your own bundled public key. Signing proves *who* published — it is **not** a sandbox.
 
-## Limitations (v1)
+## Limitations
 
 No sandbox, no hot reload, no inter-plugin dependencies, no per-plugin signatures (the registry index is
 signed; each download is checked by SHA-256), no index expiry (an older signed index still verifies), no
 app-level plugin lifecycle or buffer events, no `${file}` variables in declarative commands, no per-plugin
-settings page, and no gutter-marker contributions yet. These are deferred; the manifest/registry generalizes
+settings page, and no decorations from code outside the text editor (the Project Map, tool windows). These are deferred; the manifest/registry generalizes
 to them.
 
 ## Trying a plugin while you write it

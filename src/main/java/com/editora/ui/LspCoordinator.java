@@ -418,6 +418,9 @@ final class LspCoordinator {
 
     final HtmlLspAids html; // HTML links, the markup check and colour swatches
     final EslintCoordinator eslint; // a JS/TS project's own ESLint: problems, fixes, Fix All
+    /** Plugins' decorators (plugin API level 2): their problems join the server's here. */
+    final PluginDecorations pluginDecorations;
+
     final JsFormatCoordinator jsFormat; // its Prettier/Biome for Format Document, and JS/TS actions on save (F)
     /** Definition, references, implementations, hierarchies, workspace symbols and library-source tabs. */
     final LspNavigation navigation;
@@ -492,6 +495,32 @@ final class LspCoordinator {
         projectScope.addChangeListener(
                 () -> html.applySettings(projectSettings().getHtml()));
         this.eslint = new EslintCoordinator(this, host, ops);
+        this.pluginDecorations = new PluginDecorations(new PluginDecorations.Ops() {
+            @Override
+            public @Nullable EditorBuffer activeBuffer() {
+                return host.activeBuffer();
+            }
+
+            @Override
+            public void forEachBuffer(java.util.function.Consumer<EditorBuffer> action) {
+                host.forEachBuffer(action);
+            }
+
+            @Override
+            public java.util.Set<String> switchedOff() {
+                return java.util.Set.copyOf(host.settings().getPluginDecorationsOff());
+            }
+
+            @Override
+            public void problemsChanged(EditorBuffer buffer) {
+                pluginProblemsChanged(buffer);
+            }
+
+            @Override
+            public void error(String message) {
+                host.setError(message);
+            }
+        });
         this.jsFormat = new JsFormatCoordinator(this, host, lspManager, ops, eslint);
         this.navigation = new LspNavigation(host, lspManager, ops, new LspNavigation.Host() {
             @Override
@@ -1744,6 +1773,7 @@ final class LspCoordinator {
         // workspace noise from a single open file.
         EditorBuffer buffer = bufferForLspPath(file);
         diagnostics = eslint.joined(buffer, diagnostics); // a JS/TS file's ESLint problems join the server's
+        diagnostics = pluginDecorations.joined(buffer, diagnostics); // and plugins' problems (plugin API level 2)
         if (buffer != null) {
             buffer.setLspDiagnostics(diagnostics);
             drawn.put(buffer, diagnostics);
@@ -1824,6 +1854,30 @@ final class LspCoordinator {
                         served == null ? server : failedServerName(server, LspServerRegistry.JAVA_SERVER_ID, served),
                         reason.replaceFirst("[.\\s]+$", ""))); // named with its folder (CV4, thirteenth CK5)
             }
+        }
+        refreshProblems();
+    }
+
+    /**
+     * A plugin's problems for {@code buffer} changed (plugin API level 2): drawn again with the server's last ones,
+     * and its Problems row updated. Runs whether or not a server serves the file, or language servers are on.
+     */
+    void pluginProblemsChanged(EditorBuffer buffer) {
+        Path file = lspPath(buffer);
+        if (file == null || isUntitledLspPath(file) || buffer.isDisposed()) {
+            return;
+        }
+        List<LspDiagnostic> all = pluginDecorations.rejoined(buffer);
+        buffer.setLspDiagnostics(all);
+        drawn.put(buffer, all);
+        Path key = ops.canonicalize(file);
+        List<LspDiagnostic> listed = all.stream().anyMatch(LspDiagnostic::tagOnlyHint)
+                ? all.stream().filter(d -> !d.tagOnlyHint()).toList()
+                : all;
+        if (listed.isEmpty()) {
+            problems.remove(key);
+        } else {
+            problems.put(key, listed);
         }
         refreshProblems();
     }
@@ -2889,6 +2943,7 @@ final class LspCoordinator {
         applyXmlSettings();
         html.settingsChanged(); // the HTML markup check switched on or off (D5)
         eslint.settingsChanged(); // ESLint switched, or a folder trusted: checked again
+        pluginDecorations.settingsChanged(); // a plugin's decorations switched on or off
         xmlTrust.trustChanged(); // a pom moves to or off lemminx-maven with its folder's trust (E1)
         pythonInterpreters.trustChanged(); // a folder's own .venv is used, or held back, with its trust
         appliedProjectRoot = ops.lspProjectRoot();
@@ -5019,6 +5074,7 @@ final class LspCoordinator {
         warmRoot(buffer); // a tab deferred until shown finds its server's root known then (PERF-01)
         html.wire(buffer); // the HTML markup check for a page no server serves (D5)
         eslint.wire(buffer); // checked when shown, after a pause in typing and on save
+        pluginDecorations.wire(buffer); // plugins' decorators: asked when shown and after a pause in typing
         // Debounced didChange sink + keep the Structure outline live as the document changes.
         buffer.getNode().addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE && buffer == host.activeBuffer()) {

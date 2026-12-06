@@ -75,6 +75,22 @@ public record LspDiagnostic(
         return severity == Severity.HINT && (unnecessary || deprecated);
     }
 
+    /** This diagnostic {@code lines} lines further down (up, when negative). Pure. */
+    public LspDiagnostic shifted(int lines) {
+        return new LspDiagnostic(
+                startLine + lines,
+                startCol,
+                endLine + lines,
+                endCol,
+                severity,
+                message,
+                code,
+                source,
+                href,
+                unnecessary,
+                deprecated);
+    }
+
     /** A short "source: code" suffix for tooltips/lists, or "" when neither is present. */
     public String origin() {
         String s = source == null ? "" : source.strip();

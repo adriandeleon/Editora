@@ -263,6 +263,9 @@
 .text.sem-constant  { -fx-fill: -primer-number; } /* a static final (readonly) variable or property */
 .text.sem-static { -fx-font-style: italic; } /* a static member: its own colour, in italics (Java review A14) */
 .text.sem-deprecated { -fx-fill: -primer-comment; -fx-strikethrough: true; } /* TextMate can never do this */
+/* A plugin's text colours (plugin API level 2) use the classes above; these add its bold and italic. */
+.text.plugin-bold   { -fx-font-weight: bold; }
+.text.plugin-italic { -fx-font-style: italic; }
 
 /* Matching-bracket highlight (combined with the bracket's token class, so it keeps its color). A
    semi-transparent box reads on both light and dark editor themes, so no per-theme override is needed.

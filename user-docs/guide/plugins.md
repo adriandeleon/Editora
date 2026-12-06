@@ -121,7 +121,9 @@ Each row in **Installed Plugins** says what a restart will change, with a
   server of the plugin that could not be used (a grammar it cannot read, a path
   outside its folder, a language another plugin brings first) is named under its
   row too, and in the Message Log; its other languages and contributions still
-  load. Rows are greyed while **Enable plugins** is off.
+  load. Under a plugin that decorates files, **Show decorations** turns its
+  colours, marks and problems off (and on again) without turning the plugin
+  off. Rows are greyed while **Enable plugins** is off.
 - **Browse & Install**: **Browse plugins…**, **Install from file…**, the
   **Registry URL**, and **Require a signed registry**.
 
@@ -230,6 +232,12 @@ A plugin can:
   [your own languages](/docs/languages#languages-of-your-own) and
   [servers](/docs/lsp#language-servers-of-your-own). See
   [Languages and language servers](#languages-and-language-servers).
+- **Decorate files** as you type: colour words as keywords, types or strings,
+  wash a range in a theme colour, report problems (underlined, on the
+  scrollbar and in **Problems**, with the plugin's name as their source), add
+  notes inline, and put marks in the gutter that can be clicked. They follow
+  the text as you edit and are worked out away from your typing. A language
+  server's colours win over a plugin's where both colour the same word.
 
 A plugin's commands and tool windows are always in its own namespace: their ids
 are `plugin.<id>.<name>`, so a plugin cannot replace a built-in command or

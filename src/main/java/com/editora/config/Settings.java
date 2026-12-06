@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 203;
+    public static final int SCHEMA_VERSION = 204;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -699,6 +699,8 @@ public class Settings {
     private boolean lspFormatOnSave;
     /** Tab expands an Emmet abbreviation ({@code ul>li*3}) in HTML where no snippet's trigger ends. On. */
     private boolean emmet = true;
+    /** Plugin ids whose decorations (plugin API level 2) are not drawn: Settings → Plugins, "Show decorations". */
+    private List<String> pluginDecorationsOff = new ArrayList<>();
     /** Language ids {@link #lspFormatOnSave} leaves alone ({@code lsp.toggleFormatOnSaveForLanguage}). */
     private List<String> lspFormatOnSaveOff = new ArrayList<>();
     /**
@@ -1598,6 +1600,15 @@ public class Settings {
 
     public void setLspFormatOnSave(boolean lspFormatOnSave) {
         this.lspFormatOnSave = lspFormatOnSave;
+    }
+
+    public List<String> getPluginDecorationsOff() {
+        return pluginDecorationsOff == null ? List.of() : pluginDecorationsOff;
+    }
+
+    public void setPluginDecorationsOff(List<String> pluginDecorationsOff) {
+        this.pluginDecorationsOff =
+                pluginDecorationsOff == null ? new ArrayList<>() : new ArrayList<>(pluginDecorationsOff);
     }
 
     public List<String> getLspFormatOnSaveOff() {

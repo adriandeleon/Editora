@@ -1,6 +1,7 @@
 # The plugin API, member by member: <level> <signature>. PluginApiCompatibilityTest checks it against the code.
 # A member is never removed or changed (keep the old form, deprecated). A new member is listed at a new level:
-# bump PluginApi.VERSION and use that number. Plugin's new methods are default methods.
+# bump PluginApi.VERSION and use that number. Plugin's and Decorator's new methods are default methods.
+# Level 2: decorators (PluginContext.registerDecorator and the types it names).
 1 ActiveEditor abstract int caretLine()
 1 ActiveEditor abstract java.lang.String selectedText()
 1 ActiveEditor abstract java.lang.String text()
@@ -11,7 +12,6 @@
 1 ActiveEditor abstract void setText(java.lang.String)
 1 ActiveEditor default boolean isEncrypted()
 1 Plugin abstract void start(com.editora.plugin.PluginContext)
-1 Plugin default void stop()
 1 PluginApi field int VERSION
 1 PluginApi static boolean supports(int)
 1 PluginContext abstract com.editora.plugin.ActiveEditor activeEditor()
@@ -28,8 +28,148 @@
 1 PluginContext abstract void setStatus(java.lang.String)
 1 PluginContext default void registerToolWindow(java.lang.String, java.lang.String, com.editora.plugin.ToolWindowSide, javafx.scene.layout.Region, java.lang.String)
 1 PluginContext default void registerToolWindow(java.lang.String, java.lang.String, com.editora.plugin.ToolWindowSide, javafx.scene.layout.Region, java.lang.String, java.util.function.Supplier)
+1 Plugin default void stop()
 1 ToolWindowSide constant com.editora.plugin.ToolWindowSide BOTTOM
 1 ToolWindowSide constant com.editora.plugin.ToolWindowSide LEFT
 1 ToolWindowSide constant com.editora.plugin.ToolWindowSide RIGHT
-1 ToolWindowSide static [Lcom.editora.plugin.ToolWindowSide; values()
 1 ToolWindowSide static com.editora.plugin.ToolWindowSide valueOf(java.lang.String)
+1 ToolWindowSide static [Lcom.editora.plugin.ToolWindowSide; values()
+2 Decorations  boolean equals(java.lang.Object)
+2 Decorations  boolean isEmpty()
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder gutter(com.editora.plugin.Decorations$GutterMark)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder highlight(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$Tint)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder note(com.editora.plugin.Decorations$InlineNote)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder problem(com.editora.plugin.Decorations$Problem)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder problem(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$Severity, java.lang.String)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder token(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$TokenRole)
+2 Decorations.Builder  com.editora.plugin.Decorations$Builder token(com.editora.plugin.Decorations$TokenStyle)
+2 Decorations.Builder  com.editora.plugin.Decorations build()
+2 Decorations field int MAX_GUTTER_MARKS
+2 Decorations field int MAX_HIGHLIGHTS
+2 Decorations field int MAX_NOTES
+2 Decorations field int MAX_PROBLEMS
+2 Decorations field int MAX_TOKENS
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon ARROW
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon BAR
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon CHECK
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon CROSS
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon DIAMOND
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon DOT
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon FLAG
+2 Decorations.GutterIcon constant com.editora.plugin.Decorations$GutterIcon STAR
+2 Decorations.GutterIcon static com.editora.plugin.Decorations$GutterIcon valueOf(java.lang.String)
+2 Decorations.GutterIcon static [Lcom.editora.plugin.Decorations$GutterIcon; values()
+2 Decorations.GutterMark  boolean equals(java.lang.Object)
+2 Decorations.GutterMark  com.editora.plugin.Decorations$GutterIcon icon()
+2 Decorations.GutterMark  com.editora.plugin.Decorations$Tint tint()
+2 Decorations.GutterMark  int hashCode()
+2 Decorations.GutterMark  int line()
+2 Decorations.GutterMark  java.lang.String key()
+2 Decorations.GutterMark  java.lang.String tooltip()
+2 Decorations.GutterMark  java.lang.String toString()
+2 Decorations.GutterMark new(int, com.editora.plugin.Decorations$GutterIcon, com.editora.plugin.Decorations$Tint, java.lang.String, java.lang.String)
+2 Decorations.Highlight  boolean equals(java.lang.Object)
+2 Decorations.Highlight  com.editora.plugin.Decorations$Range range()
+2 Decorations.Highlight  com.editora.plugin.Decorations$Tint tint()
+2 Decorations.Highlight  int hashCode()
+2 Decorations.Highlight  java.lang.String toString()
+2 Decorations.Highlight new(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$Tint)
+2 Decorations.InlineNote  boolean equals(java.lang.Object)
+2 Decorations.InlineNote  com.editora.plugin.Decorations$Tint tint()
+2 Decorations.InlineNote field int END_OF_LINE
+2 Decorations.InlineNote  int col()
+2 Decorations.InlineNote  int hashCode()
+2 Decorations.InlineNote  int line()
+2 Decorations.InlineNote  java.lang.String key()
+2 Decorations.InlineNote  java.lang.String text()
+2 Decorations.InlineNote  java.lang.String tooltip()
+2 Decorations.InlineNote  java.lang.String toString()
+2 Decorations.InlineNote new(int, int, java.lang.String, com.editora.plugin.Decorations$Tint, java.lang.String, java.lang.String)
+2 Decorations.InlineNote static com.editora.plugin.Decorations$InlineNote endOfLine(int, java.lang.String, com.editora.plugin.Decorations$Tint)
+2 Decorations  int hashCode()
+2 Decorations  java.lang.String toString()
+2 Decorations  java.util.List gutter()
+2 Decorations  java.util.List highlights()
+2 Decorations  java.util.List notes()
+2 Decorations  java.util.List problems()
+2 Decorations  java.util.List tokens()
+2 Decorations new(java.util.List, java.util.List, java.util.List, java.util.List, java.util.List)
+2 Decorations.Problem  boolean equals(java.lang.Object)
+2 Decorations.Problem  com.editora.plugin.Decorations$Range range()
+2 Decorations.Problem  com.editora.plugin.Decorations$Severity severity()
+2 Decorations.Problem  int hashCode()
+2 Decorations.Problem  java.lang.String code()
+2 Decorations.Problem  java.lang.String message()
+2 Decorations.Problem  java.lang.String toString()
+2 Decorations.Problem  java.lang.String url()
+2 Decorations.Problem new(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$Severity, java.lang.String)
+2 Decorations.Problem new(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$Severity, java.lang.String, java.lang.String, java.lang.String)
+2 Decorations.Range  boolean equals(java.lang.Object)
+2 Decorations.Range  int endCol()
+2 Decorations.Range  int endLine()
+2 Decorations.Range  int hashCode()
+2 Decorations.Range  int startCol()
+2 Decorations.Range  int startLine()
+2 Decorations.Range  java.lang.String toString()
+2 Decorations.Range new(int, int, int, int)
+2 Decorations.Range static com.editora.plugin.Decorations$Range line(int)
+2 Decorations.Range static com.editora.plugin.Decorations$Range of(int, int, int)
+2 Decorations.Severity constant com.editora.plugin.Decorations$Severity ERROR
+2 Decorations.Severity constant com.editora.plugin.Decorations$Severity HINT
+2 Decorations.Severity constant com.editora.plugin.Decorations$Severity INFO
+2 Decorations.Severity constant com.editora.plugin.Decorations$Severity WARNING
+2 Decorations.Severity static com.editora.plugin.Decorations$Severity valueOf(java.lang.String)
+2 Decorations.Severity static [Lcom.editora.plugin.Decorations$Severity; values()
+2 Decorations static com.editora.plugin.Decorations$Builder builder()
+2 Decorations static com.editora.plugin.Decorations none()
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint ACCENT
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint ERROR
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint INFO
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint MUTED
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint SUCCESS
+2 Decorations.Tint constant com.editora.plugin.Decorations$Tint WARNING
+2 Decorations.Tint static com.editora.plugin.Decorations$Tint valueOf(java.lang.String)
+2 Decorations.Tint static [Lcom.editora.plugin.Decorations$Tint; values()
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole ANNOTATION
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole ATTRIBUTE
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole COMMENT
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole CONSTANT
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole DEPRECATED
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole ESCAPE
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole FUNCTION
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole HEADING
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole KEYWORD
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole NUMBER
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole OPERATOR
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole PARAMETER
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole PROPERTY
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole REGEXP
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole STRING
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole TAG
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole TYPE
+2 Decorations.TokenRole constant com.editora.plugin.Decorations$TokenRole VARIABLE
+2 Decorations.TokenRole static com.editora.plugin.Decorations$TokenRole valueOf(java.lang.String)
+2 Decorations.TokenRole static [Lcom.editora.plugin.Decorations$TokenRole; values()
+2 Decorations.TokenStyle  boolean bold()
+2 Decorations.TokenStyle  boolean equals(java.lang.Object)
+2 Decorations.TokenStyle  boolean italic()
+2 Decorations.TokenStyle  com.editora.plugin.Decorations$Range range()
+2 Decorations.TokenStyle  com.editora.plugin.Decorations$TokenRole role()
+2 Decorations.TokenStyle  int hashCode()
+2 Decorations.TokenStyle  java.lang.String toString()
+2 Decorations.TokenStyle new(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$TokenRole)
+2 Decorations.TokenStyle new(com.editora.plugin.Decorations$Range, com.editora.plugin.Decorations$TokenRole, boolean, boolean)
+2 Decorator abstract com.editora.plugin.Decorations decorate(com.editora.plugin.DocumentSnapshot)
+2 Decorator default boolean appliesTo(com.editora.plugin.DocumentInfo)
+2 Decorator default void clicked(com.editora.plugin.DocumentInfo, java.lang.String, int)
+2 DecoratorHandle abstract void refresh()
+2 DecoratorHandle abstract void refresh(java.nio.file.Path)
+2 DecoratorHandle abstract void remove()
+2 DocumentInfo abstract java.lang.String languageId()
+2 DocumentInfo abstract java.nio.file.Path path()
+2 DocumentSnapshot abstract boolean cancelled()
+2 DocumentSnapshot abstract int lineCount()
+2 DocumentSnapshot abstract java.lang.String line(int)
+2 DocumentSnapshot abstract java.lang.String text()
+2 DocumentSnapshot abstract long version()
+2 PluginContext default com.editora.plugin.DecoratorHandle registerDecorator(java.lang.String, com.editora.plugin.Decorator)

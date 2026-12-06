@@ -130,4 +130,26 @@ public interface PluginContext {
 
     /** Opens a web URL in the user's default browser (e.g. for an "open on GitHub" action). */
     void openUrl(String url);
+
+    /**
+     * Registers a {@link Decorator} for this window's files (plugin API level 2): it colours text, washes ranges,
+     * reports problems, and adds inline notes and gutter marks, from the plugin's own code. Editora asks it about
+     * each file it {@linkplain Decorator#appliesTo applies to} when the file is shown and after edits settle, off the
+     * FX thread, and draws the answer. {@code id} is namespaced {@code plugin.<pluginId>.<id>}; registering the same
+     * id again replaces the decorator. The handle asks for a fresh pass, or removes it. Any thread.
+     *
+     * <p>The default does nothing: it is there for a stand-in context a plugin's own tests may build.
+     */
+    default DecoratorHandle registerDecorator(String id, Decorator decorator) {
+        return new DecoratorHandle() {
+            @Override
+            public void refresh() {}
+
+            @Override
+            public void refresh(java.nio.file.Path file) {}
+
+            @Override
+            public void remove() {}
+        };
+    }
 }
