@@ -111,6 +111,16 @@ final class LspDiagnostics {
         }
     }
 
+    /** The key a document's publishes are ordered under: its URI, or a key of its own for its companion's. */
+    static String generationKey(String documentUri, boolean companion) {
+        return companion ? documentUri + "\u0000companion" : documentUri;
+    }
+
+    /** Shows {@code shown} as {@code file}'s diagnostics now (its companion's were just taken away). FX thread. */
+    void show(Path file, String documentUri, List<LspDiagnostic> shown) {
+        deliver(file, documentUri, shown);
+    }
+
     /** Forgets what was kept for {@code documentUri}: its document closed everywhere in this window. */
     void forget(String documentUri) {
         rawDiagnostics.remove(documentUri);
@@ -183,7 +193,7 @@ final class LspDiagnostics {
                             // never publishes, so without this it was always asked with an empty context and offered
                             // no quick fix for a diagnostic the editor was showing.
                             rawDiagnostics.put(documentUri, raw);
-                            deliver(file, documentUri, mapped);
+                            deliver(file, documentUri, m.companions.merge(documentUri, false, mapped));
                         }
                     });
                 });
@@ -225,7 +235,9 @@ final class LspDiagnostics {
         PathKeys.canonical(file);
         // Only an open document is tracked: successive publishes for any other file are applied in the
         // order they were queued, and one entry per file a server ever mentioned was never released.
-        long generation = sourceUri == null ? 0 : nextDiagnosticGeneration(sourceUri);
+        // A companion's publishes are ordered apart from its primary's: one must not outdate the other's.
+        boolean fromCompanion = sourceUri != null && m.companions.is(sourceUri, source);
+        long generation = sourceUri == null ? 0 : nextDiagnosticGeneration(generationKey(sourceUri, fromCompanion));
         // Retain the RAW lsp4j diagnostics for open documents: a code-action request must send the
         // originals as context (their code/source/data are what a quick fix keys off — the mapped neutral
         // LspDiagnostic loses them). Open-documents-only, so a server's project-wide publishes don't
@@ -241,15 +253,23 @@ final class LspDiagnostics {
         Platform.runLater(() -> {
             if (source.isDisposed()
                     || !m.sessionsByRoot.containsValue(source)
-                    || sourceUri != null && !Objects.equals(diagnosticRequestGeneration.get(sourceUri), generation)
+                    || sourceUri != null
+                            && !Objects.equals(
+                                    diagnosticRequestGeneration.get(generationKey(sourceUri, fromCompanion)),
+                                    generation)
                     || sourceUri != null && !m.manages(sourceUri, source)
                     || acceptedVersion != null && !Objects.equals(acceptedVersion, source.documentVersion(sourceUri))) {
                 return;
             }
-            if (sourceUri != null) {
-                rawDiagnostics.put(sourceUri, raw);
+            if (sourceUri != null && !fromCompanion) {
+                rawDiagnostics.put(sourceUri, raw); // a code action goes to the primary: its own diagnostics only
             }
-            deliver(file, sourceUri, mapped);
+            deliver(
+                    file,
+                    sourceUri,
+                    sourceUri == null || mapped == null
+                            ? mapped
+                            : m.companions.merge(sourceUri, fromCompanion, mapped));
         });
     }
 

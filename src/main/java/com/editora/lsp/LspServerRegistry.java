@@ -346,7 +346,10 @@ public final class LspServerRegistry {
                 SpringBootServer.SERVER_ID,
                 DEFAULT_SPRING_BOOT_COMMAND,
                 SPRING_BOOT_ROOT_MARKERS,
-                Set.of(SpringBootServer.PROPERTIES_LANGUAGE_ID, SpringBootServer.YAML_LANGUAGE_ID));
+                Set.of(
+                        SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                        SpringBootServer.YAML_LANGUAGE_ID,
+                        SpringBootServer.JAVA_LANGUAGE_ID));
 
         final String id;
         final String defaultCommand;
@@ -419,6 +422,9 @@ public final class LspServerRegistry {
         }
         if (HtmlElements.TEMPLATE_LANGUAGE.equals(routeLanguageId)) {
             return "html"; // masked: the server sees HTML (TemplateMask)
+        }
+        if (SpringBootServer.JAVA_LANGUAGE_ID.equals(routeLanguageId)) {
+            return "java"; // a Spring Boot project's Java file, on the Spring Boot server beside jdtls
         }
         return "shell".equals(routeLanguageId) ? "shellscript" : routeLanguageId;
     }

@@ -54,7 +54,8 @@ Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeN
 `SpringBootServer.JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
 only a Spring Boot project's `application*.properties`/`*.yml`, routed by file name like `pom.xml` under the route
 ids `spring-boot-properties` and `spring-boot-properties-yaml`, once `build.SpringBoot.inSpringBootProject` has said
-so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`), Scala
+so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`; a Spring Boot project's
+`.java` file also gets it as jdtls's companion, see "Companion servers" below), Scala
 (Metals 1.6.9, resolved by a pinned coursier into `plugins/lsp/scala/lib` and run with
 `java … -cp "lib/*" scala.meta.metals.Main` on the Settings JDK), Clojure (clojure-lsp, a GraalVM native binary;
 the installer pins the 2026.10.15 release per platform by SHA-256, else `clojure-lsp` on PATH; it serves `.clj`,
@@ -67,6 +68,27 @@ Useful pure methods: `serverIdFor(languageId)`, `isSupported(languageId)`, `root
 `specFor(languageId, commands)` → a `ServerSpec`. The served language ids are mirrored (kept in sync
 by hand) in [`EditorBuffer.LSP_LANGUAGES`](../../src/main/java/com/editora/editor/EditorBuffer.java),
 which `isLspLanguage()` checks so `editor` imports nothing from `lsp`.
+
+### Companion servers
+
+A document has one **primary** server, the one `sessionByDocUri` maps it to and every request goes to. It may also
+have one **companion** (`LspCompanions`, `LspManager.openCompanion`/`closeCompanion`): a second server that is sent
+the document's open (under the route id's protocol id), changes, saves and close, and adds to a few answers:
+
+- **Diagnostics**: each server's latest are kept apart and shown together, the primary's first
+  (`LspCompanions.merge`). Each server's publishes are ordered under a generation key of its own
+  (`LspDiagnostics.generationKey`), so one never outdates the other's. Only the primary's raw diagnostics are kept
+  for code actions. Closing the companion re-shows the primary's alone.
+- **Completion**: the companion is asked with the primary and waited for `LspAssists.COMPANION_COMPLETION_MILLIS`
+  (400 ms) at most; its items follow the primary's, and a resolve of one of them goes to it (`ownsItem`, by
+  identity, last completion only).
+- **Hover**: the companion's follows the primary's under a rule, waited for the same 400 ms at most.
+- **Workspace symbols**: the anchor's companion is searched too (`COMPANION_SYMBOL_MILLIS`, 2 s at most).
+
+Everything else (definition, references, rename, code actions, formatting, the outline, semantic tokens, inlay
+hints, code lenses) is the primary's alone. A companion counts as a document of its session for idle eviction and is
+dropped wherever its session is. The one user is the Spring Boot server for a Spring Boot project's `.java` files
+(route id `spring-boot-java`, sent as `java`), attached by `LspCoordinator.syncSpringBootCompanion` on every sync.
 
 ### One session per `(serverId, root)`
 
