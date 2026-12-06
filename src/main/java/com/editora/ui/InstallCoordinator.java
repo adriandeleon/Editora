@@ -113,6 +113,38 @@ final class InstallCoordinator {
         // The Debugging Node.js: npm is found beside it and runs with it.
         service.setNodeSettingSupplier(
                 () -> host.settings() == null ? "" : host.settings().getNodePath());
+        // How much of the download under way has arrived: "Installing Kotlin support…" sat unchanged for minutes (M18).
+        service.setOnProgress((done, total) -> javafx.application.Platform.runLater(() -> {
+            if (anyInstalling()) {
+                host.setStatus(
+                        total > 0
+                                ? tr("status.install.progress", megabytes(done), megabytes(total))
+                                : tr("status.install.progressUnknown", megabytes(done)));
+            }
+        }));
+    }
+
+    /** {@code bytes} as megabytes with one decimal ("12.3"). */
+    static String megabytes(long bytes) {
+        return String.format(java.util.Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0));
+    }
+
+    /** Whether an install runs now. */
+    boolean anyInstalling() {
+        return !installing.isEmpty() || !installingServers.isEmpty();
+    }
+
+    /**
+     * {@code install.cancel}: stops the install under way (its download ends at once; no later step runs). A stalled
+     * download held every later install behind "An install is already running" until Editora restarted (M18).
+     */
+    void cancelInstall() {
+        if (!anyInstalling()) {
+            host.setStatus(tr("status.install.nothingToCancel"));
+            return;
+        }
+        service.cancel();
+        host.setStatus(tr("status.install.cancelling"));
     }
 
     /** Whether every tool that makes up {@code lang}'s support is already installed/detected. */
@@ -289,6 +321,13 @@ final class InstallCoordinator {
                         if (result.ok()) {
                             postInstall(lang);
                             host.setStatus(doneMessage(lang, plan));
+                        } else if (!result.completed().isEmpty()) {
+                            // Part of the bundle installed (Pyright, then debugpy failed): what did is put to use
+                            // and said, not left looking missing behind a banner offering it all again (M19).
+                            postInstall(lang);
+                            host.setStatus(
+                                    tr("status.install.partly", langName(lang), String.join(", ", result.completed())));
+                            alert(Alert.AlertType.ERROR, result.message());
                         } else {
                             if (!replaced.isEmpty()) {
                                 ops.reapplyToolSupport(); // a failed install leaves the old copy: run it again

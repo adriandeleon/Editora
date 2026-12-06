@@ -1074,7 +1074,8 @@ class LspCoordinatorCommandsFxTest {
             fx.coordinator.onServerStatus("ProgressEnd", null);
             fx.coordinator.onServerStatus("ServiceReady", " ");
             fx.coordinator.onServerStatus("Error", "boom");
-            assertEquals(List.of(true, false, false, false), fx.ops.loading);
+            // No file in front is on a server: whatever some server says, the bar shows nothing of it (M15).
+            assertEquals(List.of(false, false, false, false), fx.ops.loading);
             assertEquals(tr("status.lsp.server", "LSP", "boom"), fx.host.lastStatus());
 
             int statuses = fx.host.statuses.size();
@@ -1087,6 +1088,77 @@ class LspCoordinatorCommandsFxTest {
             assertEquals(statuses, fx.host.statuses.size());
             assertEquals(4, fx.ops.loading.size());
         });
+    }
+
+    /**
+     * The loading bar is the front file's server's: another server's diagnostics or progress end no longer stop it
+     * while this one still works (LSP/DAP review 2026-12-06, M15).
+     */
+    @Test
+    void theLoadingBarFollowsTheFrontFilesServer() throws Exception {
+        fx.open("A.java", SOURCE);
+        Path file = root.resolve("A.java");
+        fx.ops.loading.clear();
+
+        LspTestHooks.progress(fx.manager, file, "import", true); // jdtls begins importing
+        fx.run(() -> fx.coordinator.onServerStatus("java", root, "Progress", "Importing"));
+        assertTrue(fx.ops.loading.get(fx.ops.loading.size() - 1), "the front file's server works: the bar spins");
+
+        fx.run(() -> fx.coordinator.onServerStatus("yaml", root, "ProgressEnd", null)); // another server
+        fx.run(() -> fx.coordinator.onDiagnostics(root.resolve("x.yaml"), List.of()));
+        assertTrue(fx.ops.loading.get(fx.ops.loading.size() - 1), "another server's end does not stop it");
+
+        LspTestHooks.progress(fx.manager, file, "import", false);
+        fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProgressEnd", null));
+        assertFalse(fx.ops.loading.get(fx.ops.loading.size() - 1), "its own end does");
+    }
+
+    /**
+     * The status bar's segment says the front file's server's state, stays (marked) when the server was given up on,
+     * and its menu restarts that server or opens its log (U3).
+     */
+    @Test
+    void theStatusSegmentSaysTheServersStateAndOffersItsMenu() throws Exception {
+        fx.open("A.java", SOURCE);
+        Path file = root.resolve("A.java");
+        String last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
+        assertTrue(last.endsWith("|null|false"), "ready: the name alone: " + last);
+
+        LspTestHooks.progress(fx.manager, file, "index", true);
+        fx.run(() -> fx.coordinator.onServerStatus("java", root, "Progress", "Indexing"));
+        last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
+        assertTrue(last.endsWith("|" + tr("statusbar.lsp.working") + "|false"), last);
+
+        fx.run(() -> fx.coordinator.onRequestError("java", root, "textDocument/hover", "NPE in hover", true, true));
+        last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
+        assertTrue(
+                last.endsWith("|" + tr("statusbar.lsp.stopped") + "|true"),
+                "given up on: still there, marked, instead of gone: " + last);
+
+        fx.run(() -> fx.coordinator.showStatusMenu(null));
+        var items = FxTestSupport.callOnFx(() -> fx.coordinator.statusMenuForTest.getItems().stream()
+                .map(javafx.scene.control.MenuItem::getText)
+                .filter(t -> t != null)
+                .toList());
+        assertEquals(
+                List.of(
+                        tr("lsp.menu.restart", tr("install.lang.java")),
+                        tr("lsp.menu.log"),
+                        tr("lsp.menu.problems"),
+                        tr("lsp.menu.doctor"),
+                        tr("lsp.menu.settings")),
+                items);
+    }
+
+    /** A server that refused {@code initialize} shows as one that will not start, not a green row (M21). */
+    @Test
+    void aServerThatRefusesToStartIsTroubleForDoctorAndSettings() throws Exception {
+        fx.open("A.java", SOURCE);
+        var refusal = new com.editora.lsp.StartRefusal(com.editora.lsp.StartRefusal.Kind.SERVER_REFUSED, "bad flag");
+        fx.run(() -> fx.coordinator.onStartRefused("java", root, refusal));
+        var trouble = FxTestSupport.callOnFx(() -> fx.coordinator.serverTrouble("java"));
+        assertNotNull(trouble);
+        assertTrue(trouble.crashed(), "a server that will not start: Install… and Restart Server");
     }
 
     @Test
@@ -1811,6 +1883,27 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.restartServers());
         assertTrue(asked.isEmpty(), "no debug session: no question");
         assertEquals(tr("status.lsp.restarted"), fx.host.lastStatus());
+    }
+
+    @Test
+    void restartingOneServerRestartsThatServerAloneAndForgetsWhyItWasGivenUp() throws Exception {
+        EditorBuffer b = fx.open("A.java", SOURCE);
+        Path file = root.resolve("A.java");
+        int sessions = fx.fakes.size();
+        fx.run(() -> fx.coordinator.restartServer("python")); // not running here: java is left alone
+        assertEquals(sessions, fx.fakes.size(), "another server's restart does not touch this one");
+
+        fx.run(() -> fx.coordinator.onRequestError("java", root, "textDocument/hover", "NPE in hover", true, true));
+        assertFalse(FxTestSupport.callOnFx(b::isLspActive), "precondition: given up on");
+
+        fx.run(() -> fx.coordinator.restartServer("java"));
+        fx.quiesce();
+
+        assertEquals(tr("status.lsp.serverRestarted", tr("install.lang.java")), fx.host.lastStatus());
+        assertNull(FxTestSupport.callOnFx(() -> fx.coordinator.serverFailure("java")), "why it was given up is gone");
+        assertTrue(FxTestSupport.callOnFx(() -> fx.manager.isManaged(file)), "its file reopens on a fresh server");
+        assertEquals(sessions + 1, fx.fakes.size(), "one new process");
+        assertEquals(List.of("java"), FxTestSupport.callOnFx(() -> fx.manager.runningServerIds()));
     }
 
     @Test

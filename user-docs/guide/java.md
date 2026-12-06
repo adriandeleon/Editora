@@ -33,7 +33,8 @@ Java gets code intelligence from Eclipse JDT LS (`jdtls`), runs a compact source
   build tool runs on, so jdtls builds a loose file or a plain folder for the
   Java that runs it, and a JDK class opened while debugging shows that JDK's
   source. A changed Default JDK reaches a running jdtls at once; only the Java
-  jdtls itself runs on waits for **Restart Language Servers**. The Gradle daemons
+  jdtls itself runs on waits for **LSP: Restart Server…** (or a restart of every
+  server). The Gradle daemons
   jdtls starts for its imports stop after 10 idle minutes.
 - **Library sources.** A Maven library class you open (with Go to Definition,
   say) gets its sources when a repository has them: the tab shows the real code,

@@ -1508,6 +1508,8 @@
 .http-env-pill:none .http-env-pill-text { -fx-text-fill: -color-fg-muted; }
 .http-env-pill:none .http-env-dot { -fx-fill: transparent; -fx-stroke: -color-fg-muted; -fx-stroke-width: 1; }
 .status-bar .status-http-env:none { -fx-text-fill: -color-fg-muted; }
+/* The language server is stopped, failed or not responding (LSP/DAP review 2026-12-06, U3). */
+.status-bar .status-lsp:warning { -fx-text-fill: -state-amber; }
 
 /* The log viewer's control bar (Follow / level / pattern / what is showing), docked above a log's text.
    A bar of its own, not a control floating over the corner: log lines are the longest the editor shows. */
@@ -4821,6 +4823,34 @@
 .inlay.inline-breakpoint-disabled {
     -fx-text-fill: -color-fg-muted;
 }
+
+/* A plugin's inline note (plugin API level 2): upright, small, in its tint from the theme. */
+.inlay.plugin-note-accent,
+.inlay.plugin-note-info,
+.inlay.plugin-note-success,
+.inlay.plugin-note-warning,
+.inlay.plugin-note-error,
+.inlay.plugin-note-muted {
+    -fx-font-style: normal;
+    -fx-font-size: 0.85em;
+    -fx-opacity: 1;
+    -fx-padding: 0 0.3em 0 0.3em;
+}
+
+.inlay.plugin-note-accent { -fx-text-fill: -color-accent-emphasis; }
+.inlay.plugin-note-info { -fx-text-fill: -color-accent-fg; }
+.inlay.plugin-note-success { -fx-text-fill: -state-green; }
+.inlay.plugin-note-warning { -fx-text-fill: -state-amber; }
+.inlay.plugin-note-error { -fx-text-fill: -state-red; }
+.inlay.plugin-note-muted { -fx-text-fill: -color-fg-muted; }
+
+/* A plugin's gutter mark (plugin API level 2): its shape filled in its tint. */
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-accent { -fx-fill: -color-accent-emphasis; }
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-info { -fx-fill: -color-accent-fg; }
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-success { -fx-fill: -state-green; }
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-warning { -fx-fill: -state-amber; }
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-error { -fx-fill: -state-red; }
+.editor-area .fold-gutter .plugin-gutter-mark.plugin-tint-muted { -fx-fill: -color-fg-muted; }
 
 /* A code lens ("3 references") follows the end of its line: set apart from the code, upright so it
    does not read as an inlay hint, and clickable. The label is mouse-transparent, so EditorBuffer sets

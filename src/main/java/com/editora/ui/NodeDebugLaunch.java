@@ -37,7 +37,7 @@ final class NodeDebugLaunch {
      */
     void debugNodeConfig(RunConfiguration cfg) {
         if (!d.debugEffectiveFor("javascript")) {
-            d.host.setStatus(d.unavailableMessage("javascript", null));
+            d.sayUnavailable("javascript", null);
             return;
         }
         String name = cfg.name();

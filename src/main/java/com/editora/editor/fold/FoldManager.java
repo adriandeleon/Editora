@@ -120,6 +120,8 @@ public final class FoldManager {
     /** Width of the Run column, reserved on every row only while this is a compact source file. Snug
      *  around the (narrow) play glyph so it doesn't leave dead space next to the line number. */
     private static final double RUN_SLOT_WIDTH = 13;
+    /** Width of the plugin-mark column (plugin API level 2), reserved on every row while a plugin marks a line. */
+    private static final double PLUGIN_MARK_SLOT_WIDTH = 13;
     /** Width of the breakpoint column (leftmost), reserved on every row only while debugging is enabled.
      *  Clicking anywhere in this strip toggles a breakpoint (IntelliJ-style), so it never collides with
      *  the gutter's bookmark-toggle click. */
@@ -226,6 +228,12 @@ public final class FoldManager {
     private IntFunction<String> agentTooltip = i -> null;
     /** A line's agent mark was clicked. */
     private IntConsumer onAgentClick = i -> {};
+    /** Whether a plugin's decorator marks a line of this buffer (reserve the plugin-mark slot). */
+    private BooleanSupplier pluginMarksEnabled = () -> false;
+    /** A line's plugin mark, or {@code null}. */
+    private IntFunction<@Nullable GutterGlyph> pluginMarkAt = i -> null;
+    /** A line's clickable plugin mark was clicked. */
+    private IntConsumer onPluginMarkClick = i -> {};
     /** Whether a coverage report speaks of this file (reserve the coverage slot). */
     private BooleanSupplier coverageEnabled = () -> false;
     /** CSS style class for a line's coverage mark (e.g. {@code coverage-missed}), or {@code null} for none. */
@@ -1001,6 +1009,46 @@ public final class FoldManager {
         this.agentClass = classFor;
         this.agentTooltip = tooltipFor;
         this.onAgentClick = onClick;
+    }
+
+    /**
+     * A mark a plugin draws in the gutter: one of a few shapes ({@link #PLUGIN_MARK_SHAPES}) in a theme tint, with a
+     * tooltip, clickable or not.
+     */
+    public record GutterGlyph(
+            String shape, String tint, @Nullable String tooltip, boolean clickable) {}
+
+    /** The shapes a plugin mark can take, drawn in a 10×10 box. */
+    public static final Map<String, String> PLUGIN_MARK_SHAPES = Map.of(
+            "dot", "M1,5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z",
+            "bar", "M3.5,0 h3 v10 h-3 Z",
+            "arrow", "M2,1 L9,5 L2,9 Z",
+            "check", "M0.5,5.5 L2,4 L4,6 L8.5,1.5 L10,3 L4,9 Z",
+            "cross", "M1,2.4 L2.4,1 L5,3.6 L7.6,1 L9,2.4 L6.4,5 L9,7.6 L7.6,9 L5,6.4 L2.4,9 L1,7.6 L3.6,5 Z",
+            "flag", "M1.5,0 h1.5 v10 h-1.5 Z M3,0.5 L9.5,3 L3,5.5 Z",
+            "star", "M5,0 L6.2,3.6 L10,3.6 L6.9,5.8 L8.1,9.5 L5,7.2 L1.9,9.5 L3.1,5.8 L0,3.6 L3.8,3.6 Z",
+            "diamond", "M5,0 L10,5 L5,10 L0,5 Z");
+
+    /**
+     * Wires the plugin-mark column, just before the line numbers: {@code enabled} reserves its slot on every row while
+     * a plugin marks a line of the buffer, {@code markAt} gives a line's mark, and {@code onClick} runs when a
+     * clickable one is clicked.
+     */
+    public void setPluginMarkHook(
+            BooleanSupplier enabled, IntFunction<@Nullable GutterGlyph> markAt, IntConsumer onClick) {
+        this.pluginMarksEnabled = enabled;
+        this.pluginMarkAt = markAt;
+        this.onPluginMarkClick = onClick;
+    }
+
+    /** A plugin mark's node: its shape in its tint (TEST SEAM). */
+    static SVGPath pluginMarkNode(GutterGlyph glyph) {
+        SVGPath svg = new SVGPath();
+        svg.setContent(PLUGIN_MARK_SHAPES.getOrDefault(glyph.shape(), PLUGIN_MARK_SHAPES.get("dot")));
+        svg.getStyleClass().addAll("plugin-gutter-mark", "plugin-tint-" + glyph.tint());
+        svg.setScaleX(0.9);
+        svg.setScaleY(0.9);
+        return svg;
     }
 
     /**
@@ -2202,6 +2250,35 @@ public final class FoldManager {
                 runSlot.getChildren().add(marker);
             }
             box.getChildren().add(runSlot);
+        }
+
+        // Plugin marks (plugin API level 2): a decorator's shape in a theme tint, just before the line number.
+        // Reserved on every row while a plugin marks a line here, so a mark coming or going never shifts the text.
+        if (pluginMarksEnabled.getAsBoolean()) {
+            StackPane slot = new StackPane();
+            slot.getStyleClass().add("plugin-mark-slot");
+            slot.setMinWidth(PLUGIN_MARK_SLOT_WIDTH);
+            slot.setPrefWidth(PLUGIN_MARK_SLOT_WIDTH);
+            slot.setMaxWidth(PLUGIN_MARK_SLOT_WIDTH);
+            GutterGlyph glyph = pluginMarkAt.apply(idx);
+            if (glyph != null) {
+                slot.getChildren().add(pluginMarkNode(glyph));
+                String tip = glyph.tooltip();
+                if (tip != null && !tip.isBlank()) {
+                    LazyTooltip.install(slot, () -> tip, null);
+                }
+                if (glyph.clickable()) {
+                    slot.setCursor(Cursor.HAND);
+                    ownPointer(slot);
+                    slot.setOnMouseClicked(e -> {
+                        if (e.getButton() == MouseButton.PRIMARY) {
+                            onPluginMarkClick.accept(idx);
+                            e.consume();
+                        }
+                    });
+                }
+            }
+            box.getChildren().add(slot);
         }
 
         if (showLineNumbers) {

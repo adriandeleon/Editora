@@ -148,6 +148,16 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
+    public void setStatusBarLsp(@Nullable String label, @Nullable String state, boolean problem) {
+        mc.statusBar.setLsp(label, state, problem);
+    }
+
+    @Override
+    public void openServerSettings(String serverId) {
+        mc.settingsWindow.showDoctorTarget("lsp:" + serverId, mc.stage);
+    }
+
+    @Override
     public void setStatusBarPython(@Nullable String text, @Nullable String tooltip) {
         mc.statusBar.setPythonInterpreter(text, tooltip);
     }

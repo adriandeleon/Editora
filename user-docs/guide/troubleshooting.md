@@ -58,9 +58,12 @@ A server or tool that Editora installs at the release it is tested with gets an
 
 ## A language server starts but does nothing
 
-The status bar shows an **LSP: \<server\>** segment and a loading bar while a
-server initializes. If it never settles, restart servers with *LSP: Restart
-Language Servers* (`lsp.restartServers`). For Java specifically, a stale `jdtls` process from a
+The status bar shows an **LSP: \<server\>** segment, with what the server is
+doing (**· starting**, **· working**, **· not responding**, **· stopped**), and a
+loading bar while it initializes. *LSP: Show Server Log…* (`lsp.showServerLog`)
+shows what it said, which usually names the problem. If it never settles,
+restart it with *LSP: Restart Server…* (`lsp.restartServer`), or every server
+with *LSP: Restart Language Servers* (`lsp.restartServers`). For Java specifically, a stale `jdtls` process from a
 previous run can hold its workspace lock; the loading bar clearing is the sign
 the handshake completed. A server that starts but then fails its requests is
 announced in the status bar (`lemminx-maven: internal error on hover — see the
@@ -70,8 +73,8 @@ the Maven `pom.xml` server whose folder is missing jars is reported as
 *incomplete* in Settings → LSP and Doctor, and its **Install…** repairs it.
 
 A server whose requests time out twice in a row is reported once, with its
-name: *Not responding: its requests time out. Run “Restart Language Servers” to
-start it again.* When it answers again, the status bar says *Responding again*.
+name: *Not responding: its requests time out. Run “Restart Server…” to start it
+again.* When it answers again, the status bar says *Responding again*.
 Timeouts do not count while the server is busy: while jdtls is still importing
 a project, or while a server reports work in progress. Requests sent before
 the server finished starting do not count either.
@@ -176,7 +179,7 @@ on disk may stop reaching the server. Editora cannot pass watch options to
 Or raise the system's limit, for example with
 `sudo sysctl fs.inotify.max_user_watches=524288`, and put
 `fs.inotify.max_user_watches=524288` in a file under `/etc/sysctl.d/` to keep
-it. Then run **Restart Language Servers**.
+it. Then run **LSP: Restart Language Servers**.
 
 ## Python imports show as errors
 
