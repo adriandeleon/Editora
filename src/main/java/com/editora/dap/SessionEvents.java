@@ -63,13 +63,18 @@ final class SessionEvents {
         adapterProgram = ProcessHandle.of(pid).orElse(null);
     }
 
+    /** The program the adapter said it launched (java-debug's processid), or null. */
+    @Nullable
+    ProcessHandle adapterProgram() {
+        return adapterProgram;
+    }
+
     /** Ends the program the adapter launched, with its children, if it is still running (FX thread). */
     void killAdapterProgram() {
         ProcessHandle program = adapterProgram;
         adapterProgram = null;
         if (program != null && program.isAlive()) { // isAlive also checks the start time: never a reused pid
-            ProcessRegistry.descendantsOf(program).forEach(ProcessHandle::destroyForcibly);
-            program.destroyForcibly();
+            ProcessRegistry.killHandleTree(program); // the walk of the process table off the FX thread (D7)
         }
     }
 
@@ -109,6 +114,11 @@ final class SessionEvents {
                 // closes the connection, with no error, when the browser it started has exited or is not ready
                 // within its "timeout" — the session ended with nothing said at all.
                 dap.listener.onError(adapterDiedText(unanswered) + AdapterStderr.suffix(dap.adapterStderr(epoch)));
+            } else if (!dap.debuggees.exitReported(epoch)) {
+                // The adapter went mid-session with no word that its program ended: GDB, Delve or debugpy crashed
+                // or was killed. Ending quietly showed "Not debugging" and nothing else; its program, if it had
+                // started one, was ended above with the adapter's remembered descendants (M2).
+                dap.listener.onError(adapterExitedText() + AdapterStderr.suffix(dap.adapterStderr(epoch)));
             }
             endSession(epoch);
         });
@@ -137,6 +147,12 @@ final class SessionEvents {
         endSession(epoch);
         again.run();
         return true;
+    }
+
+    /** That the session's debugger exited while it ran, by the language's name. */
+    private String adapterExitedText() {
+        DebugLanguage language = DebugLanguages.byId(dap.sessionLanguage);
+        return tr("debug.error.adapterExited", language == null ? dap.sessionLanguage : language.displayName());
     }
 
     /** What the user is told when the adapter of the starting session ended (FX thread). */

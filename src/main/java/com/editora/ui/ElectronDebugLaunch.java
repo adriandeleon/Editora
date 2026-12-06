@@ -1,8 +1,6 @@
 package com.editora.ui;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -132,10 +130,6 @@ final class ElectronDebugLaunch {
 
     /** A port free on this machine's loopback address now. */
     static int freePort() {
-        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            return 9223; // VS Code's recipe's
-        }
+        return com.editora.dap.FreePorts.pickOr(9223); // VS Code's recipe's when none can be had
     }
 }

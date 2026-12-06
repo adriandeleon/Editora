@@ -14,8 +14,10 @@ and runs on a JDK that has JDI.
 ## Decision
 
 - `com.editora.dap.jvm.JvmDebugAdapter` is a DAP server written on JDI and lsp4j.debug, served **in Editora's own
-  process** on a loopback port (`JvmDebugServer`) so the existing `DapClient` connects to it like any socket
-  adapter. `DapServerRegistry.Kind.JVM` routes a language to it (Groovy first).
+  process** (`JvmDebugServer`) so the existing `DapClient` talks to it like any other adapter. It was first served on
+  a loopback port; since 2026-12-06 it is an in-memory connection (`JvmDebugServer.open`,
+  `DapClient.connectStreams`), because the adapter runs the command its client sends and a port was open to any
+  local user for 30 s (LSP/DAP review, M4). `DapServerRegistry.Kind.JVM` routes a language to it (Groovy first).
 - Breakpoints bind **by source name**: a class whose `sourcePaths` end the file's path
   (`JvmSourceMap.compiledFrom`), in loaded classes and, through `ClassPrepareRequest.addSourceNameFilter`, in each
   class as it loads. No source is parsed, so the same adapter serves every JVM language.

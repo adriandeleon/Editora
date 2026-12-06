@@ -2,7 +2,6 @@ package com.editora.dap;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.ServerSocket;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1722,9 +1721,7 @@ public final class DapManager {
     }
 
     static int freePort() throws Exception {
-        try (ServerSocket s = new ServerSocket(0)) {
-            return s.getLocalPort();
-        }
+        return FreePorts.pick();
     }
 
     /** See {@link PythonSessions#webOrScript}. */
@@ -2113,7 +2110,11 @@ public final class DapManager {
         return e.isEmpty() || e.startsWith("&") ? null : "&(" + e + ")";
     }
 
-    public void stop() {
+    /**
+     * Ends the session. Returns what completes once its program and adapter have exited, or after {@link
+     * #EXIT_WAIT} at most; at once when there was nothing to wait for. The ending itself is not waited for here.
+     */
+    public CompletableFuture<Void> stop() {
         Future<?> startup = startupTask;
         startupTask = null;
         if (startup != null) {
@@ -2125,6 +2126,18 @@ public final class DapManager {
             c = client;
             client = null;
         }
+        List<CompletableFuture<?>> exits = new ArrayList<>();
+        Debuggee program = debuggee;
+        if (program != null) {
+            exits.add(program.exited());
+        }
+        if (c != null) {
+            exits.add(c.adapterExited());
+        }
+        ProcessHandle launched = sessionEvents.adapterProgram();
+        if (launched != null) {
+            exits.add(launched.onExit());
+        }
         debuggees.killDebuggee(); // disconnect(terminateDebuggee) does not end a program the adapter did not start
         if (c != null) {
             // Ended for us now; the wait for the adapter's answer and the close happen off the FX thread.
@@ -2135,7 +2148,12 @@ public final class DapManager {
         debuggees.releaseExitWrapper();
         debuggees.releaseGoDebugBinary();
         setState(State.INACTIVE);
+        return CompletableFuture.allOf(exits.toArray(CompletableFuture[]::new))
+                .completeOnTimeout(null, EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS);
     }
+
+    /** How long {@link #restart} waits for the old program and adapter to exit before it starts again anyway. */
+    static final Duration EXIT_WAIT = Duration.ofSeconds(3);
 
     // --- the program the adapter launched (java-debug's processid) ------------------------------------
 
@@ -2153,12 +2171,28 @@ public final class DapManager {
         io.shutdownNow();
     }
 
+    /**
+     * Ends the session and starts it again once its program and adapter have exited (at most {@link #EXIT_WAIT}).
+     * Starting at once raced them: a program on a fixed port (Flask, Spring Boot, Express) was started while the old
+     * one still held the port, and failed with "Address already in use" (LSP/DAP review 2026-12-06, M13). Nothing is
+     * started when something else started or ended a session meanwhile.
+     */
     public void restart() {
         Runnable r = restartAction;
-        stop();
-        if (r != null) {
-            r.run();
+        CompletableFuture<Void> gone = stop();
+        if (r == null) {
+            return;
         }
+        if (gone.isDone()) {
+            r.run();
+            return;
+        }
+        long epoch = sessionEpoch;
+        gone.whenComplete((v, e) -> fx(() -> {
+            if (!managerClosed && sessionEpoch == epoch && state == State.INACTIVE) {
+                r.run();
+            }
+        }));
     }
 
     // --- Inspection (results marshaled to FX) ---------------------------------------------------

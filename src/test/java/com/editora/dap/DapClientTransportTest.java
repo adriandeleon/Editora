@@ -101,6 +101,45 @@ class DapClientTransportTest {
         }
     }
 
+    /**
+     * A session that must end its program before disconnecting (Flutter: disconnect alone leaves the app on its
+     * device) is asked to terminate by the dispose that waits, too, and quitting waits for the one that does not
+     * (LSP/DAP review 2026-12-06, D13).
+     */
+    @Test
+    void bothDisposesTerminateFirstWhenAsked() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            DapClient client = new DapClient(NO_HOST);
+            client.connect(adapter.port(), "test").get(10, TimeUnit.SECONDS);
+            client.launch(Map.of("type", "test", "request", "launch")).get(10, TimeUnit.SECONDS);
+            FakeDebugAdapter.Session session = adapter.awaitSession();
+            client.setTerminateFirst(true);
+
+            client.dispose();
+
+            session.awaitRequest("disconnect");
+            int terminate = session.requests.indexOf("terminate");
+            assertTrue(
+                    terminate >= 0 && terminate < session.requests.indexOf("disconnect"), session.requests.toString());
+        }
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            DapClient client = new DapClient(NO_HOST);
+            client.connect(adapter.port(), "test").get(10, TimeUnit.SECONDS);
+            client.launch(Map.of("type", "test", "request", "launch")).get(10, TimeUnit.SECONDS);
+            FakeDebugAdapter.Session session = adapter.awaitSession();
+            client.setTerminateFirst(true);
+
+            client.disposeInBackground();
+
+            assertTrue(
+                    com.editora.process.ProcessRegistryTestHooks.awaitCleanups(10_000),
+                    "quitting waits for the terminate and disconnect under way");
+            int terminate = session.requests.indexOf("terminate");
+            assertTrue(
+                    terminate >= 0 && terminate < session.requests.indexOf("disconnect"), session.requests.toString());
+        }
+    }
+
     /** Requests issued back to back arrive in the order they were issued. */
     @Test
     void requestsArriveInTheOrderTheyWereIssued() throws Exception {

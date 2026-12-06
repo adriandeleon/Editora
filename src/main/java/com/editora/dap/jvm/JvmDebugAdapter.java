@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
@@ -360,8 +361,24 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
                     }
                 });
             }
+            stopPendingListen = () -> stopListening(connector, connect); // a Stop now ends the accept below
+            if (disposed) {
+                stopListening(connector, connect);
+                throw failure("The debug session was stopped");
+            }
             VirtualMachine machine = connector.accept(connect);
+            stopPendingListen = null;
             stopListening(connector, connect);
+            if (disposed) {
+                // Stopped while the program was starting (a Scala or Gradle build compiling first): the JVM that
+                // connected now would wait suspended for a debugger that is gone, for good (M3).
+                try {
+                    machine.exit(1);
+                } catch (RuntimeException gone) {
+                    LOG.log(Level.FINEST, "already gone", gone);
+                }
+                throw failure("The debug session was stopped");
+            }
             vm = machine;
             machine.setDebugTraceMode(VirtualMachine.TRACE_NONE);
             java.lang.Thread loop = new java.lang.Thread(this::eventLoop, "jvm-debug-events");
@@ -475,6 +492,8 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         pb.environment().putAll(env);
         Process p = pb.start();
         process = p;
+        // Ended when Editora quits, and reaped at the next start if it crashed, like every program it starts (M3).
+        ProcessRegistry.track(p);
         pump(p.getInputStream(), "stdout");
         pump(p.getErrorStream(), "stderr");
     }
@@ -543,6 +562,15 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         return CompletableFuture.runAsync(this::endProgram, jdi);
     }
 
+    /** TEST SEAM: the program this adapter started, or null. */
+    @Nullable
+    Process processForTest() {
+        return process;
+    }
+
+    /** Ends the accept {@link #launchNow} is waiting in, when it is; set only while it waits. */
+    private volatile @Nullable Runnable stopPendingListen;
+
     /** Ends the program: the VM exits; a program this adapter started is destroyed if it lingers. */
     private void endProgram() {
         VirtualMachine machine = vm;
@@ -557,7 +585,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         if (own != null) {
             try {
                 if (!own.waitFor(2, TimeUnit.SECONDS)) {
-                    own.destroyForcibly();
+                    own.destroyForcibly(); // the launcher only: a build daemon it started is not the program's
                 }
             } catch (InterruptedException e) {
                 java.lang.Thread.currentThread().interrupt();
@@ -572,6 +600,10 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             return;
         }
         disposed = true;
+        Runnable listening = stopPendingListen;
+        if (listening != null) {
+            listening.run(); // the program has not connected yet: it never will
+        }
         VirtualMachine machine = vm;
         if (machine != null) {
             try {
@@ -588,7 +620,12 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         }
         Process own = process;
         if (own != null && own.isAlive()) {
+            // The launcher only: the JVM exits above, or never connects once the listener is closed; a build
+            // daemon the launcher started (Gradle's) is the build's, not this session's.
             own.destroyForcibly();
+        }
+        if (own != null) {
+            ProcessRegistry.untrack(own);
         }
         jdi.shutdownNow();
     }
