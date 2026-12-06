@@ -1220,6 +1220,16 @@ class DebugUiFlowFxTest {
     /** The style classes of the breakpoint glyphs the gutter is actually drawing, top to bottom. */
     private List<String> gutterGlyphs(EditorBuffer b) throws Exception {
         FxTestSupport.drainFx();
+        // The editor has to be laid out at its size first: macOS CI read the marks with only line 0 laid out
+        // ("visible lines=0..0", window showing), when the area had not been given its height yet.
+        PulseChecks.untilOnFx(
+                () -> {
+                    var lines = b.getBreakpointManager().lines();
+                    int last = lines.isEmpty() ? 0 : lines.last();
+                    return b.getArea().lastVisibleParToAllParIndex()
+                            >= Math.min(last, b.getArea().getParagraphs().size() - 1);
+                },
+                "the editor laid out down to its last breakpoint line");
         return FxTestSupport.callOnFx(() -> {
             b.getNode().applyCss();
             // The marks are ordered by where they are, so they have to be where they belong: a gutter that
