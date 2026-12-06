@@ -121,6 +121,15 @@ futures no longer turn a failure into an empty list).
 language id — so js/ts/jsx/tsx in one project share a single `tsserver`. It owns:
 
 - `sessionsByRoot` (`computeIfAbsent` starts a server on first open) and `sessionByDocUri` (routing).
+- A [`SessionTable`](../../src/main/java/com/editora/lsp/SessionTable.java) that holds those two and everything
+  else kept per session in the window (folder aliases, each document's folder key, this window's client on a shared
+  server, the sessions it ended itself, debug leases, document loans, pending idle evictions). Every change is one
+  of its synchronized operations (`register`, `join`, `bindDocument`, `unbindDocument`, `drop`, `clear`, `lend` /
+  `endLoan`, `retain` / `release`, `armEviction`); `drop` removes every trace of a session at once, `bindDocument`
+  refuses a session that died or was dropped, and `sessionFor` never returns one. `sessionsByRoot`,
+  `sessionByDocUri` and `folderAliases` are its read-only views. A session's own life is one `Phase`
+  (`STARTING → READY → DEAD → DISPOSED`, forward only) in `LanguageServerSession`; its `exited()` completes only
+  once the process it forked has gone, or once no fork can come (LSP/DAP review 2026-12-06, L7, L8, L14).
 - An async, per-server availability probe (`detect(serverId, cb)` → cached in `availableCache`,
   invalidated when that server's command changes or after an in-app install via `invalidateDetection()`).
 - The document lifecycle (`openDocument`/`changeDocument`/`saveDocument`/`closeDocument`) and the

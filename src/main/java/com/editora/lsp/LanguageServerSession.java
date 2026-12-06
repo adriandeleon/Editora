@@ -368,8 +368,64 @@ final class LanguageServerSession implements LanguageClient {
      *  later crash so the manager can safely discard only an unusable jdtls cache. */
     private volatile boolean initializedOnce;
 
+    /** Whether the clients have been told this session died ({@link #markDead} runs their callbacks once). */
     private final AtomicBoolean deadReported = new AtomicBoolean();
-    private volatile boolean disposed;
+
+    /**
+     * Where a session is in its life. It only moves forward ({@code STARTING → READY → DEAD → DISPOSED}, steps may be
+     * skipped), and only in {@link #moveTo}: whether a session is dead or disposed is decided there and nowhere else.
+     * {@link #isInitialized()} stays the handshake's own flag (a disposed session that was ready still reads
+     * initialized, which {@link #dispose()} needs to shut it down the way the protocol asks).
+     */
+    enum Phase {
+        /** Made, its {@code initialize} not answered yet. */
+        STARTING,
+        /** Answered {@code initialize}: serves requests. */
+        READY,
+        /** Died on its own (crash, failed handshake) and was not disposed first. */
+        DEAD,
+        /** Torn down by {@link #dispose()}; final. */
+        DISPOSED
+    }
+
+    private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.STARTING);
+
+    /**
+     * The one transition of {@link #phase}: moves to {@code next} when that is forward of where the session is,
+     * atomically; a move back or sideways is ignored. Returns whether it moved.
+     */
+    private boolean moveTo(Phase next) {
+        while (true) {
+            Phase now = phase.get();
+            if (now.ordinal() >= next.ordinal()) {
+                return false;
+            }
+            if (phase.compareAndSet(now, next)) {
+                return true;
+            }
+        }
+    }
+
+    /** Where this session is in its life (see {@link Phase}). */
+    Phase phase() {
+        return phase.get();
+    }
+
+    /** Whether this session can never serve again: it died, or it was disposed. */
+    boolean ended() {
+        return phase.get().ordinal() >= Phase.DEAD.ordinal();
+    }
+
+    /**
+     * Completes once this session's server process has gone, or once it is certain none will be forked: start()
+     * returned without one, or the session was disposed before start() began. Never while a fork may still come,
+     * so a replacement waiting on it cannot start on a workspace that process is about to lock (L8).
+     */
+    private final CompletableFuture<Void> exited = new CompletableFuture<>();
+
+    /** Set (under {@code this}) when {@link #start()} has begun: from then on, start() completes {@link #exited}. */
+    private boolean startBegun;
+
     /** Set when {@link #start()} threw before the server was up (not when it was disposed meanwhile). */
     private volatile boolean startFailed;
 
@@ -447,7 +503,7 @@ final class LanguageServerSession implements LanguageClient {
             questionAnsweredAt = System.nanoTime();
             openQuestions.remove(question);
         });
-        if (disposed) {
+        if (isDisposed()) {
             closeQuestions();
         }
         return question;
@@ -518,7 +574,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         inFlight.add(request);
         request.whenComplete((result, error) -> inFlight.remove(request));
-        if (disposed || deadReported.get()) {
+        if (ended()) {
             failInFlight(); // lost the race with markDead()/dispose(): nobody else will settle it
         }
         return request;
@@ -628,7 +684,7 @@ final class LanguageServerSession implements LanguageClient {
             return;
         }
         if (timeoutsInARow.incrementAndGet() >= NOT_RESPONDING_AFTER
-                && !disposed
+                && !isDisposed()
                 && saidNotResponding.compareAndSet(false, true)) {
             LOG.warning(
                     () -> serverId + " is not responding: " + NOT_RESPONDING_AFTER + " requests in a row timed out");
@@ -639,7 +695,7 @@ final class LanguageServerSession implements LanguageClient {
     /** The server answered a request: a "not responding" said before is taken back. */
     void requestAnswered() {
         timeoutsInARow.set(0);
-        if (saidNotResponding.compareAndSet(true, false) && !disposed) {
+        if (saidNotResponding.compareAndSet(true, false) && !isDisposed()) {
             onStatus.accept("Message", Messages.tr("lsp.status.respondingAgain"));
         }
     }
@@ -667,6 +723,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Test seam: the handshake is done, so a request's timeout counts toward "not responding". */
     void initializedForTest() {
         initialized = true;
+        moveTo(Phase.READY);
     }
 
     /** Whether this session has been reported as not responding (Doctor, tests). */
@@ -731,7 +788,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Adds another window's client; false when this session can no longer serve one (disposed or dead). */
     boolean attach(Client client) {
         synchronized (clients) {
-            if (disposed || deadReported.get()) {
+            if (ended()) {
                 return false;
             }
             clients.add(client);
@@ -757,7 +814,7 @@ final class LanguageServerSession implements LanguageClient {
      * not when the process exits (an in-process server has none), so theirs reopen on a new one.
      */
     void reportEndedForAll() {
-        if (disposed) {
+        if (isDisposed()) {
             markDead();
         }
     }
@@ -840,7 +897,7 @@ final class LanguageServerSession implements LanguageClient {
             }
         };
         this.onStatus = (type, message) -> {
-            if (!disposed) {
+            if (!isDisposed()) {
                 sink.accept(type, message);
             } else if ("Error".equals(type) || "ProgressEnd".equals(type)) {
                 sink.accept(type, null); // still allowed to stop a loading bar, never to start one or speak
@@ -877,8 +934,20 @@ final class LanguageServerSession implements LanguageClient {
      * {@code synchronized} and a post-fork {@link #disposed} guard covers a dispose that races the fork.
      */
     boolean start() {
+        synchronized (this) {
+            if (isDisposed()) {
+                exited.complete(null); // disposed before the fork: none will come
+                return false;
+            }
+            startBegun = true;
+        }
+        boolean forked = false;
         startedMillis = System.currentTimeMillis();
         try {
+            Runnable beforeFork = beforeForkForTest;
+            if (beforeFork != null) {
+                beforeFork.run();
+            }
             ExecTarget target = ExecTargets.forPath(root);
             targetId = target.id();
             if (!target.isLocal()) {
@@ -901,7 +970,12 @@ final class LanguageServerSession implements LanguageClient {
                 pb.command(JavaServerEnvironment.configure(serverId, pb.command(), pb.environment()));
                 process = BusyExecutable.start(pb);
             }
-            if (disposed) {
+            Process forkedProcess = process;
+            if (forkedProcess != null) {
+                forked = true;
+                forkedProcess.onExit().whenComplete((done, error) -> exited.complete(null));
+            }
+            if (isDisposed()) {
                 // The session was disposed while we were forking (e.g. the window closed) — kill the just-forked
                 // process and bail rather than leave it running orphaned.
                 ProcessRegistry.killTree(process);
@@ -936,11 +1010,18 @@ final class LanguageServerSession implements LanguageClient {
         } catch (Exception e) {
             LOG.log(Level.WARNING, "Failed to start language server " + command, e);
             onStatus.accept("Error", "Failed to start language server: " + e.getMessage());
-            startFailed = !disposed; // a dispose during the fork is a teardown, not a failure
+            startFailed = !isDisposed(); // a dispose during the fork is a teardown, not a failure
             dispose();
             return false;
+        } finally {
+            if (!forked) {
+                exited.complete(null); // start() is over and forked nothing
+            }
         }
     }
+
+    /** TEST SEAM — run by {@link #start()} once it has begun, just before the fork (null in production). */
+    volatile @Nullable Runnable beforeForkForTest;
 
     /**
      * Reads {@code p}'s stderr to EOF on a daemon thread so the OS pipe never fills (which would block the
@@ -1105,6 +1186,7 @@ final class LanguageServerSession implements LanguageClient {
                         toRun.forEach(p -> p.action().run());
                         initialized = true;
                         initializedOnce = true;
+                        moveTo(Phase.READY);
                     }
                     // Signal the UI that the handshake completed so the status-bar loading bar stops. The
                     // jdtls-specific language/status notification (handled below) only fires for JDT LS and only
@@ -2105,6 +2187,7 @@ final class LanguageServerSession implements LanguageClient {
             toRun.forEach(p -> p.action().run());
             initialized = true;
             initializedOnce = true;
+            moveTo(Phase.READY);
         }
     }
 
@@ -2216,7 +2299,7 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void sendFolderChange(List<Path> added, List<Path> removed) {
-        if (disposed) {
+        if (isDisposed()) {
             return;
         }
         try {
@@ -2329,11 +2412,12 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void markDead() {
+        moveTo(Phase.DEAD); // ignored on a disposed session, which stays DISPOSED
         if (deadReported.compareAndSet(false, true)) {
             initialized = false;
             failPending(new IllegalStateException("language server stopped"));
             failInFlight();
-            if (!disposed) {
+            if (!isDisposed()) {
                 // The server died on its own (crash, OOM-kill, instant startup death) — not a deliberate
                 // dispose(). Stop the status-bar loading bar NOW: for a process that dies before initialize
                 // resolves, the only other exit used to be the 60 s handshake timeout, so the bar spun for a
@@ -2349,7 +2433,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Whether {@link #dispose()} ran — i.e. this session was torn down deliberately. A dead session that was
      *  never disposed died on its own (crash / failed handshake), which is what the auto-restart keys on. */
     boolean isDisposed() {
-        return disposed;
+        return phase.get() == Phase.DISPOSED;
     }
 
     /** Whether {@link #start()} failed on its own — the command could not be run, or a remote host's
@@ -2365,7 +2449,7 @@ final class LanguageServerSession implements LanguageClient {
 
     /** True while the session can actually serve a request — initialized AND its process still alive. */
     boolean isLive() {
-        return initialized && !disposed && process != null && process.isAlive();
+        return initialized && !isDisposed() && process != null && process.isAlive();
     }
 
     private void whenReady(Runnable action) {
@@ -2386,12 +2470,12 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void whenReady(@Nullable String collapseKey, Runnable action, Runnable onUnavailable) {
-        if (disposed || deadReported.get()) { // a dead session never initializes again: do not queue for it
+        if (ended()) { // a dead session never initializes again: do not queue for it
             onUnavailable.run();
             return;
         }
         synchronized (this) {
-            if (disposed) {
+            if (isDisposed()) {
                 onUnavailable.run();
                 return;
             }
@@ -2796,7 +2880,7 @@ final class LanguageServerSession implements LanguageClient {
         whenReady(
                 null,
                 () -> {
-                    if (disposed || server == null) {
+                    if (isDisposed() || server == null) {
                         out.completeExceptionally(new IllegalStateException("language server not available"));
                         return;
                     }
@@ -2811,7 +2895,7 @@ final class LanguageServerSession implements LanguageClient {
                                     if (e != null) {
                                         // The bound cancels the request; its caller is told it ran out of time.
                                         out.completeExceptionally(
-                                                cancelled(e) && !disposed
+                                                cancelled(e) && !isDisposed()
                                                         ? new java.util.concurrent.TimeoutException(
                                                                 command + " took longer than " + timeout)
                                                         : e);
@@ -2868,7 +2952,7 @@ final class LanguageServerSession implements LanguageClient {
                 null,
                 () -> {
                     Launcher<LanguageServer> l = launcher;
-                    if (disposed || l == null) {
+                    if (isDisposed() || l == null) {
                         out.completeExceptionally(new IllegalStateException("language server not available"));
                         return;
                     }
@@ -2904,7 +2988,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         whenReady(() -> {
             Launcher<LanguageServer> l = launcher;
-            if (disposed || l == null) {
+            if (isDisposed() || l == null) {
                 return;
             }
             try {
@@ -3080,7 +3164,7 @@ final class LanguageServerSession implements LanguageClient {
     @Override
     public CompletableFuture<ApplyWorkspaceEditResponse> applyEdit(ApplyWorkspaceEditParams params) {
         CompletableFuture<ApplyWorkspaceEditResponse> out = new CompletableFuture<>();
-        if (disposed) {
+        if (isDisposed()) {
             out.complete(new ApplyWorkspaceEditResponse(false));
             return out; // a server that is being shut down must not edit the workspace on its way out
         }
@@ -3206,7 +3290,7 @@ final class LanguageServerSession implements LanguageClient {
      *  and sent once it is ready: dropped, a change made while a restarted server was still in its handshake
      *  never reached it, and its model stayed stale (LSP/DAP review 2026-12-06, S12). */
     void didChangeWatchedFiles(List<FileEvent> events) {
-        if (events == null || events.isEmpty() || disposed) {
+        if (events == null || events.isEmpty() || isDisposed()) {
             return;
         }
         if (!ready()) {
@@ -3244,7 +3328,7 @@ final class LanguageServerSession implements LanguageClient {
 
     /** Sends {@code events}; also from the handshake's flush of the queue, which runs before {@link #ready}. */
     private void sendWatchedFiles(List<FileEvent> events) {
-        if (server == null || disposed) {
+        if (server == null || isDisposed()) {
             return;
         }
         try {
@@ -3687,7 +3771,7 @@ final class LanguageServerSession implements LanguageClient {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
+        if (server == null || isDisposed() || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
             return;
         }
         server().getWorkspaceService()
@@ -3709,7 +3793,7 @@ final class LanguageServerSession implements LanguageClient {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
+        if (server == null || isDisposed() || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
             return;
         }
         server().getWorkspaceService()
@@ -3984,7 +4068,7 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private boolean ready() {
-        return initialized && server != null && !disposed;
+        return initialized && server != null && !isDisposed();
     }
 
     /**
@@ -4016,10 +4100,12 @@ final class LanguageServerSession implements LanguageClient {
      * kill releases the writer thread.
      */
     synchronized void dispose() {
-        if (disposed) {
+        if (!moveTo(Phase.DISPOSED)) {
             return;
         }
-        disposed = true;
+        if (!startBegun) {
+            exited.complete(null); // no start will fork a process now (start() checks under this lock)
+        }
         failPending(new IllegalStateException("language server disposed"));
         failInFlight();
         LanguageServer live = server;
@@ -4056,8 +4142,7 @@ final class LanguageServerSession implements LanguageClient {
      * whatever it locked (jdtls: its Eclipse workspace).
      */
     CompletableFuture<Void> exited() {
-        Process p = process;
-        return p == null ? CompletableFuture.completedFuture(null) : p.onExit().thenApply(done -> null);
+        return exited.copy();
     }
 
     /** Off the FX thread: {@code shutdown} → bounded wait → {@code exit} → bounded wait → kill. */
@@ -4105,7 +4190,7 @@ final class LanguageServerSession implements LanguageClient {
         if (JdtlsNullNoise.isJdtls(serverId) && diagnostics != null) {
             JdtlsNullNoise.drop(diagnostics.getDiagnostics());
         }
-        if (!disposed) {
+        if (!isDisposed()) {
             onDiagnostics.accept(diagnostics);
         }
     }
@@ -4188,7 +4273,7 @@ final class LanguageServerSession implements LanguageClient {
                 }
             }
         }
-        if (changed && !disposed) {
+        if (changed && !isDisposed()) {
             refresh("capabilities");
         }
         return CompletableFuture.completedFuture(null);
@@ -4508,7 +4593,7 @@ final class LanguageServerSession implements LanguageClient {
     public CompletableFuture<org.eclipse.lsp4j.ShowDocumentResult> showDocument(
             org.eclipse.lsp4j.ShowDocumentParams params) {
         LspClientUi ui = clientUi();
-        boolean shown = ui != null && !disposed && params != null && showDocument(ui, params);
+        boolean shown = ui != null && !isDisposed() && params != null && showDocument(ui, params);
         return CompletableFuture.completedFuture(new org.eclipse.lsp4j.ShowDocumentResult(shown));
     }
 
@@ -4592,7 +4677,7 @@ final class LanguageServerSession implements LanguageClient {
     @Override
     public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getMessage() == null) {
+        if (ui == null || isDisposed() || params == null || params.getMessage() == null) {
             return CompletableFuture.completedFuture(null);
         }
         List<String> titles = new ArrayList<>();
@@ -4605,7 +4690,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         return ui.chooseAction(serverId, params.getType(), params.getMessage(), List.copyOf(titles))
                 .handle((chosen, error) ->
-                        chosen == null || error != null || disposed ? null : new MessageActionItem(chosen));
+                        chosen == null || error != null || isDisposed() ? null : new MessageActionItem(chosen));
     }
 
     // --- Metals' client extensions (scalameta.org/metals/docs/integrations/new-editor) ------------------
@@ -4676,7 +4761,7 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("metals/executeClientCommand")
     public void metalsExecuteClientCommand(ExecuteCommandParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getCommand() == null) {
+        if (ui == null || isDisposed() || params == null || params.getCommand() == null) {
             return;
         }
         switch (params.getCommand()) {
@@ -4701,7 +4786,7 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("metals/inputBox")
     public CompletableFuture<MetalsInputBoxResult> metalsInputBox(MetalsInputBoxParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null) {
+        if (ui == null || isDisposed() || params == null) {
             return CompletableFuture.completedFuture(MetalsInputBoxResult.cancel());
         }
         return ui.inputBox(serverId, params.prompt, params.value, params.placeHolder)
@@ -4714,7 +4799,7 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("metals/quickPick")
     public CompletableFuture<MetalsQuickPickResult> metalsQuickPick(MetalsQuickPickParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.items == null || params.items.isEmpty()) {
+        if (ui == null || isDisposed() || params == null || params.items == null || params.items.isEmpty()) {
             return CompletableFuture.completedFuture(MetalsQuickPickResult.cancel());
         }
         List<LspClientUi.PickItem> items = new ArrayList<>();
@@ -4855,7 +4940,7 @@ final class LanguageServerSession implements LanguageClient {
             LOG.warning("[" + serverId + "] " + message.getMessage() + " (Doctor's HTML row says how to fix it)");
         }
         if (TypeScriptServer.SERVER_ID.equals(serverId)
-                && !disposed
+                && !isDisposed()
                 && TypeScriptServer.tsserverDied(message.getMessage())) {
             // typescript-language-server outlives its tsserver and then answers everything empty: no diagnostics,
             // hover, outline or colours, and nothing said so. Ending it makes this the crash it is:
@@ -5089,7 +5174,7 @@ final class LanguageServerSession implements LanguageClient {
             }
         }
         LspClientUi ui = clientUi();
-        if (ui == null || runnable.isEmpty() || disposed) {
+        if (ui == null || runnable.isEmpty() || isDisposed()) {
             onStatus.accept("Message", message);
             return;
         }
@@ -5100,7 +5185,7 @@ final class LanguageServerSession implements LanguageClient {
                         message,
                         titles)
                 .thenAccept(chosen -> {
-                    if (chosen == null || disposed) {
+                    if (chosen == null || isDisposed()) {
                         return;
                     }
                     for (Command c : runnable) {
@@ -5135,7 +5220,7 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("xml/executeClientCommand")
     public CompletableFuture<Object> xmlExecuteClientCommand(ExecuteCommandParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getCommand() == null) {
+        if (ui == null || isDisposed() || params == null || params.getCommand() == null) {
             return CompletableFuture.completedFuture(null);
         }
         return ui.clientCommand(
@@ -5187,7 +5272,7 @@ final class LanguageServerSession implements LanguageClient {
         if (params != null && RELOAD_BUNDLES.equals(params.getCommand())) {
             return CompletableFuture.completedFuture(List.of()); // null logged an error in jdtls's log (CN6)
         }
-        if (params == null || !CHOOSE_IMPORTS.equals(params.getCommand()) || ui == null || disposed) {
+        if (params == null || !CHOOSE_IMPORTS.equals(params.getCommand()) || ui == null || isDisposed()) {
             return CompletableFuture.completedFuture(null);
         }
         List<Object> args = params.getArguments();
@@ -5199,7 +5284,7 @@ final class LanguageServerSession implements LanguageClient {
         List<Object> chosen = new CopyOnWriteArrayList<>();
         CompletableFuture<Void> chain = CompletableFuture.completedFuture(null);
         for (ImportChoice choice : choices) {
-            chain = chain.thenCompose(ignored -> disposed
+            chain = chain.thenCompose(ignored -> isDisposed()
                     ? CompletableFuture.completedFuture(null)
                     : asking(ui.chooseImport(serverId, choice.simpleName(), choice.line(), choice.items()))
                             .thenAccept(id -> {

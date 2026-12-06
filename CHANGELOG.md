@@ -251,6 +251,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A language server that dies while a file opens no longer keeps the file, and stopping servers leaves nothing of
+  them behind.** A file opened in the moment its server crashed stayed attached to the dead server, looking served; a
+  Project Map card could keep asking a server that had been stopped; and a Java server stopped between claiming its
+  project's workspace and starting could let its replacement start on the still-locked workspace. One table now
+  owns what a window knows of its servers, and a server's exit is waited for until its process has really gone.
 - **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
   the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
