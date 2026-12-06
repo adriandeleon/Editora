@@ -26,13 +26,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("guard")
 class PluginApiJarTest {
 
-    private static final List<Class<?>> API =
-            List.of(Plugin.class, PluginContext.class, ActiveEditor.class, ToolWindowSide.class, PluginApi.class);
+    /** The API's top-level types (as the pom lists them) and every type nested in them. */
+    private static final List<Class<?>> TOP_LEVEL = List.of(
+            Plugin.class,
+            PluginContext.class,
+            ActiveEditor.class,
+            ToolWindowSide.class,
+            PluginApi.class,
+            Decorator.class,
+            DecoratorHandle.class,
+            DocumentInfo.class,
+            DocumentSnapshot.class,
+            Decorations.class);
+
+    private static final List<Class<?>> API = apiTypes();
+
+    private static List<Class<?>> apiTypes() {
+        List<Class<?>> all = new ArrayList<>(TOP_LEVEL);
+        for (Class<?> type : TOP_LEVEL) {
+            for (Class<?> nested : type.getDeclaredClasses()) {
+                if (Modifier.isPublic(nested.getModifiers())) {
+                    all.add(nested);
+                }
+            }
+        }
+        return List.copyOf(all);
+    }
 
     @Test
     void theApiTypesNameOnlyTheJdkJavafxAndEachOther() {
         List<String> leaks = new ArrayList<>();
         for (Class<?> type : API) {
+            for (var c : type.getDeclaredConstructors()) {
+                if (Modifier.isPublic(c.getModifiers())) {
+                    for (Type t : c.getGenericParameterTypes()) {
+                        check(t, type.getSimpleName() + ".new", leaks);
+                    }
+                }
+            }
             for (Method m : type.getDeclaredMethods()) {
                 if (!Modifier.isPublic(m.getModifiers()) || m.isSynthetic()) {
                     continue;
@@ -77,7 +108,14 @@ class PluginApiJarTest {
             packed.add(m.group(1));
         }
         Set<String> api = new TreeSet<>();
-        API.forEach(c -> api.add(c.getSimpleName()));
+        TOP_LEVEL.forEach(c -> api.add(c.getSimpleName()));
         assertEquals(api, packed);
+        for (Class<?> type : TOP_LEVEL) {
+            if (type.getDeclaredClasses().length > 0) {
+                assertTrue(
+                        section.contains("com/editora/plugin/" + type.getSimpleName() + "$*.class"),
+                        type.getSimpleName() + "'s nested types are packed too");
+            }
+        }
     }
 }

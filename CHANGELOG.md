@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server.port`. **Spring Boot: Convert .properties to YAML** (and back) converts the open configuration file in place,
   as one undoable edit.
 
+- **Plugins can decorate files (plugin API level 2).** A Java plugin registers a decorator, which Editora asks about
+  each file as it is shown and after each pause in typing, away from your typing. Its answer colours text as
+  keywords, types, strings and the rest in the theme's colours, washes ranges, reports problems (underlined, on the
+  scrollbar and in Problems, also where no language server runs), adds notes inline and puts clickable marks in a
+  gutter column of their own. A plugin's decorations follow the text as you edit, an answer for text you have since
+  changed is dropped, and **Show decorations** under the plugin in Settings → Plugins turns them off without
+  turning the plugin off. Plugins built for level 1 keep loading. See docs/plugins.md and the example plugin, which
+  marks every TODO and FIXME.
+
 - **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
   their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of

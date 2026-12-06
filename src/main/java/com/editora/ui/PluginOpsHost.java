@@ -30,6 +30,11 @@ final class PluginOpsHost implements PluginCoordinator.Ops {
     }
 
     @Override
+    public PluginDecorations decorations() {
+        return mc.lspCoordinator.pluginDecorations;
+    }
+
+    @Override
     public void pluginLanguagesMayHaveChanged() {
         if (mc.windowManager != null) {
             mc.windowManager.pluginLanguagesMayHaveChanged(mc::setStatus);

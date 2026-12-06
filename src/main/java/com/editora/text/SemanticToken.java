@@ -81,4 +81,50 @@ public record SemanticToken(int line, int startChar, int length, String cssClass
         }
         return last < 0 ? null : new int[] {Math.max(0, first), last};
     }
+
+    /**
+     * {@code over} laid on {@code under}: every token of {@code over}, and those of {@code under} that share no
+     * character with one of them, in position order. Both lists are in position order (line, then column), as the
+     * result is. A language server's tokens over a plugin's: the server's colour wins where both colour a character,
+     * the plugin's shows elsewhere. Pure.
+     */
+    public static List<SemanticToken> layered(List<SemanticToken> over, List<SemanticToken> under) {
+        if (under.isEmpty()) {
+            return over;
+        }
+        if (over.isEmpty()) {
+            return under;
+        }
+        java.util.ArrayList<SemanticToken> out = new java.util.ArrayList<>(over.size() + under.size());
+        int i = 0; // next token of over to emit
+        int j = 0; // first token of over that may overlap the current token of under
+        for (SemanticToken u : under) {
+            while (j < over.size() && endsBefore(over.get(j), u)) {
+                j++;
+            }
+            boolean hidden = j < over.size()
+                    && over.get(j).line() == u.line()
+                    && over.get(j).startChar() < u.startChar() + u.length();
+            while (i < over.size() && before(over.get(i), u)) {
+                out.add(over.get(i++));
+            }
+            if (!hidden) {
+                out.add(u);
+            }
+        }
+        while (i < over.size()) {
+            out.add(over.get(i++));
+        }
+        return out;
+    }
+
+    /** Whether {@code a} ends at or before {@code b}'s start. */
+    private static boolean endsBefore(SemanticToken a, SemanticToken b) {
+        return a.line() < b.line() || (a.line() == b.line() && a.startChar() + a.length() <= b.startChar());
+    }
+
+    /** Whether {@code a} starts before {@code b}. */
+    private static boolean before(SemanticToken a, SemanticToken b) {
+        return a.line() < b.line() || (a.line() == b.line() && a.startChar() < b.startChar());
+    }
 }

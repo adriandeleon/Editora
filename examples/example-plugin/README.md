@@ -11,6 +11,7 @@ A minimal plugin that demonstrates **every** extension point Editora exposes:
 | Status-bar **👋 Example** segment | Java (`addStatusBarSegment`) |
 | `Example: Print Date (external command)` | declarative `plugin.json` `commands` (runs `date`) |
 | `callout` Markdown snippet | declarative `snippets/markdown.json` |
+| Every TODO and FIXME coloured, washed and flagged in the gutter; each FIXME listed in **Problems** | Java (`registerDecorator`, plugin API level 2) |
 
 ## Layout
 
