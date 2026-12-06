@@ -113,6 +113,7 @@ final class WindowBuildTools {
                             // the project main-method gutter — re-gate every open buffer (both no-op on an
                             // unchanged flag).
                             if (tool == BuildTool.MAVEN || tool == BuildTool.GRADLE) {
+                                mc.springBoot.refreshAvailability(); // a Spring Boot build: its tool window
                                 mc.coordinatorHost.forEachBuffer(mc.testNavigation::applyTestGutter);
                                 mc.coordinatorHost.forEachBuffer(mc.testNavigation::applyMainGutter);
                             }
