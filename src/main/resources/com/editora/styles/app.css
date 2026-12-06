@@ -5533,6 +5533,23 @@
 .completion-doc-popup .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }
 /* The Project Map's Documentation card shows a hover's Markdown as the popup does, inside the card's own frame; the
    popup's Keep as Card sits under the scrolled text. */
+/* A card group's chip on the Project Map (round 4, item 5): the group's name in its colour, at its outline's top left.
+   The colour is set in code from the group's; the shape and focus ring are here. */
+.project-map-group-chip {
+    -fx-background-radius: 9;
+    -fx-padding: 1 8 1 8;
+    -fx-font-size: 0.85em;
+    -fx-font-weight: bold;
+    -fx-cursor: move;
+    -fx-effect: dropshadow(gaussian, -shadow-soft, 4, 0.0, 0, 1);
+}
+
+.project-map-group-chip:focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 2;
+    -fx-border-radius: 9;
+}
+
 .project-map-doc-card .md-code-lang { visibility: hidden; }
 .project-map-doc-card .markdown-preview-wrap,
 .project-map-doc-card .markdown-preview { -fx-padding: 0; -fx-background-color: transparent; }

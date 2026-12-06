@@ -169,6 +169,25 @@ class DapClientChildSessionTest {
     }
 
     @Test
+    void aChildThatCannotConnectIsSaidAndEndsTheSession() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            adapter.refuseChildConnections = true;
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            client.connect(adapter.port(), "pwa-node").get(10, TimeUnit.SECONDS);
+            client.launch(Map.of("type", "pwa-node", "request", "launch", "program", FILE.toString()))
+                    .get(10, TimeUnit.SECONDS);
+
+            assertNotNull(next(host.errors, "the failed child connection"), "said, not silent (M12)");
+            assertTrue(
+                    host.terminated.await(10, TimeUnit.SECONDS),
+                    "no child left to debug the program: the session ends instead of sitting in RUNNING");
+            assertEquals(0, client.childCount());
+            client.dispose();
+        }
+    }
+
+    @Test
     void theSessionEndsWhenItsOnlyDebuggeeDoes() throws Exception {
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
             RecordingHost host = new RecordingHost();

@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 202;
+    public static final int SCHEMA_VERSION = 203;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -1154,6 +1154,7 @@ public class Settings {
     private String cssLspCommand = "";
     private String kotlinLspCommand = "";
     private String groovyLspCommand = "";
+    private String springBootLspCommand = "";
     private String scalaLspCommand = "";
     private String clojureLspCommand = "";
     private String luaLspCommand = "";
@@ -1218,6 +1219,7 @@ public class Settings {
     private boolean cssLspEnabled = true;
     private boolean kotlinLspEnabled = true;
     private boolean groovyLspEnabled = true;
+    private boolean springBootLspEnabled = true;
     private boolean scalaLspEnabled = true;
     private boolean clojureLspEnabled = true;
     private boolean luaLspEnabled = true;
@@ -5067,6 +5069,23 @@ public class Settings {
 
     public void setGroovyLspEnabled(boolean groovyLspEnabled) {
         this.groovyLspEnabled = groovyLspEnabled;
+    }
+
+    /** The Spring Boot language server's command ({@code java … -jar <jar>}); blank = not installed. */
+    public String getSpringBootLspCommand() {
+        return springBootLspCommand == null ? "" : springBootLspCommand;
+    }
+
+    public void setSpringBootLspCommand(String springBootLspCommand) {
+        this.springBootLspCommand = springBootLspCommand == null ? "" : springBootLspCommand;
+    }
+
+    public boolean isSpringBootLspEnabled() {
+        return springBootLspEnabled;
+    }
+
+    public void setSpringBootLspEnabled(boolean springBootLspEnabled) {
+        this.springBootLspEnabled = springBootLspEnabled;
     }
 
     public String getScalaLspCommand() {

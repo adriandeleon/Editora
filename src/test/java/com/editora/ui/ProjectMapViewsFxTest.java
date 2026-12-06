@@ -36,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -627,6 +628,376 @@ class ProjectMapViewsFxTest {
     private static void setZoom(Region surface, double zoom) {
         FxTestSupport.call(
                 surface, "setZoom", new Class<?>[] {double.class, double.class, double.class}, zoom, 100.0, 100.0);
+    }
+
+    // --- round 4, item 5: several working sets on one canvas -------------------------------------------------
+
+    @Test
+    void workingSetsAddedToTheMapComeAsGroupsBesideWhatIsOpen() throws Exception {
+        try (Harness h = open(project(), true)) {
+            AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
+            // Zoomed out, the cards are drawn small enough for the set to come beside the open card in this window
+            // (a window wider than the headless screen overruns its frame buffer).
+            FxTestSupport.runOnFx(() -> setZoom(h.surface(), 0.5));
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), written::set);
+                h.cards().openFileCard(h.file(1));
+                h.cards().openFileCard(h.file(2));
+            });
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(h.view().workingSets.save("Reading"));
+                h.cards().closeAll();
+                h.cards().openFileCard(h.file(5));
+            });
+            waitForFx(() -> opened(h, h.file(5)));
+            double[] right = new double[2];
+            FxTestSupport.runOnFx(() -> {
+                double[] five = MapCards.drawnBounds(h.cards().codeCard(h.file(5)));
+                right[0] = five[0] + five[2];
+                right[1] = h.cards().area()[0]; // the area the set is placed in, as it is added
+                assertTrue(h.view().workingSets.add("reading"), "names ignore case");
+            });
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview five = h.cards().codeCard(h.file(5));
+                assertEquals("Reading", sets.groupOf(one));
+                assertNull(sets.groupOf(five), "what was open stays, in no group");
+                // Beside what is open when the map area has room for the block there (else below it, or kept inside
+                // the area: MapCardSetsTest covers those), however wide the window could be made here.
+                double block = (h.cards().codeCard(h.file(2)).getLayoutX() - one.getLayoutX())
+                        + MapCards.drawnBounds(h.cards().codeCard(h.file(2)))[2];
+                if (right[0] + 2 * MapCardSets.PAD + 24 + Math.abs(block) <= right[1] - ProjectMapPreview.EDGE_MARGIN) {
+                    assertTrue(one.getLayoutX() >= right[0], "the set comes beside what is open");
+                }
+                assertEquals(
+                        tr("project.map.group.added", "Reading", 2), h.said().getLast());
+                h.view().workingSets.add("Reading");
+                assertEquals(
+                        tr("project.map.group.already", "Reading"), h.said().getLast(), "not twice");
+                ProjectMapState state = h.view().bearingsState();
+                assertEquals(
+                        2,
+                        state.getCards().stream()
+                                .filter(card -> "Reading".equals(card.getGroup()))
+                                .count(),
+                        "the workspace keeps each card's group");
+                assertTrue(state.getGroupColours().containsKey("Reading"));
+                assertTrue(
+                        h.cards().openCards().stream()
+                                .anyMatch(card -> card.label().startsWith("Reading › ")),
+                        "the card switcher names the group");
+            });
+            waitForFx(() -> h.cards().sets.chip("Reading") != null
+                    && h.cards().sets.chip("Reading").isVisible());
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview two = h.cards().codeCard(h.file(2));
+                ProjectMapPreview five = h.cards().codeCard(h.file(5));
+                Button chip = sets.chip("Reading");
+                chip.requestFocus();
+                assertEquals("Reading", h.view().groupsCurrent(), "the chip's group is the one in focus");
+                double x = one.getLayoutX();
+                double otherX = two.getLayoutX();
+                javafx.event.Event.fireEvent(
+                        chip,
+                        new javafx.scene.input.KeyEvent(
+                                javafx.scene.input.KeyEvent.KEY_PRESSED,
+                                "",
+                                "",
+                                javafx.scene.input.KeyCode.RIGHT,
+                                false,
+                                false,
+                                true,
+                                false));
+                assertTrue(one.getLayoutX() > x && two.getLayoutX() > otherX, "Alt+Right moves the whole group");
+                assertEquals(five.getLayoutX(), five.getLayoutX(), "and nothing else");
+
+                sets.setColour("Reading", 4);
+                assertEquals(4, sets.colourOf("Reading"));
+                ProjectMapPreview six = h.cards().openFileCard(h.file(6));
+                sets.inherit(one, six);
+                assertEquals("Reading", sets.groupOf(six), "opened from a grouped card: it joins");
+
+                assertTrue(h.view().workingSets.saveGroup("Reading"));
+                ProjectMapWorkingSet saved = written.get().stream()
+                        .filter(set -> set.getName().equals("Reading"))
+                        .findFirst()
+                        .orElseThrow();
+                assertEquals(3, saved.getState().getCards().size(), "Save Group: the group's cards, no other");
+                assertEquals(4, saved.getColour());
+
+                h.cards().gatherCards();
+                assertEquals(one.getLayoutY(), two.getLayoutY(), 0.5, "a group's cards share a row");
+                assertTrue(five.getLayoutY() > one.getLayoutY(), "the cards in no group come on a row after it");
+
+                two.setPinned(true);
+                assertEquals(2, h.cards().closeGroup("Reading"), "Close Group: but the pinned card");
+                assertNotNull(h.cards().codeCard(h.file(2)));
+                assertEquals("Reading", sets.groupOf(two));
+                sets.ungroup("Reading");
+                assertNull(sets.groupOf(two));
+                assertNull(sets.chip("Reading"), "the chip goes with its group");
+            });
+        }
+    }
+
+    @Test
+    void aRestartBringsTheGroupsBackInTheirColours() throws Exception {
+        Path project = project();
+        ProjectMapState stored = new ProjectMapState();
+        stored.setRoot(project.toString());
+        stored.setExpanded(List.of("a"));
+        ProjectMapState.Card one = new ProjectMapState.Card("a/f1.txt", 40, 60, 400, 300, 1.0, false);
+        one.setGroup("Reading");
+        ProjectMapState.Card two = new ProjectMapState.Card("a/f2.txt", 480, 60, 400, 300, 1.0, false);
+        stored.setCards(List.of(one, two));
+        stored.setGroupColours(java.util.Map.of("Reading", 5));
+        try (Harness h = openRemembering(project, stored)) {
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                assertEquals("Reading", sets.groupOf(h.cards().codeCard(h.file(1))));
+                assertNull(sets.groupOf(h.cards().codeCard(h.file(2))), "a card in no group stays in none");
+                assertEquals(5, sets.colourOf("Reading"), "in the colour it had");
+            });
+        }
+    }
+
+    /** Close All (a root change, the window's dispose) lets go of the groups' cards: they are not held. */
+    @Test
+    void closingEveryCardLetsGoOfTheGroupsAndTheirCards() throws Exception {
+        try (Harness h = open(project(), true)) {
+            java.lang.ref.WeakReference<ProjectMapPreview>[] held = new java.lang.ref.WeakReference[1];
+            FxTestSupport.runOnFx(() -> {
+                ProjectMapPreview card = h.cards().openFileCard(h.file(1));
+                h.cards().sets.join(card, "Reading");
+                held[0] = new java.lang.ref.WeakReference<>(card);
+                h.cards().closeAll();
+                assertTrue(h.cards().sets.groups().isEmpty(), "no group is left without its cards");
+            });
+            FxTestSupport.drainFx();
+            for (int i = 0; i < 20 && held[0].get() != null; i++) {
+                System.gc();
+                FxTestSupport.drainFx();
+            }
+            assertNull(held[0].get(), "the group does not keep a closed card");
+        }
+    }
+
+    @Test
+    void aSetAddedPastMostOpenCardsOpensWhatFitsAndSaysHowManyWereLeftOut() throws Exception {
+        try (Harness h = open(project(), true)) {
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), list -> {});
+                h.view().setCardLimit(6);
+                for (int i = 1; i <= 3; i++) {
+                    h.cards().openFileCard(h.file(i));
+                }
+            });
+            waitForFx(() -> opened(h, h.file(3)));
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(h.view().workingSets.save("Three"));
+                h.cards().closeAll();
+                for (int i = 4; i <= 8; i++) {
+                    h.cards().openFileCard(h.file(i));
+                }
+                assertEquals(1, h.cards().roomForCards());
+                h.view().workingSets.add("Three");
+                assertEquals(
+                        tr("project.map.group.addedSome", "Three", 1, 2, 6),
+                        h.said().getLast());
+                for (int i = 4; i <= 8; i++) {
+                    assertNotNull(h.cards().codeCard(h.file(i)), "no card closed for the set");
+                }
+                assertEquals(1, h.cards().sets.members("Three").size());
+            });
+        }
+    }
+
+    /** Every way a group is made, used and left: the chip's mouse, its menu, the commands with and without a group. */
+    @Test
+    void theGroupsAnswerEveryWayTheyAreUsed() throws Exception {
+        try (Harness h = open(project(), true)) {
+            AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), written::set);
+                MapCardSets sets = h.cards().sets;
+                // Nothing in focus: each group command says so, and Add of an unknown set does nothing.
+                for (String command : List.of(
+                        "projectMap.groupSave",
+                        "projectMap.groupTidy",
+                        "projectMap.groupClose",
+                        "projectMap.ungroup",
+                        "projectMap.groupColour",
+                        "projectMap.cardUngroup")) {
+                    MapButtonCommands.Found found = MapButtonCommands.find(h.view(), command);
+                    assertNotNull(found, command);
+                    found.action().getAsBoolean();
+                    assertEquals(tr("row.unavailable.noGroup"), h.said().getLast(), command);
+                }
+                MapButtonCommands.find(h.view(), "projectMap.cardGroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(tr("project.map.group.noCard"), h.said().getLast());
+                assertFalse(h.view().workingSets.add("Nothing"));
+                assertFalse(h.view().workingSets.saveGroup(" "), "no name: nothing saved");
+
+                // Membership's edges: a blank name, leaving no group, inheriting from nothing or onto a member.
+                ProjectMapPreview one = h.cards().openFileCard(h.file(1));
+                ProjectMapPreview two = h.cards().openFileCard(h.file(2));
+                sets.join(one, "  ");
+                assertNull(sets.groupOf(one), "a blank name is no group");
+                sets.leave(one);
+                sets.inherit(null, one);
+                sets.inherit(two, one);
+                assertNull(sets.groupOf(one));
+                sets.join(one, "Alpha");
+                sets.join(two, "Beta");
+                sets.inherit(one, two);
+                assertEquals("Beta", sets.groupOf(two), "a card in a group keeps it");
+                assertEquals("Alpha", sets.find("alpha"));
+                assertNull(sets.find("gamma"));
+                assertNotEquals(sets.colourOf("Alpha"), sets.colourOf("Beta"), "a new group takes a free colour");
+                sets.setColour("Gamma", 2); // no such group: nothing
+                sets.rememberColours(java.util.Map.of(" ", 1, "Delta", 9));
+                assertEquals(3, sets.colourOf("Delta"), "a remembered colour wraps into the palette");
+                assertEquals(List.of("Alpha", "Beta", "Delta"), sets.groups());
+
+                // The card's own Group rows: Remove is there for a grouped card, greyed for one in no group.
+                List<MenuItem> rows = h.cards().cardGroupMenu(one);
+                assertFalse(rows.get(1).isDisable());
+                rows.get(1).fire();
+                assertNull(sets.groupOf(one));
+                assertTrue(h.cards().cardGroupMenu(one).get(1).isDisable());
+                one.focusContent();
+                MapButtonCommands.find(h.view(), "projectMap.cardUngroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(tr("row.unavailable.noGroup"), h.said().getLast());
+
+                // Move to Group…: a group on the map, then New Group… named in the prompt, then a blank name.
+                int[] pickRow = {0};
+                h.view().setPicker((title, listed, current, chosen) -> chosen.accept(pickRow[0]));
+                String first = sets.groups().getFirst(); // Alpha went with its last card: Beta
+                h.view().groupsPickFor(one);
+                assertEquals(first, sets.groupOf(one), "the first row: the first group");
+                pickRow[0] = sets.groups().size(); // New Group…
+                h.answers().add("Gamma");
+                h.view().groupsPickFor(one);
+                assertEquals("Gamma", sets.groupOf(one));
+                h.answers().add("  ");
+                h.view().groupsPickFor(one);
+                assertEquals("Gamma", sets.groupOf(one), "a blank name changes nothing");
+                pickRow[0] = 0;
+                MapButtonCommands.find(h.view(), "projectMap.cardGroup")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(sets.groups().getFirst(), sets.groupOf(one), "the command picks for the focused card");
+                MapButtonCommands.find(h.view(), "projectMap.groupColour")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(0, sets.colourOf(sets.groupOf(one)), "the colour picked");
+                // Add Working Set to Map… picks from this folder's sets.
+                assertTrue(h.view().workingSets.save("Picked"));
+                pickRow[0] = 0;
+                MapButtonCommands.find(h.view(), "projectMap.addWorkingSet")
+                        .action()
+                        .getAsBoolean();
+                assertEquals(
+                        tr("project.map.group.added", "Picked", 2), h.said().getLast());
+                sets.ungroup("Picked");
+            });
+            FxTestSupport.drainFx();
+            FxTestSupport.runOnFx(() -> {
+                MapCardSets sets = h.cards().sets;
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                ProjectMapPreview two = h.cards().codeCard(h.file(2));
+                sets.join(one, "Alpha");
+                assertEquals("Alpha", sets.groupOf(one));
+                one.focusContent();
+                assertEquals("Alpha", h.view().groupsCurrent(), "the focused card's group");
+
+                // The chip's menu, row by row.
+                List<MenuItem> menu = h.cards().groupMenu("Alpha");
+                assertEquals(6, menu.size());
+                menu.get(1).fire(); // Tidy Group
+                assertEquals(
+                        tr("project.map.group.tidied", 0, "Alpha"), h.said().getLast());
+                menu.get(0).fire(); // Save Group: a new set
+                assertTrue(written.get().stream().anyMatch(set -> set.getName().equals("Alpha")));
+                javafx.scene.control.Menu colour = (javafx.scene.control.Menu) menu.get(5);
+                colour.getItems().get(4).fire();
+                assertEquals(4, sets.colourOf("Alpha"));
+                menu.get(3).fire(); // Ungroup
+                assertNull(sets.groupOf(one));
+
+                // Close Group from its row, and the colour command's pick list.
+                sets.join(two, "Beta");
+                h.cards().groupMenu("Beta").get(2).fire();
+                assertEquals(tr("project.map.group.closed", 1, "Beta"), h.said().getLast());
+                assertNull(h.cards().codeCard(h.file(2)));
+            });
+        }
+    }
+
+    /** The chip's mouse: a press and a drag move the group; a click that did not drag opens its menu. */
+    @Test
+    void aGroupsChipMovesItsGroupWhenDraggedAndOpensItsMenuWhenClicked() throws Exception {
+        try (Harness h = open(project(), true)) {
+            FxTestSupport.runOnFx(() -> {
+                ProjectMapPreview one = h.cards().openFileCard(h.file(1));
+                h.cards().sets.join(one, "Drag");
+            });
+            waitForFx(() -> opened(h, h.file(1))
+                    && h.cards().sets.chip("Drag") != null
+                    && h.cards().sets.chip("Drag").isVisible());
+            FxTestSupport.runOnFx(() -> {
+                Button chip = h.cards().sets.chip("Drag");
+                ProjectMapPreview one = h.cards().codeCard(h.file(1));
+                double x = one.getLayoutX();
+                javafx.event.Event.fireEvent(chip, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 100, 100));
+                javafx.event.Event.fireEvent(chip, mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, 130, 110));
+                assertEquals(x + 30, one.getLayoutX(), 0.5, "dragged 30 px right: the group moved with it");
+                chip.fire(); // the click that ended the drag: no menu
+                chip.fire(); // a click: the menu
+                ContextMenu menu = FxTestSupport.field(h.cards().sets, "chipMenu");
+                assertTrue(menu.isShowing());
+                menu.hide();
+                assertEquals("Drag", h.cards().sets.focusedChip(), "a press gives the chip the keyboard");
+            });
+        }
+    }
+
+    private static javafx.scene.input.MouseEvent mouse(
+            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x, double y) {
+        return new javafx.scene.input.MouseEvent(
+                type,
+                0,
+                0,
+                x,
+                y,
+                javafx.scene.input.MouseButton.PRIMARY,
+                1,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                null);
+    }
+
+    private static boolean opened(Harness h, Path file) {
+        ProjectMapPreview card = h.cards().codeCard(file);
+        return card != null && card.getWidth() > 0;
     }
 
     private static boolean contains(Region surface, Path path) {

@@ -23,6 +23,7 @@ import com.editora.install.TypeScriptServerInstall;
 import com.editora.install.VersionFloor;
 import com.editora.install.WebServerInstall;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.StartRefusal;
 import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
@@ -123,6 +124,11 @@ final class InstallPromptCoordinator {
         // is served by the plain XML server, so the "already served" check below would hide the offer for good —
         // it is asked first.
         if (offerPomServer(buffer)) {
+            return;
+        }
+        // A Spring Boot project's application.properties or .yml: its own server, asked first for the same reason (a
+        // .yml is otherwise served by the YAML server, which knows nothing of Spring Boot's keys).
+        if (offerSpringBootServer(buffer)) {
             return;
         }
         // A shell script whose server is there but whose ShellCheck or shfmt is not: no problems, no formatting, and
@@ -251,6 +257,36 @@ final class InstallPromptCoordinator {
                             InstallCatalog.LEMMINX_MAVEN_VERSION,
                             InstallCatalog.LEMMINX_MAVEN_DOWNLOAD_MB),
                     cb -> host.installCoordinator().installServer(pomServer, cb));
+        }
+        return true;
+    }
+
+    /**
+     * The Spring Boot server's offer, for a configuration file of a Spring Boot project when that server is switched
+     * on and not installed: Install (what it adds, its size, where from), or Settings… when the user's own command
+     * for it is missing. While the project is still being looked at, no offer yet: it is made when that lands.
+     */
+    private boolean offerSpringBootServer(EditorBuffer buffer) {
+        String server = SpringBootServer.SERVER_ID;
+        LspCoordinator lsp = host.lspCoordinator();
+        if (!host.lspEnabled()
+                || !lsp.serverEnabled(server)
+                || !lsp.isServerMissing(server)
+                || !lsp.isSpringBootConfig(buffer)) {
+            return false;
+        }
+        String custom = lsp.customServerCommand(server);
+        if (custom != null) {
+            offerSettings(buffer, server, custom);
+        } else {
+            offerInstall(
+                    buffer,
+                    server,
+                    tr(
+                            "install.banner.springBootServer",
+                            InstallCatalog.SPRING_BOOT_LS_VERSION,
+                            InstallCatalog.SPRING_BOOT_LS_DOWNLOAD_MB),
+                    cb -> host.installCoordinator().installServer(server, cb));
         }
         return true;
     }

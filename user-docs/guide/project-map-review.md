@@ -162,6 +162,28 @@ A working set is a view of the Map you can go back to.
   and pan you saved. Anything deleted since is dropped.
 - **Delete** ▸ removes one.
 
+### Several working sets at once
+
+- **Add to Map** ▸ *set* (or **Project Map: Add Working Set to Map**) opens a
+  set's cards beside the cards you have open, without closing anything, as a
+  **group**: its cards sit inside a soft outline of the group's colour, with a
+  chip naming it at the top left. Add another set and it comes as a group of
+  its own. Only as many cards as **Most Open Cards** allows open; none of yours
+  closes for them, and the status line says how many were left out.
+- **Move a group** by dragging its chip, or with `Alt` and the arrow keys
+  while the chip has the keyboard.
+- **The chip's menu** (click it, or its context menu): **Save Group** saves the
+  group's cards as the working set of its name, **Tidy Group** moves its cards
+  off one another, **Close Group** closes them (pinned cards stay), **Ungroup**
+  keeps the cards and drops the outline, and **Colour** ▸ picks one of six
+  colours.
+- **Cards join their group.** A card you open from a grouped card — Go to
+  Definition, callers, references — joins that card's group. A card's
+  **Card** ▸ menu has **Move to Group…** (a group on the map, or a new one you
+  name) and **Remove from Group**.
+- **Gather Cards** keeps each group together, a row of its own.
+- The groups, their colours and their cards come back after a restart.
+
 Working sets are kept per workspace, and the menu lists only the sets of the
 folder the Map shows. They need a local folder.
 

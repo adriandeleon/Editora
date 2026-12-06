@@ -473,6 +473,29 @@ class LspCoordinatorHooksFxTest {
         assertTrue(server.inlayHints.size() > hints, "the hints were not refreshed");
     }
 
+    @Test
+    void hintsAndTokensAskedBeforeTheTypingPauseSendTheEditFirst() throws Exception {
+        HookedBuffer buffer = wired("A.java");
+        Path file = root.resolve("A.java");
+        fx.host.settings.setInlayHints(true);
+        String edited = "class A {\n    void go() {}\n    int more;\n}\n";
+        String[] heldWhenAsked = new String[2];
+        FxTestSupport.runOnFx(() -> {
+            // Scrolling settles (250 ms) before the typing pause (300 ms) sends the edit: the hints and tokens
+            // asked then were answered on the text before it, and a hint's edit landed at the old columns (M10).
+            buffer.setContent(edited);
+            fx.coordinator.requestInlayHints(buffer);
+            heldWhenAsked[0] = fx.manager.sentText(file, file);
+            buffer.setContent(edited + "// more\n");
+            fx.coordinator.requestSemanticTokens(buffer);
+            heldWhenAsked[1] = fx.manager.sentText(file, file);
+        });
+        assertEquals(edited, heldWhenAsked[0], "the server had the edit when the hints were asked");
+        if (FxTestSupport.callOnFx(buffer::isSemanticActive)) {
+            assertEquals(edited + "// more\n", heldWhenAsked[1], "and when the tokens were");
+        }
+    }
+
     // --- code lenses ---------------------------------------------------------------------------------
 
     private static CodeLens lens(int line, String title, String command) {

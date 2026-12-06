@@ -19,8 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Installing the Groovy server (gvy's {@code gls} jar): downloaded from its pinned URL, refused unless its SHA-256
- * is the catalog's, kept under the config dir, and run as {@code java -jar}. A loopback server answers the real
+ * Installing the Groovy server (gvy's {@code gls} jar) and the Spring Boot server (Spring Tools' standalone jar):
+ * downloaded from its pinned URL, refused unless its SHA-256 is the catalog's, kept under the config dir, and run as
+ * {@code java <options> -jar}. A loopback server answers the real
  * URL; nothing is fetched from the network.
  */
 class InstallServiceJvmJarTest {
@@ -77,5 +78,48 @@ class InstallServiceJvmJarTest {
         assertFalse(result.ok());
         assertTrue(result.message().contains("checksum"), result.message());
         assertFalse(Files.exists(config.resolve("plugins/lsp/groovy")));
+    }
+
+    @Test
+    void theSpringBootJarIsStreamedToDiskAndRunWithItsJvmOptions() throws IOException {
+        byte[] jar = "PK fake spring boot server".getBytes();
+        InstallCatalog.JvmLspJar real = InstallCatalog.SPRING_BOOT_LS_JAR;
+        web.serve(real.url(), jar);
+        service.setJvmLspJarsForTest(id -> InstallCatalog.SPRING_BOOT_LS_STEP.equals(id)
+                ? Optional.of(new InstallCatalog.JvmLspJar(
+                        real.url(), InstallCatalog.sha256Hex(jar), real.fileName(), real.jvmOptions()))
+                : Optional.empty());
+
+        InstallService.Result result =
+                service.installSync(InstallCatalog.serverInstall("spring-boot").orElseThrow(), config, started::add);
+
+        assertTrue(result.ok(), result.message());
+        Path installed = config.resolve("plugins/lsp/spring-boot").resolve(real.fileName());
+        assertArrayEquals(jar, Files.readAllBytes(installed));
+        assertEquals(InstallCatalog.jvmJarCommand(installed, real.jvmOptions()), result.installedCommand());
+        assertTrue(
+                result.installedCommand().contains("-Dspring.main.web-application-type=NONE"),
+                result.installedCommand());
+        try (var left = Files.list(config.resolve("plugins/lsp"))) {
+            assertEquals(
+                    List.of("spring-boot"),
+                    left.map(f -> f.getFileName().toString()).toList(),
+                    "no .part");
+        }
+    }
+
+    @Test
+    void aSpringBootJarThatDoesNotMatchIsRefusedAndLeavesNoPartialDownload() throws IOException {
+        web.serve(InstallCatalog.SPRING_BOOT_LS_JAR.url(), "not the server".getBytes());
+
+        InstallService.Result result =
+                service.installSync(InstallCatalog.serverInstall("spring-boot").orElseThrow(), config, started::add);
+
+        assertFalse(result.ok());
+        assertTrue(result.message().contains("checksum"), result.message());
+        assertFalse(Files.exists(config.resolve("plugins/lsp/spring-boot")));
+        try (var left = Files.list(config.resolve("plugins/lsp"))) {
+            assertEquals(List.of(), left.toList(), "the partial download is deleted");
+        }
     }
 }

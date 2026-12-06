@@ -71,7 +71,10 @@ final class BufferLsp {
             "typst",
             "astro",
             "dart",
-            "elixir");
+            "elixir",
+            // only a Spring Boot project's application*.properties has a server (Spring Boot's, routed by name);
+            // any other .properties file has none, so the coordinator never opens it
+            "properties");
     /** The languages the user's own servers serve ({@code language-servers.json}), set by the window side. */
     static volatile Set<String> userServerLanguages = Set.of();
 
@@ -98,6 +101,15 @@ final class BufferLsp {
         lastLspSentVersion = b.docVersion;
         lspChangeListener.accept(b.documentTextSnapshot());
     }
+    /**
+     * Sends the current text even when this version went out already: the server's copy may since have been
+     * replaced by another window sharing it. The server drops a change equal to what it holds.
+     */
+    void resendLspChange() {
+        lastLspSentVersion = -1;
+        sendLspChange();
+    }
+
     /** Whether {@link #sendLspChange} has a sink: the buffer was wired to the language servers. */
     boolean sendsLspChanges() {
         return lspChangeListener != null;

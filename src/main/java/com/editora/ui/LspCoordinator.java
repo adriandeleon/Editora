@@ -28,6 +28,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
@@ -51,6 +52,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.build.BuildTool;
+import com.editora.build.SpringBoot;
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionSource;
@@ -84,6 +86,7 @@ import com.editora.lsp.RenamePreview;
 import com.editora.lsp.RootResolver;
 import com.editora.lsp.ServerProgramName;
 import com.editora.lsp.ServerStatusNarrator;
+import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.StartRefusal;
 import com.editora.lsp.SymbolNode;
 import com.editora.lsp.TypeScriptServer;
@@ -1377,7 +1380,8 @@ final class LspCoordinator {
         if (failing) {
             failingServers.put(serverId, summary);
             startBlocked.add(crashKey(serverId, root));
-            lspManager.shutdownServer(serverId);
+            // Only the root whose requests failed: the same server on a healthy project keeps running (H3).
+            lspManager.shutdownServerAt(serverId, root);
             forEachCrashedBuffer(serverId, root, b -> {
                 b.setLspActive(false);
                 clearDiagnostics(lspPath(b));
@@ -2073,14 +2077,25 @@ final class LspCoordinator {
             ops.enableNavigationWindowsByDefault();
         }
         boolean pomServer = LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId);
+        boolean springServer = SpringBootServer.SERVER_ID.equals(serverId);
         host.forEachBuffer(b -> {
-            // A pom.xml waits for the Maven server's answer before choosing between it and the XML server.
-            if (serverId.equals(serverIdForBuffer(b)) || (pomServer && isPomBuffer(b))) {
+            // A pom.xml waits for the Maven server's answer before choosing between it and the XML server, and an
+            // application.properties or .yml for the Spring Boot server's.
+            if (serverId.equals(serverIdForBuffer(b))
+                    || (pomServer && isPomBuffer(b))
+                    || (springServer && isSpringBootConfigName(b))) {
                 syncBufferWhenShown(b);
             }
         });
         updateStatusBar();
         ops.onDetectionSettled(); // re-evaluate the install banner now that detection has updated
+    }
+
+    private static boolean isSpringBootConfigName(EditorBuffer b) {
+        Path p = b.getPath();
+        return p != null
+                && p.getFileName() != null
+                && SpringBootServer.isConfigFile(p.getFileName().toString());
     }
 
     private static boolean isPomBuffer(EditorBuffer b) {
@@ -2142,6 +2157,14 @@ final class LspCoordinator {
      */
     void setServerAvailableForTest(String serverId, boolean available) {
         serverAvailable.put(serverId, available);
+    }
+
+    /** Test seam: what is known of {@code b}'s folder being in a Spring Boot project, or null while not yet. */
+    @Nullable
+    Boolean springBootProjectKnownForTest(EditorBuffer b) {
+        Path p = lspPath(b);
+        Path folder = p == null ? null : p.toAbsolutePath().normalize().getParent();
+        return folder == null ? null : springBootFolders.get(folder);
     }
 
     /** Applies the detection-dependent gate to every open buffer (per the file's own server). */
@@ -2297,6 +2320,7 @@ final class LspCoordinator {
             case "css" -> s.isCssLspEnabled();
             case "kotlin" -> s.isKotlinLspEnabled();
             case "groovy" -> s.isGroovyLspEnabled();
+            case "spring-boot" -> s.isSpringBootLspEnabled();
             case "scala" -> s.isScalaLspEnabled();
             case "clojure" -> s.isClojureLspEnabled();
             case "lua" -> s.isLuaLspEnabled();
@@ -2937,6 +2961,7 @@ final class LspCoordinator {
             case "css" -> s.setCssLspCommand(command);
             case "kotlin" -> s.setKotlinLspCommand(command);
             case "groovy" -> s.setGroovyLspCommand(command);
+            case "spring-boot" -> s.setSpringBootLspCommand(command);
             case "scala" -> s.setScalaLspCommand(command);
             case "clojure" -> s.setClojureLspCommand(command);
             case "lua" -> s.setLuaLspCommand(command);
@@ -2971,6 +2996,7 @@ final class LspCoordinator {
             buffer.setInlayHints(null);
             return;
         }
+        sendPendingChange(buffer);
         int[] window = paddedWindow(buffer.visibleLineWindow(), SEMANTIC_WINDOW_PAD, buffer.lineCount());
         long version = buffer.docVersion();
         var mode = InlayHintFilter.Mode.of(host.settings().getInlayHintMode());
@@ -3153,6 +3179,7 @@ final class LspCoordinator {
         if (path == null || !buffer.isSemanticActive() || !lspManager.isManaged(path)) {
             return;
         }
+        sendPendingChange(buffer);
         int[] window = paddedWindow(buffer.visibleLineWindow(), SEMANTIC_WINDOW_PAD, buffer.lineCount());
         long gen = buffer.semanticGen(); // capture now; the reply is dropped if the doc changes before it lands
         lspManager.requestSemanticTokens(
@@ -3164,6 +3191,18 @@ final class LspCoordinator {
                         buffer.setSemanticTokens(tokens, gen);
                     }
                 });
+    }
+
+    /**
+     * Sends an edit the typing pause has not sent yet, before a request about the text on screen. Scrolling settles
+     * (250 ms) before the typing pause (300 ms) sends: a hint answered on the text before the edit, and accepted
+     * at this version, put its text edit at the old columns (LSP/DAP review 2026-12-06, M10). Nothing when this
+     * version went out already; the pause that follows then sends nothing either.
+     */
+    private static void sendPendingChange(EditorBuffer buffer) {
+        if (buffer.sendsLspChanges()) {
+            buffer.sendLspChange();
+        }
     }
 
     /** The {@link EditorBuffer#semanticGen()} each buffer's displayed semantic tokens were applied at. */
@@ -3681,6 +3720,27 @@ final class LspCoordinator {
             }
             // probed and absent → fall through to the plain XML server (base-XML LSP still works)
         }
+        String springRoute = SpringBootServer.routeLanguageId(fileName);
+        if (springRoute != null && p != null && serverEnabled(SpringBootServer.SERVER_ID) && ExecTargets.runsHere(p)) {
+            // A Spring Boot project's application*.properties / *.yml goes to the Spring Boot server; any other file
+            // of that name (Quarkus, Micronaut, a plain app) stays on its language's server. Both questions are
+            // answered once: wait for them rather than open the file on the other server first.
+            Boolean springOk = serverAvailable.get(SpringBootServer.SERVER_ID);
+            if (springOk == null) {
+                return null;
+            }
+            if (springOk) {
+                Boolean boot = springBootProject(b, p);
+                if (boot == null) {
+                    return null;
+                }
+                Path folder = p.toAbsolutePath().getParent();
+                // the server builds the project's Maven or Gradle model: never on a folder that is not trusted
+                if (boot && folder != null && folderTrusted(folder)) {
+                    return SpringBootServer.SERVER_ID;
+                }
+            }
+        }
         // zsh startup files (.zshrc, /etc/zsh/zshenv, …) say nothing about being zsh, so bash-language-server would
         // lint them as bash. A *.zsh script stays on it (completion, hover, symbols); its SC1071 is dropped (D2).
         if ("bash".equals(base) && fileName != null && ShellFiles.isZshStartupFile(fileName)) {
@@ -3690,11 +3750,71 @@ final class LspCoordinator {
     }
 
     /** The LSP <i>routing</i> language id to pass to {@link com.editora.lsp.LspManager#openDocument} for a
-     *  buffer resolved to {@code serverId}: the Maven pseudo id for the pom server, else the buffer's language. */
+     *  buffer resolved to {@code serverId}: the Maven pseudo id for the pom server, the Spring Boot ids for the
+     *  Spring Boot server, else the buffer's language. */
     private static String routeLanguageId(EditorBuffer buffer, String serverId) {
+        if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            Path p = buffer.getPath();
+            String route = SpringBootServer.routeLanguageId(
+                    p == null || p.getFileName() == null
+                            ? null
+                            : p.getFileName().toString());
+            if (route != null) {
+                return route;
+            }
+        }
         return LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
                 ? LspServerRegistry.MAVEN_POM_LANGUAGE_ID
                 : buffer.getLanguage();
+    }
+
+    /** Whether each folder holding a Spring Boot configuration file is in a Spring Boot project, once known. */
+    private final Map<Path, Boolean> springBootFolders = new ConcurrentHashMap<>();
+
+    /** The folders whose answer for {@link #springBootFolders} is being looked for. */
+    private final Set<Path> springBootLookups = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Whether {@code file} (a Spring Boot configuration file's name) is in a Spring Boot project, or null while
+     * that is being looked for. Reading its build files happens off the FX thread (PERF-01, Pauta 6.2.0); the
+     * buffer syncs again, and the install banner is looked at again, when the answer lands. Asked once per folder.
+     */
+    @Nullable
+    Boolean springBootProject(EditorBuffer buffer, Path file) {
+        Path folder = file.toAbsolutePath().normalize().getParent();
+        if (folder == null) {
+            return false;
+        }
+        Boolean known = springBootFolders.get(folder);
+        if (known != null || !springBootLookups.add(folder)) {
+            return known;
+        }
+        workspaceExecutor.execute(() -> {
+            boolean boot = SpringBoot.inSpringBootProject(file);
+            Platform.runLater(() -> {
+                springBootFolders.put(folder, boot);
+                springBootLookups.remove(folder);
+                if (!buffer.isDisposed() && file.equals(lspPath(buffer))) {
+                    syncBuffer(buffer);
+                    ops.onDetectionSettled(); // the Spring Boot server's install offer may apply now
+                }
+            });
+        });
+        return null;
+    }
+
+    /**
+     * Whether {@code buffer} is a Spring Boot configuration file of a Spring Boot project, as far as it is known
+     * now: false while that is still being looked for. The install banner's question.
+     */
+    boolean isSpringBootConfig(EditorBuffer buffer) {
+        Path p = lspPath(buffer);
+        if (p == null
+                || p.getFileName() == null
+                || !SpringBootServer.isConfigFile(p.getFileName().toString())) {
+            return false;
+        }
+        return Boolean.TRUE.equals(springBootProject(buffer, p));
     }
 
     /**
@@ -4087,6 +4207,11 @@ final class LspCoordinator {
             return;
         }
         message = XmlServerNotices.rewrite(serverId, message); // lemminx's symbol limit names Editora's setting
+        if (LspManager.MESSAGE_ERROR.equals(type)) {
+            // The server's own error message: kept in the Message Log as an error, not flashed by as progress (M16).
+            host.setError(serverId == null ? message : tr("status.lsp.server", serverLabel(serverId), message));
+            return;
+        }
         String source = statusSource(serverId, root);
         if (serverId != null && root != null) {
             if ("Launching".equalsIgnoreCase(type)) {
@@ -4579,6 +4704,16 @@ final class LspCoordinator {
 
     /** Restarts every running server, clears diagnostics, then re-gates each buffer ({@code lsp.restartServers}). */
     void restartServers() {
+        // A Java debug session runs inside jdtls: a restart ends it and its program, in every window (M1).
+        if (lspManager.heldByDebug(null)
+                && !Confirm.ask(
+                        host.window(),
+                        tr("dialog.lsp.restartDuringDebug.title"),
+                        tr("dialog.lsp.restartDuringDebug.message"),
+                        tr("dialog.lsp.restartDuringDebug.action"))) {
+            host.setStatus(tr("status.lsp.restartKept"));
+            return;
+        }
         startBlocked.clear();
         noTypeScript.clear();
         failingServers.clear();
@@ -4856,7 +4991,13 @@ final class LspCoordinator {
      */
     static void syncText(LspManager manager, EditorBuffer buffer, Path path) {
         if (buffer.sendsLspChanges()) {
-            buffer.sendLspChange(); // nothing when this version went out already
+            if (manager.openedMoreThanOnce(path)) {
+                // Another window sharing the server (or a loan) may have replaced its text since this version
+                // went out: send this window's, or a format computed on theirs lands on this text (H1).
+                buffer.resendLspChange();
+            } else {
+                buffer.sendLspChange(); // nothing when this version went out already
+            }
         } else {
             manager.changeDocument(path, buffer.text());
         }
@@ -5110,18 +5251,28 @@ final class LspCoordinator {
                 id -> id + "  —  " + tr(serverEnabled(id) ? "common.on" : "common.off"),
                 this::serverLabel,
                 id -> {
-                    if (id == null) {
-                        return;
+                    if (id != null) {
+                        toggleServer(id);
                     }
-                    boolean next = !serverEnabled(id);
-                    setServerEnabled(id, next);
-                    host.requestSave();
-                    applySupport();
-                    host.syncSettingsWindow();
-                    host.setStatus(tr("status.settingToggled", id, tr(next ? "common.on" : "common.off")));
                 });
         picker.setOverlayHost(host.overlayHost());
         picker.show(host.window());
+    }
+
+    /** What {@link #chooseServerToggle} does with the server picked: flips its global enable. */
+    void toggleServer(String id) {
+        boolean next = !serverEnabled(id);
+        if (projectSettings().enabledFor(id, next, projectTrusted()) != next) {
+            // This picker writes the global setting, which the project's own value outranks: writing it changed
+            // nothing here, and the status said it had (LSP/DAP review 2026-12-06, M17).
+            host.setStatus(tr("status.lsp.projectOverrides", serverLabel(id)));
+            return;
+        }
+        setServerEnabled(id, next);
+        host.requestSave();
+        applySupport();
+        host.syncSettingsWindow();
+        host.setStatus(tr("status.settingToggled", id, tr(next ? "common.on" : "common.off")));
     }
 
     /** Palette picker over the LSP servers, then prompts for the chosen server's command ({@code lsp.setServerCommand}). */
@@ -5142,17 +5293,26 @@ final class LspCoordinator {
                             id,
                             tr("palette.setting.value"),
                             LspServerCommands.serverCommand(host.settings(), id),
-                            v -> {
-                                String value = v.trim();
-                                setServerCommand(id, value);
-                                host.requestSave();
-                                applySupport();
-                                host.syncSettingsWindow();
-                                host.setStatus(tr("status.settingChanged", id, value));
-                            });
+                            v -> setServerCommandFromPalette(id, v));
                 });
         picker.setOverlayHost(host.overlayHost());
         picker.show(host.window());
+    }
+
+    /** What {@link #chooseServerCommand} does with the command typed: stores it as the global command. */
+    void setServerCommandFromPalette(String id, String typed) {
+        String value = typed.trim();
+        setServerCommand(id, value);
+        host.requestSave();
+        applySupport();
+        host.syncSettingsWindow();
+        boolean overridden =
+                !projectSettings().commandFor(id, value, projectTrusted()).equals(value);
+        // A trusted project's own command keeps running here: say so, not "changed" (M17).
+        host.setStatus(
+                overridden
+                        ? tr("status.lsp.projectOverrides", serverLabel(id))
+                        : tr("status.settingChanged", id, value));
     }
 
     // --- folding ranges (#738) / selection ranges (#739) ---------------------------------------------
@@ -5548,8 +5708,14 @@ final class LspCoordinator {
                     Path jar = lombokInstaller.install(dir);
                     Platform.runLater(() -> {
                         host.setStatus(tr("status.lombok.installed", jar.getFileName()));
-                        lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
-                        applyGating(); // the project's files reopen on a server that has the agent
+                        // Not under a debug session running inside it: that waits for the session to end (M1).
+                        boolean now = lspManager.afterDebugSessions(LspServerRegistry.JAVA_SERVER_ID, () -> {
+                            lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
+                            applyGating(); // the project's files reopen on a server that has the agent
+                        });
+                        if (!now) {
+                            host.setStatus(tr("status.lsp.javaRestartAfterDebug"));
+                        }
                     });
                 } catch (Exception e) {
                     String why = String.valueOf(e.getMessage());
@@ -5765,8 +5931,10 @@ final class LspCoordinator {
             if (buffer != host.activeBuffer()) {
                 return; // user switched tabs before the server replied
             }
-            if (!buffer.getContent().equals(snapshot)) {
-                host.setStatus(tr("status.lsp.formatStale")); // edited mid-format — a re-run formats cleanly
+            if (!buffer.getContent().equals(snapshot)
+                    || (lspManager.openedMoreThanOnce(path) && !snapshot.equals(lspManager.sentText(path, path)))) {
+                // Edited mid-format, here or in another window sharing the server (H1): a re-run formats cleanly.
+                host.setStatus(tr("status.lsp.formatStale"));
                 return;
             }
             if (edits.isEmpty() || LspTextEdits.changesNothing(snapshot, edits)) {

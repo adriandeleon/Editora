@@ -1,7 +1,9 @@
 package com.editora.config;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -24,6 +26,8 @@ public class ProjectMapState {
     private double offsetX;
     private double offsetY;
     private List<Card> cards = new ArrayList<>();
+    /** Each card group's colour on the canvas (Map gaps round 4, item 5): group name → palette index. Additive in v43. */
+    private Map<String, Integer> groupColours = new LinkedHashMap<>();
 
     public ProjectMapState() {}
 
@@ -103,6 +107,15 @@ public class ProjectMapState {
 
     public void setCards(@Nullable List<Card> cards) {
         this.cards = cards == null ? new ArrayList<>() : new ArrayList<>(cards);
+    }
+
+    /** The card groups' colours: group name → index into the Map's group palette. */
+    public Map<String, Integer> getGroupColours() {
+        return groupColours;
+    }
+
+    public void setGroupColours(@Nullable Map<String, Integer> groupColours) {
+        this.groupColours = groupColours == null ? new LinkedHashMap<>() : new LinkedHashMap<>(groupColours);
     }
 
     /**
@@ -229,6 +242,17 @@ public class ProjectMapState {
             this.topLine = topLine;
         }
 
+        /** The card group it belongs to on the canvas (a working set added to the Map), or "" for none. v43. */
+        private String group = "";
+
+        public String getGroup() {
+            return group;
+        }
+
+        public void setGroup(@Nullable String group) {
+            this.group = group == null ? "" : group;
+        }
+
         /**
          * The answers asked from this card (References, Callers, Go to Definition…), with their edges to the cards
          * they opened (v31; Map code browser gap 9).
@@ -249,6 +273,7 @@ public class ProjectMapState {
             copy.caretColumn = caretColumn;
             copy.topLine = topLine;
             copy.answers = new ArrayList<>(answers);
+            copy.group = group;
             return copy;
         }
     }

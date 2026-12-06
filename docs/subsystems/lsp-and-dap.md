@@ -49,7 +49,12 @@ The rest cover XML (lemminx), JSON, Bash, YAML, PHP, Ruby, HTML, CSS, Kotlin (Je
 ~370 MB distribution with its own Java runtime, installed by `InstallCatalog.Kind.PINNED_SERVER` and launched
 as `bin/intellij-server --stdio`; `kotlin-lsp --stdio` on PATH by default, fwcd's `kotlin-language-server` as a
 configured command; a Gradle settings file is the root before any build file, and there is no `.git` fallback),
-Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeNarc style rules off), Scala
+Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeNarc style rules off), Spring Boot
+(Spring Tools' standalone `spring-boot-language-server` jar, pinned, streamed to disk on install, run with
+`SpringBootServer.JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
+only a Spring Boot project's `application*.properties`/`*.yml`, routed by file name like `pom.xml` under the route
+ids `spring-boot-properties` and `spring-boot-properties-yaml`, once `build.SpringBoot.inSpringBootProject` has said
+so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`), Scala
 (Metals 1.6.9, resolved by a pinned coursier into `plugins/lsp/scala/lib` and run with
 `java … -cp "lib/*" scala.meta.metals.Main` on the Settings JDK), Clojure (clojure-lsp, a GraalVM native binary;
 the installer pins the 2026.10.15 release per platform by SHA-256, else `clojure-lsp` on PATH; it serves `.clj`,
@@ -72,7 +77,11 @@ workspace), else the nearest ancestor containing a root marker, else the file's 
 the user's home directory or at a filesystem root is ignored: a dotfiles `~/.git` must not hand a server the
 whole home directory. One root → one server process, shared by every file beneath it. A session with no open
 document is evicted after a grace period unless something holds a lease on it (`LspManager.retain`): a Java
-debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends.
+debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
+lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
+Restart Language Servers ask first, and `afterDebugSessions` holds a restart nobody asked for (a Lombok install,
+a changed debugger bundle) until the last lease is released. Trust and server-command changes still restart at
+once (LSP/DAP review 2026-12-06, M1).
 A file no editor tab has open can be *lent* to the session that already runs for it (`LspManager.lendDocument`,
 for the Project Map's linked reference cards): a `didOpen` under an opener of its own, so the file-keyed requests
 (references, call hierarchy, …) reach that server, and a `didClose` when the handle is run and nothing else holds
@@ -274,7 +283,8 @@ implements `LanguageClient`, so it receives `publishDiagnostics`/log/show-messag
   `executeCommand`, and the registered JDT extension requests used by Java editing and debugging.
   Ordinary requests use a shared 30-second bound that cancels the JSON-RPC future; initialization retains
   its 60-second budget. `bounded(request, timeout)` takes the budget as a parameter — `java/buildWorkspace`
-  passes its ten minutes — and cancels its timer as soon as the request completes (the timer runs on one
+  passes its ten minutes, and `executeCommand(command, args, timeout)` passes its caller's (Metals'
+`debug-adapter-start` compiles first and is given ten minutes) — and cancels its timer as soon as the request completes (the timer runs on one
   shared `removeOnCancel` scheduler), so a delivered result is not kept reachable for the rest of the
   timeout. Disposing or losing a session completes command/raw-request futures that were still queued for
   initialization.

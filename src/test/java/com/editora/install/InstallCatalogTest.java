@@ -470,6 +470,30 @@ class InstallCatalogTest {
     }
 
     @Test
+    void springBootServerIsAPinnedJarFromSpringsCdnRunWithItsOptions() {
+        assertTrue(InstallCatalog.installableServerIds().contains("spring-boot"));
+        Step s = InstallCatalog.serverInstall("spring-boot").orElseThrow().get(0);
+        assertEquals(Kind.JVM_LSP_JAR, s.kind());
+        assertEquals(Set.of(Prereq.JAVA), s.prereqs());
+        assertEquals("plugins/lsp/spring-boot", s.destSubpath());
+        InstallCatalog.JvmLspJar jar = InstallCatalog.jvmLspJar(s.id()).orElseThrow();
+        assertEquals(jar.url(), s.directUrl());
+        assertTrue(InstallCatalog.isTrustedDownloadUrl(jar.url()), jar.url());
+        assertTrue(jar.url().startsWith("https://cdn.spring.io/spring-tools/release/language-server/spring-boot/"));
+        assertTrue(jar.sha256().matches("[0-9a-f]{64}"), "pinned by its SHA-256");
+        assertEquals(com.editora.lsp.SpringBootServer.JVM_OPTIONS, jar.jvmOptions());
+        assertTrue(InstallCatalog.jvmLspJar("no-such-step").isEmpty());
+
+        Path installed = Path.of("/opt/spring/server.jar");
+        assertEquals(
+                "java -jar " + InstallCatalog.quoteCommandPath(installed.toString()),
+                InstallCatalog.jvmJarCommand(installed));
+        assertEquals(
+                "java -Xmx1g -Da=b -jar " + InstallCatalog.quoteCommandPath(installed.toString()),
+                InstallCatalog.jvmJarCommand(installed, java.util.List.of("-Xmx1g", "-Da=b")));
+    }
+
+    @Test
     void metalsIsResolvedByAPinnedCoursierAndRunOnJava() {
         assertTrue(InstallCatalog.installableServerIds().contains("scala"));
         Step s = InstallCatalog.serverInstall("scala").orElseThrow().get(0);

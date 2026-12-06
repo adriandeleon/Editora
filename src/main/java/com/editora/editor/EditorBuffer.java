@@ -1800,6 +1800,11 @@ public class EditorBuffer implements TabContent {
         lsp.sendLspChange();
     }
 
+    /** See {@link BufferLsp#resendLspChange}. */
+    public void resendLspChange() {
+        lsp.resendLspChange();
+    }
+
     public boolean sendsLspChanges() {
         return lsp.sendsLspChanges();
     }
