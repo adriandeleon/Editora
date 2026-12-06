@@ -279,6 +279,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
+  restarts when the session ends, and the status line says so; revoking trust still stops it at once.
+- **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
+  server stays up.
+- **Two quick Default JDK changes no longer leave the Java server on the older one.**
+- **A changed language server command is no longer reported as found from a probe of the old command.**
+- **Trusting a folder while its Java server is still starting now restarts it with the build loaded.**
+- **A language server's folder watcher no longer loses changes when the system drops events, or a nested `.gitignore`
+  for a folder made later.**
 - **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
   then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
   un-maximizing it still brings back the size it had before.
