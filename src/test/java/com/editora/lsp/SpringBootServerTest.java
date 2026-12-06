@@ -107,4 +107,13 @@ class SpringBootServerTest {
         assertEquals(Path.of("/x/s.jar"), SpringBootServer.jarOf(List.of("java", "-jar", "/x/s.jar")));
         assertNull(SpringBootServer.jarOf(List.of("java", "-jar")));
     }
+
+    @Test
+    void the_server_is_told_the_client_runs_commands_so_it_installs_them() {
+        var declared = LanguageServerSession.clientCapabilities(SpringBootServer.SERVER_ID)
+                .getWorkspace()
+                .getExecuteCommand();
+        assertTrue(declared != null, "without it every sts/... command fails as unsupported");
+        assertFalse(Boolean.TRUE.equals(declared.getDynamicRegistration()), "static: listed in its capabilities");
+    }
 }

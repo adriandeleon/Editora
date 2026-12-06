@@ -122,8 +122,60 @@ class SpringBootServerProbeTest {
             Hover hover = s.hover(props, new Position(portLine, 3)).get(60, TimeUnit.SECONDS);
             String shown = hover == null ? "" : String.valueOf(hover.getContents());
             assertTrue(shown.contains("server.port") && shown.contains("Integer"), "the hover: " + shown);
+
+            // The project's structure, as the Spring Boot tool window asks for it: its request mapping and its beans.
+            List<String> rows = new ArrayList<>();
+            Await.until(
+                    () -> {
+                        try {
+                            rows.clear();
+                            Object got = s.executeCommand(SpringBootStructure.COMMAND, SpringBootStructure.arguments())
+                                    .get(60, TimeUnit.SECONDS);
+                            collect(SpringBootStructure.parse(got), rows);
+                            return rows.contains("@/greeting -- GET");
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    },
+                    "the structure lists the sample's mapping",
+                    Duration.ofSeconds(120));
+            assertTrue(rows.contains("c.e.g.GreetingService"), rows.toString());
+
+            // Convert .properties to YAML: the server answers with one workspace edit, which Editora can apply.
+            // Nothing is written here: the edit is captured.
+            var captured = new java.util.concurrent.atomic.AtomicReference<org.eclipse.lsp4j.WorkspaceEdit>();
+            s.setOnApplyEdit((edit, respond) -> {
+                captured.set(edit);
+                respond.accept(true);
+            });
+            String yamlUri = resources.resolve("application.yml").toUri().toString();
+            s.executeCommand("sts/boot/props-to-yaml", List.of(props, yamlUri, Boolean.TRUE))
+                    .get(60, TimeUnit.SECONDS);
+            Await.until(() -> captured.get() != null, "the conversion's edit");
+            var mapped = WorkspaceEditMapper.map(captured.get());
+            assertTrue(mapped != null, "Editora can apply it: " + captured.get());
+            String all = String.valueOf(captured.get());
+            assertTrue(all.contains("application.yml") && all.contains("port"), all);
+            // In place: its text becomes the YAML, then the file is renamed to application.yml (one undoable edit).
+            assertTrue(
+                    mapped.renames().size() == 1
+                            && mapped.renames()
+                                    .get(0)
+                                    .to()
+                                    .getFileName()
+                                    .toString()
+                                    .equals("application.yml"),
+                    String.valueOf(mapped.renames()));
+            assertTrue(mapped.edits().get(0).edits().get(0).newText().contains("server:"), "the settings as YAML");
         } finally {
             s.dispose();
+        }
+    }
+
+    private static void collect(List<SpringBootStructure.Node> nodes, List<String> out) {
+        for (var n : nodes) {
+            out.add(n.text());
+            collect(n.children(), out);
         }
     }
 

@@ -11,8 +11,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The floating bars over a buffer's selection: the Markdown/Typst format bar and the AI actions bar (Explain,
- * Rewrite), each shown or moved at most once per pulse as the selection, the scroll or the focus changes, the AI bar
- * stacked above the format bar when both apply.
+ * Rewrite), each shown or moved at most once per pulse as the selection, the scroll or the focus changes. They
+ * never float together: where the format bar applies (a Markdown or Typst buffer) the AI actions are part of it,
+ * at its end, and the AI bar of its own stays away.
  */
 final class SelectionBars {
 
@@ -31,6 +32,8 @@ final class SelectionBars {
      *  selection while AI Actions is enabled + a cached connectivity probe says the endpoint is reachable
      *  (see {@code AiCoordinator.applySupport} — never re-probed per selection). */
     private @Nullable AiActionsBar aiActionsBar;
+    /** The AI actions inside the format bar, lazily created. */
+    private @Nullable AiActionsBar embeddedAiActions;
 
     boolean aiActionsEnabled;
     private boolean aiActionsBarUpdatePending;
@@ -44,6 +47,7 @@ final class SelectionBars {
         } else {
             scheduleFormatBar();
         }
+        scheduleAiActionsBar(); // without the format bar the AI actions float on their own
     }
 
     void scheduleFormatBar() {
@@ -63,20 +67,32 @@ final class SelectionBars {
     private void updateFormatBar() {
         formatBarUpdatePending = false;
         CodeArea a = b.focusedArea != null ? b.focusedArea : b.area;
-        boolean show = formatBarEnabled
-                && (b.isMarkdown() || b.isTypst())
-                && b.isEditable()
-                && !b.hugeFile
-                && b.markdownViewMode != EditorBuffer.MarkdownViewMode.PREVIEW
-                && MarkdownFormatBar.wanted(a);
-        if (!show) {
+        if (!formatBarApplies() || !MarkdownFormatBar.wanted(a)) {
             hideFormatBar();
             return;
         }
         if (formatBar == null) {
             formatBar = new MarkdownFormatBar(b);
         }
+        if (aiActionsEnabled) {
+            if (embeddedAiActions == null) {
+                embeddedAiActions = new AiActionsBar(b, true);
+            }
+            embeddedAiActions.setEditable(b.isEditable());
+            formatBar.setTrailing(embeddedAiActions.node());
+        } else {
+            formatBar.setTrailing(null);
+        }
         formatBar.showFor(a, (a == b.area2 && b.root2 != null) ? b.root2 : b.root);
+    }
+
+    /** Whether this buffer's selections get the format bar, which then carries the AI actions too. */
+    private boolean formatBarApplies() {
+        return formatBarEnabled
+                && (b.isMarkdown() || b.isTypst())
+                && b.isEditable()
+                && !b.hugeFile
+                && b.markdownViewMode != EditorBuffer.MarkdownViewMode.PREVIEW;
     }
 
     /** Injects the Explain/Rewrite callbacks (wired once from the controller, like {@link EditorBuffer#setOpenUrlHandler}) —
@@ -105,6 +121,7 @@ final class SelectionBars {
         } else {
             scheduleAiActionsBar();
         }
+        scheduleFormatBar(); // it gains or loses the AI actions
     }
 
     void scheduleAiActionsBar() {
@@ -127,7 +144,8 @@ final class SelectionBars {
         boolean show = aiActionsEnabled
                 && !b.hugeFile
                 && b.markdownViewMode != EditorBuffer.MarkdownViewMode.PREVIEW
-                && a.getSelection().getLength() > 0;
+                && a.getSelection().getLength() > 0
+                && !formatBarApplies(); // the format bar carries the AI actions there
         if (!show) {
             hideAiActionsBar();
             return;
@@ -166,14 +184,9 @@ final class SelectionBars {
         double w = bar.prefWidth(-1);
         double h = bar.prefHeight(-1);
         double x = Math.max(0, Math.min(local.getMinX(), Math.max(0, targetPane.getWidth() - w)));
-        // The Markdown format bar anchors at the same point — updateFormatBar() runs first (see
-        // installFormatBarListeners), so stack above it when both apply to the same selection.
-        double stackAbove = (formatBar != null && formatBar.node().isVisible())
-                ? formatBar.node().getLayoutBounds().getHeight() + 4
-                : 0;
-        double y = local.getMinY() - h - 4 - stackAbove;
+        double y = local.getMinY() - h - 4;
         if (y < 0) {
-            y = local.getMaxY() + 4 + stackAbove;
+            y = local.getMaxY() + 4;
         }
         bar.resizeRelocate(x, y, w, h);
         bar.toFront();

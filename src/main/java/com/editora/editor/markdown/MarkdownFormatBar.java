@@ -6,10 +6,8 @@ import java.util.Map;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
-import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
-import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -17,7 +15,8 @@ import javafx.scene.control.Separator;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.AnchorPane;
-import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.shape.Rectangle;
 import javafx.util.StringConverter;
 
 import com.editora.editor.ControlNames;
@@ -47,7 +46,9 @@ public final class MarkdownFormatBar {
 
     private static final double GAP = 4;
 
-    private final FlowPane node = new FlowPane();
+    private final HBox node = new HBox();
+    /** Keeps the controls that do not fit a pane narrower than the bar inside its rounded box. */
+    private final Rectangle clip = new Rectangle();
     /** Button property: the catalog key of its tooltip (the command it stands for is derived from it). */
     private static final String HINT = "editora.formatBar.hint";
 
@@ -61,16 +62,16 @@ public final class MarkdownFormatBar {
 
     public MarkdownFormatBar(EditorBuffer buffer) {
         this.buffer = buffer;
-        UiZoom.follow(node, () -> {
-            node.setHgap(UiZoom.px(2));
-            node.setVgap(UiZoom.px(2));
-        });
+        UiZoom.follow(node, () -> node.setSpacing(UiZoom.px(2)));
         node.getStyleClass().add("markdown-format-bar");
         node.setManaged(false); // free-positioned by EditorBuffer via resizeRelocate
         node.setFocusTraversable(false);
         UiZoom.padding(node, 3);
         node.setAlignment(Pos.CENTER_LEFT);
-        node.setRowValignment(VPos.CENTER);
+        // Always one row: in a pane narrower than the bar the controls shrink, and what still does not fit is
+        // cut at the bar's edge rather than wrapped onto a second row.
+        clip.widthProperty().bind(node.widthProperty());
+        clip.heightProperty().bind(node.heightProperty());
         heading = headingBox(buffer);
 
         // Icon glyphs (the same MenuIcons used by the editor right-click menu) instead of letter labels —
@@ -118,6 +119,33 @@ public final class MarkdownFormatBar {
 
     public Node node() {
         return node;
+    }
+
+    /** What sits after the Style box, behind a separator (the AI actions), or null for nothing. */
+    private @Nullable Node trailing;
+
+    private final Separator trailingSeparator = new Separator(Orientation.VERTICAL);
+
+    {
+        // Drawn, unlike the bar's other separator (a gap only): the AI actions are a group of their own.
+        trailingSeparator.getStyleClass().add("md-fmt-ai-divider");
+    }
+
+    /**
+     * Puts {@code extra} at the end of the bar, behind a separator, or takes the last one away when it is null:
+     * the AI actions join the bar, so a selection gets one bar in one row rather than two stacked bars.
+     */
+    public void setTrailing(@Nullable Node extra) {
+        if (extra == trailing) {
+            return;
+        }
+        if (trailing != null) {
+            node.getChildren().removeAll(trailingSeparator, trailing);
+        }
+        trailing = extra;
+        if (extra != null) {
+            node.getChildren().addAll(trailingSeparator, extra);
+        }
     }
 
     /**
@@ -195,14 +223,12 @@ public final class MarkdownFormatBar {
         if (placedNow) {
             node.applyCss();
         }
-        // In a pane narrower than the bar the controls wrap onto a second row instead of being cut off.
-        // A FlowPane's pref width is never less than its wrap length, so the wrap length is the controls' own
-        // single-row width, capped at the pane: set to the pane's width, the bar spanned the whole editor.
         double room = Math.max(UiZoom.px(60), pane.getWidth());
-        Insets in = node.getInsets();
-        node.setPrefWrapLength(Math.min(rowWidth(), room - in.getLeft() - in.getRight()));
-        double w = Math.min(node.prefWidth(-1), room);
-        double h = node.prefHeight(w);
+        double pref = node.prefWidth(-1);
+        double w = Math.min(pref, room);
+        double h = node.prefHeight(-1);
+        // Clipped only when it does not fit: a clip also cuts off the bar's drop shadow.
+        node.setClip(pref > room ? clip : null);
         var sel = view.getSelection();
         boolean oneLine = view.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward)
                         .getMajor()
@@ -213,19 +239,6 @@ public final class MarkdownFormatBar {
         node.resizeRelocate(x, placeY(local.getMinY(), local.getMaxY(), h, pane.getHeight(), below), w, h);
         node.toFront();
         return true;
-    }
-
-    /** The width of the controls laid out in one row, gaps included and the bar's insets not. */
-    private double rowWidth() {
-        double sum = 0;
-        int shown = 0;
-        for (Node n : node.getChildren()) {
-            if (n.isManaged()) {
-                sum += Math.ceil(n.prefWidth(-1)); // whole pixels, as the pane snaps them: no wrap by a hair
-                shown++;
-            }
-        }
-        return sum + Math.max(0, shown - 1) * Math.ceil(node.getHgap()) + 1;
     }
 
     /** Makes the controls say what the selection already is: lit marker buttons, the line's heading level. */
@@ -247,7 +260,7 @@ public final class MarkdownFormatBar {
                 SELECTED,
                 !typst && MarkdownInline.isMarked(around, sel.getStart() - base, sel.getEnd() - base, marker)));
         for (Node n : node.getChildren()) {
-            if (n instanceof Button b && b.getProperties().get(HINT) instanceof String key) {
+            if (n instanceof Button b && b.getProperties().get(HINT) instanceof String key) { // its own buttons only
                 // one string again, so a screen reader hears the chord the tooltip shows
                 String name = hint(tr(key), buffer.markdown().chord(commandFor(key, buffer.isTypst())));
                 ControlNames.name(b, name);

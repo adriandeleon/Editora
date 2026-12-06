@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
+  mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
+  finds them; a row opens its source, and a request mapping becomes an HTTP Client request on the project's
+  `server.port`. **Spring Boot: Convert .properties to YAML** (and back) converts the open configuration file in place,
+  as one undoable edit.
+
 - **Plugins can decorate files (plugin API level 2).** A Java plugin registers a decorator, which Editora asks about
   each file as it is shown and after each pause in typing, away from your typing. Its answer colours text as
   keywords, types, strings and the rest in the theme's colours, washes ranges, reports problems (underlined, on the

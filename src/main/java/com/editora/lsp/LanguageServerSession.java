@@ -1193,12 +1193,18 @@ final class LanguageServerSession implements LanguageClient {
      * {@link #clientCapabilities()} as {@code serverId} is told them. lemminx registers its commands
      * ({@code xml.validation.current.file}, {@code xml.associate.grammar.insert}, …) only with a client that declares
      * dynamic {@code workspace/executeCommand} registration, and has no static {@code executeCommandProvider}, so
-     * without it none could run. The other servers keep their static command lists.
+     * without it none could run. The Spring Boot server needs the capability declared at all (see below). The other
+     * servers keep their static command lists.
      */
     static ClientCapabilities clientCapabilities(@Nullable String serverId) {
         ClientCapabilities cc = clientCapabilities();
         if (XmlServerSettings.isLemminx(serverId)) { // the pom server is lemminx too
             cc.getWorkspace().setExecuteCommand(new ExecuteCommandCapabilities(true));
+        } else if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            // The Spring Boot server installs its command handlers (the project's structure, the .properties ⇄ YAML
+            // conversions) only for a client that declares workspace/executeCommand; without it each one fails as
+            // unsupported. Static: it lists them in its executeCommandProvider.
+            cc.getWorkspace().setExecuteCommand(new ExecuteCommandCapabilities(false));
         }
         return cc;
     }
