@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Code actions and rename from the command to the changed text, against a scripted server — including the
@@ -131,6 +132,11 @@ class LspCoordinatorCodeActionsFxTest {
     /** Lists the code actions at the caret and picks the one titled {@code title}. */
     private void runAction(String title) throws Exception {
         fx.run(() -> fx.coordinator.codeActions());
+        // The list is the server's answer: draining the FX thread does not wait for it to arrive (CI: "expected a
+        // picker to be showing" when the pick came first).
+        OnFx.until(
+                () -> buffer.offered.stream().anyMatch(a -> a.title().equals(title)),
+                "the code action list to offer " + title);
         fx.run(() -> buffer.pick(title));
     }
 
@@ -1109,7 +1115,13 @@ class LspCoordinatorCodeActionsFxTest {
         fx.run(() -> fx.lastPrompt().onAccept().accept("public String hello(int n)"));
 
         // B.java has no tab: its text is read off the FX thread before the edit is planned and previewed.
-        OnFx.until(fx.host.overlay::isShowing, "the edit preview to show");
+        // A miss says what came of the prompt (macOS CI once timed out here with nothing to go on).
+        if (!OnFx.holdsWithin(fx.host.overlay::isShowing, com.editora.testkit.Await.DEFAULT_TIMEOUT)) {
+            fail("the edit preview never showed; prompts=" + fx.host.prompts.size()
+                    + " text unchanged=" + content().equals(SOURCE)
+                    + " statuses=" + FxTestSupport.callOnFx(() -> List.copyOf(fx.host.statuses))
+                    + " overlay showing=" + FxTestSupport.callOnFx(fx.host.overlay::isShowing));
+        }
         fx.settle();
         assertEquals(SOURCE, content(), "nothing is applied before the preview is answered");
         List<String> rows = tickedLabels();

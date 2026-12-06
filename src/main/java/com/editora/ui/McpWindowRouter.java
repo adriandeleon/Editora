@@ -454,6 +454,11 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public long lastTestRunStart() {
+        return windows.home().lastTestRunStart();
+    }
+
+    @Override
     public DebugState debugState() {
         return windows.home().debugState();
     }

@@ -51,6 +51,12 @@ public final class EditoraAgent {
     /** The id of the model selector in {@code configOptions}. */
     static final String MODEL_OPTION = "model";
 
+    /** The configuration directory's folder that keeps the agent's chats ({@link ChatStore}). */
+    public static final String CHATS_FOLDER = ChatStore.FOLDER;
+
+    /** The prompt that compacts the chat instead of asking the model. */
+    static final String COMPACT_COMMAND = "/compact";
+
     private final AgentConfig config;
     private final ModelClient client;
     private final Supplier<String> os;
@@ -66,11 +72,13 @@ public final class EditoraAgent {
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
     private final ToolRegistry registry = new ToolRegistry(allTools());
+    private final @Nullable ChatStore store;
 
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
         tools.addAll(EditTools.all());
         tools.addAll(IdeTools.all());
+        tools.addAll(RunTools.all());
         return tools;
     }
 
@@ -115,10 +123,17 @@ public final class EditoraAgent {
         volatile boolean changesAllowed;
         /** IDE actions the user allowed for this chat ("Allow for this chat"), by key. */
         final java.util.Set<String> allowedActions = ConcurrentHashMap.newKeySet();
+        /** Files this chat wrote since they were last saved: saved before a command or test run. */
+        final java.util.Set<Path> unsaved = ConcurrentHashMap.newKeySet();
         /** Written by the turn thread only (turns run one at a time); read by it too. */
         double spentUsd;
 
         boolean costKnown = true;
+        /** The prompt tokens of the chat's last model request: how full the context window is. */
+        long lastPromptTokens;
+        /** Its first prompt, cut short: the name it is saved under. */
+        volatile String title = "";
+
         volatile ModelClient.@Nullable Turn turn;
 
         Session(String id, Path folder, String systemPrompt, String model) {
@@ -133,6 +148,7 @@ public final class EditoraAgent {
         this.config = config;
         this.client = client;
         this.os = os;
+        this.store = config.chatsDir() == null ? null : new ChatStore(config.chatsDir());
     }
 
     /** The agent for an {@link InProcessAcpTransport}: a fresh agent and model client per connection. */
@@ -199,7 +215,11 @@ public final class EditoraAgent {
         try {
             switch (method) {
                 case "initialize" -> respond(id, initializeResult());
-                case "session/new" -> respond(id, newSession(params));
+                case "session/new" -> {
+                    ObjectNode r = newSession(params);
+                    respond(id, r);
+                    advertiseCommands(sessions.get(r.get("sessionId").asText()));
+                }
                 case "session/prompt" -> prompt(id, params);
                 case "session/set_config_option" ->
                     respond(
@@ -215,8 +235,11 @@ public final class EditoraAgent {
                     setModel(params, params.path("modelId").asText());
                     respond(id, m.createObjectNode());
                 }
-                case "session/resume", "session/load" ->
-                    error(id, -32002, "The Editora Agent does not keep chats between runs. Start a new chat.");
+                case "session/resume", "session/load" -> {
+                    Session s = resume(params);
+                    respond(id, configResult(s));
+                    advertiseCommands(s);
+                }
                 default -> error(id, -32601, "Method not supported: " + method);
             }
         } catch (IllegalArgumentException e) {
@@ -228,7 +251,7 @@ public final class EditoraAgent {
         ObjectNode r = m.createObjectNode();
         r.put("protocolVersion", 1);
         r.putObject("agentCapabilities")
-                .put("loadSession", false)
+                .put("loadSession", store != null)
                 .putObject("promptCapabilities")
                 .put("embeddedContext", true);
         r.putObject("agentInfo").put("name", "editora-agent").put("title", "Editora Agent");
@@ -246,6 +269,147 @@ public final class EditoraAgent {
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
         return r;
+    }
+
+    /**
+     * Reopens a saved chat ({@code session/resume} or {@code session/load}): its history comes back for the model,
+     * and its transcript is replayed to the panel as updates. Nothing it did is run again.
+     */
+    private Session resume(JsonNode params) {
+        String sid = params.path("sessionId").asText("");
+        Session open = sessions.get(sid);
+        if (open != null) {
+            return open;
+        }
+        ChatStore.Saved saved = store == null ? null : store.load(sid);
+        if (saved == null) {
+            throw new IllegalArgumentException("This chat was not kept (it is older than the last "
+                    + ChatStore.MAX_CHATS + ", or ran before chats were saved). Start a new chat.");
+        }
+        String cwd = params.path("cwd").asText("");
+        Path folder = !cwd.isBlank()
+                ? Path.of(cwd).toAbsolutePath().normalize()
+                : saved.folder().isBlank() ? connectionFolder : Path.of(saved.folder());
+        Session s = new Session(
+                saved.id(),
+                folder,
+                SystemPrompt.build(folder, os.get()),
+                saved.model().isBlank() ? config.model() : saved.model());
+        Mode mode = Mode.from(saved.mode());
+        if (mode != null) {
+            s.mode = mode;
+        }
+        s.title = saved.title();
+        s.spentUsd = saved.spentUsd();
+        s.costKnown = saved.costKnown();
+        synchronized (s.history) {
+            s.history.addAll(saved.history());
+        }
+        sessions.put(s.id, s);
+        replay(s, saved.history());
+        if (s.costKnown && s.spentUsd > 0) {
+            update(
+                    s,
+                    "usage_update",
+                    u -> u.put("used", 0)
+                            .put(
+                                    "size",
+                                    AgentProviders.model(config.provider(), s.model)
+                                            .contextWindow())
+                            .putObject("cost")
+                            .put("amount", s.spentUsd)
+                            .put("currency", "USD"));
+        }
+        return s;
+    }
+
+    /** Sends a saved history to the panel as it first appeared: prompts, answers and tool rows. */
+    private void replay(Session s, List<ChatRequests.Message> history) {
+        Map<String, ChatRequests.ToolCall> calls = new HashMap<>();
+        for (ChatRequests.Message msg : history) {
+            switch (msg.role()) {
+                case "user" -> {
+                    String text = shownPrompt(msg.content());
+                    if (!text.isEmpty()) {
+                        update(
+                                s,
+                                "user_message_chunk",
+                                u -> u.putObject("content").put("type", "text").put("text", text));
+                    }
+                }
+                case "assistant" -> {
+                    if (!msg.content().isBlank()) {
+                        chunk(s, msg.content());
+                    }
+                    for (ChatRequests.ToolCall call : msg.toolCalls()) {
+                        calls.put(call.id(), call);
+                        Tool tool = registry.tool(call.name());
+                        update(
+                                s,
+                                "tool_call",
+                                u -> u.put("toolCallId", call.id())
+                                        .put("title", registry.title(call.name(), call.arguments()))
+                                        .put("kind", tool == null ? "other" : tool.kind())
+                                        .put("status", "in_progress"));
+                    }
+                }
+                case "tool" -> {
+                    String callId = msg.toolCallId();
+                    if (callId != null && calls.remove(callId) != null) {
+                        boolean interrupted = msg.content().equals(ChatStore.INTERRUPTED);
+                        update(
+                                s,
+                                "tool_call_update",
+                                u -> u.put("toolCallId", callId)
+                                        .put("status", interrupted ? "failed" : "completed")
+                                        .putArray("content")
+                                        .addObject()
+                                        .put("type", "content")
+                                        .putObject("content")
+                                        .put("type", "text")
+                                        .put("text", preview(msg.content())));
+                    }
+                }
+                default -> {}
+            }
+        }
+    }
+
+    /**
+     * What the user typed, from a stored prompt: without the editor-state block the editor put in front, and a
+     * compaction summary shown as such. Pure.
+     */
+    static String shownPrompt(String content) {
+        String c = content;
+        if (c.startsWith("<editor_state>")) {
+            int end = c.indexOf("</editor_state>");
+            c = end < 0 ? c : c.substring(end + "</editor_state>".length());
+        }
+        if (c.startsWith(Compaction.SUMMARY_OPEN)) {
+            return "";
+        }
+        return c.strip();
+    }
+
+    /** The session's id and selectors, as {@code session/new} and {@code session/resume} answer. */
+    private ObjectNode configResult(Session s) {
+        ObjectNode r = m.createObjectNode().put("sessionId", s.id);
+        addConfigOptions(r, s);
+        return r;
+    }
+
+    /** Tells the panel the commands this agent takes in a prompt ({@code available_commands_update}). */
+    private void advertiseCommands(@Nullable Session s) {
+        if (s == null) {
+            return;
+        }
+        update(
+                s,
+                "available_commands_update",
+                u -> u.putArray("availableCommands")
+                        .addObject()
+                        .put("name", COMPACT_COMMAND.substring(1))
+                        .put("description", tr("agent.editora.compactCommand")));
     }
 
     private ObjectNode setModel(JsonNode params, String model) {
@@ -325,6 +489,7 @@ public final class EditoraAgent {
 
     private void prompt(JsonNode id, JsonNode params) {
         Session s = session(params);
+        advertiseCommands(s); // again: the panel may have taken the session's id after the first one arrived
         String text = promptText(params.path("prompt"));
         ModelClient.Turn turn = new ModelClient.Turn();
         s.turn = turn;
@@ -372,6 +537,37 @@ public final class EditoraAgent {
             chunk(s, tr("agent.editora.noKey", config.provider().name()));
             endTurn(id, "end_turn");
             return;
+        }
+        if (s.title.isBlank() && !text.isBlank()) {
+            s.title = title(text);
+        }
+        if (text.strip().equals(COMPACT_COMMAND)) {
+            try {
+                chunk(s, compact(s, turn, true));
+                save(s, List.of());
+                endTurn(id, "end_turn");
+            } catch (ModelClient.Stopped stopped) {
+                endTurn(id, "cancelled");
+            } catch (ModelClient.ModelException e) {
+                error(id, -32000, String.valueOf(e.getMessage()));
+            }
+            return;
+        }
+        try {
+            if (Compaction.due(s.lastPromptTokens, contextWindow(s))) {
+                String note = compact(s, turn, false);
+                if (!note.isEmpty()) {
+                    update(
+                            s,
+                            "agent_thought_chunk",
+                            u -> u.putObject("content").put("type", "text").put("text", note));
+                }
+            }
+        } catch (ModelClient.Stopped stopped) {
+            endTurn(id, "cancelled");
+            return;
+        } catch (ModelClient.ModelException e) {
+            LOG.log(Level.FINE, "Editora Agent: compaction failed; the turn goes on without it", e);
         }
         EditorState state;
         try {
@@ -433,6 +629,7 @@ public final class EditoraAgent {
                     stopReason = "length".equals(result.finishReason()) ? "max_tokens" : "end_turn";
                     break;
                 }
+                save(s, turnMessages); // before the calls run: a crash leaves them "interrupted", not lost
                 String repeated = runTools(s, result.toolCalls(), ctx, turn, turnMessages, failures);
                 if (repeated != null) {
                     chunk(s, tr("agent.editora.repeating", repeated));
@@ -675,6 +872,50 @@ public final class EditoraAgent {
                 }
                 changes.add(new Tool.Change(file, seen.get(file), content));
                 seen.put(file, content);
+                s.unsaved.add(file);
+            }
+
+            @Override
+            public String saveEdits() {
+                McpBridge b = config.bridge();
+                if (b == null || s.unsaved.isEmpty()) {
+                    return "";
+                }
+                List<String> saved = new ArrayList<>();
+                List<String> failed = new ArrayList<>();
+                for (Path file : List.copyOf(s.unsaved)) {
+                    s.unsaved.remove(file);
+                    String why;
+                    try {
+                        why = b.saveBuffer(file.toString());
+                    } catch (RuntimeException e) {
+                        why = String.valueOf(e.getMessage());
+                    }
+                    String rel = file.startsWith(s.folder)
+                            ? s.folder.relativize(file).toString()
+                            : file.toString();
+                    if (why == null) {
+                        saved.add(rel);
+                    } else if (!why.startsWith("No open buffer")) {
+                        failed.add(rel + " (" + why + ")");
+                    }
+                }
+                StringBuilder sb = new StringBuilder();
+                if (!saved.isEmpty()) {
+                    sb.append("Saved ").append(String.join(", ", saved)).append(" first, so it runs with your edits.");
+                }
+                if (!failed.isEmpty()) {
+                    sb.append(sb.isEmpty() ? "" : " ")
+                            .append("Could not save ")
+                            .append(String.join(", ", failed))
+                            .append(": it runs with the files on disk.");
+                }
+                return sb.toString();
+            }
+
+            @Override
+            public boolean stopped() {
+                return turn.stopped();
             }
 
             @Override
@@ -826,18 +1067,111 @@ public final class EditoraAgent {
     }
 
     /** Keeps the turn for the next one, without its reasoning: providers want it back only within a turn. */
-    private static void remember(Session s, List<ChatRequests.Message> turnMessages) {
+    private void remember(Session s, List<ChatRequests.Message> turnMessages) {
         synchronized (s.history) {
             for (ChatRequests.Message msg : turnMessages) {
                 s.history.add(msg.withoutReasoning());
             }
         }
+        save(s, List.of());
+    }
+
+    /** Saves the chat with {@code pending} (the turn so far) after its history; a failure is logged, not shown. */
+    private void save(Session s, List<ChatRequests.Message> pending) {
+        ChatStore st = store;
+        if (st == null) {
+            return;
+        }
+        List<ChatRequests.Message> all;
+        synchronized (s.history) {
+            all = new ArrayList<>(s.history);
+        }
+        for (ChatRequests.Message msg : pending) {
+            all.add(msg.withoutReasoning());
+        }
+        try {
+            st.save(new ChatStore.Saved(
+                    s.id, s.folder.toString(), s.model, s.mode.id, s.title, s.spentUsd, s.costKnown, all));
+        } catch (java.io.IOException | RuntimeException e) {
+            LOG.log(Level.FINE, "Editora Agent: saving the chat failed", e);
+        }
+    }
+
+    /** A chat's name from its first prompt: its first line, cut short. Pure. */
+    static String title(String prompt) {
+        String line = prompt.strip().lines().findFirst().orElse("").strip();
+        return line.length() <= 80 ? line : line.substring(0, 79) + "…";
+    }
+
+    private long contextWindow(Session s) {
+        return AgentProviders.model(config.provider(), s.model).contextWindow();
+    }
+
+    /**
+     * Shrinks the chat's history ({@link Compaction}): stubs old tool results and, when that is not enough or
+     * {@code force}, has the model summarize the oldest turns. Returns what it did, for the panel ("" for nothing).
+     */
+    private String compact(Session s, ModelClient.Turn turn, boolean force)
+            throws ModelClient.Stopped, ModelClient.ModelException {
+        List<ChatRequests.Message> history;
+        synchronized (s.history) {
+            history = new ArrayList<>(s.history);
+        }
+        Compaction.Stubbed stubbed = Compaction.stubOldResults(history, Compaction.KEEP_TURNS);
+        long window = contextWindow(s);
+        long estimate = Math.max(0, s.lastPromptTokens - Compaction.tokens(stubbed.droppedChars()));
+        List<ChatRequests.Message> next = stubbed.history();
+        String did = stubbed.droppedChars() > 0
+                ? tr("agent.editora.compactedResults", Compaction.tokens(stubbed.droppedChars()))
+                : "";
+        int keep = Compaction.keepFrom(next, Compaction.KEEP_TURNS);
+        boolean summarize = keep > 0 && (force || window <= 0 || estimate >= Compaction.TARGET * window);
+        if (summarize) {
+            List<ChatRequests.Message> request = new ArrayList<>();
+            request.add(new ChatRequests.Message("system", s.systemPrompt));
+            request.addAll(next.subList(0, keep));
+            request.add(new ChatRequests.Message("user", Compaction.SUMMARY_REQUEST));
+            ModelClient.Result result = client.stream(
+                    config.endpoint(),
+                    config.apiKey(),
+                    ChatRequests.streaming(m, config.provider(), s.model, request, null),
+                    turn,
+                    new ChatStream.Listener() {
+                        @Override
+                        public void onText(String delta) {}
+
+                        @Override
+                        public void onReasoning(String delta) {}
+                    });
+            account(s, result.usage());
+            if (!result.text().isBlank()) {
+                int turns = (int) next.subList(0, keep).stream()
+                        .filter(msg -> msg.role().equals("user"))
+                        .count();
+                next = Compaction.withSummary(result.text(), next.subList(keep, next.size()));
+                did = tr("agent.editora.compactedTurns", turns);
+            }
+        }
+        if (did.isEmpty()) {
+            return force ? tr("agent.editora.compactNothing") : "";
+        }
+        synchronized (s.history) {
+            if (s.history.size() == history.size()) { // no turn added meanwhile (turns run one at a time)
+                s.history.clear();
+                s.history.addAll(next);
+            }
+        }
+        s.lastPromptTokens = 0; // measured again by the next request
+        return did;
     }
 
     /** Adds the request's cost to the chat's and tells the panel ({@code usage_update}). */
     private void account(Session s, Usage usage) {
         AgentProviders.Model model = AgentProviders.model(config.provider(), s.model);
         Double cost = usage.cost(model);
+        if (usage.promptTokens() > 0) {
+            s.lastPromptTokens = usage.promptTokens();
+        }
         if (cost == null) {
             s.costKnown = false;
         } else {

@@ -216,9 +216,21 @@ class AgentPanelCardsFxTest {
             assertTrue(panel.followsTail());
             assertFalse(panel.jumpShown());
 
-            scroll.setVvalue(0.2); // the user scrolls up to read
+            scroll.setVvalue(0.2); // the layout moves the view, the user did nothing
+            assertTrue(panel.followsTail(), "only the user's own scrolling stops following the end");
+            panel.appendLine("one more");
+            panel.applyCss();
+            panel.layout();
+            assertEquals(scroll.getVmax(), scroll.getVvalue(), "new text brings the end back into view");
+
+            scroll.setVvalue(0.2);
+            panel.userScrolled(); // the user scrolls up to read
             assertFalse(panel.followsTail());
             assertTrue(panel.jumpShown());
+            double reading = scroll.getVvalue();
+            panel.appendLine("arrives while reading");
+            assertFalse(panel.followsTail(), "reading back is not interrupted");
+            assertTrue(scroll.getVvalue() <= reading + 1e-9, "the view did not jump to the end");
 
             panel.scrollToEnd();
             assertTrue(panel.followsTail());

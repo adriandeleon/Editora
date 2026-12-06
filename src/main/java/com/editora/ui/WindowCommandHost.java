@@ -574,6 +574,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void toggleAgentLayout() {
+        mc.toggleAgentLayout();
+    }
+
+    @Override
     public void applyAgentSupport() {
         mc.applyAgentSupport();
     }

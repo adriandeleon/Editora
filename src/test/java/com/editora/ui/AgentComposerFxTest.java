@@ -285,6 +285,53 @@ class AgentComposerFxTest {
         });
     }
 
+    private static void ctrl(AgentPanel panel, KeyCode code) {
+        TextArea in = input(panel);
+        Event.fireEvent(in, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false));
+    }
+
+    @Test
+    void theEmacsKeymapEditsThePromptAndDrivesTheListAndHistory() throws Exception {
+        com.editora.command.KeymapManager before = com.editora.command.TextInputKeymap.sharedKeymap();
+        com.editora.command.KeymapManager emacs = new com.editora.command.KeymapManager();
+        emacs.loadNamed("emacs");
+        com.editora.command.TextInputKeymap.setShared(emacs);
+        try {
+            FxTestSupport.runOnFx(() -> {
+                AgentPanel panel = panel(); // installs the keymap on the prompt
+                TextArea in = input(panel);
+                type(panel, "hello world");
+                ctrl(panel, KeyCode.A);
+                assertEquals(0, in.getCaretPosition(), "C-a: line start");
+                ctrl(panel, KeyCode.E);
+                assertEquals(in.getLength(), in.getCaretPosition(), "C-e: line end");
+                in.positionCaret(5);
+                ctrl(panel, KeyCode.K);
+                assertEquals("hello", in.getText(), "C-k: kill to the end of the line");
+
+                in.clear();
+                type(panel, "@f");
+                panel.setMentionSource((q, then) -> then.accept(List.of(FOO, FOO)));
+                type(panel, "o");
+                assertTrue(panel.suggestions().showing());
+                ctrl(panel, KeyCode.N);
+                assertEquals(1, panel.suggestions().view().getSelectionModel().getSelectedIndex(), "C-n: next row");
+                ctrl(panel, KeyCode.P);
+                assertEquals(0, panel.suggestions().view().getSelectionModel().getSelectedIndex(), "C-p: previous");
+                ctrl(panel, KeyCode.G);
+                assertFalse(panel.suggestions().showing(), "C-g: closes the list");
+
+                in.clear();
+                type(panel, "sent before");
+                key(panel, KeyCode.ENTER);
+                ctrl(panel, KeyCode.P);
+                assertEquals("sent before", in.getText(), "C-p at the start: the prompt sent before");
+            });
+        } finally {
+            com.editora.command.TextInputKeymap.setShared(before);
+        }
+    }
+
     @Test
     void aTriggerIsAnAtWordAnywhereOrASlashAtTheStart() {
         assertEquals(new AgentPanel.Trigger('@', 4, "fo"), AgentPanel.trigger("see @fo", 7));

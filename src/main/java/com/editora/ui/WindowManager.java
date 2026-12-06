@@ -277,7 +277,61 @@ public class WindowManager {
         if (shared.getPluginStore().reconcile(present)) {
             shared.savePlugins();
         }
+        installPluginLanguages(manager);
         return manager;
+    }
+
+    /**
+     * Installs the languages and language servers {@code manager}'s enabled plugins bring, beside the user's own
+     * ({@link UserLanguageFiles#installPlugins}), before the first window resolves a file's language. Off the FX thread
+     * at launch. A plugin's problems are logged here and shown on its Settings row and in each window's Message Log.
+     */
+    static void installPluginLanguages(PluginManager manager) {
+        try {
+            UserLanguageFiles.installPlugins(UserLanguageFiles.readPlugins(manager));
+            UserLanguageFiles.allPluginProblems()
+                    .forEach((id, problems) -> Logger.getLogger(WindowManager.class.getName())
+                            .warning("Plugin " + id + "'s languages: " + String.join("; ", problems)));
+        } catch (RuntimeException e) {
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Could not install the plugins' languages", e);
+        }
+    }
+
+    /**
+     * A plugin was enabled, disabled, installed, updated or removed: reads again what the enabled plugins bring (off
+     * the FX thread), installs it, and, when that changed anything, has every window take its files' languages again
+     * and start or stop the servers that came or went ({@link MainController#userLanguagesChanged}). {@code status}
+     * gets the line naming a plugin whose languages have problems.
+     */
+    public void pluginLanguagesMayHaveChanged(Consumer<String> status) {
+        PluginManager manager = pluginManager;
+        if (manager == null) {
+            return;
+        }
+        OffFx.then(
+                "plugin-languages",
+                () -> UserLanguageFiles.installPlugins(UserLanguageFiles.readPlugins(manager)),
+                answer -> {
+                    if (!Boolean.TRUE.equals(answer.value())) {
+                        return; // nothing changed (or it could not be read: the languages stay as they were)
+                    }
+                    for (Holder h : new ArrayList<>(windows)) {
+                        h.controller().userLanguagesChanged();
+                        h.controller().settingsWindow().syncPluginsCheck(); // a row's problems follow
+                    }
+                    List<String> said = new ArrayList<>();
+                    for (PluginDescriptor d : manager.descriptors()) {
+                        List<String> problems = UserLanguageFiles.pluginProblems(d.id());
+                        if (!problems.isEmpty()) {
+                            said.add(Messages.tr(
+                                    "status.plugins.languageProblems", d.displayName(), String.join("; ", problems)));
+                        }
+                    }
+                    if (!said.isEmpty()) {
+                        status.accept(String.join(" ", said));
+                    }
+                });
     }
 
     /**
@@ -1484,6 +1538,50 @@ public class WindowManager {
             target.controller().applyStartupChrome(zen, expert, simple);
         }
         target.controller().openExternalFiles(files);
+    }
+
+    /** How many times {@link #applyAgentLaunch} looks again for the project's window while it is being built. */
+    static final int AGENT_LAUNCH_TRIES = 40;
+
+    /**
+     * Applies a launch's agent request ({@code --agent}, {@code --prompt}, {@code --resume}) to the window that
+     * holds {@code project} (else the focused one), once the restored windows are built: the agent layout, then the
+     * resumed chat and the first prompt. FX thread.
+     */
+    public void applyAgentLaunch(@Nullable Path project, boolean layout, @Nullable String prompt, boolean resume) {
+        applyAgentLaunch(project, layout, prompt, resume, AGENT_LAUNCH_TRIES);
+    }
+
+    private void applyAgentLaunch(
+            @Nullable Path project, boolean layout, @Nullable String prompt, boolean resume, int triesLeft) {
+        if (restorePending()) {
+            deferredExternalLaunches.add(() -> applyAgentLaunch(project, layout, prompt, resume, triesLeft));
+            return;
+        }
+        Holder target = null;
+        if (project != null) {
+            Path want = project.toAbsolutePath().normalize();
+            for (Holder h : windows) {
+                Path root = h.controller() == null ? null : h.controller().projectRoot();
+                if (root != null && root.toAbsolutePath().normalize().equals(want)) {
+                    target = h;
+                }
+            }
+            if (target == null && triesLeft > 0) {
+                // The project's window may still be on its way (a forwarded launch opens it asynchronously).
+                javafx.animation.PauseTransition wait = new javafx.animation.PauseTransition(Duration.millis(250));
+                wait.setOnFinished(e -> applyAgentLaunch(project, layout, prompt, resume, triesLeft - 1));
+                wait.play();
+                return;
+            }
+        }
+        if (target == null) {
+            target = focusedHolder();
+        }
+        if (target != null && target.controller() != null) {
+            MainController controller = target.controller();
+            javafx.application.Platform.runLater(() -> controller.agentLaunch(layout, prompt, resume));
+        }
     }
 
     /** The currently-focused window, else the most recently built one (null when no window is open). */

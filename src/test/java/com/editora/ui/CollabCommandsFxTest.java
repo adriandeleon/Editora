@@ -113,12 +113,30 @@ class CollabCommandsFxTest {
         // Stop with the shared file in front ends its session. Ana's copy ends on later FX tasks, which can move the
         // selection: wait for it, then bring the file to front and stop in one task, so nothing runs in between.
         OnFx.until(() -> fx.controller.collab.joins().stream().allMatch(CollabJoined::isEnded), "Ana's copy has ended");
+        String[] front = new String[1];
         FxTestSupport.runOnFx(() -> {
             fx.controller.editorArea.select(fx.controller.tabFor(notes));
+            EditorBuffer active = fx.controller.activeBuffer();
+            front[0] = active == null ? "none" : active.title() + (active == notes ? " (notes.md)" : " (not notes.md)");
             registry.run("collab.stop");
         });
-        assertTrue(FxTestSupport.callOnFx(h::isStopped));
+        // CI once found the session still running: say what Stop saw in front and what it did instead.
+        String why = FxTestSupport.callOnFx(() -> "in front: " + front[0]
+                + "; joins: "
+                + fx.controller.collab.joins().stream()
+                        .map(j -> j.isEnded() ? "ended" : "live")
+                        .toList()
+                + "; hostings: " + fx.controller.collab.hostings().size());
+        assertTrue(FxTestSupport.callOnFx(h::isStopped), () -> why + "; status: " + lastStatus());
         assertFalse(FxTestSupport.callOnFx(() -> fx.controller.collab.hostings().contains(h)));
+    }
+
+    private String lastStatus() {
+        try {
+            return SaveDecisionsFxTest.lastMessage(fx);
+        } catch (Exception e) {
+            return "(unread: " + e + ")";
+        }
     }
 
     @Test

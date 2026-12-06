@@ -1,0 +1,15 @@
+{
+  "id": "gemtext",
+  "name": "Gemtext",
+  "version": "1.0.0",
+  "description": "Gemtext (.gmi), the Gemini protocol's markup: a language brought by a plugin, with no code.",
+  "languages": [
+    {
+      "id": "gemtext",
+      "name": "Gemtext",
+      "grammar": "grammars/gemtext.tmLanguage.json",
+      "extensions": ["gmi", "gemini"],
+      "indentation": "none"
+    }
+  ]
+}

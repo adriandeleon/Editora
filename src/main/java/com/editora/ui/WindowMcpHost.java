@@ -31,6 +31,11 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public void revealEditor() {
+        mc.revealEditorBesideAgent();
+    }
+
+    @Override
     public void closeBackgroundBuffer(EditorBuffer buffer) {
         javafx.scene.control.Tab tab = mc.tabFor(buffer);
         if (tab != null && !buffer.isDirty()) {

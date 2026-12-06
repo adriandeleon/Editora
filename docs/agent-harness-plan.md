@@ -259,3 +259,51 @@ same model before going further.
    the editor (7) and endurance (8) follow as the next feature PR, informed by those numbers. Docs (9)
    ship with each PR for what it adds.
 5. **Standalone `editora acp`: later.** The transport seam keeps it possible; it is not planned now.
+
+## Folded in from the "Harness Mode" proposal (2026-12-06)
+
+adl received an outside design proposal, "Editora Harness Mode" (agent-first shell, `editora --harness`).
+About 60% of it was already built by #2040–#2055. Its runtime, typed events, budgets, modes, tool cards,
+approvals, @/slash composer and rich review exist. The rest is folded in here. adl's call, 2026-12-06:
+fold in the good parts and build them in this order, as one PR.
+
+**Not taken:**
+
+- *A second shell* (`ApplicationMode` / `ShellManager` / `WorkspaceContext` pulled out of the window). It is
+  a large refactor of `App` and the main window. Editora already has layout modes (`--zen`, `--simple`,
+  `--expert`, `--diff-ui`), so the agent-first layout is one more layout of the same window. Switching
+  then keeps buffers, LSP and the running session by construction.
+- *A separate agent event stream / ACP "later".* In-process ACP (decision 1) is why the panel, write rules,
+  change sets and permissions are shared by the Editora Agent and every outside agent. It stays.
+- *Generic tool set as the pitch.* The ranking stays the editor edge above. The agent layout's on-demand
+  panes are the native ones: diagnostics, diffs, tests, debugger.
+
+**Taken, in build order (the next PR):**
+
+1. **Run and test (milestone 5, pulled forward).** The proposal's MVP check ("ask the agent to fix a
+   failing test, approve edits, run tests") cannot pass without it.
+   - `run_shell(command, timeout?)` (`run_command` already runs an Editora command): a shell command in the project folder. Always asks in Ask and
+     Edit modes, with "always allow this command prefix for this chat". Refused in Plan mode. The loop
+     saves only the buffers the agent edited before the command starts. Output capped, tail kept.
+     Stop (`session/cancel`) kills the process tree.
+   - `run_tests(target?)`: the project's test command for a class or a single test (Maven, Gradle,
+     npm/pnpm, pytest, cargo, go), the whole suite when no target is given. Same permission as a command.
+   - `test_results`: the last run's failures with messages and locations, from the Tests tool window.
+2. **Chats that survive a restart.** `session/load` instead of "Start a new chat": each chat is saved as
+   JSONL under the config dir (messages, tool calls with results, usage, title, project root). A resumed
+   chat replays the transcript into the panel. Side effects are never replayed: a tool call without a
+   recorded result is marked "interrupted" and the model is told so.
+3. **Compaction (from milestone 8).** At ~75% of the model's window: first stub out the bodies of old
+   tool results, then summarize the oldest turns with the same model. `/compact` runs it by hand.
+4. **Agent layout.** A window layout where the agent panel fills the centre. Opening a file, a diff, the
+   terminal or the tests from a tool card opens it in a split beside the chat; a command and a status-bar
+   toggle return to the normal layout. It is remembered per project. CLI: `--agent` opens a project in
+   this layout, `--prompt "…"` sends a first prompt, `--resume` reopens the project's last chat.
+
+**Later (from the proposal):** a sessions sidebar (merges with the searchable history leftover), worktree
+isolation and concurrent chats, redacting secrets from tool output, checking the DeepSeek V4 model IDs and
+prices against the official page.
+
+**Status (2026-12-06):** all four built on `feat/agent-run-resume` as one PR. Left from the proposal's list for
+later: debug the failing test (milestone 6), the sessions sidebar, worktree isolation, secret redaction, and
+`run_shell` for remote projects.

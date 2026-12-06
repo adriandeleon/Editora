@@ -7,6 +7,7 @@ import java.util.List;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.CustomServers;
+import com.editora.plugin.PluginLanguages;
 import com.editora.text.UserLanguages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,63 @@ class UserLanguageFilesTest {
 
     @AfterEach
     void nothingInstalled() {
+        UserLanguageFiles.installPlugins(List.of());
         UserLanguageFiles.install(new UserLanguageFiles.Loaded(List.of(), List.of(), List.of()));
+    }
+
+    /**
+     * The plugins' languages are installed beside yours, which win; a clash between two plugins is the later one's
+     * problem; and installing the same again changes nothing (no window re-reads its files' languages for it).
+     */
+    @Test
+    void thePluginsLanguagesAreInstalledBesideYoursAndTheirProblemsKept() {
+        UserLanguages.Language mine = new UserLanguages.Language(
+                "foo",
+                "My Foo",
+                Path.of("mine.json"),
+                "source.myfoo",
+                List.of("myfoo"),
+                List.of(),
+                null,
+                null,
+                null,
+                UserLanguages.Indentation.BRACES);
+        UserLanguageFiles.install(new UserLanguageFiles.Loaded(List.of(mine), List.of(), List.of()));
+        List<PluginLanguages.Contribution> plugins = List.of(
+                new PluginLanguages.Contribution("b", "B", List.of(lang("bar", "B", "bar")), List.of(), List.of()),
+                new PluginLanguages.Contribution(
+                        "a", "A", List.of(lang("foo", "A", "foo"), lang("baz", "A", "bar")), List.of(), List.of()));
+
+        assertTrue(UserLanguageFiles.installPlugins(plugins));
+        assertEquals("My Foo", UserLanguages.byId("foo").name(), "yours wins over the plugin's");
+        assertEquals("baz", com.editora.text.LanguageRegistry.forFileName("x.bar"), "a is first by id");
+        assertEquals("bar", UserLanguages.byId("bar").id());
+        assertEquals(List.of(), UserLanguageFiles.pluginProblems("a"));
+        assertEquals(
+                1,
+                UserLanguageFiles.pluginProblems("b").size(),
+                UserLanguageFiles.pluginProblems("b").toString());
+        assertFalse(UserLanguageFiles.installPlugins(plugins), "the same again changes nothing");
+
+        assertTrue(UserLanguageFiles.installPlugins(List.of()));
+        assertEquals(null, UserLanguages.byId("baz"));
+        assertEquals("plaintext", com.editora.text.LanguageRegistry.forFileName("x.bar"));
+        assertEquals(List.of(), UserLanguageFiles.pluginProblems("b"));
+    }
+
+    private static UserLanguages.Language lang(String id, String plugin, String extension) {
+        return new UserLanguages.Language(
+                        id,
+                        id,
+                        Path.of(id + ".json"),
+                        "source." + id,
+                        List.of(extension),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        UserLanguages.Indentation.BRACES)
+                .fromPlugin(plugin);
     }
 
     @Test

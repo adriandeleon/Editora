@@ -47,6 +47,19 @@ class SettingsLspUserFilesTest {
         assertEquals("Odin, Zig", SettingsLspPage.userLanguagesText());
     }
 
+    /** A plugin's server and language are listed with yours, each with the plugin's name. */
+    @Test
+    void aPluginsServerAndLanguageNameThePlugin() {
+        CustomServers.install(List.of(new CustomServers.Server(
+                        "foo-ls", "Foo LS", List.of("foo-ls"), Set.of("foo"), List.of(".git"), null, null, true)
+                .fromPlugin("Foo Tools", List.of("foo-ls"), Set.of("foo"))));
+        assertEquals(
+                tr("settings.lsp.pluginServer", "Foo LS", "foo", "Foo Tools"), SettingsLspPage.customServersText());
+
+        UserLanguages.install(List.of(language("foo", "Foo", Path.of("f.json")).fromPlugin("Foo Tools")));
+        assertEquals(tr("settings.lsp.pluginLanguage", "Foo", "Foo Tools"), SettingsLspPage.userLanguagesText());
+    }
+
     private static UserLanguages.Language language(String id, String name, Path grammar) {
         return new UserLanguages.Language(
                 id,

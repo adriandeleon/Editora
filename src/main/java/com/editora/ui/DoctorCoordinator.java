@@ -1270,14 +1270,22 @@ final class DoctorCoordinator {
                 // Enabled, but not run: it is not what the user agreed to. The Settings row's pill says the same.
                 problem = tr("settings.plugins.changedPill");
             }
+            boolean languagesOnly = false;
+            List<String> languageProblems = UserLanguageFiles.pluginProblems(d.id());
+            if (problem == null && !languageProblems.isEmpty()) {
+                // It runs, but some of its languages or servers could not be used: a warning, as on its Settings row.
+                problem = tr("settings.plugins.languageProblems", String.join("; ", languageProblems));
+                languagesOnly = true;
+            }
             if (problem == null) {
                 continue;
             }
             DoctorCheck row = DoctorCheck.checking("plugin:" + d.id(), "plugins", d.displayName(), d.id())
                     .withSettings("plugins");
-            boolean slow = d.loadError() == null
-                    && runtime != null
-                    && runtime.kind() == PluginDescriptor.LoadProblem.Kind.SLOW_START;
+            boolean slow = languagesOnly
+                    || (d.loadError() == null
+                            && runtime != null
+                            && runtime.kind() == PluginDescriptor.LoadProblem.Kind.SLOW_START);
             rows.add(terminal(slow ? row.warn(problem, "") : row.missing("doctor.tip.pluginProblem", problem)));
         }
         return rows;
@@ -1389,11 +1397,16 @@ final class DoctorCoordinator {
     private DoctorService.CheckSpec serverRow(String serverId, Needs needs) {
         List<String> argv = ops.lspServerArgv(serverId);
         Path config = host.configDir();
-        boolean custom = CustomServers.byId(serverId) != null;
+        CustomServers.Server customServer = CustomServers.byId(serverId);
+        boolean custom = customServer != null;
         DoctorCheck row = DoctorCheck.checking(
                         "lsp." + serverId, "lsp", serverLabel(serverId), shownCommand(argv, config))
-                // the page's Language picker on this server's card; a server of the user's: its file
-                .withSettings(custom ? CUSTOM_SERVERS_SETTINGS : "lsp:" + serverId);
+                // the page's Language picker on this server's card; a server of the user's: its file; a plugin's:
+                // the Plugins page, where it is switched off
+                .withSettings(
+                        customServer == null
+                                ? "lsp:" + serverId
+                                : customServer.plugin() != null ? "plugins" : CUSTOM_SERVERS_SETTINGS);
         DoctorCheck.Install install = installKindFor(serverId);
         // a command other than the default (the default text is not the user's own)
         boolean configured = ops.lspServerCommandSet(serverId);
@@ -1954,12 +1967,14 @@ final class DoctorCoordinator {
     /** Display label for an LSP server id (the install catalog's names, e.g. {@code json} → "JSON"). */
     private static String serverLabel(String serverId) {
         CustomServers.Server custom = CustomServers.byId(serverId);
-        return custom != null
-                ? tr(
-                        "doctor.label.customServer",
-                        custom.name(),
-                        String.join(", ", custom.languages().stream().sorted().toList()))
-                : tr("install.lang." + serverId);
+        if (custom == null) {
+            return tr("install.lang." + serverId);
+        }
+        String languages =
+                String.join(", ", custom.languages().stream().sorted().toList());
+        return custom.plugin() != null
+                ? tr("doctor.label.pluginServer", custom.name(), languages, custom.plugin())
+                : tr("doctor.label.customServer", custom.name(), languages);
     }
 
     /** The Settings… key of a row for one of the user's own servers: it opens {@code language-servers.json}. */

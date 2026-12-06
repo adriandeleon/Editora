@@ -40,6 +40,7 @@ com/editora/editor/structured/PomPreview.java	label	setOnMouseClicked	a pom prev
 com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom preview link jumps to its line in the XML; pom.toggleView shows the XML, reached with nav.goToLine
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
+com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)
 com/editora/ui/AgentSuggestions.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter or Tab in the Agent prompt chooses the selected row, as the click does
 com/editora/ui/BookmarksPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/BranchPopup.java	more	setOnMouseClicked	a Button (a Control)

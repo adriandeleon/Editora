@@ -664,6 +664,11 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public long lastTestRunStart() {
+        return mcpBridge.lastTestRunStart();
+    }
+
+    @Override
     public DebugState debugState() {
         return mcpBridge.debugState();
     }
@@ -1822,6 +1827,71 @@ public class MainController implements McpBridge {
     // --- AI Agent (an embedded ACP agent — Claude Code etc. — in the chat tool window) -------------
 
     final AgentCoordinator agentCoordinator = new AgentCoordinator(coordinatorHost, new AgentOpsHost(this));
+
+    // --- the agent layout: the chat fills the window, the editor comes on demand ----------------------
+
+    /** Whether the agent layout is on: the AI Agent tool window holds the whole window (it is maximized). */
+    boolean agentLayoutOn() {
+        return agentToolWindow != null && toolWindows.isMaximized(agentToolWindow);
+    }
+
+    /**
+     * {@code view.agentLayout}: the AI Agent window takes the whole window, or hands the room back. The choice is
+     * the tool window's own maximized state, so it is remembered with the project like any tool window's.
+     */
+    void toggleAgentLayout() {
+        setAgentLayout(!agentLayoutOn());
+    }
+
+    /** Turns the agent layout on or off; says why when the AI Agent is off. */
+    void setAgentLayout(boolean on) {
+        if (agentToolWindow == null || !agentCoordinator.isEnabled()) {
+            setStatus(tr("status.agentLayout.agentOff"));
+            return;
+        }
+        if (on) {
+            if (agentCoordinator.isDetached()) {
+                setStatus(tr("status.agentLayout.detached"));
+                return;
+            }
+            toolWindows.open(agentToolWindow, true);
+            toolWindows.setMaximized(agentToolWindow, true);
+            setStatus(tr("status.agentLayout.on"));
+        } else {
+            toolWindows.setMaximized(agentToolWindow, false);
+            setStatus(tr("status.agentLayout.off"));
+        }
+    }
+
+    /**
+     * A file is being shown for the user (the agent showed one, a tool card or Review opened one): in the agent
+     * layout the editor comes back beside the chat, which stays open. A no-op otherwise. FX thread.
+     */
+    void revealEditorBesideAgent() {
+        if (agentLayoutOn()) {
+            toolWindows.setMaximized(agentToolWindow, false);
+        }
+    }
+
+    /**
+     * What a launch asked of the agent ({@code --agent}, {@code --prompt}, {@code --resume}): the agent layout, a
+     * first prompt, or the project's last chat reopened. FX thread.
+     */
+    void agentLaunch(boolean layout, @Nullable String prompt, boolean resume) {
+        if (!agentCoordinator.isEnabled()) {
+            setStatus(tr("status.agentLayout.agentOff"));
+            return;
+        }
+        if (layout || prompt != null || resume) {
+            setAgentLayout(true);
+        }
+        Runnable send = prompt == null || prompt.isBlank() ? null : () -> agentCoordinator.sendPrompt(prompt);
+        if (resume) {
+            agentCoordinator.resumeLatest(projectRoot(), send);
+        } else if (send != null) {
+            send.run();
+        }
+    }
 
     /** Applies the AI Agent feature gate: tears down a disabled agent + re-gates its tool window. */
     void applyAgentSupport() {

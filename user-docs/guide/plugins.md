@@ -90,6 +90,13 @@ updating, enabling, disabling or removing a plugin takes effect at the next
 start. A running plugin's jar stays open, so its update or removal is applied at
 the next start, before anything loads.
 
+A plugin's [languages and language servers](#languages-and-language-servers)
+are the exception: they follow at once, in every window. Enabling or installing
+it gives open files of its extensions its language and starts its server when
+one is needed; disabling or removing it makes them plain text (or Editora's own
+language) again and stops its server. An update that waits for a restart keeps
+the running version's languages until then.
+
 Each row in **Installed Plugins** says what a restart will change, with a
 **Restart Now** button beside it:
 
@@ -110,8 +117,11 @@ Each row in **Installed Plugins** says what a restart will change, with a
   plugin with its checkbox, version, id, **Remove**, any pending restart, and
   any problem. A plugin whose `plugin.json` cannot be read is listed with the
   reason (and the line and column where reading stopped, when known) and cannot
-  be ticked; the parser's own text is shown under it. Rows are greyed while
-  **Enable plugins** is off.
+  be ticked; the parser's own text is shown under it. A language or language
+  server of the plugin that could not be used (a grammar it cannot read, a path
+  outside its folder, a language another plugin brings first) is named under its
+  row too, and in the Message Log; its other languages and contributions still
+  load. Rows are greyed while **Enable plugins** is off.
 - **Browse & Install**: **Browse plugins…**, **Install from file…**, the
   **Registry URL**, and **Require a signed registry**.
 
@@ -157,9 +167,10 @@ from, and that you agreed to it.
   consent given to the plugin whose id it copied.
 - **Consent belongs to what you were shown.** `plugins.json` stores a
   fingerprint of the disclosure with each consent: the main class, the names of
-  the jars, each command, and each chord, but not the name or version. A plugin
+  the jars, each command, each chord, and each language and language server (its
+  command and languages), but not the name or version. A plugin
   whose disclosure differs from what you agreed to (an update that adds code, a
-  command or a chord) does not load; its row says **Changed since you enabled
+  command, a chord, a language or a server) does not load; its row says **Changed since you enabled
   it**, and ticking it shows the new disclosure. A release that only changes its
   version keeps your consent. Entries of plugins whose folder is gone are
   dropped at start, so a stale consent cannot arm whatever appears under that
@@ -185,6 +196,10 @@ The dialog lists:
   hides a group of multi-key shortcuts (such as `C-c C-h` hiding `C-c C-h p`)
   or that can never fire because a shorter chord runs first (such as
   `C-c C-e` when `C-c` is Copy) says so;
+- each **language server**, with its exact command line and the languages it
+  serves: a server is a program, started when you open a file of its languages;
+- each **language**, with its extensions, file names and grammar file. A grammar
+  is data, not code;
 - whether it adds snippets or file templates.
 
 Text from the manifest is escaped (line breaks, tabs, control and
@@ -210,6 +225,11 @@ A plugin can:
   overrides both.
 - **Run external tools** (formatters, task runners) via a subprocess. What a
   declared command prints is shown in the status bar and the Message Log.
+- **Bring a language**: a TextMate grammar with its extensions, comment tokens
+  and indentation, and a language server for it, as you can with
+  [your own languages](/docs/languages#languages-of-your-own) and
+  [servers](/docs/lsp#language-servers-of-your-own). See
+  [Languages and language servers](#languages-and-language-servers).
 
 A plugin's commands and tool windows are always in its own namespace: their ids
 are `plugin.<id>.<name>`, so a plugin cannot replace a built-in command or
@@ -245,6 +265,53 @@ chords in every keymap; `keymaps` gives the chords for one keymap only
 A bare command name (`insertStamp`) is the plugin's own command; a dotted id is
 a built-in. Chords mean different things per keymap (`C-c` copies in CUA but
 starts a prefix in Emacs), so one flat map rarely suits them all.
+
+### Languages and language servers
+
+A plugin brings languages with `"languages"` and language servers with
+`"languageServers"` in its `plugin.json`, each entry written as in
+[`languages.json`](/docs/languages#languages-of-your-own) and
+[`language-servers.json`](/docs/lsp#language-servers-of-your-own). No code is
+needed:
+
+```json
+{
+  "id": "gemtext",
+  "name": "Gemtext",
+  "version": "1.0.0",
+  "languages": [
+    {
+      "id": "gemtext",
+      "name": "Gemtext",
+      "grammar": "grammars/gemtext.tmLanguage.json",
+      "extensions": ["gmi", "gemini"],
+      "indentation": "none"
+    }
+  ],
+  "languageServers": [
+    { "id": "gemini-ls", "command": ["bin/gemini-ls", "--stdio"], "languages": ["gemtext"] }
+  ]
+}
+```
+
+- A `grammar` is a path inside the plugin's folder. An absolute path, a `..`
+  and a link that leads out of the folder are refused.
+- A server's `command` is a program on your `PATH` (`"zls"`), a path to one
+  (`"/usr/bin/zls"`), or one the plugin ships, as a path relative to its folder
+  (`"bin/gemini-ls"`), which must stay inside it.
+- A plugin adds languages; it cannot replace Editora's. Its language may not take
+  the id or the grammar scope of one of Editora's, nor an extension or file name
+  Editora gives another language, and its server may not take a language one of
+  Editora's servers serves.
+- Your own entries win: a language, extension, file name or server id of yours
+  replaces the plugin's. Of two plugins that bring the same language id,
+  extension, file name or server, the first by plugin id has it, and the other's
+  row says so.
+- Older Editoras ignore these fields: such a plugin loads there without its
+  languages. They do not need a newer `apiVersion`.
+
+The repository's [`examples/gemtext-plugin`](https://github.com/adriandeleon/Editora/tree/master/examples/gemtext-plugin)
+is a plugin with one grammar and nothing else.
 
 A Java plugin's `start` runs on the JavaFX thread as each window opens, so it
 must return quickly. Editora times it: one that takes 250 ms or more is named in

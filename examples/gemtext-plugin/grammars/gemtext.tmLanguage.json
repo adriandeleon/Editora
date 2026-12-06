@@ -1,0 +1,26 @@
+{
+  "name": "Gemtext",
+  "scopeName": "text.gemini",
+  "fileTypes": ["gmi", "gemini"],
+  "patterns": [
+    { "include": "#preformatted" },
+    { "match": "^(#{1,3})\\s.*$", "name": "markup.heading.gemini" },
+    {
+      "match": "^(=>)\\s*(\\S+)(\\s+.*)?$",
+      "captures": {
+        "1": { "name": "keyword.operator.link.gemini" },
+        "2": { "name": "markup.underline.link.gemini" },
+        "3": { "name": "string.other.link.description.gemini" }
+      }
+    },
+    { "match": "^\\*\\s.*$", "name": "markup.list.unnumbered.gemini" },
+    { "match": "^>.*$", "name": "markup.quote.gemini" }
+  ],
+  "repository": {
+    "preformatted": {
+      "begin": "^```.*$",
+      "end": "^```.*$",
+      "name": "markup.raw.block.gemini"
+    }
+  }
+}

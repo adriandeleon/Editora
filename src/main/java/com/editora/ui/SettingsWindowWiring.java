@@ -26,6 +26,7 @@ final class SettingsWindowWiring {
                 mc.pluginCoordinator::uninstall,
                 mc.pluginCoordinator::enableFromSettings,
                 mc.pluginCoordinator::disableFromSettings);
+        settingsWindow.setOnPluginsReloaded(mc.pluginCoordinator::languagesMayHaveChanged);
         settingsWindow.setDictionaryActions(
                 mc::openTechnicalDictionary, mc::openPersonalDictionary); // Spell Check file links
         settingsWindow.setInstallActions(mc.installCoordinator::installSettingsKey); // Settings "Install…" buttons
