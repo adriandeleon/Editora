@@ -353,6 +353,31 @@ class InstallServiceDownloadTest {
         return config.resolve("plugins/lsp/maven");
     }
 
+    /** A bundle that fails part-way says which steps did install, so they can be put to use (M19). */
+    @Test
+    void aFailedStepLeavesTheStepsBeforeItListedAsInstalled() throws IOException {
+        web.serve("https://open-vsx.org/probe-ok.zip", TestArchives.zip("probe.jar", "x"));
+        web.status("https://open-vsx.org/probe-missing.zip", 404);
+        Step ok = zipFrom("https://open-vsx.org/probe-ok.zip");
+        Step missing = new Step(
+                "probe-2",
+                Kind.JVM_LSP_ZIP,
+                Set.of(),
+                null,
+                null,
+                null,
+                null,
+                "https://open-vsx.org/probe-missing.zip",
+                false,
+                "plugins/lsp/probe2",
+                null);
+
+        InstallService.Result result = install(List.of(ok, missing));
+
+        assertFalse(result.ok());
+        assertEquals(List.of("probe"), result.completed());
+    }
+
     @Test
     void aMissingDownloadIsReportedWithItsStatusAndInstallsNothing() {
         web.status(InstallCatalog.LEMMINX_MAVEN_ZIP_URL, 404);
@@ -360,7 +385,11 @@ class InstallServiceDownloadTest {
         InstallService.Result result = install(mavenPom());
 
         assertFalse(result.ok());
-        assertEquals("HTTP 404 for " + InstallCatalog.LEMMINX_MAVEN_ZIP_URL, result.message());
+        assertEquals(
+                com.editora.i18n.Messages.tr(
+                        "install.error.http", 404, InstallService.hostOf(InstallCatalog.LEMMINX_MAVEN_ZIP_URL)),
+                result.message(),
+                "said in the user's language, with the host (U11)");
         assertNull(result.installedCommand());
         assertFalse(Files.exists(config.resolve("plugins")), "not even an empty folder is left");
     }
@@ -373,7 +402,7 @@ class InstallServiceDownloadTest {
         InstallService.Result result = install(mavenPom());
 
         assertFalse(result.ok());
-        assertTrue(result.message().contains("HTTP 503"), result.message());
+        assertTrue(result.message().contains("503"), result.message());
         assertEquals(List.of("lemminx.jar", "old-only.jar"), names(dest));
         assertEquals("v1", Files.readString(dest.resolve("lemminx.jar")));
     }

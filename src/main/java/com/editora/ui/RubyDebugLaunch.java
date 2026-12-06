@@ -56,7 +56,7 @@ final class RubyDebugLaunch {
             return false;
         }
         if (!d.debugEffectiveFor("ruby", file)) {
-            d.host.setStatus(d.unavailableMessage("ruby", file));
+            d.sayUnavailable("ruby", file);
             return true;
         }
         int caret = DebugCoordinator.caretLine(b);

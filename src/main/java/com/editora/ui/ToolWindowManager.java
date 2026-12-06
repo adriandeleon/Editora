@@ -122,6 +122,8 @@ public class ToolWindowManager {
 
     private final Map<ToolWindow, Button> stripeButtons = new HashMap<>();
     private final Map<ToolWindow, Region> panels = new HashMap<>();
+    /** Tool windows shown without their header (title, float, maximize, close): the agent layout's chat. */
+    private final Set<ToolWindow> headerless = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Tool windows hidden by context rather than user preference (e.g. the Commit window outside a Git
      *  repo). Transient — never persisted, so it doesn't clobber the user's show/hide setting. */
     private final Set<ToolWindow> unavailable = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -921,6 +923,7 @@ public class ToolWindowManager {
         }
         ToolWindowPanel panel =
                 new ToolWindowPanel(tw, () -> close(tw), () -> toggleMaximized(tw), () -> toggleFloating(tw));
+        panel.setHeaderShown(!headerless.contains(tw));
         panels.put(tw, panel);
         markStripeOpen(tw, true);
         floatOut(tw);
@@ -1059,6 +1062,7 @@ public class ToolWindowManager {
         boolean wasEmpty = open.isEmpty();
         ToolWindowPanel panel =
                 new ToolWindowPanel(tw, () -> close(tw), () -> toggleMaximized(tw), () -> toggleFloating(tw));
+        panel.setHeaderShown(!headerless.contains(tw));
         panels.put(tw, panel);
         open.add(tw);
         rebuildSide(side);
@@ -1346,10 +1350,15 @@ public class ToolWindowManager {
         if (idx < 0 || divider < 0 || divider >= outer.getDividers().size()) {
             return;
         }
+        if (maximizedSplit == outer) {
+            rememberRestorePosition(divider, pos); // where it goes back to; the maximize keeps the split
+            return;
+        }
         outer.setDividerPosition(divider, pos);
         Platform.runLater(() -> {
             if (sideContainers.get(side) == container
-                    && divider < outer.getDividers().size()) {
+                    && divider < outer.getDividers().size()
+                    && maximizedSplit != outer) {
                 outer.setDividerPosition(divider, pos);
             }
         });
@@ -1366,7 +1375,14 @@ public class ToolWindowManager {
             // size through any later window resize, a start-up maximize included.
             double pos =
                     ToolWindowFit.positionFor(rememberedPixels(tw), splitExtent(side), side == ToolWindow.Side.LEFT);
-            outer.setDividerPosition(dividerIdx, pos == ToolWindowFit.NO_CHANGE ? fraction : pos);
+            double at = pos == ToolWindowFit.NO_CHANGE ? fraction : pos;
+            if (maximizedSplit == outer) {
+                // Opened and maximized in one step (the agent layout, a window restored maximized): this is where
+                // it goes back to, not where it is now; the maximize keeps the split.
+                rememberRestorePosition(dividerIdx, at);
+                return;
+            }
+            outer.setDividerPosition(dividerIdx, at);
             // A pulse later, so the fit sees the panel at its remembered width rather than the previous
             // layout's — a SplitPane only settles a position on a layout pass.
             if (firstOpen && side != ToolWindow.Side.BOTTOM) {
@@ -1394,6 +1410,26 @@ public class ToolWindowManager {
      */
     public @Nullable ToolWindow maximizeTarget() {
         return ToolWindowMaximize.pick(isOpen(activeToolWindow) ? activeToolWindow : null, getOpenToolWindows());
+    }
+
+    /** Whether {@code tw} is available here (a context gate, not the user's stripe choice: Git outside a repo is not). */
+    public boolean isAvailable(@Nullable ToolWindow tw) {
+        return tw != null && !unavailable.contains(tw);
+    }
+
+    /**
+     * Shows or hides {@code tw}'s header (its title and its float, maximize and close buttons), now and whenever it
+     * opens: the agent layout's chat has a header of its own.
+     */
+    public void setHeaderShown(ToolWindow tw, boolean shown) {
+        if (shown) {
+            headerless.remove(tw);
+        } else {
+            headerless.add(tw);
+        }
+        if (panels.get(tw) instanceof ToolWindowPanel p) {
+            p.setHeaderShown(shown);
+        }
     }
 
     /** True while this tool window is the one expanded over its split. */
@@ -1498,6 +1534,41 @@ public class ToolWindowManager {
         return true;
     }
 
+    /**
+     * Pushes the maximized window's split to its ends again, after a relayout that may have moved them (the window's
+     * chrome changing in the same pulse as the maximize left the panel narrow). Nothing is remembered: the window was
+     * already maximized. A no-op when {@code tw} is not the maximized one.
+     */
+    public void reassertMaximized(@Nullable ToolWindow tw) {
+        if (tw == null || maximized != tw || maximizedSplit == null) {
+            return;
+        }
+        SplitPane split = maximizedSplit;
+        Region container = sideContainers.get(currentSide(tw));
+        if (container == null) {
+            return;
+        }
+        double[] positions = ToolWindowMaximize.positions(
+                split.getItems().size(), split.getItems().indexOf(container));
+        if (positions.length == split.getDividers().size()) {
+            split.setDividerPositions(positions);
+        }
+    }
+
+    /**
+     * Puts a docked window's side back at its remembered size, after a relayout that left it where a maximize had it
+     * (the window's chrome coming back in the same pulse as the restore). A no-op for a closed, floating or maximized
+     * window.
+     */
+    public void reassertDocked(@Nullable ToolWindow tw) {
+        if (tw == null || !isOpen(tw) || isFloating(tw) || maximized != null) {
+            return;
+        }
+        ToolWindow.Side side = currentSide(tw);
+        double pos = ToolWindowFit.positionFor(rememberedPixels(tw), splitExtent(side), side == ToolWindow.Side.LEFT);
+        applyOuterDividerPosition(side, pos == ToolWindowFit.NO_CHANGE ? dividerFor(tw, side) : pos);
+    }
+
     /** Expands the tool window over its whole split, or hands the space back if it already holds it. */
     public void toggleMaximized(ToolWindow tw) {
         setMaximized(tw, !isMaximized(tw));
@@ -1547,6 +1618,14 @@ public class ToolWindowManager {
         }
         split.setDividerPositions(positions);
         setPanelMaximized(tw, true);
+    }
+
+    /** Sets where divider {@code index} of the maximized split goes back to when the maximize ends. */
+    private void rememberRestorePosition(int index, double position) {
+        double[] positions = maximizedRestorePositions;
+        if (positions != null && index >= 0 && index < positions.length) {
+            positions[index] = position;
+        }
     }
 
     /**
@@ -1978,6 +2057,9 @@ public class ToolWindowManager {
      * the scrollbar back.
      */
     private void fitToContent(@Nullable Region panel, int dividerIdx, boolean leftSide) {
+        if (maximizedSplit == hSplit) {
+            return; // a maximized window has the room; its fit is for when it is docked again
+        }
         if (panel == null
                 || dividerIdx < 0
                 || dividerIdx >= hSplit.getDividers().size()

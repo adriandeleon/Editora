@@ -193,7 +193,7 @@ class DoctorPaneBehaviorFxTest {
         DoctorCheck loop = DoctorCheck.checking("lsp.bash", "lsp", "Bash / Shell", "bash-language-server start")
                 .withInstall(DoctorCheck.Install.SERVER, "bash")
                 .warn("/x/bash-language-server", "doctor.tip.serverCrashLoop");
-        int[] restarts = {0};
+        List<String> restarted = new java.util.concurrent.CopyOnWriteArrayList<>();
         Shown s = FxTestSupport.callOnFx(() -> {
             DoctorPane pane = new DoctorPane(new DoctorPane.Actions() {
                 @Override
@@ -206,8 +206,8 @@ class DoctorPaneBehaviorFxTest {
                 public void openSettings(String settingsKey) {}
 
                 @Override
-                public void restartServers() {
-                    restarts[0]++;
+                public void restartServer(DoctorCheck check) {
+                    restarted.add(check.id()); // that server alone, not every one (U1)
                 }
             });
             pane.setChecks(List.of(loop, gitOk()));
@@ -221,10 +221,10 @@ class DoctorPaneBehaviorFxTest {
         try {
             Button restart = FxTestSupport.callOnFx(() -> button(row(s.pane(), "lsp.bash"), "restart"));
             assertNotNull(restart, "Restart is offered");
-            assertEquals(tr("doctor.action.restartServers"), restart.getText());
+            assertEquals(tr("doctor.action.restartServer"), restart.getText());
             assertNotNull(FxTestSupport.callOnFx(() -> button(row(s.pane(), "lsp.bash"), "install")), "Install… too");
             FxTestSupport.runOnFx(restart::fire);
-            assertEquals(1, restarts[0]);
+            assertEquals(List.of("lsp.bash"), restarted);
         } finally {
             FxTestSupport.runOnFx(s.stage()::hide);
         }

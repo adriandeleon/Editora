@@ -375,6 +375,9 @@ final class WindowCommandRegistrar {
         /** {@code view.agentLayout}: the AI Agent window takes the whole window, or hands the room back. */
         void toggleAgentLayout();
 
+        /** {@code agent.focusChat}: the AI Agent's prompt has the keyboard; in the agent layout the chat is alone. */
+        void focusAgentChat();
+
         void applyAgentSupport();
 
         AiCoordinator aiCoordinator();
@@ -1085,6 +1088,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("lsp.trustProjectSettings", host.lspCoordinator()::trustProjectSettings));
         host.registry().register(Command.of("debug.toggleAdapter", host.debugCoordinator()::chooseAdapterToggle));
         host.registry().register(Command.of("debug.setAdapterPath", host.debugCoordinator()::chooseAdapterPath));
+        host.registry().register(Command.of("debug.showAdapterLog", host.debugCoordinator()::showAdapterLog));
         host.registry()
                 .register(Command.of(
                         "install.javaSupport",
@@ -1108,6 +1112,9 @@ final class WindowCommandRegistrar {
                 .register(Command.of(
                         "install.shellTools", () -> host.installCoordinator().installShellTools()));
         host.registry().register(Command.of("install.languageServer", host::chooseInstallServer));
+        host.registry()
+                .register(Command.of(
+                        "install.cancel", () -> host.installCoordinator().cancelInstall()));
         // The project's JDK, Maven, Gradle, sbt and GraalVM (jkit.toml, .sdkmanrc, .editora/settings.json), and every
         // jkit command (jkit-project.dev).
         host.registry()
@@ -1600,6 +1607,7 @@ final class WindowCommandRegistrar {
                                         })));
         host.registry().register(Command.of("tool.agent", host.agentCoordinator()::toggleToolWindow));
         host.registry().register(Command.of("view.agentLayout", host::toggleAgentLayout));
+        host.registry().register(Command.of("agent.focusChat", host::focusAgentChat));
         host.registry().register(Command.of("agent.newSession", host.agentCoordinator()::newSession));
         // Whether the AI Agent's next session gets Editora's own MCP tools (while the MCP server is on).
         host.registry()
@@ -3060,6 +3068,11 @@ final class WindowCommandRegistrar {
                 .register(Command.of("lsp.pickColor", () -> host.ifLsp(host.lspCoordinator()::pickColorAtCaret)));
         host.registry()
                 .register(Command.of("lsp.restartServers", () -> host.ifLsp(host.lspCoordinator()::restartServers)));
+        host.registry()
+                .register(
+                        Command.of("lsp.restartServer", () -> host.ifLsp(host.lspCoordinator()::chooseServerRestart)));
+        host.registry()
+                .register(Command.of("lsp.showServerLog", () -> host.ifLsp(host.lspCoordinator()::chooseServerLog)));
         // The user's own servers (language-servers.json) and languages (languages.json, grammars/).
         host.registry()
                 .register(Command.of(

@@ -37,7 +37,7 @@ final class RemoteAttachLaunch {
 
     void attach() {
         if (!d.debugSupportEnabled()) {
-            d.host.setStatus(d.unavailableMessage("cpp", null));
+            d.sayUnavailable("cpp", null);
             return;
         }
         d.host.promptText(tr("debug.remote.title"), tr("debug.remote.addressPrompt"), lastAddress, input -> {

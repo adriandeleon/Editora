@@ -883,6 +883,7 @@ public class MainController implements McpBridge {
         this.statusBar = new StatusBar(this::activeBuffer, registry, config::getSettings);
         statusBar.setOnOpenDoctor(welcome::showDoctor); // the message log's "Open Doctor"
         this.vim = new VimSupport(this);
+        statusBar.setOnLspClicked(() -> lspCoordinator.showStatusMenu(statusBar.lspSegmentNode())); // U3
         statusBar.setOnHttpEnvironmentClicked(
                 () -> httpClient.showEnvironmentMenu(activeBuffer(), statusBar.httpEnvSegmentNode(), Side.TOP));
         this.breadcrumb = new FileBreadcrumb(fileWorkflows::openPath, this::windowProjectRoot);
@@ -1474,6 +1475,7 @@ public class MainController implements McpBridge {
         toolWindows.setAvailable(agentToolWindow, agentCoordinator.isEnabled());
         updateBufferToolWindows(); // hide buffer-only windows until there's an actionable buffer (no Welcome flash)
         toolWindows.setStateListener((tw, opened) -> {
+            agentLayout.toolWindowChanged(tw, opened);
             if (tw == searchToolWindow) {
                 findInFilesButton.pseudoClassStateChanged(OPEN, opened);
             }
@@ -1870,49 +1872,32 @@ public class MainController implements McpBridge {
 
     final AgentCoordinator agentCoordinator = new AgentCoordinator(coordinatorHost, new AgentOpsHost(this));
 
-    // --- the agent layout: the chat fills the window, the editor comes on demand ----------------------
+    // --- the agent layout: the chat fills the window, files and tool windows come beside it on demand ---------
 
-    /** Whether the agent layout is on: the AI Agent tool window holds the whole window (it is maximized). */
+    /** View: Agent Layout for this window (see {@link AgentLayout}). */
+    final AgentLayout agentLayout = new AgentLayout(this);
+
+    /** Whether the agent layout is on in this window. */
     boolean agentLayoutOn() {
-        return agentToolWindow != null && toolWindows.isMaximized(agentToolWindow);
+        return agentLayout.on();
     }
 
-    /**
-     * {@code view.agentLayout}: the AI Agent window takes the whole window, or hands the room back. The choice is
-     * the tool window's own maximized state, so it is remembered with the project like any tool window's.
-     */
+    /** {@code view.agentLayout}: turns the agent layout on or off. */
     void toggleAgentLayout() {
-        setAgentLayout(!agentLayoutOn());
+        agentLayout.toggle();
     }
 
     /** Turns the agent layout on or off; says why when the AI Agent is off. */
     void setAgentLayout(boolean on) {
-        if (agentToolWindow == null || !agentCoordinator.isEnabled()) {
-            setStatus(tr("status.agentLayout.agentOff"));
-            return;
-        }
-        if (on) {
-            if (agentCoordinator.isDetached()) {
-                setStatus(tr("status.agentLayout.detached"));
-                return;
-            }
-            toolWindows.open(agentToolWindow, true);
-            toolWindows.setMaximized(agentToolWindow, true);
-            setStatus(tr("status.agentLayout.on"));
-        } else {
-            toolWindows.setMaximized(agentToolWindow, false);
-            setStatus(tr("status.agentLayout.off"));
-        }
+        agentLayout.set(on);
     }
 
     /**
      * A file is being shown for the user (the agent showed one, a tool card or Review opened one): in the agent
-     * layout the editor comes back beside the chat, which stays open. A no-op otherwise. FX thread.
+     * layout the editor comes beside the chat, which stays open. A no-op otherwise. FX thread.
      */
     void revealEditorBesideAgent() {
-        if (agentLayoutOn()) {
-            toolWindows.setMaximized(agentToolWindow, false);
-        }
+        agentLayout.revealEditor();
     }
 
     /**
@@ -1946,6 +1931,7 @@ public class MainController implements McpBridge {
             // Keep the stripe hidden while the panel is popped out into its own window (else re-opening the
             // dock would yank the panel node out of the floating window).
             toolWindows.setAvailable(agentToolWindow, agentCoordinator.isEnabled() && !agentCoordinator.isDetached());
+            agentLayout.reconcile(); // off with the agent; a window saved in the layout opens with the chat alone
         }
     }
 

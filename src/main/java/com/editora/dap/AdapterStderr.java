@@ -25,6 +25,14 @@ final class AdapterStderr {
 
     private final ArrayDeque<String> lines = new ArrayDeque<>();
 
+    /** Everything the adapter wrote, bounded more loosely than {@link #lines}, for the adapter log (U2). */
+    private final com.editora.process.LineRing full = new com.editora.process.LineRing(2_000);
+
+    /** Everything kept of what the adapter wrote ({@link #full}). */
+    String fullText() {
+        return full.text();
+    }
+
     /** Counted down when the stream has ended: everything the adapter wrote is in {@link #lines}. */
     private final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
 
@@ -60,6 +68,7 @@ final class AdapterStderr {
         String text = line.contains("<<") ? erlangText(line) : line;
         String kept = text.length() > MAX_LINE_CHARS ? text.substring(0, MAX_LINE_CHARS) + "…" : text;
         LOG.log(Level.FINE, "debug adapter: {0}", kept);
+        full.add("stderr", text); // all of it, for Show Debug Adapter Log (U2)
         synchronized (lines) {
             lines.addLast(kept);
             while (lines.size() > MAX_LINES) {

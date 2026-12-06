@@ -243,6 +243,14 @@ final class LspCoordinator {
         /** Sets (or clears, when {@code null}) the status-bar {@code LSP: <server>} segment label. */
         void setStatusBarLsp(@Nullable String label);
 
+        /** As {@link #setStatusBarLsp}, with the server's state after its name and whether it is a problem (U3). */
+        default void setStatusBarLsp(@Nullable String label, @Nullable String state, boolean problem) {
+            setStatusBarLsp(label);
+        }
+
+        /** Opens Settings at {@code serverId}'s card. */
+        default void openServerSettings(String serverId) {}
+
         /** Shows/hides the Problems tool-window stripe button (active file is server-managed). */
         void setProblemsAvailable(boolean available);
 
@@ -418,6 +426,9 @@ final class LspCoordinator {
 
     final HtmlLspAids html; // HTML links, the markup check and colour swatches
     final EslintCoordinator eslint; // a JS/TS project's own ESLint: problems, fixes, Fix All
+    /** Plugins' decorators (plugin API level 2): their problems join the server's here. */
+    final PluginDecorations pluginDecorations;
+
     final JsFormatCoordinator jsFormat; // its Prettier/Biome for Format Document, and JS/TS actions on save (F)
     /** Definition, references, implementations, hierarchies, workspace symbols and library-source tabs. */
     final LspNavigation navigation;
@@ -492,6 +503,32 @@ final class LspCoordinator {
         projectScope.addChangeListener(
                 () -> html.applySettings(projectSettings().getHtml()));
         this.eslint = new EslintCoordinator(this, host, ops);
+        this.pluginDecorations = new PluginDecorations(new PluginDecorations.Ops() {
+            @Override
+            public @Nullable EditorBuffer activeBuffer() {
+                return host.activeBuffer();
+            }
+
+            @Override
+            public void forEachBuffer(java.util.function.Consumer<EditorBuffer> action) {
+                host.forEachBuffer(action);
+            }
+
+            @Override
+            public java.util.Set<String> switchedOff() {
+                return java.util.Set.copyOf(host.settings().getPluginDecorationsOff());
+            }
+
+            @Override
+            public void problemsChanged(EditorBuffer buffer) {
+                pluginProblemsChanged(buffer);
+            }
+
+            @Override
+            public void error(String message) {
+                host.setError(message);
+            }
+        });
         this.jsFormat = new JsFormatCoordinator(this, host, lspManager, ops, eslint);
         this.navigation = new LspNavigation(host, lspManager, ops, new LspNavigation.Host() {
             @Override
@@ -1303,7 +1340,7 @@ final class LspCoordinator {
      * TypeScript it may run. Its tabs go inactive, the reason is an error (so it is not lost when the status line
      * moves on), and opening more tabs does not retry it until something changes.
      */
-    private void onStartRefused(String serverId, Path root, StartRefusal refusal) {
+    void onStartRefused(String serverId, Path root, StartRefusal refusal) {
         if (!ops.lspFeatureEnabled() || !serverEnabled(serverId)) {
             return;
         }
@@ -1319,7 +1356,7 @@ final class LspCoordinator {
                 clearDiagnostics(p);
             }
         });
-        ops.setLspLoading(false);
+        refreshLoadingBar();
         // the server's own name ("jdtls needs Java 25"), not the language's ("Java needs Java 25"); said again on the
         // next pulse too, as the file's own "Opened …" status landed over it
         String said = LspStartMessages.refused(
@@ -1330,6 +1367,10 @@ final class LspCoordinator {
                 ops.lspProjectRoot() != null);
         if (refusal.kind() == StartRefusal.Kind.XML_LOADS_MAVEN) {
             refusedServers.put(serverId, said); // Doctor and Settings say so too, not "found" and "OK"
+        } else if (refusal.kind() == StartRefusal.Kind.SERVER_REFUSED) {
+            // The server answered initialize with an error and exited: to Doctor and Settings that is a server that
+            // will not start, with what it said, Install… and Restart Server; it showed a green row (M21).
+            crashedServers.put(serverId, said);
         }
         host.setError(said);
         Platform.runLater(() -> host.setError(said));
@@ -1359,7 +1400,7 @@ final class LspCoordinator {
      */
     private void onStartFailed(String serverId, Path root) {
         forEachCrashedBuffer(serverId, root, b -> b.setLspActive(false));
-        ops.setLspLoading(false);
+        refreshLoadingBar();
         updateStatusBar();
     }
 
@@ -1733,7 +1774,7 @@ final class LspCoordinator {
         if (!ops.lspFeatureEnabled() || RevisionDocument.is(file)) {
             return; // a diff's revision lent for one question (DiffCodeIntel): its problems are no file's
         }
-        ops.setLspLoading(false); // diagnostics flowing ⇒ the server is up; stop the loading bar
+        refreshLoadingBar(); // diagnostics flowing: that server is up, the front file's may still be busy (M15)
         if (file != null && libraryOrigins.containsKey(file.toAbsolutePath().normalize())) {
             // A library file read through the project's server: its "errors" (the stdlib type-checked under the
             // project's rules) are not the user's problems — VS Code shows none for them either.
@@ -1744,6 +1785,7 @@ final class LspCoordinator {
         // workspace noise from a single open file.
         EditorBuffer buffer = bufferForLspPath(file);
         diagnostics = eslint.joined(buffer, diagnostics); // a JS/TS file's ESLint problems join the server's
+        diagnostics = pluginDecorations.joined(buffer, diagnostics); // and plugins' problems (plugin API level 2)
         if (buffer != null) {
             buffer.setLspDiagnostics(diagnostics);
             drawn.put(buffer, diagnostics);
@@ -1828,6 +1870,30 @@ final class LspCoordinator {
         refreshProblems();
     }
 
+    /**
+     * A plugin's problems for {@code buffer} changed (plugin API level 2): drawn again with the server's last ones,
+     * and its Problems row updated. Runs whether or not a server serves the file, or language servers are on.
+     */
+    void pluginProblemsChanged(EditorBuffer buffer) {
+        Path file = lspPath(buffer);
+        if (file == null || isUntitledLspPath(file) || buffer.isDisposed()) {
+            return;
+        }
+        List<LspDiagnostic> all = pluginDecorations.rejoined(buffer);
+        buffer.setLspDiagnostics(all);
+        drawn.put(buffer, all);
+        Path key = ops.canonicalize(file);
+        List<LspDiagnostic> listed = all.stream().anyMatch(LspDiagnostic::tagOnlyHint)
+                ? all.stream().filter(d -> !d.tagOnlyHint()).toList()
+                : all;
+        if (listed.isEmpty()) {
+            problems.remove(key);
+        } else {
+            problems.put(key, listed);
+        }
+        refreshProblems();
+    }
+
     /** Whether the Problems window shows the whole project or only open files (#743). Session state: it
      *  follows an explicit action (a workspace build, or the panel's selector), never a tab switch. */
     private boolean projectWideProblems;
@@ -1892,10 +1958,12 @@ final class LspCoordinator {
             return;
         }
         setProjectWideProblems(true);
-        ops.setLspLoading(true);
+        ownWork++;
+        refreshLoadingBar();
         host.setStatus(tr("status.lsp.buildingWorkspace"));
         lspManager.refreshProjectDiagnostics(path, outcome -> {
-            ops.setLspLoading(false);
+            ownWork = Math.max(0, ownWork - 1);
+            refreshLoadingBar();
             // "Project built" over a build with errors read as success.
             switch (outcome) {
                 case SUCCEEDED -> host.setStatus(tr("status.lsp.buildWorkspaceDone"));
@@ -1935,6 +2003,14 @@ final class LspCoordinator {
             problemsPanel.setProblems(problems); // an unbuilt panel shows the map when it is built
         }
         onProblemsShown.accept(problems);
+        afterProblemsShown.run();
+    }
+
+    /** Told after the Problems window's diagnostics changed (paced as its rebuilds): the agent layout's counts. */
+    private Runnable afterProblemsShown = () -> {};
+
+    void setAfterProblemsShown(Runnable listener) {
+        afterProblemsShown = listener;
     }
 
     /** Told each time the Problems window's diagnostics change: the Project Map marks them. */
@@ -2037,7 +2113,7 @@ final class LspCoordinator {
             serverAvailable.clear();
             clearAllDiagnostics();
             host.forEachBuffer(b -> b.setLspActive(false));
-            ops.setLspLoading(false);
+            refreshLoadingBar();
             updateStatusBar();
             return;
         }
@@ -2889,6 +2965,7 @@ final class LspCoordinator {
         applyXmlSettings();
         html.settingsChanged(); // the HTML markup check switched on or off (D5)
         eslint.settingsChanged(); // ESLint switched, or a folder trusted: checked again
+        pluginDecorations.settingsChanged(); // a plugin's decorations switched on or off
         xmlTrust.trustChanged(); // a pom moves to or off lemminx-maven with its folder's trust (E1)
         pythonInterpreters.trustChanged(); // a folder's own .venv is used, or held back, with its trust
         appliedProjectRoot = ops.lspProjectRoot();
@@ -3403,7 +3480,7 @@ final class LspCoordinator {
                 Path root = lspRootFor(buffer, serverId);
                 if (root == null || !lspManager.hasSession(serverId, root)) {
                     host.setStatus(tr("status.lsp.starting", serverLabel(serverId)));
-                    ops.setLspLoading(true); // show the loading bar until the server reports ready
+                    refreshLoadingBar(); // the front file's server is starting: the bar until it reports ready
                 }
                 lspManager.openDocument(path, root, routeLanguageId(buffer, serverId), buffer.text());
                 correctPlainFolderSourceRoot(buffer, path); // queued until the server is up (C6)
@@ -4165,18 +4242,60 @@ final class LspCoordinator {
         pythonInterpreters.refreshStatus(b);
     }
 
-    /** Updates the status-bar LSP segment: "LSP: &lt;server&gt;" when the active file is managed, else hidden. */
-    void updateStatusBar() {
+    /** Explicit work of this window's own (Build Project), which spins the loading bar whatever the servers say. */
+    private int ownWork;
+
+    /**
+     * Shows the loading bar while the front file's server is starting or working, or while this window's own work
+     * runs ({@link LspManager#working}; M15).
+     */
+    void refreshLoadingBar() {
+        if (!ops.lspFeatureEnabled()) {
+            ops.setLspLoading(false);
+            return;
+        }
         EditorBuffer b = host.activeBuffer();
-        updatePythonStatus(b);
+        Path path = b == null ? null : lspPath(b);
+        ops.setLspLoading(ownWork > 0 || lspManager.working(path));
+    }
+
+    /** Updates the status bar for the front file: the loading bar, the Python interpreter and the LSP segment. */
+    void updateStatusBar() {
+        refreshLoadingBar(); // another tab in front: its server's state
+        updatePythonStatus(host.activeBuffer());
+        updateStatusSegment();
+        updateProblemsAvailability(); // the Problems window tracks the same active-file LSP-managed condition
+    }
+
+    /** The status bar's language-server segment, for the front file: its server and that server's state (U3). */
+    private void updateStatusSegment() {
+        EditorBuffer b = host.activeBuffer();
         // The actually-managing server (so a pom.xml on lemminx-maven reads "maven-pom", not the language's "xml").
         Path path = b == null ? null : lspPath(b);
         String serverId = path == null ? null : lspManager.managedServerId(path);
-        ops.setStatusBarLsp(
-                serverId != null
-                        ? TypeScriptServer.segmentName(serverProgram(serverId), lspManager.typeScriptVersion(path))
-                        : null);
-        updateProblemsAvailability(); // the Problems window tracks the same active-file LSP-managed condition
+        if (serverId != null) {
+            LspManager.ServerState state = lspManager.serverState(path);
+            String said = state == null
+                    ? null
+                    : switch (state) {
+                        case STARTING -> tr("statusbar.lsp.starting");
+                        case WORKING -> tr("statusbar.lsp.working");
+                        case NOT_RESPONDING -> tr("statusbar.lsp.notResponding");
+                        case READY -> null;
+                    };
+            ops.setStatusBarLsp(
+                    TypeScriptServer.segmentName(serverProgram(serverId), lspManager.typeScriptVersion(path)),
+                    said,
+                    state == LspManager.ServerState.NOT_RESPONDING);
+        } else {
+            // Not served: when its server is stopped (crashed, failing, refused), say so where it was (U3).
+            String expected = b == null || path == null || !ops.lspFeatureEnabled() ? null : serverIdForBuffer(b);
+            if (expected != null && serverEnabled(expected) && serverTrouble(expected) != null) {
+                ops.setStatusBarLsp(serverProgram(expected), tr("statusbar.lsp.stopped"), true);
+            } else {
+                ops.setStatusBarLsp(null, null, false);
+            }
+        }
     }
 
     /**
@@ -4367,19 +4486,15 @@ final class LspCoordinator {
         if (statusNarrator.pending()) {
             statusSettle.playFromStart(); // every status restarts the quiet period
         }
+        updateStatusSegment(); // the segment says the front server's state: starting, working, not responding (U3)
         if (type != null) {
             String t = type.toLowerCase(Locale.ROOT);
             // $/progress (#683): a Begin spins the loading bar for long server work (jdtls indexing, a
             // gradle sync) — not just startup; its End stops it. The bar is a plain boolean, so an overlap
             // with the startup lifecycle is benign (worst case it stops a beat early and ServiceReady or
             // the next Begin corrects it).
-            if (t.equals("progress")) {
-                ops.setLspLoading(true);
-            } else if (t.equals("progressend")) {
-                ops.setLspLoading(false);
-            }
-            if (t.contains("ready") || t.contains("error")) {
-                ops.setLspLoading(false); // server finished starting (or failed)
+            if (t.equals("progress") || t.equals("progressend") || t.contains("ready") || t.contains("error")) {
+                refreshLoadingBar(); // from the front file's server alone (M15)
             }
             // A "ready" status also means the server's capabilities are now known. The manager turns it
             // into a capabilities refresh for that server's documents (see refreshRequested), which pushes
@@ -4401,8 +4516,12 @@ final class LspCoordinator {
                 return;
             }
             for (var line : statusNarrator.tick(System.currentTimeMillis())) {
-                if (line.ready()) {
-                    ops.setLspLoading(false); // work that never ended (a lost End) spun the bar on
+                if (line.ready() && line.serverId() != null) {
+                    // work that never ended (a lost End) spun the bar on
+                    String source = line.serverId();
+                    int cut = source.indexOf('\u0000');
+                    lspManager.forgetUnendedProgress(cut < 0 ? source : source.substring(0, cut));
+                    refreshLoadingBar();
                 }
                 showStatusLine(line);
             }
@@ -4736,6 +4855,165 @@ final class LspCoordinator {
         lspManager.shutdownServer(serverId);
     }
 
+    /**
+     * Restarts one server ({@code lsp.restartServer}, Doctor's Restart on its row): its sessions in this window stop,
+     * what this window held against it (a crash loop given up on, a refused start, failing requests) is forgotten, and
+     * its files reopen on a fresh process. Restart Language Servers restarted every server and root for one hung
+     * server: jdtls re-imported for minutes, and a jdtls shared with another window restarted there too (LSP/DAP
+     * review 2026-12-06, U1).
+     */
+    void restartServer(String serverId) {
+        if (lspManager.heldByDebug(serverId)
+                && !Confirm.ask(
+                        host.window(),
+                        tr("dialog.lsp.restartDuringDebug.title"),
+                        tr("dialog.lsp.restartDuringDebug.message"),
+                        tr("dialog.lsp.restartDuringDebug.action"))) {
+            host.setStatus(tr("status.lsp.restartKept"));
+            return;
+        }
+        String keyPrefix = serverId + " ";
+        startBlocked.removeIf(k -> k.startsWith(keyPrefix));
+        noTypeScript.keySet().removeIf(k -> k.startsWith(keyPrefix));
+        recentCrashes.keySet().removeIf(k -> k.startsWith(keyPrefix));
+        failingServers.remove(serverId);
+        crashedServers.remove(serverId);
+        refusedServers.remove(serverId);
+        statusNarrator.forget(serverId);
+        List<EditorBuffer> served = new ArrayList<>();
+        host.forEachBuffer(b -> {
+            if (serverId.equals(serverIdForBuffer(b)) && lspManager.isManaged(lspPath(b))) {
+                served.add(b);
+            }
+        });
+        clearDiagnosticsForServer(serverId); // before shutdown: after it, nothing would re-publish an empty list
+        lspManager.restartServer(serverId);
+        applyGating();
+        served.forEach(b -> ensureManaged(lspPath(b)));
+        refreshImportNotes();
+        updateStatusBar();
+        host.setStatus(tr("status.lsp.serverRestarted", serverLabel(serverId)));
+    }
+
+    /**
+     * {@code lsp.restartServer}: picks one of the servers running in this window, the active file's first, and
+     * restarts it ({@link #restartServer}).
+     */
+    void chooseServerRestart() {
+        List<String> running = lspManager.runningServerIds();
+        if (running.isEmpty()) {
+            host.setStatus(tr("status.lsp.noServerRunning"));
+            return;
+        }
+        EditorBuffer active = host.activeBuffer();
+        String activeServer = active == null ? null : serverIdForBuffer(active);
+        List<String> ordered = new ArrayList<>(running);
+        if (activeServer != null && ordered.remove(activeServer)) {
+            ordered.add(0, activeServer);
+        }
+        QuickOpen<String> picker = new QuickOpen<>(
+                tr("command.lsp.restartServer"),
+                tr("palette.setting.pick"),
+                () -> ordered,
+                this::serverLabel,
+                id -> id,
+                id -> {
+                    if (id != null) {
+                        restartServer(id);
+                    }
+                });
+        picker.setOverlayHost(host.overlayHost());
+        picker.show(host.window());
+    }
+
+    /**
+     * The status bar's language-server segment was clicked: a menu for the front file's server — restart it, its log,
+     * Problems, Doctor, its settings (U3).
+     */
+    void showStatusMenu(javafx.scene.@Nullable Node anchor) {
+        EditorBuffer b = host.activeBuffer();
+        Path path = b == null ? null : lspPath(b);
+        String serverId = path == null ? null : lspManager.managedServerId(path);
+        if (serverId == null && b != null && path != null) {
+            serverId = serverIdForBuffer(b); // a stopped server's file: its server, to restart
+        }
+        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        menu.getStyleClass().add("lsp-status-menu");
+        if (serverId != null) {
+            String id = serverId;
+            menu.getItems()
+                    .add(menuItem(
+                            tr("lsp.menu.restart", serverLabel(id)), "lsp.restartServer", () -> restartServer(id)));
+            menu.getItems().add(menuItem(tr("lsp.menu.log"), "lsp.showServerLog", () -> showServerLog(id)));
+            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+        }
+        menu.getItems()
+                .add(menuItem(tr("lsp.menu.problems"), "tool.problems", () -> ops.executeCommand("tool.problems")));
+        menu.getItems().add(menuItem(tr("lsp.menu.doctor"), "view.doctor", () -> ops.executeCommand("view.doctor")));
+        if (serverId != null) {
+            String id = serverId;
+            menu.getItems().add(menuItem(tr("lsp.menu.settings"), "view.settings", () -> ops.openServerSettings(id)));
+        }
+        statusMenuForTest = menu;
+        if (anchor != null
+                && anchor.getScene() != null
+                && anchor.getScene().getWindow() != null
+                && anchor.getScene().getWindow().isShowing()) {
+            menu.show(anchor, javafx.geometry.Side.TOP, 0, -2);
+        }
+    }
+
+    /** The last menu {@link #showStatusMenu} built (tests). */
+    javafx.scene.control.@Nullable ContextMenu statusMenuForTest;
+
+    /** A row of the status menu, tied to the command that does that work (its key chord shows beside it). */
+    private static javafx.scene.control.MenuItem menuItem(String text, String commandId, Runnable action) {
+        javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(text);
+        item.setOnAction(e -> action.run());
+        return com.editora.editor.MenuChords.tag(item, commandId);
+    }
+
+    /**
+     * {@code lsp.showServerLog}: picks a server (the front file's first) and opens what it said — its stderr, its
+     * log and show messages — read-only. Most of that reached no one: stderr past 200 lines and every Info or Log
+     * message were dropped, and a crash's last words went with the crash (LSP/DAP review 2026-12-06, U2).
+     */
+    void chooseServerLog() {
+        List<String> logged = new ArrayList<>(lspManager.loggedServerIds());
+        if (logged.isEmpty()) {
+            host.setStatus(tr("status.lsp.noServerLog"));
+            return;
+        }
+        EditorBuffer active = host.activeBuffer();
+        String activeServer = active == null ? null : serverIdForBuffer(active);
+        if (activeServer != null && logged.remove(activeServer)) {
+            logged.add(0, activeServer);
+        }
+        QuickOpen<String> picker = new QuickOpen<>(
+                tr("command.lsp.showServerLog"),
+                tr("palette.setting.pick"),
+                () -> logged,
+                this::serverLabel,
+                id -> id,
+                id -> {
+                    if (id != null) {
+                        showServerLog(id);
+                    }
+                });
+        picker.setOverlayHost(host.overlayHost());
+        picker.show(host.window());
+    }
+
+    /** Opens {@code serverId}'s log read-only ({@link LspManager#serverLog}). */
+    void showServerLog(String serverId) {
+        String text = lspManager.serverLog(serverId);
+        if (text.isEmpty()) {
+            host.setStatus(tr("status.lsp.noServerLog"));
+            return;
+        }
+        ops.openReadOnlyDoc(tr("lsp.serverLog.title", serverLabel(serverId)), text, "log");
+    }
+
     /** Restarts every running server, clears diagnostics, then re-gates each buffer ({@code lsp.restartServers}). */
     void restartServers() {
         // A Java debug session runs inside jdtls: a restart ends it and its program, in every window (M1).
@@ -5053,6 +5331,7 @@ final class LspCoordinator {
         warmRoot(buffer); // a tab deferred until shown finds its server's root known then (PERF-01)
         html.wire(buffer); // the HTML markup check for a page no server serves (D5)
         eslint.wire(buffer); // checked when shown, after a pause in typing and on save
+        pluginDecorations.wire(buffer); // plugins' decorators: asked when shown and after a pause in typing
         // Debounced didChange sink + keep the Structure outline live as the document changes.
         buffer.getNode().addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE && buffer == host.activeBuffer()) {

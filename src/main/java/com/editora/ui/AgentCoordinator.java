@@ -176,6 +176,9 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
+        /** Opens what an agent changed in {@code file} since you last reviewed it, in the diff viewer. FX thread. */
+        default void reviewFile(Path file) {}
+
         /** Opens what {@code turn} changed, before the turn against now, in one review tab. FX-thread only. */
         default void reviewTurn(AgentChangeSets.Turn turn) {}
 
@@ -301,6 +304,12 @@ final class AgentCoordinator implements AcpClient.Host {
         return host.settings().isAiEnabled() && host.settings().isAgentSupport() && !host.simpleModeActive();
     }
 
+    /** The chat panel when it has been built, else null (nothing builds it for asking). */
+    @Nullable
+    AgentPanel panelIfBuilt() {
+        return panel;
+    }
+
     /** The chat tool window's content (built lazily; {@code MainController} wraps it in a {@code ToolWindow}). */
     AgentPanel panel() {
         if (panel == null) {
@@ -316,6 +325,13 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setOnReviewDiff(path -> {
+                try {
+                    ops.reviewFile(Path.of(path));
+                } catch (java.nio.file.InvalidPathException e) {
+                    host.setStatus(tr("status.agent.noChanges"));
+                }
+            });
             panel.setPermissionClock(() -> permissionClock.getAsLong());
             panel.setMentionSource(this::searchMentions);
             panel.setSlashSource(this::slashCommands);
@@ -324,6 +340,18 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnCodeToTab(ops::openCodeTab);
             panel.setPictureSaver(AgentCoordinator::savePicture);
             wireChats(panel.chats());
+            // Which agent the first prompt goes to shows before any chat starts (a session then says the rest).
+            // Read, not activeAgent(): that would pin the choice before a session starts, and a setting changed since
+            // would be ignored.
+            AcpAgentRegistry.AgentDef shown = activeAgent != null
+                    ? activeAgent
+                    : AcpAgentRegistry.from(host.settings().getAgentClient());
+            panel.setAgentLabel(shown.displayName());
+            // The model setting is the Editora Agent's; another agent says its model once its session starts.
+            String model =
+                    shown == AcpAgentRegistry.AgentDef.EDITORA ? host.settings().getAgentModel() : null;
+            panel.setModelLabel(model == null || model.isBlank() ? null : model);
+            panel.setModeLabel(null);
             refreshContextChip();
             applyPanelFont();
         }

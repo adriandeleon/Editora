@@ -120,6 +120,13 @@ public final class WebSocketServer implements AutoCloseable {
                     continue;
                 }
                 sockets.add(s);
+                if (!running) {
+                    // close() ran between the check above and the add: it closed the sockets it knew of, not this.
+                    sockets.remove(s);
+                    closeQuietly(s);
+                    slots.release();
+                    continue;
+                }
                 Thread t = new Thread(
                         () -> {
                             try {
@@ -296,7 +303,10 @@ public final class WebSocketServer implements AutoCloseable {
 
     private void readMessages(InputStream in, Connection c) throws IOException {
         ByteArrayOutputStream message = new ByteArrayOutputStream();
-        while (running && c.open) {
+        // Not `running` as well: close() first clears it, then sends each client its 1001, then closes the sockets.
+        // A thread that stopped reading on `running` closed its socket under that 1001, and the client was cut off
+        // with no close frame or half of one. The socket's closing ends the read instead.
+        while (c.open) {
             int b0 = in.read();
             int b1 = in.read();
             if (b0 < 0 || b1 < 0) {

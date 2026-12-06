@@ -422,6 +422,9 @@ public class EditorBuffer implements TabContent {
     final GitGutterLines gitLines = new GitGutterLines(area, dirty, this::refreshGutter, minimap);
 
     final BufferCoverage coverage = new BufferCoverage(this);
+    /** Plugins' washes, inline notes and gutter marks (plugin API level 2). */
+    final BufferPluginMarkup pluginMarkup = new BufferPluginMarkup(this);
+
     final BufferAgentChanges agentChanges = new BufferAgentChanges(this);
     /** Fixed annotation-column width in px, computed from the widest author+date when blame is set, so
      *  line numbers stay aligned regardless of which row's gutter is (re)built. */
@@ -2952,6 +2955,11 @@ public class EditorBuffer implements TabContent {
         views.setRenderingActive(active);
     }
 
+    /** Whether this buffer's views are on screen (false while its tab is in the background). */
+    public boolean isRenderingActive() {
+        return renderingActive;
+    }
+
     /**
      * How long a tab stays in the background before {@link #releaseHiddenCaches} runs. The textures go at
      * once (above); these caches are rebuilt on the FX thread in O(document) when next asked for, and a tab
@@ -3086,6 +3094,37 @@ public class EditorBuffer implements TabContent {
 
     public void refreshGutterLine(int line) {
         gutter.refreshGutterLine(line);
+    }
+
+    /**
+     * Draws what plugins' decorators answered for this buffer, beside its text colours: washes, inline notes and
+     * gutter marks ({@link PluginMarkup}), in place of what they drew before. Nothing in large-file mode. FX thread.
+     */
+    public void setPluginMarkup(PluginMarkup markup) {
+        pluginMarkup.set(markup == null ? PluginMarkup.NONE : markup);
+    }
+
+    /** Whether problems are drawn on this buffer: a language server serves it, or a plugin reports problems in it. */
+    boolean diagnosticsShown() {
+        return lspActive || !pluginMarkup.markup().problems().isEmpty();
+    }
+
+    /** What plugins' decorators draw on this buffer now, moved with the text since it was set. */
+    public PluginMarkup pluginMarkup() {
+        return pluginMarkup.markup();
+    }
+
+    /** Told when a clickable plugin note or gutter mark is clicked. */
+    public void setPluginClickHandler(PluginMarkup.@Nullable ClickHandler handler) {
+        pluginMarkup.setClickHandler(handler);
+    }
+
+    /**
+     * Plugins' text colours: tokens anchored to the text of {@code version} ({@link #docVersion()}), laid over the
+     * grammar's colours and under a language server's. Dropped when the text has moved on since. FX thread.
+     */
+    public void setPluginTokens(java.util.List<com.editora.text.SemanticToken> tokens, long version) {
+        highlighter.setPluginTokens(tokens, version);
     }
 
     public boolean toggleBookmark(int line) {

@@ -180,6 +180,15 @@ public final class DapManager {
          */
         default void onAdapterLost() {}
 
+        /**
+         * As {@link #onAdapterLost()}, saying whose adapter it was ({@code language}, its display name; null when not
+         * known) and the last lines it wrote to stderr ({@code stderrSuffix}, empty when none): every adapter's loss
+         * blamed the Java language server (LSP/DAP review 2026-12-06, U9).
+         */
+        default void onAdapterLost(@Nullable String language, String stderrSuffix) {
+            onAdapterLost();
+        }
+
         /** A short message for the status bar about a control that cannot act now (not an error). */
         default void onStatus(String message) {}
 
@@ -267,6 +276,15 @@ public final class DapManager {
     AdapterStderr adapterStderr(long epoch, AdapterStderr stderr) {
         adapterStderr = new SessionStderr(epoch, stderr);
         return stderr;
+    }
+
+    /**
+     * What the adapter of the last session that had one wrote to its stderr (this session's, or the last one's once it
+     * ended): Show Debug Adapter Log. It was logged only at FINE, which the log never shows (U2). Empty when none.
+     */
+    public String adapterLog() {
+        SessionStderr kept = adapterStderr;
+        return kept == null ? "" : kept.stderr().fullText();
     }
 
     /** The stderr of session {@code epoch}'s adapter, or null when it has none (or another session's). */

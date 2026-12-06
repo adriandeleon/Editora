@@ -137,8 +137,10 @@ public class WorkspaceState {
      * <p>v42 → v43 added card groups on the Map's canvas (Map gaps round 4, item 5): {@code group} on each saved
      * card, {@code groupColours} on the Map's state, and {@code colour} on each working set. Additive; absent means
      * no group, and a colour the Map picks.
+     *
+     * <p>v43 → v44 added {@code agentLayout} (View: Agent Layout is on in this window). Additive; absent means off.
      */
-    public static final int SCHEMA_VERSION = 43;
+    public static final int SCHEMA_VERSION = 44;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -339,6 +341,10 @@ public class WorkspaceState {
     //     with Zen. Entering it closes the open tool windows, snapshotting them into preExpertToolWindows. ---
     private boolean expertMode;
     private List<String> preExpertToolWindows = new ArrayList<>();
+
+    // --- The agent layout (per window): the AI Agent's chat holds the window, files and tool windows open beside it
+    //     on demand. A per-window chrome overlay like Zen; it never touches the shared Settings. ---
+    private boolean agentLayout;
 
     /** Files open at last exit, in tab order. */
     private List<OpenFile> openFiles = new ArrayList<>();
@@ -1082,6 +1088,14 @@ public class WorkspaceState {
 
     public void setExpertMode(boolean expertMode) {
         this.expertMode = expertMode;
+    }
+
+    public boolean isAgentLayout() {
+        return agentLayout;
+    }
+
+    public void setAgentLayout(boolean agentLayout) {
+        this.agentLayout = agentLayout;
     }
 
     public List<String> getPreExpertToolWindows() {

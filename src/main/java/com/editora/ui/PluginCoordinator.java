@@ -37,6 +37,8 @@ import com.editora.editor.MenuChords;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.plugin.ActiveEditor;
+import com.editora.plugin.Decorator;
+import com.editora.plugin.DecoratorHandle;
 import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginApi;
 import com.editora.plugin.PluginContext;
@@ -106,6 +108,11 @@ final class PluginCoordinator {
          * plugins bring are read and installed again, in every window ({@link WindowManager#pluginLanguagesMayHaveChanged}).
          */
         default void pluginLanguagesMayHaveChanged() {}
+
+        /** This window's plugin decorations (plugin API level 2), or null where there are none (tests). */
+        default @Nullable PluginDecorations decorations() {
+            return null;
+        }
     }
 
     private final CoordinatorHost host;
@@ -394,6 +401,8 @@ final class PluginCoordinator {
         final List<Node> segments = new ArrayList<>();
         /** chord → what it ran before this plugin bound it (null: nothing), to restore on a rollback. */
         final Map<String, String> replacedChords = new LinkedHashMap<>();
+        /** Whether it registered a decorator, which a rollback removes. */
+        boolean decorated;
         /**
          * Set when these were taken back (a failed start) or the window closed: from then on the plugin's context
          * does nothing, so a worker it started cannot add a command to a window where it is reported as failed,
@@ -414,6 +423,10 @@ final class PluginCoordinator {
             }
             pluginMenuItems.removeAll(menuItems);
             segments.forEach(statusBar::removePluginSegment);
+            PluginDecorations decorations = ops.decorations();
+            if (decorated && decorations != null) {
+                decorations.removePlugin(plugin.id());
+            }
             Map<String, String> restore = new LinkedHashMap<>();
             replacedChords.forEach((chord, previous) -> restore.put(chord, previous == null ? "" : previous));
             keymap.applyOverrides(restore);
@@ -1446,6 +1459,57 @@ final class PluginCoordinator {
                 }
                 contributions.segments.add(statusBar.addPluginSegment(label, cmd, hint));
             });
+        }
+
+        @Override
+        public DecoratorHandle registerDecorator(String id, Decorator decorator) {
+            if (id == null || id.isBlank() || decorator == null) {
+                throw new IllegalArgumentException("registerDecorator needs an id and a decorator");
+            }
+            String did = ownId(desc, id);
+            // Handed out at once, from any thread; it acts once the decorator is registered, on the FX thread.
+            var registered = new java.util.concurrent.atomic.AtomicReference<@Nullable DecoratorHandle>();
+            var removed = new java.util.concurrent.atomic.AtomicBoolean();
+            live(() -> {
+                PluginDecorations decorations = ops.decorations();
+                if (decorations == null || removed.get()) {
+                    return;
+                }
+                contributions.decorated = true;
+                registered.set(decorations.register(did, desc.id(), desc.displayName(), decorator, desc.classLoader()));
+            });
+            return new DecoratorHandle() {
+                @Override
+                public void refresh() {
+                    fx(() -> {
+                        DecoratorHandle h = registered.get();
+                        if (h != null) {
+                            h.refresh();
+                        }
+                    });
+                }
+
+                @Override
+                public void refresh(Path file) {
+                    fx(() -> {
+                        DecoratorHandle h = registered.get();
+                        if (h != null) {
+                            h.refresh(file);
+                        }
+                    });
+                }
+
+                @Override
+                public void remove() {
+                    removed.set(true);
+                    fx(() -> {
+                        DecoratorHandle h = registered.get();
+                        if (h != null) {
+                            h.remove();
+                        }
+                    });
+                }
+            };
         }
 
         @Override

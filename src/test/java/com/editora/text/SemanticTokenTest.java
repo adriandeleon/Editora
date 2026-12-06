@@ -123,4 +123,36 @@ class SemanticTokenTest {
                 new SemanticToken(9, 0, 1, "a"), new SemanticToken(2, 0, 1, "a"), new SemanticToken(5, 0, 1, "a"));
         assertArrayEquals(new int[] {2, 9}, intact(List.of(), unsorted));
     }
+
+    private static SemanticToken t(int line, int start, int length, String css) {
+        return new SemanticToken(line, start, length, css);
+    }
+
+    @Test
+    void aServersTokensWinOverAPluginsWhereTheyShareACharacter() {
+        List<SemanticToken> server = List.of(t(0, 4, 3, "sem-type"), t(2, 0, 5, "sem-function"));
+        List<SemanticToken> plugin = List.of(
+                t(0, 0, 3, "keyword"), // before the server's token: kept
+                t(0, 6, 4, "string"), // shares column 6 with it: hidden
+                t(0, 7, 2, "comment"), // right after it: kept
+                t(1, 0, 9, "number"), // a line the server says nothing of: kept
+                t(2, 4, 2, "tag"), // inside the server's: hidden
+                t(3, 0, 1, "keyword"));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of(
+                        t(0, 0, 3, "keyword"),
+                        t(0, 4, 3, "sem-type"),
+                        t(0, 7, 2, "comment"),
+                        t(1, 0, 9, "number"),
+                        t(2, 0, 5, "sem-function"),
+                        t(3, 0, 1, "keyword")),
+                SemanticToken.layered(server, plugin));
+    }
+
+    @Test
+    void layeringOnNothingIsTheOtherList() {
+        List<SemanticToken> one = List.of(t(0, 0, 1, "keyword"));
+        org.junit.jupiter.api.Assertions.assertSame(one, SemanticToken.layered(one, List.of()));
+        org.junit.jupiter.api.Assertions.assertSame(one, SemanticToken.layered(List.of(), one));
+    }
 }
