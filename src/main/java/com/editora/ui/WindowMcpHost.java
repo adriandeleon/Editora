@@ -31,6 +31,33 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public com.editora.dap.@org.jspecify.annotations.Nullable DapManager debugManager() {
+        return mc.debugCoordinator == null
+                ? null
+                : mc.debugCoordinator.sessions().focused().dap;
+    }
+
+    @Override
+    public boolean breakpointsOn(java.nio.file.Path file) {
+        return mc.debugCoordinator != null && mc.debugCoordinator.mapFollow.cardBreakpointsOn(file);
+    }
+
+    @Override
+    public java.util.Set<Integer> breakpointLines(java.nio.file.Path file) {
+        return mc.debugCoordinator == null
+                ? java.util.Set.of()
+                : java.util.Set.copyOf(
+                        mc.debugCoordinator.mapFollow.cardBreakpoints(file).keySet());
+    }
+
+    @Override
+    public void toggleBreakpoint(java.nio.file.Path file, int line, String text) {
+        if (mc.debugCoordinator != null) {
+            mc.debugCoordinator.mapFollow.toggleCardBreakpoint(file, line, text);
+        }
+    }
+
+    @Override
     public void revealEditor() {
         mc.revealEditorBesideAgent();
     }
