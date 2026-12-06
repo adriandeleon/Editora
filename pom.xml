@@ -1739,7 +1739,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.7.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <!-- Renders the user guide into ${docs.site.dir} when it is stale, before process-resources
                          copies it into the jar, so a local build serves Help > Documentation from the app as a
@@ -2466,7 +2466,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.7.0</version>
+                        <version>3.8.0</version>
                         <executions>
                             <execution>
                                 <id>aot-train-and-deliver</id>
