@@ -22,12 +22,16 @@ import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.editor.debug.DebugHover;
 import com.editora.editor.http.HttpHooks;
+import com.editora.editor.markdown.MarkdownFormatBar;
 import com.editora.editor.markdown.MarkdownMenus;
 import com.editora.editor.markdown.MermaidLintHover;
 import com.editora.i18n.Messages;
@@ -497,6 +501,123 @@ class EditorInteractionFxTest {
             ref[0].dispose();
             ref[1].dispose();
         });
+    }
+
+    @Test
+    void inMarkdownTheAiActionsJoinTheFormatBarInOneRow() throws Exception {
+        EditorFx.onFx(() -> {
+            EditorBuffer md = buffer("markdown", "some words to select\n");
+            EditorBuffer plain = buffer("text", "some words to select\n");
+            for (EditorBuffer b : List.of(md, plain)) {
+                b.setAiActionHandlers(() -> {}, () -> {});
+                b.setAiActionsEnabled(true);
+            }
+            Stage mdStage = EditorFx.show(md, 900, 300);
+            // The app's styles, which hide the bar's other separator line: the divider must be drawn even so.
+            mdStage.getScene()
+                    .getStylesheets()
+                    .addAll(
+                            new atlantafx.base.theme.PrimerLight().getUserAgentStylesheet(),
+                            EditorInteractionFxTest.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            Stage plainStage = EditorFx.show(plain, 900, 300);
+
+            md.getArea().selectRange(5, 10);
+            EditorFx.call(md.selectionBars, "updateFormatBar");
+            EditorFx.call(md.selectionBars, "updateAiActionsBar");
+            Pane format = (Pane) EditorFx.<MarkdownFormatBar>field(md.selectionBars, "formatBar")
+                    .node();
+            assertTrue(format.isVisible(), "the format bar is up");
+            // The AI bar floated stacked above the format bar, and the two collided.
+            AiActionsBar floating = EditorFx.field(md.selectionBars, "aiActionsBar");
+            assertTrue(floating == null || !floating.node().isVisible(), "no second bar in Markdown");
+            AiActionsBar embedded = EditorFx.field(md.selectionBars, "embeddedAiActions");
+            assertNotNull(embedded, "the AI actions are in the format bar");
+            assertTrue(format.getChildren().contains(embedded.node()));
+            int at = format.getChildren().indexOf(embedded.node());
+            Node divider = format.getChildren().get(at - 1);
+            assertTrue(divider.getStyleClass().contains("md-fmt-ai-divider"), "a divider before the AI actions");
+            Region line = (Region) divider.lookup(".line");
+            assertNotNull(line);
+            assertTrue(
+                    line.getBorder() != null
+                            && line.getBorder().getStrokes().stream()
+                                    .anyMatch(st -> !Color.TRANSPARENT.equals(st.getLeftStroke())),
+                    "drawn, not hidden like the bar's other separator");
+            format.applyCss();
+            format.layout();
+            double rowHeight = ((Button) format.getChildren().get(0)).getHeight();
+            assertTrue(format.getHeight() < rowHeight * 2, "one row: " + format.getHeight() + " for " + rowHeight);
+            for (Node n : format.getChildren()) {
+                assertTrue(n.getLayoutY() < rowHeight / 2, "one row: " + n + " at y " + n.getLayoutY());
+            }
+            assertTrue(
+                    divider.getLayoutBounds().getHeight() >= rowHeight * 0.8,
+                    "the divider spans the row: " + divider.getLayoutBounds().getHeight() + " for " + rowHeight);
+
+            // Turned off, they leave the format bar again.
+            md.selectionBars.setAiActionsEnabled(false);
+            EditorFx.call(md.selectionBars, "updateFormatBar");
+            assertFalse(format.getChildren().contains(embedded.node()));
+
+            plain.getArea().selectRange(5, 10);
+            EditorFx.call(plain.selectionBars, "updateFormatBar");
+            EditorFx.call(plain.selectionBars, "updateAiActionsBar");
+            AiActionsBar plainAi = EditorFx.field(plain.selectionBars, "aiActionsBar");
+            assertTrue(plainAi != null && plainAi.node().isVisible(), "outside Markdown the AI bar floats alone");
+
+            mdStage.hide();
+            plainStage.hide();
+            md.dispose();
+            plain.dispose();
+        });
+    }
+
+    @Test
+    void withAiActionsOffTheFormatBarHasNoDividerOrAiButtons() throws Exception {
+        EditorBuffer[] bufs = new EditorBuffer[2];
+        Stage[] stages = new Stage[2];
+        EditorFx.onFx(() -> {
+            bufs[0] = buffer("markdown", "some words to select\n"); // AI on, then turned off while the bar is up
+            bufs[1] = buffer("markdown", "some words to select\n"); // AI never on
+            bufs[0].setAiActionHandlers(() -> {}, () -> {});
+            bufs[0].setAiActionsEnabled(true);
+            for (int i = 0; i < 2; i++) {
+                stages[i] = EditorFx.show(bufs[i], 900, 300);
+                bufs[i].getArea().selectRange(5, 10);
+                bufs[i].selectionBars.scheduleFormatBar();
+            }
+        });
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            Pane on = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[0].selectionBars, "formatBar")
+                    .node();
+            assertTrue(on.isVisible());
+            assertTrue(hasAiPart(on), "AI on: divider and AI buttons at the end");
+            Pane never = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[1].selectionBars, "formatBar")
+                    .node();
+            assertTrue(never.isVisible());
+            assertFalse(hasAiPart(never), "AI off: no divider, no AI buttons");
+            // Settings turns AI Actions off while the bar is up: the scheduled update takes them away.
+            bufs[0].setAiActionsEnabled(false);
+        });
+        EditorFx.drain();
+        EditorFx.onFx(() -> {
+            Pane on = (Pane) EditorFx.<MarkdownFormatBar>field(bufs[0].selectionBars, "formatBar")
+                    .node();
+            assertTrue(on.isVisible(), "the format bar stays");
+            assertFalse(hasAiPart(on), "turned off: the divider and AI buttons are gone");
+            for (int i = 0; i < 2; i++) {
+                stages[i].hide();
+                bufs[i].dispose();
+            }
+        });
+    }
+
+    /** Whether the format bar carries the AI divider or any AI actions button. */
+    private static boolean hasAiPart(Pane bar) {
+        return bar.lookup(".md-fmt-ai-divider") != null || bar.lookup(".ai-actions-btn") != null;
     }
 
     @Test

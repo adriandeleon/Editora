@@ -5627,6 +5627,14 @@
    its line is not drawn. The Markdown format bar's separator, an HBox like this one, follows the same rule. */
 .debug-panel .debug-toolbar-separator:vertical > .line,
 .markdown-format-bar .separator:vertical > .line { -fx-border-color: transparent; }
+/* ...except the one before the AI actions at the end of the format bar: a different kind of action, so a line. */
+.markdown-format-bar .md-fmt-ai-divider:vertical { -fx-padding: 4 4 4 4; }
+/* The text colour, faded: the border colour alone barely showed against the bar's background. */
+.markdown-format-bar .md-fmt-ai-divider:vertical > .line {
+    -fx-border-color: -color-fg-muted;
+    -fx-border-width: 0 0 0 1;
+    -fx-opacity: 0.45;
+}
 .debug-panel .debug-eval {
     -fx-font-size: 12px;
     -fx-padding: 3 6 3 6;

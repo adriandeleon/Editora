@@ -25,12 +25,22 @@ final class AiActionsBar {
     private final Button rewriteButton;
 
     AiActionsBar(EditorBuffer buffer) {
-        node.getStyleClass().add("ai-actions-bar");
-        node.setManaged(false); // free-positioned by EditorBuffer via resizeRelocate
+        this(buffer, false);
+    }
+
+    /**
+     * An {@code embedded} bar is only its buttons, laid out in a row that goes inside another bar (the Markdown
+     * format bar, so a Markdown selection gets one bar, not two); otherwise it is a floating bar of its own.
+     */
+    AiActionsBar(EditorBuffer buffer, boolean embedded) {
         node.setFocusTraversable(false);
         UiZoom.spacing(node, 2);
-        UiZoom.padding(node, 3);
         node.setAlignment(Pos.CENTER_LEFT);
+        if (!embedded) {
+            node.getStyleClass().add("ai-actions-bar");
+            node.setManaged(false); // free-positioned by EditorBuffer via resizeRelocate
+            UiZoom.padding(node, 3);
+        }
 
         Button explainButton = button(
                 MenuIcons.explain(),
