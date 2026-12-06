@@ -10,13 +10,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -73,7 +71,6 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.ZoomEvent;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.Paint;
 import javafx.scene.shape.Rectangle;
@@ -186,7 +183,6 @@ final class MapSurface extends Region {
             .withLocale(Locale.getDefault())
             .withZone(ZoneId.systemDefault());
     private static final double ICON_SIZE = 20;
-    private static final double ICON_RASTER_SCALE = 2;
     /** The smallest zoom: far enough out for a big map to fit as labelled blocks. */
     private static final double MIN_ZOOM = 0.15;
     /** Below this zoom each column is drawn as a labelled block instead of rows of text. */
@@ -260,7 +256,6 @@ final class MapSurface extends Region {
     private @Nullable Map<Rectangle, Color> outputPalette;
 
     private final Rectangle viewportClip = new Rectangle();
-    private final StackPane iconRasterizer = new StackPane();
     private final Rectangle bgProbe = probe("project-map-probe-bg");
     private final Rectangle surfaceProbe = probe("project-map-probe-surface");
     private final Rectangle borderProbe = probe("project-map-probe-border");
@@ -299,7 +294,9 @@ final class MapSurface extends Region {
     private final MapProjectedRows boxes = new MapProjectedRows();
 
     private final List<ColumnBox> columnBoxes = new ArrayList<>();
-    private final Map<IconKey, Image> iconImages = new HashMap<>();
+    /** The row icons, rasterised once each; one a draw inside a layout pass needs waits for the next pulse. */
+    private final MapSurfaceIcons icons;
+
     private final Map<ProjectMapModel.ColumnId, ColumnControls> columnControls = new HashMap<>();
     private final Map<ProjectMapModel.ColumnId, ColumnLayout> columnLayouts = new HashMap<>();
     private final Map<ProjectMapModel.ColumnId, String> columnQueries = new HashMap<>();
@@ -546,6 +543,8 @@ final class MapSurface extends Region {
 
     MapSurface(ProjectMapView view) {
         this.view = view;
+        icons = new MapSurfaceIcons(
+                ICON_SIZE, () -> view.active && getScene() != null && !outputPaint, () -> laying, this::scheduleDraw);
         // The project-tree class supplies the same per-editor-theme folder/file looked-up colors used
         // by PathCell. It has no TreeView skin effect on this Region.
         getStyleClass().addAll("project-map-surface", "project-tree");
@@ -553,15 +552,6 @@ final class MapSurface extends Region {
         viewportClip.widthProperty().bind(widthProperty());
         viewportClip.heightProperty().bind(heightProperty());
         textMeasurer.setFont(Font.font(FALLBACK_FONT_FAMILY, FontWeight.SEMI_BOLD, 12));
-        iconRasterizer.setManaged(false);
-        iconRasterizer.setMouseTransparent(true);
-        UiZoom.minSize(iconRasterizer, ICON_SIZE, ICON_SIZE);
-        UiZoom.prefSize(iconRasterizer, ICON_SIZE, ICON_SIZE);
-        UiZoom.maxSize(iconRasterizer, ICON_SIZE, ICON_SIZE);
-        UiZoom.follow(iconRasterizer, () -> {
-            iconRasterizer.resize(UiZoom.px(ICON_SIZE), UiZoom.px(ICON_SIZE));
-            iconRasterizer.relocate(-UiZoom.px(ICON_SIZE) * 2, -UiZoom.px(ICON_SIZE) * 2);
-        });
         fontProbe.getStyleClass().add("project-map-probe-font");
         fontProbe.setManaged(false);
         fontProbe.setMouseTransparent(true);
@@ -570,7 +560,7 @@ final class MapSurface extends Region {
                 .addAll(
                         canvas,
                         canvasA11y,
-                        iconRasterizer,
+                        icons.rasterizer(),
                         fontProbe,
                         bgProbe,
                         surfaceProbe,
@@ -645,7 +635,7 @@ final class MapSurface extends Region {
                 structureProbe,
                 activityHeatProbe)) {
             probe.fillProperty().addListener((obs, old, value) -> {
-                iconImages.clear();
+                icons.images().clear();
                 warmIcons(); // the new theme's icons, ahead of the rows that will need them
                 repaint();
             });
@@ -1698,15 +1688,15 @@ final class MapSurface extends Region {
         double liveOffsetX = offsetX;
         double liveOffsetY = offsetY;
         Path liveHovered = hovered;
-        Map<IconKey, Image> liveIcons = new HashMap<>(iconImages);
-        String liveIconStyle = iconRasterizer.getStyle();
+        Map<MapSurfaceIcons.IconKey, Image> liveIcons = new HashMap<>(icons.images());
+        String liveIconStyle = icons.rasterizer().getStyle();
         List<Image> pages = new ArrayList<>(plan.pages().size());
         painting = true;
         try {
             canvas = new Canvas(1, 1);
             outputPalette = outputPalette();
-            iconImages.clear();
-            iconRasterizer.setStyle(OUTPUT_ICON_STYLE);
+            icons.images().clear();
+            icons.rasterizer().setStyle(OUTPUT_ICON_STYLE);
             zoom = plan.renderScale();
             hovered = null;
             for (ProjectMapOutputPlan.Cell cell : plan.pages()) {
@@ -1716,9 +1706,9 @@ final class MapSurface extends Region {
         } finally {
             canvas = liveCanvas;
             outputPalette = null;
-            iconImages.clear();
-            iconImages.putAll(liveIcons);
-            iconRasterizer.setStyle(liveIconStyle);
+            icons.images().clear();
+            icons.images().putAll(liveIcons);
+            icons.rasterizer().setStyle(liveIconStyle);
             zoom = liveZoom;
             offsetX = liveOffsetX;
             offsetY = liveOffsetY;
@@ -4632,33 +4622,31 @@ final class MapSurface extends Region {
 
     private void drawIcon(GraphicsContext g, ProjectMapModel.Entry entry, double x, double y, boolean onAccentFill) {
         Image icon = iconImage(entry, onAccentFill);
-        g.drawImage(icon, x, y, ICON_SIZE * zoom, ICON_SIZE * zoom);
+        if (icon != null) {
+            g.drawImage(icon, x, y, ICON_SIZE * zoom, ICON_SIZE * zoom);
+        }
     }
 
-    private Image iconImage(ProjectMapModel.Entry entry, boolean onAccentFill) {
+    /** The icon for {@code entry}'s row, or null while it is owed to the next pulse (see {@link MapSurfaceIcons}). */
+    private @Nullable Image iconImage(ProjectMapModel.Entry entry, boolean onAccentFill) {
         ProjectMapModel.Symbol symbol = entry.symbol();
         if (symbol != null) {
             // A declaration has the Structure tool window's glyph for its kind.
             String glyph = StructureIcons.pathFor(symbol.kind());
-            IconKey key = new IconKey("symbol:" + glyph, onAccentFill ? ON_ACCENT_ICON_CLASS : "");
-            Image cached = iconImages.get(key);
-            if (cached == null) {
-                cached = rasterize(StructureIcons.forKind(symbol.kind()), "project-map-symbol-icon", key.statusClass());
-                iconImages.put(key, cached);
-            }
-            return cached;
+            String statusClass = onAccentFill ? ON_ACCENT_ICON_CLASS : "";
+            return icons.icon(
+                    new MapSurfaceIcons.IconKey("symbol:" + glyph, statusClass),
+                    () -> icons.rasterize(
+                            StructureIcons.forKind(symbol.kind()), "project-map-symbol-icon", statusClass));
         }
-        String kind = entry.directory() ? FOLDER_ICON : fileIconKind(entry.name());
+        String kind = entry.directory() ? MapSurfaceIcons.FOLDER_ICON : fileIconKind(entry.name());
         // On the accent fill the glyph takes the on-accent ink whatever its status colour would be.
         String statusClass = onAccentFill ? ON_ACCENT_ICON_CLASS : iconStatusClass(entry);
-        IconKey key = new IconKey(kind, statusClass);
-        Image cached = iconImages.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        Image image = rasterizeIcon(entry.name(), entry.directory(), statusClass);
-        iconImages.put(key, image);
-        return image;
+        String name = entry.name();
+        boolean directory = entry.directory();
+        return icons.icon(
+                new MapSurfaceIcons.IconKey(kind, statusClass),
+                () -> icons.rasterizeIcon(name, directory, statusClass));
     }
 
     private String iconStatusClass(ProjectMapModel.Entry entry) {
@@ -4672,97 +4660,15 @@ final class MapSurface extends Region {
         return status == null ? "" : status.cssClass();
     }
 
-    private static final String FOLDER_ICON = "folder";
-
     /** A file's icon kind: its glyph, and whether it carries the lock of an encrypted file inside it. */
     private static String fileIconKind(String fileName) {
         String glyph = FileIcons.iconKeyFor(fileName);
         return FileIcons.isEncryptedWithInnerType(fileName) ? glyph + "+lock" : glyph;
     }
 
-    /** How many icons the warm-up rasterises per pulse: a few milliseconds, spread out. */
-    private static final int ICONS_PER_PULSE = 4;
-
-    /** The icons still to rasterise ahead of need (A8). */
-    private final Deque<IconKey> iconWarmup = new ArrayDeque<>();
-
-    private final AnimationTimer iconWarmupTimer = new AnimationTimer() {
-        @Override
-        public void handle(long now) {
-            warmSomeIcons();
-        }
-    };
-
-    /**
-     * Rasterises the theme's icon set, a few per pulse, while the Map shows. A big search used to meet a
-     * hundred icon kinds it had not drawn yet in one paint and snapshot each of them on the spot, which
-     * froze every window for a visible moment. Statuses other than plain (and the
-     * selection's on-accent ink) stay on demand: they are a few rows at a time.
-     */
+    /** Rasterises the theme's icon set, a few per pulse, while the Map shows ({@link MapSurfaceIcons#warm}). */
     void warmIcons() {
-        iconWarmup.clear();
-        iconWarmup.add(new IconKey(FOLDER_ICON, ""));
-        iconWarmup.add(new IconKey(FOLDER_ICON, "git-status-dir-changed"));
-        for (String glyph : FileIcons.iconKeys()) {
-            iconWarmup.add(new IconKey(glyph, ""));
-        }
-        iconWarmupTimer.start();
-    }
-
-    private void warmSomeIcons() {
-        if (!view.active || getScene() == null || outputPaint) {
-            iconWarmupTimer.stop(); // shown again (setShowing, a new scene) starts it over
-            return;
-        }
-        for (int done = 0; done < ICONS_PER_PULSE && !iconWarmup.isEmpty(); ) {
-            IconKey key = iconWarmup.removeFirst();
-            if (iconImages.containsKey(key)) {
-                continue;
-            }
-            iconImages.put(key, rasterizeKind(key.kind(), key.statusClass()));
-            done++;
-        }
-        if (iconWarmup.isEmpty()) {
-            iconWarmupTimer.stop();
-        }
-    }
-
-    /** The image for an icon kind, as {@link #rasterizeIcon} draws it for a file of that kind. */
-    private Image rasterizeKind(String kind, String statusClass) {
-        if (kind.equals(FOLDER_ICON)) {
-            return rasterize(FileIcons.forProjectItem("", true), "folder-cell", statusClass);
-        }
-        return rasterize(FileIcons.forIconKey(kind), "file-cell", statusClass);
-    }
-
-    /** Snapshots the shared Project-tree SVG once; subsequent Canvas paints only blit the cached image. */
-    private Image rasterizeIcon(String fileName, boolean directory, String statusClass) {
-        return rasterize(
-                FileIcons.forProjectItem(fileName, directory), directory ? "folder-cell" : "file-cell", statusClass);
-    }
-
-    private Image rasterize(Node glyph, String cellClass, String statusClass) {
-        StackPane cell = new StackPane(glyph);
-        cell.getStyleClass().add(cellClass);
-        if (statusClass != null && !statusClass.isBlank()) {
-            cell.getStyleClass().add(statusClass);
-        }
-        double side = UiZoom.px(ICON_SIZE); // the glyph is at the UI zoom; the map draws its image at ICON_SIZE
-        cell.setMinSize(side, side);
-        cell.setPrefSize(side, side);
-        cell.setMaxSize(side, side);
-        iconRasterizer.getChildren().setAll(cell);
-        iconRasterizer.applyCss();
-        iconRasterizer.layout();
-
-        SnapshotParameters parameters = new SnapshotParameters();
-        parameters.setFill(Color.TRANSPARENT);
-        parameters.setViewport(new Rectangle2D(0, 0, side, side));
-        parameters.setTransform(Transform.scale(ICON_RASTER_SCALE, ICON_RASTER_SCALE));
-        WritableImage image = new WritableImage((int) (side * ICON_RASTER_SCALE), (int) (side * ICON_RASTER_SCALE));
-        cell.snapshot(parameters, image);
-        iconRasterizer.getChildren().clear();
-        return image;
+        icons.warm();
     }
 
     /**
@@ -6995,6 +6901,4 @@ final class MapSurface extends Region {
         private double pushY;
         private boolean locked;
     }
-
-    private record IconKey(String kind, String statusClass) {}
 }

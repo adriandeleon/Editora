@@ -324,7 +324,7 @@ class ProjectMapViewFxTest {
                         surface, "setEntries", new Class<?>[] {List.class, Set.class}, entries, Set.of(root));
                 FxTestSupport.invoke(surface, "paintNow"); // the icons are rasterized as the Canvas is drawn
 
-                Map<?, Image> images = FxTestSupport.field(surface, "iconImages");
+                Map<?, Image> images = FxTestSupport.field(FxTestSupport.field(surface, "icons"), "images");
                 assertTrue(
                         images.keySet().stream().anyMatch(key -> key.toString().contains("kind=folder")));
                 assertTrue(
