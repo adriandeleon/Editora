@@ -133,8 +133,12 @@ public class WorkspaceState {
      *
      * <p>v41 → v42 added {@code projectMapCardLimit} (the Map's ⋯ "Most Open Cards"). Additive; absent or 0 means the
      * default bound of eight cards.
+     *
+     * <p>v42 → v43 added card groups on the Map's canvas (Map gaps round 4, item 5): {@code group} on each saved
+     * card, {@code groupColours} on the Map's state, and {@code colour} on each working set. Additive; absent means
+     * no group, and a colour the Map picks.
      */
-    public static final int SCHEMA_VERSION = 42;
+    public static final int SCHEMA_VERSION = 43;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";

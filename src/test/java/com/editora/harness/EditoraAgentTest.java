@@ -361,7 +361,13 @@ class EditoraAgentTest {
                 assertEquals(
                         "end_turn", client.prompt(session, "What is in a.txt?").get(30, TimeUnit.SECONDS));
 
-                assertEquals(List.of(dir.resolve("a.txt").toRealPath().toString()), host.reads, "read via the guard");
+                // One read, of that file, compared as files: the path reaches the host spelled from the session
+                // folder, which macOS (/var for /private/var) and Windows (RUNNER~1) spell otherwise than toRealPath.
+                assertEquals(1, host.reads.size(), "read via the guard: " + host.reads);
+                assertEquals(
+                        dir.resolve("a.txt").toRealPath(),
+                        java.nio.file.Path.of(host.reads.get(0)).toRealPath(),
+                        "read via the guard");
                 assertEquals("Read a.txt", host.text(AcpJson.UpdateKind.TOOL_CALL));
                 assertEquals("completed", host.text(AcpJson.UpdateKind.TOOL_CALL_UPDATE));
                 assertEquals("It says one, two.", host.text(AcpJson.UpdateKind.AGENT_MESSAGE));

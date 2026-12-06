@@ -758,9 +758,10 @@ class ProjectMapTrailsCoverageFxTest {
                 item(sets.menu().getItems(), "Set 5").fire();
                 assertEquals(tr("project.map.status.workingSet.shown", "Set 5"), h.last());
                 Menu delete = (Menu) sets.menu().getItems().stream()
-                        .filter(i -> i instanceof Menu)
+                        .filter(i -> i instanceof Menu
+                                && tr("project.map.workingSets.delete").equals(i.getText()))
                         .findFirst()
-                        .orElseThrow();
+                        .orElseThrow(); // by its name: Add to Map ▸ is a submenu too (round 4, item 5)
                 // The Delete submenu's row asks first, naming the set: Cancel keeps it.
                 try (ConfirmAnswers questions = ConfirmAnswers.cancelling()) {
                     item(delete.getItems(), "Set 5").fire();

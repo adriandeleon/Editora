@@ -1462,6 +1462,34 @@ filesystem work.
 
 ### Working sets and trails (Map explore, views)
 
+**Card groups: several working sets on one canvas** (Map gaps round 4, item 5). `MapCardSets` (not `MapCards`'
+"card group", which is a file card with the declaration cards its Structure column keeps) holds each code card's
+group, by identity, and each group's colour, an index into a six-hue palette (`COLOURS`, `COLOUR_KEYS`); a new group
+takes the least used colour. ⋯ → Working sets ▸ **Add to Map** ▸ *set*, and `projectMap.addWorkingSet`, run
+`ProjectMapWorkingSets.add` → `ProjectMapView.viewsAdd`: nothing closes and nothing else of the Map changes; a group of
+that name already on the canvas is brought into view instead. Only `MapCards.roomForCards()` of the set's cards are
+taken (none closes for them; the status says how many were left out). They come as one block, shifted by
+`viewsAddShift` — right of the open cards when the block fits the map area, else below them, else right all the same,
+as a card keeps inside the area — and open through the restart's path (`bearingsPendingCards` →
+`bearingsOpenCard`, a declaration card once its file is outlined), each joining the group, in the set's colour (a set
+saved from a group keeps it). The groups are drawn on the connector canvas (`MapCards.paintConnectors` →
+`MapCardSets.draw`): a soft fill and a round-cornered line of the group's colour around its visible cards'
+footprints, `PAD` out, and a focusable chip (a `Button`) naming the group at the outline's top left, placed each
+paint. Dragging the chip (its `addEventHandler` pair, listed in `click-handlers.tsv`) or Alt+arrows on it
+(`altStep`, `STEP`) moves the group's cards with what is stuck on them (`MapCards.moveCards`); its click or context
+menu is `MapCards.groupMenu`: **Save Group** (`ProjectMapWorkingSets.saveGroup`: the state's cards of that group
+only, with its colour, replacing the set of that name, it being where the group came from), **Tidy Group**
+(`MapCardArrange.tidy` on its cards), **Close Group** (not pinned cards), **Ungroup** and **Colour** ▸. Each is a
+command (`projectMap.groupSave`, `groupTidy`, `groupClose`, `ungroup`, `groupColour`) acting on the group in focus
+(`groupsCurrent`: the focused chip's, else the focused card's). A card created while `MapCardLinks.sourceOf` names
+the card it is opened from (a result, the next frame-chain stop) joins that card's group (`MapCardSets.inherit`, in
+`MapCards.createPreview`); a card's **Card** ▸ menu has **Move to Group…** (`projectMap.cardGroup`, a pick of the
+groups and New Group…) and **Remove from Group** (`projectMap.cardUngroup`). **Gather Cards** puts each group's
+cards together on rows of their own (`MapCardArrange.gather` with row `breaks`). The card switcher and the Open cards
+menu name a grouped card `group › title`. `bearingsState` keeps each card's `group` and the `groupColours` (workspace
+schema v43; a working set also keeps a `colour`); a restart or a shown set remembers the colours first, then each
+card joins its group as it opens. Tests: `MapCardSetsTest`, and `ProjectMapViewsFxTest`'s groups cases.
+
 **Working sets** are named views of the Map, per workspace (`projectMapWorkingSets`, workspace schema v29,
 `config.ProjectMapWorkingSet`: a name and a `ProjectMapState`). ⋯ → **Working sets** ▸ *Save Current As…* asks for a
 name in the Map window's prompt and saves `bearingsState()` under it — the folders opened by hand, the selection, the

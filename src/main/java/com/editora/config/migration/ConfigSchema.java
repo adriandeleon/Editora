@@ -627,7 +627,9 @@ public enum ConfigSchema {
                     // v40→41: + projectMapNoCallerCards (additive; absent means a stop opens its callers' cards too)
                     Map.entry(40, ConfigMigrations::identity),
                     // v41→42: + projectMapCardLimit (additive; absent or 0 means the default of eight cards)
-                    Map.entry(41, ConfigMigrations::identity))),
+                    Map.entry(41, ConfigMigrations::identity),
+                    // v42→43: + card groups (a card's group, the groups' colours, a working set's colour; additive)
+                    Map.entry(42, ConfigMigrations::identity))),
     // v1 → v2: Bookmark gained `mnemonic` (additive; absent ⇒ none). The bump is what makes an older build
     // set the file aside rather than rewrite it without the field.
     BOOKMARKS(BookmarkStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),

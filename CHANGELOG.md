@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the banner on the first such file (about 98 MB, Java 21 or newer). The same file names in other projects are left
   as they were. See the new Spring Boot page of the guide.
 
+- **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
+  you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.
+  Drag the chip (or Alt+arrows on it) to move the group; its menu saves, tidies, closes or dissolves the group, or
+  picks its colour. Cards you open from a grouped card join its group, Gather Cards keeps each group together, and
+  the groups come back after a restart.
 - **Log output in colour, and a filter, in the Run and Output consoles.** A log line is drawn part by part: its
   timestamp, level, process id, thread, logger, the exceptions it names, and a stack trace's frames with their
   `File.java:12` locations — Spring Boot, Logback, Log4j, java.util.logging and Python layouts alike. A program's own

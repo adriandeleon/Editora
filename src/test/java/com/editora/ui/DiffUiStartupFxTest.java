@@ -111,6 +111,8 @@ class DiffUiStartupFxTest {
             // The rows as drawn, laid out here rather than left to a pulse: the loaded (first) file says its added
             // and removed lines, the others their sizes, a changed file both sides'.
             ListView<DirectoryReviewPane.Entry> files = FxTestSupport.field(review, "files");
+            // Drawn once the list has its size: macOS CI read no rows at all ([]) before that.
+            PulseChecks.untilOnFx(() -> OverlayDriver.rowTexts(files).size() == 3, "the review's three rows drawn");
             assertEquals(
                     List.of("← left.txt +0  −1", "≠ nested/changed.txt 7 B / 6 B", "→ right.txt 6 B"),
                     FxTestSupport.callOnFx(() -> OverlayDriver.rowTexts(files)));

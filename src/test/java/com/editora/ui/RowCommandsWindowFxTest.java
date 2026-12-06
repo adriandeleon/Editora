@@ -235,6 +235,9 @@ class RowCommandsWindowFxTest {
         // (aDebugCommandAskedBeforeTheRunScanLandsAnswersOnceItHas).
         // The answers here are read at once, so the scan is waited for first: on two cores it was often still on the
         // pool, and the status read "".
+        // The open's edit settles first: its settled-edit pass starts a Run scan of its own, which was pending again
+        // when the command ran (macOS CI, 2 of 3: the status still read "").
+        OnFx.untilEditsSettled(FxTestSupport.callOnFx(() -> fx.controller.activeBuffer()));
         PulseChecks.untilOnFx(() -> !fx.controller.activeBuffer().runScanPending(), "the open's Run scan to land");
         FxTestSupport.runOnFx(() -> {
             assertTrue(fx.controller.activeBuffer() != null);

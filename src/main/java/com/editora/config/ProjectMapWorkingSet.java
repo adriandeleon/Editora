@@ -12,6 +12,8 @@ public class ProjectMapWorkingSet {
 
     private String name = "";
     private ProjectMapState state = new ProjectMapState();
+    /** Its colour as a card group on the canvas: an index into the Map's group palette, or -1 for none chosen. v43. */
+    private int colour = -1;
 
     public ProjectMapWorkingSet() {}
 
@@ -36,5 +38,14 @@ public class ProjectMapWorkingSet {
 
     public void setState(@Nullable ProjectMapState state) {
         this.state = state == null ? new ProjectMapState() : state;
+    }
+
+    /** Its group colour (an index into the Map's palette), or -1 when the Map picks one. */
+    public int getColour() {
+        return colour;
+    }
+
+    public void setColour(int colour) {
+        this.colour = colour;
     }
 }
