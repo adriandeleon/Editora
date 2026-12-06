@@ -279,6 +279,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Debugging: a remote attach whose network drops now ends instead of showing as live forever.** A connection to
+  another machine turns on TCP keepalive, and a session whose adapter answers none of three requests in a row ends
+  as the debugger lost.
+- **Debugging: an adapter that writes a huge line without a break no longer holds it all in memory.** Its standard
+  error and output are cut to 64 KiB a line as they are read.
+- **Debugging Python subprocesses: debugpy is told when a subprocess's session cannot start.** It was answered
+  success at once, even when the parent session had ended or the subprocess named no port to attach to.
 - **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
   then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
   un-maximizing it still brings back the size it had before.

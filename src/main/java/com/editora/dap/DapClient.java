@@ -1318,7 +1318,7 @@ public final class DapClient implements IDebugProtocolClient {
                 throw new CancellationException("disposed");
             }
             for (String address : hosts) {
-                Socket s = new Socket();
+                Socket s = newSocket(address);
                 try {
                     s.connect(new InetSocketAddress(address, port), timeoutMillis);
                     return s;
@@ -1336,6 +1336,47 @@ public final class DapClient implements IDebugProtocolClient {
                 hosts == LOOPBACKS
                         ? Messages.tr("debug.error.noConnection", port)
                         : Messages.tr("debug.error.noConnectionTo", hosts[0] + ":" + port));
+    }
+
+    /** An unconnected socket for {@code address}: one to another machine has {@link #keepAlive} on. */
+    static Socket newSocket(String address) {
+        Socket s = new Socket();
+        if (!isLoopback(address)) {
+            keepAlive(s);
+        }
+        return s;
+    }
+
+    /** Seconds a remote connection may sit idle before the first keepalive probe (M14). */
+    static final int KEEPALIVE_IDLE_SECONDS = 30;
+
+    /** Seconds between keepalive probes. */
+    static final int KEEPALIVE_INTERVAL_SECONDS = 10;
+
+    /** How many keepalive probes go unanswered before the OS drops the connection. */
+    static final int KEEPALIVE_PROBES = 3;
+
+    /**
+     * Turns on TCP keepalive for a connection to another machine, with short probe timings where the platform has them:
+     * a network that drops under a remote attach then closes the socket within about a minute, and the session ends as
+     * the adapter lost (LSP/DAP review 2026-12-06, M14). Best effort: an option the socket refuses is left as it was.
+     */
+    static void keepAlive(Socket s) {
+        try {
+            s.setKeepAlive(true);
+            var supported = s.supportedOptions();
+            if (supported.contains(jdk.net.ExtendedSocketOptions.TCP_KEEPIDLE)) {
+                s.setOption(jdk.net.ExtendedSocketOptions.TCP_KEEPIDLE, KEEPALIVE_IDLE_SECONDS);
+            }
+            if (supported.contains(jdk.net.ExtendedSocketOptions.TCP_KEEPINTERVAL)) {
+                s.setOption(jdk.net.ExtendedSocketOptions.TCP_KEEPINTERVAL, KEEPALIVE_INTERVAL_SECONDS);
+            }
+            if (supported.contains(jdk.net.ExtendedSocketOptions.TCP_KEEPCOUNT)) {
+                s.setOption(jdk.net.ExtendedSocketOptions.TCP_KEEPCOUNT, KEEPALIVE_PROBES);
+            }
+        } catch (IOException | UnsupportedOperationException e) {
+            LOG.log(Level.FINE, "Could not set keepalive on the debug adapter connection", e);
+        }
     }
 
     /**
@@ -1407,8 +1448,53 @@ public final class DapClient implements IDebugProtocolClient {
         return s;
     }
 
-    private static <T> CompletableFuture<T> timed(CompletableFuture<T> future) {
-        return withTimeout(future, REQUEST_TIMEOUT);
+    /**
+     * How many requests in a row ran out of {@link #requestWait} with no answer between them before the adapter is taken
+     * as lost: a remote attach whose network dropped never closes its socket, so the session would show as live forever
+     * (LSP/DAP review 2026-12-06, M14). A running program with no request outstanding times nothing out.
+     */
+    static final int TIMEOUTS_IN_A_ROW_LOST = 3;
+
+    /** Requests that ran out of {@link #requestWait} since the adapter last answered one. */
+    private final AtomicInteger timeoutsInARow = new AtomicInteger();
+
+    /** How long a request waits for the adapter's answer: {@link #REQUEST_TIMEOUT}, shorter in tests. */
+    private volatile Duration requestWait = REQUEST_TIMEOUT;
+
+    /** {@link #timeoutsInARow} (tests). */
+    int timeoutsInARow() {
+        return timeoutsInARow.get();
+    }
+
+    /** Sets {@link #requestWait} (tests); null restores {@link #REQUEST_TIMEOUT}. */
+    void setRequestWait(@Nullable Duration wait) {
+        this.requestWait = wait == null ? REQUEST_TIMEOUT : wait;
+    }
+
+    /**
+     * {@code future} waited for {@link #requestWait}. Every answer (an error too) resets {@link #timeoutsInARow}; the
+     * {@link #TIMEOUTS_IN_A_ROW_LOST}th timeout in a row ends the session as the adapter lost.
+     */
+    private <T> CompletableFuture<T> timed(CompletableFuture<T> future) {
+        CompletableFuture<T> waited = withTimeout(future, requestWait);
+        ignore(waited.whenComplete((r, e) -> noteAnswer(e)));
+        return waited;
+    }
+
+    private void noteAnswer(@Nullable Throwable error) {
+        if (!(error instanceof TimeoutException)) {
+            if (!(error instanceof CancellationException)) {
+                timeoutsInARow.set(0);
+            }
+            return;
+        }
+        if (timeoutsInARow.incrementAndGet() >= TIMEOUTS_IN_A_ROW_LOST && !disposed) {
+            LOG.warning("Debug adapter answered none of " + TIMEOUTS_IN_A_ROW_LOST + " requests in a row; ending");
+            endWith(
+                    SessionEnd.Reason.LOST,
+                    new TimeoutException("no answer to " + TIMEOUTS_IN_A_ROW_LOST + " requests in a row"));
+            cutTransport(); // a half-open socket is closed rather than left for the OS to notice
+        }
     }
 
     static <T> CompletableFuture<T> withTimeout(CompletableFuture<T> future, Duration timeout) {
