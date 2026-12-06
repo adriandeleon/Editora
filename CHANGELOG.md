@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Drag the chip (or Alt+arrows on it) to move the group; its menu saves, tidies, closes or dissolves the group, or
   picks its colour. Cards you open from a grouped card join its group, Gather Cards keeps each group together, and
   the groups come back after a restart.
+- **Log output in colour, and a filter, in the Run and Output consoles.** A log line is drawn part by part: its
+  timestamp, level, process id, thread, logger, the exceptions it names, and a stack trace's frames with their
+  `File.java:12` locations — Spring Boot, Logback, Log4j, java.util.logging and Python layouts alike. A program's own
+  ANSI colours still win. `.log` files in the editor get the same parts. The consoles' new **Filter** button (*Run:
+  Filter Output*, *Output: Filter*) opens the log viewer's filter bar: a minimum level, lines to show and lines to
+  hide, with a stack trace kept with its ERROR line and new output filtered as it arrives.
+
 - **Plugins can bring languages.** A plugin's `plugin.json` can list `"languages"` (a TextMate grammar in its folder,
   its extensions, file names, comment tokens and indentation) and `"languageServers"`, in the same form as your own
   `languages.json` and `language-servers.json`. They follow the plugin at once, with no restart: enabling it gives

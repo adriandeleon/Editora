@@ -1,12 +1,73 @@
 {
   "name": "Log",
   "scopeName": "source.log",
-  "fileTypes": ["log"],
+  "fileTypes": [
+    "log"
+  ],
   "patterns": [
     {
       "comment": "Leading date/time stamp (ISO-8601, yyyy-MM-dd HH:mm:ss[.fff], syslog Mon dd HH:mm:ss).",
       "match": "^\\s*\\[?(?:\\d{4}[-/]\\d{2}[-/]\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d{1,9})?(?:Z|[+-]\\d{2}:?\\d{2})?|[A-Z][a-z]{2}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2}|\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d{1,9})?)\\]?",
       "name": "constant.other.timestamp.log"
+    },
+    {
+      "comment": "A Java stack frame: at pkg.Class.method(File.java:12) — the frame muted, its source location a link colour.",
+      "match": "^(\\s+)(at\\s+[^\\s(]+\\()([^()]*)(\\))",
+      "captures": {
+        "2": {
+          "name": "markup.log-frame.log"
+        },
+        "3": {
+          "name": "markup.log-location.log"
+        },
+        "4": {
+          "name": "markup.log-frame.log"
+        }
+      }
+    },
+    {
+      "comment": "The '... 12 more' line closing a nested trace, and a Python traceback's File \"x.py\", line 3 line.",
+      "match": "^\\s*(?:\\.\\.\\. \\d+ (?:more|common frames omitted)|File \"[^\"]+\", line \\d+(?:, in .*)?)\\s*$",
+      "name": "markup.log-frame.log"
+    },
+    {
+      "comment": "Caused by: / Suppressed: opening a nested exception.",
+      "match": "^\\s*(?:Caused by|Suppressed):",
+      "name": "markup.log-exception-cause.log"
+    },
+    {
+      "comment": "Spring Boot's start-up banner line.",
+      "match": "^\\s*:: [A-Za-z][\\w .-]* ::\\s+\\(v?[\\w.-]+\\)\\s*$",
+      "name": "markup.log-banner.log"
+    },
+    {
+      "comment": "Spring Boot's process id and the --- after it.",
+      "match": "(?<=\\s)(\\d{1,10})\\s+(---)(?=\\s)",
+      "captures": {
+        "1": {
+          "name": "markup.log-pid.log"
+        },
+        "2": {
+          "name": "markup.log-punctuation.log"
+        }
+      }
+    },
+    {
+      "comment": "A bracketed thread or application name standing alone in the header (not a bracketed level).",
+      "match": "(?<=\\s)\\[(?!\\s*(?i:ERROR|ERR|SEVERE|FAILURE|FAIL|FATAL|FTL|CRITICAL|CRIT|ALERT|EMERGENCY|EMERG|PANIC|PNC|WARNING|WARN|WRN|INFORMATION|INFO|INF|NOTICE|DEBUG|DBG|DBUG|FINE|CONFIG|TRACE|TRC|TRCE|FINEST|FINER|VERBOSE)\\s*\\])[^\\[\\]\\n]{1,120}\\](?=\\s)",
+      "name": "markup.log-thread.log"
+    },
+    {
+      "comment": "A logger before the message separator: Spring's padded ' : ', Logback's ' - '.",
+      "match": "([A-Za-z_$][\\w$]*(?:\\.[\\w$\\[\\]/]+)+)(\\s+)([:-])(?=\\s)",
+      "captures": {
+        "1": {
+          "name": "markup.log-logger.log"
+        },
+        "3": {
+          "name": "markup.log-punctuation.log"
+        }
+      }
     },
     {
       "comment": "ERROR / FATAL family (uppercase only, to avoid colouring the word in a message body).",
@@ -32,7 +93,7 @@
     {
       "comment": "A Java exception class + message on a stack-trace header line.",
       "match": "\\b(?:[a-zA-Z_$][\\w$]*\\.)+[A-Z][\\w$]*(?:Exception|Error|Throwable)\\b",
-      "name": "markup.error.log"
+      "name": "markup.log-exception.log"
     },
     {
       "comment": "Quoted strings.",

@@ -11,12 +11,12 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -24,11 +24,13 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.build.OutputStyle;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.logviewer.LogTokens;
 import com.editora.process.OutputPump;
 import com.editora.run.AnsiText;
 import com.editora.run.ConsoleUrls;
@@ -68,6 +70,11 @@ public final class RunPanel extends VBox implements ToolWindowContent {
     private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(this, "running");
 
     private final CodeArea output = AreaUndo.none(new CodeArea());
+    /** The lines of {@link #output} that pass the filter, shown in its place while one is set. */
+    private final CodeArea filtered = AreaUndo.none(new CodeArea());
+
+    private final ConsoleFilter filter = new ConsoleFilter(() -> output, filtered, this::focusShown);
+    private final ToggleButton filterButton = new ToggleButton();
     private final TextField input = new TextField();
     private final Button stopButton = new Button();
     private final Button clearButton = new Button();
@@ -120,35 +127,19 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         endInputButton.setDisable(true);
         endInputButton.setOnAction(e -> endInput());
 
-        HBox header =
-                UiZoom.spacing(new HBox(busy, runtime, status, spacer(), clearButton, endInputButton, stopButton), 8);
+        filterButton.setGraphic(Icons.filter());
+        filterButton.setFocusTraversable(false);
+        filterButton.getStyleClass().addAll("button-icon", "flat", "console-filter-toggle");
+        CommandTips.name(filterButton, "run.filterOutput", () -> tr("console.filter"));
+        filterButton.setOnAction(e -> toggleFilter());
+
+        HBox header = UiZoom.spacing(
+                new HBox(busy, runtime, status, spacer(), filterButton, clearButton, endInputButton, stopButton), 8);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        output.setEditable(false);
-        output.setWrapText(false);
-        output.setFocusTraversable(true);
-        // No setShowCaret(OFF): a read-only area already hides its caret under the default AUTO, and OFF/ON
-        // subscribe the caret to a static RichTextFX stream that then pins the area (and its window) forever.
-        output.getStyleClass().addAll("editor-area", "run-output");
-        installLinkClicks(output, () -> onLink);
-        output.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
-            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1 || onUrl == null) {
-                return;
-            }
-            int offset = output.hit(e.getX(), e.getY()).getInsertionIndex();
-            ConsoleUrls.Link link = urlAt(output, offset);
-            if (link != null) {
-                onUrl.accept(link.url());
-                e.consume();
-            }
-        });
-        output.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
-            int offset = output.hit(e.getX(), e.getY()).getInsertionIndex();
-            output.setCursor(urlAt(output, offset) == null ? Cursor.TEXT : Cursor.HAND);
-        });
-        output.addEventHandler(MouseEvent.MOUSE_EXITED, e -> output.setCursor(null));
-        ConsoleNav.installShared(output); // configured-keymap scrolling while the console has focus
-        ConsoleContextMenu.install(output); // right-click Select All / Copy
+        for (CodeArea area : List.of(output, filtered)) {
+            setUpConsole(area);
+        }
 
         // stdin: one line per Enter, echoed into the console (the program won't echo it back).
         input.getStyleClass().add("run-input");
@@ -179,20 +170,91 @@ public final class RunPanel extends VBox implements ToolWindowContent {
             }
         });
 
-        // The console under the layer that paints every match of its find bar.
-        Node scroll = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
-        VBox.setVgrow(scroll, Priority.ALWAYS);
-        // The keymap's find chord, pressed in the console, opens a find bar over it (Escape closes it).
-        findBar = ConsoleFindBar.install(output);
-        getChildren().addAll(header, findBar, scroll, input);
+        // Each console under the layer that paints every match of the find bar; the filtered one stands in for the
+        // whole console while a filter is set.
+        StackPane body = new StackPane(allPane, filteredPane);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        // The keymap's find chord, pressed in a console, opens a find bar over the one shown (Escape closes it).
+        findBar = new ConsoleFindBar(this::shownArea);
+        showFiltered(false);
+        filter.filteringProperty().addListener((obs, was, now) -> showFiltered(now));
+        findBar.setOnClose(this::focusShown);
+        for (CodeArea area : List.of(output, filtered)) {
+            ConsoleNav.onCommand(area, "find.show", this::openFind);
+        }
+        getChildren().addAll(header, filter.bar(), findBar, body, input);
         idle();
     }
 
     private final ConsoleFindBar findBar;
+    /** The console under the layer that paints every match of the find bar, and the same for the filtered lines. */
+    private final StackPane allPane = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
+
+    private final StackPane filteredPane = ConsoleFindBar.withMarks(filtered, new VirtualizedScrollPane<>(filtered));
 
     /** Opens the find bar over the console, or steps to the next match when it is open ({@code run.findInOutput}). */
     void openFind() {
-        findBar.openOrNext(output.getSelectedText());
+        findBar.openOrNext(shownArea().getSelectedText());
+    }
+
+    /** Shows or hides the filter bar over the console ({@code run.filterOutput}, the header's Filter toggle). */
+    void toggleFilter() {
+        filter.toggle();
+        filterButton.setSelected(filter.isOpen());
+        if (!filter.isOpen()) {
+            focusShown();
+        }
+    }
+
+    /** The filter of this console. */
+    ConsoleFilter filter() {
+        return filter;
+    }
+
+    /** The console on screen: the filtered lines while a filter is set, else all of the output. */
+    CodeArea shownArea() {
+        return filter.filteringProperty().get() ? filtered : output;
+    }
+
+    private void focusShown() {
+        shownArea().requestFocus();
+    }
+
+    private void showFiltered(boolean on) {
+        allPane.setVisible(!on);
+        allPane.setManaged(!on);
+        filteredPane.setVisible(on);
+        filteredPane.setManaged(on);
+        findBar.retarget();
+    }
+
+    /** What the console and its filtered stand-in share: read-only, stack-trace and URL clicks, keys, menu. */
+    private void setUpConsole(CodeArea area) {
+        area.setEditable(false);
+        area.setWrapText(false);
+        area.setFocusTraversable(true);
+        // No setShowCaret(OFF): a read-only area already hides its caret under the default AUTO, and OFF/ON
+        // subscribe the caret to a static RichTextFX stream that then pins the area (and its window) forever.
+        area.getStyleClass().addAll("editor-area", "run-output");
+        installLinkClicks(area, () -> onLink);
+        area.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1 || onUrl == null) {
+                return;
+            }
+            int offset = area.hit(e.getX(), e.getY()).getInsertionIndex();
+            ConsoleUrls.Link link = urlAt(area, offset);
+            if (link != null) {
+                onUrl.accept(link.url());
+                e.consume();
+            }
+        });
+        area.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
+            int offset = area.hit(e.getX(), e.getY()).getInsertionIndex();
+            area.setCursor(urlAt(area, offset) == null ? Cursor.TEXT : Cursor.HAND);
+        });
+        area.addEventHandler(MouseEvent.MOUSE_EXITED, e -> area.setCursor(null));
+        ConsoleNav.installShared(area); // configured-keymap scrolling while the console has focus
+        ConsoleContextMenu.install(area); // right-click Select All / Copy
     }
 
     public void setOnInput(Consumer<String> onInput) {
@@ -226,11 +288,14 @@ public final class RunPanel extends VBox implements ToolWindowContent {
     /** Draws the console in the UI's colours when the UI and editor themes disagree (see {@link ConsoleColours}). */
     public void setUiColours(boolean ui) {
         ConsoleColours.apply(output, ui);
+        ConsoleColours.apply(filtered, ui);
     }
 
     /** Matches the console font to the editor's code-area font (family + effective size). */
     public void setOutputFont(String family, int size) {
-        output.setStyle("-fx-font-family: \"" + family + "\"; -fx-font-size: " + size + "px;");
+        String style = "-fx-font-family: \"" + family + "\"; -fx-font-size: " + size + "px;";
+        output.setStyle(style);
+        filtered.setStyle(style);
     }
 
     /** Double-clicking a console line that holds a stack-trace location jumps to it. Shared with the
@@ -504,7 +569,9 @@ public final class RunPanel extends VBox implements ToolWindowContent {
             overwriteLine = false;
         }
         String piece = text.substring(from, to);
-        appender.append(piece, spans(piece, slice(runs, from, to), base));
+        List<AnsiText.Run> pieceRuns = slice(runs, from, to);
+        List<LogTokens.Token> tokens = logTokens(piece, pieceRuns, base);
+        appender.append(piece, spans(piece, pieceRuns, base, tokens));
     }
 
     /** The colour runs covering {@code [from, to)} of a chunk, re-based to start at 0. */
@@ -530,7 +597,46 @@ public final class RunPanel extends VBox implements ToolWindowContent {
      * own colours from {@code runs}, and the URL links found in its text.
      */
     static StyleSpans<Collection<String>> spans(String piece, List<AnsiText.Run> runs, @Nullable String base) {
+        return spans(piece, runs, base, List.of());
+    }
+
+    /**
+     * The parts of a log line ({@link LogTokens}) to draw over {@code piece} — none when the program coloured it
+     * itself: its own colours win, and the two together would be a patchwork.
+     */
+    static List<LogTokens.Token> logTokens(String piece, List<AnsiText.Run> runs) {
+        return logTokens(piece, runs, null);
+    }
+
+    /**
+     * {@link #logTokens(String, List)} for a line drawn as {@code base}: none for Editora's own muted lines, nor
+     * for a build's verdict ({@code [INFO] BUILD FAILURE} is red all through, not a green INFO then red).
+     */
+    static List<LogTokens.Token> logTokens(String piece, List<AnsiText.Run> runs, @Nullable String base) {
+        if (base != null && (base.equals("run-command") || base.startsWith("maven-build-"))) {
+            return List.of();
+        }
+        for (AnsiText.Run r : runs) {
+            for (String c : r.classes()) {
+                if (c.startsWith("ansi-") && !ANSI_WEIGHTS.contains(c)) {
+                    return List.of();
+                }
+            }
+        }
+        return LogTokens.of(piece);
+    }
+
+    private static final java.util.Set<String> ANSI_WEIGHTS =
+            java.util.Set.of("ansi-bold", "ansi-dim", "ansi-italic", "ansi-underline");
+
+    /** {@link #spans(String, List, String)} with the parts of a log line ({@link #logTokens}) drawn too. */
+    static StyleSpans<Collection<String>> spans(
+            String piece, List<AnsiText.Run> runs, @Nullable String base, List<LogTokens.Token> tokens) {
         TreeSet<Integer> cuts = new TreeSet<>(List.of(0, piece.length()));
+        for (LogTokens.Token t : tokens) {
+            cuts.add(Math.min(t.start(), piece.length()));
+            cuts.add(Math.min(t.end(), piece.length()));
+        }
         int pos = 0;
         for (AnsiText.Run r : runs) {
             pos += r.length();
@@ -547,6 +653,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         int run = 0;
         int runEnd = runs.isEmpty() ? 0 : runs.get(0).length();
         int url = 0;
+        int token = 0;
         Integer prev = null;
         for (int cut : cuts) {
             if (prev != null && cut > prev) {
@@ -565,6 +672,12 @@ public final class RunPanel extends VBox implements ToolWindowContent {
                 }
                 if (run < runs.size()) {
                     classes.addAll(runs.get(run).classes());
+                }
+                while (token < tokens.size() && prev >= tokens.get(token).end()) {
+                    token++;
+                }
+                if (token < tokens.size() && prev >= tokens.get(token).start()) {
+                    classes.add(tokens.get(token).styleClass());
                 }
                 if (url < urls.size() && prev >= urls.get(url).start()) {
                     classes.add("console-url");
@@ -622,6 +735,6 @@ public final class RunPanel extends VBox implements ToolWindowContent {
 
     @Override
     public void focusFirstItem() {
-        output.requestFocus();
+        shownArea().requestFocus();
     }
 }

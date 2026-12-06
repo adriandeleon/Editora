@@ -127,7 +127,7 @@ com/editora/ui/RecipientPicker.java	this	setOnMouseClicked	a cell or row of a li
 com/editora/ui/ReferencesPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/RemoteConnectionsPanel.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/RunPanel.java	console	setOnMouseClicked	the editor (a CodeArea) or a console: a stack-trace link in the console; the Problems and Test Results trees open the same lines with Enter
-com/editora/ui/RunPanel.java	output	addEventHandler	the editor (a CodeArea) or a console: URL links in the run output; selectable text, copied and opened from the keyboard
+com/editora/ui/RunPanel.java	area	addEventHandler	the editor (a CodeArea) or a console: URL links in the run output; selectable text, copied and opened from the keyboard
 com/editora/ui/SearchEverywherePopup.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/SearchInFilesPopup.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/SearchPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)

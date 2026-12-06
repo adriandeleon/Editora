@@ -62,13 +62,20 @@ class BuildConsoleColorsFxTest {
                 scene.getRoot().layout();
                 CodeArea out = FxTestSupport.field(
                         (BuildToolPanel) panel.getTabs().get(0).getContent(), "output");
-                Color plain = fill(out, ".text");
+                Color plain = out.lookupAll(".text").stream()
+                        .filter(Text.class::isInstance)
+                        .map(Text.class::cast)
+                        .filter(t -> t.getStyleClass().size() == 1) // a run with no class but "text"
+                        .findFirst()
+                        .map(t -> (Color) t.getFill())
+                        .orElseThrow();
                 return new Color[] {
                     fill(out, ".log-error"),
                     fill(out, ".log-warn"),
                     fill(out, ".maven-build-success"),
                     fill(out, ".maven-build-failure"),
-                    plain
+                    plain,
+                    fill(out, ".log-level-info")
                 };
             } finally {
                 stage.hide();
@@ -78,6 +85,8 @@ class BuildConsoleColorsFxTest {
         assertTrue(fills[1].getRed() > fills[1].getBlue() * 1.5, theme + ": [WARNING] renders amber: " + fills[1]);
         assertTrue(fills[2].getGreen() > fills[2].getRed() * 1.2, theme + ": BUILD SUCCESS renders green: " + fills[2]);
         assertTrue(fills[3].getRed() > fills[3].getGreen() * 1.5, theme + ": BUILD FAILURE renders red: " + fills[3]);
+        // The [INFO] token (com.editora.logviewer.LogTokens) keeps its green over the editor theme's ink too.
+        assertTrue(fills[5].getGreen() > fills[5].getRed() * 1.2, theme + ": [INFO] renders green: " + fills[5]);
         assertTrue(
                 !fills[0].equals(fills[4]) && !fills[2].equals(fills[4]),
                 theme + ": the coloured lines differ from the theme's default ink " + fills[4]);

@@ -34,6 +34,7 @@ import com.editora.git.GitOutputDiffs;
 import com.editora.git.GitOutputHighlights;
 import com.editora.git.GitOutputLinks;
 import com.editora.io.StagedExport;
+import com.editora.logviewer.LogTokens;
 import com.editora.perf.OffFx;
 import com.editora.run.AnsiText;
 import com.editora.run.ConsoleUrls;
@@ -85,6 +86,15 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
 
     private final VirtualizedScrollPane<CodeArea> outputScroll = new VirtualizedScrollPane<>(output);
     private final VirtualizedScrollPane<CodeArea> previousScroll = new VirtualizedScrollPane<>(previous);
+    /** The lines of the buffer on screen that pass the filter, shown in its place while one is set. */
+    private final CodeArea filtered = AreaUndo.none(new CodeArea());
+
+    private final VirtualizedScrollPane<CodeArea> filteredScroll = new VirtualizedScrollPane<>(filtered);
+    private final ConsoleFilter filter = new ConsoleFilter(
+            () -> this.showingPrevious ? previous : output,
+            filtered,
+            () -> shownArea().requestFocus());
+    private final ToggleButton filterButton = new ToggleButton();
     private final Button stopButton = new Button();
     private final Button clearButton = new Button();
     private final Button findButton = new Button();
@@ -159,6 +169,11 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
         iconButton(findButton, Icons.find());
         CommandTips.name(findButton, "find.show", () -> tr("console.find"));
         findButton.setOnAction(e -> openFind());
+        filterButton.setGraphic(Icons.filter());
+        filterButton.setFocusTraversable(false);
+        filterButton.getStyleClass().addAll("button-icon", "flat", "console-filter-toggle");
+        CommandTips.name(filterButton, "buildOutput.filter", () -> tr("console.filter"));
+        filterButton.setOnAction(e -> toggleFilter());
         iconButton(saveButton, Icons.save());
         CommandTips.name(saveButton, "buildOutput.saveOutput");
         saveButton.setOnAction(e -> saveOutput());
@@ -176,6 +191,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                         status,
                         spacer(),
                         findButton,
+                        filterButton,
                         previousButton,
                         saveButton,
                         clearButton,
@@ -183,7 +199,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                 8);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        for (CodeArea area : List.of(output, previous)) {
+        for (CodeArea area : List.of(output, previous, filtered)) {
             area.setEditable(false);
             area.setWrapText(false);
             area.setFocusTraversable(true);
@@ -200,11 +216,19 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
 
         // Over both consoles, the layers that paint every match of the find bar on the one that is showing.
         StackPane body = new StackPane(
-                outputScroll, previousScroll, ConsoleFindBar.marks(output), ConsoleFindBar.marks(previous));
+                outputScroll,
+                previousScroll,
+                filteredScroll,
+                ConsoleFindBar.marks(output),
+                ConsoleFindBar.marks(previous),
+                ConsoleFindBar.marks(filtered));
         previousScroll.setVisible(false);
         previousScroll.setManaged(false);
+        filteredScroll.setVisible(false);
+        filteredScroll.setManaged(false);
+        filter.filteringProperty().addListener((obs, was, now) -> showShown());
         VBox.setVgrow(body, Priority.ALWAYS);
-        getChildren().addAll(header, findBar, body);
+        getChildren().addAll(header, filter.bar(), findBar, body);
         idle();
     }
 
@@ -302,6 +326,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
         String css = "-fx-font-family: \"" + family + "\"; -fx-font-size: " + size + "px;";
         output.setStyle(css);
         previous.setStyle(css);
+        filtered.setStyle(css);
     }
 
     /** The tab's name, for the file name {@link #saveOutput} suggests ("maven-output.txt"). */
@@ -443,17 +468,43 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
             return;
         }
         showingPrevious = show;
-        previousScroll.setVisible(show);
-        previousScroll.setManaged(show);
-        outputScroll.setVisible(!show);
-        outputScroll.setManaged(!show);
         status.setText(show ? tr("console.previousRun.header", previousStatus) : liveStatus);
+        filter.sourceChanged(); // the filter now reads the other buffer
+        showShown();
+    }
+
+    /** Shows the one buffer that is on screen ({@link #shownArea}) and points the find bar at it. */
+    private void showShown() {
+        CodeArea shown = shownArea();
+        for (VirtualizedScrollPane<CodeArea> pane : List.of(outputScroll, previousScroll, filteredScroll)) {
+            boolean on = pane.getContent() == shown;
+            pane.setVisible(on);
+            pane.setManaged(on);
+        }
         findBar.retarget();
     }
 
-    /** The buffer on screen: the previous run's while its toggle is down, else the live console. */
+    /** The buffer on screen: its filtered lines while a filter is set, else the previous run's while its toggle is
+     *  down, else the live console. */
     private CodeArea shownArea() {
+        if (filter.filteringProperty().get()) {
+            return filtered;
+        }
         return showingPrevious ? previous : output;
+    }
+
+    /** Shows or hides the filter bar over the console ({@code buildOutput.filter}, the header's Filter toggle). */
+    void toggleFilter() {
+        filter.toggle();
+        filterButton.setSelected(filter.isOpen());
+        if (!filter.isOpen()) {
+            shownArea().requestFocus();
+        }
+    }
+
+    /** The filter of this console. */
+    ConsoleFilter filter() {
+        return filter;
     }
 
     /** Whether the previous run's buffer is shown instead of the live console. */
@@ -532,9 +583,11 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
         int from = Math.max(text.lastIndexOf('\r'), text.lastIndexOf(AnsiText.CLEAR_SCREEN)) + 1;
         String shown = text.substring(from);
         transientTail = false;
+        List<AnsiText.Run> runs = RunPanel.slice(chunk.runs(), from, text.length());
+        String base = style.styleClassFor(shown);
         appender.append(
                 shown + "\n",
-                RunPanel.spans(shown, RunPanel.slice(chunk.runs(), from, text.length()), style.styleClassFor(shown)));
+                RunPanel.spans(shown, runs, base, gitTranscript ? List.of() : RunPanel.logTokens(shown, runs, base)));
     }
 
     /** Colour state of each stream of the current build (SGR codes are read, drawn, and removed). */
@@ -555,6 +608,8 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
             List<GitOutputLinks.Link> fileLinks = gitTranscript ? GitOutputLinks.find(line) : List.of();
             List<GitOutputHighlights.Span> highlights = gitTranscript ? GitOutputHighlights.find(line) : List.of();
             List<ConsoleUrls.Link> urlLinks = ConsoleUrls.find(line);
+            // The parts of a log line — timestamp, level, thread, logger, exception, stack frame (LogTokens).
+            List<LogTokens.Token> tokens = gitTranscript ? List.of() : RunPanel.logTokens(line, List.of(), styleClass);
             // Underlined as a link whether or not an "Updating a..b" stands above it: that is the
             // transcript's to say, at click time.
             int[] graph = gitTranscript ? GitOutputDiffs.graph(line) : null;
@@ -575,6 +630,10 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                 boundaries.add(span.start());
                 boundaries.add(span.end());
             }
+            for (LogTokens.Token token : tokens) {
+                boundaries.add(token.start());
+                boundaries.add(token.end());
+            }
             Integer prior = null;
             for (int end : boundaries) {
                 if (prior != null) {
@@ -589,6 +648,12 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                     for (GitOutputHighlights.Span span : highlights) {
                         if (span.start() <= begin && begin < span.end()) {
                             classes.add(span.styleClass());
+                        }
+                    }
+                    for (LogTokens.Token token : tokens) {
+                        if (token.start() <= begin && begin < token.end()) {
+                            classes.add(token.styleClass());
+                            break;
                         }
                     }
                     boolean linked = fileLinks.stream().anyMatch(link -> link.contains(begin))
