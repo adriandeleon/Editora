@@ -268,8 +268,10 @@ final class MenuBarModel {
                                 "file.new",
                                 "file.newFileOfType",
                                 "template.new",
-                                "project.newFromTemplate",
-                                "maven.newProject",
+                                // The ways to start a project, together: the File menu is as tall as a 1024-pixel
+                                // screen
+                                // allows (MenuPopupBoundsFxTest).
+                                submenu("menubar.file.newProject"),
                                 "file.open",
                                 "project.open",
                                 "buffer.reopenClosed",
@@ -296,15 +298,22 @@ final class MenuBarModel {
                                 "config.export",
                                 SEPARATOR,
                                 "app.quit"),
-                        List.of(new MenuSpec(
-                                "menubar.file.export",
-                                List.of(
-                                        "editor.exportPdf",
-                                        SEPARATOR,
-                                        "preview.exportPdf",
-                                        "preview.exportDocx",
-                                        "preview.exportOdt",
-                                        "preview.exportHtml")))),
+                        List.of(
+                                new MenuSpec(
+                                        "menubar.file.newProject",
+                                        List.of(
+                                                "project.newFromTemplate",
+                                                "maven.newProject",
+                                                "springBoot.newProject")),
+                                new MenuSpec(
+                                        "menubar.file.export",
+                                        List.of(
+                                                "editor.exportPdf",
+                                                SEPARATOR,
+                                                "preview.exportPdf",
+                                                "preview.exportDocx",
+                                                "preview.exportOdt",
+                                                "preview.exportHtml")))),
                 new MenuSpec(
                         "menubar.edit",
                         List.of(

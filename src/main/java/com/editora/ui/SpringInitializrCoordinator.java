@@ -1,0 +1,669 @@
+package com.editora.ui;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.stream.Stream;
+
+import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.util.StringConverter;
+
+import com.editora.build.BuildTool;
+import com.editora.build.SpringInitializr;
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.maven.GeneratedProject;
+import com.editora.maven.MavenCoordinates;
+import com.editora.plugin.Unzip;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The <b>New Spring Boot Project</b> wizard, on Spring Initializr (start.spring.io): it reads what Initializr
+ * offers (once a run, shared by every window), asks for the project's build, versions, coordinates and starters,
+ * downloads the project Initializr makes, unpacks it and opens it in its own window with a Spring Boot run
+ * configuration. Online only: without start.spring.io it says so and stops. The choices are sent to
+ * start.spring.io, and the form says that too.
+ */
+final class SpringInitializrCoordinator {
+
+    /** Window hooks beyond {@link CoordinatorHost}. */
+    interface Ops {
+        /** Where the wizard starts when no folder was named. */
+        @Nullable
+        Path defaultParentDir();
+
+        KeymapManager keymap();
+
+        /**
+         * Registers {@code root} as a project and opens it in its own window, on {@code main} (its application
+         * class, or null) and its build file, with a run configuration for {@code main} built by {@code tool}.
+         */
+        void openProject(Path root, String name, GeneratedProject.@Nullable MainClass main, BuildTool tool);
+
+        /** Whether {@link #openProject} opens a window of its own; when not, the build file opens here. */
+        boolean projectsEnabled();
+
+        void openPath(Path file);
+
+        void refreshProjectTree();
+    }
+
+    /** One answer from Initializr: its status and body. */
+    record Response(int status, byte[] body) {}
+
+    /** Fetches a URL; blocking (off the FX thread). The test seam that keeps a test off the network. */
+    @FunctionalInterface
+    interface Fetcher {
+        Response get(URI uri, String accept, long maxBytes) throws IOException, InterruptedException;
+    }
+
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    /** What Initializr offers, once read: shared by every window for the rest of the run. */
+    private static volatile SpringInitializr.@Nullable Metadata cached;
+
+    private final CoordinatorHost host;
+    private final Ops ops;
+    private final Executor background;
+    private Fetcher fetcher = SpringInitializrCoordinator::httpGet;
+    private boolean loading;
+
+    SpringInitializrCoordinator(CoordinatorHost host, Ops ops) {
+        this(host, ops, task -> Thread.ofVirtual().name("spring-initializr").start(task));
+    }
+
+    SpringInitializrCoordinator(CoordinatorHost host, Ops ops, Executor background) {
+        this.host = host;
+        this.ops = ops;
+        this.background = background;
+    }
+
+    void registerCommands(CommandRegistry registry) {
+        registry.register(Command.of("springBoot.newProject", () -> newProject(null)));
+    }
+
+    /** Opens the wizard, generating into {@code parentDir} (a folder's New menu) or the default folder. */
+    void newProject(@Nullable Path parentDir) {
+        Path base = parentDir != null ? parentDir : ops.defaultParentDir();
+        Path start = base != null ? base : Path.of(System.getProperty("user.home", "."));
+        SpringInitializr.Metadata metadata = cached;
+        if (metadata != null) {
+            showForm(metadata, start);
+            return;
+        }
+        if (loading) {
+            return;
+        }
+        loading = true;
+        host.setStatus(tr("status.springInitializr.loading"));
+        background.execute(() -> {
+            SpringInitializr.Metadata read = null;
+            String problem = null;
+            try {
+                Response r = fetcher.get(
+                        SpringInitializr.metadata(SpringInitializr.DEFAULT_URL),
+                        SpringInitializr.METADATA_ACCEPT,
+                        SpringInitializr.MAX_METADATA_BYTES);
+                if (r.status() / 100 != 2) {
+                    problem = "HTTP " + r.status();
+                } else {
+                    read = SpringInitializr.parse(new String(r.body(), StandardCharsets.UTF_8));
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                problem = String.valueOf(e.getMessage());
+            } catch (IOException | RuntimeException e) {
+                problem = reason(e);
+            }
+            SpringInitializr.Metadata answer = read;
+            String why = problem;
+            Platform.runLater(() -> {
+                loading = false;
+                if (answer == null) {
+                    host.setError(tr("status.springInitializr.offline", why));
+                    return;
+                }
+                cached = answer;
+                host.setStatus(null);
+                showForm(answer, start);
+            });
+        });
+    }
+
+    private static String reason(Exception e) {
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
+    // --- The form ------------------------------------------------------------------------------------
+
+    /** The form's state, for a test. */
+    @Nullable
+    Form form;
+
+    /** The wizard's fields, kept so a test can fill them. */
+    static final class Form {
+        final TextField name;
+        final TextField location;
+        final TextField group;
+        final TextField packageName;
+        final ComboBox<SpringInitializr.Option> type;
+        final ComboBox<SpringInitializr.Option> boot;
+        final ComboBox<SpringInitializr.Option> java;
+        final ComboBox<SpringInitializr.Option> language;
+        final ComboBox<SpringInitializr.Option> packaging;
+        final ComboBox<SpringInitializr.Option> config;
+        final TextField search = new TextField();
+        final ListView<SpringInitializr.Starter> starters = new ListView<>();
+        final Set<String> chosen = new LinkedHashSet<>();
+        final Label chosenLabel = new Label();
+        final Label target = new Label();
+        final BooleanProperty valid = new SimpleBooleanProperty(false);
+
+        @Nullable
+        Runnable accept;
+
+        Form(KeymapManager keymap, SpringInitializr.Metadata m) {
+            name = field(keymap);
+            location = field(keymap);
+            group = field(keymap);
+            packageName = field(keymap);
+            type = combo(m.types());
+            boot = combo(m.bootVersions());
+            java = combo(m.javaVersions());
+            language = combo(m.languages());
+            packaging = combo(m.packagings());
+            config = combo(m.configFormats());
+            TextInputKeymap.install(search, keymap);
+        }
+
+        private static TextField field(KeymapManager keymap) {
+            TextField f = new TextField();
+            TextInputKeymap.install(f, keymap);
+            return f;
+        }
+
+        String id(ComboBox<SpringInitializr.Option> combo) {
+            SpringInitializr.Option o = combo.getValue();
+            return o == null ? "" : o.id();
+        }
+    }
+
+    private static ComboBox<SpringInitializr.Option> combo(SpringInitializr.Choice choice) {
+        ComboBox<SpringInitializr.Option> combo = new ComboBox<>();
+        combo.getItems().setAll(choice.values());
+        combo.setValue(choice.initial());
+        combo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(SpringInitializr.@Nullable Option o) {
+                return o == null ? "" : o.name();
+            }
+
+            @Override
+            public SpringInitializr.@Nullable Option fromString(String s) {
+                return null;
+            }
+        });
+        combo.setMaxWidth(Double.MAX_VALUE);
+        return combo;
+    }
+
+    private void showForm(SpringInitializr.Metadata m, Path parentDir) {
+        Form f = new Form(ops.keymap(), m);
+        form = f;
+        f.name.setText(m.artifactId());
+        f.group.setText(m.groupId());
+        f.location.setText(parentDir.toString());
+        f.packageName.setText(SpringInitializr.defaultPackage(m.groupId(), m.artifactId()));
+        boolean[] packageEdited = {false};
+        boolean[] autoFilling = {false};
+        f.packageName.textProperty().addListener((o, a, b) -> {
+            if (!autoFilling[0]) {
+                packageEdited[0] = true;
+            }
+        });
+        Runnable autoPackage = () -> {
+            if (!packageEdited[0]) {
+                autoFilling[0] = true;
+                f.packageName.setText(SpringInitializr.defaultPackage(f.group.getText(), f.name.getText()));
+                autoFilling[0] = false;
+            }
+        };
+
+        Button browse = new Button(tr("dialog.mavenProject.browse"));
+        browse.setFocusTraversable(false);
+        browse.setOnAction(e -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle(tr("dialog.mavenProject.locationTitle"));
+            File picked = chooser.showDialog(host.window());
+            if (picked != null) {
+                f.location.setText(picked.toPath().toString());
+            }
+        });
+
+        GridPane grid = new GridPane();
+        UiZoom.gaps(grid, 8, 8);
+        int row = 0;
+        grid.add(new Label(tr("dialog.mavenProject.name")), 0, row);
+        grid.add(f.name, 1, row++, 3, 1);
+        grid.add(new Label(tr("dialog.mavenProject.location")), 0, row);
+        grid.add(f.location, 1, row, 2, 1);
+        grid.add(browse, 3, row++);
+        grid.add(new Label(tr("dialog.mavenProject.groupId")), 0, row);
+        grid.add(f.group, 1, row++, 3, 1);
+        grid.add(new Label(tr("dialog.mavenProject.packageName")), 0, row);
+        grid.add(f.packageName, 1, row++, 3, 1);
+        grid.add(new Label(tr("dialog.springInitializr.build")), 0, row);
+        grid.add(f.type, 1, row);
+        grid.add(new Label(tr("dialog.springInitializr.language")), 2, row);
+        grid.add(f.language, 3, row++);
+        grid.add(new Label(tr("dialog.springInitializr.boot")), 0, row);
+        grid.add(f.boot, 1, row);
+        grid.add(new Label(tr("dialog.springInitializr.java")), 2, row);
+        grid.add(f.java, 3, row++);
+        grid.add(new Label(tr("dialog.springInitializr.packaging")), 0, row);
+        grid.add(f.packaging, 1, row);
+        grid.add(new Label(tr("dialog.springInitializr.config")), 2, row);
+        grid.add(f.config, 3, row++);
+        for (TextField t : List.of(f.name, f.location, f.group, f.packageName)) {
+            GridPane.setHgrow(t, Priority.ALWAYS);
+        }
+
+        // The starters: a search over name, id, group and description; Space (or the box) picks one.
+        f.search.setPromptText(tr("dialog.springInitializr.search"));
+        f.starters.setPrefHeight(UiZoom.px(220));
+        f.starters.setCellFactory(v -> new StarterCell(f, () -> updateChosen(f)));
+        f.starters.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            SpringInitializr.Starter s = f.starters.getSelectionModel().getSelectedItem();
+            if (e.getCode() == KeyCode.SPACE && s != null) {
+                toggle(f, s.id());
+                f.starters.refresh();
+                e.consume();
+            }
+        });
+        Runnable filter = () -> filterStarters(f, m);
+        f.search.textProperty().addListener((o, a, b) -> filter.run());
+        f.boot.valueProperty().addListener((o, a, b) -> {
+            // A starter that does not work with the Boot version chosen is neither listed nor sent.
+            f.chosen.removeIf(
+                    id -> m.starters().stream().anyMatch(s -> s.id().equals(id) && !s.worksWith(f.id(f.boot))));
+            filter.run();
+            updateChosen(f);
+        });
+        filter.run();
+        f.chosenLabel.setWrapText(true);
+        f.chosenLabel.getStyleClass().add("settings-hint");
+        updateChosen(f);
+
+        Label privacy = new Label(tr("dialog.springInitializr.privacy"));
+        privacy.getStyleClass().add("settings-hint");
+        privacy.setWrapText(true);
+        f.target.getStyleClass().add("settings-hint");
+        f.target.setWrapText(true);
+
+        Runnable[] recheck = {() -> {}};
+        DiskFacts<Path, Boolean> occupied = new DiskFacts<Path, Boolean>(
+                        "SpringInitializrCoordinator.revalidate", MavenProjectCoordinator::isOccupied)
+                .onLearned(() -> recheck[0].run());
+        Runnable revalidate = () -> revalidate(f, occupied, parentDir);
+        recheck[0] = revalidate;
+        for (TextField t : List.of(f.name, f.location, f.group, f.packageName)) {
+            t.textProperty().addListener((o, a, b) -> {
+                if (t == f.name || t == f.group) {
+                    autoPackage.run();
+                }
+                revalidate.run();
+            });
+        }
+        revalidate.run();
+
+        Label startersTitle = new Label(tr("dialog.springInitializr.starters"));
+        VBox body = UiZoom.spacing(
+                new VBox(grid, startersTitle, f.search, f.starters, f.chosenLabel, f.target, privacy), 8);
+        UiZoom.prefWidth(body, 640);
+        f.accept = () -> create(f, parentDir);
+        OverlayInput.show(
+                host.overlayHost(),
+                tr("dialog.springInitializr.title"),
+                body,
+                f.name,
+                tr("dialog.mavenProject.create"),
+                f.valid,
+                f.accept,
+                null,
+                false);
+    }
+
+    private static void toggle(Form f, String id) {
+        if (!f.chosen.remove(id)) {
+            f.chosen.add(id);
+        }
+    }
+
+    private static void filterStarters(Form f, SpringInitializr.Metadata m) {
+        String q = f.search.getText() == null ? "" : f.search.getText().strip().toLowerCase(Locale.ROOT);
+        String boot = f.id(f.boot);
+        List<SpringInitializr.Starter> shown = new ArrayList<>();
+        for (SpringInitializr.Starter s : m.starters()) {
+            if (!s.worksWith(boot)) {
+                continue;
+            }
+            String key = (s.name() + " " + s.id() + " " + s.group() + " " + s.description()).toLowerCase(Locale.ROOT);
+            if (q.isEmpty() || key.contains(q)) {
+                shown.add(s);
+            }
+        }
+        f.starters.getItems().setAll(shown);
+    }
+
+    private void updateChosen(Form f) {
+        SpringInitializr.Metadata m = cached;
+        List<String> names = new ArrayList<>();
+        for (String id : f.chosen) {
+            String name = id;
+            if (m != null) {
+                for (SpringInitializr.Starter s : m.starters()) {
+                    if (s.id().equals(id)) {
+                        name = s.name();
+                    }
+                }
+            }
+            names.add(name);
+        }
+        f.chosenLabel.setText(
+                names.isEmpty()
+                        ? tr("dialog.springInitializr.noStarters")
+                        : tr("dialog.springInitializr.chosen", String.join(", ", names)));
+    }
+
+    /** A starter's row: a box that picks it, its name and group, its description as the tooltip. */
+    private static final class StarterCell extends ListCell<SpringInitializr.Starter> {
+        private final Form form;
+        private final Runnable changed;
+        private final CheckBox box = new CheckBox();
+
+        StarterCell(Form form, Runnable changed) {
+            this.form = form;
+            this.changed = changed;
+            box.setFocusTraversable(false);
+        }
+
+        @Override
+        protected void updateItem(SpringInitializr.@Nullable Starter item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || item == null) {
+                setText(null);
+                setGraphic(null);
+                setTooltip(null);
+                return;
+            }
+            box.setOnAction(null);
+            box.setSelected(form.chosen.contains(item.id()));
+            box.setOnAction(e -> {
+                if (box.isSelected()) {
+                    form.chosen.add(item.id());
+                } else {
+                    form.chosen.remove(item.id());
+                }
+                changed.run();
+            });
+            setGraphic(box);
+            setText(item.name() + "   ·   " + item.group());
+            setTooltip(item.description().isEmpty() ? null : ControlNames.tooltip(item.description()));
+        }
+    }
+
+    private SpringInitializr.Request request(Form f) {
+        return new SpringInitializr.Request(
+                f.id(f.type),
+                f.id(f.boot),
+                f.id(f.java),
+                f.id(f.language),
+                f.id(f.packaging),
+                f.id(f.config),
+                f.group.getText().strip(),
+                f.name.getText().strip(),
+                f.packageName.getText().strip(),
+                new ArrayList<>(f.chosen));
+    }
+
+    private @Nullable Path projectDir(Form f, Path parentDir) {
+        Path base =
+                MavenCoordinates.resolveLocation(f.location.getText(), parentDir, System.getProperty("user.home", "."));
+        String name = f.name.getText().strip();
+        return base == null || name.isEmpty() ? null : MavenCoordinates.projectDir(base, name);
+    }
+
+    private void revalidate(Form f, DiskFacts<Path, Boolean> occupiedFolders, Path parentDir) {
+        updateChosen(f);
+        String problem = request(f).firstProblem();
+        Path dir = projectDir(f, parentDir);
+        Boolean occupiedNow = dir == null ? Boolean.FALSE : occupiedFolders.get(dir);
+        boolean checking = occupiedNow == null;
+        boolean occupied = Boolean.TRUE.equals(occupiedNow);
+        f.valid.set(problem == null && dir != null && !checking && !occupied);
+        f.target.getStyleClass().remove("overlay-form-error");
+        if (problem != null) {
+            f.target.setText(tr("status.mavenProject.invalid", MavenProjectCoordinator.fieldLabel(problem)));
+            f.target.getStyleClass().add("overlay-form-error");
+        } else if (dir == null) {
+            f.target.setText("");
+        } else if (occupied) {
+            f.target.setText(tr("dialog.mavenProject.exists", dir));
+            f.target.getStyleClass().add("overlay-form-error");
+        } else if (checking) {
+            f.target.setText(tr("dialog.mavenProject.checking", dir));
+        } else {
+            f.target.setText(tr("dialog.mavenProject.willCreate", dir));
+        }
+    }
+
+    // --- Making the project --------------------------------------------------------------------------
+
+    private void create(Form f, Path parentDir) {
+        SpringInitializr.Request request = request(f);
+        Path dir = projectDir(f, parentDir);
+        BuildTool tool = SpringInitializr.buildOf(request.type());
+        if (dir == null || request.firstProblem() != null || tool == null) {
+            return;
+        }
+        host.setStatus(tr("status.springInitializr.creating", request.artifactId()));
+        background.execute(() -> {
+            String problem = null;
+            GeneratedProject.MainClass main = null;
+            try {
+                problem = download(request, dir);
+                main = problem == null ? GeneratedProject.findMain(dir) : null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                problem = String.valueOf(e.getMessage());
+            } catch (IOException | RuntimeException e) {
+                problem = reason(e);
+            }
+            String why = problem;
+            GeneratedProject.MainClass found = main;
+            Platform.runLater(() -> {
+                if (why != null) {
+                    host.setError(tr("status.springInitializr.failed", why));
+                    return;
+                }
+                created(dir, request.artifactId(), found, tool);
+            });
+        });
+    }
+
+    /**
+     * Downloads the project and unpacks it at {@code dir}. Null when it is there; else why not. Blocking.
+     *
+     * <p>Unpacked into a scratch folder first and moved into place, so a failure half-way leaves nothing at
+     * {@code dir}; the wrappers ({@code mvnw}, {@code gradlew}) are made executable, which a zip unpacked by
+     * Java does not keep.
+     */
+    @Nullable
+    String download(SpringInitializr.Request request, Path dir) throws IOException, InterruptedException {
+        Response r = fetcher.get(
+                SpringInitializr.starterZip(SpringInitializr.DEFAULT_URL, request),
+                "application/zip",
+                SpringInitializr.MAX_ZIP_BYTES);
+        if (r.status() / 100 != 2) {
+            String message = SpringInitializr.errorMessage(new String(r.body(), StandardCharsets.UTF_8));
+            return message != null ? message : "HTTP " + r.status();
+        }
+        Path scratch = Files.createTempDirectory("editora-initializr");
+        try {
+            try (InputStream in = new ByteArrayInputStream(r.body())) {
+                Unzip.extract(in, scratch);
+            }
+            Path made = scratch.resolve(request.artifactId());
+            if (!Files.isDirectory(made)) {
+                return tr("status.springInitializr.empty");
+            }
+            Files.createDirectories(dir.getParent());
+            if (Files.isDirectory(dir) && MavenProjectCoordinator.isOccupied(dir)) {
+                return tr("dialog.mavenProject.exists", dir);
+            }
+            Files.deleteIfExists(dir); // an empty folder made ahead of time
+            try {
+                Files.move(made, dir);
+            } catch (FileSystemException crossDevice) {
+                copy(made, dir);
+            }
+            executable(dir.resolve("mvnw"));
+            executable(dir.resolve("gradlew"));
+            return null;
+        } finally {
+            delete(scratch);
+        }
+    }
+
+    private static void executable(Path wrapper) {
+        try {
+            if (Files.isRegularFile(wrapper)) {
+                Set<PosixFilePermission> perms = EnumSet.copyOf(Files.getPosixFilePermissions(wrapper));
+                perms.addAll(EnumSet.of(
+                        PosixFilePermission.OWNER_EXECUTE,
+                        PosixFilePermission.GROUP_EXECUTE,
+                        PosixFilePermission.OTHERS_EXECUTE));
+                Files.setPosixFilePermissions(wrapper, perms);
+            }
+        } catch (IOException | UnsupportedOperationException e) {
+            // Windows runs mvnw.cmd and gradlew.bat, which need no bit
+        }
+    }
+
+    private static void copy(Path from, Path to) throws IOException {
+        try (Stream<Path> walk = Files.walk(from)) {
+            for (Path p : walk.toList()) {
+                Path target = to.resolve(from.relativize(p).toString());
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(target);
+                } else {
+                    Files.copy(p, target);
+                }
+            }
+        }
+    }
+
+    private static void delete(Path dir) {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException e) {
+                    // best effort: a temporary folder
+                }
+            });
+        } catch (IOException e) {
+            // best effort
+        }
+    }
+
+    private void created(Path dir, String name, GeneratedProject.@Nullable MainClass main, BuildTool tool) {
+        host.setStatus(tr("status.springInitializr.created", name));
+        ops.refreshProjectTree();
+        ops.openProject(dir, name, main, tool);
+        if (!ops.projectsEnabled()) {
+            Path build = tool == BuildTool.MAVEN ? dir.resolve("pom.xml") : buildGradle(dir);
+            ops.openPath(main != null ? main.file() : build);
+        }
+    }
+
+    /** The project's Gradle build file: {@code build.gradle.kts} for the Kotlin DSL, else {@code build.gradle}. */
+    static Path buildGradle(Path dir) {
+        Path kts = dir.resolve("build.gradle.kts");
+        return Files.isRegularFile(kts) ? kts : dir.resolve("build.gradle");
+    }
+
+    private static Response httpGet(URI uri, String accept, long maxBytes) throws IOException, InterruptedException {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        try (client) {
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(TIMEOUT)
+                    .header("Accept", accept)
+                    .header("User-Agent", "Editora")
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream in = response.body()) {
+                byte[] body = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxBytes + 1));
+                if (body.length > maxBytes) {
+                    throw new IOException("answer too large");
+                }
+                return new Response(response.statusCode(), body);
+            }
+        }
+    }
+
+    /** Test seam: where Initializr's answers come from. */
+    void setFetcherForTest(Fetcher fetcher) {
+        this.fetcher = fetcher;
+    }
+
+    /** Test seam: forgets the metadata read, so the next wizard reads it again. */
+    static void forgetMetadataForTest() {
+        cached = null;
+    }
+}

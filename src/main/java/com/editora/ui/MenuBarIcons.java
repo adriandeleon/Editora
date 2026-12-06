@@ -51,6 +51,7 @@ final class MenuBarIcons {
         add("project.newFromTemplate", Icons::template);
         add("template.manage", Icons::template);
         add("maven.newProject", Icons::maven);
+        add("springBoot.newProject", Icons::springBoot);
         add("file.open", Icons::open);
         add("file.find", Icons::open);
         add("project.open", Icons::openFolder);
