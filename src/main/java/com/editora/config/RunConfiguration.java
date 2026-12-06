@@ -275,10 +275,22 @@ public record RunConfiguration(
         return s.isEmpty() ? "unnamed" : s;
     }
 
-    /** Whether this launches a Java main class (the jdtls path) rather than a script or make target. */
+    /**
+     * Whether this launches a Java main class (the jdtls path) rather than a script or make target: a Java
+     * configuration, or a Spring Boot one ({@link #isSpringBoot}), which launches the same way.
+     */
     @JsonIgnore
     public boolean isJava() {
-        return "java".equals(type);
+        return "java".equals(type) || isSpringBoot();
+    }
+
+    /**
+     * Whether this runs a Spring Boot app: a Java main class whose {@link #target} holds its active profiles
+     * (comma-separated), started with the options the Spring Boot server's live data needs.
+     */
+    @JsonIgnore
+    public boolean isSpringBoot() {
+        return "spring-boot".equals(type);
     }
 
     /**

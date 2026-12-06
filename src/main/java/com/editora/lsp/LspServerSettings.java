@@ -88,6 +88,9 @@ final class LspServerSettings {
             @Nullable BashIdeConfig bashIde,
             @Nullable String pythonPath,
             boolean pythonWorkspace) {
+        if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            return SpringBootServer.settings();
+        }
         if (BASH_SERVER_ID.equals(serverId)) {
             Map<String, Object> settings = new HashMap<>();
             settings.put(BashIdeConfig.SECTION, bashSection(bashIde));
@@ -149,6 +152,11 @@ final class LspServerSettings {
             return CustomServers.settingsAnswer(custom.settings(), section); // language-servers.json's "settings"
         }
         String s = section == null ? "" : section;
+        if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            // the same settings it is pushed: the whole of them, or the section asked for
+            Map<String, Object> all = SpringBootServer.settings();
+            return s.isEmpty() ? all : all.get(s);
+        }
         if (BASH_SERVER_ID.equals(serverId)) {
             return s.equals(BashIdeConfig.SECTION) ? bashSection(bashIde) : null;
         }

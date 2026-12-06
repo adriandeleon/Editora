@@ -644,6 +644,13 @@ final class RunConfigurationCoordinator {
         return mains.isEmpty() ? null : mains.get(0).fqn();
     }
 
+    /** Whether a Java file's text is a Spring Boot application's: annotated {@code @SpringBootApplication}. Pure. */
+    static boolean springBootMain(@Nullable String text) {
+        return text != null
+                && text.matches(
+                        "(?s).*@(?:org\\.springframework\\.boot\\.autoconfigure\\.)?SpringBootApplication\\b.*");
+    }
+
     private void saveJavaRunConfig(EditorBuffer b, String fqn) {
         String simple = TestSourceLocator.simpleName(fqn);
         String args = host.programArgsFor(b.getPath());
@@ -653,7 +660,26 @@ final class RunConfigurationCoordinator {
             }
             List<RunConfiguration> list =
                     new ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
-            list.add(new RunConfiguration(name.strip(), fqn, "", args, "", ""));
+            // A Spring Boot application's main class gets a Spring Boot configuration: profiles, and live data.
+            list.add(
+                    springBootMain(b.getContent())
+                            ? new RunConfiguration(
+                                    name.strip(),
+                                    ScriptRunCommand.SPRING_BOOT,
+                                    "",
+                                    fqn,
+                                    "",
+                                    args,
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    "",
+                                    false,
+                                    "")
+                            : new RunConfiguration(name.strip(), fqn, "", args, "", ""));
             host.config().getWorkspaceState().setRunConfigurations(list);
             host.config().save();
             refreshRunConfigs();

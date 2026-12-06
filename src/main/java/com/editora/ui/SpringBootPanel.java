@@ -36,6 +36,12 @@ final class SpringBootPanel extends BorderPane {
     private final Button install = new Button(tr("springBoot.install"));
     private final Button httpRequest = new Button(tr("springBoot.httpRequest"));
     private final VBox messageBox = new VBox(6, message, install);
+    /** The Structure tab's content: the tree, or a message in its place. */
+    private final javafx.scene.layout.StackPane structure = new javafx.scene.layout.StackPane();
+
+    private final SpringBootLivePane live;
+    private final javafx.scene.control.TabPane tabs = new javafx.scene.control.TabPane();
+    private final javafx.scene.control.Tab liveTab;
     private final Consumer<SpringBootStructure.Node> onOpen;
     private final Consumer<SpringBootStructure.Node> onHttpRequest;
 
@@ -43,10 +49,18 @@ final class SpringBootPanel extends BorderPane {
             Runnable onRefresh,
             Consumer<SpringBootStructure.Node> onOpen,
             Consumer<SpringBootStructure.Node> onHttpRequest,
-            Runnable onInstall) {
+            Runnable onInstall,
+            SpringBootLivePane live) {
         this.onOpen = onOpen;
         this.onHttpRequest = onHttpRequest;
+        this.live = live;
         getStyleClass().add("spring-boot-panel");
+        javafx.scene.control.Tab structureTab = new javafx.scene.control.Tab(tr("springBoot.tab.structure"), structure);
+        liveTab = new javafx.scene.control.Tab(tr("springBoot.tab.live"), live);
+        structureTab.setClosable(false);
+        liveTab.setClosable(false);
+        tabs.getTabs().setAll(structureTab, liveTab);
+        setCenter(tabs);
 
         Button refresh = new Button(tr("springBoot.refresh"));
         refresh.setOnAction(e -> onRefresh.run());
@@ -102,6 +116,9 @@ final class SpringBootPanel extends BorderPane {
      * {@code springBoot.httpRequest} command.
      */
     boolean httpRequestSelected() {
+        if (tabs.getSelectionModel().getSelectedItem() == liveTab) {
+            return live.httpRequestSelected();
+        }
         SpringBootStructure.Node node = selected();
         if (node != null) {
             onHttpRequest.accept(node);
@@ -120,7 +137,7 @@ final class SpringBootPanel extends BorderPane {
         install.setVisible(offerInstall);
         install.setManaged(offerInstall);
         httpRequest.setDisable(true);
-        setCenter(messageBox);
+        structure.getChildren().setAll(messageBox);
     }
 
     /** Shows {@code nodes}: projects and packages expanded, the groups' elements folded under them. */
@@ -130,13 +147,13 @@ final class SpringBootPanel extends BorderPane {
             root.getChildren().add(item(n, 0));
         }
         tree.setRoot(root);
-        setCenter(tree);
+        structure.getChildren().setAll(tree);
     }
 
     /** The tree's rows below its hidden root, as shown, for a test. */
     List<String> rowsForTest() {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        if (tree.getRoot() != null && getCenter() == tree) {
+        if (tree.getRoot() != null && structure.getChildren().contains(tree)) {
             collect(tree.getRoot(), out);
         }
         return out;
@@ -152,12 +169,22 @@ final class SpringBootPanel extends BorderPane {
     /** The message shown in place of the tree, or null while the tree is shown; for a test. */
     @Nullable
     String messageForTest() {
-        return getCenter() == messageBox ? message.getText() : null;
+        return structure.getChildren().contains(messageBox) ? message.getText() : null;
+    }
+
+    /** The Running app tab. */
+    SpringBootLivePane live() {
+        return live;
+    }
+
+    /** Shows the Running app tab. */
+    void showLive() {
+        tabs.getSelectionModel().select(liveTab);
     }
 
     /** Whether Install is offered; for a test. */
     boolean installOfferedForTest() {
-        return getCenter() == messageBox && install.isVisible();
+        return structure.getChildren().contains(messageBox) && install.isVisible();
     }
 
     private static TreeItem<SpringBootStructure.Node> item(SpringBootStructure.Node node, int depth) {

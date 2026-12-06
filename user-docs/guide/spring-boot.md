@@ -95,6 +95,52 @@ the Structure outline) stays jdtls's alone. The Spring Boot server's answer to a
 completion is waited for a moment at most: a slow answer never holds jdtls's
 items back.
 
+## Running a Spring Boot app
+
+A **Spring Boot app** run configuration runs a Spring Boot application's `main`
+the way a Java main class configuration does: Run, Debug, the toolbar's
+chooser, before-launch steps and deployments all work the same way. It adds:
+
+- **Profiles**: the profiles to activate, such as `dev, local`. They're passed
+  as `--spring.profiles.active=dev,local`, ahead of the program arguments, so
+  an argument of your own can still override them. Blank runs the default
+  profile.
+- **Live data on**: the app starts with JMX enabled and its actuator endpoints
+  readable over JMX (not over HTTP), named for its project. That is what lets
+  the Spring Boot server read a running app's beans, mappings and environment.
+  Each of these options you set yourself in **VM arguments** is kept as you set
+  it.
+
+**Run: Save Run Configuration…** (`run.saveConfig`) on a class annotated
+`@SpringBootApplication` makes a Spring Boot app configuration. In the
+Run Configurations window, choose **Spring Boot app** as the type.
+
+Live data needs the actuator (`spring-boot-starter-actuator`) in the project's
+build. Without it the app runs as usual, and the status line says there will be
+no live data.
+
+### The running app's live data
+
+While a Spring Boot app run configuration's app runs, the Spring Boot tool
+window's **Running app** tab shows what the app says about itself:
+
+- **Request mappings**: each mapping with its methods and the method that
+  handles it, the app's own first, then Spring's (such as `/error`), then the
+  actuator's. A mapping's row menu has **New HTTP Request**, as on the
+  Structure tab.
+- **Beans**: every bean the app made, its own first.
+- **Environment**: every property and where it comes from. Spring Boot masks
+  the values (`******`) unless the app shows them. To see them while you work,
+  set `management.endpoint.env.show-values=always` in a profile you run, never
+  in production.
+
+The tab connects when the app starts, and lets go of it when it ends. It takes
+a few seconds after startup, while the app starts up: the tab says so. To find
+the app, the Spring Boot server looks at your own user's Java processes
+(through the JDK's attach API) and connects only to the one Editora started. It
+reads live data in an app started from the Run console. An app run in a
+Terminal tab or on a deployment is not connected.
+
 ## The Spring Boot tool window
 
 **Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
