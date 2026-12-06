@@ -9,6 +9,7 @@ import com.editora.config.Settings;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapServerRegistry;
 import com.editora.editor.EditorBuffer;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -143,7 +144,50 @@ final class WindowGates {
                 mc.focusedDap().isPostMortem(),
                 mc.focusedDap().canRunBackward(),
                 mc.focusedDap().isGdbSession(),
-                languageContext(b));
+                languageContext(b),
+                aiContext(b));
+    }
+
+    /** What the AI menu's rows can act on now ({@link Chrome.AiContext}): each fact the check its command makes. */
+    private Chrome.AiContext aiContext(@Nullable EditorBuffer b) {
+        boolean aiBusy = mc.aiCoordinator.isBusy();
+        boolean agentBusy = mc.agentCoordinator.turnRunning();
+        boolean agentAnswer = mc.agentCoordinator.hasAnswer();
+        boolean agentTurns = !mc.agentChanges.turns().isEmpty();
+        boolean sinceReview = !mc.agentChanges.sinceReview().isEmpty();
+        boolean pending = !mc.agentPending.isEmpty();
+        if (b == null) {
+            return new Chrome.AiContext(
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    aiBusy,
+                    agentBusy,
+                    agentAnswer,
+                    agentTurns,
+                    sinceReview,
+                    pending,
+                    false,
+                    false);
+        }
+        CodeArea area = b.getFocusedArea();
+        int line = area.getCurrentParagraph();
+        return new Chrome.AiContext(
+                !b.encryption().isEncrypted(),
+                b.isEditable(),
+                AiCoordinator.worstOnLine(b.lspDiagnostics(), line) != null,
+                b.getPath() != null && !b.lspDiagnosticsOnLine(line).isEmpty(),
+                !LspCoordinator.wordAtCaret(area).isBlank(),
+                aiBusy,
+                agentBusy,
+                agentAnswer,
+                agentTurns,
+                sinceReview,
+                pending,
+                !b.agentChanges().isEmpty(),
+                b.agentChangeAt(line) != null);
     }
 
     /** The build tools whose projects build for the JVM, and so take the Java toolchain's JDK. */

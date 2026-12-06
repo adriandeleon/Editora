@@ -427,6 +427,25 @@ final class AgentCoordinator implements AcpClient.Host {
         });
     }
 
+    /** Shows a turn running or ended in the panel, and has the menu's Stop row follow. */
+    private void setTurnBusy(boolean busy) {
+        panel().setBusy(busy);
+        host.refreshMenuEnablement();
+    }
+
+    /** Whether the agent is working on a prompt, for {@code agent.stop}'s row; false before the panel exists. */
+    boolean turnRunning() {
+        AgentPanel p = panel;
+        return p != null && p.busy();
+    }
+
+    /** Whether the transcript shows an answer to copy, for {@code agent.copyLastAnswer}'s row. */
+    boolean hasAnswer() {
+        AgentPanel p = panel;
+        String md = p == null ? null : p.lastAnswer();
+        return md != null && !md.isEmpty();
+    }
+
     /** {@code agent.stop}: cancel the in-flight prompt turn (the session survives). */
     void stopTurn() {
         ifAgent(() -> {
@@ -619,7 +638,7 @@ final class AgentCoordinator implements AcpClient.Host {
         if (changes != null) {
             changes.beginTurn(activeAgent().displayName());
         }
-        panel().setBusy(true);
+        setTurnBusy(true);
         ops.agentActivity(tr("statusbar.agent.working"), false);
         ensureSession()
                 .thenCompose(sid -> {
@@ -661,7 +680,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 })
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     drainInbox(); // what the agent wrote before the turn ended is shown before its end
-                    panel().setBusy(false);
+                    setTurnBusy(false);
                     ops.agentActivity(null, false);
                     AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
                     if (changed != null) {
@@ -1028,7 +1047,7 @@ final class AgentCoordinator implements AcpClient.Host {
         disposeClient();
         panel().clearTranscript();
         panel().setSessionTitle(entry.label());
-        panel().setBusy(true);
+        setTurnBusy(true);
         replaying = true;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it.
@@ -1037,7 +1056,7 @@ final class AgentCoordinator implements AcpClient.Host {
                         (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
-                    panel().setBusy(false);
+                    setTurnBusy(false);
                     if (error != null && rootCause(error) instanceof Abandoned) {
                         return; // a later choice replaced it: the session that is current now stays
                     }
@@ -2290,7 +2309,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 release(ended); // its private folder, if it had one (not a process started since, still running)
             }
             if (panel != null) {
-                panel.setBusy(false);
+                setTurnBusy(false);
                 panel.appendLine(tr("agent.exited", code));
             }
         });
@@ -2696,7 +2715,7 @@ final class AgentCoordinator implements AcpClient.Host {
             release(c); // its private folder goes with it
         }
         if (panel != null) {
-            panel.setBusy(false);
+            setTurnBusy(false);
             panel.setModelLabel(null);
             panel.setModeLabel(null);
             panel.setUsage(null);
