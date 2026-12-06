@@ -149,6 +149,30 @@ class ProcessWorkOffFxThreadFxTest {
         }
     }
 
+    /**
+     * Stop and Restart end the program a debug adapter launched (java-debug's processid) on the FX thread: its walk of
+     * the process table is made on the reaper thread (LSP/DAP review 2026-12-06, D7).
+     */
+    @Test
+    void endingAProgramAnAdapterLaunchedWalksOffTheFxThread() throws Exception {
+        Process program = new ProcessBuilder(sleeper()).start();
+        try {
+            ProcessHandle handle = program.toHandle();
+            listen();
+            onFx(() -> {
+                ProcessRegistry.killHandleTree(handle); // SessionEvents.killAdapterProgram
+                return null;
+            });
+            assertTrue(program.waitFor(20, TimeUnit.SECONDS), "the program is ended");
+            await(
+                    "the process table walk",
+                    () -> heard.stream().anyMatch(h -> h.site().equals("ProcessRegistry.descendants")));
+            assertEquals(List.of(), onFxSites(), "nothing on the FX thread: " + heard);
+        } finally {
+            program.destroyForcibly();
+        }
+    }
+
     private static String read(Path file) {
         try {
             return Files.readString(file);

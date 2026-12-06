@@ -154,6 +154,15 @@ final class Debuggee {
         }
     }
 
+    /**
+     * Completes when the program's process has exited; at once when there is none to wait for (it has not started,
+     * or it runs in a terminal tab, whose shell this does not own).
+     */
+    CompletableFuture<?> exited() {
+        Process p = run == null ? service.process() : null;
+        return p == null ? CompletableFuture.completedFuture(null) : p.onExit();
+    }
+
     /** Ends the program and forgets it: nothing more is delivered (Stop, Restart, the window closing). */
     void kill() {
         if (run != null) {

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -234,6 +235,48 @@ public final class ProcessRegistry {
         }
     }
 
+    /** Graceful endings under way that quitting waits for; see {@link #cleanupUnderway}. */
+    private static final Map<Long, CompletableFuture<?>> CLEANUPS = new ConcurrentHashMap<>();
+
+    private static final java.util.concurrent.atomic.AtomicLong CLEANUP_IDS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * Notes {@code work}, a graceful ending of a child under way on a daemon thread (a debug session asking its adapter
+     * to terminate a Flutter app on its device, or to let a remote program go before detaching), so that the JVM
+     * exiting waits for it (bounded) instead of stopping it mid-way and leaving that program running or stopped at a
+     * breakpoint (LSP/DAP review 2026-12-06, D13).
+     */
+    public static void cleanupUnderway(CompletableFuture<?> work) {
+        if (work != null && !work.isDone()) {
+            long id = CLEANUP_IDS.incrementAndGet();
+            CLEANUPS.put(id, work);
+            work.whenComplete((v, e) -> CLEANUPS.remove(id));
+        }
+    }
+
+    /** Blocks until every {@link #cleanupUnderway} work is done or {@code timeoutMillis} passes; true when all are. */
+    static boolean awaitCleanups(long timeoutMillis) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        // Until none is left: a step that ends registers the next (terminate, then disconnect) before it is done.
+        while (!CLEANUPS.isEmpty()) {
+            for (CompletableFuture<?> work : List.copyOf(CLEANUPS.values())) {
+                long remaining = deadline - System.nanoTime();
+                try {
+                    work.get(Math.max(0, remaining), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                } catch (java.util.concurrent.ExecutionException ignored) {
+                    // it ended, badly: nothing more to wait for
+                } catch (java.util.concurrent.TimeoutException e) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /**
      * Blocks until every {@link #expectExit} process has exited or {@code timeoutMillis} passes; true when
      * none is left alive. Returns immediately when nothing is exiting, so an ordinary quit pays nothing.
@@ -276,7 +319,7 @@ public final class ProcessRegistry {
             hangUpThenKill(p, shell);
             return;
         }
-        List<ProcessHandle> descendants = descendantsOf(p);
+        List<ProcessHandle> descendants = withRemembered(p, descendantsOf(p));
         retainPending(descendants);
         destroyHandles(descendants, false);
         destroyRoot(p, false);
@@ -573,6 +616,79 @@ public final class ProcessRegistry {
         }
     }
 
+    /**
+     * The descendants of each process {@link #rememberDescendants} looked at, as last seen while it ran. A debug
+     * adapter that dies leaves the program it started behind: by the time it is killed, its children have gone to
+     * another parent and a walk from it finds none. The program (a Flask or Express server holding its port) ran
+     * on with nothing to stop it (LSP/DAP review 2026-12-06, M2).
+     */
+    private static final Map<Process, Set<ProcessHandle>> REMEMBERED = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * Notes what {@code p} has started so far, so that {@link #killTree} ends it even once {@code p} has died. Call
+     * when it has just started something it owns (a debug adapter's program: after launch, at a {@code process}
+     * event). Non-blocking: the walk of the process table runs on the reaper thread. Handles keep their start time,
+     * so a pid reused since is never signalled.
+     */
+    public static void rememberDescendants(@Nullable Process p) {
+        if (p == null || p instanceof RemoteProcess || !p.isAlive()) {
+            return;
+        }
+        Runnable look = () -> {
+            List<ProcessHandle> now = descendantsOf(p);
+            if (!now.isEmpty() && p.isAlive()) {
+                REMEMBERED
+                        .computeIfAbsent(p, k -> ConcurrentHashMap.newKeySet())
+                        .addAll(now);
+            }
+        };
+        if (!offFx(look)) {
+            look.run();
+        }
+    }
+
+    /** {@code found} with what {@link #rememberDescendants} saw of {@code p} and is still alive; forgets it. */
+    private static List<ProcessHandle> withRemembered(Process p, List<ProcessHandle> found) {
+        Set<ProcessHandle> seen = REMEMBERED.remove(p);
+        if (seen == null || seen.isEmpty()) {
+            return found;
+        }
+        List<ProcessHandle> all = new ArrayList<>(found);
+        for (ProcessHandle h : seen) {
+            if (h.isAlive() && !all.contains(h)) {
+                all.add(h);
+            }
+        }
+        return all;
+    }
+
+    /**
+     * Force-ends {@code root}, a process this JVM did not start (the program a debug adapter launched), with what it
+     * started. Non-blocking: the walk of the process table runs on the reaper thread, not the FX thread that Stop and
+     * Restart call this from (PERF-01; LSP/DAP review 2026-12-06, D7). The handle's start time guards against a pid
+     * reused since.
+     */
+    public static void killHandleTree(@Nullable ProcessHandle root) {
+        if (root == null) {
+            return;
+        }
+        Runnable work = () -> {
+            if (root.isAlive()) {
+                descendantsOf(root).forEach(ProcessHandle::destroyForcibly);
+                root.destroyForcibly();
+            }
+        };
+        if (!offFx(work)) {
+            work.run(); // the scheduler refused it: the JVM is shutting down
+        }
+    }
+
+    /** TEST SEAM — how many of {@code p}'s descendants are remembered. */
+    static int rememberedForTest(Process p) {
+        Set<ProcessHandle> seen = REMEMBERED.get(p);
+        return seen == null ? 0 : seen.size();
+    }
+
     private static void destroyHandles(List<ProcessHandle> handles, boolean force) {
         for (ProcessHandle handle : handles) {
             try {
@@ -616,6 +732,9 @@ public final class ProcessRegistry {
      * {@link #killTree}'s grace period have had their SIGTERM, so those are force-killed without a second wait.
      */
     static void killAll() {
+        // A debug session ended as the last window closed: its adapter is still being told to end the program
+        // (terminate) or let it go (detach), on a daemon thread the JVM would otherwise stop mid-way (D13).
+        awaitCleanups(EXIT_WAIT_MS);
         awaitExpectedExits(EXIT_WAIT_MS); // let a server that was just sent shutdown/exit finish cleanly
         EXITING.clear();
         destroyHandles(List.copyOf(PENDING_REAPS), true);
@@ -639,7 +758,7 @@ public final class ProcessRegistry {
                 handleOf(p).ifPresent(asked::add);
                 continue;
             }
-            List<ProcessHandle> tree = descendantsOf(p);
+            List<ProcessHandle> tree = withRemembered(p, descendantsOf(p));
             destroyHandles(tree, false);
             destroyRoot(p, false);
             asked.addAll(tree);

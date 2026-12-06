@@ -96,39 +96,50 @@ final class JvmSessions {
                 if (file != null) {
                     attach.put("sourceFiles", List.of(file.toString()));
                 }
-                int adapterPort = JvmDebugServer.start(new JvmDebugAdapter());
+                JvmDebugServer.Connection adapter = JvmDebugServer.open(new JvmDebugAdapter()); // no port (M4)
                 DapClient c = new DapClient(dap.sessionHost(epoch));
                 c.setPaths(DapPaths.LOCAL);
                 c.setBreakpoints(bps);
                 c.setExceptionFilters(filters);
                 if (!dap.publishClient(epoch, c)) {
                     c.dispose();
+                    closeQuietly(adapter);
                     return;
                 }
-                c.connect(adapterPort, spec.adapterId()).whenComplete((caps, e) -> {
-                    if (e != null) {
-                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
-                        return;
-                    }
-                    if (!dap.isCurrent(epoch)) {
-                        c.dispose();
-                        return;
-                    }
-                    c.attach(attach).whenComplete((v, ae) -> {
-                        if (ae != null) {
-                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(ae)));
-                        }
-                    });
-                    dap.fx(() -> {
-                        if (dap.isCurrent(epoch, c)) {
-                            dap.setState(DapManager.State.RUNNING);
-                        }
-                    });
-                });
+                c.connectStreams(adapter.fromAdapter(), adapter.toAdapter(), adapter, spec.adapterId())
+                        .whenComplete((caps, e) -> {
+                            if (e != null) {
+                                dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                                return;
+                            }
+                            if (!dap.isCurrent(epoch)) {
+                                c.dispose();
+                                return;
+                            }
+                            c.attach(attach).whenComplete((v, ae) -> {
+                                if (ae != null) {
+                                    dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(ae)));
+                                }
+                            });
+                            dap.fx(() -> {
+                                if (dap.isCurrent(epoch, c)) {
+                                    dap.setState(DapManager.State.RUNNING);
+                                }
+                            });
+                        });
             } catch (Exception e) {
                 dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
             }
         });
+    }
+
+    /** Ends an in-process adapter connection nobody will use (its session was replaced while starting). */
+    private static void closeQuietly(JvmDebugServer.Connection adapter) {
+        try {
+            adapter.close();
+        } catch (Exception ignored) {
+            // the adapter thread ends when its end of the pipe closes; nothing else to do
+        }
     }
 
     /** The folder an attached program's sources are looked up under: the file's build root, else its folder. */
@@ -369,7 +380,7 @@ final class JvmSessions {
         launch.put("sourceFiles", List.of(file.toString())); // its frames find it whatever folder it sits in
         addSourceSets(launch, file); // and the build's other files theirs
         dap.sessionEvents.onOutput(epoch, RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
-        int port = JvmDebugServer.start(new JvmDebugAdapter());
+        JvmDebugServer.Connection adapter = JvmDebugServer.open(new JvmDebugAdapter()); // no port (M4)
         DapClient c = new DapClient(dap.sessionHost(epoch));
         c.setPaths(DapPaths.LOCAL);
         c.setBreakpoints(bps);
@@ -377,29 +388,31 @@ final class JvmSessions {
         c.setRunsDebuggee(true); // the program is this client's: the Debug console's output, input and exit code
         if (!dap.publishClient(epoch, c)) {
             c.dispose();
+            closeQuietly(adapter);
             return;
         }
-        c.connect(port, spec.adapterId()).whenComplete((caps, e) -> {
-            if (e != null) {
-                dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
-                return;
-            }
-            if (!dap.isCurrent(epoch)) {
-                c.dispose();
-                return;
-            }
-            c.launch(launch).whenComplete((v, le) -> {
-                if (le != null) {
-                    dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)));
-                }
-            });
-            dap.fx(() -> {
-                if (dap.isCurrent(epoch, c)) {
-                    dap.setState(DapManager.State.RUNNING);
-                    dap.listener.onDebuggeeRuntime(List.of(tool), DapManager.runtimeWhere(file), programEnv);
-                }
-            });
-        });
+        c.connectStreams(adapter.fromAdapter(), adapter.toAdapter(), adapter, spec.adapterId())
+                .whenComplete((caps, e) -> {
+                    if (e != null) {
+                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                        return;
+                    }
+                    if (!dap.isCurrent(epoch)) {
+                        c.dispose();
+                        return;
+                    }
+                    c.launch(launch).whenComplete((v, le) -> {
+                        if (le != null) {
+                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)));
+                        }
+                    });
+                    dap.fx(() -> {
+                        if (dap.isCurrent(epoch, c)) {
+                            dap.setState(DapManager.State.RUNNING);
+                            dap.listener.onDebuggeeRuntime(List.of(tool), DapManager.runtimeWhere(file), programEnv);
+                        }
+                    });
+                });
     }
 
     /** How long a Scala CLI program may take to compile and connect back (a first run downloads the compiler). */
