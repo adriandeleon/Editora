@@ -196,6 +196,20 @@ class PinnedVersionsTest {
     }
 
     @Test
+    void theSpringBootServerIsReadFromItsJarsNameAndPinned() throws IOException {
+        Path spring = Files.createDirectories(config.resolve("plugins/lsp/spring-boot"));
+        assertEquals(null, PinnedVersions.fingerprint(InstallCatalog.SPRING_BOOT_LS_STEP, spring), "no jar yet");
+        Files.writeString(spring.resolve("spring-boot-language-server-2.3.0.jar"), "");
+
+        assertEquals("2.3.0", PinnedVersions.fingerprint(InstallCatalog.SPRING_BOOT_LS_STEP, spring));
+        assertEquals(
+                "plugins/lsp/spring-boot",
+                pin(InstallCatalog.SPRING_BOOT_LS_STEP).destSubpath());
+        assertEquals(
+                Freshness.OUTDATED, PinnedVersions.installedFreshness(pin(InstallCatalog.SPRING_BOOT_LS_STEP), config));
+    }
+
+    @Test
     void jsDebugIsReadFromItsBundle() throws IOException {
         Path dir = config.resolve("plugins/dap/javascript");
         Path bundle = Files.createDirectories(dir.resolve("js-debug/src")).resolve("dapDebugServer.js");

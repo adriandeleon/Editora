@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -56,6 +57,31 @@ class SpringBootServerTest {
         assertEquals("yaml", LspServerRegistry.serverIdFor("yaml"));
         assertEquals("spring-boot-language-server", LspServerRegistry.displayNameFor(SpringBootServer.SERVER_ID));
         assertEquals("", LspServerRegistry.defaultCommandFor(SpringBootServer.SERVER_ID), "blank = not installed");
+    }
+
+    @Test
+    void only_its_two_route_ids_are_its_own() {
+        assertTrue(SpringBootServer.isRouteLanguage(SpringBootServer.PROPERTIES_LANGUAGE_ID));
+        assertTrue(SpringBootServer.isRouteLanguage(SpringBootServer.YAML_LANGUAGE_ID));
+        assertFalse(SpringBootServer.isRouteLanguage("properties"));
+        assertFalse(SpringBootServer.isRouteLanguage("yaml"));
+        assertFalse(SpringBootServer.isRouteLanguage(null));
+    }
+
+    @Test
+    void installed_means_java_and_its_jar(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        String javaExe = ProcessHandle.current().info().command().orElse("java");
+        Path jar = dir.resolve("spring-boot-language-server-2.4.0.jar");
+        List<String> command = List.of(javaExe, "-Xmx1024m", "-jar", jar.toString());
+
+        assertFalse(LspManager.available(SpringBootServer.SERVER_ID, command), "a jar that is gone: not installed");
+        Files.writeString(jar, "PK");
+        assertTrue(LspManager.available(SpringBootServer.SERVER_ID, command));
+        assertTrue(
+                LspManager.available(SpringBootServer.SERVER_ID, List.of(javaExe, "-version")), "no jar to look for");
+        assertFalse(LspManager.available(SpringBootServer.SERVER_ID, List.of()), "no command: not installed");
+        assertFalse(LspManager.available(
+                SpringBootServer.SERVER_ID, List.of(dir.resolve("no-java").toString(), "-jar", jar.toString())));
     }
 
     @Test

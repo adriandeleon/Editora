@@ -60,6 +60,9 @@ class SpringBootTest {
         assertFalse(SpringBoot.usesSpringBoot("<artifactId>quarkus-bom</artifactId>"));
         assertFalse(SpringBoot.usesSpringBoot("<artifactId>spring-context</artifactId>"), "Spring without Boot");
         assertFalse(SpringBoot.usesSpringBoot(null));
+        assertFalse(SpringBoot.usesSpringBoot(""));
+        assertTrue(SpringBoot.usesSpringBoot("classpath 'spring-boot-gradle-plugin'"), "the legacy plugin artifact");
+        assertFalse(SpringBoot.isSpringBootGradle(null));
     }
 
     @Test
