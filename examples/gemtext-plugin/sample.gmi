@@ -1,0 +1,17 @@
+# A Gemtext page
+
+Text lines are plain paragraphs.
+
+## Links
+
+=> gemini://geminiprotocol.net/ The Gemini protocol
+=> https://example.org
+
+* a list item
+* another
+
+> A quote.
+
+```
+preformatted text
+```

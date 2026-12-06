@@ -46,7 +46,39 @@ public final class CustomServers {
             List<String> rootMarkers,
             @Nullable Object initializationOptions,
             @Nullable Map<String, Object> settings,
-            boolean enabled) {}
+            boolean enabled,
+            @Nullable String plugin) {
+
+        /** A server of the user's own ({@code language-servers.json}): no {@link #plugin}. */
+        public Server(
+                String id,
+                String name,
+                List<String> command,
+                Set<String> languages,
+                List<String> rootMarkers,
+                @Nullable Object initializationOptions,
+                @Nullable Map<String, Object> settings,
+                boolean enabled) {
+            this(id, name, command, languages, rootMarkers, initializationOptions, settings, enabled, null);
+        }
+
+        /**
+         * This server as plugin {@code pluginName} brings it, run with {@code command} and serving {@code languages}
+         * (its name shown in Doctor and Settings → LSP).
+         */
+        public Server fromPlugin(String pluginName, List<String> command, Set<String> languages) {
+            return new Server(
+                    id,
+                    name,
+                    List.copyOf(command),
+                    Set.copyOf(languages),
+                    rootMarkers,
+                    initializationOptions,
+                    settings,
+                    enabled,
+                    pluginName);
+        }
+    }
 
     /** What a file holds: its servers, and why each one it could not read was refused. */
     public record Parsed(List<Server> servers, List<String> problems) {}
@@ -125,13 +157,10 @@ public final class CustomServers {
      * {@code builtInLanguage} (which of Editora's servers serves a language, or null) are Editora's own, which a
      * server may not take.
      */
-    @SuppressWarnings("unchecked")
     public static Parsed parse(
             @Nullable String text, Set<String> builtInServerIds, Function<String, @Nullable String> builtInLanguage) {
-        List<Server> out = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
         if (text == null || text.isBlank()) {
-            return new Parsed(out, problems);
+            return new Parsed(List.of(), List.of());
         }
         Object root;
         try {
@@ -143,6 +172,18 @@ public final class CustomServers {
         if (!(list instanceof List<?> entries)) {
             return new Parsed(List.of(), List.of("no \"servers\" list"));
         }
+        return parseEntries(entries, builtInServerIds, builtInLanguage);
+    }
+
+    /**
+     * The entries of a {@code "servers"} list, read as {@link #parse} reads them: the same schema whether it comes
+     * from {@code language-servers.json} or a plugin's {@code plugin.json} ({@code "languageServers"}).
+     */
+    @SuppressWarnings("unchecked")
+    public static Parsed parseEntries(
+            List<?> entries, Set<String> builtInServerIds, Function<String, @Nullable String> builtInLanguage) {
+        List<Server> out = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         Set<String> claimed = new LinkedHashSet<>();
         for (Object e : entries) {

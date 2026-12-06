@@ -125,6 +125,36 @@ class PluginUiHelpersTest {
         assertFalse(emacs.contains(tr("plugins.cap.keymapFallback")), "emacs uses the flat map: listed once");
     }
 
+    /** A language server runs a program: its whole command line and its languages are listed, as a command's are. */
+    @Test
+    void theDisclosureListsEachServersCommandAndEachLanguagesFiles() {
+        PluginManifest m = new PluginManifest();
+        m.id = "foo";
+        m.languageServers = List.of(Map.of(
+                "id",
+                "foo-ls",
+                "name",
+                "Foo LS",
+                "command",
+                List.of("bin/foo-ls", "--stdio"),
+                "languages",
+                List.of("foo")));
+        m.languages = List.of(Map.of(
+                "id", "foo",
+                "name", "Foo",
+                "grammar", "grammars/foo.json",
+                "extensions", List.of("foo", ".fo"),
+                "fileNames", List.of("Foofile")));
+        String text = PluginDisclosure.capabilities(m, List.of(), false, false, "emacs", KEYS);
+        assertTrue(text.contains(tr("plugins.cap.servers")), text);
+        assertTrue(text.contains("Foo LS: [\"bin/foo-ls\", \"--stdio\"]"), text);
+        assertTrue(text.contains(tr("plugins.cap.serverFor", "foo")), text);
+        assertTrue(text.contains(tr("plugins.cap.languages")), text);
+        assertTrue(text.contains("Foo (foo): .foo, .fo, Foofile"), text);
+        assertTrue(text.contains(tr("plugins.cap.grammar", "grammars/foo.json")), text);
+        assertFalse(text.contains(tr("plugins.cap.nothing")), text);
+    }
+
     @Test
     void aChordThatHidesAGroupOrSitsBehindABoundPrefixIsNamed() {
         Map<String, String> bindings = new LinkedHashMap<>();

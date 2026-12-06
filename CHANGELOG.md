@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plugins can bring languages.** A plugin's `plugin.json` can list `"languages"` (a TextMate grammar in its folder,
+  its extensions, file names, comment tokens and indentation) and `"languageServers"`, in the same form as your own
+  `languages.json` and `language-servers.json`. They follow the plugin at once, with no restart: enabling it gives
+  open files of its extensions its language and starts its server when one is needed, and disabling or removing it
+  takes them away. The consent dialog lists each server's command and each language's files, and an update that
+  adds or changes one asks again. A plugin cannot replace one of Editora's languages, grammars or servers, nor reach
+  outside its folder; your own entries win over a plugin's, and of two plugins the first by id. A plugin's server is
+  listed in Doctor and Settings → LSP with the plugin's name; what could not be used is said on its Settings row and
+  in the Message Log. `examples/gemtext-plugin` is a plugin with one grammar.
+
 - **An AI menu.** While AI is on (Settings → AI, or View: Toggle AI), the menu bar has an **AI** menu between Tools
   and Window: the AI Agent and its sessions, the AI Actions on the selection (with an **Edit with AI** submenu), the
   ones that write a commit message, a pull request description, a regex or a shell command, reviewing and reverting

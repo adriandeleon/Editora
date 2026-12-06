@@ -658,6 +658,11 @@ public class SettingsWindow {
         pluginsPage.setPluginActions(onBrowse, onInstallFromFile, onUninstall, onEnable, onDisable);
     }
 
+    /** What the Plugins page's Reload does after it read the plugins folder again. */
+    public void setOnPluginsReloaded(Runnable action) {
+        pluginsPage.setOnPluginsReloaded(action);
+    }
+
     /** Opens Settings focused on the Workspace page (the {@code workspace.manageTrust} command). */
     public void showWorkspace(Window owner) {
         showAt(Category.WORKSPACE, owner);

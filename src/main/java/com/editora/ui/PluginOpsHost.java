@@ -28,4 +28,11 @@ final class PluginOpsHost implements PluginCoordinator.Ops {
         Window settings = mc.settingsWindow.stageIfShowing();
         PluginDialogs.error(settings != null ? settings : mc.stage, summary, detail);
     }
+
+    @Override
+    public void pluginLanguagesMayHaveChanged() {
+        if (mc.windowManager != null) {
+            mc.windowManager.pluginLanguagesMayHaveChanged(mc::setStatus);
+        }
+    }
 }
