@@ -4878,15 +4878,18 @@ final class LspCoordinator {
         menu.getStyleClass().add("lsp-status-menu");
         if (serverId != null) {
             String id = serverId;
-            menu.getItems().add(menuItem(tr("lsp.menu.restart", serverLabel(id)), () -> restartServer(id)));
-            menu.getItems().add(menuItem(tr("lsp.menu.log"), () -> showServerLog(id)));
+            menu.getItems()
+                    .add(menuItem(
+                            tr("lsp.menu.restart", serverLabel(id)), "lsp.restartServer", () -> restartServer(id)));
+            menu.getItems().add(menuItem(tr("lsp.menu.log"), "lsp.showServerLog", () -> showServerLog(id)));
             menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
         }
-        menu.getItems().add(menuItem(tr("lsp.menu.problems"), () -> ops.executeCommand("tool.problems")));
-        menu.getItems().add(menuItem(tr("lsp.menu.doctor"), () -> ops.executeCommand("view.doctor")));
+        menu.getItems()
+                .add(menuItem(tr("lsp.menu.problems"), "tool.problems", () -> ops.executeCommand("tool.problems")));
+        menu.getItems().add(menuItem(tr("lsp.menu.doctor"), "view.doctor", () -> ops.executeCommand("view.doctor")));
         if (serverId != null) {
             String id = serverId;
-            menu.getItems().add(menuItem(tr("lsp.menu.settings"), () -> ops.openServerSettings(id)));
+            menu.getItems().add(menuItem(tr("lsp.menu.settings"), "view.settings", () -> ops.openServerSettings(id)));
         }
         statusMenuForTest = menu;
         if (anchor != null
@@ -4900,10 +4903,11 @@ final class LspCoordinator {
     /** The last menu {@link #showStatusMenu} built (tests). */
     javafx.scene.control.@Nullable ContextMenu statusMenuForTest;
 
-    private static javafx.scene.control.MenuItem menuItem(String text, Runnable action) {
+    /** A row of the status menu, tied to the command that does that work (its key chord shows beside it). */
+    private static javafx.scene.control.MenuItem menuItem(String text, String commandId, Runnable action) {
         javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(text);
         item.setOnAction(e -> action.run());
-        return item;
+        return com.editora.editor.MenuChords.tag(item, commandId);
     }
 
     /**

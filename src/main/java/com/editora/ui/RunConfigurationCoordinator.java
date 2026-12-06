@@ -907,7 +907,8 @@ final class RunConfigurationCoordinator {
         // java-debug through jdtls.
         String language = b.getLanguage();
         if (!host.debugCoordinator().debugEffectiveFor(language, routing)) { // remote: the host's
-            host.debugCoordinator().sayUnavailable(language, routing);
+            host.setStatus(host.debugCoordinator().unavailableMessage(language, routing));
+            host.debugCoordinator().offerAdapterInstall(language, routing); // the Install banner, when one helps (M20)
             return;
         }
         BuildCoordinator gradle = detectedBuildCoordinator(BuildTool.GRADLE);

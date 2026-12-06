@@ -1081,7 +1081,7 @@ public final class StatusBar extends HBox {
                         : lspState.isBlank()
                                 ? tr("statusbar.lsp", lspServerName)
                                 : tr("statusbar.lspState", lspServerName, lspState));
-        lsp.pseudoClassStateChanged(PseudoClass.getPseudoClass("problem"), lspProblem && !lspServerName.isBlank());
+        lsp.pseudoClassStateChanged(PseudoClass.getPseudoClass("warning"), lspProblem && !lspServerName.isBlank());
         lsp.setVisible(showLsp);
         lsp.setManaged(showLsp);
         boolean showProgress = lspLoadingState;

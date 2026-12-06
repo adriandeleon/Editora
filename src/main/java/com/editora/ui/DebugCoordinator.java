@@ -4141,8 +4141,16 @@ final class DebugCoordinator {
      * Install… under Settings → Debugging → Go" (LSP/DAP review 2026-12-06, M20).
      */
     void sayUnavailable(@Nullable String language, @Nullable Path file) {
+        host.setStatus(unavailableMessage(language, file));
+        offerAdapterInstall(language, file);
+    }
+
+    /**
+     * The Install banner of {@link #sayUnavailable} alone, for a caller that says the reason through its own status
+     * line (a run configuration).
+     */
+    void offerAdapterInstall(@Nullable String language, @Nullable Path file) {
         String message = unavailableMessage(language, file);
-        host.setStatus(message);
         boolean local = file == null || ExecTargets.runsHere(file);
         String id = language == null ? "" : DapServerRegistry.adapterLanguage(language);
         DebugAdapterSettings.Binding settings = DebugAdapterSettings.of(id);
