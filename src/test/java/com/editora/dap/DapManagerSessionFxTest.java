@@ -1343,6 +1343,45 @@ class DapManagerSessionFxTest {
         return python;
     }
 
+    /**
+     * Restart starts the session again only once the old adapter (and its program) has exited: started at once, a
+     * program on a fixed port found the old one still holding it (LSP/DAP review 2026-12-06, M13). The stand-in
+     * adapter here takes a second to exit when told to.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS) // the stand-in interpreter is a bash script
+    void restartWaitsForTheOldAdapterToExit() throws Exception {
+        Path log = dir.resolve("adapter.log");
+        Path python = dir.resolve("python-slow-exit");
+        Files.writeString(
+                python,
+                "#!/bin/bash\nif [ \"$1\" = \"-c\" ]; then exit 0; fi\n"
+                        + "echo start >> '" + log + "'\n"
+                        + "trap 'sleep 1; echo exit >> \"" + log + "\"; exit 0' TERM\n"
+                        + "exec 3<>/dev/tcp/127.0.0.1/" + adapter.port() + "\ncat <&3 &\ncat >&3\n");
+        Files.setPosixFilePermissions(python, PosixFilePermissions.fromString("rwxr-xr-x"));
+        CountDownLatch detected = new CountDownLatch(1);
+        onFx(() -> {
+            dap.configure(true, dir.resolve("no-plugin-here").toString(), true, python.toString(), false, "");
+            dap.detectPython(ok -> detected.countDown());
+        });
+        assertTrue(detected.await(30, TimeUnit.SECONDS), "the probe finished");
+        Path script = Files.writeString(dir.resolve("app.py"), "x = 1\n");
+        onFx(() -> dap.startLaunch(script, "python", noPicker));
+        FakeDebugAdapter.Session first = adapter.awaitSession();
+        assertTrue(first.configured.await(10, TimeUnit.SECONDS));
+        awaitEvents("RUNNING", 1);
+
+        onFx(dap::restart);
+
+        FakeDebugAdapter.Session second = adapter.awaitSession();
+        assertTrue(second.configured.await(10, TimeUnit.SECONDS), "started again");
+        assertEquals(
+                List.of("start", "exit", "start"),
+                Files.readAllLines(log),
+                "the new adapter started only after the old one had exited");
+    }
+
     @Test
     @DisabledOnOs(OS.WINDOWS) // the stand-in interpreter is a bash script
     void aPythonFileIsDebuggedThroughItsAdaptersStdinAndStdout() throws Exception {
@@ -1442,6 +1481,23 @@ class DapManagerSessionFxTest {
                 List.of(Messages.tr("debug.error.adapterDied", DebugLanguages.JAVA.displayName())),
                 errors,
                 "the Python adapter's stderr is not this session's");
+    }
+
+    /**
+     * An adapter that goes while its session runs, with no word that the program ended (GDB, Delve or debugpy
+     * crashed or was killed), ended the session with "Not debugging" and nothing said (LSP/DAP review 2026-12-06, M2).
+     */
+    @Test
+    void anAdapterThatExitsMidSessionSaysSo() throws Exception {
+        project();
+        FakeDebugAdapter.Session session = launch();
+        errors.clear();
+
+        session.dropConnection();
+
+        await("the failure", () -> !errors.isEmpty());
+        assertEquals(List.of(Messages.tr("debug.error.adapterExited", DebugLanguages.JAVA.displayName())), errors);
+        await("the session to end", () -> "INACTIVE".equals(lastState()));
     }
 
     /**

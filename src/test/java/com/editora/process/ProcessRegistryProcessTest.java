@@ -71,6 +71,40 @@ class ProcessRegistryProcessTest {
         }
     }
 
+    /**
+     * A debug adapter that dies leaves the program it started behind: by the time it is killed its children have
+     * another parent, and a walk from it finds none. What was remembered while it ran is ended with it (M2).
+     */
+    @Test
+    void aDeadRootsRememberedDescendantsAreKilledWithIt() throws Exception {
+        Process adapter = new ProcessBuilder("/bin/sh", "-c", "sleep 600 & echo $!; wait").start();
+        long programPid;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(adapter.getInputStream()))) {
+            programPid = Long.parseLong(reader.readLine().strip());
+        }
+        ProcessHandle program = ProcessHandle.of(programPid).orElseThrow();
+        try {
+            ProcessRegistry.track(adapter);
+            ProcessRegistry.rememberDescendants(adapter);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (ProcessRegistry.rememberedForTest(adapter) == 0 && System.nanoTime() < deadline) {
+                Thread.sleep(20); // the look runs on the reaper thread
+            }
+            assertTrue(ProcessRegistry.rememberedForTest(adapter) > 0, "the program was seen while the adapter ran");
+
+            adapter.destroyForcibly(); // the adapter crashes: the program is reparented
+            assertTrue(adapter.waitFor(5, TimeUnit.SECONDS));
+            assertTrue(program.isAlive(), "precondition: the program outlived its adapter");
+
+            ProcessRegistry.killTree(adapter); // as DapClient's dispose does after the adapter died
+            exitWithin(program, 5);
+            assertFalse(program.isAlive(), "the program a dead adapter started is ended with it");
+        } finally {
+            program.destroyForcibly();
+            adapter.destroyForcibly();
+        }
+    }
+
     @Test
     void shutdownHookOwnsCapturedChildrenDuringTheGracePeriod() throws Exception {
         Process helper = new ProcessBuilder(

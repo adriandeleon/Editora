@@ -1145,7 +1145,11 @@ all call `ProcessRegistry.track(process)`. Three mechanisms:
 1. **`killTree(process)`** — destroy the descendant tree (SIGTERM, children first so a wrapper script
    can't reparent-orphan its real child), then schedule a force-kill of any survivor after `GRACE_MS`
    (1500 ms). **Non-blocking** (a daemon scheduler), so it's safe to call on the FX thread during a
-   window close.
+   window close. A root that has already exited has no descendants to walk (they were re-parented), so
+   `rememberDescendants(process)` records what a launcher or debug adapter started while it ran (after a
+   server's `initialize`; a DAP `launch` answer, `process`, `thread` and `stopped` events), and `killTree`
+   ends those too: the program a crashed adapter had started no longer runs on (review 2026-12-06, M2).
+   `killHandleTree(handle)` does the same, off the FX thread, for a program Editora did not start.
 2. **JVM shutdown hook** (`installShutdownHook`, from `App.main`) runs `killAll` on exit — covering a
    normal quit *and* SIGTERM/`kill`/OS-quit/most crashes, the paths that bypass the window-close
    teardown. A server that was just sent `shutdown`/`exit` is registered with `expectExit`, and the hook
@@ -1236,7 +1240,7 @@ project's breakpoints live in its `.ts`/`.tsx` sources.
 | `java` | `JDTLS` | The Microsoft java-debug adapter is started *inside* jdtls via `workspace/executeCommand` (`vscode.java.startDebugSession` returns a port), then `DapClient.connect(port, "java")` opens a socket. |
 | `python` | `STDIO` | `<python> -m debugpy.adapter`; `DapClient.connectStdio(proc, "python")` wires DAP to the process's stdin/stdout. |
 | `javascript` | `SOCKET` | `node <dapDebugServer.js> 0 127.0.0.1`, the port read from its "listening at" line; `DapClient.connect(port, "pwa-node")`. |
-| `groovy` | `JVM` | Editora's own JDI adapter (`dap/jvm`, [ADR 0018](../decisions/0018-jvm-debug-adapter.md)), served in-process on a loopback port; `DapClient.connect(port, "editora-jvm")`. The program is `groovy <file>` started through `runInTerminal`, with the JDWP agent (`server=n`, connecting back) in `JAVA_OPTS`. Breakpoints bind by source name. |
+| `groovy` | `JVM` | Editora's own JDI adapter (`dap/jvm`, [ADR 0018](../decisions/0018-jvm-debug-adapter.md)), served in-process over an in-memory connection (`JvmDebugServer.open`, no port another local user could reach; LSP/DAP review 2026-12-06, M4); `DapClient.connectStreams(…, "editora-jvm")`. The program is `groovy <file>` started through `runInTerminal`, with the JDWP agent (`server=n`, connecting back) in `JAVA_OPTS`. Breakpoints bind by source name. |
 | `kotlin` | `JVM` | The same adapter. A script is `kotlinc -script <file>` (agent in `JAVA_OPTS`); a program is compiled first (`kotlinc <file> -include-runtime -d <jar>`, cached by content under `<config>/cache/kotlin-run`) and run as `java <agent> -jar <jar>` (`jvmOptionsInArgv`). A file's declared `package` matches its classes' source path wherever the file sits. Debug via Build Tool and Attach from a Kotlin file attach this adapter (`attach`, `hostName`/`port`) instead of java-debug, which never binds a `.kt` breakpoint. kotlin-lsp's own undocumented DAP (`start_debug_server`) is not used. |
 | `clojure` | `JVM` | The same adapter. `run/ClojureRun` picks the tool: the Clojure CLI (`clojure -J<agent> -J-Dclojure.compiler.disable-locals-clearing=true -M -m <ns>`, the agent as a `-J` argument — the launch's `jvmOptionPrefix`) in its `deps.edn` project, Leiningen (`lein run -m <ns>`, the agent in `JVM_OPTS`, which only the project's JVM reads) in a `project.clj` one, and a file outside any project as a script. A function's class (`my_app.core$greet`) records `core.clj` and the package path `my_app/`, so a breakpoint in `src/my_app/core.clj` binds by source name; a script loaded by path records that absolute path (Clojure's SMAP), which `JvmSourceMap.compiledFrom` accepts. Frames read as the function, demunged (`my-app.core/greet`); stepping skips `clojure.lang`, `clojure.core*` and `clojure.main`. Babashka is a native program with no JVM: Debug says so and does not start. Limits: values show as their class (the adapter runs no `toString`), and a function redefined from a REPL is a new class the session's breakpoints were not set in. |
 | `go` | `EXTERNAL` | Delve: `dlv dap --listen=127.0.0.1:0`, the port read from its `DAP server listening at:` line (`ANNOUNCED_PORT`); see **Go** below. |
@@ -1882,7 +1886,13 @@ thread, so blocking would deadlock on a response delivered by the same thread. W
 Code does: vscode-js-debug handles requests concurrently, and a `configurationDone` sent straight after let the
 program run before a column breakpoint (which js-debug places with more work) was in place, about one run in three. Events arrive on the launcher thread; the `Host`
 (`DapManager`) marshals them to FX. `dispose()` disconnects, closes the socket, and
-`ProcessRegistry.killTree`s the adapter subprocess tree (same wrapper-orphan reasoning as LSP). The
+`ProcessRegistry.killTree`s the adapter subprocess tree (same wrapper-orphan reasoning as LSP). The steps that
+run first on a daemon thread (`terminate` for Flutter, the release before a detach) are registered with
+`ProcessRegistry.cleanupUnderway`, which the shutdown hook waits for (bounded), so quitting no longer cuts them
+off; `dispose()` honours `terminateFirst` too. `stop()` returns what completes once the program and adapter have
+exited (3 s at most), and Restart starts again only then (M13). An adapter whose connection closes mid-session
+without `terminated` or an exit is reported as `debug.error.adapterExited`. Ports handed to adapters come from
+`FreePorts`, which never hands one out twice within a minute (D10). The
 standalone adapters' stderr is drained into `AdapterStderr` (an undrained PIPE deadlocks, like the LSP
 servers; DAP traffic is on stdin/stdout or the socket) and its last lines are added to a start failure's
 message. An adapter that dies while the session starts (state STARTING, or a `launch`/`attach` it never answered:

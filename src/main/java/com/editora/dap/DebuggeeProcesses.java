@@ -244,6 +244,11 @@ final class DebuggeeProcesses {
         return Messages.tr("terminal.debugTitle", name);
     }
 
+    /** Whether the adapter of session {@code epoch} said its program exited (FX thread). */
+    boolean exitReported(long epoch) {
+        return exitReportedEpoch == epoch;
+    }
+
     /**
      * The adapter reports the program exited: the console says with which code, after the program's last
      * output. A program Editora started itself reports its own exit instead (see {@link #startDebuggee}); an
