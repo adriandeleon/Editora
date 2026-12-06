@@ -40,7 +40,10 @@ OK fold to one line.
 Each row shows the resolved command and its version or path. When something is
 off, the row carries a plain-language tip and its fix: **Install…** (the in-app
 installer), **Turn on** for a switched-off feature, **How to install**, and
-**Settings…** straight to the right page. All probes run off the UI thread, and
+**Settings…** straight to the right page. While an install downloads, the status
+line says how much has arrived; **Install: Cancel** (`install.cancel`) stops it,
+and a download that sends nothing for a minute is given up. Behind a proxy,
+downloads go through the one `HTTPS_PROXY` names. All probes run off the UI thread, and
 only when you open or refresh the screen.
 
 A row's buttons are commands too, acting on the row the keyboard is in:
@@ -67,8 +70,8 @@ server's row names the Java fallback (*Java lemminx 0.30.1 (fallback)*) when
 XML runs on it, and is an error when the XML command would load lemminx-maven,
 which Editora refuses to start. A language
 server that keeps crashing, or fails its requests, is a warning with an
-**Install…** button that installs it again and a **Restart Language Servers**
-button; the same goes for a server this window stopped restarting after it
+**Install…** button that installs it again and a **Restart Server** button,
+which restarts that server alone; the same goes for a server this window stopped restarting after it
 kept crashing, and for a Node.js server (bash-language-server, Pyright, the
 JSON, YAML and other npm servers) when no `node` is found. The rows of
 npm-installed servers show the installed package version. A language server
@@ -76,7 +79,7 @@ that exits as soon as it starts shows what it printed, rather than *OK*; for lem
 [Installing lemminx](/docs/xml#installing-lemminx). A server that keeps
 failing while it runs a command you set in Settings gets no **Install…**,
 since installing would not change that command: its tip says to fix the
-command or clear it to use the default, then run **Restart Language Servers**.
+command or clear it to use the default, then click **Restart Server**.
 
 The **HTML** row warns when the copy of vscode-langservers-extracted in use
 cannot load TypeScript's libraries, which is the case for any copy installed
@@ -98,7 +101,7 @@ when several need it, names them and says they are Node.js scripts, and says to
 install Node.js or choose one on the **Node.js** card under **Settings →
 Build Tools**. A server's own row that cannot start without Node.js says the
 same: install Node.js (or start Editora where it is on `PATH`), or choose one
-in Settings → Build Tools → Node.js, then click **Restart Language Servers**.
+in Settings → Build Tools → Node.js, then click **Restart Server**.
 
 The **TypeScript / JavaScript** row shows the TypeScript the server runs and
 where it is. It warns when that TypeScript is 6 or newer: TypeScript 6 leaves

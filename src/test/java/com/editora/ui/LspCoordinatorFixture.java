@@ -222,6 +222,18 @@ final class LspCoordinatorFixture implements AutoCloseable {
             statusBarLabels.add(label);
         }
 
+        /** Each segment shown with its state: "label|state|problem" (U3). */
+        final List<String> statusBarSegments = new ArrayList<>();
+
+        @Override
+        public void setStatusBarLsp(
+                @org.jspecify.annotations.Nullable String label,
+                @org.jspecify.annotations.Nullable String state,
+                boolean problem) {
+            statusBarLabels.add(label);
+            statusBarSegments.add(label + "|" + state + "|" + problem);
+        }
+
         @Override
         public void openReferencesWindow() {
             referencesWindowOpened++;

@@ -103,7 +103,12 @@ final class SessionEvents {
             killAdapterProgram();
             if (programRunning) {
                 dap.outputPump.flush();
-                dap.listener.onAdapterLost();
+                DebugLanguage language = DebugLanguages.byId(dap.sessionLanguage);
+                dap.listener.onAdapterLost(
+                        DebugLanguages.JAVA.id().equals(dap.sessionLanguage)
+                                ? null // the Java debugger runs inside the Java language server: the message says so
+                                : language == null ? dap.sessionLanguage : language.displayName(),
+                        AdapterStderr.suffix(dap.adapterStderr(epoch)));
             } else if (bootRaceRetried(epoch)) {
                 return; // started again: the new session says what becomes of it
             } else if (dap.state == DapManager.State.STARTING || unanswered != null) {

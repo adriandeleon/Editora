@@ -401,7 +401,7 @@ final class DebugFileLaunch {
         }
         String language = DapServerRegistry.adapterLanguage(b.getLanguage()); // a .ts file: JavaScript
         if (!d.debugEffectiveFor(language, b.getPath())) {
-            d.host.setStatus(d.unavailableMessage(language, b.getPath()));
+            d.sayUnavailable(language, b.getPath());
             return;
         }
         if (b.isDirty() || b.getPath() == null) { // saved off the FX thread, then launched (PERF-01, Pauta 6.2.0)

@@ -225,6 +225,13 @@ Expressions you evaluate while the program is paused open in place either way.
 Every debugger action is a command, so it is in the palette and can be given a
 key under Settings → Keymaps.
 
+When a file cannot be debugged because its debugger is not installed, and
+Editora can install it, the file shows a banner with an **Install** button.
+**Debug: Show Debug Adapter Log** (`debug.showAdapterLog`) opens what the
+debugger of the last session wrote to its error output; when a session ends
+because its debugger exited, the message names the debugger and adds its last
+lines.
+
 The **Run** menu grays what the window cannot use, and says why when you point
 at the row:
 

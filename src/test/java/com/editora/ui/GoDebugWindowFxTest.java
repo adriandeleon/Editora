@@ -263,6 +263,11 @@ class GoDebugWindowFxTest {
             });
             await("Delve not found", () -> !call(() -> debug.debugEffectiveFor("go")));
             assertEquals(tr("status.debug.delveMissing"), call(() -> debug.unavailableMessage("go", null)));
+            // Said with an Install button on the front file, not only "Install it with Install… under Settings" (M20).
+            EditorBuffer front = open(root.resolve("main.go"));
+            FxTestSupport.runOnFx(() -> debug.sayUnavailable("go", null));
+            assertTrue(call(front::isInstallBarShown), "the Install banner is offered");
+            FxTestSupport.runOnFx(() -> front.showInstallBar(false));
             var target = new LocalProcesses.Target(1, LocalProcesses.Kind.GO, "server", "", 0);
             FxTestSupport.runOnFx(() -> debug.attach.attachToProcess(target));
             assertFalse(call(manager::isActive), "nothing is attached without Delve");

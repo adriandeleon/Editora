@@ -100,6 +100,11 @@ final class DoctorPane extends Region implements TabContent {
 
         /** "Restart Language Servers" on a server row this window gave up on ({@link DoctorCheck#restartable()}). */
         default void restartServers() {}
+
+        /** "Restart Server" on a server row this window gave up on: that server alone (U1). */
+        default void restartServer(DoctorCheck check) {
+            restartServers();
+        }
     }
 
     /** Narrowest the centered column gets before the page scrolls horizontally; tips wrap, so it is not scaled. */
@@ -947,8 +952,8 @@ final class DoctorPane extends Region implements TabContent {
                 box.getChildren().add(help);
             }
             if (c.restartable()) {
-                Button restart = action(tr("doctor.action.restartServers"), "restart");
-                restart.setOnAction(e -> actions.restartServers());
+                Button restart = action(tr("doctor.action.restartServer"), "restart");
+                restart.setOnAction(e -> actions.restartServer(c)); // that server alone, not every one (U1)
                 box.getChildren().add(restart);
             }
             if (c.clearable() && st == DoctorStatus.OK && pathIn(c.detail()) != null) {

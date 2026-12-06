@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
+  leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
+  Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
+
+- **A language-server status item that says what the server is doing.** The status bar reads **LSP: jdtls · working**
+  while it imports or indexes, **· starting**, or **· not responding**, and stays, marked, as **· stopped** when the
+  server was given up on, instead of disappearing. Click it for a menu: restart that server, its log, Problems,
+  Doctor, its settings. The loading bar now follows the server of the file in front.
+
+- **Server and debug adapter logs.** **LSP: Show Server Log…** opens what a language server said — its stderr, every
+  log message (Info ones included) and its notices — read-only, including the last words of one that crashed.
+  **Debug: Show Debug Adapter Log** does the same for the debug adapter of the last session.
+
+- **Install a missing debugger from where it is missing.** Debugging a file whose debugger is not installed offers
+  an **Install** button on the file, not only directions to Settings → Debugging.
+
+- **Install progress and Cancel.** A download shows how much has arrived, **Install: Cancel** stops the install that
+  is running, and a download that stops sending for a minute is given up instead of hanging every later install.
+
 - **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
   `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
@@ -260,6 +279,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A language server that refused to start no longer shows as OK** in Doctor and Settings.
+- **A language server's error messages are shown as errors.** rust-analyzer's "Failed to load workspace" and the
+  like are kept in the Message Log instead of flashing by as a status line.
+- **"The connection to the debugger was lost" names the debugger** and adds what it last wrote, instead of always
+  blaming the Java language server.
+- **An install that fails part-way puts what did install to use** and says which parts did; install errors are said
+  in your language, and downloads go through `HTTPS_PROXY` when it is set.
+- **Translations name commands as the commands themselves are named.** Several named the restart command or the
+  log window differently (German, Italian, Dutch, Polish).
 - **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
   the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
