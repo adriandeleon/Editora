@@ -227,6 +227,7 @@ final class MenuBarModel {
                                         "agent.selectModel",
                                         "agent.selectMode",
                                         "agent.toggleEditoraTools",
+                                        "agent.toggleNotify",
                                         "view.toggleAgentContext",
                                         "agent.toggleDetached",
                                         SEPARATOR,

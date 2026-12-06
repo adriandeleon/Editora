@@ -1619,6 +1619,16 @@ final class WindowCommandRegistrar {
                                         () -> host.config().getSettings().isAgentEditoraTools(),
                                         v -> host.config().getSettings().setAgentEditoraTools(v),
                                         () -> {})));
+        // A desktop notification when another window's AI Agent waits for you or finishes its turn.
+        host.registry()
+                .register(Command.of(
+                        "agent.toggleNotify",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "agent.toggleNotify",
+                                        () -> host.config().getSettings().isAgentNotify(),
+                                        v -> host.config().getSettings().setAgentNotify(v),
+                                        () -> {})));
         host.registry().register(Command.of("agent.addSelection", host.agentCoordinator()::addSelectionToPrompt));
         host.registry().register(Command.of("agent.copyLastAnswer", host.agentCoordinator()::copyLastAnswer));
         host.registry().register(Command.of("agent.fixProblemAtCaret", host.agentCoordinator()::fixProblemAtCaret));
