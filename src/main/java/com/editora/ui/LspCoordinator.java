@@ -2083,7 +2083,7 @@ final class LspCoordinator {
             // application.properties or .yml for the Spring Boot server's.
             if (serverId.equals(serverIdForBuffer(b))
                     || (pomServer && isPomBuffer(b))
-                    || (springServer && isSpringBootConfigName(b))) {
+                    || (springServer && (isSpringBootConfigName(b) || "java".equals(b.getLanguage())))) {
                 syncBufferWhenShown(b);
             }
         });
@@ -3408,6 +3408,7 @@ final class LspCoordinator {
                 lspManager.openDocument(path, root, routeLanguageId(buffer, serverId), buffer.text());
                 correctPlainFolderSourceRoot(buffer, path); // queued until the server is up (C6)
             }
+            syncSpringBootCompanion(buffer, path, serverId);
             buffer.setLspActive(true);
             // Push the server's completion trigger characters + request initial pull diagnostics. Both are
             // no-ops until the server's initialize completes (then onServerStatus "ready" refreshes them),
@@ -3766,6 +3767,39 @@ final class LspCoordinator {
         return LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
                 ? LspServerRegistry.MAVEN_POM_LANGUAGE_ID
                 : buffer.getLanguage();
+    }
+
+    /**
+     * Opens a Spring Boot project's Java file on the Spring Boot server too, as jdtls's <i>companion</i>
+     * ({@code lsp.LspCompanions}): its completion in {@code @Value("${…}")}, its bean and request-mapping symbols and
+     * its checks join jdtls's. Only when the file is on jdtls, the Spring Boot server is switched on and installed,
+     * the project uses Spring Boot, the folder is trusted and the file is on this machine; closed again when that
+     * stops being so. Whether the project uses Spring Boot is looked for off the FX thread: the buffer syncs again
+     * when that lands.
+     */
+    private void syncSpringBootCompanion(EditorBuffer buffer, Path path, String serverId) {
+        String spring = SpringBootServer.SERVER_ID;
+        if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
+            return; // not a Java file's primary: a pom, a properties file, … never get one
+        }
+        Path folder = path.toAbsolutePath().getParent();
+        boolean wanted = folder != null
+                && serverEnabled(spring)
+                && Boolean.TRUE.equals(serverAvailable.get(spring))
+                && ExecTargets.runsHere(path)
+                && Boolean.TRUE.equals(springBootProject(buffer, path))
+                && folderTrusted(folder);
+        if (wanted && !lspManager.hasCompanion(path)) {
+            // The Java file's own root: Spring Boot's markers are jdtls's, so the project's configuration files are
+            // served by the same Spring Boot server.
+            lspManager.openCompanion(
+                    path,
+                    lspRootFor(buffer, LspServerRegistry.JAVA_SERVER_ID),
+                    SpringBootServer.JAVA_LANGUAGE_ID,
+                    buffer.text());
+        } else if (!wanted && lspManager.hasCompanion(path)) {
+            lspManager.closeCompanion(path);
+        }
     }
 
     /** Whether each folder holding a Spring Boot configuration file is in a Spring Boot project, once known. */

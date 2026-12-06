@@ -178,6 +178,9 @@ public final class LspManager {
     /** Published and pulled diagnostics, and the raw ones code actions send back. */
     private final LspDiagnostics diagnostics = new LspDiagnostics(this);
 
+    /** Each open document's companion server, if it has one (see {@link LspCompanions}). */
+    final LspCompanions companions = new LspCompanions();
+
     /** {@code workspace/diagnostic} pulls while Problems shows the whole project. */
     private final WorkspaceDiagnostics workspaceDiagnostics = new WorkspaceDiagnostics(diagnostics);
 
@@ -1585,6 +1588,68 @@ public final class LspManager {
         session.didOpen(uri, languageId, text, this);
     }
 
+    /**
+     * Opens {@code file}, already open on its own server, on a <b>companion</b> server too: the one that serves
+     * {@code routeLanguageId} under {@code root} (the Spring Boot server for a Spring Boot project's Java file). Its
+     * changes, saves and close then reach both; see {@link LspCompanions} for what the companion adds. A no-op when it
+     * already has that companion, or when the file is not open on a server of its own. FX thread.
+     */
+    public void openCompanion(Path file, @Nullable Path root, String routeLanguageId, String text) {
+        if (closed || !enabled || file == null || root == null || remote(file) != null) {
+            return;
+        }
+        String uri = uri(file);
+        LanguageServerSession primary = sessionByDocUri.get(uri);
+        if (primary == null || !LspServerRegistry.isSupported(routeLanguageId)) {
+            return;
+        }
+        LanguageServerSession session = sessionForRoot(root, routeLanguageId);
+        if (session == null || session == primary || companions.of(uri) == session) {
+            return;
+        }
+        closeCompanion(uri); // another companion before: this one replaces it
+        String folderKey = sessionKey(session.serverId(), root);
+        cancelEviction(folderKey);
+        companions.put(uri, session, folderKey);
+        if (session.isDisposed()) {
+            companions.remove(uri);
+            return;
+        }
+        session.didOpen(uri, LspServerRegistry.protocolLanguageId(routeLanguageId, file), text, this);
+    }
+
+    /** Whether {@code file} is open on a companion server too. */
+    public boolean hasCompanion(@Nullable Path file) {
+        return file != null && companions.of(uri(file)) != null;
+    }
+
+    /**
+     * Closes {@code file}'s companion while the file stays open on its own server (the companion no longer applies:
+     * switched off, or the project no longer uses it). What the companion reported goes with it. FX thread.
+     */
+    public void closeCompanion(@Nullable Path file) {
+        if (file == null) {
+            return;
+        }
+        String uri = uri(file);
+        List<LspDiagnostic> primary = companions.primaryDiagnostics(uri);
+        closeCompanion(uri);
+        if (primary != null) {
+            diagnostics.show(file, uri, primary);
+        }
+    }
+
+    /** Closes {@code uri}'s companion document, if it has one, and lets its server go idle. */
+    private void closeCompanion(String uri) {
+        String folderKey = companions.folderKey(uri);
+        LanguageServerSession s = companions.remove(uri);
+        diagnostics.diagnosticRequestGeneration.remove(LspDiagnostics.generationKey(uri, true));
+        if (s != null) {
+            s.didClose(uri, this);
+            maybeScheduleEviction(s, folderKey);
+        }
+    }
+
     /** A Java script's document waiting for its stand-in, by key: the text it is to open with. */
     private final Map<String, String> scriptOpens = new ConcurrentHashMap<>();
 
@@ -1701,6 +1766,10 @@ public final class LspManager {
             return true; // not opened yet (its stand-in is being written): it opens with this text
         }
         LanguageServerSession s = sessionFor(file);
+        LanguageServerSession companion = companions.of(key);
+        if (companion != null) {
+            companion.didChange(key, text, () -> {});
+        }
         return s == null || s.didChange(uri(file), text, onUnchanged);
     }
 
@@ -1726,6 +1795,10 @@ public final class LspManager {
             String uri = uri(file);
             latest.cancel(uri, "diagnostic"); // a server may judge the saved file differently: pull afresh
             s.didSave(uri, savedText);
+            LanguageServerSession companion = companions.of(uri);
+            if (companion != null) {
+                companion.didSave(uri, savedText);
+            }
             workspaceDiagnostics.request(s, false, WorkspaceDiagnostics.AFTER_SAVE); // the files that depend on it
         }
     }
@@ -1742,6 +1815,7 @@ public final class LspManager {
             return;
         }
         String uri = uri(file);
+        closeCompanion(uri);
         LanguageServerSession s = sessionByDocUri.remove(uri);
         String folderKey = docFolderKeys.remove(uri);
         documentIndents.remove(uri);
@@ -1960,7 +2034,7 @@ public final class LspManager {
 
     /** Whether {@code key}, a document URI, is open on {@code session} in this window: in an editor, or lent. */
     boolean manages(String key, LanguageServerSession session) {
-        return sessionByDocUri.get(key) == session || lentTo(key) == session;
+        return sessionByDocUri.get(key) == session || lentTo(key) == session || companions.is(key, session);
     }
 
     /**
@@ -2111,7 +2185,7 @@ public final class LspManager {
                 return true;
             }
         }
-        return false;
+        return companions.servesUnder(session, key, primary);
     }
 
     /** Cancels every pending idle eviction for {@code session}'s roots (a document was just lent to it). */
@@ -2149,7 +2223,7 @@ public final class LspManager {
                 || servesDocumentsUnder(session, key, primary)) {
             return; // replaced, already dropped, pinned, or a document reopened during the grace period
         }
-        if (sessionByDocUri.containsValue(session)) {
+        if (sessionByDocUri.containsValue(session) || companions.serves(session)) {
             folderAliases.remove(key, session);
             for (Path folder : session.folderRoots()) {
                 if (sessionKey(session.serverId(), folder).equals(key)) {
@@ -2497,7 +2571,11 @@ public final class LspManager {
                 session.didClose(uri, this);
             }
         });
+        for (String uri : companions.documentsOf(session)) {
+            session.didClose(uri, this);
+        }
         sessionByDocUri.values().removeIf(s -> s == session);
+        companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
         session.detach(client);
@@ -3026,6 +3104,7 @@ public final class LspManager {
         clientOf.remove(session);
         boolean endedByThisWindow = endedHere.remove(session);
         sessionByDocUri.values().removeIf(s -> s == session);
+        companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         String workspaceName = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
         // Distinguish a crash from a deliberate teardown: dispose() sets its flag BEFORE killing the
@@ -4703,6 +4782,7 @@ public final class LspManager {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
         }
         sessionByDocUri.clear();
+        companions.clear();
         workspaceDiagnostics.stopAll();
         diagnostics.rawDiagnostics.clear();
         diagnostics.shownDiagnostics.clear();
@@ -4735,6 +4815,7 @@ public final class LspManager {
             if (started != null && !started.equals(ExecTargets.forPath(s.root()).id())) {
                 it.remove(); // before it stops: this window's own drop must not read as another's
                 sessionByDocUri.values().removeIf(v -> v == s);
+                companions.drop(s);
                 codeActions.pendingApplyExpected.remove(s);
                 disposeDeliberately(e.getKey(), s);
                 any = true;
@@ -4779,6 +4860,7 @@ public final class LspManager {
                 LanguageServerSession s = e.getValue();
                 it.remove(); // before it stops: this window's own drop must not read as another's
                 sessionByDocUri.values().removeIf(v -> v == s);
+                companions.drop(s);
                 codeActions.pendingApplyExpected.remove(s);
                 disposeDeliberately(e.getKey(), s);
             }
@@ -5126,6 +5208,7 @@ public final class LspManager {
         }
         sessionsByRoot.remove(key);
         sessionByDocUri.values().removeIf(x -> x == s);
+        companions.drop(s);
         codeActions.pendingApplyExpected.remove(s);
         disposeDeliberately(key, s);
         String exitedKey = key;
