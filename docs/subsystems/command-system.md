@@ -528,6 +528,11 @@ pure translation between that and what a keymap takes (overrides, chord → id w
   arrives under an open bar is searched and painted too. A Project Map card does the same for its own find.
   A plain `TextArea` (the Application Log) draws one selection and nothing else, so its bar shows the active
   match alone.
+- **Console filters.** The Run console and each Output tab also carry a
+  [`ConsoleFilter`](../../src/main/java/com/editora/ui/ConsoleFilter.java): the log viewer's `LogControlBar` (without
+  Follow) over a second read-only area holding the lines that pass, which the panel shows in the console's place while
+  a filter is set. `run.filterOutput` and `buildOutput.filter` (also in `FindBarCommands`) toggle it. The find bar
+  searches whichever area is shown. Nothing listens to the console while no filter is set.
 - **`OverlayHost`** dismisses on Esc or the keymap's cancel chord and keeps keyboard focus inside the
   card while it is up (a focus listener, so cards that use Tab themselves are unaffected).
   **`OverlayInput`** runs the primary action on Enter unless a button has the focus, in which case
