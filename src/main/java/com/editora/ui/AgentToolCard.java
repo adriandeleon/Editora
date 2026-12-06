@@ -70,6 +70,14 @@ final class AgentToolCard extends VBox {
     private boolean expanded;
     /** Whether the user opened or closed it: then a status change no longer opens it by itself. */
     private boolean userToggled;
+    /** Whether it opened by itself to show its change (an edit), to close again when the next turn starts. */
+    private boolean autoOpened;
+
+    /** Opens a changed file's change in the diff viewer; null: no such link. */
+    private @Nullable Consumer<String> onReviewDiff;
+
+    /** Most lines of a change the card shows; the diff viewer has the rest. */
+    static final int INLINE_DIFF_LINES = 12;
 
     private long elapsedNanos = -1;
 
@@ -166,7 +174,12 @@ final class AgentToolCard extends VBox {
             output = call.output();
         }
         if (!call.diffs().isEmpty()) {
+            boolean first = diffs.isEmpty();
             diffs = call.diffs();
+            if (first && !userToggled) {
+                expanded = true; // a change is what matters most in a turn: it shows, not one click away
+                autoOpened = true;
+            }
         }
         if (call.problems() != null) {
             problems = call.problems();
@@ -191,6 +204,46 @@ final class AgentToolCard extends VBox {
         }
     }
 
+    /** Sets what "Open diff beside the chat" does for a changed file. */
+    void setOnReviewDiff(@Nullable Consumer<String> onReviewDiff) {
+        this.onReviewDiff = onReviewDiff;
+    }
+
+    /** A new turn started: a change that opened by itself closes (one the user opened stays as they left it). */
+    void collapseIfAutoOpened() {
+        if (autoOpened && !userToggled && !"failed".equals(status)) {
+            autoOpened = false;
+            setExpanded(false);
+        }
+    }
+
+    /** Whether a status or what it did makes it a quiet step (see {@link #quiet(String, String, boolean)}). */
+    boolean quiet() {
+        return quiet(kind, status, !diffs.isEmpty());
+    }
+
+    /**
+     * Pure: whether a call is a quiet step, one line without a card: it only looked (read, search, fetch, think) and
+     * did not fail. An edit, a command, a failure or anything unknown keeps its card.
+     */
+    static boolean quiet(@Nullable String kind, String status, boolean changed) {
+        if (changed || "failed".equals(status) || kind == null) {
+            return false;
+        }
+        return switch (kind) {
+            case "read", "search", "fetch", "think" -> true;
+            default -> false;
+        };
+    }
+
+    /** The title as its head says it (tests, and a step group's summary). */
+    String titleText() {
+        if (command != null && "execute".equals(kind)) {
+            return firstLine(command);
+        }
+        return titleText.isEmpty() ? tr("agent.tool.untitled") : firstLine(titleText);
+    }
+
     void setExpanded(boolean open) {
         expanded = open;
         refresh();
@@ -206,8 +259,11 @@ final class AgentToolCard extends VBox {
     }
 
     private void refresh() {
-        getStyleClass().removeAll("running", "completed", "failed", "cancelled");
+        getStyleClass().removeAll("running", "completed", "failed", "cancelled", "quiet");
         getStyleClass().add(styleOf(status));
+        if (quiet()) {
+            getStyleClass().add("quiet");
+        }
         chevron.setText(expanded ? "▾" : "▸");
         String shownKind = kind == null ? "" : kind;
         if (!shownKind.equals(iconSlot.getUserData())) {
@@ -250,11 +306,11 @@ final class AgentToolCard extends VBox {
         }
         outputLabel.setText(output);
         body.getChildren().clear();
-        if (!locations.isEmpty()) {
+        if (!locations.isEmpty() && diffs.isEmpty()) { // a change names its own file
             body.getChildren().add(locationsPane);
         }
         for (DiffPreview d : diffs) {
-            body.getChildren().add(AgentDiffView.of(d, onOpenLocation));
+            body.getChildren().add(AgentDiffView.of(d, onOpenLocation, onReviewDiff, INLINE_DIFF_LINES));
         }
         if (command != null && !"execute".equals(kind)) {
             body.getChildren().add(new TextFlow(commandRuns(command).toArray(Node[]::new)));

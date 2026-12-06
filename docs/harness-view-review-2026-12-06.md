@@ -181,3 +181,33 @@ still be measured with the stream tests' render counts.
 7. **Scope of the PR:** all of 1–9 as one "agent layout redesign" PR (adl's one-PR-per-feature rule), or the
    small items 1, 2, 6, 8, 9 first while item 3 is designed with the `ToolWindowManager` fix on the
    concurrent-chats branch?
+
+## Built (2026-12-06)
+
+adl took every recommendation above (decisions 1–6 as recommended, all nine items in one PR). What changed
+from the plan while building it:
+
+- **Workspace links** use the tool windows' own titles (Project, Commit, Terminal, Test Results, Problems,
+  Debug) rather than new names, so they read like the stripe they replace. Counts: changed files (Git
+  status), the last test run ("6 ✓", "2 ✗", "…"), problems (LSP). Links for windows this project does not
+  have are left out. MCP servers has no tool window and got no link.
+- **Esc in a split** was not bound: Esc already stops a turn, closes popups and drives Vim. Going back is
+  **Agent: Go to the Chat** (`Ctrl+Shift+J`), the button at the top right of the chat, or a click on the
+  status bar's chat line. The `Alt+1…7` link keys were dropped too: those chords open tool windows in
+  the IntelliJ keymap. The links are buttons in the Tab order instead.
+- **Keys** (all nine keymaps, `Cmd` on a Mac): `Ctrl+Shift+H` View: Agent Layout, `Ctrl+Shift+J` Agent: Go
+  to the Chat, `Ctrl+Shift+U` Agent: New Session, `Ctrl+Shift+.` Agent: Toggle Chats List. All four were
+  free in every keymap.
+- **The chat beside a file** keeps the width the user last gave the docked chat (about 42% by default),
+  not a fixed 45% floor.
+- **The narrow-chat bug** showed up here too: maximizing in the same pulse as the chrome change left the
+  chat narrow. `AgentLayout` turns the chrome first, then maximizes, and pushes the split to its ends again
+  after the next layout pass (`ToolWindowManager.reassertMaximized`). The fix in `ToolWindowManager` on the
+  concurrent-chats branch should make that second push redundant; it is harmless either way.
+
+### After
+
+| | Light | Dark |
+|---|---|---|
+| Agent layout, a finished turn | ![](images/harness-view-review-2026-12-06/after-02-agent-layout-chat-light.png) | ![](images/harness-view-review-2026-12-06/after-02-agent-layout-chat-dark.png) |
+| A file and the Terminal beside the chat | ![](images/harness-view-review-2026-12-06/after-04-terminal-beside-chat-light.png) | ![](images/harness-view-review-2026-12-06/after-04-terminal-beside-chat-dark.png) |

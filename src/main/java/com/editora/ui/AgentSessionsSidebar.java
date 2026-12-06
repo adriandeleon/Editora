@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
@@ -19,7 +20,9 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.config.AgentSessionHistory;
@@ -127,8 +130,69 @@ final class AgentSessionsSidebar extends VBox {
         list.visibleProperty().bind(emptyBox.visibleProperty().not());
         list.managedProperty().bind(list.visibleProperty());
 
-        getChildren().addAll(title, search, list, emptyBox);
+        workspaceTitle.getStyleClass().add("agent-chats-title");
+        workspace.getStyleClass().add("agent-workspace");
+        UiZoom.spacing(workspace, 0);
+        workspaceTitle.visibleProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(workspace.getChildren()));
+        workspaceTitle.managedProperty().bind(workspaceTitle.visibleProperty());
+
+        getChildren().addAll(title, search, list, emptyBox, workspaceTitle, workspace);
         show();
+    }
+
+    private final Label workspaceTitle = new Label(tr("agent.workspace.title"));
+    private final VBox workspace = new VBox();
+
+    /**
+     * The Workspace links under the chats: each opens its tool window beside the chat, and shows what it holds now.
+     * Rebuilt only when what they say changed.
+     */
+    void setWorkspaceLinks(List<AgentPanel.WorkspaceLink> links) {
+        List<String> said = links.stream()
+                .map(l -> l.id() + "\t" + l.label() + "\t" + l.count())
+                .toList();
+        if (said.equals(workspace.getUserData())) {
+            // Same rows: only the actions may be new.
+            for (int i = 0; i < links.size(); i++) {
+                Button b = (Button) workspace.getChildren().get(i);
+                Runnable open = links.get(i).open();
+                b.setOnAction(e -> open.run());
+            }
+            return;
+        }
+        workspace.setUserData(said);
+        workspace.getChildren().clear();
+        for (AgentPanel.WorkspaceLink l : links) {
+            Label name = new Label(l.label());
+            name.getStyleClass().add("agent-workspace-name");
+            Label count = new Label(l.count());
+            count.getStyleClass().add("agent-workspace-count");
+            count.setMinWidth(Region.USE_PREF_SIZE);
+            Region gap = new Region();
+            HBox.setHgrow(gap, Priority.ALWAYS);
+            HBox row = new HBox(name, gap, count);
+            row.setAlignment(Pos.CENTER_LEFT);
+            Button b = new Button();
+            b.setGraphic(row);
+            b.getStyleClass().addAll("flat", "agent-workspace-link");
+            b.setMaxWidth(Double.MAX_VALUE);
+            row.prefWidthProperty().bind(b.widthProperty().subtract(16));
+            b.setAccessibleText(l.count().isEmpty() ? l.label() : l.label() + ", " + l.count());
+            b.setOnAction(e -> l.open().run());
+            workspace.getChildren().add(b);
+        }
+    }
+
+    /** The Workspace links' names, as shown (tests). */
+    List<String> workspaceLinks() {
+        return workspace.getChildren().stream()
+                .map(n -> ((Button) n).getAccessibleText())
+                .toList();
+    }
+
+    /** Opens the Workspace link at {@code index} (tests). */
+    void openWorkspaceLink(int index) {
+        ((Button) workspace.getChildren().get(index)).fire();
     }
 
     void setActions(Actions actions) {

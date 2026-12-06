@@ -257,5 +257,9 @@
   "f10": "view.focusMenuBar",
   "C-x S-o": "window.otherReverse",
   "C-c C-l f": "log.focusFilter",
-  "C-c C-l t": "log.toggleFollow"
+  "C-c C-l t": "log.toggleFollow",
+  "C-S-h": "view.agentLayout",
+  "C-S-j": "agent.focusChat",
+  "C-S-u": "agent.newSession",
+  "C-S-period": "agent.toggleChats"
 }

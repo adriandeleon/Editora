@@ -579,6 +579,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void focusAgentChat() {
+        mc.agentLayout.focusChat();
+    }
+
+    @Override
     public void applyAgentSupport() {
         mc.applyAgentSupport();
     }
