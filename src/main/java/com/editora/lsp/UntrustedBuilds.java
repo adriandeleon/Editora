@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * project's {@code Gemfile} (and requires the workspace's own add-ons), csharp-ls evaluates MSBuild projects,
  * clojure-lsp asks Leiningen, Boot, shadow-cljs or the Clojure CLI for a classpath, Dart's analysis server runs the
  * analyzer plugins an {@code analysis_options.yaml} names, ElixirLS compiles a Mix project ({@code mix.exs} is Elixir
- * code, and so are its dependencies' macros), the Groovy server resolves a Gradle or Maven build, astro-ls loads the
+ * code, and so are its dependencies' macros), the Groovy server resolves a Gradle or Maven build, the Spring Boot
+ * server models one, astro-ls loads the
  * project's framework packages, terraform-ls starts the providers in {@code .terraform}, and Phpactor loads the
  * Composer autoloader. Each of those is code from the folder, run with the user's privileges, so it waits for the
  * same trust a Run with {@code ./mvnw} does (see {@code config.TrustStore}). Which files make each one run code was
@@ -98,6 +99,19 @@ public final class UntrustedBuilds {
                                     ".bsp")
                             .depth(1)
                             .withUpward("settings.gradle", "settings.gradle.kts")),
+            // The Spring Boot server builds the project's Maven model (Maven's resolver, with its build extensions) or
+            // its Gradle model through the Tooling API, which runs the build scripts.
+            Map.entry(
+                    SpringBootServer.SERVER_ID,
+                    Spec.of(
+                                    "pom.xml",
+                                    "build.gradle",
+                                    "build.gradle.kts",
+                                    "settings.gradle",
+                                    "settings.gradle.kts",
+                                    "gradlew",
+                                    "mvnw")
+                            .withUpward("pom.xml", "settings.gradle", "settings.gradle.kts")),
             // Metals also launches a .bsp/*.json server's argv and reads .bloop/*.json compiler options.
             Map.entry(
                     "scala",

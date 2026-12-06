@@ -857,6 +857,22 @@ not read Scala or Clojure test output yet. For test frameworks rather than build
   is a script: Run (gutter ▶) is `bb countdown.bb`, the `countdown` task runs it with 5, and Debug says
   Babashka can't be debugged.
 
+## spring-boot/ — Spring Boot configuration files (Spring Boot server)
+
+A small Spring Boot 3.5 web app (Maven, starter-web + actuator). Its configuration files go to the Spring Boot
+language server (Settings → Languages → Spring Boot; the first one opened offers to install it, about 98 MB). The
+project needs its dependencies in `~/.m2`: build it once (`mvn -f samples/spring-boot/pom.xml compile`), or let
+the server resolve them on its first start.
+
+- `samples/spring-boot/src/main/resources/application.properties` — type `server.` for key completion; hover a key
+  for its type, default and description. Three lines are reported: an unknown key (`server.greeting-banner`), a
+  value of the wrong type (`server.port=eighty`) and the duplicate `server.port`.
+- `samples/spring-boot/src/main/resources/application-dev.yml` — the same in YAML, for the `dev` profile:
+  `spring.application.title` is reported as unknown.
+- `samples/spring-boot/pom.xml` + `samples/spring-boot/src/main/java/com/example/greeting/GreetingApplication.java`
+  — the project the server models (a controller, a service with a `@Value` property). Run it from the gutter ▶ or
+  with *Debug via Build Tool* (`spring-boot:run`).
+
 ## tests/ — test frameworks (Test Results, gutter ▶, Run/Debug Test at Caret)
 
 One tiny, **standalone** project per test framework, each testing a small piece of the shelf logic

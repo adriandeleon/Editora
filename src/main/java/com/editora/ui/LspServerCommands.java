@@ -15,6 +15,7 @@ import com.editora.install.XmlServerInstall;
 import com.editora.lsp.CustomServers;
 import com.editora.lsp.JvmServerCommand;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SpringBootServer;
 import com.editora.perf.ProbeCache;
 import org.jspecify.annotations.Nullable;
 
@@ -53,7 +54,8 @@ final class LspServerCommands {
         "dart",
         "elixir",
         "powershell",
-        LspServerRegistry.MAVEN_POM_SERVER_ID
+        LspServerRegistry.MAVEN_POM_SERVER_ID,
+        SpringBootServer.SERVER_ID
     };
 
     /**
@@ -103,6 +105,7 @@ final class LspServerCommands {
             case "css" -> s.getCssLspCommand();
             case "kotlin" -> s.getKotlinLspCommand();
             case "groovy" -> JvmServerCommand.withJdk(s.getGroovyLspCommand(), s.getMavenJdkHome());
+            case "spring-boot" -> JvmServerCommand.withJdk(s.getSpringBootLspCommand(), s.getMavenJdkHome());
             case "scala" -> JvmServerCommand.withJdk(s.getScalaLspCommand(), s.getMavenJdkHome());
             case "clojure" -> s.getClojureLspCommand();
             case "lua" -> s.getLuaLspCommand();
@@ -143,6 +146,7 @@ final class LspServerCommands {
             case "css" -> s.setCssLspEnabled(on);
             case "kotlin" -> s.setKotlinLspEnabled(on);
             case "groovy" -> s.setGroovyLspEnabled(on);
+            case "spring-boot" -> s.setSpringBootLspEnabled(on);
             case "scala" -> s.setScalaLspEnabled(on);
             case "clojure" -> s.setClojureLspEnabled(on);
             case "lua" -> s.setLuaLspEnabled(on);

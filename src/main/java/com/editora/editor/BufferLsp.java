@@ -71,7 +71,10 @@ final class BufferLsp {
             "typst",
             "astro",
             "dart",
-            "elixir");
+            "elixir",
+            // only a Spring Boot project's application*.properties has a server (Spring Boot's, routed by name);
+            // any other .properties file has none, so the coordinator never opens it
+            "properties");
     /** The languages the user's own servers serve ({@code language-servers.json}), set by the window side. */
     static volatile Set<String> userServerLanguages = Set.of();
 

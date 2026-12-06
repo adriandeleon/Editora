@@ -49,7 +49,12 @@ The rest cover XML (lemminx), JSON, Bash, YAML, PHP, Ruby, HTML, CSS, Kotlin (Je
 ~370 MB distribution with its own Java runtime, installed by `InstallCatalog.Kind.PINNED_SERVER` and launched
 as `bin/intellij-server --stdio`; `kotlin-lsp --stdio` on PATH by default, fwcd's `kotlin-language-server` as a
 configured command; a Gradle settings file is the root before any build file, and there is no `.git` fallback),
-Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeNarc style rules off), Scala
+Groovy (gvy's `gls` jar, pinned, run with `java -jar` on the Settings JDK; CodeNarc style rules off), Spring Boot
+(Spring Tools' standalone `spring-boot-language-server` jar, pinned, streamed to disk on install, run with
+`SpringBootServer.JVM_OPTIONS` before `-jar` and `-Dspring.boot.ls.project.dir=<root>` added per session; it serves
+only a Spring Boot project's `application*.properties`/`*.yml`, routed by file name like `pom.xml` under the route
+ids `spring-boot-properties` and `spring-boot-properties-yaml`, once `build.SpringBoot.inSpringBootProject` has said
+so off the FX thread and the folder is trusted; see `LspCoordinator.serverIdForBuffer`), Scala
 (Metals 1.6.9, resolved by a pinned coursier into `plugins/lsp/scala/lib` and run with
 `java … -cp "lib/*" scala.meta.metals.Main` on the Settings JDK), Clojure (clojure-lsp, a GraalVM native binary;
 the installer pins the 2026.10.15 release per platform by SHA-256, else `clojure-lsp` on PATH; it serves `.clj`,

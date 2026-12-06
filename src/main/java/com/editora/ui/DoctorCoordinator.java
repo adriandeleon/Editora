@@ -42,6 +42,7 @@ import com.editora.doctor.DoctorRules;
 import com.editora.doctor.DoctorService;
 import com.editora.doctor.DoctorStatus;
 import com.editora.doctor.NodeRuntimeRow;
+import com.editora.editor.EditorBuffer;
 import com.editora.format.PythonFormatter;
 import com.editora.git.GitService;
 import com.editora.github.Forge;
@@ -66,6 +67,7 @@ import com.editora.lsp.JavaRuntimes;
 import com.editora.lsp.LemminxMavenGuard;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.TypeScriptServer;
 import com.editora.lsp.XmlSchemaCache;
 import com.editora.lsp.XmlServerSettings;
@@ -147,6 +149,11 @@ final class DoctorCoordinator {
          */
         default LspCoordinator.@Nullable ServerTrouble lspServerFailure(String serverId) {
             return null;
+        }
+
+        /** Whether {@code buffer} is a Spring Boot project's configuration file, as far as it is known now. */
+        default boolean springBootConfig(EditorBuffer buffer) {
+            return false;
         }
 
         /** Installs {@code serverId}; {@code update} (Doctor's Update) also replaces a copy older than its pin. */
@@ -591,6 +598,9 @@ final class DoctorCoordinator {
                     && p.getFileName() != null
                     && LspServerRegistry.isPomFile(p.getFileName().toString())) {
                 servers.add(LspServerRegistry.MAVEN_POM_SERVER_ID);
+            }
+            if (ops.springBootConfig(b)) { // known by now: the tab asked when it opened
+                servers.add(SpringBootServer.SERVER_ID);
             }
             shell[0] |= b.isShell();
         });

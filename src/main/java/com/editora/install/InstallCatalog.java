@@ -22,6 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.Os;
+import com.editora.lsp.SpringBootServer;
 import com.editora.perf.Looked;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -524,7 +525,9 @@ public final class InstallCatalog {
             "releases.hashicorp.com",
             // JetBrains' Kotlin LSP (a pinned URL with a pinned hash), and the CDN it redirects to.
             "download.jetbrains.com",
-            "download-cdn.jetbrains.com");
+            "download-cdn.jetbrains.com",
+            // Spring Tools' standalone Spring Boot language server (a pinned URL with a pinned hash).
+            "cdn.spring.io");
 
     /** Whether {@code url} is an {@code https} URL on one of the {@link #DOWNLOAD_HOSTS} (default port, no
      *  credentials). Pure — unit-tested. */
@@ -610,6 +613,8 @@ public final class InstallCatalog {
                 "maven-pom",
                 // a pinned JVM fat jar (needs java 17+): the Groovy server.
                 "groovy",
+                // a pinned JVM fat jar (needs java 21+): Spring Tools' Spring Boot server.
+                "spring-boot",
                 // Maven artifacts fetched by a pinned coursier (needs java 17+ to run): Metals, for Scala.
                 "scala",
                 // a pinned server distribution with its own Java runtime (needs tar): JetBrains' Kotlin LSP.
@@ -725,6 +730,20 @@ public final class InstallCatalog {
                         false,
                         "plugins/lsp/groovy",
                         null)));
+            // --- Spring Tools' Spring Boot server: one pinned standalone jar (needs java 21+) ---
+            case "spring-boot" ->
+                Optional.of(List.of(new Step(
+                        SPRING_BOOT_LS_STEP,
+                        Kind.JVM_LSP_JAR,
+                        Set.of(Prereq.JAVA),
+                        null,
+                        null,
+                        null,
+                        null,
+                        SPRING_BOOT_LS_JAR.url(),
+                        false,
+                        "plugins/lsp/spring-boot",
+                        null)));
             // --- Metals: coursier resolves its classpath (needs java 17+ to run, not to install) ---
             case "scala" ->
                 Optional.of(List.of(new Step(
@@ -743,8 +762,20 @@ public final class InstallCatalog {
         };
     }
 
-    /** A language server shipped as one jar: where it is, its SHA-256 (lower-case hex), and its file name. */
-    public record JvmLspJar(String url, String sha256, String fileName) {}
+    /**
+     * A language server shipped as one jar: where it is, its SHA-256 (lower-case hex), its file name, and the JVM
+     * options its launch command passes before {@code -jar}.
+     */
+    public record JvmLspJar(String url, String sha256, String fileName, List<String> jvmOptions) {
+        public JvmLspJar {
+            jvmOptions = List.copyOf(jvmOptions);
+        }
+
+        /** A jar started with no JVM options of its own. */
+        public JvmLspJar(String url, String sha256, String fileName) {
+            this(url, sha256, fileName, List.of());
+        }
+    }
 
     /** The gvy release Editora installs for Groovy. Bump with {@link #GLS_JAR}'s hash. */
     public static final String GLS_VERSION = "0.4.8";
@@ -758,6 +789,30 @@ public final class InstallCatalog {
                     + ".jar",
             "552558bc588968c3127aa25114a86bb9137fa740572b39e7af44ff732a2802f2",
             "gls-" + GLS_VERSION + ".jar");
+
+    /** The install step id of the Spring Boot server's jar. */
+    public static final String SPRING_BOOT_LS_STEP = "spring-boot-ls";
+
+    /**
+     * The Spring Boot language server release Editora installs: the one Spring Tools 5.4 ships. Bump with
+     * {@link #SPRING_BOOT_LS_JAR}'s hash.
+     */
+    public static final String SPRING_BOOT_LS_VERSION = "2.4.0";
+
+    /** The jar's size in MB, rounded, for the install offer. */
+    public static final int SPRING_BOOT_LS_DOWNLOAD_MB = 98;
+
+    /**
+     * Spring Tools' standalone Spring Boot language server, {@code spring-boot-language-server-standalone-exec.jar}
+     * (EPL, github.com/spring-projects/spring-tools), from Spring's own CDN, about 98 MB. The hash is the SHA-256 of
+     * the published jar, checked against a downloaded copy. Its options are {@link SpringBootServer#JVM_OPTIONS}.
+     */
+    public static final JvmLspJar SPRING_BOOT_LS_JAR = new JvmLspJar(
+            "https://cdn.spring.io/spring-tools/release/language-server/spring-boot/" + SPRING_BOOT_LS_VERSION
+                    + "/spring-boot-language-server-standalone-exec.jar",
+            "ea07bb198907039be8dfc14ad36d69dad1ced4341ef97481cb0001a306056b48",
+            "spring-boot-language-server-" + SPRING_BOOT_LS_VERSION + ".jar",
+            SpringBootServer.JVM_OPTIONS);
 
     /**
      * A language server resolved by coursier: the artifact {@code cs fetch} is given, the class that starts it,
@@ -848,12 +903,24 @@ public final class InstallCatalog {
 
     /** The pinned jar a {@link Kind#JVM_LSP_JAR} step installs, by step id, or empty. Pure. */
     public static Optional<JvmLspJar> jvmLspJar(String stepId) {
+        if (SPRING_BOOT_LS_STEP.equals(stepId)) {
+            return Optional.of(SPRING_BOOT_LS_JAR);
+        }
         return "gls".equals(stepId) ? Optional.of(GLS_JAR) : Optional.empty();
     }
 
     /** The command that runs an installed server jar: {@code java -jar "<jar>"} (quoted when needed). Pure. */
     public static String jvmJarCommand(Path jar) {
-        return "java -jar " + quoteCommandPath(jar.toString());
+        return jvmJarCommand(jar, List.of());
+    }
+
+    /** As {@link #jvmJarCommand(Path)} with {@code options} before {@code -jar}. Pure. */
+    public static String jvmJarCommand(Path jar, List<String> options) {
+        StringBuilder out = new StringBuilder("java");
+        for (String option : options) {
+            out.append(' ').append(option);
+        }
+        return out.append(" -jar ").append(quoteCommandPath(jar.toString())).toString();
     }
 
     /**

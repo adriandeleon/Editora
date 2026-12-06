@@ -1509,6 +1509,10 @@ public final class LspManager {
         if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
             return MavenServerInstall.missingJars(command).isEmpty();
         }
+        if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            Path jar = SpringBootServer.jarOf(command); // `java` alone says nothing: its jar must be there too
+            return jar == null || Files.isRegularFile(jar);
+        }
         return true;
     }
 
@@ -2664,6 +2668,10 @@ public final class LspManager {
                 // A bundle installed before review 4 still carries Eclipse's jar signatures, which kept lemminx's
                 // RELAX NG plugin from loading (A31): unsigned once, here, before a server runs on it.
                 JarSignatures.repairBundleOf(startCommand);
+            }
+            if (!remote && SpringBootServer.SERVER_ID.equals(serverId)) {
+                // The standalone server models the project it is told of, not the workspace folder it is sent.
+                startCommand = SpringBootServer.withProjectDir(startCommand, root);
             }
             if (XmlServerSettings.SERVER_ID.equals(serverId)
                     && LemminxMavenGuard.loadsLemminxMaven(startCommand, !remote)) {

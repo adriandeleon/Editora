@@ -5,6 +5,7 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,5 +48,50 @@ class SpringBootTest {
         Assertions.assertEquals("plugins { application }\n", SpringBoot.readGradleBuildFile(dir));
         Files.writeString(dir.resolve("build.gradle"), "apply plugin: 'java'\n");
         Assertions.assertEquals("apply plugin: 'java'\n", SpringBoot.readGradleBuildFile(dir));
+    }
+
+    @Test
+    void buildFilesThatUseSpringBoot() {
+        assertTrue(
+                SpringBoot.usesSpringBoot(
+                        "<parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId>"));
+        assertTrue(SpringBoot.usesSpringBoot("implementation 'org.springframework.boot:spring-boot-starter-web'"));
+        assertTrue(SpringBoot.usesSpringBoot("<artifactId>spring-boot-dependencies</artifactId>"));
+        assertFalse(SpringBoot.usesSpringBoot("<artifactId>quarkus-bom</artifactId>"));
+        assertFalse(SpringBoot.usesSpringBoot("<artifactId>spring-context</artifactId>"), "Spring without Boot");
+        assertFalse(SpringBoot.usesSpringBoot(null));
+    }
+
+    @Test
+    void aConfigurationFileIsInASpringBootProjectThroughItsNearestBuild(@TempDir Path dir) throws Exception {
+        Path project = Files.createDirectories(dir.resolve("shop"));
+        Files.writeString(project.resolve("pom.xml"), "<artifactId>spring-boot-starter-parent</artifactId>");
+        Path props =
+                Files.createDirectories(project.resolve("src/main/resources")).resolve("application.properties");
+
+        assertTrue(SpringBoot.inSpringBootProject(props));
+    }
+
+    @Test
+    void aModuleIsInOneThroughItsReactorsBuild(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("settings.gradle"), "include 'api'");
+        Files.writeString(dir.resolve("build.gradle"), "plugins { id 'org.springframework.boot' version '3.5.3' }");
+        Path module = Files.createDirectories(dir.resolve("api"));
+        Files.writeString(module.resolve("build.gradle"), "dependencies { implementation project(':core') }");
+        Path yml = Files.createDirectories(module.resolve("src/main/resources")).resolve("application.yml");
+
+        assertTrue(SpringBoot.inSpringBootProject(yml));
+    }
+
+    @Test
+    void notAboveTheRepositoryNorInAnotherFramework(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("pom.xml"), "<artifactId>spring-boot-starter-parent</artifactId>");
+        Path repo = Files.createDirectories(dir.resolve("quarkus-app"));
+        Files.createDirectories(repo.resolve(".git"));
+        Files.writeString(repo.resolve("pom.xml"), "<artifactId>quarkus-bom</artifactId>");
+        Path props = Files.createDirectories(repo.resolve("src/main/resources")).resolve("application.properties");
+
+        assertFalse(SpringBoot.inSpringBootProject(props), "a Spring Boot build above the repository is not its own");
+        assertFalse(SpringBoot.inSpringBootProject(null));
     }
 }

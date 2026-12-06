@@ -666,26 +666,33 @@ public final class InstallService {
     }
 
     /**
-     * Downloads a pinned server jar, refuses it unless its SHA-256 is the recipe's, puts it at
-     * {@code <dest>/<file>} and returns the {@code java -jar "<file>"} launch command.
+     * Downloads a pinned server jar to disk as it arrives (the Spring Boot server's is about 98 MB, too much to
+     * hold in memory), refuses it unless its SHA-256 is the recipe's, puts it at {@code <dest>/<file>} and returns
+     * the {@code java <options> -jar "<file>"} launch command.
      */
     private String installJvmLspJar(Step s, Path configDir) throws Exception {
         InstallCatalog.JvmLspJar jar = jvmLspJars.apply(s.id()).orElse(null);
         if (jar == null) {
             throw new InstallException(s.id() + ": no recipe");
         }
-        byte[] data = download(jar.url());
-        String actual = InstallCatalog.sha256Hex(data);
-        if (!actual.equalsIgnoreCase(jar.sha256())) {
-            throw new InstallException(s.id() + ": the download does not match its published checksum (expected "
-                    + jar.sha256() + ", got " + actual + ") — not installed");
-        }
         Path dest = configDir.resolve(s.destSubpath());
-        replaceInstall(dest, staged -> {
-            Files.write(staged.resolve(jar.fileName()), data);
-            return null;
-        });
-        return InstallCatalog.jvmJarCommand(dest.resolve(jar.fileName()));
+        Path parent = Objects.requireNonNull(dest.getParent(), "an install folder has a parent");
+        Files.createDirectories(parent);
+        Path part = Files.createTempFile(parent, "." + s.id() + "-download", ".part");
+        try {
+            String actual = downloadTo(jar.url(), part, maxDownloadBytes);
+            if (!actual.equalsIgnoreCase(jar.sha256())) {
+                throw new InstallException(s.id() + ": the download does not match its published checksum (expected "
+                        + jar.sha256() + ", got " + actual + ") — not installed");
+            }
+            replaceInstall(dest, staged -> {
+                Files.move(part, staged.resolve(jar.fileName()), StandardCopyOption.REPLACE_EXISTING);
+                return null;
+            });
+        } finally {
+            deleteQuietly(part);
+        }
+        return InstallCatalog.jvmJarCommand(dest.resolve(jar.fileName()), jar.jvmOptions());
     }
 
     /** Where coursier-resolved server recipes come from ({@link InstallCatalog#coursierLsp}); a test supplies its own. */

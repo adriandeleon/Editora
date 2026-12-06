@@ -2,7 +2,7 @@
 title: Typst
 description: A live 3-mode preview for .typ files, a tinymist language server, Markdown-style editing, and export to PDF, PNG, or SVG.
 category: Languages
-order: 23
+order: 24
 ---
 
 Standalone `.typ` ([Typst](https://typst.app)) files get the same 3-mode view
