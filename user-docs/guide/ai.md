@@ -341,7 +341,9 @@ nothing to install, and talks to a model provider you choose on its card in
   command that chains, pipes or redirects is allowed for that exact text only.
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
-  run_shell does not reach SSH, WSL or container projects yet.
+  In an SSH, WSL or container project, run_shell runs on that host,
+  distribution or container (when running commands there is turned on and
+  allowed for it), and Stop ends the command there too.
 - **It debugs the failing test:** **debug_test** runs one test (or its class)
   under Editora's debugger with the breakpoints it chooses, and gets back
   where the test stopped: the call stack and the paused frame's variables.

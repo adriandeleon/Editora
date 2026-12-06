@@ -328,3 +328,7 @@ Worktree… makes an `agent/<task>` worktree beside the repository, opens it in 
 sends the task; the main window's Chats column lists those chats with their state and offers Merge into <branch>
 (commit, then merge) and Remove Worktree…. Its own PR. Left from the proposal: secret redaction, `run_shell` for
 remote projects.
+
+**run_shell for remote projects (2026-12-06):** `run_shell` runs on the folder's own target through `ExecTargets`
+(SSH host, WSL distribution, container), stopped there with `signalTree`. With it, every item taken from the Harness
+Mode proposal is built.
