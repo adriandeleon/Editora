@@ -88,7 +88,9 @@ class AnswerToolsTest {
         assertEquals("No review comments.", call("list_review_comments", "{}").text());
         call("add_review_comment", "{\"path\":\"A.java\",\"start_line\":3,\"body\":\"Rename this\"}");
         String list = call("list_review_comments", "{}").text();
-        assertTrue(list.startsWith("t1: /p/A.java:3-4 [open] minor"), list);
+        // FakeBridge's thread is on /p/A.java, outside the project, so it is listed by its absolute path: \p\A.java on
+        // Windows.
+        assertTrue(list.startsWith("t1: " + Path.of("/p/A.java") + ":3-4 [open] minor"), list);
         assertTrue(list.contains("Editora Agent: Rename this"), list);
         assertEquals(
                 "Replied.",

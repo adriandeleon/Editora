@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
+  mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
+  finds them; a row opens its source, and a request mapping becomes an HTTP Client request on the project's
+  `server.port`. **Spring Boot: Convert .properties to YAML** (and back) converts the open configuration file in place,
+  as one undoable edit.
+
 - **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
   their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of

@@ -562,16 +562,16 @@ public final class ReadTools {
         } catch (RuntimeException e) {
             throw new Tool.Failure("Not a path: " + raw);
         }
-        Path resolved = (p.isAbsolute() ? p : root.resolve(p)).normalize();
-        if (!resolved.startsWith(root)) {
+        Path resolved = ProjectPaths.inside(root, p);
+        if (resolved == null) {
             throw new Tool.Failure(raw + " is outside the project folder.");
         }
         return resolved;
     }
 
     static String rel(Tool.Context ctx, Path file) {
-        Path root = ctx.root().toAbsolutePath().normalize();
-        return file.startsWith(root) ? root.relativize(file).toString().replace('\\', '/') : file.toString();
+        String rel = ProjectPaths.relative(ctx.root(), file);
+        return rel != null ? rel : file.toString();
     }
 
     static String relString(Tool.Context ctx, String path) {
@@ -639,8 +639,8 @@ public final class ReadTools {
             if (!l.path().contains("://") && texts.size() < 30) {
                 source = texts.computeIfAbsent(l.path(), p -> {
                     try {
-                        Path file = Path.of(p);
-                        return file.startsWith(ctx.root().toAbsolutePath().normalize()) ? ctx.readFile(file) : null;
+                        Path file = ProjectPaths.inside(ctx.root(), Path.of(p));
+                        return file != null ? ctx.readFile(file) : null;
                     } catch (Tool.Failure | RuntimeException e) {
                         return null;
                     }

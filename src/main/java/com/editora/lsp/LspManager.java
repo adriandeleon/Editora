@@ -1259,6 +1259,36 @@ public final class LspManager {
     }
 
     /**
+     * Runs {@code command} on the server that serves {@code routeLanguageId} for the project at {@code root}, starting
+     * it when it is not running: the Spring Boot tool window asks the Spring Boot server for the project's structure
+     * with no file of it open. A server started this way, with no document open on it, goes idle again as one whose
+     * last document closed does. The result (or error) is delivered on the FX thread. FX thread.
+     */
+    public void projectCommand(
+            Path root,
+            String routeLanguageId,
+            String command,
+            List<Object> args,
+            Duration timeout,
+            BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
+        LanguageServerSession s =
+                closed || !enabled || remote(root) != null ? null : sessionForRoot(root, routeLanguageId);
+        if (s == null) {
+            Platform.runLater(() -> cb.accept(null, new IllegalStateException("no language server for " + root)));
+            return;
+        }
+        cancelEviction(sessionKey(s.serverId(), root));
+        s.executeCommand(command, args, timeout)
+                .whenComplete((r, e) -> Platform.runLater(() -> {
+                    if (!s.isDisposed()) {
+                        maybeScheduleEviction(
+                                s, sessionKey(s.serverId(), root)); // a no-op while a document is open on it
+                    }
+                    cb.accept(r, e);
+                }));
+    }
+
+    /**
      * Whether {@code file}'s server is up and lists {@code command} among its {@code executeCommandProvider}
      * commands — Metals' {@code debug-adapter-start}, say.
      */
@@ -5353,6 +5383,11 @@ public final class LspManager {
     static boolean holds(LanguageServerSession s, Path file) {
         Path root = s.root();
         return s.folderCount() == 1 ? root != null && file.startsWith(root) : s.holds(file);
+    }
+
+    /** The URI {@code file} is opened under on a server: what a server command naming the file is given. */
+    public static String documentUri(Path file) {
+        return uri(file);
     }
 
     /** The document URI for {@code file}; remembered, because computing one stats the file. */

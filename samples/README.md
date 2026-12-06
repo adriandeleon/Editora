@@ -937,6 +937,17 @@ them up.
   (`@tag :skip`), and a table of three `divide` tests made by a `for` inside a `describe` (ExUnit has no
   parameterized tests). **Run Test at Caret** runs only the test or `describe` at the caret. No
   dependencies; `samples/tests/exunit/test/test_helper.exs` starts ExUnit.
+- `samples/tests/testcontainers/pom.xml` + `samples/tests/testcontainers/src/main/java/com/example/shelf/Shelf.java`
+  — a Maven project whose JUnit 5 tests run against a **real PostgreSQL** that **Testcontainers** starts in a
+  container (`postgres:17-alpine`). It needs Docker or Podman running (the user guide's *Test runner →
+  Testcontainers* section covers Podman and a desktop-launched Editora); the first run pulls the image,
+  which the Output console shows. Without Docker the whole class is **skipped**, not failed
+  (`@Testcontainers(disabledWithoutDocker = true)`).
+  `samples/tests/testcontainers/src/test/java/com/example/shelf/ShelfTest.java` shares one static container
+  across the class and has two passing tests (one proves a `CHECK` constraint that only a real database
+  enforces), one that **fails on purpose** (`0` against `0.00`), one **skipped on purpose** (`@Disabled`) and
+  a three-row `@CsvSource` parameterized test. Its gutter ▶, Run Test at Caret and Test Results work as for
+  any Maven test.
 
 ## images/ — image viewer
 

@@ -283,13 +283,7 @@ final class RunTools {
 
     /** {@code path} relative to {@code root} when inside it, else as given. */
     private static String relative(Path root, String path) {
-        try {
-            Path r = root.toAbsolutePath().normalize();
-            Path p = Path.of(path).toAbsolutePath().normalize();
-            return p.startsWith(r) ? r.relativize(p).toString().replace('\\', '/') : path;
-        } catch (RuntimeException e) {
-            return path;
-        }
+        return ProjectPaths.relativeOr(root, path);
     }
 
     private static String indent(String s) {

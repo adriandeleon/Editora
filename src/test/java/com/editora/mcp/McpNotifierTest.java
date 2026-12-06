@@ -136,6 +136,31 @@ class McpNotifierTest {
     }
 
     /**
+     * A watch that stopped and started again begins from nothing seen: a file that changed while no stream was open
+     * is not reported to the next stream as an update. {@link #theWatchThreadEndsWithTheLastStreamAndWithAStop} only
+     * reaches this reset when the new watch's first look beats its {@code closeAll()}, which left the package's line
+     * coverage under its floor in the runs where it lost (CI, 2026-12-06).
+     */
+    @Test
+    void aRestartedWatchStartsFromNothingSeen() {
+        McpNotifier.Stream first = notifier.openLegacy(McpNotifier.ANONYMOUS, null);
+        notifier.subscribeLegacy(McpNotifier.ANONYMOUS, file);
+        notifier.tick(); // the file's stamp is recorded
+        notifier.resourcesChanged(); // something to write, which fails
+        first.pump(GONE, null, () -> null); // the last stream ends, and the watch with it
+
+        bridge.stamp.incrementAndGet(); // the file changes while no one is watching
+        McpNotifier.Stream next = notifier.openLegacyWithoutWatchForTest(McpNotifier.ANONYMOUS);
+        notifier.subscribeLegacy(McpNotifier.ANONYMOUS, file);
+        notifier.tick();
+        assertEquals(0, next.queuedForTest(), "the new watch's first look only records what is there");
+
+        bridge.stamp.incrementAndGet();
+        notifier.tick();
+        assertEquals(1, next.queuedForTest(), "a change after that is reported");
+    }
+
+    /**
      * MCP review 2026-11-29, finding 18: {@code stop()} spun with {@code onSpinWait} for up to a second while a
      * stream had not ended, burning that thread (a carrier, on a virtual one). It now waits.
      */

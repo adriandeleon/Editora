@@ -382,7 +382,59 @@ final class Chrome {
             boolean debugPostMortem,
             boolean debugBackward,
             boolean debugRecordable,
-            @Nullable LanguageContext language) {
+            @Nullable LanguageContext language,
+            @Nullable AiContext ai) {
+
+        /**
+         * A context that says nothing about what the AI menu's rows act on: the neutral value for callers that are
+         * not asking about them (no AI row is grayed for it).
+         */
+        PaletteContext(
+                boolean hasBuffer,
+                boolean inRepo,
+                boolean markdownLike,
+                boolean csvFile,
+                boolean httpFile,
+                boolean typstFile,
+                boolean hasPreview,
+                boolean debugActive,
+                boolean debugSuspended,
+                boolean debugRestartable,
+                boolean gitOperation,
+                boolean exportablePreview,
+                boolean printableTab,
+                boolean selection,
+                boolean projectMap,
+                boolean terminalOpen,
+                boolean debugRunning,
+                boolean debugPostMortem,
+                boolean debugBackward,
+                boolean debugRecordable,
+                @Nullable LanguageContext language) {
+            this(
+                    hasBuffer,
+                    inRepo,
+                    markdownLike,
+                    csvFile,
+                    httpFile,
+                    typstFile,
+                    hasPreview,
+                    debugActive,
+                    debugSuspended,
+                    debugRestartable,
+                    gitOperation,
+                    exportablePreview,
+                    printableTab,
+                    selection,
+                    projectMap,
+                    terminalOpen,
+                    debugRunning,
+                    debugPostMortem,
+                    debugBackward,
+                    debugRecordable,
+                    language,
+                    null);
+        }
 
         /**
          * A context that says nothing about languages: the neutral value for callers that are not asking which
@@ -724,6 +776,146 @@ final class Chrome {
         }
     }
 
+    /**
+     * What the AI menu's rows act on right now, beyond the selection and the repository {@link PaletteContext}
+     * already knows: an AI Action needs a file whose text may be sent (not an encrypted one), a rewrite needs one it
+     * may change, Explain Error a problem under the caret, Stop a turn that runs, and the agent-change rows changes to
+     * review. Each fact mirrors the check the command itself makes before it says why it cannot run.
+     *
+     * @param sendable the active buffer's text may be sent to the AI (a buffer, not an encrypted one)
+     * @param editable the active buffer may be changed
+     * @param caretProblem a problem other than a faded hint is on the caret's line (AI Actions)
+     * @param caretDiagnostic any diagnostic is on the caret's line of a local file (Agent: Fix Problem at Caret)
+     * @param symbolAtCaret the caret is on a name (Suggest Name)
+     * @param aiBusy an AI Action is generating (Cancel)
+     * @param agentBusy the agent is working on a prompt (Stop)
+     * @param agentAnswer the agent's transcript shows an answer (Copy Last Answer)
+     * @param agentTurns an agent has changed files in this window (Review Changes, Revert Turn)
+     * @param agentSinceReview an agent changed files since the last review
+     * @param agentPending some file has agent changes not yet reviewed (Review Next)
+     * @param agentFileChanges the active file has agent changes (next, previous, keep and undo the file's)
+     * @param agentChangeAtCaret an agent change is on the caret's line (peek, keep and undo the change)
+     */
+    record AiContext(
+            boolean sendable,
+            boolean editable,
+            boolean caretProblem,
+            boolean caretDiagnostic,
+            boolean symbolAtCaret,
+            boolean aiBusy,
+            boolean agentBusy,
+            boolean agentAnswer,
+            boolean agentTurns,
+            boolean agentSinceReview,
+            boolean agentPending,
+            boolean agentFileChanges,
+            boolean agentChangeAtCaret) {}
+
+    /** The AI Actions that read the selection and answer elsewhere. */
+    private static final Set<String> AI_READS_SELECTION =
+            Set.of("ai.explainSelection", "ai.reviewSelection", "ai.generateTests");
+
+    /** The AI Actions that replace the selection with their answer. */
+    private static final Set<String> AI_REWRITES_SELECTION =
+            Set.of("ai.rewriteSelection", "ai.simplifySelection", "ai.addTypes", "ai.convertSelection", "ai.addDocs");
+
+    /** The agent-change rows that act on the active file's changes. */
+    private static final Set<String> AGENT_FILE_CHANGES =
+            Set.of("agent.nextChange", "agent.previousChange", "agent.keepFile", "agent.undoFile");
+
+    /** The agent-change rows that act on the change on the caret's line. */
+    private static final Set<String> AGENT_CHANGE_AT_CARET =
+            Set.of("agent.peekChange", "agent.keepChange", "agent.undoChange");
+
+    /**
+     * Why an AI or agent row cannot act now, or null when it can (or {@code id} is not one). Pure. Rows that always
+     * have something to do (a new chat, a regex or shell command from a description, the settings) are never grayed.
+     */
+    static @Nullable DisabledReason aiReason(String id, PaletteContext c, AiContext ai) {
+        if (AI_READS_SELECTION.contains(id)) {
+            return sendableReason(c, ai, c.selection(), "palette.disabled.needsSelection");
+        }
+        if (AI_REWRITES_SELECTION.contains(id)) {
+            DisabledReason reason = editableReason(c, ai);
+            return reason != null ? reason : sendableReason(c, ai, c.selection(), "palette.disabled.needsSelection");
+        }
+        switch (id) {
+            case "ai.fixSelection" -> {
+                DisabledReason reason = editableReason(c, ai);
+                return reason != null
+                        ? reason
+                        : sendableReason(
+                                c, ai, c.selection() || ai.caretProblem(), "palette.disabled.needsProblemOrSelection");
+            }
+            case "ai.explainError" -> {
+                return sendableReason(
+                        c, ai, c.selection() || ai.caretProblem(), "palette.disabled.needsProblemOrSelection");
+            }
+            case "ai.suggestName" -> {
+                return sendableReason(c, ai, ai.symbolAtCaret(), "palette.disabled.needsSymbol");
+            }
+            case "ai.cancel" -> {
+                return ai.aiBusy() ? null : new DisabledReason("palette.disabled.needsAiRunning", null);
+            }
+            case "ai.generateCommitMessage", "ai.generatePrDescription" -> {
+                return c.inRepo() ? null : new DisabledReason("palette.disabled.needsRepo", null);
+            }
+            case "agent.addSelection" -> {
+                return c.hasBuffer() ? null : new DisabledReason("palette.disabled.needsBuffer", null);
+            }
+            case "agent.fixProblemAtCaret" -> {
+                return ai.caretDiagnostic() ? null : new DisabledReason("palette.disabled.needsProblemAtCaret", null);
+            }
+            case "agent.stop" -> {
+                return ai.agentBusy() ? null : new DisabledReason("palette.disabled.needsAgentTurn", null);
+            }
+            case "agent.copyLastAnswer" -> {
+                return ai.agentAnswer() ? null : new DisabledReason("palette.disabled.needsAgentAnswer", null);
+            }
+            case "agent.reviewChanges", "agent.revertTurn" -> {
+                return ai.agentTurns() ? null : new DisabledReason("palette.disabled.needsAgentChanges", null);
+            }
+            case "agent.reviewSinceLastReview" -> {
+                return ai.agentSinceReview() ? null : new DisabledReason("palette.disabled.needsAgentChanges", null);
+            }
+            case "agent.reviewNext" -> {
+                return ai.agentPending() || ai.agentFileChanges()
+                        ? null
+                        : new DisabledReason("palette.disabled.needsAgentReview", null);
+            }
+            default -> {
+                // fall through to the per-file change rows
+            }
+        }
+        if (AGENT_FILE_CHANGES.contains(id)) {
+            return ai.agentFileChanges() ? null : new DisabledReason("palette.disabled.needsAgentChangesInFile", null);
+        }
+        if (AGENT_CHANGE_AT_CARET.contains(id)) {
+            return ai.agentChangeAtCaret() ? null : new DisabledReason("palette.disabled.needsAgentChangeHere", null);
+        }
+        return null;
+    }
+
+    /** No buffer, an encrypted one, or {@code ready} false (with {@code readyKey} as the reason): why; else null. */
+    private static @Nullable DisabledReason sendableReason(
+            PaletteContext c, AiContext ai, boolean ready, String readyKey) {
+        if (!c.hasBuffer()) {
+            return new DisabledReason("palette.disabled.needsBuffer", null);
+        }
+        if (!ai.sendable()) {
+            return new DisabledReason("palette.disabled.encryptedNoAi", null);
+        }
+        return ready ? null : new DisabledReason(readyKey, null);
+    }
+
+    /** Why the active buffer cannot take a rewrite (none, or read-only), or null when it can. */
+    private static @Nullable DisabledReason editableReason(PaletteContext c, AiContext ai) {
+        if (!c.hasBuffer()) {
+            return new DisabledReason("palette.disabled.needsBuffer", null);
+        }
+        return ai.editable() ? null : new DisabledReason("palette.disabled.readOnly", null);
+    }
+
     /** What a live debug session's adapter said it can do, of what a Run-menu row needs (DAP capabilities). */
     enum DebugAbility {
         STEP_IN_TARGETS,
@@ -999,6 +1191,13 @@ final class Chrome {
      * be grayed for a reason the tooltip can't state.
      */
     private static @Nullable DisabledReason contextReason(String id, PaletteContext c) {
+        AiContext ai = c.ai();
+        if (ai != null && (id.startsWith("ai.") || id.startsWith("agent."))) {
+            DisabledReason reason = aiReason(id, c, ai);
+            if (reason != null) {
+                return reason;
+            }
+        }
         // File-type families: every member edits or exports the active buffer of that type.
         if (id.startsWith("markdown.")) {
             // The Markdown editing commands serve Typst buffers too.

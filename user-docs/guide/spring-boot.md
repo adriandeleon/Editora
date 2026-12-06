@@ -73,6 +73,51 @@ keys: build the project once, or let the server resolve them when it starts.
 A key that comes from your own `@ConfigurationProperties` class is known once
 the project has been compiled with Spring Boot's configuration processor.
 
+## The Spring Boot tool window
+
+**Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
+Boot server sees it. Its button is on the right-hand stripe in a Spring Boot
+project, and nowhere else.
+
+- The **project**, its **packages**, and in each the groups the server finds:
+  **Request Mappings**, **Configuration classes**, **Controllers**,
+  **Services**, **Repositories** and the other Spring stereotypes, each listing
+  its classes and methods.
+- **Double-click** a row, or press **Enter** on it, to open its source at that
+  line.
+- On a request mapping (a row such as `@/orders -- GET`), **New HTTP Request**
+  (the toolbar button, or the row's context menu) adds a request for it to the
+  [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
+  a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
+  port is the project's `server.port` in `application.properties` or
+  `application.yml` (8080 when neither sets one). A `POST`, `PUT` or `PATCH`
+  gets a JSON body to fill in, and a path variable such as `{id}` is left for
+  you to replace.
+- **Refresh**, or **Spring Boot: Refresh Structure** (`springBoot.refresh`),
+  asks the server again after you change the code.
+
+The window shows the project of the file you have open (a module, in a
+multi-module build), else the window's project. It starts the Spring Boot
+server for the project when it is not running yet. When it cannot, it says
+why: the project isn't a Spring Boot project, the server is switched off or not
+installed (with **Install**), or the folder isn't trusted.
+
+## Converting between .properties and YAML
+
+With an `application.properties` open, **Spring Boot: Convert .properties to
+YAML** (`springBoot.propertiesToYaml`) turns it into `application.yml`, with the
+same settings: the file's text becomes the YAML and the file is renamed. **Spring
+Boot: Convert YAML to .properties** (`springBoot.yamlToProperties`) does the
+reverse. The conversion is the Spring Boot server's, as in VS Code and Eclipse,
+and it is one edit: **Undo** takes it back.
+
+- Comments don't survive the conversion. The new file starts with a comment that
+  says so, and lists anything else the conversion had to change. One example: a
+  key set twice becomes a list of both values.
+- A profile's file keeps its name: `application-dev.properties` becomes
+  `application-dev.yml`.
+- The conversion stops, and says so, when a file of the new name already exists.
+
 ## Trust
 
 To learn the classpath, the server builds the project's Maven model, or its
