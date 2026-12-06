@@ -1930,7 +1930,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>editor-probe-sources</id>
@@ -2014,7 +2014,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>jpackage-public-version</id>
@@ -2068,7 +2068,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>jpackage-public-version</id>
@@ -2126,7 +2126,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <id>jpackage-public-version</id>
