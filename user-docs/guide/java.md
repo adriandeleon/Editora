@@ -233,7 +233,9 @@ JDK 24 and later print no "restricted method" warning on every run. See
 JUnit tests in a Maven or Gradle project get a ▶ in the gutter on each test
 and test class. **Run Test at Caret** (`test.runAtCaret`) runs the test the
 caret is in through the build tool, and the results fill Test Results; see the
-[test runner](/docs/test-runner).
+[test runner](/docs/test-runner). Tests that start containers with Testcontainers
+run the same way, given Docker or Podman; see
+[Testcontainers](/docs/test-runner#testcontainers).
 
 ![The Test Results tool window after a Maven run: 9 of 9 tests passed with a full green bar and 2.0 s, a filter field, the tree of ShelfTest's methods each ticked with its time, and the run summary on the right: 9 passed, 0 failed, 0 skipped](/screenshots/docs/test-results.png "Test Results after a Maven test run: counts in the header, each test in the tree.")
 
