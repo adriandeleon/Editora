@@ -79,6 +79,13 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   stop's call stack arrived), so a run that starts and ends between two looks is still told, and a step's new stop
   is told from the old one. `evaluate` (asks, key `evaluate`) calls `DapManager.evaluate` in the selected frame
   (`repl` context, 10 s). `debug_state` is read-only and stays in Plan mode.
+- Answer in the editor (milestone 7): `AnswerTools` (`add_review_comment`, `list_review_comments`,
+  `reply_review_comment`, `resolve_review_comment`, `propose_edit`, `show_on_map`), kind `other`/`read`, so Plan mode
+  keeps them; the author is "Editora Agent". Review comments go through `McpBridge.addReview` and friends.
+  `propose_edit` opens the file then calls `McpBridge.proposeEdit` on a thread of its own, interrupted on Stop (the
+  proposal tab closes). `show_on_map` parses `path:start-end | title | note` lines into `McpBridge.MapStop`s;
+  `WindowMcpHost.showMapTour` opens the Map window and plays them as an unsaved, read-only trail
+  (`ProjectMapTrails.playUnsaved`, name `agent-tour`): no file is written into `.editora/map-trails`.
 - Chats between runs: `ChatStore` keeps each chat as `<config>/agent-chats/<id>.json` (owner-only, the newest 40),
   written before a reply's tool calls run and when the turn ends. Reasoning is never kept. On load, `repair`
   answers any call without a recorded result with `ChatStore.INTERRUPTED` (never re-run), and the agent replays

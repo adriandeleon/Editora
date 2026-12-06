@@ -208,6 +208,95 @@ public class FakeBridge implements McpBridge {
         return evaluated;
     }
 
+    // --- review comments, proposals, the Map ---------------------------------------------------------------
+
+    public final List<String> reviews = new CopyOnWriteArrayList<>();
+    public final List<String> replies = new CopyOnWriteArrayList<>();
+    /** What a proposal is answered with; null: it waits until interrupted (then "closed"). */
+    public volatile ProposalOutcome proposalAnswer = new ProposalOutcome("accepted", "");
+
+    public final List<String> proposals = new CopyOnWriteArrayList<>();
+    public volatile String mapTitle;
+    public volatile List<MapStop> mapStops;
+
+    @Override
+    public ReviewAdded addReview(
+            String path,
+            int startLine,
+            int endLine,
+            String body,
+            String suggestion,
+            String severity,
+            String category,
+            String agent) {
+        if (path.endsWith(".bin")) {
+            return new ReviewAdded(null, "Not in a Git repository.", 0, 0);
+        }
+        reviews.add(path + ":" + startLine + "-" + endLine + " " + severity + " " + agent + ": " + body);
+        return new ReviewAdded("t" + reviews.size(), null, startLine, endLine);
+    }
+
+    @Override
+    public List<ReviewThreadInfo> listReviews(String path, boolean all) {
+        return reviews.isEmpty()
+                ? List.of()
+                : List.of(new ReviewThreadInfo(
+                        "t1",
+                        "/p/A.java",
+                        3,
+                        4,
+                        false,
+                        "open",
+                        null,
+                        "minor",
+                        null,
+                        List.of(new ReviewCommentInfo("c1", "agent", "Editora Agent", "Rename this", null, 0))));
+    }
+
+    @Override
+    public String replyReview(String threadId, String body, String suggestion, String agent) {
+        if (!threadId.equals("t1")) {
+            return "No thread " + threadId;
+        }
+        replies.add("reply " + threadId + ": " + body);
+        return null;
+    }
+
+    @Override
+    public String resolveReview(String threadId, String note, String agent) {
+        replies.add("resolve " + threadId + ": " + note);
+        return null;
+    }
+
+    @Override
+    public ProposalOutcome proposeEdit(
+            String path,
+            String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean wholeBuffer,
+            String why,
+            String agent) {
+        proposals.add(path + ": " + oldText + " -> " + newText + " (" + why + ")");
+        ProposalOutcome answer = proposalAnswer;
+        if (answer != null) {
+            return answer;
+        }
+        try {
+            new java.util.concurrent.CountDownLatch(1).await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return new ProposalOutcome("closed", "");
+    }
+
+    @Override
+    public String showOnMap(String title, List<MapStop> stops) {
+        mapTitle = title;
+        mapStops = List.copyOf(stops);
+        return null;
+    }
+
     /** What a test command's run ends with; null: a test command starts no run. */
     public volatile TestSummary nextTestRun;
 
