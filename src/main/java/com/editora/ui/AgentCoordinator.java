@@ -176,6 +176,9 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
+        /** Opens what an agent changed in {@code file} since you last reviewed it, in the diff viewer. FX thread. */
+        default void reviewFile(Path file) {}
+
         /** Opens what {@code turn} changed, before the turn against now, in one review tab. FX-thread only. */
         default void reviewTurn(AgentChangeSets.Turn turn) {}
 
@@ -213,6 +216,32 @@ final class AgentCoordinator implements AcpClient.Host {
 
         /** The persisted resume history, most-recently-used first (backs the resume picker). */
         ObservableList<AgentSessionHistory.Entry> sessionHistory();
+
+        /** The work trees of the repository at {@code root} ({@code git worktree list}), on the FX thread. */
+        default void worktrees(Path root, Consumer<List<com.editora.git.GitWorktrees.Worktree>> found) {
+            found.accept(List.of());
+        }
+
+        /**
+         * Adds a worktree at {@code place} (a new branch from the one checked out at {@code root}), opens it in a
+         * window of its own in the agent layout and sends {@code task} there as the first prompt. A Git failure is
+         * said where Git's are. FX thread.
+         */
+        default void startWorktreeChat(Path root, AgentWorktrees.Place place, String task) {}
+
+        /** Opens the worktree at {@code folder} in its window (or brings it forward) and reopens its last chat. */
+        default void openWorktreeChat(Path folder) {}
+
+        /** Commits a worktree chat's changes as {@code message} and merges its branch into the one at {@code root}. */
+        default void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {}
+
+        /** Closes the worktree's window (if open) and removes the worktree, asking first. */
+        default void removeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree) {}
+
+        /** The branch checked out in this window's repository ("" when unknown). */
+        default String currentBranch() {
+            return "";
+        }
 
         /** Gives chat {@code sessionId} the title {@code label} in the history. FX thread. */
         default void renameSession(String sessionId, String label) {}
@@ -275,6 +304,12 @@ final class AgentCoordinator implements AcpClient.Host {
         return host.settings().isAiEnabled() && host.settings().isAgentSupport() && !host.simpleModeActive();
     }
 
+    /** The chat panel when it has been built, else null (nothing builds it for asking). */
+    @Nullable
+    AgentPanel panelIfBuilt() {
+        return panel;
+    }
+
     /** The chat tool window's content (built lazily; {@code MainController} wraps it in a {@code ToolWindow}). */
     AgentPanel panel() {
         if (panel == null) {
@@ -290,6 +325,13 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnOpenLink(host::openExternalUrl);
             panel.setOnDetach(this::toggleDetach);
             panel.setOnOpenLocation(this::openLocation);
+            panel.setOnReviewDiff(path -> {
+                try {
+                    ops.reviewFile(Path.of(path));
+                } catch (java.nio.file.InvalidPathException e) {
+                    host.setStatus(tr("status.agent.noChanges"));
+                }
+            });
             panel.setPermissionClock(() -> permissionClock.getAsLong());
             panel.setMentionSource(this::searchMentions);
             panel.setSlashSource(this::slashCommands);
@@ -298,6 +340,18 @@ final class AgentCoordinator implements AcpClient.Host {
             panel.setOnCodeToTab(ops::openCodeTab);
             panel.setPictureSaver(AgentCoordinator::savePicture);
             wireChats(panel.chats());
+            // Which agent the first prompt goes to shows before any chat starts (a session then says the rest).
+            // Read, not activeAgent(): that would pin the choice before a session starts, and a setting changed since
+            // would be ignored.
+            AcpAgentRegistry.AgentDef shown = activeAgent != null
+                    ? activeAgent
+                    : AcpAgentRegistry.from(host.settings().getAgentClient());
+            panel.setAgentLabel(shown.displayName());
+            // The model setting is the Editora Agent's; another agent says its model once its session starts.
+            String model =
+                    shown == AcpAgentRegistry.AgentDef.EDITORA ? host.settings().getAgentModel() : null;
+            panel.setModelLabel(model == null || model.isBlank() ? null : model);
+            panel.setModeLabel(null);
             refreshContextChip();
             applyPanelFont();
         }
@@ -1114,16 +1168,140 @@ final class AgentCoordinator implements AcpClient.Host {
 
     // --- the Chats column ---------------------------------------------------------------------------------
 
+    /** This repository's agent worktrees ({@code agent/…} branches) by folder, as last listed. FX thread. */
+    private Map<Path, com.editora.git.GitWorktrees.Worktree> agentTrees = Map.of();
+
+    /** Re-shows the Chats column when an agent in any window starts or stops working (held: see AgentActivity). */
+    private final javafx.beans.InvalidationListener activityListener = obs -> refreshChats();
+
+    /** Lists this repository's agent worktrees again, then the Chats column. FX thread. */
+    void refreshWorktrees() {
+        Path root = ops.projectRoot();
+        if (root == null) {
+            agentTrees = Map.of();
+            refreshChats();
+            return;
+        }
+        ops.worktrees(root, trees -> {
+            agentTrees = agentWorktrees(trees);
+            refreshChats();
+        });
+    }
+
+    /** The linked work trees on an {@code agent/…} branch, by their folder. Pure. */
+    static Map<Path, com.editora.git.GitWorktrees.Worktree> agentWorktrees(
+            List<com.editora.git.GitWorktrees.Worktree> trees) {
+        Map<Path, com.editora.git.GitWorktrees.Worktree> out = new java.util.LinkedHashMap<>();
+        for (com.editora.git.GitWorktrees.Worktree t : trees) {
+            if (!t.main() && AgentWorktrees.isAgentBranch(t.branch())) {
+                try {
+                    out.put(Path.of(t.path()).toAbsolutePath().normalize(), t);
+                } catch (RuntimeException notAPath) {
+                    // left out
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The agent worktree chat {@code entry} ran in; null for a chat of this folder's own. */
+    private com.editora.git.GitWorktrees.@Nullable Worktree treeOf(AgentSessionHistory.Entry entry) {
+        try {
+            return agentTrees.get(Path.of(entry.cwd()).toAbsolutePath().normalize());
+        } catch (RuntimeException notAPath) {
+            return null;
+        }
+    }
+
+    /**
+     * {@code agent.newChatInWorktree}: asks what the agent should do, then starts that chat in a worktree of its own
+     * (branch {@code agent/<task>}, beside the repository), in its own window. FX thread.
+     */
+    void newChatInWorktree() {
+        ifAgent(() -> {
+            Path root = ops.projectRoot();
+            if (root == null) {
+                host.setStatus(tr("status.agent.worktreeNeedsProject"));
+                return;
+            }
+            host.promptText(tr("agent.worktree.title"), tr("agent.worktree.label"), "", value -> {
+                String task = value == null ? "" : value.strip();
+                if (task.isEmpty()) {
+                    return;
+                }
+                java.util.Set<Path> trees = new java.util.HashSet<>(agentTrees.keySet());
+                java.util.Set<String> branches = new java.util.HashSet<>();
+                agentTrees.values().forEach(t -> branches.add(t.branch()));
+                AgentWorktrees.Place place = AgentWorktrees.place(
+                        root,
+                        task,
+                        p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder()));
+                ops.startWorktreeChat(root, place, task);
+            });
+        });
+    }
+
     /** The history the Chats column lists, once read; null before. FX thread. */
     private @Nullable ObservableList<AgentSessionHistory.Entry> chatHistory;
 
     /** Gives the panel's Chats column its rows, its actions, and keeps it current as chats are used. FX thread. */
     private void wireChats(AgentSessionsSidebar chats) {
-        chats.setDetail(e -> sessionDetailShort(e, Instant.now().getEpochSecond()));
+        chats.setDetail(e -> {
+            String base = sessionDetailShort(e, Instant.now().getEpochSecond());
+            com.editora.git.GitWorktrees.Worktree tree = treeOf(e);
+            return tree == null ? base : worktreeDetail(tree.branch(), AgentActivity.of(Path.of(tree.path())), base);
+        });
+        // Weak: the map outlives windows, and must not keep a closed one's coordinator.
+        AgentActivity.addListener(new javafx.beans.WeakInvalidationListener(activityListener));
         chats.setActions(new AgentSessionsSidebar.Actions() {
             @Override
             public void open(AgentSessionHistory.Entry entry) {
-                resumeSession(entry);
+                com.editora.git.GitWorktrees.Worktree tree = treeOf(entry);
+                if (tree != null && !Path.of(tree.path()).equals(ops.projectRoot())) {
+                    ops.openWorktreeChat(Path.of(tree.path())); // its own window, where it runs
+                } else {
+                    resumeSession(entry);
+                }
+            }
+
+            @Override
+            public boolean inWorktree(AgentSessionHistory.Entry entry) {
+                com.editora.git.GitWorktrees.Worktree tree = treeOf(entry);
+                return tree != null && !Path.of(tree.path()).equals(ops.projectRoot());
+            }
+
+            @Override
+            public String mergeLabel(AgentSessionHistory.Entry entry) {
+                String into = ops.currentBranch();
+                return into.isBlank() ? tr("agent.chats.mergeHere") : tr("agent.chats.merge", into);
+            }
+
+            @Override
+            public void merge(AgentSessionHistory.Entry entry) {
+                com.editora.git.GitWorktrees.Worktree tree = treeOf(entry);
+                Path root = ops.projectRoot();
+                if (tree == null || root == null) {
+                    return;
+                }
+                if (AgentActivity.of(Path.of(tree.path())) != null) {
+                    host.setStatus(tr("status.agent.worktreeBusy", tree.branch()));
+                    return;
+                }
+                ops.mergeWorktreeChat(root, tree, displayLabel(entry));
+            }
+
+            @Override
+            public void removeWorktree(AgentSessionHistory.Entry entry) {
+                com.editora.git.GitWorktrees.Worktree tree = treeOf(entry);
+                Path root = ops.projectRoot();
+                if (tree != null && root != null) {
+                    ops.removeWorktreeChat(root, tree);
+                }
+            }
+
+            @Override
+            public void newInWorktree() {
+                newChatInWorktree();
             }
 
             @Override
@@ -1143,8 +1321,9 @@ final class AgentCoordinator implements AcpClient.Host {
         });
         ops.withSessionHistory(history -> {
             chatHistory = history;
-            history.addListener((javafx.beans.InvalidationListener) obs -> refreshChats());
-            refreshChats();
+            // A chat started (perhaps in a new worktree's window): list the worktrees again too.
+            history.addListener((javafx.beans.InvalidationListener) obs -> refreshWorktrees());
+            refreshWorktrees();
         });
     }
 
@@ -1154,12 +1333,19 @@ final class AgentCoordinator implements AcpClient.Host {
             return;
         }
         ObservableList<AgentSessionHistory.Entry> history = chatHistory;
-        panel.chats().setEntries(history == null ? List.of() : chatsFor(history, ops.projectRoot()));
+        panel.chats()
+                .setEntries(history == null ? List.of() : chatsFor(history, ops.projectRoot(), agentTrees.keySet()));
         panel.chats().setCurrent(sessionId);
     }
 
     /** The chats that ran in {@code root} (every chat when there is no project). Pure. */
     static List<AgentSessionHistory.Entry> chatsFor(List<AgentSessionHistory.Entry> history, @Nullable Path root) {
+        return chatsFor(history, root, java.util.Set.of());
+    }
+
+    /** As above, with the chats that ran in one of {@code trees} (this repository's agent worktrees). Pure. */
+    static List<AgentSessionHistory.Entry> chatsFor(
+            List<AgentSessionHistory.Entry> history, @Nullable Path root, java.util.Set<Path> trees) {
         if (root == null) {
             return List.copyOf(history);
         }
@@ -1167,7 +1353,8 @@ final class AgentCoordinator implements AcpClient.Host {
         List<AgentSessionHistory.Entry> out = new ArrayList<>();
         for (AgentSessionHistory.Entry e : history) {
             try {
-                if (Path.of(e.cwd()).toAbsolutePath().normalize().equals(want)) {
+                Path at = Path.of(e.cwd()).toAbsolutePath().normalize();
+                if (at.equals(want) || trees.contains(at)) {
                     out.add(e);
                 }
             } catch (RuntimeException notAPath) {
@@ -1175,6 +1362,14 @@ final class AgentCoordinator implements AcpClient.Host {
             }
         }
         return out;
+    }
+
+    /** A worktree chat's second line: its branch, then working or waiting when it is, else {@code base}. Pure. */
+    static String worktreeDetail(String branch, AgentActivity.@Nullable State state, String base) {
+        String now = state == null
+                ? base
+                : tr(state == AgentActivity.State.WORKING ? "agent.chats.working" : "agent.chats.waiting");
+        return "⎇ " + branch + " · " + now;
     }
 
     /** A Chats row's second line: how long ago it was used, and which agent ran it. Pure. */
@@ -1407,7 +1602,7 @@ final class AgentCoordinator implements AcpClient.Host {
      */
     void projectChanged() {
         if (Platform.isFxApplicationThread()) {
-            refreshChats(); // another project's chats
+            refreshWorktrees(); // another project's chats
         }
         if (client == null || Objects.equals(sessionProject, ops.projectRoot())) {
             return;

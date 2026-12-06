@@ -603,6 +603,7 @@ public final class RunConfigurationsWindow {
     /** The types the Type box offers, in its order. */
     static final List<String> TYPES = List.of(
             "java",
+            "spring-boot",
             "python",
             "python-module",
             "node",
@@ -626,7 +627,7 @@ public final class RunConfigurationsWindow {
      */
     static String iconKeyFor(@Nullable String type) {
         return switch (type == null ? "" : type) {
-            case "java" -> "java";
+            case "java", "spring-boot" -> "java";
             case "groovy" -> "groovy";
             case "kotlin" -> "kotlin";
             case "clojure" -> "clojure";

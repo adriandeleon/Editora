@@ -75,6 +75,12 @@ public final class ScriptRunCommand {
 
     public static final String JAVA = "java";
 
+    /**
+     * A Spring Boot app: a Java main class, launched (and debugged) as {@link #JAVA} is, with its active profiles in
+     * the target field and the options live data needs ({@code build.SpringBootRun}).
+     */
+    public static final String SPRING_BOOT = "spring-boot";
+
     private ScriptRunCommand() {}
 
     /** Whether {@code type} is a script type this builder can launch (i.e. anything but {@code java}). */

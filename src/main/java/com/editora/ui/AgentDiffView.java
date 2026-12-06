@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
@@ -14,6 +15,7 @@ import com.editora.agent.DiffPreview;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.PressableLabel;
 import com.editora.editor.UiZoom;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -27,6 +29,15 @@ final class AgentDiffView {
     private AgentDiffView() {}
 
     static Node of(DiffPreview diff, Consumer<AcpJson.Location> onOpen) {
+        return of(diff, onOpen, null, Integer.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #of(DiffPreview, Consumer)}, showing at most {@code maxLines} of its lines (the rest counted in "N more
+     * lines"), and, when {@code onReview} is given, a link that opens the file's change in the diff viewer.
+     */
+    static Node of(
+            DiffPreview diff, Consumer<AcpJson.Location> onOpen, @Nullable Consumer<String> onReview, int maxLines) {
         VBox box = UiZoom.spacing(new VBox(), 0);
         box.getStyleClass().add("agent-diff");
         Integer first = diff.lines().isEmpty() ? null : diff.lines().get(0).number();
@@ -46,17 +57,26 @@ final class AgentDiffView {
         }
         head.getChildren().addAll(counts(diff.added(), diff.removed()));
         box.getChildren().add(head);
-        for (DiffPreview.Line line : diff.lines()) {
+        List<DiffPreview.Line> lines = diff.lines();
+        int shown = Math.min(lines.size(), Math.max(0, maxLines));
+        for (DiffPreview.Line line : lines.subList(0, shown)) {
             Label row = new Label(text(line));
             row.getStyleClass().addAll("agent-diff-line", styleOf(line.kind()));
             row.setMaxWidth(Double.MAX_VALUE);
             row.setMinHeight(Region.USE_PREF_SIZE);
             box.getChildren().add(row);
         }
-        if (diff.more() > 0) {
-            Label more = new Label(tr("agent.diff.more", diff.more()));
-            more.getStyleClass().add("agent-diff-more");
-            box.getChildren().add(more);
+        int more = diff.more() + (lines.size() - shown);
+        if (more > 0) {
+            Label rest = new Label(tr("agent.diff.more", more));
+            rest.getStyleClass().add("agent-diff-more");
+            box.getChildren().add(rest);
+        }
+        if (onReview != null) {
+            PressableLabel review = new PressableLabel(() -> onReview.accept(diff.path()));
+            review.setText(tr("agent.diff.openDiff"));
+            review.getStyleClass().addAll("agent-tool-location", "agent-diff-review");
+            box.getChildren().add(review);
         }
         return box;
     }

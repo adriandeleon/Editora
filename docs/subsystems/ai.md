@@ -106,12 +106,19 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   longer than 300 characters before the last two user turns become a one-line stub; when the estimate is still
   above half the window, the turns before those two are summarized by the same model (no tools) and replaced by
   the summary and an acknowledgement. `/compact` (advertised with `available_commands_update`) forces both.
-- Agent layout: `view.agentLayout` (`MainController.toggleAgentLayout`) opens the AI Agent tool window and
-  maximizes it, so `WorkspaceState`'s presentation mode remembers it per project. `revealEditorBesideAgent`
-  un-maximizes it when a file is shown for the user (`WindowMcpBridge.Host.revealEditor`, and the agent ops'
-  `openPath`, `openPathAt`, `reviewTurn`, `openCodeTab`). CLI: `--agent`, `--prompt`, `--resume`
-  (`App.applyAgentRequest` → `WindowManager.applyAgentLaunch`, which waits for the project's window; forwarded
-  launches carry them).
+- Agent layout: `view.agentLayout` (`AgentLayout`, per window, saved as `WorkspaceState.agentLayout`) is a chrome
+  overlay like Zen, folded into `WindowChromeCoordinator.applyChromeVisibility` (`agentLayoutActive`): toolbar and
+  tool stripes hidden, the AI Agent tool window headerless (`ToolWindowManager.setHeaderShown`). Inside it the chat
+  is alone (`chatOnly`: maximized, nothing else open) or has something beside it: `revealEditorBesideAgent`
+  (`WindowMcpBridge.Host.revealEditor`, the agent ops' `openPath`, `openPathAt`, `reviewTurn`, `reviewFile`,
+  `openCodeTab`) un-maximizes it and sends the Welcome tab away; `openBeside` opens a Workspace link's tool window
+  (on the chat's side with `openInSplit`); `backToChat` / `agent.focusChat` closes the rest and maximizes again.
+  The chat's window closing (closed, replaced, popped out, Zen) ends the layout (`toolWindowChanged`);
+  `applyAgentSupport` → `reconcile` drops a saved layout when the agent is off and opens the chat for one that is
+  on. The panel gets `setLayoutState` (heading, back-to-chat button) and reports its status-bar line through
+  `setOnLayoutSummary` (`StatusBar.setAgentLayoutLine`). Design: `docs/harness-view-review-2026-12-06.md`.
+  CLI: `--agent`, `--prompt`, `--resume` (`App.applyAgentRequest` → `WindowManager.applyAgentLaunch`, which waits
+  for the project's window; forwarded launches carry them).
 - Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` and
   `EditoraAgentChatsTest` (through `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`;
   `RunToolsTest`, `ChatStoreTest`, `CompactionTest`, `AgentLayoutFxTest`, `AppAgentArgsTest`.
@@ -127,6 +134,22 @@ and its actions: open → `resumeSession`, Rename… → `host.promptText` → `
 (`AgentSessionHistory.remove`) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX thread
 (deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH` (760
 px) until the header's clock (`agent.toggleChats`) is used. `AgentSessionHistory.MAX_ENTRIES` is 40.
+
+## Worktree chats
+
+`agent.newChatInWorktree` (`AgentCoordinator.newChatInWorktree`) asks for the task and picks an
+`AgentWorktrees.Place` (pure: the task's first words as a name, branch `agent/<name>`, folder `<repo>-agent-<name>`
+beside the repository, `-2`… when taken). `AgentOpsHost.startWorktreeChat` adds it through
+`GitBranchCoordinator.addWorktree` (Git's own boundary and messages), trusts it when the project is trusted, opens it
+with `openWorktree` (a project window of its own, dropped with the worktree) and hands the task to
+`WindowManager.applyAgentLaunch` (agent layout + first prompt). The Chats column lists `chatsFor(history, root,
+agentTrees)`: this folder's chats and those of the repository's linked worktrees on `agent/…` branches
+(`agentWorktrees`, from `git worktree list`, re-read when the history changes). `AgentActivity` (one per process, FX
+thread) holds each window's agent state by project folder, set from `Ops.agentActivity`; every Chats column listens
+(weakly) and shows a worktree chat as working or waiting. A worktree chat's menu: open (`openWorktreeChat`: its
+window, `--resume`-style), Merge into <branch> (`GitBranchCoordinator.commitThenMerge`: `add -A`, `commit -m <title>`
+in the worktree, then `merge`, refused while its agent works), Remove Worktree… (`WindowManager.closeWindowFor`,
+then `removeWorktree` with its questions).
 
 ## Codex
 

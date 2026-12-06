@@ -122,6 +122,8 @@ public class ToolWindowManager {
 
     private final Map<ToolWindow, Button> stripeButtons = new HashMap<>();
     private final Map<ToolWindow, Region> panels = new HashMap<>();
+    /** Tool windows shown without their header (title, float, maximize, close): the agent layout's chat. */
+    private final Set<ToolWindow> headerless = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Tool windows hidden by context rather than user preference (e.g. the Commit window outside a Git
      *  repo). Transient — never persisted, so it doesn't clobber the user's show/hide setting. */
     private final Set<ToolWindow> unavailable = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -921,6 +923,7 @@ public class ToolWindowManager {
         }
         ToolWindowPanel panel =
                 new ToolWindowPanel(tw, () -> close(tw), () -> toggleMaximized(tw), () -> toggleFloating(tw));
+        panel.setHeaderShown(!headerless.contains(tw));
         panels.put(tw, panel);
         markStripeOpen(tw, true);
         floatOut(tw);
@@ -1059,6 +1062,7 @@ public class ToolWindowManager {
         boolean wasEmpty = open.isEmpty();
         ToolWindowPanel panel =
                 new ToolWindowPanel(tw, () -> close(tw), () -> toggleMaximized(tw), () -> toggleFloating(tw));
+        panel.setHeaderShown(!headerless.contains(tw));
         panels.put(tw, panel);
         open.add(tw);
         rebuildSide(side);
@@ -1396,6 +1400,26 @@ public class ToolWindowManager {
         return ToolWindowMaximize.pick(isOpen(activeToolWindow) ? activeToolWindow : null, getOpenToolWindows());
     }
 
+    /** Whether {@code tw} is available here (a context gate, not the user's stripe choice: Git outside a repo is not). */
+    public boolean isAvailable(@Nullable ToolWindow tw) {
+        return tw != null && !unavailable.contains(tw);
+    }
+
+    /**
+     * Shows or hides {@code tw}'s header (its title and its float, maximize and close buttons), now and whenever it
+     * opens: the agent layout's chat has a header of its own.
+     */
+    public void setHeaderShown(ToolWindow tw, boolean shown) {
+        if (shown) {
+            headerless.remove(tw);
+        } else {
+            headerless.add(tw);
+        }
+        if (panels.get(tw) instanceof ToolWindowPanel p) {
+            p.setHeaderShown(shown);
+        }
+    }
+
     /** True while this tool window is the one expanded over its split. */
     public boolean isMaximized(@Nullable ToolWindow tw) {
         return tw != null && maximized == tw;
@@ -1496,6 +1520,41 @@ public class ToolWindowManager {
         }
         persist();
         return true;
+    }
+
+    /**
+     * Pushes the maximized window's split to its ends again, after a relayout that may have moved them (the window's
+     * chrome changing in the same pulse as the maximize left the panel narrow). Nothing is remembered: the window was
+     * already maximized. A no-op when {@code tw} is not the maximized one.
+     */
+    public void reassertMaximized(@Nullable ToolWindow tw) {
+        if (tw == null || maximized != tw || maximizedSplit == null) {
+            return;
+        }
+        SplitPane split = maximizedSplit;
+        Region container = sideContainers.get(currentSide(tw));
+        if (container == null) {
+            return;
+        }
+        double[] positions = ToolWindowMaximize.positions(
+                split.getItems().size(), split.getItems().indexOf(container));
+        if (positions.length == split.getDividers().size()) {
+            split.setDividerPositions(positions);
+        }
+    }
+
+    /**
+     * Puts a docked window's side back at its remembered size, after a relayout that left it where a maximize had it
+     * (the window's chrome coming back in the same pulse as the restore). A no-op for a closed, floating or maximized
+     * window.
+     */
+    public void reassertDocked(@Nullable ToolWindow tw) {
+        if (tw == null || !isOpen(tw) || isFloating(tw) || maximized != null) {
+            return;
+        }
+        ToolWindow.Side side = currentSide(tw);
+        double pos = ToolWindowFit.positionFor(rememberedPixels(tw), splitExtent(side), side == ToolWindow.Side.LEFT);
+        applyOuterDividerPosition(side, pos == ToolWindowFit.NO_CHANGE ? dividerFor(tw, side) : pos);
     }
 
     /** Expands the tool window over its whole split, or hands the space back if it already holds it. */

@@ -944,6 +944,27 @@ class ProjectMapViewsFxTest {
         }
     }
 
+    /**
+     * A chip is made while the canvas paints, often inside a layout pass, after that pulse's CSS. It must come out
+     * with its skin, so it measures its label and a press gives it the keyboard, from the frame it first shows in,
+     * not from the next pulse.
+     */
+    @Test
+    void aGroupsChipIsSkinnedAndSizedTheMomentItIsDrawn() throws Exception {
+        try (Harness h = open(project(), true)) {
+            FxTestSupport.runOnFx(() -> h.cards().openFileCard(h.file(1)));
+            waitForFx(() -> opened(h, h.file(1)));
+            FxTestSupport.runOnFx(() -> {
+                h.cards().sets.join(h.cards().codeCard(h.file(1)), "Fresh");
+                FxTestSupport.call(h.cards(), "repaintPreviewConnectors", new Class<?>[0]); // no pulse between
+                Button chip = h.cards().sets.chip("Fresh");
+                assertNotNull(chip, "the paint made the chip");
+                assertNotNull(chip.getSkin(), "the chip has its skin before the next pulse");
+                assertTrue(chip.getHeight() > 0, "the chip measured its label: " + chip.getHeight());
+            });
+        }
+    }
+
     /** The chip's mouse: a press and a drag move the group; a click that did not drag opens its menu. */
     @Test
     void aGroupsChipMovesItsGroupWhenDraggedAndOpensItsMenuWhenClicked() throws Exception {

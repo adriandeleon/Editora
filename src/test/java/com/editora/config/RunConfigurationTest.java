@@ -136,4 +136,16 @@ class RunConfigurationTest {
         assertFalse(new RunConfiguration("App", "com.example.App", "", "", "", "").mainClassLooksLikeAFile());
         assertFalse(new RunConfiguration("App", "", "", "", "", "").mainClassLooksLikeAFile());
     }
+
+    @Test
+    void aSpringBootConfigurationLaunchesAsAJavaOne() {
+        var springBoot =
+                new RunConfiguration("Shop", "spring-boot", "dev", "", "", "", "", "", "", "", "", "", "", false, "");
+        assertTrue(springBoot.isJava());
+        assertTrue(springBoot.isSpringBoot());
+        assertTrue(springBoot.missingMainClass(), "it needs a main class as a Java one does");
+        var java = new RunConfiguration("App", "com.example.App", "", "", "", "");
+        assertTrue(java.isJava());
+        assertFalse(java.isSpringBoot());
+    }
 }

@@ -1,0 +1,29 @@
+# Test Results after a Maven run of the Testcontainers sample (test-runner.md#testcontainers).
+# The tests start PostgreSQL in a container, so Docker or Podman must be reachable (DOCKER_HOST or
+# ~/.testcontainers.properties; the runner's scratch HOME does not see the latter). The first run pulls
+# postgres:17-alpine.
+#@ needs docker
+#@ trust samples/tests/testcontainers
+#@ timeout 300
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1280 930
+set mavenJdkHome "${jdk}"
+start
+project ${workspace}/samples/tests/testcontainers
+wait 5000
+run buffer.closeAll
+open ${workspace}/samples/tests/testcontainers/src/test/java/com/example/shelf/ShelfTest.java 30
+wait 1000
+run test.run
+waittext ^1 of 7 tests failed$
+focussel .test-tree
+key HOME
+key DOWN - 3
+wait 500
+settext .status-message
+shot ${out}/docs/test-results-testcontainers${suffix}.png

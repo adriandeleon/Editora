@@ -3889,6 +3889,10 @@
 }
 .status-bar .status-agent.needs-you:hover { -fx-background-color: -state-amber-hover; }
 
+/* The agent layout's line for the chat: its mode, how full its context is, what it used. */
+.status-bar .status-agent-layout { -fx-text-fill: -state-accent; }
+.status-bar .status-agent-layout:hover { -fx-background-color: -state-accent-hover; }
+
 /* Agent changes you have not reviewed, outside the editor: a count in the status bar, a dot on the tab, a marker in
    the Project tree. Amber, as the gutter marks. */
 .status-bar .status-agent-change {
@@ -5936,11 +5940,11 @@
 /* AI Agent: the user's prompt starts a turn — an accent bar on its left, "You" over the text, the context the
    editor sent with it muted under it. */
 .agent-panel .agent-user-turn {
-    -fx-border-color: transparent transparent transparent -color-accent-emphasis;
-    -fx-border-width: 0 0 0 3;
     -fx-background-color: -color-bg-subtle;
-    -fx-background-radius: 0 4 4 0;
-    -fx-padding: 6 8 6 8;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 8 10 8 10;
 }
 .agent-panel .agent-user-label {
     -fx-text-fill: -color-fg-muted;
@@ -5971,6 +5975,28 @@
     -fx-background-radius: 4;
 }
 .agent-panel .agent-tool-card.failed { -fx-border-color: -state-red-emphasis; }
+/* A call that only looked (a read, a search) is a quiet line, not a card; consecutive ones fold into one line. */
+.agent-panel .agent-tool-card.quiet {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.agent-panel .agent-tool-card.quiet .agent-tool-title,
+.agent-panel .agent-step-summary { -fx-text-fill: -color-fg-muted; }
+.agent-panel .agent-step-head {
+    -fx-padding: 3 6 3 6;
+    -fx-cursor: hand;
+}
+.agent-panel .agent-step-head:hover { -fx-background-color: -color-bg-inset; }
+.agent-panel .agent-step-head:focused {
+    -fx-border-color: -color-accent-emphasis;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+}
+.agent-panel .agent-step-members { -fx-padding: 0 0 0 12; }
+.agent-panel .agent-step-group.completed .agent-tool-status { -fx-text-fill: -state-green; }
+.agent-panel .agent-step-group.running .agent-tool-status { -fx-text-fill: -color-accent-fg; }
+.agent-panel .agent-step-group.failed .agent-tool-status { -fx-text-fill: -state-red; }
+.agent-panel .agent-diff-review { -fx-padding: 2 6 4 6; }
 .agent-panel .agent-tool-head,
 .agent-panel .agent-thought-head {
     -fx-padding: 3 6 3 6;
@@ -6072,10 +6098,29 @@
 
 /* AI Agent composer: chips over the prompt (the context the editor sends, what @ attached, a queued prompt), the
    @ and / list over them, and the footer with the mode, the model, the usage and the context meter. */
+/* One card: the prompt has no border of its own inside it, and the card's edge shows where the keyboard is. */
 .agent-panel .agent-composer {
-    -fx-border-color: -color-border-default transparent transparent transparent;
-    -fx-padding: 6 0 0 0;
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 6 8 6 8;
 }
+.agent-panel .agent-composer:focused-card { -fx-border-color: -color-accent-emphasis; }
+.agent-panel .agent-input-bare,
+.agent-panel .agent-input-bare:focused,
+.agent-panel .agent-input-bare .content,
+.agent-panel .agent-input-bare .scroll-pane,
+.agent-panel .agent-input-bare .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-effect: null;
+}
+.agent-panel .agent-input-bare { -fx-padding: 2 0 2 0; }
+/* The placeholder says what the prompt takes, also while it has the keyboard (which, in the agent layout, it has). */
+.agent-panel .agent-input-bare:focused { -fx-prompt-text-fill: -color-fg-muted; }
+.agent-panel .agent-input-bare .content { -fx-padding: 2 2 2 2; }
 .agent-panel .agent-chip {
     -fx-background-color: -color-bg-subtle;
     -fx-border-color: -color-border-muted;
@@ -6103,6 +6148,12 @@
 /* The list never has the focus (the prompt keeps it), so its selected row is tinted, not filled. */
 .agent-panel .agent-suggestions .list-cell:selected { -fx-background-color: -color-accent-subtle; }
 .agent-panel .agent-session-title { -fx-text-fill: -color-fg-default; -fx-font-weight: bold; }
+/* In the agent layout the chat's title is the heading of its column. */
+.agent-panel:agent-layout .agent-session-title { -fx-font-size: 1.35em; }
+.agent-panel:agent-layout .agent-header { -fx-padding: 6 0 4 0; }
+/* The chat's state as a dot: muted while idle, the accent while a turn runs. */
+.agent-panel .agent-status-dot { -fx-fill: -color-fg-muted; }
+.agent-panel .agent-status:running .agent-status-dot { -fx-fill: -color-accent-emphasis; }
 .agent-panel .agent-context-meter { -fx-pref-height: 6; }
 .agent-panel .agent-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
 .agent-panel .agent-context-meter.context-danger > .bar { -fx-background-color: -state-red; }
@@ -6125,6 +6176,11 @@
 }
 .agent-panel .agent-chat-title { -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-chat-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
+/* The Workspace links under the chats: a tool window each, with what it holds now. */
+.agent-panel .agent-workspace { -fx-padding: 0 0 4 0; }
+.agent-panel .agent-workspace-link { -fx-padding: 3 6 3 6; -fx-alignment: center-left; }
+.agent-panel .agent-workspace-name { -fx-text-fill: -color-fg-default; }
+.agent-panel .agent-workspace-count { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .agent-panel .agent-empty-icon .toolbar-icon { -fx-fill: -color-fg-muted; -fx-scale-x: 2; -fx-scale-y: 2; }
 .agent-panel .agent-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-empty-lead,

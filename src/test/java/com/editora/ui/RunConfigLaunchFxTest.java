@@ -74,8 +74,13 @@ class RunConfigLaunchFxTest {
         @Override
         public void openToolWindow() {}
 
+        /** How many times the run said its state changed: its start, then its end. */
+        final java.util.concurrent.atomic.AtomicInteger runStates = new java.util.concurrent.atomic.AtomicInteger();
+
         @Override
-        public void onRunStateChanged() {}
+        public void onRunStateChanged() {
+            runStates.incrementAndGet();
+        }
 
         @Override
         public void editConfiguration(String name) {}
@@ -130,10 +135,25 @@ class RunConfigLaunchFxTest {
             cb.accept(enumerated);
         }
 
+        /** When set, the launch is resolved to this (a real JVM starts); null stops before launching. */
+        JavaLaunchInfo launchWith;
+
+        final List<String> springBoot = new java.util.concurrent.CopyOnWriteArrayList<>();
+
         @Override
         public void resolveJavaLaunch(Path routingFile, JavaMainClass mainClass, Consumer<JavaLaunchInfo> cb) {
             resolvedWith.set(mainClass);
-            cb.accept(null); // stop before actually launching
+            cb.accept(launchWith); // null: stop before actually launching
+        }
+
+        @Override
+        public void springBootStarted(Path project, long pid) {
+            springBoot.add("started " + project.getFileName() + " " + (pid > 0));
+        }
+
+        @Override
+        public void springBootStopped(long pid) {
+            springBoot.add("stopped " + (pid > 0));
         }
 
         @Override
@@ -241,5 +261,41 @@ class RunConfigLaunchFxTest {
     @Test
     void withNoConfigurationsAtAllTheAdHocPathIsKept() throws Exception {
         assertNull(choose(new RecordingOps(), "com.example.demo.App"));
+    }
+
+    @Test
+    void aSpringBootAppsRunTellsLiveDataItsPidWhenItStartsAndWhenItEnds() throws Exception {
+        RecordingOps ops = new RecordingOps();
+        // A real JVM that starts and ends at once: the main class is on no classpath.
+        ops.launchWith = new JavaLaunchInfo(null, List.of(), List.of(root.toString()), null, false);
+        var springBoot = new RunConfiguration(
+                "Shop",
+                "spring-boot",
+                "dev",
+                "com.example.demo.App",
+                "demo",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                false,
+                "");
+        launch(ops, springBoot);
+        com.editora.testkit.Await.until(() -> ops.springBoot.size() == 2, "started and stopped");
+        assertEquals(List.of("started " + root.getFileName() + " true", "stopped true"), ops.springBoot);
+    }
+
+    @Test
+    void aJavaMainClassRunTellsLiveDataNothing() throws Exception {
+        RecordingOps ops = new RecordingOps();
+        ops.launchWith = new JavaLaunchInfo(null, List.of(), List.of(root.toString()), null, false);
+        launch(ops, new RunConfiguration("App", "com.example.demo.App", "demo", "", "", ""));
+        // the JVM starts and ends (the run says so: launched, then exited); live data is told of neither
+        com.editora.testkit.Await.until(() -> ops.runStates.get() >= 3, "the run started and ended");
+        assertEquals(List.of(), ops.springBoot);
     }
 }

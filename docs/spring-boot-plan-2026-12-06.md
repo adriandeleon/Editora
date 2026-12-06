@@ -128,7 +128,22 @@ From a read of the codebase (file:line are on master 9f383affd):
 ## Status
 
 - **M1 built** on branch `feat/spring-boot` (2026-12-06): install, routing, trust gate, install banner, Doctor,
-  sample, user-guide page. `SpringBootServerProbeTest` passes against the real 2.4.0 jar.
+  sample, user-guide page. `SpringBootServerProbeTest` passes against the real 2.4.0 jar. PR #2072.
+- **M2 built** (2026-12-06, same branch and PR): companion servers (`LspCompanions`): diagnostics, completion,
+  hover and workspace symbols merged; the Spring Boot server attached to a Spring Boot project's `.java` files.
+  Moved out: the outline stays jdtls's (Spring's `@+`/`@/` entries would crowd it); inlay hints and the
+  `sts/highlight` lenses go to M4 (they are live data, empty without a running app).
+
+- **M4, first part built** (2026-12-06, branch `feat/spring-boot-run`): the Spring Boot app run configuration type
+  (`spring-boot`, `RunConfiguration.isSpringBoot`): launched and debugged as a Java main class (`isJava()` covers
+  it), its `target` field holding the active profiles (no new field, no store migration), JMX/live-data options and
+  the profiles argument added in `JavaLaunchPlan.forConfiguration` (so Run, deployed Run and Debug all get them).
+  Then the live connection and live view (after M3 merged): `RunCoordinator` tells the Spring Boot coordinator a
+  Spring Boot run's pid when it starts and ends; the server is pushed `boot-java.live-information.all-local-java-
+  processes` (attach API, this user's JVMs only), finds the pid with `sts/livedata/listProcesses`, connects to it
+  alone, and the tool window's Running app tab reads `mappings`, `beans` and `properties` (`lsp.SpringBootLive`).
+  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
+  `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
 
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:

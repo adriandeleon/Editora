@@ -422,18 +422,59 @@ The column shows by itself when the panel is wide, as in the
 **Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
 The newest 40 chats are kept.
 
+### Chats in worktrees of their own
+
+**Agent: New Chat in Worktree…** (also **New chat in worktree…** in the Chats
+column) starts a chat that works apart from your files: it asks what the agent
+should do, makes a Git worktree for it beside the repository
+(`<repo>-agent-<task>`, on a new branch `agent/<task>` from the branch you are
+on), opens it in a window of its own in the [agent layout](#agent-layout), and
+sends the task there as the first prompt. Start as many as you like; each runs
+on its own while you go on working, and none touches the others' files or
+yours. A project you trust has its worktrees trusted with it.
+
+The main window's Chats column lists these chats too, each with its branch and
+whether its agent is **working** or **waiting for you** (a question it asked).
+Clicking one brings its window forward (or opens it, reopening the chat). A
+worktree chat's menu adds:
+
+- **Merge into <branch>**: commits everything the chat changed in its worktree
+  (with the chat's title as the message, your commit hooks running) and merges
+  its branch into the branch you are on, as **Git: Merge Branch** does. Not
+  while its agent is still working.
+- **Remove Worktree…**: closes its window (asking about unsaved work) and
+  removes the worktree, asking first, as **Git: Worktrees** does. The branch
+  stays.
+
 ### Agent layout
 
-**View: Agent Layout** (in the AI menu) gives the AI Agent chat the whole
-window, for when you delegate a task rather than code it yourself. Nothing
-restarts: the same window, buffers, language servers and chat. When the agent
+**View: Agent Layout** (in the AI menu, `Ctrl+Shift+H`, `Cmd+Shift+H` on a Mac)
+gives the AI Agent chat the whole window, for when you delegate a task rather
+than code it yourself. Nothing restarts: the same window, buffers, language
+servers and chat. The toolbar and the tool-window stripes hide; the menu bar,
+the tabs and the status bar stay, and the status bar starts with the chat's
+own line: its mode, how full its context is, and what it has used.
+
+The chat is one centred column: its title on top, the conversation, and the
+prompt with the mode and the model under it. Steps that only look (reading a
+file, a search) fold into one quiet line you can open. A change the agent makes
+shows open, with its first changed lines and **Open diff beside the chat**; it
+closes again when your next prompt starts.
+
+Beside the Chats list, **Workspace** links open the Project, Commit, Terminal,
+Test Results, Problems and Debug windows next to the chat, each with what it
+holds now (the changed files, the last test run, the problems). When the agent
 shows you a file, or you open one from a tool row or **Review**, the editor
-comes back beside the chat, which stays open; run the command again to give
-the chat the window back, or to leave the layout. It is the AI Agent tool
-window maximized, so a project remembers it like any tool window's size.
-From a terminal, `editora --agent .` opens a project this way, and
-`--prompt "…"` and `--resume` send a first prompt or reopen the project's last
-chat (see [Command line](/docs/cli#flags)).
+comes beside the chat; the layout stays on. **Agent: Go to the Chat**
+(`Ctrl+Shift+J`), the button at the top of the chat, or a click on the status
+bar's chat line closes what is beside the chat and gives it the window again.
+Run **View: Agent Layout** again to leave the layout. Each window remembers it
+with its project; Zen and Expert mode end it, and it ends them.
+
+`Ctrl+Shift+U` starts a new chat and `Ctrl+Shift+.` shows or hides the Chats
+list (`Cmd` on a Mac). From a terminal, `editora --agent .` opens a project
+this way, and `--prompt "…"` and `--resume` send a first prompt or reopen the
+project's last chat (see [Command line](/docs/cli#flags)).
 
 ### Adding code to the prompt
 

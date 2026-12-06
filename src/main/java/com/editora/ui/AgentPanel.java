@@ -120,6 +120,31 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final Button stopButton = new Button();
     private final Button newSessionButton = new Button();
     private final Button historyButton = new Button();
+    /** In the agent layout with something open beside the chat: brings the chat back alone. */
+    private final Button backToChatButton = new Button();
+
+    private Runnable onBackToChat = () -> {};
+
+    /**
+     * The reading column's width at 100% zoom: the transcript, the header and the composer share it, centred in a
+     * wider panel (docs/harness-view-review-2026-12-06.md, item 1).
+     */
+    static final double COLUMN_WIDTH = 880;
+
+    /** The composer card while its prompt has the keyboard (the prompt's own border is gone inside the card). */
+    private static final javafx.css.PseudoClass FOCUSED_CARD = javafx.css.PseudoClass.getPseudoClass("focused-card");
+
+    /** The prompt's height in lines: one line, growing with what is typed up to this many. */
+    static final int MAX_PROMPT_ROWS = 8;
+
+    /** Whether the window holds this panel in the agent layout. */
+    private boolean layoutOn;
+
+    /** Hears the line the status bar shows for the chat in the agent layout (null: none). */
+    private Consumer<@Nullable String> onLayoutSummary = text -> {};
+
+    /** A Workspace link of the Chats column: a tool window beside the chat, and what it holds now ("2", "6 ✓"). */
+    record WorkspaceLink(String id, String label, String count, Runnable open) {}
 
     /** The Chats column at the panel's left: this project's chats. */
     private final AgentSessionsSidebar chats = new AgentSessionsSidebar();
@@ -254,6 +279,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         UiZoom.padding(this, 6);
 
         status.getStyleClass().add("agent-status");
+        // The state is a dot (accent while a turn runs); its word is the dot's tooltip and what a screen reader says.
+        javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(4);
+        dot.getStyleClass().add("agent-status-dot");
+        status.setGraphic(dot);
+        status.setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
+        LazyTooltip.install(status, status::getText);
+        status.accessibleTextProperty().bind(status.textProperty());
         usageLabel.getStyleClass().add("agent-usage");
         usageLabel.setVisible(false);
         usageLabel.managedProperty().bind(usageLabel.visibleProperty());
@@ -264,6 +296,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         modeLabel.getStyleClass().add("agent-header-label");
         modeLabel.setAction(onPickMode);
         // Each is named after its command, with the chord the keymap binds to it; this one in its own words.
+        iconButton(backToChatButton, Icons.maximize(), () -> onBackToChat.run());
+        CommandTips.name(backToChatButton, "agent.focusChat", () -> tr("agent.backToChat"));
+        backToChatButton.setVisible(false);
+        backToChatButton.managedProperty().bind(backToChatButton.visibleProperty());
         iconButton(detachButton, Icons.detach(), this::toggleDetached);
         CommandTips.name(detachButton, "agent.toggleDetached", () -> tr(detached ? "agent.redock" : "agent.detach"));
         iconButton(historyButton, Icons.history(), this::toggleChats);
@@ -302,18 +338,26 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                         agentLabel,
                         sessionTitle,
                         spacer(),
+                        backToChatButton,
                         detachButton,
                         historyButton,
                         newSessionButton,
                         stopButton),
                 8);
         header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("agent-header");
 
         planBox.setManaged(false);
         planBox.setVisible(false);
 
         transcriptBox.getStyleClass().add("agent-transcript");
-        transcriptScroll.setContent(transcriptBox);
+        // One reading column: the transcript, the header over it and the composer under it share one width, centred
+        // in a wide panel (the agent layout), the whole width in a narrow dock. The scroll bar stays at the edge.
+        StackPane transcriptColumn = new StackPane(transcriptBox);
+        transcriptColumn.setAlignment(Pos.TOP_CENTER);
+        transcriptColumn.getStyleClass().add("agent-transcript-column");
+        UiZoom.maxWidth(transcriptBox, COLUMN_WIDTH);
+        transcriptScroll.setContent(transcriptColumn);
         transcriptScroll.setFitToWidth(true);
         transcriptScroll.getStyleClass().add("agent-transcript-scroll");
         // The end stays in view as the transcript grows, until the user scrolls up to read: then what they read
@@ -428,22 +472,38 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 send();
             }
         });
-        HBox inputRow = UiZoom.spacing(new HBox(input, sendButton), 6);
-        inputRow.setAlignment(Pos.BOTTOM_RIGHT);
-        HBox.setHgrow(input, Priority.ALWAYS);
+        // The composer is one card: the chips, the prompt, and under it the mode and the model (what the next message
+        // goes with), the ways to add context, what the chat used, and Send. The prompt is one line that grows.
+        input.getStyleClass().add("agent-input-bare");
+        input.textProperty().addListener((obs, was, now) -> fitPromptRows());
+        input.widthProperty().addListener((obs, was, now) -> fitPromptRows());
+        fitPromptRows();
+        chips.managedProperty().bind(chips.visibleProperty());
         // The mode keeps its width; the model and the usage give way, ending in "…", in a narrow dock.
         modeLabel.setMinWidth(Region.USE_PREF_SIZE);
         modelLabel.setMinWidth(0);
         usageLabel.setMinWidth(0);
-        HBox footer = UiZoom.spacing(new HBox(modeLabel, modelLabel, spacer(), usageLabel, meter), 4);
+        addContextButton.setMinWidth(Region.USE_PREF_SIZE);
+        attachButton.setMinWidth(Region.USE_PREF_SIZE);
+        HBox footer = UiZoom.spacing(
+                new HBox(
+                        modeLabel, modelLabel, addContextButton, attachButton, spacer(), usageLabel, meter, sendButton),
+                4);
         footer.setAlignment(Pos.CENTER_LEFT);
         footer.getStyleClass().add("agent-composer-footer");
-        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, inputRow, footer), 4);
+        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, input, footer), 4);
         composer.getStyleClass().add("agent-composer");
+        // The prompt's own border is gone inside the card; the card shows where the keyboard is.
+        input.focusedProperty().addListener((obs, was, now) -> composer.pseudoClassStateChanged(FOCUSED_CARD, now));
         refreshChips();
 
         VBox.setVgrow(transcriptStack, Priority.ALWAYS);
-        VBox chat = UiZoom.spacing(new VBox(planBox, transcriptStack, composer), 6);
+        UiZoom.maxWidth(header, COLUMN_WIDTH);
+        UiZoom.maxWidth(planBox, COLUMN_WIDTH);
+        UiZoom.maxWidth(composer, COLUMN_WIDTH);
+        VBox chat = UiZoom.spacing(new VBox(header, planBox, transcriptStack, composer), 6);
+        chat.setAlignment(Pos.TOP_CENTER);
+        chat.getStyleClass().add("agent-chat-column");
         HBox.setHgrow(chat, Priority.ALWAYS);
         chats.setVisible(false);
         chats.managedProperty().bind(chats.visibleProperty());
@@ -456,9 +516,131 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 setChatsShown(now.doubleValue() >= CHATS_AUTO_WIDTH);
             }
         });
-        getChildren().addAll(header, body);
+        getChildren().add(body);
         setBusy(false);
         status.setText(tr("agent.idle"));
+    }
+
+    /** Opens a changed file's change in the diff viewer, from an edit card (null: no link). */
+    private @Nullable Consumer<String> onReviewDiff;
+
+    /** Sets what an edit card's "Open diff beside the chat" does. */
+    void setOnReviewDiff(@Nullable Consumer<String> onReviewDiff) {
+        this.onReviewDiff = onReviewDiff;
+    }
+
+    private Runnable onTurnEnded = () -> {};
+
+    /** Sets what runs when a turn ends (the agent layout counts its Workspace links again). */
+    void setOnTurnEnded(Runnable onTurnEnded) {
+        this.onTurnEnded = onTurnEnded;
+    }
+
+    /** Sets what the header's "Back to the chat" does (the window's agent layout). */
+    void setOnBackToChat(Runnable onBackToChat) {
+        this.onBackToChat = onBackToChat;
+    }
+
+    /** Sets who hears the status bar's line for the chat while the agent layout is on. */
+    void setOnLayoutSummary(Consumer<@Nullable String> onLayoutSummary) {
+        this.onLayoutSummary = onLayoutSummary;
+        onLayoutSummary.accept(layoutSummary());
+    }
+
+    /**
+     * How the window holds the panel: in the agent layout ({@code on}) the chat's title is the column's heading, what
+     * the chat used moves to the status bar, and while something is open beside the chat ({@code !chatOnly}) the
+     * header offers the way back to the chat alone.
+     */
+    void setLayoutState(boolean on, boolean chatOnly) {
+        layoutOn = on;
+        pseudoClassStateChanged(AGENT_LAYOUT, on);
+        backToChatButton.setVisible(on && !chatOnly);
+        refreshUsageShown();
+        onLayoutSummary.accept(layoutSummary());
+    }
+
+    boolean layoutOn() {
+        return layoutOn;
+    }
+
+    boolean backToChatShown() {
+        return backToChatButton.isVisible();
+    }
+
+    private static final javafx.css.PseudoClass RUNNING = javafx.css.PseudoClass.getPseudoClass("running");
+
+    private static final javafx.css.PseudoClass AGENT_LAYOUT = javafx.css.PseudoClass.getPseudoClass("agent-layout");
+
+    /** Sets the Chats column's Workspace links. */
+    void setWorkspaceLinks(List<WorkspaceLink> links) {
+        chats.setWorkspaceLinks(links);
+    }
+
+    /** What the chat used shows in the composer, unless the agent layout's status bar has it. */
+    private void refreshUsageShown() {
+        boolean here = !layoutOn;
+        usageLabel.setVisible(here && !usageLabel.getText().isEmpty());
+        meter.setVisible(here && meterShown);
+    }
+
+    /**
+     * The status bar's line for the chat in the agent layout: "Edit · 41.2k / 128k (32%) · 41.2k tokens · $0.03", what
+     * is known of it; null when the layout is off.
+     */
+    @Nullable
+    String layoutSummary() {
+        if (!layoutOn) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>();
+        if (modeName != null && !modeName.isBlank()) {
+            parts.add(modeName);
+        }
+        // The usage says the context too when the agent reports both ("$0.03 · 32k / 128k tokens"): once is enough.
+        if (meterShown && contextSize > 0 && usageLabel.getText().isEmpty()) {
+            parts.add(AgentCoordinator.compactCount(contextUsed) + " / " + AgentCoordinator.compactCount(contextSize));
+        }
+        if (!usageLabel.getText().isEmpty()) {
+            parts.add(usageLabel.getText());
+        }
+        return parts.isEmpty()
+                ? tr("agent.layout.status")
+                : tr("agent.layout.status") + " · " + String.join(" · ", parts);
+    }
+
+    /** Fits the prompt's height to its lines: one, up to {@link #MAX_PROMPT_ROWS}. */
+    private void fitPromptRows() {
+        int rows = promptRows(input.getText());
+        String text = input.getText();
+        if ((text == null || text.isEmpty()) && placeholderWraps()) {
+            rows = 2; // the placeholder takes two lines in a narrow dock: show both, not half of the second
+        }
+        input.setPrefRowCount(rows);
+    }
+
+    /** Whether the prompt's placeholder is wider than the prompt (so it wraps). */
+    private boolean placeholderWraps() {
+        double width = input.getWidth();
+        if (width <= 0 || input.getPromptText() == null) {
+            return false;
+        }
+        Text measure = new Text(input.getPromptText());
+        measure.setFont(input.getFont());
+        return measure.getLayoutBounds().getWidth() > width - 24; // the text area's own insets
+    }
+
+    /** Pure: the rows a prompt of {@code text} takes, one per line, from one to {@link #MAX_PROMPT_ROWS}. */
+    static int promptRows(@Nullable String text) {
+        int lines = 1;
+        if (text != null) {
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) == '\n') {
+                    lines++;
+                }
+            }
+        }
+        return Math.max(1, Math.min(MAX_PROMPT_ROWS, lines));
     }
 
     public void setOnSend(Consumer<String> onSend) {
@@ -739,9 +921,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** How full the model's context window is: {@code used} of {@code size} tokens (size 0 hides the meter). */
     void setContextUse(long used, long size) {
         if (size <= 0) {
-            meter.setVisible(false);
+            meterShown = false;
+            refreshUsageShown();
+            onLayoutSummary.accept(layoutSummary());
             return;
         }
+        contextUsed = used;
+        contextSize = size;
         meter.setProgress(Math.min(1, (double) used / size));
         meterText = tr(
                 "agent.contextMeter",
@@ -756,8 +942,16 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         } else if (fill >= 0.7) {
             meter.getStyleClass().add("context-warn");
         }
-        meter.setVisible(true);
+        meterShown = true;
+        refreshUsageShown();
+        onLayoutSummary.accept(layoutSummary());
     }
+
+    /** Whether the context meter has something to show (a size is known). */
+    private boolean meterShown;
+
+    private long contextUsed;
+    private long contextSize;
 
     /** Attaches {@code mention} to the prompt being written (once). */
     void addMention(AgentMention mention) {
@@ -824,7 +1018,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             true));
         }
-        chips.getChildren().addAll(addContextButton, attachButton);
+        chips.setVisible(!chips.getChildren().isEmpty());
     }
 
     /**
@@ -1178,7 +1372,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 && entries.get(0) != currentAgentEntry
                 && (entries.size() > MAX_ENTRIES || transcriptChars > MAX_TRANSCRIPT_CHARS)) {
             Node dropped = entries.remove(0);
-            if (dropped instanceof AgentToolCard card) {
+            if (dropped instanceof AgentStepGroup group) {
+                for (AgentToolCard card : group.cards()) {
+                    toolCards.remove(card.id());
+                    Object chars = card.getProperties().get(ENTRY_CHARS);
+                    transcriptChars -= chars instanceof Integer c ? c : 0;
+                }
+            } else if (dropped instanceof AgentToolCard card) {
                 toolCards.remove(card.id());
             } else if (dropped instanceof AgentPermissionCard card && !card.answered()) {
                 card.cancel();
@@ -1405,6 +1605,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             Label fallback = new Label(md);
             fallback.setWrapText(true);
             rendered = fallback;
+        }
+        if (rendered instanceof StackPane wrap && wrap.getChildren().size() == 1) {
+            // The renderer centres its column for a preview page; a reply starts where the cards and prompts do.
+            StackPane.setAlignment(wrap.getChildren().get(0), Pos.TOP_LEFT);
         }
         wireInlineCodePaths(rendered);
         wireCodeBlocks(rendered);
@@ -1639,6 +1843,9 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     public void appendUserPrompt(String text, @Nullable String context) {
         finalizeCurrentMessage();
         endThought();
+        for (AgentToolCard card : toolCards.values()) {
+            card.collapseIfAutoOpened(); // the last turn's changes shown open close as the next turn starts
+        }
         VBox turn = UiZoom.spacing(new VBox(), 2);
         turn.getStyleClass().add("agent-user-turn");
         Label who = new Label(tr("agent.you"));
@@ -1647,7 +1854,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         Label body = new Label(shown);
         body.getStyleClass().add("agent-user-text");
         body.setWrapText(true);
-        applyLineFont(body);
+        // The UI font, as a message (not the line font of tool output), at the size chosen for the panel.
+        if (lineFontFamily != null && lineFontSize > 0) {
+            body.setFont(Font.font(Fonts.UI, lineFontSize));
+        }
         turn.getChildren().addAll(who, body);
         int chars = shown.length();
         if (context != null && !context.isBlank()) {
@@ -1700,10 +1910,28 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             finalizeCurrentMessage();
             endThought();
             card = new AgentToolCard(call.id(), nanoClock, onOpenLocation);
+            card.setOnReviewDiff(onReviewDiff);
             toolCards.put(call.id(), card);
-            transcriptBox.getChildren().add(card);
+            card.apply(call);
+            // A call that only looks joins the quiet line before it, or starts one; any other keeps its card.
+            List<Node> entries = transcriptBox.getChildren();
+            Node last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+            if (card.quiet()) {
+                AgentStepGroup group = last instanceof AgentStepGroup g && g.takesMore() ? g : null;
+                if (group == null) {
+                    group = new AgentStepGroup();
+                    entries.add(group);
+                }
+                group.add(card);
+            } else {
+                entries.add(card);
+            }
+        } else {
+            card.apply(call);
+            if (card.getParent() != null && card.getParent().getParent() instanceof AgentStepGroup g) {
+                g.refresh();
+            }
         }
-        card.apply(call);
         account(card, card.chars());
         trimIfNeeded();
     }
@@ -1867,7 +2095,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         currentThought = null;
         cancelPermissions();
         sessionTitle.setText(""); // a new session has no title until its first prompt
-        meter.setVisible(false);
+        meterShown = false;
+        refreshUsageShown();
         queued = null;
         refreshChips();
         scrollToEnd();
@@ -1886,6 +2115,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             sendButton.getStyleClass().add("danger");
         }
         status.setText(tr(busy ? "agent.running" : "agent.idle"));
+        status.pseudoClassStateChanged(RUNNING, busy);
         if (!busy) {
             finalizeCurrentMessage();
             endThought();
@@ -1893,6 +2123,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 card.abandon(); // the turn is over: a call it never finished is not running any more
             }
             cancelPermissions(); // and nothing waits for an answer any more
+            onTurnEnded.run();
             Outgoing next = queued;
             if (next != null) {
                 queued = null;
@@ -1921,18 +2152,23 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     public void setUsage(@Nullable String text) {
         boolean show = text != null && !text.isBlank();
         usageLabel.setText(show ? text : "");
-        usageLabel.setVisible(show);
+        refreshUsageShown();
+        onLayoutSummary.accept(layoutSummary());
     }
 
-    /** The usage text shown, empty when hidden. For tests. */
+    /** The usage text known, empty when none (shown in the composer, or in the agent layout's status bar). For tests. */
     String usageText() {
-        return usageLabel.isVisible() ? usageLabel.getText() : "";
+        return usageLabel.getText();
     }
 
     /** Sets the mode-picker label's text (e.g. "Mode: Plan"); {@code null}/blank shows a placeholder. */
     public void setModeLabel(@Nullable String name) {
+        modeName = name;
         modeLabel.setText(tr("agent.modeLabel", name == null || name.isEmpty() ? "—" : name));
+        onLayoutSummary.accept(layoutSummary());
     }
+
+    private @Nullable String modeName;
 
     /** The plan shows this many entries at most, and says how many it has past them (PERF-08, Pauta 6.2.0). */
     static final int MAX_PLAN_ENTRIES = 100;

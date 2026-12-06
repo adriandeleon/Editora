@@ -384,6 +384,86 @@ class McpStdioTest {
         assertEquals(List.of("7"), cancels, "the editor is told the call is cancelled");
     }
 
+    /**
+     * A cancel for a call the editor already has waits until the call is sent, then goes to the editor after it.
+     * {@link #aCancelNeverOvertakesItsCallAndSubscriptionsKeepTheirOrder} reaches this path only when the race
+     * falls that way, which left the package's line coverage under its floor on some runs (PR #2086's CI).
+     */
+    @Test
+    void aCancelForACallTheEditorAlreadyHasFollowsIt() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.CountDownLatch callSent = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch cancelHeard = new java.util.concurrent.CountDownLatch(1);
+        List<String> heard = java.util.Collections.synchronizedList(new ArrayList<>());
+        McpStdio.Transport transport = new McpStdio.Transport() {
+            @Override
+            public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers)
+                    throws IOException {
+                heard.add("cancel " + mapper.readTree(body).at("/params/requestId"));
+                cancelHeard.countDown();
+                return McpStdio.Reply.json(202, new byte[0]);
+            }
+
+            @Override
+            public McpStdio.Reply post(
+                    McpStdio.Endpoint endpoint,
+                    byte[] body,
+                    Map<String, String> headers,
+                    java.time.Duration timeout,
+                    Runnable sent)
+                    throws IOException, InterruptedException {
+                JsonNode m = mapper.readTree(body);
+                if (!m.path("method").asText().equals("tools/call")) {
+                    return post(endpoint, body, headers);
+                }
+                heard.add("call " + m.get("id"));
+                sent.run();
+                callSent.countDown();
+                assertTrue(cancelHeard.await(30, TimeUnit.SECONDS), "the cancel reaches the editor");
+                return McpStdio.Reply.json(
+                        200, ("{\"jsonrpc\":\"2.0\",\"id\":" + m.get("id") + ",\"result\":{}}").getBytes());
+            }
+        };
+        try (Relay relay = new Relay(transport)) {
+            relay.send(toolCall(3, "propose_edit"));
+            assertTrue(callSent.await(30, TimeUnit.SECONDS));
+            relay.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":3}}");
+            assertEquals(3, relay.next().path("id").asInt(), "the call's own answer");
+            assertEquals(List.of("call 3", "cancel 3"), List.copyOf(heard));
+        }
+    }
+
+    /**
+     * A legacy client's event stream when the editor has no GET stream to give: the relay keeps trying, and the
+     * client is not told anything. Only reached by chance before, when a legacy test's relay had not closed yet.
+     */
+    @Test
+    void aLegacyStreamTheEditorCannotGiveIsTriedAgain() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.atomic.AtomicInteger gets = new java.util.concurrent.atomic.AtomicInteger();
+        McpStdio.Transport transport = new McpStdio.Transport() {
+            @Override
+            public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers) {
+                return McpStdio.Reply.json(
+                        200,
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\"}}".getBytes());
+            }
+
+            @Override
+            public McpStdio.Reply get(McpStdio.Endpoint endpoint, Map<String, String> headers)
+                    throws IOException, InterruptedException {
+                gets.incrementAndGet();
+                return McpStdio.Transport.super.get(endpoint, headers); // the default: no event stream
+            }
+        };
+        try (Relay relay = new Relay(transport)) {
+            relay.call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
+                    + "{\"protocolVersion\":\"2025-06-18\"}}");
+            Await.until(() -> gets.get() >= 2, "the stream is asked for again after it failed");
+            assertNull(relay.nextOrNull(200), "the client hears nothing of it");
+        }
+    }
+
     /** MCP review 2026-11-29, finding 31: a legacy GET still waiting for the editor did not end with the relay. */
     @Test
     void aLegacyStreamStillWaitingForTheEditorEndsWithTheRelay() throws Exception {

@@ -158,9 +158,11 @@ final class MenuBarModel {
                 List.of(
                         "tool.agent",
                         "view.agentLayout",
+                        "agent.focusChat",
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.toggleChats",
+                        "agent.newChatInWorktree",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",
