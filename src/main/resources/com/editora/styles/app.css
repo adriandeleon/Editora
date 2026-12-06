@@ -6083,7 +6083,7 @@
 }
 .agent-panel .agent-input-bare { -fx-padding: 2 0 2 0; }
 /* The placeholder says what the prompt takes, also while it has the keyboard (which, in the agent layout, it has). */
-.agent-panel .agent-input-bare:focused { -fx-prompt-text-fill: -color-fg-subtle; }
+.agent-panel .agent-input-bare:focused { -fx-prompt-text-fill: -color-fg-muted; }
 .agent-panel .agent-input-bare .content { -fx-padding: 2 2 2 2; }
 .agent-panel .agent-chip {
     -fx-background-color: -color-bg-subtle;
@@ -6116,7 +6116,7 @@
 .agent-panel:agent-layout .agent-session-title { -fx-font-size: 1.35em; }
 .agent-panel:agent-layout .agent-header { -fx-padding: 6 0 4 0; }
 /* The chat's state as a dot: muted while idle, the accent while a turn runs. */
-.agent-panel .agent-status-dot { -fx-fill: -color-fg-subtle; }
+.agent-panel .agent-status-dot { -fx-fill: -color-fg-muted; }
 .agent-panel .agent-status:running .agent-status-dot { -fx-fill: -color-accent-emphasis; }
 .agent-panel .agent-context-meter { -fx-pref-height: 6; }
 .agent-panel .agent-context-meter.context-warn > .bar { -fx-background-color: -state-amber; }
