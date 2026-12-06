@@ -49,6 +49,11 @@ final class JdtlsExtensions {
         jdtProgressIds.clear();
     }
 
+    /** Forgets the {@code language/progressReport} tasks still open (see {@code forgetUnendedProgress}). */
+    void forgetOpenProgress() {
+        jdtProgressIds.clear();
+    }
+
     /** Whether a {@code language/progressReport} task is still open. */
     boolean progressOpen() {
         return !jdtProgressIds.isEmpty();

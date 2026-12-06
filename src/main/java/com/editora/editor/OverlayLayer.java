@@ -16,6 +16,9 @@ final class OverlayLayer {
     static final int SEARCH = 30;
     static final int OCCURRENCE = 40;
     static final int TODO = 50;
+    /** Plugins' washes (plugin API level 2). */
+    static final int PLUGIN = 55;
+
     static final int LOG = 60;
     static final int WHITESPACE = 70;
     static final int SPELL = 80;

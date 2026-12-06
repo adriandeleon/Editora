@@ -84,7 +84,7 @@ final class PhpDebugLaunch {
             return false;
         }
         if (!d.debugEffectiveFor("php", file)) {
-            d.host.setStatus(d.unavailableMessage("php", file));
+            d.sayUnavailable("php", file);
             return true;
         }
         String method = PhpUnitTests.at(b.getContent(), DebugCoordinator.caretLine(b));
@@ -109,7 +109,7 @@ final class PhpDebugLaunch {
         Path project = d.ops.projectRoot();
         Path anchor = active != null ? active : project != null ? project : Path.of(System.getProperty("user.home"));
         if (!d.debugEffectiveFor("php", active)) {
-            d.host.setStatus(d.unavailableMessage("php", active));
+            d.sayUnavailable("php", active);
             return;
         }
         d.inSession(d.sessionForLaunch(), () -> {

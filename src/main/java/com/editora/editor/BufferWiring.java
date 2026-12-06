@@ -64,6 +64,7 @@ final class BufferWiring {
         b.notes.setOnSpansChanged(b.noteOverlay::refresh);
         b.gitLines.attach(b.folds); // change bars: slot reserved only while tracking is on; hunk text on hover
         b.coverage.attach(b.folds); // coverage marks: slot reserved only while a report speaks of the file
+        b.pluginMarkup.attach(b.folds); // plugin marks: slot reserved only while a plugin marks a line
         b.agentChanges.attach(b.folds); // agent marks: slot reserved only while agent changes wait for review
         // Gutter Run glyph: reserved for a runnable file — one entry line for a script, or one per
         // request for a .http file.
@@ -175,6 +176,7 @@ final class BufferWiring {
         configureSettledEditDispatcher();
         b.settledEditSub = b.area.multiPlainChanges().subscribe(changes -> {
             b.inlayDecor.shiftCodeLenses(changes);
+            b.pluginMarkup.edited(changes); // plugins' washes, notes and marks follow the text (no-op when none)
             if (b.httpResults.shift(changes, b.area)) {
                 b.inlayDecor.refreshInlayAreas(); // a request's result follows it when lines are added above
             }
@@ -186,6 +188,7 @@ final class BufferWiring {
                 if (b.highlighter.semanticActive) {
                     b.highlighter.semanticDirty.edited(change.getPosition(), removed, inserted);
                 }
+                b.highlighter.pluginEdited(change.getPosition(), removed, inserted); // no-op without plugin colours
                 // The matched pair moves with the text, so the next re-match clears it where it now is: a
                 // pass no longer restyles everything below an edit, which used to hide a stale position.
                 int[] pair = b.completionActions.braceMatch();
@@ -206,8 +209,8 @@ final class BufferWiring {
             // squiggles/stripe/minimap ticks at their OLD lines — underlining whatever text now sits there.
             // Clear them on the edit so nothing paints on shifted lines; setLspDiagnostics re-anchors on the
             // next push (which always follows an edit — jdtls republishes, pull servers re-pull) (#417).
-            if (b.lspActive) {
-                b.suppressStaleDiagnostics();
+            if (b.diagnosticsShown()) {
+                b.suppressStaleDiagnostics(); // a plugin's problems too: they are drawn again when it answers
             }
             b.settledEdits.changed();
         });

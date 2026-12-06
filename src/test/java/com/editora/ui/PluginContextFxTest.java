@@ -7,10 +7,12 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import javafx.event.Event;
@@ -30,6 +32,8 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
 import com.editora.perf.OffFx;
 import com.editora.plugin.ActiveEditor;
+import com.editora.plugin.Decorations;
+import com.editora.plugin.DecoratorHandle;
 import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginContext;
 import com.editora.plugin.PluginDescriptor;
@@ -47,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -69,6 +74,9 @@ class PluginContextFxTest {
 
     /** The broken plugin's context, kept after its start threw. */
     private static volatile PluginContext brokenContext;
+
+    /** The handle of the decorator the probe registered. */
+    private static volatile DecoratorHandle probeDecorator;
 
     /** The thread context class loader the probe's start and command ran with. */
     private static final List<ClassLoader> LOADERS = new CopyOnWriteArrayList<>();
@@ -106,6 +114,12 @@ class PluginContextFxTest {
                 throw new IllegalStateException("a plugin command failed on purpose");
             });
             ctx.addStatusBarSegment("probe-plain", null);
+            probeDecorator = ctx.registerDecorator(
+                    "marks",
+                    doc -> Decorations.builder()
+                            .gutter(new Decorations.GutterMark(
+                                    0, Decorations.GutterIcon.STAR, Decorations.Tint.ACCENT, null, null))
+                            .build());
         }
 
         @Override
@@ -124,6 +138,7 @@ class PluginContextFxTest {
             ctx.registerCommand("half", "Broken: Half Registered", () -> EVENTS.add("half"));
             ctx.bindKey("C-M-S-f4", "half");
             ctx.addStatusBarSegment("broken-segment", "half");
+            ctx.registerDecorator("half", doc -> Decorations.none());
             throw new IllegalStateException("plugin start failed on purpose");
         }
 
@@ -233,6 +248,7 @@ class PluginContextFxTest {
         final PluginCoordinator coordinator;
         final PluginManager plugins;
         final List<Path> opened = new CopyOnWriteArrayList<>();
+        final PluginDecorations decorations;
         private final AsyncTestScope scope;
 
         Rig(AsyncTestScope scope, Path configDir) throws Exception {
@@ -265,7 +281,36 @@ class PluginContextFxTest {
                     configDir, shared -> shared.getSettings().setPluginSupport(true)));
             MainController mc = fx.controller;
             host = new RecordingHost(FxTestSupport.field(mc, "coordinatorHost"));
+            decorations = new PluginDecorations(new PluginDecorations.Ops() {
+                @Override
+                public EditorBuffer activeBuffer() {
+                    return host.active;
+                }
+
+                @Override
+                public void forEachBuffer(Consumer<EditorBuffer> action) {
+                    if (host.active != null) {
+                        action.accept(host.active);
+                    }
+                }
+
+                @Override
+                public Set<String> switchedOff() {
+                    return Set.of();
+                }
+
+                @Override
+                public void problemsChanged(EditorBuffer buffer) {}
+
+                @Override
+                public void error(String message) {}
+            });
             PluginCoordinator.Ops ops = new PluginCoordinator.Ops() {
+                @Override
+                public PluginDecorations decorations() {
+                    return decorations;
+                }
+
                 @Override
                 public void openPath(Path file) {
                     opened.add(file);
@@ -339,6 +384,40 @@ class PluginContextFxTest {
             ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
             Collection<ToolWindow> unavailable = FxTestSupport.field(toolWindows, "unavailable");
             return FxTestSupport.callOnFx(() -> !unavailable.contains(tw));
+        }
+    }
+
+    @Test
+    void aPluginsDecoratorReachesTheWindowAndAFailedStartTakesItsBack(@TempDir Path sandbox) throws Exception {
+        EVENTS.clear();
+        try (AsyncTestScope scope = new AsyncTestScope()) {
+            Rig rig = new Rig(scope, Files.createDirectories(sandbox.resolve("config")));
+            EditorBuffer b = rig.open(sandbox.resolve("a.txt"), "one\n");
+            PluginDecorations.executorForTest(Runnable::run);
+            try {
+                FxTestSupport.runOnFx(rig.coordinator::applyPlugins);
+                FxTestSupport.runOnFx(() -> {}); // the answer lands on the FX thread
+                FxTestSupport.runOnFx(() -> {});
+                assertTrue(PluginDecorations.decorates("probe"));
+                assertTrue(FxTestSupport.callOnFx(rig.decorations::active));
+                assertEquals(
+                        "plugin.probe.marks",
+                        FxTestSupport.callOnFx(
+                                () -> b.pluginMarkup().marks().get(0).owner()),
+                        "the probe's mark is drawn, under its own namespace");
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> brokenContext.registerDecorator(" ", doc -> Decorations.none()));
+
+                FxTestSupport.runOnFx(() -> probeDecorator.refresh());
+                FxTestSupport.runOnFx(() -> probeDecorator.refresh(sandbox.resolve("a.txt")));
+                FxTestSupport.runOnFx(() -> probeDecorator.remove());
+                FxTestSupport.runOnFx(() -> {});
+                assertTrue(FxTestSupport.callOnFx(() -> b.pluginMarkup().isEmpty()), "removed: its mark goes");
+                assertFalse(FxTestSupport.callOnFx(rig.decorations::active), "the broken one's was taken back");
+            } finally {
+                PluginDecorations.executorForTest(null);
+            }
         }
     }
 

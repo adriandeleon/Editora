@@ -125,7 +125,7 @@ final class BrowserDebugLaunch {
      */
     void debugInBrowser() {
         if (!d.debugEffectiveFor("javascript")) {
-            d.host.setStatus(d.unavailableMessage("javascript", null));
+            d.sayUnavailable("javascript", null);
             return;
         }
         EditorBuffer active = d.host.activeBuffer();
@@ -192,7 +192,7 @@ final class BrowserDebugLaunch {
      */
     void debugHtmlPage(EditorBuffer b) {
         if (!d.debugEffectiveFor("javascript")) {
-            d.host.setStatus(d.unavailableMessage("javascript", null));
+            d.sayUnavailable("javascript", null);
             return;
         }
         if (b.getPath() == null) { // saved first, off the FX thread (PERF-01)
@@ -308,7 +308,7 @@ final class BrowserDebugLaunch {
      */
     void debugAttachToBrowser() {
         if (!d.debugEffectiveFor("javascript")) {
-            d.host.setStatus(d.unavailableMessage("javascript", null));
+            d.sayUnavailable("javascript", null);
             return;
         }
         // Firefox when it is the browser Settings → Debugging names: its debugger server, on its own adapter.

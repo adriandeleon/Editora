@@ -95,6 +95,9 @@ final class DebugCoordinator {
         /** Shows the Debug window without moving keyboard focus into it. */
         void openToolWindow();
 
+        /** Installs what Settings → Debugging's Install… fetches for {@code installId} (a debug adapter). */
+        default void installDebugAdapter(String installId) {}
+
         /** Debugs a configuration that runs on a deployment: deployed, started on its host, attached here. */
         default void debugDeployed(RunConfiguration cfg) {}
 
@@ -2863,7 +2866,15 @@ final class DebugCoordinator {
 
             @Override
             public void onAdapterLost() {
-                String message = tr("status.debug.adapterLost");
+                onAdapterLost(null, "");
+            }
+
+            @Override
+            public void onAdapterLost(@Nullable String language, String stderrSuffix) {
+                String message = (language == null
+                                ? tr("status.debug.adapterLost")
+                                : tr("status.debug.adapterLostNamed", language))
+                        + stderrSuffix;
                 panel().appendNotice(message);
                 host.setStatus(message);
             }
@@ -4125,6 +4136,47 @@ final class DebugCoordinator {
     }
 
     /**
+     * Says why {@code language} cannot be debugged ({@link #unavailableMessage}) and, when its adapter is on but not
+     * installed and Editora can install it, offers that on the front file: an Install button, not "Install it with
+     * Install… under Settings → Debugging → Go" (LSP/DAP review 2026-12-06, M20).
+     */
+    void sayUnavailable(@Nullable String language, @Nullable Path file) {
+        host.setStatus(unavailableMessage(language, file));
+        offerAdapterInstall(language, file);
+    }
+
+    /**
+     * The Install banner of {@link #sayUnavailable} alone, for a caller that says the reason through its own status
+     * line (a run configuration).
+     */
+    void offerAdapterInstall(@Nullable String language, @Nullable Path file) {
+        String message = unavailableMessage(language, file);
+        boolean local = file == null || ExecTargets.runsHere(file);
+        String id = language == null ? "" : DapServerRegistry.adapterLanguage(language);
+        DebugAdapterSettings.Binding settings = DebugAdapterSettings.of(id);
+        EditorBuffer front = host.activeBuffer();
+        if (!local
+                || !debugSupportEnabled()
+                || settings == null
+                || settings.installId().isBlank()
+                || settings.missing() == null
+                || !settings.isEnabled(host.settings())
+                || front == null) {
+            return;
+        }
+        String install = settings.installId();
+        front.setInstallPrompt(
+                message,
+                tr("install.banner.install"),
+                () -> {
+                    front.showInstallBar(false);
+                    ops.installDebugAdapter(install);
+                },
+                () -> front.showInstallBar(false));
+        front.showInstallBar(true);
+    }
+
+    /**
      * Why {@code language} cannot be debugged here, as the user can act on it: Python or JavaScript debugging
      * turned off, or its adapter not found (with the command that installs it). One message used to cover all
      * of these, and every other reason too.
@@ -4579,6 +4631,20 @@ final class DebugCoordinator {
     /** Picker over the python/javascript debug adapters: toggles the chosen one's enable. */
     void chooseAdapterToggle() {
         new DebugAdapterPickers(host, this::applySupport).chooseToggle();
+    }
+
+    /**
+     * {@code debug.showAdapterLog}: opens what the focused (or last) session's debug adapter wrote to its stderr,
+     * read-only. It was logged only at a level the log never shows, and a failure message kept its last 20 lines
+     * (LSP/DAP review 2026-12-06, U2).
+     */
+    void showAdapterLog() {
+        String text = dap().adapterLog();
+        if (text.isEmpty()) {
+            host.setStatus(tr("status.debug.noAdapterLog"));
+            return;
+        }
+        ops.openReadOnlyDoc(tr("debug.adapterLog.title"), text, "log");
     }
 
     /** Picker over the java/python/javascript debug adapters, then prompts for that adapter's path. */

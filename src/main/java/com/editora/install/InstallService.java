@@ -47,6 +47,7 @@ import javafx.application.Platform;
 
 import com.editora.Os;
 import com.editora.dap.DebugAdapterLocator;
+import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.io.LazyHttpClient;
@@ -73,9 +74,18 @@ public final class InstallService {
      * any suffix — the coordinator persists it into the server's Settings command; {@code null} otherwise).
      */
     public record Result(
-            boolean ok, @Nullable String message, @Nullable String installedCommand) {
+            boolean ok, @Nullable String message, @Nullable String installedCommand, List<String> completed) {
+        /** {@code completed}: the steps that did install, by id, before one failed (all of them when ok). */
+        public Result {
+            completed = List.copyOf(completed);
+        }
+
+        public Result(boolean ok, @Nullable String message, @Nullable String installedCommand) {
+            this(ok, message, installedCommand, List.of());
+        }
+
         public Result(boolean ok, @Nullable String message) {
-            this(ok, message, null);
+            this(ok, message, null, List.of());
         }
     }
 
@@ -102,6 +112,91 @@ public final class InstallService {
 
     /** Built by the first download, not with the service (a {@code MainController} field initializer). */
     private final LazyHttpClient client;
+
+    /** The download under way, which {@link #cancel} ends; null between downloads. */
+    private volatile @Nullable GuardedDownload current;
+
+    /** Set by {@link #cancel}: the install under way stops at its next download or step. */
+    private volatile boolean cancelRequested;
+
+    /** Told (on the install thread) how much of the download under way has arrived, of its size (-1: unknown). */
+    private volatile java.util.function.@Nullable BiConsumer<Long, Long> onProgress;
+
+    /** Sets {@link #onProgress}. */
+    public void setOnProgress(java.util.function.@Nullable BiConsumer<Long, Long> progress) {
+        this.onProgress = progress;
+    }
+
+    /**
+     * Stops the install under way: its download ends at once, and no later step runs. A stalled download used to
+     * leave no way out but restarting Editora (LSP/DAP review 2026-12-06, M18). A command already running (npm,
+     * pip, go install) runs to its own end or timeout first.
+     */
+    public void cancel() {
+        cancelRequested = true;
+        GuardedDownload d = current;
+        if (d != null) {
+            d.cancel();
+        }
+    }
+
+    /** {@code resp}'s body, watched for stalls and cancelling, its progress reported ({@link GuardedDownload}). */
+    private GuardedDownload guarded(HttpResponse<InputStream> resp) {
+        long size = resp.headers().firstValueAsLong("content-length").orElse(-1);
+        GuardedDownload d = new GuardedDownload(resp.body(), size, onProgress);
+        current = d;
+        if (cancelRequested) {
+            d.cancel();
+        }
+        return d;
+    }
+
+    /** {@code e}, from reading {@code d}, as what the user is told: stalled or cancelled, in their language. */
+    private static Exception readFailure(GuardedDownload d, @Nullable String url, Exception e) {
+        GuardedDownload.Ended why = d.ended();
+        if (why == GuardedDownload.Ended.STALLED) {
+            return new InstallException(Messages.tr("install.error.stalled", hostOf(url)));
+        }
+        if (why == GuardedDownload.Ended.CANCELLED) {
+            return new InstallException(Messages.tr("install.error.cancelled"));
+        }
+        return e;
+    }
+
+    /** The host part of {@code url}, for a message; the whole of it when it has none. */
+    public static String hostOf(@Nullable String url) {
+        if (url == null) {
+            return "";
+        }
+        try {
+            String host = URI.create(url).getHost();
+            return host == null ? url : host;
+        } catch (IllegalArgumentException e) {
+            return url;
+        }
+    }
+
+    /**
+     * What the user is told for an install that failed with {@code e}: a connection that could not be made is said as
+     * one (the connection, or a proxy), in their language, not as a bare {@code java.net.ConnectException} (U11).
+     */
+    static String failureText(Exception e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.ConnectException
+                    || t instanceof java.net.UnknownHostException
+                    || t instanceof java.net.http.HttpConnectTimeoutException
+                    || t instanceof java.net.NoRouteToHostException) {
+                return Messages.tr("install.error.unreachable", String.valueOf(t.getMessage()));
+            }
+            if (t instanceof java.net.http.HttpTimeoutException) {
+                return Messages.tr("install.error.timeout");
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return e.getMessage() == null ? e.toString() : e.getMessage();
+    }
 
     /** The cap one download is held to ({@link #MAX_DOWNLOAD_BYTES} in production). */
     private final long maxDownloadBytes;
@@ -309,10 +404,15 @@ public final class InstallService {
      * step ends the run with a not-ok {@link Result} carrying its message.
      */
     Result installSync(List<Step> steps, Path configDir, Consumer<String> onStepStart) {
+        cancelRequested = false;
+        List<String> completed = new ArrayList<>();
         try {
             String installedCommand = null;
             String note = "";
             for (Step s : steps) {
+                if (cancelRequested) {
+                    throw new InstallException(Messages.tr("install.error.cancelled"));
+                }
                 onStepStart.accept(s.id());
                 fellBackTo = null;
                 String cmd = runStep(s, configDir);
@@ -324,12 +424,13 @@ public final class InstallService {
                 if (cmd != null) {
                     installedCommand = cmd;
                 }
+                completed.add(s.id());
             }
-            return new Result(true, note, installedCommand);
+            return new Result(true, note, installedCommand, completed);
         } catch (InstallException e) {
-            return new Result(false, e.getMessage());
+            return new Result(false, e.getMessage(), null, completed);
         } catch (Exception e) {
-            return new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
+            return new Result(false, failureText(e), null, completed);
         }
     }
 
@@ -911,7 +1012,7 @@ public final class InstallService {
         HttpResponse<InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
         if (resp.statusCode() / 100 != 2) {
             resp.body().close();
-            throw new InstallException("HTTP " + resp.statusCode() + " for " + url);
+            throw new InstallException(Messages.tr("install.error.http", resp.statusCode(), hostOf(url)));
         }
         MessageDigest sha;
         try {
@@ -920,7 +1021,8 @@ public final class InstallService {
             throw new IllegalStateException("SHA-256 is always available", e);
         }
         long total = 0;
-        try (InputStream in = resp.body();
+        GuardedDownload d = guarded(resp);
+        try (InputStream in = d;
                 OutputStream out = Files.newOutputStream(file)) {
             byte[] buf = new byte[1 << 16];
             int n;
@@ -932,6 +1034,10 @@ public final class InstallService {
                 sha.update(buf, 0, n);
                 out.write(buf, 0, n);
             }
+        } catch (IOException e) {
+            throw readFailure(d, url, e);
+        } finally {
+            current = null;
         }
         return HexFormat.of().formatHex(sha.digest());
     }
@@ -1515,10 +1621,15 @@ public final class InstallService {
         HttpResponse<InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
         if (resp.statusCode() / 100 != 2) {
             resp.body().close();
-            throw new InstallException("HTTP " + resp.statusCode() + " for " + url);
+            throw new InstallException(Messages.tr("install.error.http", resp.statusCode(), hostOf(url)));
         }
-        try (InputStream in = resp.body()) {
+        GuardedDownload d = guarded(resp);
+        try (InputStream in = d) {
             return PluginRegistry.readCapped(in, maxDownloadBytes);
+        } catch (IOException e) {
+            throw readFailure(d, url, e);
+        } finally {
+            current = null;
         }
     }
 

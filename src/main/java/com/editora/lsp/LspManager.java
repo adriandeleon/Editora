@@ -1393,6 +1393,106 @@ public final class LspManager {
         return s == null ? -1 : s.startedMillis();
     }
 
+    /**
+     * Whether {@code file}'s server is starting or says it is working (importing, indexing, a progress it began): what
+     * the status bar's loading bar shows, for the file in front. It used to be one flag any server's event set or
+     * cleared, so a YAML file's diagnostics stopped the bar while jdtls was still importing (LSP/DAP review
+     * 2026-12-06, M15).
+     */
+    public boolean working(@Nullable Path file) {
+        if (file == null || remote(file) != null) {
+            return false;
+        }
+        LanguageServerSession s = sessionFor(file);
+        return s != null && !s.isDisposed() && (!s.isInitialized() || s.reportsWork());
+    }
+
+    /** What the status bar says of a file's server (U3). */
+    public enum ServerState {
+        STARTING,
+        WORKING,
+        NOT_RESPONDING,
+        READY
+    }
+
+    /** {@code file}'s server's state, or null when no session serves it. */
+    public @Nullable ServerState serverState(@Nullable Path file) {
+        if (file == null || remote(file) != null) {
+            return null;
+        }
+        LanguageServerSession s = sessionFor(file);
+        if (s == null || s.isDisposed()) {
+            return null;
+        }
+        if (!s.isInitialized()) {
+            return ServerState.STARTING;
+        }
+        if (s.notResponding()) {
+            return ServerState.NOT_RESPONDING;
+        }
+        return s.reportsWork() ? ServerState.WORKING : ServerState.READY;
+    }
+
+    /** See {@link LanguageServerSession#forgetUnendedProgress}, for each of this window's {@code serverId} sessions. */
+    public void forgetUnendedProgress(String serverId) {
+        sessionsByRoot.values().stream()
+                .filter(s -> serverId.equals(s.serverId()))
+                .forEach(LanguageServerSession::forgetUnendedProgress);
+    }
+
+    /** The log of the last session of each server that ended here, by server id: a crash's last words (U2). */
+    private final Map<String, String> endedServerLogs = new ConcurrentHashMap<>();
+
+    /**
+     * What {@code serverId}'s servers in this window said ({@link LanguageServerSession#serverLog}), each root under a
+     * heading; the last ended one's too, when no session runs (it crashed, or was stopped). Empty when there is none.
+     */
+    public String serverLog(String serverId) {
+        StringBuilder out = new StringBuilder();
+        java.util.Set<LanguageServerSession> seen =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            if (serverId.equals(s.serverId()) && seen.add(s)) {
+                out.append("── ")
+                        .append(serverId)
+                        .append(" · ")
+                        .append(s.root())
+                        .append(" ──\n");
+                out.append(s.serverLog.text());
+            }
+        }
+        String ended = endedServerLogs.get(serverId);
+        if (out.isEmpty() && ended != null) {
+            out.append(ended);
+        }
+        return out.toString();
+    }
+
+    /** The servers {@link #serverLog} has something for: running here, or ended here with a log. */
+    public List<String> loggedServerIds() {
+        java.util.TreeSet<String> ids = new java.util.TreeSet<>(runningServerIds());
+        ids.addAll(endedServerLogs.keySet());
+        return List.copyOf(ids);
+    }
+
+    /** Keeps the log of a session that ends (see {@link #serverLog}). */
+    private void keepEndedLog(LanguageServerSession s) {
+        if (!s.serverLog.isEmpty()) {
+            endedServerLogs.put(
+                    s.serverId(), "── " + s.serverId() + " · " + s.root() + " (ended) ──\n" + s.serverLog.text());
+        }
+    }
+
+    /** The servers with a session in this window, in a stable order (their ids, each once). */
+    public List<String> runningServerIds() {
+        return sessionsByRoot.values().stream()
+                .filter(s -> !s.isDisposed())
+                .map(LanguageServerSession::serverId)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
     /** Restarts {@code serverId} (dispose + drop its cached sessions) so the next {@code openDocument}
      *  re-initializes it — e.g. to reload jdtls with the java-debug bundle. The controller re-opens the
      *  affected buffers afterwards. */
@@ -2272,6 +2372,7 @@ public final class LspManager {
      * before starting ({@link #awaitPriorExit}), instead of launching into a locked workspace.
      */
     private void disposeDeliberately(String key, LanguageServerSession session) {
+        keepEndedLog(session); // a stopped server's last words stay readable (U2)
         // Every trace of it goes BEFORE it stops: this window's own drop must not read as another's, and nothing
         // (a document, a loan, a lease, an eviction) is left on it (L14).
         settleLoans(table.drop(key, session).loans());
@@ -3141,6 +3242,7 @@ public final class LspManager {
 
     /** Removes a session that can no longer serve requests, so the next open starts a fresh one. */
     private void dropSession(String key, LanguageServerSession session) {
+        keepEndedLog(session); // a crash's last words stay readable (U2)
         requestErrors.forget(key);
         workspaceDiagnostics.forget(session);
         // Every trace at once: the roots that joined it, its documents, loans, leases and evictions (L7, L14).

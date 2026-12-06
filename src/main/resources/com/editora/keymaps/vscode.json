@@ -102,5 +102,9 @@
   "M-pagedown": "window.other",
   "M-pageup": "window.otherReverse",
   "C-M-S-f": "log.focusFilter",
-  "C-M-S-l": "log.toggleFollow"
+  "C-M-S-l": "log.toggleFollow",
+  "C-S-h": "view.agentLayout",
+  "C-S-j": "agent.focusChat",
+  "C-S-u": "agent.newSession",
+  "C-S-period": "agent.toggleChats"
 }

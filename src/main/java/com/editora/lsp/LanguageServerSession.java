@@ -710,6 +710,20 @@ final class LanguageServerSession implements LanguageClient {
         return stillImporting() || !openProgress.isEmpty() || jdtls.progressOpen() || metals.spinning();
     }
 
+    /** Whether the server reports work in progress it began and has not ended (indexing, importing, a build). */
+    boolean reportsWork() {
+        return !openProgress.isEmpty() || jdtls.progressOpen() || metals.spinning();
+    }
+
+    /**
+     * Forgets work-done progress the server began and never ended: the narrator has seen it quiet long enough to call
+     * it ready, and a lost End must not spin the loading bar for good.
+     */
+    void forgetUnendedProgress() {
+        openProgress.clear();
+        jdtls.forgetOpenProgress();
+    }
+
     /** The {@code $/progress} tokens begun and not yet ended. */
     private final Set<String> openProgress = ConcurrentHashMap.newKeySet();
 
@@ -1040,6 +1054,7 @@ final class LanguageServerSession implements LanguageClient {
                             new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = r.readLine()) != null) {
+                            serverLog.add("stderr", line); // all of it, for Show Server Log (U2)
                             if (firstStderrLine == null && !line.isBlank()) {
                                 String first = line.strip();
                                 firstStderrLine = first.length() > 240 ? first.substring(0, 240) + "…" : first;
@@ -1061,6 +1076,13 @@ final class LanguageServerSession implements LanguageClient {
         stderrDrain = t;
         t.start();
     }
+
+    /**
+     * What the server said: its stderr past the Debug Log's cap, every {@code window/logMessage} (Info and Log ones
+     * the Debug Log never showed) and {@code window/showMessage}. "LSP: Show Server Log…" shows it (LSP/DAP review
+     * 2026-12-06, U2).
+     */
+    final com.editora.process.LineRing serverLog = new com.editora.process.LineRing();
 
     /** The thread reading the server's stderr, once started. */
     private volatile @Nullable Thread stderrDrain;
@@ -4500,6 +4522,9 @@ final class LanguageServerSession implements LanguageClient {
 
     @Override
     public void showMessage(MessageParams messageParams) {
+        if (messageParams != null) {
+            serverLog.add("message", String.valueOf(messageParams.getMessage()));
+        }
         // An error ("Failed to load workspace") is said as one, not as a progress line the next status replaces (M16).
         boolean error = messageParams.getType() == org.eclipse.lsp4j.MessageType.Error;
         onStatus.accept(error ? LspManager.MESSAGE_ERROR : "Message", messageParams.getMessage());
@@ -4674,6 +4699,9 @@ final class LanguageServerSession implements LanguageClient {
         if (message == null) {
             return;
         }
+        serverLog.add(
+                message.getType() == null ? "log" : message.getType().name().toLowerCase(java.util.Locale.ROOT),
+                String.valueOf(message.getMessage()));
         // A server's warnings and errors reach the Debug Log (the root logger drops FINE): bash-language-server
         // says only here that it found no ShellCheck ("disabling linting as no executable was found") or that
         // a format failed, and the user otherwise saw a script with no diagnostics and no hint why.

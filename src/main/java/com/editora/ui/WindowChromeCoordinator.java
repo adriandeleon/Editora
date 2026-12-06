@@ -173,8 +173,11 @@ final class WindowChromeCoordinator {
         boolean focus = zen || expert || diffUi;
         boolean zenLike = zen || diffUi; // standalone diff strips the status bar like Zen
         boolean simple = simpleModeActive();
+        // The agent layout keeps the menu bar, the tab bar and the status bar, and hides the toolbar and the tool
+        // stripes: the chat holds the window, and files and tool windows open beside it from the chat.
+        boolean agent = agentLayoutActive();
         // Effective visibility (Chrome, pure + unit-tested): a saved pref AND not hidden by a focus mode/Simple.
-        boolean toolbarOn = Chrome.toolbar(s.isShowToolbar(), focus);
+        boolean toolbarOn = Chrome.toolbar(s.isShowToolbar(), focus || agent);
         host.toolBar().setVisible(toolbarOn);
         host.toolBar().setManaged(toolbarOn);
         // The bar is TWO containers on one row (see appendFixedTail): the ToolBar's icon cluster and the
@@ -204,7 +207,7 @@ final class WindowChromeCoordinator {
         }
         host.breadcrumb().setEnabled(Chrome.breadcrumb(s.isShowBreadcrumb(), focus, simple));
         // Tool stripes (UI only): hidden stripes still let tool windows open via keybinding/palette.
-        host.toolWindows().setStripesEnabled(Chrome.toolStripes(s.isShowToolStripe(), focus, simple));
+        host.toolWindows().setStripesEnabled(Chrome.toolStripes(s.isShowToolStripe(), focus || agent, simple));
         applySimpleMode();
         updateZenButton();
         updateExpertButton();
@@ -225,6 +228,14 @@ final class WindowChromeCoordinator {
     /** True when this window is in Expert mode — like Zen, but keeps line numbers + the status bar. */
     boolean expertActive() {
         return host.config().getWorkspaceState().isExpertMode() || cliExpertOverride;
+    }
+
+    /**
+     * True when this window is in the agent layout (View: Agent Layout): its saved state, unless a focus mode or
+     * the standalone diff workspace has the window.
+     */
+    boolean agentLayoutActive() {
+        return host.config().getWorkspaceState().isAgentLayout() && !zenActive() && !expertActive() && !diffUiActive();
     }
 
     /** True only for the transient, command-line standalone diff workspace. */
@@ -398,7 +409,8 @@ final class WindowChromeCoordinator {
         boolean show = !host.config().getSettings().isShowToolbar()
                 && !zenActive()
                 && !expertActive()
-                && !diffUiActive(); // a focus mode hides the toolbar; its own control restores it
+                && !diffUiActive() // a focus mode hides the toolbar; its own control restores it
+                && !agentLayoutActive(); // so does the agent layout, and View: Agent Layout leaves it
         toolbarRestoreButton.setVisible(show);
         toolbarRestoreButton.setManaged(show);
     }

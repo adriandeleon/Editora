@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -122,6 +123,65 @@ class WebSocketServerTest {
         }
     }
 
+    /**
+     * Regression ({@link #closeClosesTheClientsSockets} flaked about 1 run in 1,500): a connection's thread stopped
+     * reading as soon as {@code close()} had cleared {@code running}, and closed its socket while {@code close()} was
+     * still to send that client its 1001, so the client got no close frame, or half of one. Here {@code close()} is
+     * held just before its 1001 (the test holds the connection's frame lock) while the connection's thread goes on
+     * from its upgrade: it must keep reading, so the 1001 still arrives whole.
+     */
+    @Test
+    void aConnectionKeepsReadingUntilCloseHasSaidGoodbye() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<@org.jspecify.annotations.Nullable Thread> served =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        WebSocketServer ws = server(4, 10_000);
+        ws.upgradedForTest = () -> {
+            served.set(Thread.currentThread());
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        try (Socket s = socket(ws.port())) {
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+            WebSocketServer.Connection c = ws.connections().get(0);
+            Thread closer;
+            synchronized (c) { // close() stops in c.close(1001), with running already cleared
+                closer = Thread.ofPlatform().start(ws::close);
+                Await.until(() -> closer.getState() == Thread.State.BLOCKED, "close() is about to say goodbye");
+                release.countDown(); // the connection's thread goes on from its upgrade, with the server stopping
+                Thread t = served.get();
+                assertNotNull(t);
+                Await.until(
+                        () -> !t.isAlive() || reading(t),
+                        "the connection's thread has either ended or is reading its next frame");
+                assertTrue(t.isAlive(), "the connection's thread did not end before its 1001 went out");
+            }
+            closer.join(10_000);
+            InputStream in = s.getInputStream();
+            assertEquals(1001, readClose(in), "going away, whole");
+            assertEquals(-1, in.read(), "and then the socket is closed");
+            Await.until(() -> ws.connections().isEmpty(), "the connection is gone");
+        } finally {
+            release.countDown();
+            ws.close();
+        }
+    }
+
+    /** Whether {@code t} is in {@code readMessages}, waiting on its socket. */
+    private static boolean reading(Thread t) {
+        StackTraceElement[] stack = t.getStackTrace();
+        boolean inLoop = false;
+        boolean onSocket = false;
+        for (StackTraceElement f : stack) {
+            inLoop |= f.getMethodName().equals("readMessages");
+            onSocket |= f.getClassName().contains("Socket");
+        }
+        return inLoop && onSocket;
+    }
+
     /** Regression: the upgrade request had no read timeout, so a client that never sent one held a thread forever. */
     @Test
     void aClientThatNeverUpgradesIsDropped() throws Exception {
@@ -179,6 +239,56 @@ class WebSocketServerTest {
             assertEquals(1002, readClose(in), "a protocol error");
             assertEquals(-1, in.read(), "and the connection ends");
             assertArrayEquals(new Object[0], received.toArray(), "no message was let through");
+        }
+    }
+
+    /**
+     * A client that goes in the middle of a frame's extended length: the connection ends, is no longer listed, and no
+     * message is passed on. No other test sets out to reach {@code readByte}'s end-of-stream failure.
+     */
+    @Test
+    void aClientThatGoesInsideAFrameHeaderIsDropped() throws Exception {
+        try (WebSocketServer ws = server(4, 10_000);
+                Socket s = socket(ws.port())) {
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+            OutputStream out = s.getOutputStream();
+            out.write(new byte[] {(byte) 0x81, (byte) (0x80 | 126), 0}); // one of the two length bytes
+            out.flush();
+            s.shutdownOutput();
+            assertEquals(-1, s.getInputStream().read(), "the server ends the connection");
+            Await.until(() -> ws.connections().isEmpty(), "the connection is no longer listed");
+            assertArrayEquals(new Object[0], received.toArray(), "no message was let through");
+        }
+    }
+
+    /**
+     * A handler that closes its connection while handling a message: the server reads no further frame from it and
+     * ends it. Before, only {@link #closeClosesTheClientsSockets} could reach this, and only when the server closed
+     * between two of a client's frames, so the package's line coverage went up and down between runs (PR #2086's CI).
+     */
+    @Test
+    void aConnectionItsHandlerClosedReadsNoFurther() throws Exception {
+        try (WebSocketServer ws = new WebSocketServer(
+                        0,
+                        h -> true,
+                        WebSocketServer.onMessage((c, text) -> {
+                            received.add(text);
+                            c.close(1000);
+                        }),
+                        4,
+                        10_000);
+                Socket s = socket(ws.port())) {
+            assertEquals("HTTP/1.1 101 Switching Protocols", upgrade(s, ""));
+            OutputStream out = s.getOutputStream();
+            byte[] bye = {(byte) 0x81, (byte) 0x83, 0, 0, 0, 0, 'b', 'y', 'e'}; // masked with zeros: as is
+            out.write(bye);
+            out.write(bye); // sent before the server could close: never read
+            out.flush();
+            InputStream in = s.getInputStream();
+            assertEquals(1000, readClose(in), "the handler's close");
+            assertEquals(-1, in.read(), "and the connection ends");
+            Await.until(() -> ws.connections().isEmpty(), "the connection is no longer listed");
+            assertArrayEquals(new Object[] {"bye"}, received.toArray(), "the second frame was not read");
         }
     }
 
