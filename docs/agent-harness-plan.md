@@ -317,3 +317,9 @@ for later: the sessions sidebar, worktree isolation, secret redaction, and
 newest first with search, reopen, rename and delete; shown by itself in a wide panel (the agent layout) and
 toggled from the header's clock. Left from the proposal: worktree isolation and concurrent chats, secret
 redaction, `run_shell` for remote projects.
+
+**Worktree chats (2026-12-06):** adl chose a worktree per window over tabs of chats in one panel. Agent: New Chat in
+Worktree… makes an `agent/<task>` worktree beside the repository, opens it in its own window in the agent layout and
+sends the task; the main window's Chats column lists those chats with their state and offers Merge into <branch>
+(commit, then merge) and Remove Worktree…. Its own PR. Left from the proposal: secret redaction, `run_shell` for
+remote projects.

@@ -574,6 +574,36 @@ final class GitBranchCoordinator {
                         tr("status.git.mergeFailed", name)));
     }
 
+    /** The branch checked out in this window's repository ("" when detached or unknown). */
+    String currentBranch() {
+        return nz(git().branchName());
+    }
+
+    /**
+     * Finishes an AI Agent chat that ran in the worktree {@code tree} on {@code branch}: commits everything changed
+     * there as {@code message} (nothing to commit is fine), then merges {@code branch} into {@code into}, the branch
+     * checked out at {@code root}, as Merge Branch does ({@link #merge}). A failed commit stops it, said like any Git
+     * failure.
+     */
+    void commitThenMerge(Path root, String into, Path tree, String branch, String message) {
+        if (root == null || tree == null || unsafe(branch)) {
+            return;
+        }
+        runTree(tree, new String[] {"add", "-A"}, added -> {
+            if (!added.ok()) {
+                fail(tr("status.git.agentCommitFailed", branch), added);
+                return;
+            }
+            runTree(tree, new String[] {"commit", "-m", message}, committed -> {
+                if (!committed.ok() && !nz(committed.out()).contains("nothing to commit")) {
+                    fail(tr("status.git.agentCommitFailed", branch), committed);
+                    return;
+                }
+                Platform.runLater(() -> merge(root, into, branch));
+            });
+        });
+    }
+
     /**
      * {@link #report} for a merge or rebase run with {@code --autostash}: when applying the stashed changes back
      * conflicted, git keeps them as a stash entry, and that is what the user must hear about — the Commit window

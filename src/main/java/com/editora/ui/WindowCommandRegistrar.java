@@ -1630,6 +1630,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("agent.selectClient", host.agentCoordinator()::pickAgentClient));
         host.registry().register(Command.of("agent.resumeSession", host.agentCoordinator()::resumeSessionPicker));
         host.registry().register(Command.of("agent.toggleChats", host.agentCoordinator()::toggleChats));
+        host.registry().register(Command.of("agent.newChatInWorktree", host.agentCoordinator()::newChatInWorktree));
         host.registry()
                 .register(Command.of(
                         "view.toggleAgent",
