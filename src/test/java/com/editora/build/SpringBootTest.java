@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpringBootTest {
@@ -96,5 +97,40 @@ class SpringBootTest {
 
         assertFalse(SpringBoot.inSpringBootProject(props), "a Spring Boot build above the repository is not its own");
         assertFalse(SpringBoot.inSpringBootProject(null));
+    }
+
+    @Test
+    void theAppsPortComesFromItsConfiguration(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "none set");
+        assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(null));
+
+        Files.writeString(
+                resources.resolve("application.yml"),
+                "spring:\n  application:\n    name: x\nserver:\n  address: 0.0.0.0\n  port: 9090\n");
+        assertEquals(9090, SpringBoot.serverPort(project), "YAML, under server:");
+
+        Files.writeString(
+                resources.resolve("application.properties"), "spring.application.name=x\nserver.port = 8181\n");
+        assertEquals(8181, SpringBoot.serverPort(project), ".properties first");
+
+        Files.writeString(resources.resolve("application.properties"), "server.port=${PORT:8081}\n");
+        assertEquals(9090, SpringBoot.serverPort(project), "a placeholder counts as none: the YAML's then");
+        Files.writeString(resources.resolve("application.properties"), "server.port=0\n");
+        Files.delete(resources.resolve("application.yml"));
+        assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "0 is a random port");
+    }
+
+    @Test
+    void aFilesProjectIsTheNearestFolderWithABuild(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("pom.xml"), "<project/>");
+        Path module = Files.createDirectories(dir.resolve("api"));
+        Files.writeString(module.resolve("build.gradle"), "");
+        Path file = Files.createDirectories(module.resolve("src/main/java")).resolve("A.java");
+        Files.writeString(file, "class A {}");
+
+        assertEquals(module.toAbsolutePath().normalize(), SpringBoot.projectRoot(file));
+        assertEquals(dir.toAbsolutePath().normalize(), SpringBoot.projectRoot(dir));
+        assertNull(SpringBoot.projectRoot(null));
     }
 }

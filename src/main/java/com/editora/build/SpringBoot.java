@@ -94,7 +94,68 @@ public final class SpringBoot {
         return false;
     }
 
+    /**
+     * The project folder of {@code file}: the nearest folder at or above it with a {@code pom.xml},
+     * {@code build.gradle} or {@code build.gradle.kts}, or null when there is none. Reads files: off the FX thread.
+     */
+    public static @Nullable Path projectRoot(@Nullable Path file) {
+        Path dir = file == null ? null : file.toAbsolutePath().normalize();
+        if (dir != null && !Files.isDirectory(dir)) {
+            dir = dir.getParent();
+        }
+        for (int level = 0; dir != null && level < MAX_LEVELS; level++, dir = dir.getParent()) {
+            for (String name : BUILD_FILES) {
+                if (Files.isRegularFile(dir.resolve(name))) {
+                    return dir;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The port a Spring Boot app listens on when its configuration names none. */
+    public static final int DEFAULT_PORT = 8080;
+
+    private static final java.util.regex.Pattern PROPERTIES_PORT =
+            java.util.regex.Pattern.compile("(?m)^\\s*server\\.port\\s*[=:]\\s*(\\d{1,5})\\s*$");
+
+    /** {@code server:} at the start of a line, then, indented under it, {@code port: N}. */
+    private static final java.util.regex.Pattern YAML_PORT = java.util.regex.Pattern.compile(
+            "(?m)^server:\\s*\\n(?:[ \\t]+[^\\n]*\\n)*?[ \\t]+port:\\s*(\\d{1,5})\\s*$");
+
+    /**
+     * The port {@code project}'s app listens on: {@code server.port} in its {@code src/main/resources/
+     * application.properties}, else in its {@code application.yml} or {@code .yaml}, else {@link #DEFAULT_PORT}. A
+     * literal number only: a {@code ${PORT:8081}} placeholder, or {@code 0} (a random port), counts as none. Reads
+     * files: call it off the FX thread.
+     */
+    public static int serverPort(@Nullable Path project) {
+        if (project == null) {
+            return DEFAULT_PORT;
+        }
+        Path resources = project.resolve("src/main/resources");
+        Integer port = portIn(readQuietly(resources.resolve("application.properties")), PROPERTIES_PORT);
+        for (String yaml : List.of("application.yml", "application.yaml")) {
+            if (port == null) {
+                port = portIn(readQuietly(resources.resolve(yaml)), YAML_PORT);
+            }
+        }
+        return port == null ? DEFAULT_PORT : port;
+    }
+
+    private static @Nullable Integer portIn(String text, java.util.regex.Pattern pattern) {
+        java.util.regex.Matcher m = pattern.matcher(text.replace("\r\n", "\n"));
+        if (!m.find()) {
+            return null;
+        }
+        int port = Integer.parseInt(m.group(1));
+        return port > 0 && port <= 65_535 ? port : null;
+    }
+
     private static String readQuietly(Path f) {
+        if (!Files.isRegularFile(f)) {
+            return "";
+        }
         try {
             return Files.readString(f);
         } catch (IOException | RuntimeException e) {

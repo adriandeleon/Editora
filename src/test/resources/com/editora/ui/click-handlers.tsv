@@ -146,3 +146,4 @@ com/editora/ui/WindowWelcome.java	removeBtn	addEventFilter	a Button (a Control)
 com/editora/ui/WorkspaceSymbolPopup.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/CollabCoordinator.java	mc.stage.getScene()	addEventFilter	the window: a key press or click stops Follow and does nothing else; the Follow toggle in the Collaboration tool window does the same
 com/editora/ui/CollabPanel.java	tree	setOnMouseClicked	a shared file double-clicked opens it; Enter and the row menu's Open do the same
+com/editora/ui/SpringBootPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
