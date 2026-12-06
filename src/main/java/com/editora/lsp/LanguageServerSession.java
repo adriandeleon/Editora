@@ -15,11 +15,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -51,8 +49,6 @@ import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
-
-import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.editora.install.WebServerInstall;
@@ -142,7 +138,6 @@ import org.eclipse.lsp4j.DocumentRangeFormattingParams;
 import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.DocumentSymbolCapabilities;
 import org.eclipse.lsp4j.DocumentSymbolParams;
-import org.eclipse.lsp4j.ExecuteCommandCapabilities;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.FileEvent;
@@ -290,6 +285,16 @@ final class LanguageServerSession implements LanguageClient {
     private static final Logger LOG = Logger.getLogger(LanguageServerSession.class.getName());
 
     private final String serverId;
+
+    /** What this session's server needs that the others do not ({@link ServerQuirks#forServer}, chosen once). */
+    private final ServerQuirks quirks;
+
+    /** What this session does with JDT LS's JSON-RPC extensions, whoever its server is. */
+    private final JdtlsExtensions jdtls = new JdtlsExtensions(this);
+
+    /** What this session does with Metals' JSON-RPC extensions, whoever its server is. */
+    private final MetalsExtensions metals = new MetalsExtensions(this);
+
     private volatile List<String> command;
     /** {@link #command} as configured, before {@code configureStart} resolves it. */
     private final List<String> specCommand;
@@ -331,9 +336,6 @@ final class LanguageServerSession implements LanguageClient {
     private final Map<String, String> shadows = new ConcurrentHashMap<>();
     /** Incremental sends since the last full resync, per document (the divergence safety net, #678). */
     private final Map<String, Integer> sendsSinceResync = new ConcurrentHashMap<>();
-    /** Active JDT legacy progress ids; intermediate reports are intentionally coalesced like standard
-     *  {@code $/progress} reports so a cold import cannot flood the FX queue. */
-    private final Set<String> jdtProgressIds = ConcurrentHashMap.newKeySet();
 
     /** Every {@code RESYNC_EVERY}-th change goes out as a full-text event even under incremental sync — a
      *  cheap safety net: if shadow and server ever diverged, every later delta would corrupt the server's
@@ -349,7 +351,7 @@ final class LanguageServerSession implements LanguageClient {
     private volatile @Nullable LanguageServer server;
 
     /** The server proxy; set by {@link #start()} before anything is sent and never cleared. */
-    private LanguageServer server() {
+    LanguageServer server() {
         LanguageServer s = server;
         if (s == null) {
             throw new IllegalStateException("language server not started");
@@ -368,8 +370,64 @@ final class LanguageServerSession implements LanguageClient {
      *  later crash so the manager can safely discard only an unusable jdtls cache. */
     private volatile boolean initializedOnce;
 
+    /** Whether the clients have been told this session died ({@link #markDead} runs their callbacks once). */
     private final AtomicBoolean deadReported = new AtomicBoolean();
-    private volatile boolean disposed;
+
+    /**
+     * Where a session is in its life. It only moves forward ({@code STARTING → READY → DEAD → DISPOSED}, steps may be
+     * skipped), and only in {@link #moveTo}: whether a session is dead or disposed is decided there and nowhere else.
+     * {@link #isInitialized()} stays the handshake's own flag (a disposed session that was ready still reads
+     * initialized, which {@link #dispose()} needs to shut it down the way the protocol asks).
+     */
+    enum Phase {
+        /** Made, its {@code initialize} not answered yet. */
+        STARTING,
+        /** Answered {@code initialize}: serves requests. */
+        READY,
+        /** Died on its own (crash, failed handshake) and was not disposed first. */
+        DEAD,
+        /** Torn down by {@link #dispose()}; final. */
+        DISPOSED
+    }
+
+    private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.STARTING);
+
+    /**
+     * The one transition of {@link #phase}: moves to {@code next} when that is forward of where the session is,
+     * atomically; a move back or sideways is ignored. Returns whether it moved.
+     */
+    private boolean moveTo(Phase next) {
+        while (true) {
+            Phase now = phase.get();
+            if (now.ordinal() >= next.ordinal()) {
+                return false;
+            }
+            if (phase.compareAndSet(now, next)) {
+                return true;
+            }
+        }
+    }
+
+    /** Where this session is in its life (see {@link Phase}). */
+    Phase phase() {
+        return phase.get();
+    }
+
+    /** Whether this session can never serve again: it died, or it was disposed. */
+    boolean ended() {
+        return phase.get().ordinal() >= Phase.DEAD.ordinal();
+    }
+
+    /**
+     * Completes once this session's server process has gone, or once it is certain none will be forked: start()
+     * returned without one, or the session was disposed before start() began. Never while a fork may still come,
+     * so a replacement waiting on it cannot start on a workspace that process is about to lock (L8).
+     */
+    private final CompletableFuture<Void> exited = new CompletableFuture<>();
+
+    /** Set (under {@code this}) when {@link #start()} has begun: from then on, start() completes {@link #exited}. */
+    private boolean startBegun;
+
     /** Set when {@link #start()} threw before the server was up (not when it was disposed meanwhile). */
     private volatile boolean startFailed;
 
@@ -441,13 +499,13 @@ final class LanguageServerSession implements LanguageClient {
     /** Asks the user {@code question}, holding back request timeouts until it is answered. */
     // The set holds these very futures: identity is the equality meant, and CompletableFuture's is identity.
     @SuppressWarnings("UndefinedEquals")
-    private <T> CompletableFuture<T> asking(CompletableFuture<T> question) {
+    <T> CompletableFuture<T> asking(CompletableFuture<T> question) {
         openQuestions.add(question);
         question.whenComplete((answer, error) -> {
             questionAnsweredAt = System.nanoTime();
             openQuestions.remove(question);
         });
-        if (disposed) {
+        if (isDisposed()) {
             closeQuestions();
         }
         return question;
@@ -464,7 +522,7 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** Takes down every open question: what it asked for is gone (the request ended, or the server did). */
-    private void closeQuestions() {
+    void closeQuestions() {
         for (CompletableFuture<?> question : List.copyOf(openQuestions)) {
             question.cancel(false);
         }
@@ -518,7 +576,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         inFlight.add(request);
         request.whenComplete((result, error) -> inFlight.remove(request));
-        if (disposed || deadReported.get()) {
+        if (ended()) {
             failInFlight(); // lost the race with markDead()/dispose(): nobody else will settle it
         }
         return request;
@@ -628,7 +686,7 @@ final class LanguageServerSession implements LanguageClient {
             return;
         }
         if (timeoutsInARow.incrementAndGet() >= NOT_RESPONDING_AFTER
-                && !disposed
+                && !isDisposed()
                 && saidNotResponding.compareAndSet(false, true)) {
             LOG.warning(
                     () -> serverId + " is not responding: " + NOT_RESPONDING_AFTER + " requests in a row timed out");
@@ -639,7 +697,7 @@ final class LanguageServerSession implements LanguageClient {
     /** The server answered a request: a "not responding" said before is taken back. */
     void requestAnswered() {
         timeoutsInARow.set(0);
-        if (saidNotResponding.compareAndSet(true, false) && !disposed) {
+        if (saidNotResponding.compareAndSet(true, false) && !isDisposed()) {
             onStatus.accept("Message", Messages.tr("lsp.status.respondingAgain"));
         }
     }
@@ -649,12 +707,12 @@ final class LanguageServerSession implements LanguageClient {
      * jdtls's progress report) it began and has not ended — gopls loading, rust-analyzer indexing, Metals importing.
      */
     boolean busy() {
-        return stillImporting() || !openProgress.isEmpty() || !jdtProgressIds.isEmpty() || metalsSpinning;
+        return stillImporting() || !openProgress.isEmpty() || jdtls.progressOpen() || metals.spinning();
     }
 
     /** Whether the server reports work in progress it began and has not ended (indexing, importing, a build). */
     boolean reportsWork() {
-        return !openProgress.isEmpty() || !jdtProgressIds.isEmpty() || metalsSpinning;
+        return !openProgress.isEmpty() || jdtls.progressOpen() || metals.spinning();
     }
 
     /**
@@ -663,7 +721,7 @@ final class LanguageServerSession implements LanguageClient {
      */
     void forgetUnendedProgress() {
         openProgress.clear();
-        jdtProgressIds.clear();
+        jdtls.forgetOpenProgress();
     }
 
     /** The {@code $/progress} tokens begun and not yet ended. */
@@ -681,6 +739,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Test seam: the handshake is done, so a request's timeout counts toward "not responding". */
     void initializedForTest() {
         initialized = true;
+        moveTo(Phase.READY);
     }
 
     /** Whether this session has been reported as not responding (Doctor, tests). */
@@ -745,7 +804,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Adds another window's client; false when this session can no longer serve one (disposed or dead). */
     boolean attach(Client client) {
         synchronized (clients) {
-            if (disposed || deadReported.get()) {
+            if (ended()) {
                 return false;
             }
             clients.add(client);
@@ -771,7 +830,7 @@ final class LanguageServerSession implements LanguageClient {
      * not when the process exits (an in-process server has none), so theirs reopen on a new one.
      */
     void reportEndedForAll() {
-        if (disposed) {
+        if (isDisposed()) {
             markDead();
         }
     }
@@ -802,7 +861,8 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** The window UI a question goes to: the routed client's, else any client's. */
-    private @Nullable LspClientUi clientUi() {
+    @Nullable
+    LspClientUi clientUi() {
         LspClientUi ui = routed().ui;
         if (ui != null) {
             return ui;
@@ -833,6 +893,7 @@ final class LanguageServerSession implements LanguageClient {
             BiConsumer<String, String> onStatus,
             @Nullable Object initializationOptions) {
         this.serverId = spec.serverId();
+        this.quirks = ServerQuirks.forServer(serverId);
         this.command = spec.command();
         this.specCommand = spec.command();
         this.root = root;
@@ -854,7 +915,7 @@ final class LanguageServerSession implements LanguageClient {
             }
         };
         this.onStatus = (type, message) -> {
-            if (!disposed) {
+            if (!isDisposed()) {
                 sink.accept(type, message);
             } else if ("Error".equals(type) || "ProgressEnd".equals(type)) {
                 sink.accept(type, null); // still allowed to stop a loading bar, never to start one or speak
@@ -891,8 +952,20 @@ final class LanguageServerSession implements LanguageClient {
      * {@code synchronized} and a post-fork {@link #disposed} guard covers a dispose that races the fork.
      */
     boolean start() {
+        synchronized (this) {
+            if (isDisposed()) {
+                exited.complete(null); // disposed before the fork: none will come
+                return false;
+            }
+            startBegun = true;
+        }
+        boolean forked = false;
         startedMillis = System.currentTimeMillis();
         try {
+            Runnable beforeFork = beforeForkForTest;
+            if (beforeFork != null) {
+                beforeFork.run();
+            }
             ExecTarget target = ExecTargets.forPath(root);
             targetId = target.id();
             if (!target.isLocal()) {
@@ -915,7 +988,12 @@ final class LanguageServerSession implements LanguageClient {
                 pb.command(JavaServerEnvironment.configure(serverId, pb.command(), pb.environment()));
                 process = BusyExecutable.start(pb);
             }
-            if (disposed) {
+            Process forkedProcess = process;
+            if (forkedProcess != null) {
+                forked = true;
+                forkedProcess.onExit().whenComplete((done, error) -> exited.complete(null));
+            }
+            if (isDisposed()) {
                 // The session was disposed while we were forking (e.g. the window closed) — kill the just-forked
                 // process and bail rather than leave it running orphaned.
                 ProcessRegistry.killTree(process);
@@ -942,19 +1020,26 @@ final class LanguageServerSession implements LanguageClient {
             drainStderr(process);
             connect(process.getInputStream(), process.getOutputStream(), "lsp-writer-" + command.get(0));
             openProgress.clear(); // the last process's work ended with it
-            jdtProgressIds.clear();
-            metalsSpinning = false;
+            jdtls.processStarted();
+            metals.processStarted();
             onStatus.accept("Launching", null); // a new process: the UI forgets what the last one said
             sendInitialize();
             return true;
         } catch (Exception e) {
             LOG.log(Level.WARNING, "Failed to start language server " + command, e);
             onStatus.accept("Error", "Failed to start language server: " + e.getMessage());
-            startFailed = !disposed; // a dispose during the fork is a teardown, not a failure
+            startFailed = !isDisposed(); // a dispose during the fork is a teardown, not a failure
             dispose();
             return false;
+        } finally {
+            if (!forked) {
+                exited.complete(null); // start() is over and forked nothing
+            }
         }
     }
+
+    /** TEST SEAM — run by {@link #start()} once it has begun, just before the fork (null in production). */
+    volatile @Nullable Runnable beforeForkForTest;
 
     /**
      * Reads {@code p}'s stderr to EOF on a daemon thread so the OS pipe never fills (which would block the
@@ -1127,6 +1212,7 @@ final class LanguageServerSession implements LanguageClient {
                         toRun.forEach(p -> p.action().run());
                         initialized = true;
                         initializedOnce = true;
+                        moveTo(Phase.READY);
                     }
                     // Signal the UI that the handshake completed so the status-bar loading bar stops. The
                     // jdtls-specific language/status notification (handled below) only fires for JDT LS and only
@@ -1222,14 +1308,7 @@ final class LanguageServerSession implements LanguageClient {
      */
     static ClientCapabilities clientCapabilities(@Nullable String serverId) {
         ClientCapabilities cc = clientCapabilities();
-        if (XmlServerSettings.isLemminx(serverId)) { // the pom server is lemminx too
-            cc.getWorkspace().setExecuteCommand(new ExecuteCommandCapabilities(true));
-        } else if (SpringBootServer.SERVER_ID.equals(serverId)) {
-            // The Spring Boot server installs its command handlers (the project's structure, the .properties ⇄ YAML
-            // conversions) only for a client that declares workspace/executeCommand; without it each one fails as
-            // unsupported. Static: it lists them in its executeCommandProvider.
-            cc.getWorkspace().setExecuteCommand(new ExecuteCommandCapabilities(false));
-        }
+        ServerQuirks.forServer(serverId).adjustClientCapabilities(cc); // lemminx's and Spring Boot's commands
         return cc;
     }
 
@@ -1442,15 +1521,15 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /**
-     * Whether jdtls should format as you type ({@code java.format.onType.enabled}), mirroring
-     * {@code Settings.lspOnTypeFormatting}. jdtls registers its on-type formatting provider dynamically and
-     * only while this preference is on, so without it the feature is dead for Java however the editor's own
-     * gate is set.
+     * Every server's settings the manager hands this session ({@link SessionSettings}); what this server is sent of
+     * them is its {@link #quirks}' business.
      */
-    private volatile boolean javaOnTypeFormatting;
+    private final SessionSettings settings = new SessionSettings();
 
-    /** bash-language-server's {@code bashIde} section for this session (null until the manager sets it). */
-    private volatile @Nullable BashIdeConfig bashIde;
+    /** See {@link #settings}. */
+    SessionSettings settings() {
+        return settings;
+    }
 
     /**
      * Sets the {@code bashIde} section this session answers and pushes. A server that runs elsewhere — another
@@ -1461,12 +1540,8 @@ final class LanguageServerSession implements LanguageClient {
      */
     void setBashIde(@Nullable BashIdeConfig config) {
         BashIdeConfig next = config == null || ExecTargets.runsHere(root) ? config : config.forRemote();
-        boolean changed = !Objects.equals(bashIde, next);
-        bashIde = next;
-        if (changed && "bash".equals(serverId) && ready()) {
-            pushConfiguration();
-            // 5.6 re-lints only the document it heard of last; every other tab kept what the old settings said (B8)
-            resyncOpenDocuments();
+        if (settings.setBashIde(next)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.BASH_IDE);
         }
     }
 
@@ -1478,20 +1553,18 @@ final class LanguageServerSession implements LanguageClient {
         clientThread = thread;
     }
 
-    /** Whether the Bash server's first {@code workspace/configuration} has been answered. */
-    private final AtomicBoolean configuredOnce = new AtomicBoolean();
+    /** See {@link #clientThread}. */
+    Executor clientThread() {
+        return clientThread;
+    }
 
     /**
      * The server's {@code workspace/configuration} request has been answered (on the reader thread, the answer
-     * already queued for the writer). bash-language-server lints nothing that arrives before it has that answer
-     * and then only the document it heard of last, so every tab opened while it started — a restored session,
-     * several files opened at once, a restart — showed no problems until it was edited. Each
-     * open document is sent again, unchanged, which the server lints like any change.
+     * already queued for the writer): the Bash server then wants every open document again
+     * ({@link BashQuirks#configurationAnswered}).
      */
     void configurationAnswered() {
-        if (BashShims.isBash(serverId) && configuredOnce.compareAndSet(false, true)) {
-            clientThread.execute(this::resyncOpenDocuments);
-        }
+        quirks.configurationAnswered(this);
     }
 
     /** Re-sends every open document's text, unchanged, under a new version: the server analyses it again. */
@@ -1526,73 +1599,45 @@ final class LanguageServerSession implements LanguageClient {
         return effectiveBashIde().sentExplainshellEndpoint();
     }
 
-    /**
-     * The {@code bashIde} section this session sends: what it was given (else the server's defaults), with
-     * background analysis off when the workspace is a folder nobody should walk — home, the temp folder or a
-     * filesystem root, which is what a loose {@code ~/.bashrc} or {@code /tmp/x.sh} gets as its root.
-     */
-    private BashIdeConfig effectiveBashIde() {
-        BashIdeConfig base = bashIde == null ? BashIdeConfig.defaults() : bashIde;
-        return RootResolver.isBroadRoot(root) ? base.withBackgroundAnalysisMaxFiles(0) : base;
+    /** The {@code bashIde} section this session sends ({@link SessionSettings#effectiveBashIde}). */
+    BashIdeConfig effectiveBashIde() {
+        return settings.effectiveBashIde(root);
     }
-
-    /** The Python interpreter this session's Pyright analyses with (null = the server's own choice). */
-    private volatile @Nullable String pythonPath;
 
     /**
      * Sets the interpreter a Python server is told about ({@code python.pythonPath}); a running server gets the
      * change pushed, re-reads its configuration and re-resolves every import against the new environment.
      */
     void setPythonPath(@Nullable String path) {
-        String next = path == null || path.isBlank() ? null : path;
-        boolean changed = !Objects.equals(pythonPath, next);
-        pythonPath = next;
-        if (changed && "python".equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setPythonPath(path)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.PYTHON);
         }
     }
 
-    /** Whether this Python session checks its whole project, not only the open files. */
-    private volatile boolean pythonWorkspaceDiagnostics;
-
-    /** Sets {@link #pythonWorkspaceDiagnostics}; a running Python server is pushed the change. */
+    /** Sets whether this Python session checks its whole project; a running Python server is pushed the change. */
     void setPythonWorkspaceDiagnostics(boolean workspace) {
-        boolean changed = pythonWorkspaceDiagnostics != workspace;
-        pythonWorkspaceDiagnostics = workspace;
-        if (changed && "python".equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setPythonWorkspaceDiagnostics(workspace)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.PYTHON);
         }
     }
 
     /** The interpreter last given to this session (null = none). */
     @Nullable
     String pythonPath() {
-        return pythonPath;
+        return settings.pythonPath();
     }
 
-    /** jdtls's {@code java.cleanup.actions}: the clean-ups {@code java/cleanup} runs (Settings → Java clean-ups). */
-    private volatile List<String> javaCleanups = List.of();
-
-    /** jdtls's {@code java.completion.filteredTypes}: types never offered or imported (Settings → Java). */
-    private volatile List<String> javaFilteredTypes = LspServerSettings.FILTERED_TYPES;
-
-    /** Sets {@link #javaFilteredTypes} and, for a running Java server, pushes them. */
+    /** Sets jdtls's filtered types and, for a running Java server, pushes them. */
     void setJavaFilteredTypes(List<String> types) {
-        List<String> next = types == null ? List.of() : List.copyOf(types);
-        boolean changed = !next.equals(javaFilteredTypes);
-        javaFilteredTypes = next;
-        if (changed && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setJavaFilteredTypes(types)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
         }
     }
 
-    /** Sets {@link #javaCleanups} and, for a running Java server, pushes them. */
+    /** Sets jdtls's clean-ups and, for a running Java server, pushes them. */
     void setJavaCleanups(List<String> cleanups) {
-        List<String> next = cleanups == null ? List.of() : List.copyOf(cleanups);
-        boolean changed = !next.equals(javaCleanups);
-        javaCleanups = next;
-        if (changed && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setJavaCleanups(cleanups)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
         }
     }
 
@@ -1601,17 +1646,8 @@ final class LanguageServerSession implements LanguageClient {
      * Organize Imports and Format follow it without a restart.
      */
     void refreshProjectSettings() {
-        if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
-        }
+        quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
     }
-
-    /**
-     * jdtls's {@code java.configuration.runtimes} (with its default JDK), sent in every settings push: a push
-     * without them left the start's, so a changed Default JDK never reached a running jdtls (Java debug review 2,
-     * B102). Empty: none known (not a Java server).
-     */
-    private volatile List<Map<String, Object>> javaRuntimes = List.of();
 
     /**
      * Whether this jdtls started on a folder that is not trusted, so its Maven and Gradle imports are off (see
@@ -1651,155 +1687,68 @@ final class LanguageServerSession implements LanguageClient {
         return buildNotLoaded;
     }
 
-    /** {@link #javaRuntimes}: the JDKs jdtls was told about, the default one marked. */
+    /** The JDKs jdtls was told about, the default one marked ({@link SessionSettings#javaRuntimes}). */
     List<Map<String, Object>> javaRuntimes() {
-        return javaRuntimes;
+        return settings.javaRuntimes();
     }
 
-    /** Sets {@link #javaRuntimes} and, for a running Java server, pushes them when they changed. */
+    /** Sets jdtls's JDKs and, for a running Java server, pushes them when they changed. */
     void setJavaRuntimes(List<Map<String, Object>> runtimes) {
-        List<Map<String, Object>> next = runtimes == null ? List.of() : List.copyOf(runtimes);
-        boolean changed = !next.equals(javaRuntimes);
-        javaRuntimes = next;
-        if (changed && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setJavaRuntimes(runtimes)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
         }
     }
 
-    /** Whether jdtls downloads every dependency's sources at import (Maven and Gradle). */
-    private volatile boolean javaDownloadSources;
-
-    /** Sets {@link #javaDownloadSources} and, for a running Java server, pushes it. */
+    /** Sets whether jdtls downloads every dependency's sources and, for a running Java server, pushes it. */
     void setJavaDownloadSources(boolean enabled) {
-        boolean changed = javaDownloadSources != enabled;
-        javaDownloadSources = enabled;
-        if (changed && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setJavaDownloadSources(enabled)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
         }
     }
 
-    /** Sets {@link #javaOnTypeFormatting} and, for a running Java server, pushes the changed preference. */
+    /** Sets whether jdtls formats as you type and, for a running Java server, pushes the changed preference. */
     void setJavaOnTypeFormatting(boolean enabled) {
-        boolean changed = javaOnTypeFormatting != enabled;
-        javaOnTypeFormatting = enabled;
-        if (changed && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setJavaOnTypeFormatting(enabled)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.JAVA);
         }
     }
 
     /**
-     * Pushes this server's own settings via workspace/didChangeConfiguration. A server Editora has no
-     * settings for is sent nothing — see {@link LspServerSettings}.
+     * Pushes this server's own settings via workspace/didChangeConfiguration ({@link ServerQuirks#settingsPush}). A
+     * server Editora has no settings for is sent nothing — see {@link LspServerSettings}.
      */
-    private void pushConfiguration() {
-        if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && onFxThread()) {
-            // jdtls's settings carry the project's style, read from its build file, formatter profile and
-            // .editorconfig: read and pushed on a thread of its own, in order (PERF-01, Pauta 6.2.0).
-            JAVA_STYLE.execute(this::pushConfiguration);
+    void pushConfiguration() {
+        if (quirks.pushElsewhere(this::pushConfiguration)) {
             return;
         }
-        Map<String, Object> settings = TypeScriptServer.SERVER_ID.equals(serverId)
-                ? typeScriptSettings
-                : LspServerSettings.push(
-                        serverId, javaOnTypeFormatting, effectiveBashIde(), pythonPath, pythonWorkspaceDiagnostics);
-        Map<String, Object> xml = xmlSettings;
-        if (xml != null && XmlServerSettings.isLemminx(serverId)) {
-            settings = Map.of(XmlServerSettings.SECTION, xml); // lemminx's own; for a pom, with lemminx-maven's
-        }
-        if (HtmlServerSettings.SERVER_ID.equals(serverId)) {
-            settings = htmlSettings.push(); // VS Code's defaults and the user's; the server re-asks per document
-        }
-        if (settings == null) {
+        Map<String, Object> pushed = quirks.settingsPush(this);
+        if (pushed == null) {
             return;
-        }
-        if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && settings.get("java") instanceof Map<?, ?> javaMap) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> own = (Map<String, Object>) javaMap;
-            Map<String, Object> merged = JavaProjectSettings.merge(
-                    own,
-                    JavaProjectSettings.withJdtlsDefaults(
-                            JavaProjectSettings.forRoot(root, uris == WireUris.LOCAL ? null : uris::toWire)));
-            // The clean-ups java/cleanup runs; never jdtls's own on-save switch (Editora runs them after a save).
-            merged.put("cleanup", Map.of("actions", javaCleanups));
-            Map<String, Object> completion = new HashMap<>();
-            if (merged.get("completion") instanceof Map<?, ?> c) {
-                c.forEach((k, v) -> completion.put(String.valueOf(k), v));
-            }
-            completion.put("filteredTypes", javaFilteredTypes);
-            merged.put("completion", completion);
-            JavaLibrarySources.into(merged, javaDownloadSources);
-            merged = ServerInitOptions.withRuntimes(merged, javaRuntimes); // the JDKs, and which one is the default
-            if (buildImportsOff) {
-                merged = UntrustedBuilds.withImportsOff(merged); // an untrusted folder's build stays unloaded
-            }
-            settings = Map.of("java", merged); // the project's own style, and the chosen clean-ups
         }
         try {
             server().getWorkspaceService()
-                    .didChangeConfiguration(new DidChangeConfigurationParams(Objects.requireNonNull(frozen(settings))));
+                    .didChangeConfiguration(new DidChangeConfigurationParams(Objects.requireNonNull(frozen(pushed))));
         } catch (RuntimeException e) {
             LOG.log(Level.FINE, "didChangeConfiguration failed", e);
         }
     }
 
-    /** Where a Java server's settings push reads the project's style: one thread, so pushes stay in order. */
-    private static final ExecutorService JAVA_STYLE = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("java-style").factory());
-
-    private static boolean onFxThread() {
-        try {
-            return Platform.isFxApplicationThread();
-        } catch (RuntimeException | LinkageError e) {
-            return false;
-        }
-    }
-
-    /** The poms this session's lemminx-maven was told to leave out of its workspace, by wire URI. */
-    private final Map<String, Path> leftOutOfWorkspace = new ConcurrentHashMap<>();
-
     /**
-     * Takes {@code poms} (pom files by wire URI) out of the server's workspace: a
-     * {@code workspace/didChangeWorkspaceFolders} that removes each file, which lemminx-maven applies to every
-     * workspace pom under the removed path — so to that one pom. Returns the ones newly left out: none while the
-     * server is not ready, when nothing can be sent (E Gaps). They stay out for this session: lemminx-maven
-     * never rebuilds a closed pom, so one put back would bring its failed build back with it.
+     * Takes {@code poms} (pom files by wire URI) out of a pom server's workspace
+     * ({@link MavenPomQuirks#leaveOutOfWorkspace}); none for any other server.
      */
     List<Path> leaveOutOfWorkspace(Map<String, Path> poms) {
-        if (!ready()) {
-            return List.of();
-        }
-        Map<String, Path> fresh = new LinkedHashMap<>();
-        poms.forEach((uri, pom) -> {
-            if (!leftOutOfWorkspace.containsKey(uri)) {
-                fresh.put(uri, pom);
-            }
-        });
-        if (fresh.isEmpty()) {
-            return List.of();
-        }
-        try {
-            server().getWorkspaceService()
-                    .didChangeWorkspaceFolders(new DidChangeWorkspaceFoldersParams(new WorkspaceFoldersChangeEvent(
-                            List.of(),
-                            fresh.keySet().stream()
-                                    .map(u -> new WorkspaceFolder(u, u.substring(u.lastIndexOf('/') + 1)))
-                                    .toList())));
-        } catch (RuntimeException e) {
-            LOG.log(Level.FINE, "didChangeWorkspaceFolders failed", e);
-            return List.of();
-        }
-        leftOutOfWorkspace.putAll(fresh);
-        return List.copyOf(fresh.values());
+        return quirks instanceof MavenPomQuirks pom ? pom.leaveOutOfWorkspace(this, poms) : List.of();
     }
 
     /** Whether {@code uri} (a wire URI) was left out of this session's workspace ({@link #leaveOutOfWorkspace}). */
     boolean leftOutOfWorkspace(String uri) {
-        return leftOutOfWorkspace.containsKey(uri);
+        return quirks instanceof MavenPomQuirks pom && pom.leftOutOfWorkspace(uri);
     }
 
     /** Every pom left out of this session's workspace ({@link #leaveOutOfWorkspace}). */
     List<Path> leftOutOfWorkspace() {
-        return List.copyOf(leftOutOfWorkspace.values());
+        return quirks instanceof MavenPomQuirks pom ? pom.leftOutOfWorkspace() : List.of();
     }
 
     /**
@@ -1853,53 +1802,37 @@ final class LanguageServerSession implements LanguageClient {
                 && message.contains("internalCollectWorkspaceArtifacts");
     }
 
-    /** lemminx's {@code xml} object for this session's root ({@link XmlServerSettings#section}; null: none yet). */
-    private volatile java.util.@Nullable Map<String, Object> xmlSettings;
-
     /** Sets lemminx's {@code xml} object; a running XML server gets it pushed when it changed. */
-    void setXmlSettings(Map<String, Object> settings) {
-        boolean changed = !Objects.equals(xmlSettings, settings);
-        xmlSettings = settings;
-        if (changed && XmlServerSettings.isLemminx(serverId) && ready()) {
-            pushConfiguration();
+    void setXmlSettings(Map<String, Object> xml) {
+        if (settings.setXmlSettings(xml)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.XML);
         }
     }
 
     /** The {@code xml} object this session was last given (null: none). */
     java.util.@Nullable Map<String, Object> xmlSettings() {
-        return xmlSettings;
+        return settings.xmlSettings();
     }
-
-    /** The HTML server's settings for this session's root ({@link HtmlServerSettings}). */
-    private volatile HtmlServerSettings htmlSettings = HtmlServerSettings.defaults();
 
     /**
      * Sets the HTML server's settings; a running HTML server gets them pushed when they changed, which makes it drop
      * every document's cached answer and ask again (D3: the auto-close switch takes effect at once).
      */
-    void setHtmlSettings(@Nullable HtmlServerSettings settings) {
-        HtmlServerSettings next = settings == null ? HtmlServerSettings.defaults() : settings;
-        boolean changed = !next.equals(htmlSettings);
-        htmlSettings = next;
-        if (changed && HtmlServerSettings.SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+    void setHtmlSettings(@Nullable HtmlServerSettings html) {
+        if (settings.setHtmlSettings(html)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.HTML);
         }
     }
 
     /** The HTML server's settings this session was last given (the defaults until then). */
     HtmlServerSettings htmlSettings() {
-        return htmlSettings;
+        return settings.htmlSettings();
     }
 
-    /** typescript-language-server's {@code javascript}/{@code typescript} settings (null: none to send). */
-    private volatile java.util.@Nullable Map<String, Object> typeScriptSettings;
-
     /** Sets the TypeScript settings ({@link TypeScriptServer#settings}); a running server gets them pushed. */
-    void setTypeScriptSettings(Map<String, Object> settings) {
-        boolean changed = !Objects.equals(typeScriptSettings, settings);
-        typeScriptSettings = settings;
-        if (changed && TypeScriptServer.SERVER_ID.equals(serverId) && ready()) {
-            pushConfiguration();
+    void setTypeScriptSettings(Map<String, Object> typeScript) {
+        if (settings.setTypeScriptSettings(typeScript)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.TYPESCRIPT);
         }
     }
 
@@ -1912,7 +1845,8 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** The first answer any window gives for a document's indentation. */
-    private @Nullable FormattingIndent indentForUri(@Nullable String uri) {
+    @Nullable
+    FormattingIndent indentForUri(@Nullable String uri) {
         if (uri == null) {
             return null;
         }
@@ -2127,6 +2061,7 @@ final class LanguageServerSession implements LanguageClient {
             toRun.forEach(p -> p.action().run());
             initialized = true;
             initializedOnce = true;
+            moveTo(Phase.READY);
         }
     }
 
@@ -2158,9 +2093,6 @@ final class LanguageServerSession implements LanguageClient {
 
     /** Whether {@code initialize} has gone out with {@link #folders}: a later change is a notification. Guarded. */
     private boolean foldersAnnounced;
-
-    /** The interpreter each joined Python folder analyses with ("" = none found), by normalized folder. */
-    private final Map<Path, String> folderPythonPaths = new ConcurrentHashMap<>();
 
     /** Per server and command: whether its last session took workspace-folder changes (see {@link #knownMultiRoot}). */
     private static final Map<String, Boolean> MULTI_ROOT_SEEN = new ConcurrentHashMap<>();
@@ -2228,7 +2160,7 @@ final class LanguageServerSession implements LanguageClient {
                 return false;
             }
             folders.remove(at);
-            folderPythonPaths.remove(folder.toAbsolutePath().normalize());
+            settings.forgetFolderPythonPath(folder.toAbsolutePath().normalize());
             if (!foldersAnnounced) {
                 return true;
             }
@@ -2238,7 +2170,7 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void sendFolderChange(List<Path> added, List<Path> removed) {
-        if (disposed) {
+        if (isDisposed()) {
             return;
         }
         try {
@@ -2313,25 +2245,22 @@ final class LanguageServerSession implements LanguageClient {
      * so it asks again.
      */
     void setFolderPythonPath(Path folder, @Nullable String path) {
-        Path key = folder.toAbsolutePath().normalize();
-        String next = path == null || path.isBlank() ? "" : path;
-        String prev = folderPythonPaths.put(key, next);
-        if (!next.equals(prev) && "python".equals(serverId) && ready()) {
-            pushConfiguration();
+        if (settings.setFolderPythonPath(folder.toAbsolutePath().normalize(), path)) {
+            quirks.settingChanged(this, ServerQuirks.Setting.PYTHON);
         }
     }
 
     /**
-     * The interpreter for the folder that holds {@code file}: a joined folder's own, else {@link #pythonPath}
+     * The interpreter for the folder that holds {@code file}: a joined folder's own, else {@link #pythonPath()}
      * (this session's first root's, and what a file in no folder gets).
      */
     @Nullable
     String pythonPathFor(@Nullable Path file) {
         Path folder = folderHolding(file);
         if (folder == null || folder.equals(root.toAbsolutePath().normalize())) {
-            return pythonPath;
+            return settings.pythonPath();
         }
-        String own = folderPythonPaths.get(folder);
+        String own = settings.folderPythonPath(folder);
         return own == null || own.isEmpty() ? null : own;
     }
 
@@ -2351,11 +2280,12 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void markDead() {
+        moveTo(Phase.DEAD); // ignored on a disposed session, which stays DISPOSED
         if (deadReported.compareAndSet(false, true)) {
             initialized = false;
             failPending(new IllegalStateException("language server stopped"));
             failInFlight();
-            if (!disposed) {
+            if (!isDisposed()) {
                 // The server died on its own (crash, OOM-kill, instant startup death) — not a deliberate
                 // dispose(). Stop the status-bar loading bar NOW: for a process that dies before initialize
                 // resolves, the only other exit used to be the 60 s handshake timeout, so the bar spun for a
@@ -2371,7 +2301,7 @@ final class LanguageServerSession implements LanguageClient {
     /** Whether {@link #dispose()} ran — i.e. this session was torn down deliberately. A dead session that was
      *  never disposed died on its own (crash / failed handshake), which is what the auto-restart keys on. */
     boolean isDisposed() {
-        return disposed;
+        return phase.get() == Phase.DISPOSED;
     }
 
     /** Whether {@link #start()} failed on its own — the command could not be run, or a remote host's
@@ -2387,7 +2317,7 @@ final class LanguageServerSession implements LanguageClient {
 
     /** True while the session can actually serve a request — initialized AND its process still alive. */
     boolean isLive() {
-        return initialized && !disposed && process != null && process.isAlive();
+        return initialized && !isDisposed() && process != null && process.isAlive();
     }
 
     private void whenReady(Runnable action) {
@@ -2408,12 +2338,12 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private void whenReady(@Nullable String collapseKey, Runnable action, Runnable onUnavailable) {
-        if (disposed || deadReported.get()) { // a dead session never initializes again: do not queue for it
+        if (ended()) { // a dead session never initializes again: do not queue for it
             onUnavailable.run();
             return;
         }
         synchronized (this) {
-            if (disposed) {
+            if (isDisposed()) {
                 onUnavailable.run();
                 return;
             }
@@ -2751,8 +2681,25 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** The text last sent for the document the server calls {@code wireUri}, or null when it is not open. */
-    private @Nullable String shadowOfWire(@Nullable String wireUri) {
+    @Nullable
+    String shadowOfWire(@Nullable String wireUri) {
         return wireUri == null ? null : shadows.get(named.toKey(wireUri));
+    }
+
+    /** What the server holds of the document {@code key} (its shadow), or null when it is not open. */
+    @Nullable
+    String shadow(String key) {
+        return shadows.get(key);
+    }
+
+    /** The URI the server knows the document {@code key} by (an alias's, a remote one's). */
+    String wireUri(String key) {
+        return named.toWire(key);
+    }
+
+    /** The document key the server's {@code wireUri} names (the inverse of {@link #wireUri}). */
+    String keyOfWire(String wireUri) {
+        return named.toKey(wireUri);
     }
 
     /** Snapshot of the text sent for each open document, used to reject stale unversioned workspace edits. */
@@ -2818,7 +2765,7 @@ final class LanguageServerSession implements LanguageClient {
         whenReady(
                 null,
                 () -> {
-                    if (disposed || server == null) {
+                    if (isDisposed() || server == null) {
                         out.completeExceptionally(new IllegalStateException("language server not available"));
                         return;
                     }
@@ -2833,7 +2780,7 @@ final class LanguageServerSession implements LanguageClient {
                                     if (e != null) {
                                         // The bound cancels the request; its caller is told it ran out of time.
                                         out.completeExceptionally(
-                                                cancelled(e) && !disposed
+                                                cancelled(e) && !isDisposed()
                                                         ? new java.util.concurrent.TimeoutException(
                                                                 command + " took longer than " + timeout)
                                                         : e);
@@ -2890,7 +2837,7 @@ final class LanguageServerSession implements LanguageClient {
                 null,
                 () -> {
                     Launcher<LanguageServer> l = launcher;
-                    if (disposed || l == null) {
+                    if (isDisposed() || l == null) {
                         out.completeExceptionally(new IllegalStateException("language server not available"));
                         return;
                     }
@@ -2926,7 +2873,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         whenReady(() -> {
             Launcher<LanguageServer> l = launcher;
-            if (disposed || l == null) {
+            if (isDisposed() || l == null) {
                 return;
             }
             try {
@@ -2951,18 +2898,15 @@ final class LanguageServerSession implements LanguageClient {
             return CompletableFuture.completedFuture(List.of());
         }
         var context = new CodeActionContext(diagnostics == null ? List.of() : diagnostics);
-        if (only != null) {
-            context.setOnly(only);
-        } else if (TypeScriptServer.SERVER_ID.equals(serverId)) {
-            // typescript-language-server offers its source actions (fix all, add missing imports, organize)
-            // only when they are asked for by kind.
-            context.setOnly(TypeScriptServer.CODE_ACTION_KINDS);
+        List<String> kinds = only != null ? only : quirks.defaultCodeActionKinds(); // TypeScript's source actions
+        if (kinds != null) {
+            context.setOnly(kinds);
         }
         var params = new CodeActionParams(doc(uri), range, context);
         return bounded(server().getTextDocumentService().codeAction(params))
                 .<List<Either<Command, CodeAction>>>thenApply(l -> {
-                    if (l != null && BashShims.isBash(serverId)) { // ShellCheck's fixes count code points (B2)
-                        BashShims.codeActionsToUtf16(l, named.toWire(uri), shadows.get(uri));
+                    if (l != null) {
+                        quirks.adjustCodeActions(this, uri, l); // ShellCheck's fixes count code points (B2)
                     }
                     return l == null ? List.of() : List.copyOf(l);
                 })
@@ -3039,7 +2983,7 @@ final class LanguageServerSession implements LanguageClient {
      * Tells the UI that work begun earlier is still going, so a long job that only reports steps is not taken for
      * one whose End was lost ({@link ServerStatusNarrator#STALL_MILLIS}). Throttled: jdtls reports hundreds.
      */
-    private void reportActivity() {
+    void reportActivity() {
         long now = System.nanoTime();
         if (now - lastReportNanos >= REPORT_EVERY_NANOS) {
             lastReportNanos = now;
@@ -3102,7 +3046,7 @@ final class LanguageServerSession implements LanguageClient {
     @Override
     public CompletableFuture<ApplyWorkspaceEditResponse> applyEdit(ApplyWorkspaceEditParams params) {
         CompletableFuture<ApplyWorkspaceEditResponse> out = new CompletableFuture<>();
-        if (disposed) {
+        if (isDisposed()) {
             out.complete(new ApplyWorkspaceEditResponse(false));
             return out; // a server that is being shut down must not edit the workspace on its way out
         }
@@ -3228,7 +3172,7 @@ final class LanguageServerSession implements LanguageClient {
      *  and sent once it is ready: dropped, a change made while a restarted server was still in its handshake
      *  never reached it, and its model stayed stale (LSP/DAP review 2026-12-06, S12). */
     void didChangeWatchedFiles(List<FileEvent> events) {
-        if (events == null || events.isEmpty() || disposed) {
+        if (events == null || events.isEmpty() || isDisposed()) {
             return;
         }
         if (!ready()) {
@@ -3266,7 +3210,7 @@ final class LanguageServerSession implements LanguageClient {
 
     /** Sends {@code events}; also from the handshake's flush of the queue, which runs before {@link #ready}. */
     private void sendWatchedFiles(List<FileEvent> events) {
-        if (server == null || disposed) {
+        if (server == null || isDisposed()) {
             return;
         }
         try {
@@ -3648,7 +3592,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         // Usages only: with the declaration included, Find References on an unused symbol answered with the
         // declaration alone, and the lone result was "jumped to" — the caret stayed put.
-        if (BashShims.dropsRequestedOccurrence(serverId)) {
+        if (quirks.dropsRequestedOccurrence()) {
             return bashReferences(uri, pos);
         }
         ReferenceParams params = new ReferenceParams(doc(uri), pos, new ReferenceContext(false));
@@ -3709,7 +3653,7 @@ final class LanguageServerSession implements LanguageClient {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
+        if (server == null || isDisposed() || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
             return;
         }
         server().getWorkspaceService()
@@ -3731,7 +3675,7 @@ final class LanguageServerSession implements LanguageClient {
         ServerCapabilities c = capabilities;
         var ops =
                 c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
-        if (server == null || disposed || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
+        if (server == null || isDisposed() || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
             return;
         }
         server().getWorkspaceService()
@@ -4005,8 +3949,8 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(request, request.exceptionally(t -> null));
     }
 
-    private boolean ready() {
-        return initialized && server != null && !disposed;
+    boolean ready() {
+        return initialized && server != null && !isDisposed();
     }
 
     /**
@@ -4038,10 +3982,12 @@ final class LanguageServerSession implements LanguageClient {
      * kill releases the writer thread.
      */
     synchronized void dispose() {
-        if (disposed) {
+        if (!moveTo(Phase.DISPOSED)) {
             return;
         }
-        disposed = true;
+        if (!startBegun) {
+            exited.complete(null); // no start will fork a process now (start() checks under this lock)
+        }
         failPending(new IllegalStateException("language server disposed"));
         failInFlight();
         LanguageServer live = server;
@@ -4078,8 +4024,7 @@ final class LanguageServerSession implements LanguageClient {
      * whatever it locked (jdtls: its Eclipse workspace).
      */
     CompletableFuture<Void> exited() {
-        Process p = process;
-        return p == null ? CompletableFuture.completedFuture(null) : p.onExit().thenApply(done -> null);
+        return exited.copy();
     }
 
     /** Off the FX thread: {@code shutdown} → bounded wait → {@code exit} → bounded wait → kill. */
@@ -4121,13 +4066,10 @@ final class LanguageServerSession implements LanguageClient {
 
     @Override
     public void publishDiagnostics(PublishDiagnosticsParams diagnostics) {
-        if (BashShims.isBash(serverId) && diagnostics != null) { // ShellCheck's columns are code points (B2)
-            BashShims.diagnosticsToUtf16(diagnostics.getDiagnostics(), shadowOfWire(diagnostics.getUri()));
+        if (diagnostics != null) {
+            quirks.adjustDiagnostics(this, diagnostics); // ShellCheck's code points, jdtls's null noise
         }
-        if (JdtlsNullNoise.isJdtls(serverId) && diagnostics != null) {
-            JdtlsNullNoise.drop(diagnostics.getDiagnostics());
-        }
-        if (!disposed) {
+        if (!isDisposed()) {
             onDiagnostics.accept(diagnostics);
         }
     }
@@ -4210,7 +4152,7 @@ final class LanguageServerSession implements LanguageClient {
                 }
             }
         }
-        if (changed && !disposed) {
+        if (changed && !isDisposed()) {
             refresh("capabilities");
         }
         return CompletableFuture.completedFuture(null);
@@ -4481,44 +4423,17 @@ final class LanguageServerSession implements LanguageClient {
         List<Object> out = new ArrayList<>();
         if (params != null && params.getItems() != null) {
             for (ConfigurationItem item : params.getItems()) {
-                out.add(
-                        TypeScriptServer.SERVER_ID.equals(serverId)
-                                ? TypeScriptServer.answer(
-                                        item.getSection(),
-                                        item.getScopeUri() == null ? null : indentForUri(item.getScopeUri()))
-                                : answerFor(item));
+                out.add(quirks.configurationAnswer(this, item));
             }
         }
         return CompletableFuture.completedFuture(out);
     }
 
-    /** A non-TypeScript server's answer for one {@code workspace/configuration} item. */
-    private @Nullable Object answerFor(ConfigurationItem item) {
-        if (HtmlServerSettings.SERVER_ID.equals(serverId)) { // per document: its wrap column and final newline
-            return htmlSettings.answer(item.getSection(), indentForUri(item.getScopeUri()));
-        }
-        Object answer = LspServerSettings.answer(
-                serverId,
-                item.getSection(),
-                effectiveBashIde(),
-                pythonPathForScope(item.getScopeUri()),
-                pythonWorkspaceDiagnostics);
-        if (answer == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && item.getScopeUri() != null) {
-            answer = LspServerSettings.javaFormatAnswer(item.getSection(), indentForUri(item.getScopeUri()));
-        }
-        if (answer == null && XmlServerSettings.isLemminx(serverId)) {
-            answer = XmlServerSettings.answer(
-                    xmlSettings,
-                    item.getSection(),
-                    item.getScopeUri() == null ? null : indentForUri(item.getScopeUri()));
-        }
-        return answer;
-    }
-
     /** The interpreter for a {@code workspace/configuration} item's {@code scopeUri}: its folder's (multi-root). */
-    private @Nullable String pythonPathForScope(@Nullable String scopeUri) {
+    @Nullable
+    String pythonPathForScope(@Nullable String scopeUri) {
         Path scope = scopeUri == null || uris != WireUris.LOCAL ? null : MultiRootFolders.pathOf(scopeUri);
-        return scope == null ? pythonPath : pythonPathFor(scope);
+        return scope == null ? settings.pythonPath() : pythonPathFor(scope);
     }
 
     /**
@@ -4530,7 +4445,7 @@ final class LanguageServerSession implements LanguageClient {
     public CompletableFuture<org.eclipse.lsp4j.ShowDocumentResult> showDocument(
             org.eclipse.lsp4j.ShowDocumentParams params) {
         LspClientUi ui = clientUi();
-        boolean shown = ui != null && !disposed && params != null && showDocument(ui, params);
+        boolean shown = ui != null && !isDisposed() && params != null && showDocument(ui, params);
         return CompletableFuture.completedFuture(new org.eclipse.lsp4j.ShowDocumentResult(shown));
     }
 
@@ -4592,6 +4507,19 @@ final class LanguageServerSession implements LanguageClient {
         return null; // another scheme, or a file the server wants shown "externally": not opened from here
     }
 
+    /** Tells every window's status line {@code type} with {@code message} (null: none). */
+    void status(String type, @Nullable String message) {
+        onStatus.accept(type, message);
+    }
+
+    /** Ends the server's process (a crash the session then reports), if it has one. */
+    void destroyProcess() {
+        Process p = process;
+        if (p != null) {
+            p.destroy();
+        }
+    }
+
     @Override
     public void showMessage(MessageParams messageParams) {
         if (messageParams != null) {
@@ -4617,7 +4545,7 @@ final class LanguageServerSession implements LanguageClient {
     @Override
     public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getMessage() == null) {
+        if (ui == null || isDisposed() || params == null || params.getMessage() == null) {
             return CompletableFuture.completedFuture(null);
         }
         List<String> titles = new ArrayList<>();
@@ -4630,7 +4558,7 @@ final class LanguageServerSession implements LanguageClient {
         }
         return ui.chooseAction(serverId, params.getType(), params.getMessage(), List.copyOf(titles))
                 .handle((chosen, error) ->
-                        chosen == null || error != null || disposed ? null : new MessageActionItem(chosen));
+                        chosen == null || error != null || isDisposed() ? null : new MessageActionItem(chosen));
     }
 
     // --- Metals' client extensions (scalameta.org/metals/docs/integrations/new-editor) ------------------
@@ -4653,117 +4581,28 @@ final class LanguageServerSession implements LanguageClient {
         return typeScriptVersion;
     }
 
-    /**
-     * {@code metals/status}: Metals' status-bar text. A spinning item (an import, a compile) is progress — the
-     * loading bar runs until Metals hides it or replaces it with text that does not spin; any other text is a
-     * status message. Metals updates one item, so its work is one progress however often the spinning text
-     * changes: each change was a new Begin, ended by one hide, and the ready line never came.
-     */
+    /** {@code metals/status}: Metals' status-bar text ({@link MetalsExtensions#status}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("metals/status")
     public void metalsStatus(MetalsStatus status) {
-        MetalsStatusView view = MetalsStatusView.of(status);
-        if (view == null) {
-            return;
-        }
-        switch (view.type()) {
-            case "Progress" -> {
-                if (metalsSpinning) {
-                    onStatus.accept("ProgressReport", view.text()); // the same work, a new step
-                } else {
-                    metalsSpinning = true;
-                    onStatus.accept("Progress", view.text());
-                }
-            }
-            case "ProgressEnd" -> {
-                if (metalsSpinning) {
-                    metalsSpinning = false;
-                    onStatus.accept("ProgressEnd", null);
-                }
-            }
-            default -> {
-                onStatus.accept(view.type(), view.text()); // "Build imported": said, then the work it ends is over
-                if (metalsSpinning) {
-                    metalsSpinning = false;
-                    onStatus.accept("ProgressEnd", null);
-                }
-            }
-        }
+        metals.status(status);
     }
 
-    /** Whether Metals' status item is spinning: its work began and has not ended. */
-    private volatile boolean metalsSpinning;
-
-    /**
-     * {@code metals/executeClientCommand}: an action Metals asks the editor for. Opening a location is carried
-     * out; every other command (its tree views, doctor page, run lenses, focusing diagnostics) is ignored, as the
-     * protocol allows a client that does not know one.
-     */
+    /** {@code metals/executeClientCommand}: an action Metals asks the editor for ({@link MetalsExtensions}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("metals/executeClientCommand")
     public void metalsExecuteClientCommand(ExecuteCommandParams params) {
-        LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getCommand() == null) {
-            return;
-        }
-        switch (params.getCommand()) {
-            case "metals-goto-location" -> {
-                Location at = firstArgument(params, Location.class);
-                if (at != null && at.getUri() != null && at.getRange() != null) {
-                    Path file = DocumentUris.toPath(named.toKey(at.getUri()));
-                    if (file != null) {
-                        ui.openLocation(
-                                serverId,
-                                file,
-                                at.getRange().getStart().getLine(),
-                                at.getRange().getStart().getCharacter());
-                    }
-                }
-            }
-            default -> LOG.fine(() -> "[" + serverId + "] client command not handled: " + params.getCommand());
-        }
+        metals.executeClientCommand(params);
     }
 
     /** {@code metals/inputBox}: a line of text from the user, or {@code cancelled}. */
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("metals/inputBox")
     public CompletableFuture<MetalsInputBoxResult> metalsInputBox(MetalsInputBoxParams params) {
-        LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null) {
-            return CompletableFuture.completedFuture(MetalsInputBoxResult.cancel());
-        }
-        return ui.inputBox(serverId, params.prompt, params.value, params.placeHolder)
-                .handle((value, error) -> value == null || error != null
-                        ? MetalsInputBoxResult.cancel()
-                        : MetalsInputBoxResult.of(value));
+        return metals.inputBox(params);
     }
 
     /** {@code metals/quickPick}: one of the offered items, by id, or {@code cancelled}. */
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("metals/quickPick")
     public CompletableFuture<MetalsQuickPickResult> metalsQuickPick(MetalsQuickPickParams params) {
-        LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.items == null || params.items.isEmpty()) {
-            return CompletableFuture.completedFuture(MetalsQuickPickResult.cancel());
-        }
-        List<LspClientUi.PickItem> items = new ArrayList<>();
-        for (MetalsQuickPickItem item : params.items) {
-            if (item != null && item.id != null) {
-                items.add(new LspClientUi.PickItem(
-                        item.id, item.label == null ? item.id : item.label, item.description, item.detail));
-            }
-        }
-        return ui.quickPick(serverId, params.placeHolder, List.copyOf(items))
-                .handle((id, error) ->
-                        id == null || error != null ? MetalsQuickPickResult.cancel() : MetalsQuickPickResult.of(id));
-    }
-
-    /** The first argument of a client command read as {@code type} (lsp4j hands it over as raw JSON), or null. */
-    private static <T> @Nullable T firstArgument(ExecuteCommandParams params, Class<T> type) {
-        if (params.getArguments() == null || params.getArguments().isEmpty()) {
-            return null;
-        }
-        try {
-            return LSP_GSON.fromJson(LSP_GSON.toJsonTree(params.getArguments().get(0)), type);
-        } catch (RuntimeException e) {
-            return null;
-        }
+        return metals.quickPick(params);
     }
 
     /** Payload of {@code metals/status}. */
@@ -4882,18 +4721,7 @@ final class LanguageServerSession implements LanguageClient {
             saidNoTsLibs = true;
             LOG.warning("[" + serverId + "] " + message.getMessage() + " (Doctor's HTML row says how to fix it)");
         }
-        if (TypeScriptServer.SERVER_ID.equals(serverId)
-                && !disposed
-                && TypeScriptServer.tsserverDied(message.getMessage())) {
-            // typescript-language-server outlives its tsserver and then answers everything empty: no diagnostics,
-            // hover, outline or colours, and nothing said so. Ending it makes this the crash it is:
-            // restarted (within the crash-loop cap) and said in the status line.
-            LOG.warning("[" + serverId + "] " + message.getMessage() + " — restarting the server");
-            Process p = process;
-            if (p != null) {
-                p.destroy();
-            }
-        }
+        quirks.onLogMessage(this, message.getMessage()); // a tsserver that died is ended (TypeScriptQuirks)
         if (type == MessageType.Error && importError(message.getMessage())) {
             lastErrorLog = firstLine(message.getMessage());
         }
@@ -4902,10 +4730,7 @@ final class LanguageServerSession implements LanguageClient {
             loggedErrors.incrementAndGet(); // after the text: a reader that sees the count sees its message
         }
         if (type == MessageType.Error || type == MessageType.Warning) {
-            LOG.info("[" + serverId + "] "
-                    + (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
-                            ? withoutStack(message.getMessage()) // its log reaches us since E21: no stack per start
-                            : message.getMessage()));
+            LOG.info("[" + serverId + "] " + quirks.loggedText(message.getMessage())); // the pom server's: no stack
         } else if (LOG.isLoggable(Level.FINE)) {
             LOG.fine(message.getMessage());
         }
@@ -5003,36 +4828,16 @@ final class LanguageServerSession implements LanguageClient {
         return line.length() > 300 ? line.substring(0, 300) + "…" : line;
     }
 
-    /** JDT LS sends a non-standard {@code language/status} notification with start/ready/progress text
-     *  (e.g. "Ready", "X% Starting Java Language Server"). Surface its message so the UI can show the
-     *  server's loading/ready state; also stops LSP4J logging it as an "unsupported notification". */
+    /** JDT LS's {@code language/status}: its start/ready/progress text ({@link JdtlsExtensions#languageStatus}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/status")
     public void languageStatus(LanguageStatus status) {
-        if (status != null) {
-            String message = status.message == null ? "" : status.message.strip();
-            String type = status.type == null ? "" : status.type;
-            if (type.equalsIgnoreCase("Starting")) {
-                lastStarting = message;
-            } else if (type.toLowerCase(Locale.ROOT).contains("ready")) {
-                saidReady = true;
-            } else if (type.equalsIgnoreCase("Error") && !saidReady && !message.isEmpty()) {
-                startupError = firstLine(message); // an import that threw, then "ready"
-            }
-            onStatus.accept(type, message);
-        }
+        jdtls.languageStatus(status);
     }
-
-    /** jdtls's last "Starting" line, and whether it has said itself that it is ready (its import done). */
-    private volatile @Nullable String lastStarting;
-
-    private volatile boolean saidReady;
-
-    private volatile @Nullable String startupError;
 
     /** The first line of a {@code language/status} Error jdtls sent before it said it is ready, or null. */
     @Nullable
     String startupError() {
-        return startupError;
+        return jdtls.startupError();
     }
 
     /**
@@ -5040,109 +4845,38 @@ final class LanguageServerSession implements LanguageClient {
      * now is told it is starting, not ready.
      */
     boolean stillImporting() {
-        return LspServerRegistry.JAVA_SERVER_ID.equals(serverId()) && !saidReady;
+        return quirks.importsProject() && !jdtls.saidReady();
     }
 
+    /** jdtls's last "Starting" line, or null. */
     @Nullable
     String lastStarting() {
-        return lastStarting;
+        return jdtls.lastStarting();
     }
 
-    /** JDT LS's legacy progress channel, enabled by {@code progressReportProvider}. Recent servers still
-     *  emit it alongside standard work-done progress for project import and builds. */
+    /** JDT LS's legacy progress channel ({@link JdtlsExtensions#languageProgressReport}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/progressReport")
     public void languageProgressReport(LanguageProgressReport report) {
-        if (report == null) {
-            return;
-        }
-        String id = report.id == null ? String.valueOf(report.task) : report.id;
-        if (report.complete) {
-            if (jdtProgressIds.remove(id)) {
-                onStatus.accept("ProgressEnd", endText(report.status));
-            }
-            return;
-        }
-        if (!jdtProgressIds.add(id)) {
-            reportActivity(); // a step of work already begun
-            return;
-        }
-        Integer percentage = report.totalWork > 0
-                ? Math.max(0, Math.min(100, (int) Math.round(report.workDone * 100.0 / report.totalWork)))
-                : null;
-        String detail = report.subTask == null || report.subTask.isBlank() ? report.status : report.subTask;
-        if (detail != null && detail.strip().matches("\\d+%")) {
-            detail = null; // percentage already appears in the structured suffix
-        }
-        onStatus.accept("Progress", progressText(report.task, detail, percentage));
+        jdtls.languageProgressReport(report);
     }
 
-    /**
-     * A JDT project-model event. Editora refreshes the project from diagnostics and watched files; the one it acts on
-     * is SourceInvalidated, a library that got sources after its class file was read, whose open tabs then show them.
-     */
+    /** A JDT project-model event ({@link JdtlsExtensions#languageEventNotification}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/eventNotification")
     public void languageEventNotification(LanguageEventNotification event) {
-        Set<String> roots = event == null ? Set.of() : JavaLibrarySources.invalidatedRoots(event.eventType, event.data);
-        if (!roots.isEmpty()) {
-            for (Client c : clients) { // every window sharing the server has the library's tabs (fifteenth lows)
-                c.onSourceInvalidated.accept(roots);
-            }
+        jdtls.languageEventNotification(event);
+    }
+
+    /** Tells every window sharing the server that the libraries under {@code roots} got sources (fifteenth lows). */
+    void sourcesInvalidated(Set<String> roots) {
+        for (Client c : clients) {
+            c.onSourceInvalidated.accept(roots);
         }
     }
 
-    /**
-     * JDT's actionable message: its commands become the buttons of a non-modal question, and the one chosen is
-     * run through {@code workspace/executeCommand}. Only commands the server itself executes are offered — some
-     * name client commands of VS Code's extension ("learn more" pages, settings editors) that mean nothing
-     * here. Without a command to offer, or without a window to ask in, the message is echoed as before. Before
-     * this, "A build file was modified. Do you want to synchronize the Java classpath/configuration?" could not
-     * be answered.
-     */
+    /** JDT's actionable message, offered as a question ({@link JdtlsExtensions#actionableNotification}). */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/actionableNotification")
     public void languageActionableNotification(LanguageActionableNotification notification) {
-        if (notification == null || notification.message == null || notification.message.isBlank()) {
-            return;
-        }
-        String message = notification.message.strip();
-        List<Command> runnable = new ArrayList<>();
-        Set<String> executable = executableCommands();
-        if (notification.commands != null) {
-            for (Command c : notification.commands) {
-                if (c != null
-                        && c.getTitle() != null
-                        && c.getCommand() != null
-                        && (executable.contains(c.getCommand()) || clientRuns(c.getCommand()))) {
-                    runnable.add(c);
-                }
-            }
-        }
-        LspClientUi ui = clientUi();
-        if (ui == null || runnable.isEmpty() || disposed) {
-            onStatus.accept("Message", message);
-            return;
-        }
-        List<String> titles = runnable.stream().map(Command::getTitle).toList();
-        ui.chooseAction(
-                        serverId,
-                        notification.severity == null ? MessageType.Info : notification.severity,
-                        message,
-                        titles)
-                .thenAccept(chosen -> {
-                    if (chosen == null || disposed) {
-                        return;
-                    }
-                    for (Command c : runnable) {
-                        if (chosen.equals(c.getTitle())) {
-                            List<Object> args = c.getArguments() == null ? List.of() : c.getArguments();
-                            if (clientRuns(c.getCommand())) {
-                                ui.clientCommand(serverId, c.getCommand(), args);
-                            } else {
-                                executeCommand(c.getCommand(), args);
-                            }
-                            return;
-                        }
-                    }
-                });
+        jdtls.actionableNotification(notification);
     }
 
     /**
@@ -5163,7 +4897,7 @@ final class LanguageServerSession implements LanguageClient {
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("xml/executeClientCommand")
     public CompletableFuture<Object> xmlExecuteClientCommand(ExecuteCommandParams params) {
         LspClientUi ui = clientUi();
-        if (ui == null || disposed || params == null || params.getCommand() == null) {
+        if (ui == null || isDisposed() || params == null || params.getCommand() == null) {
             return CompletableFuture.completedFuture(null);
         }
         return ui.clientCommand(
@@ -5174,12 +4908,12 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /** Whether {@code command} is one the window carries out for this server (an XML client command). */
-    private boolean clientRuns(@Nullable String command) {
-        return XmlServerSettings.isLemminx(serverId) && command != null && XmlServer.CLIENT_COMMANDS.contains(command);
+    boolean clientRuns(@Nullable String command) {
+        return command != null && quirks.runsClientCommand(command);
     }
 
     /** The commands the server says it executes ({@code executeCommandProvider}). */
-    private Set<String> executableCommands() {
+    Set<String> executableCommands() {
         ServerCapabilities c = capabilities;
         if (c == null
                 || c.getExecuteCommandProvider() == null
@@ -5204,102 +4938,11 @@ final class LanguageServerSession implements LanguageClient {
 
     /**
      * {@code workspace/executeClientCommand}: a command jdtls asks the client to carry out while it waits for the
-     * answer (declared by {@code executeClientCommandSupport}). {@link #CHOOSE_IMPORTS} asks, for each simple name
-     * with several candidates, which class is meant; the answer is the chosen candidates, and a name the user
-     * skips is left unimported while the rest still applies. Before this the request failed, jdtls cancelled the
-     * whole Organize Imports, and nothing was organized. Any other command is answered null.
+     * answer ({@link JdtlsExtensions#executeClientCommand}: {@link #CHOOSE_IMPORTS}'s question).
      */
     @org.eclipse.lsp4j.jsonrpc.services.JsonRequest("workspace/executeClientCommand")
     public CompletableFuture<Object> executeClientCommand(ExecuteCommandParams params) {
-        LspClientUi ui = clientUi();
-        if (params != null && RELOAD_BUNDLES.equals(params.getCommand())) {
-            return CompletableFuture.completedFuture(List.of()); // null logged an error in jdtls's log (CN6)
-        }
-        if (params == null || !CHOOSE_IMPORTS.equals(params.getCommand()) || ui == null || disposed) {
-            return CompletableFuture.completedFuture(null);
-        }
-        List<Object> args = params.getArguments();
-        JsonElement doc = args == null || args.isEmpty() ? null : LspManager.asJson(args.get(0));
-        if (doc != null && doc.isJsonPrimitive() && quietImportChoices.contains(doc.getAsString())) {
-            return CompletableFuture.completedFuture(List.of()); // on save: an ambiguous name is skipped, not asked
-        }
-        List<ImportChoice> choices = ImportChoice.of(params.getArguments());
-        List<Object> chosen = new CopyOnWriteArrayList<>();
-        CompletableFuture<Void> chain = CompletableFuture.completedFuture(null);
-        for (ImportChoice choice : choices) {
-            chain = chain.thenCompose(ignored -> disposed
-                    ? CompletableFuture.completedFuture(null)
-                    : asking(ui.chooseImport(serverId, choice.simpleName(), choice.line(), choice.items()))
-                            .thenAccept(id -> {
-                                Object candidate =
-                                        id == null ? null : choice.candidates().get(id);
-                                if (candidate != null) {
-                                    chosen.add(candidate);
-                                }
-                            }));
-        }
-        CompletableFuture<Object> answer = chain.handle((ignored, error) -> List.copyOf(chosen));
-        // The server gave up on the request that asked: the picker still open asks for nothing (DV1).
-        answer.whenComplete((value, error) -> {
-            if (answer.isCancelled()) {
-                closeQuestions();
-            }
-        });
-        return answer;
-    }
-
-    /**
-     * One name {@link #CHOOSE_IMPORTS} asks about, read from jdtls's {@code ImportSelection}
-     * ({@code {candidates: [{fullyQualifiedName, id}], range}}): the candidates by id, as the server sent them.
-     */
-    record ImportChoice(String simpleName, int line, List<LspClientUi.PickItem> items, Map<String, Object> candidates) {
-
-        static List<ImportChoice> of(@Nullable List<Object> arguments) {
-            List<ImportChoice> out = new ArrayList<>();
-            if (arguments == null || arguments.size() < 2) {
-                return out;
-            }
-            JsonElement selections = LspManager.asJson(arguments.get(1));
-            if (selections == null || !selections.isJsonArray()) {
-                return out;
-            }
-            for (JsonElement e : selections.getAsJsonArray()) {
-                if (!e.isJsonObject() || !e.getAsJsonObject().has("candidates")) {
-                    continue;
-                }
-                JsonObject selection = e.getAsJsonObject();
-                List<LspClientUi.PickItem> items = new ArrayList<>();
-                Map<String, Object> byId = new LinkedHashMap<>();
-                String simple = "";
-                for (JsonElement c : selection.getAsJsonArray("candidates")) {
-                    if (!c.isJsonObject() || !c.getAsJsonObject().has("fullyQualifiedName")) {
-                        continue;
-                    }
-                    String fqn = c.getAsJsonObject().get("fullyQualifiedName").getAsString();
-                    String id = c.getAsJsonObject().has("id")
-                            ? c.getAsJsonObject().get("id").getAsString()
-                            : fqn;
-                    int dot = fqn.lastIndexOf('.');
-                    simple = dot < 0 ? fqn : fqn.substring(dot + 1);
-                    items.add(new LspClientUi.PickItem(id, fqn, dot < 0 ? null : fqn.substring(0, dot), null));
-                    byId.put(id, c);
-                }
-                int line = 0;
-                JsonElement range = selection.get("range");
-                if (range != null
-                        && range.isJsonObject()
-                        && range.getAsJsonObject().has("start")) {
-                    line = range.getAsJsonObject()
-                            .getAsJsonObject("start")
-                            .get("line")
-                            .getAsInt();
-                }
-                if (!items.isEmpty()) {
-                    out.add(new ImportChoice(simple, line, List.copyOf(items), Map.copyOf(byId)));
-                }
-            }
-            return out;
-        }
+        return jdtls.executeClientCommand(params);
     }
 
     /** Payload of JDT LS's {@code language/status} notification (deserialized by LSP4J's Gson). */

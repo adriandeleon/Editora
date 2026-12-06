@@ -27,6 +27,8 @@ import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -251,6 +253,102 @@ class LspSessionLifecycleFxTest {
         drainFx(); // each signal returned before the wait, so a second notice would already be queued
 
         assertEquals(1, crashedServers.size(), "the dead-reported latch must make this idempotent");
+    }
+
+    // --- One owner for session state (LSP/DAP review 2026-12-06, L7 and L14) ------------------------------
+
+    /**
+     * A server that dies while a document is being opened on it must not keep the document. Its death dropped the
+     * session on the process-exit thread before the document was bound to it, and the open bound it anyway: only a
+     * disposed session was refused, and the drop disposes it only after it has cleared the maps. The buffer stayed on
+     * the dead server, looking served, and the crash notice's reopen saw it managed already (L7). The interleaving is
+     * pinned: the death runs on its own thread and is held after the drop until the open has tried to bind.
+     */
+    @Test
+    void aServerThatDiesWhileADocumentOpensOnItDoesNotKeepTheDocument() throws Exception {
+        CountDownLatch dropped = new CountDownLatch(1);
+        CountDownLatch bound = new CountDownLatch(1);
+        manager.setDropProbeForTest(() -> {
+            dropped.countDown();
+            try {
+                bound.await(10, TimeUnit.SECONDS); // not disposed yet: the open binds meanwhile
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        Thread[] death = new Thread[1];
+        manager.setSessionStarterForTest(session -> {
+            sessions.add(session);
+            session.attachForTest(new FakeLanguageServer(), new ServerCapabilities());
+            // the process exits between sessionForRoot and the binding
+            death[0] = Thread.ofPlatform().name("test-server-exit").start(session::simulateServerDeathForTest);
+            try {
+                assertTrue(dropped.await(10, TimeUnit.SECONDS), "the dead session was dropped");
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        });
+        Path f = javaFile("A.java");
+
+        manager.openDocument(f, root, "java", "class A {}");
+        bound.countDown();
+        death[0].join(10_000);
+
+        assertFalse(manager.isManaged(f), "a document must not be left on a dead server");
+        assertNull(manager.sessionForTest(f));
+        assertFalse(manager.hasSessionForTest("java", root), "the dead session is gone");
+        awaitFx(() -> !crashedServers.isEmpty(), "the crash notice that reopens the document");
+        assertTrue(manager.sessionTableEmptyForTest(), "nothing of the dead session is left");
+    }
+
+    /**
+     * Stopping every server leaves nothing of them behind: loans, debug leases and pending idle evictions went on
+     * holding the disposed sessions, and a loan handed one back to the next request (L14).
+     */
+    @Test
+    void stoppingEveryServerLeavesNoLoanLeaseOrEvictionBehind() throws Exception {
+        manager.setIdleEvictionGraceForTest(Duration.ofHours(1));
+        manager.setMultiRootFolders(false);
+        Path one = Files.createDirectories(root.resolve("one"));
+        Path two = Files.createDirectories(root.resolve("two"));
+        Path a = Files.writeString(one.resolve("A.java"), "class A {}\n");
+        Path lent = Files.writeString(one.resolve("L.java"), "class L {}\n");
+        Path b = Files.writeString(two.resolve("B.java"), "class B {}\n");
+        manager.openDocument(a, one, "java", "class A {}");
+        manager.openDocument(b, two, "java", "class B {}");
+        Runnable loan = manager.lendDocument(lent, "class L {}");
+        assertNotNull(loan, "the server for one/ runs");
+        Runnable lease = manager.retain(a);
+        manager.closeDocument(b);
+        assertTrue(manager.evictionPendingForTest("java", two), "closing two/'s last document arms its eviction");
+
+        manager.restartAll();
+
+        assertNull(manager.sessionForTest(lent), "a loan must not hand back a disposed session");
+        assertFalse(manager.evictionPendingForTest("java", two), "no eviction is left armed for a stopped server");
+        assertTrue(manager.sessionTableEmptyForTest(), "nothing of the stopped sessions is left");
+        lease.run(); // ending the old lease and loan afterwards is harmless
+        loan.run();
+        assertTrue(manager.sessionTableEmptyForTest());
+    }
+
+    /** An idle eviction takes the document loans on the evicted session with it: none hands back the dead server. */
+    @Test
+    void anEvictedSessionIsNotHandedBackByALoan() throws Exception {
+        manager.setIdleEvictionGraceForTest(Duration.ofMillis(50));
+        Path a = javaFile("A.java");
+        Path lent = javaFile("L.java");
+        manager.openDocument(a, root, "java", "class A {}");
+        Runnable loan = manager.lendDocument(lent, "class L {}");
+        assertNotNull(loan);
+
+        manager.closeDocument(a); // a loan is not an open document: the session is evicted after the grace
+
+        awaitFx(() -> !manager.hasSessionForTest("java", root), "the idle session to be evicted");
+        assertTrue(sessions.get(0).isDisposed());
+        assertNull(manager.sessionForTest(lent), "a loan must not hand back a disposed session");
+        loan.run();
+        assertTrue(manager.sessionTableEmptyForTest());
     }
 
     // --- #668: the per-root jdtls workspace claim ----------------------------------------------------
