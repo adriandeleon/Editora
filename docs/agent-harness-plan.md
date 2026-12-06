@@ -307,3 +307,8 @@ prices against the official page.
 **Status (2026-12-06):** all four built on `feat/agent-run-resume` as one PR. Left from the proposal's list for
 later: debug the failing test (milestone 6), the sessions sidebar, worktree isolation, secret redaction, and
 `run_shell` for remote projects.
+
+**Sessions sidebar (2026-12-06):** built as the AI Agent panel's Chats column (its own PR): this project's chats
+newest first with search, reopen, rename and delete; shown by itself in a wide panel (the agent layout) and
+toggled from the header's clock. Left from the proposal: worktree isolation and concurrent chats, secret
+redaction, `run_shell` for remote projects.

@@ -76,6 +76,55 @@ class AgentCoordinatorSessionFxTest {
         FxTestSupport.bootToolkit();
     }
 
+    // ---- the Chats column -------------------------------------------------------------------------------
+
+    @Test
+    void theChatsColumnListsThisProjectsChatsAndRenamesAndDeletesThem(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "ok")) {
+            Path config = Files.createDirectories(root.resolve("config"));
+            Path saved = Files.createDirectories(config.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
+            Files.writeString(saved.resolve("e1.json"), "{}");
+            rig.host.configDir = config;
+            FxTestSupport.runOnFx(() -> rig.ops.history.setAll(
+                    new AgentSessionHistory.Entry("c1", root.toString(), "Fix the parser", 100, "claude"),
+                    new AgentSessionHistory.Entry("e1", root.toString(), "Add a cache", 200, "editora"),
+                    new AgentSessionHistory.Entry("x", "/elsewhere", "Other project", 300, "claude")));
+            FxTestSupport.runOnFx(() -> {
+                AgentSessionsSidebar chats = rig.panel.chats();
+                assertEquals(List.of("e1", "c1"), ids(chats.shown()), "this project's, newest first");
+                chats.search().setText("PARSER");
+                assertEquals(List.of("c1"), ids(chats.shown()));
+                chats.search().setText("");
+
+                rig.host.promptAnswer = "  A cache for lookups  ";
+                chats.list().getSelectionModel().select(0);
+                chats.list().fireEvent(key(javafx.scene.input.KeyCode.F2));
+                assertEquals("A cache for lookups", chats.shown().get(0).label());
+
+                chats.list().getSelectionModel().select(0);
+                chats.list().fireEvent(key(javafx.scene.input.KeyCode.DELETE));
+                Button ok = (Button) rig.overlayRoot.lookupAll(".button").stream()
+                        .filter(n -> n instanceof Button b
+                                && tr("agent.chats.deleteOk").equals(b.getText()))
+                        .findFirst()
+                        .orElseThrow();
+                ok.fire();
+                assertEquals(List.of("c1"), ids(chats.shown()));
+            });
+            com.editora.testkit.Await.until(
+                    () -> !Files.exists(saved.resolve("e1.json")), "the Editora Agent chat's saved copy deleted");
+        }
+    }
+
+    private static List<String> ids(List<AgentSessionHistory.Entry> entries) {
+        return entries.stream().map(AgentSessionHistory.Entry::sessionId).toList();
+    }
+
+    private static javafx.scene.input.KeyEvent key(javafx.scene.input.KeyCode code) {
+        return new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
+    }
+
     // ---- a prompt turn ----------------------------------------------------------------------------------
 
     @Test
@@ -948,6 +997,26 @@ class AgentCoordinatorSessionFxTest {
             return overlay;
         }
 
+        /** The configuration folder (the Editora Agent's chats live in it); null for none. */
+        volatile Path configDir;
+
+        /** What a text prompt is answered with; null: it is cancelled. */
+        volatile String promptAnswer;
+
+        @Override
+        public Path configDir() {
+            return configDir;
+        }
+
+        @Override
+        public void promptText(
+                String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+            String answer = promptAnswer;
+            if (answer != null) {
+                onAccept.accept(answer);
+            }
+        }
+
         @Override
         public Window window() {
             return window;
@@ -1046,6 +1115,18 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
             return history;
+        }
+
+        @Override
+        public void renameSession(String sessionId, String label) {
+            history.replaceAll(e -> e.sessionId().equals(sessionId)
+                    ? new AgentSessionHistory.Entry(e.sessionId(), e.cwd(), label, e.updatedAt(), e.agentId())
+                    : e);
+        }
+
+        @Override
+        public void forgetSession(String sessionId) {
+            history.removeIf(e -> e.sessionId().equals(sessionId));
         }
     }
 

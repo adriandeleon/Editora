@@ -160,6 +160,7 @@ final class MenuBarModel {
                         "view.agentLayout",
                         "agent.newSession",
                         "agent.resumeSession",
+                        "agent.toggleChats",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",
