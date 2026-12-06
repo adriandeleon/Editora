@@ -315,9 +315,12 @@ final class AgentToolCard extends VBox {
         if (command != null && !"execute".equals(kind)) {
             body.getChildren().add(new TextFlow(commandRuns(command).toArray(Node[]::new)));
         }
-        if (!output.isEmpty()) {
+        // A change shows as its diff; what the tool told the model about it (the edited lines again) only when it
+        // failed.
+        boolean outputShown = !output.isEmpty() && (diffs.isEmpty() || "failed".equals(status));
+        if (outputShown) {
             body.getChildren().add(outputLabel);
-        } else if (locations.isEmpty() && diffs.isEmpty()) {
+        } else if (output.isEmpty() && locations.isEmpty() && diffs.isEmpty()) {
             Label none = new Label(tr("agent.tool.noOutput"));
             none.getStyleClass().add("agent-tool-none");
             body.getChildren().add(none);

@@ -118,6 +118,39 @@ class AgentLayoutFxTest {
         }
     }
 
+    /**
+     * Regression (found running the real app): a window resized after the chat took it (a window manager maximizing a
+     * window opened with --agent) left the chat at its old width; leaving the layout in the same pulse as the chrome
+     * came back left the chat as wide as the window.
+     */
+    @Test
+    void theChatFillsAResizedWindowAndGivesTheRoomBackWhenTheLayoutEnds() throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            agentOn(fx);
+            MainController mc = fx.controller;
+            FxTestSupport.runOnFx(() -> {
+                mc.stage.setWidth(900);
+                mc.stage.setHeight(700);
+            });
+            PulseChecks.pulses(3);
+            FxTestSupport.runOnFx(mc::toggleAgentLayout);
+            PulseChecks.pulses(3);
+            FxTestSupport.runOnFx(() -> mc.stage.setWidth(1500));
+            PulseChecks.pulses(4);
+            double chat =
+                    FxTestSupport.callOnFx(() -> mc.agentCoordinator.panel().getWidth());
+            double window = FxTestSupport.callOnFx(() -> mc.stage.getScene().getWidth());
+            assertTrue(chat > window * 0.9, "the chat fills the resized window: " + chat + " of " + window);
+
+            FxTestSupport.runOnFx(mc::toggleAgentLayout);
+            PulseChecks.pulses(4);
+            double docked =
+                    FxTestSupport.callOnFx(() -> mc.agentCoordinator.panel().getWidth());
+            assertTrue(docked < window * 0.75, "the editor has its room back: " + docked + " of " + window);
+        }
+    }
+
     @Test
     void closingTheChatLeavesTheLayout() throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {

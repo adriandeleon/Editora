@@ -476,6 +476,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // goes with), the ways to add context, what the chat used, and Send. The prompt is one line that grows.
         input.getStyleClass().add("agent-input-bare");
         input.textProperty().addListener((obs, was, now) -> fitPromptRows());
+        input.widthProperty().addListener((obs, was, now) -> fitPromptRows());
         fitPromptRows();
         chips.managedProperty().bind(chips.visibleProperty());
         // The mode keeps its width; the model and the usage give way, ending in "…", in a narrow dock.
@@ -589,7 +590,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         if (modeName != null && !modeName.isBlank()) {
             parts.add(modeName);
         }
-        if (meterShown && contextSize > 0) {
+        // The usage says the context too when the agent reports both ("$0.03 · 32k / 128k tokens"): once is enough.
+        if (meterShown && contextSize > 0 && usageLabel.getText().isEmpty()) {
             parts.add(AgentCoordinator.compactCount(contextUsed) + " / " + AgentCoordinator.compactCount(contextSize));
         }
         if (!usageLabel.getText().isEmpty()) {
@@ -602,7 +604,23 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Fits the prompt's height to its lines: one, up to {@link #MAX_PROMPT_ROWS}. */
     private void fitPromptRows() {
-        input.setPrefRowCount(promptRows(input.getText()));
+        int rows = promptRows(input.getText());
+        String text = input.getText();
+        if ((text == null || text.isEmpty()) && placeholderWraps()) {
+            rows = 2; // the placeholder takes two lines in a narrow dock: show both, not half of the second
+        }
+        input.setPrefRowCount(rows);
+    }
+
+    /** Whether the prompt's placeholder is wider than the prompt (so it wraps). */
+    private boolean placeholderWraps() {
+        double width = input.getWidth();
+        if (width <= 0 || input.getPromptText() == null) {
+            return false;
+        }
+        Text measure = new Text(input.getPromptText());
+        measure.setFont(input.getFont());
+        return measure.getLayoutBounds().getWidth() > width - 24; // the text area's own insets
     }
 
     /** Pure: the rows a prompt of {@code text} takes, one per line, from one to {@link #MAX_PROMPT_ROWS}. */

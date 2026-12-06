@@ -92,6 +92,15 @@ final class AgentLayout {
                 mc.toolWindows.setMaximized(chat, false);
             }
             apply();
+            if (chat != null && was) {
+                // The chrome coming back relays the window out in the same pulse, which can leave the split where the
+                // maximized chat had it: once laid out, the docked chat gets its own width back.
+                afterLayout(() -> {
+                    if (!on() && mc.toolWindows.isOpen(chat)) {
+                        mc.toolWindows.reassertDocked(chat);
+                    }
+                });
+            }
             if (was) {
                 mc.setStatus(tr("status.agentLayout.off"));
             }
@@ -148,6 +157,7 @@ final class AgentLayout {
             changing = false;
         }
         mc.toolWindows.setMaximized(chat, true);
+        watchSize();
         // A relayout in the same pulse (the chrome hiding, the window resizing) can leave the chat narrow: once the
         // pulse has laid the window out, the split is pushed to its ends again.
         afterLayout(() -> {
@@ -155,6 +165,27 @@ final class AgentLayout {
                 mc.toolWindows.reassertMaximized(chat);
             }
         });
+    }
+
+    private boolean watchingSize;
+
+    /**
+     * From the first time the chat is alone: a window resized while it is (a window manager maximizing a window
+     * opened with {@code --agent}, the user dragging its edge) pushes the chat's split to its ends again once laid
+     * out, or the chat stays at the width it had and the editor shows beside it.
+     */
+    private void watchSize() {
+        if (watchingSize || mc.stage == null) {
+            return;
+        }
+        watchingSize = true;
+        javafx.beans.value.ChangeListener<Number> resized = (obs, was, now) -> {
+            if (mc.toolWindows.isMaximized(mc.agentToolWindow) && on()) {
+                afterLayout(() -> mc.toolWindows.reassertMaximized(mc.agentToolWindow));
+            }
+        };
+        mc.stage.widthProperty().addListener(resized);
+        mc.stage.heightProperty().addListener(resized);
     }
 
     /** Runs {@code r} once, after the next layout pass of this window's scene (at once when it has none). */

@@ -141,6 +141,53 @@ class AgentPanelLayoutFxTest {
         });
     }
 
+    /** Regression (found running the real app): the edited lines the tool told the model showed again under the diff. */
+    @Test
+    void aShownChangeIsItsDiffNotTheToolsOutputAgain() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            DiffPreview diff = DiffPreview.of("/p/Foo.java", "a\n", "b\n");
+            panel.toolCall(new AcpJson.ToolCall(
+                    "e1",
+                    "Edit Foo.java",
+                    "edit",
+                    "completed",
+                    List.of(),
+                    "Edited Foo.java: 1 replacement.\n1| b",
+                    null,
+                    List.of(diff),
+                    null));
+            AgentToolCard card = panel.toolCard("e1");
+            assertTrue(card.expanded());
+            assertNull(findShownOutput(card), "the diff is the change");
+            panel.toolCall(new AcpJson.ToolCall("e1", null, null, "failed", List.of(), "", null));
+            assertTrue(findShownOutput(card) != null, "a failed change says what the tool said");
+        });
+    }
+
+    private static @org.jspecify.annotations.Nullable Node findShownOutput(AgentToolCard card) {
+        VBox body = (VBox) card.lookup(".agent-tool-body");
+        return body.getChildren().stream()
+                .filter(n -> n.getStyleClass().contains("agent-tool-output"))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Regression (found running the real app): the status line said the context twice. */
+    @Test
+    void theStatusLineSaysTheContextOnce() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            List<String> line = new ArrayList<>();
+            panel.setOnLayoutSummary(text -> line.add(text == null ? "<none>" : text));
+            panel.setLayoutState(true, true);
+            panel.setContextUse(32_000, 128_000);
+            assertEquals(tr("agent.layout.status") + " · 32k / 128k", line.get(line.size() - 1));
+            panel.setUsage("$0.03 · 32k / 128k tokens");
+            assertEquals(tr("agent.layout.status") + " · $0.03 · 32k / 128k tokens", line.get(line.size() - 1));
+        });
+    }
+
     @Test
     void theInlineDiffShowsItsFirstLinesAndCountsTheRest() throws Exception {
         FxTestSupport.runOnFx(() -> {

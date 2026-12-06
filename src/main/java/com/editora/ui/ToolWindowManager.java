@@ -1543,6 +1543,20 @@ public class ToolWindowManager {
         }
     }
 
+    /**
+     * Puts a docked window's side back at its remembered size, after a relayout that left it where a maximize had it
+     * (the window's chrome coming back in the same pulse as the restore). A no-op for a closed, floating or maximized
+     * window.
+     */
+    public void reassertDocked(@Nullable ToolWindow tw) {
+        if (tw == null || !isOpen(tw) || isFloating(tw) || maximized != null) {
+            return;
+        }
+        ToolWindow.Side side = currentSide(tw);
+        double pos = ToolWindowFit.positionFor(rememberedPixels(tw), splitExtent(side), side == ToolWindow.Side.LEFT);
+        applyOuterDividerPosition(side, pos == ToolWindowFit.NO_CHANGE ? dividerFor(tw, side) : pos);
+    }
+
     /** Expands the tool window over its whole split, or hands the space back if it already holds it. */
     public void toggleMaximized(ToolWindow tw) {
         setMaximized(tw, !isMaximized(tw));
