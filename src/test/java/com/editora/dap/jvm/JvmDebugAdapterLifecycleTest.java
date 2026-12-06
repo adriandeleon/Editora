@@ -2,12 +2,14 @@ package com.editora.dap.jvm;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.process.ProcessRegistry;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.Capabilities;
 import org.eclipse.lsp4j.debug.InitializeRequestArguments;
 import org.eclipse.lsp4j.debug.launch.DSPLauncher;
@@ -19,7 +21,6 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,10 +80,7 @@ class JvmDebugAdapterLifecycleTest {
                         60_000,
                         "language",
                         "scala"));
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!anyRunning(marker.toString()) && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-        }
+        Await.until(() -> anyRunning(marker.toString()), "the launcher started", Duration.ofSeconds(10));
 
         Process launcher = s.adapter().processForTest();
         assertNotNull(launcher, "precondition: the adapter started the launcher");
@@ -92,10 +90,12 @@ class JvmDebugAdapterLifecycleTest {
 
         s.connection().close(); // the Debug panel's Stop: the connection to the adapter closes
 
-        Thread.sleep(5_000); // past the moment the launcher would have started the JVM
-        assertFalse(
-                anyRunning(marker.toString()),
-                "no launcher left, no JVM started after the Stop, nor one waiting suspended");
+        // The launcher goes at once; what it had started either never starts the JVM or sees it fail to connect to
+        // the closed listener and exit. A JVM left waiting suspended for the gone debugger never would.
+        Await.until(
+                () -> !anyRunning(marker.toString()),
+                "no launcher left, no JVM started after the Stop, nor one waiting suspended",
+                Duration.ofSeconds(30));
 
         launched.cancel(true);
     }

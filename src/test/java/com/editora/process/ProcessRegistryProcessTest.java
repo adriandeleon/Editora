@@ -3,9 +3,11 @@ package com.editora.process;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -86,11 +88,10 @@ class ProcessRegistryProcessTest {
         try {
             ProcessRegistry.track(adapter);
             ProcessRegistry.rememberDescendants(adapter);
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (ProcessRegistry.rememberedForTest(adapter) == 0 && System.nanoTime() < deadline) {
-                Thread.sleep(20); // the look runs on the reaper thread
-            }
-            assertTrue(ProcessRegistry.rememberedForTest(adapter) > 0, "the program was seen while the adapter ran");
+            Await.until( // the look runs on the reaper thread
+                    () -> ProcessRegistry.rememberedForTest(adapter) > 0,
+                    "the program was seen while the adapter ran",
+                    Duration.ofSeconds(10));
 
             adapter.destroyForcibly(); // the adapter crashes: the program is reparented
             assertTrue(adapter.waitFor(5, TimeUnit.SECONDS));
