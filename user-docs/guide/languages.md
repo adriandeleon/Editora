@@ -71,7 +71,7 @@ opens in that file's language. See [HTML](/docs/html#opening-html-files).
 
 Many of these languages have a page of their own, with their language server,
 running, tests and debugging: [Java](/docs/java), [Kotlin](/docs/kotlin),
-[Groovy](/docs/groovy), [Scala](/docs/scala), [Clojure](/docs/clojure),
+[Groovy](/docs/groovy), [Spring Boot](/docs/spring-boot), [Scala](/docs/scala), [Clojure](/docs/clojure),
 [Python](/docs/python), [JavaScript & TypeScript](/docs/javascript-typescript),
 [Go](/docs/go), [Rust](/docs/rust), [C & C++](/docs/c-cpp), [C#](/docs/csharp),
 [Ruby](/docs/ruby), [PHP](/docs/php), [Elixir](/docs/elixir),

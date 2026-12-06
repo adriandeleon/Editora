@@ -35,7 +35,9 @@ import org.jspecify.annotations.Nullable;
  * (tinymist), <b>Astro</b> (astro-ls), and a Maven-aware <b>pom.xml</b> server (JVM lemminx + the
  * lemminx-maven extension — routed by
  * file name so a {@code pom.xml} gets dependency/plugin/GAV completion while other XML keeps the fast native
- * lemminx; see {@link #MAVEN_POM_SERVER_ID}). Commands are
+ * lemminx; see {@link #MAVEN_POM_SERVER_ID}), and the Spring Boot server for a Spring Boot project's
+ * {@code application.properties} and {@code application.yml} ({@link SpringBootServer}), routed by file name the same
+ * way. Commands are
  * user-configurable (Settings) and never bundled. All methods are static + pure (no process launch, no I/O) so they are
  * unit-testable. Adding a server later = one more {@link ServerDef} entry.
  */
@@ -271,6 +273,16 @@ public final class LspServerRegistry {
      */
     public static final String DEFAULT_MAVEN_POM_COMMAND = "";
 
+    /**
+     * The Spring Boot server (Spring Tools' standalone jar) has no default command either: it is
+     * {@code java <options> -jar <jar>} with the jar under the config dir, which the installer writes into Settings.
+     * Blank means "not installed", and a Spring Boot configuration file then stays on its plain language's server.
+     */
+    public static final String DEFAULT_SPRING_BOOT_COMMAND = "";
+
+    /** Markers for a Spring Boot project root: its Maven or Gradle build, else the repository. */
+    public static final List<String> SPRING_BOOT_ROOT_MARKERS = JAVA_ROOT_MARKERS;
+
     /** The server id of the Maven-aware pom.xml server (JVM lemminx + lemminx-maven). */
     public static final String MAVEN_POM_SERVER_ID = "maven-pom";
 
@@ -327,7 +339,14 @@ public final class LspServerRegistry {
         // Maven-aware pom.xml server: JVM lemminx + lemminx-maven. Served language id is the routing-only
         // pseudo id MAVEN_POM_LANGUAGE_ID; the didOpen id is translated back to "xml" (see protocolLanguageId).
         MAVEN_POM(
-                MAVEN_POM_SERVER_ID, DEFAULT_MAVEN_POM_COMMAND, MAVEN_POM_ROOT_MARKERS, Set.of(MAVEN_POM_LANGUAGE_ID));
+                MAVEN_POM_SERVER_ID, DEFAULT_MAVEN_POM_COMMAND, MAVEN_POM_ROOT_MARKERS, Set.of(MAVEN_POM_LANGUAGE_ID)),
+        // Spring Boot configuration files (application*.properties / *.yml): routed by file name in a Spring Boot
+        // project, under the route ids VS Code's Spring Boot extension sends (and the server keys its handling on).
+        SPRING_BOOT(
+                SpringBootServer.SERVER_ID,
+                DEFAULT_SPRING_BOOT_COMMAND,
+                SPRING_BOOT_ROOT_MARKERS,
+                Set.of(SpringBootServer.PROPERTIES_LANGUAGE_ID, SpringBootServer.YAML_LANGUAGE_ID));
 
         final String id;
         final String defaultCommand;
@@ -465,6 +484,7 @@ public final class LspServerRegistry {
         return switch (serverId) {
             case "xml" -> "lemminx";
             case MAVEN_POM_SERVER_ID -> "lemminx-maven";
+            case SpringBootServer.SERVER_ID -> "spring-boot-language-server";
             case JAVA_SERVER_ID -> "jdtls";
             default -> null;
         };

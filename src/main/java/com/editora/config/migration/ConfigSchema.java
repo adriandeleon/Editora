@@ -512,7 +512,10 @@ public enum ConfigSchema {
                     // v201→202: + agentProvider, agentEndpoint, agentModel, agentCostCapUsd — the Editora Agent's
                     // own settings (its key lives in the vault). Additive: absent is the default (DeepSeek, its
                     // endpoint and default model, a $0.50 cap per chat).
-                    Map.entry(201, (Migration) ConfigMigrations::identity)),
+                    Map.entry(201, (Migration) ConfigMigrations::identity),
+                    // v202→203: + springBootLspCommand ("" = not installed) and springBootLspEnabled (on) — the
+                    // Spring Boot language server for application.properties/.yml. Additive: absent is the default.
+                    Map.entry(202, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

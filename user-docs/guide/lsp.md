@@ -20,7 +20,7 @@ debugging) is on that language's page: [Java](/docs/java),
 [Python](/docs/python), [JavaScript & TypeScript](/docs/javascript-typescript),
 [HTML](/docs/html), [CSS & JSON](/docs/html-css-json), [XML & pom.xml](/docs/xml),
 [Shell & Bash](/docs/shell), [Kotlin](/docs/kotlin), [Groovy](/docs/groovy),
-[Scala](/docs/scala), [Clojure](/docs/clojure), [Go](/docs/go),
+[Spring Boot](/docs/spring-boot), [Scala](/docs/scala), [Clojure](/docs/clojure), [Go](/docs/go),
 [Rust](/docs/rust), [C & C++](/docs/c-cpp), [C#](/docs/csharp),
 [Ruby](/docs/ruby), [PHP](/docs/php), [Elixir](/docs/elixir),
 [PowerShell](/docs/powershell), [Dart](/docs/dart), [Lua](/docs/lua) and
@@ -229,6 +229,7 @@ not [trusted](/docs/trusted-folders), Editora holds that back:
 | Java (jdtls) | Starts without the Maven or Gradle build. Syntax checks, the JDK's types and navigation within the file still work. |
 | Kotlin | Waits when the folder has a `pom.xml`, `build.gradle(.kts)` or `settings.gradle(.kts)`. |
 | Groovy | Waits when the folder, or a folder one level down, has a Gradle or Maven build (or its wrapper) or a `.bsp` folder, or a parent folder has a `settings.gradle(.kts)`: the server resolves the build's dependencies when it starts. |
+| Spring Boot | Not used: a Spring Boot `application.properties` or `.yml` stays on its plain language's server. The server builds the project's Maven model, or its Gradle model, which runs the build scripts. |
 | Scala (Metals) | Waits when the folder has a `build.sbt`, `build.sc`, `build.mill`, `build.mill.yaml` or `project.scala`, or a `.bsp` or `.bloop` folder. |
 | Rust (rust-analyzer) | Waits when the folder or any folder one level down (dot folders and `build/` included) has a `Cargo.toml` or `rust-project.json`, or a parent folder has one. |
 | Ruby (Ruby LSP) | Always waits: the server loads every Ruby LSP add-on (`ruby_lsp/**/addon.rb`) anywhere in the folder, and runs Bundler on a `Gemfile` here or in a parent folder. |

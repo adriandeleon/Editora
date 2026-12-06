@@ -16,6 +16,7 @@ com.editora.lsp.JdtlsDynamicRegistrationProbeTest
 com.editora.lsp.JdtlsExtensionContractProbeTest
 com.editora.lsp.JdtlsInlayRangeProbeTest
 com.editora.lsp.JdtlsLombokProbeTest
+com.editora.lsp.SpringBootServerProbeTest
 com.editora.lsp.JdtlsMavenVersionBumpProbeTest
 com.editora.lsp.JdtlsProfileReloadProbeTest
 com.editora.lsp.JdtlsProjectStyleProbeTest

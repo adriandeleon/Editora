@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
+  their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
+  show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of
+  the wrong type and keys set twice. The help comes from Spring Tools' Spring Boot language server, installed from
+  the banner on the first such file (about 98 MB, Java 21 or newer). The same file names in other projects are left
+  as they were. See the new Spring Boot page of the guide.
+
 - **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
   you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.
   Drag the chip (or Alt+arrows on it) to move the group; its menu saves, tidies, closes or dissolves the group, or

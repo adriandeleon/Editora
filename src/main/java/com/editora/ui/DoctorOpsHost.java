@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 
 import com.editora.build.BuildTool;
 import com.editora.diagram.DiagramService;
+import com.editora.editor.EditorBuffer;
 import com.editora.install.InstallCatalog;
 import com.editora.mermaid.MermaidService;
 import com.editora.perf.OffFx;
@@ -81,6 +82,11 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     @Override
     public LspCoordinator.@Nullable ServerTrouble lspServerFailure(String serverId) {
         return mc.lspCoordinator.serverTrouble(serverId);
+    }
+
+    @Override
+    public boolean springBootConfig(EditorBuffer buffer) {
+        return mc.lspCoordinator.isSpringBootConfig(buffer);
     }
 
     @Override

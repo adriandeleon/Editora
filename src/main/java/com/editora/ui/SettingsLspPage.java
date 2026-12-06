@@ -668,6 +668,17 @@ final class SettingsLspPage {
                         v -> config.getSettings().setGroovyLspCommand(v),
                         () -> config.getSettings().getGroovyLspCommand()),
                 new LspServerUi(
+                        "spring-boot",
+                        LspServerRegistry.DEFAULT_SPRING_BOOT_COMMAND,
+                        "settings.lsp.enableSpringBoot",
+                        "settings.lsp.springBootCommand",
+                        "lsp spring boot spring-tools application properties yml yaml configuration language server found"
+                                + " installed not found command path java jar",
+                        v -> config.getSettings().setSpringBootLspEnabled(v),
+                        () -> config.getSettings().isSpringBootLspEnabled(),
+                        v -> config.getSettings().setSpringBootLspCommand(v),
+                        () -> config.getSettings().getSpringBootLspCommand()),
+                new LspServerUi(
                         "scala",
                         LspServerRegistry.DEFAULT_SCALA_COMMAND,
                         "settings.lsp.enableScala",
