@@ -272,10 +272,23 @@ final class AiCoordinator {
         return AiEndpoints.resolve(provider(), configured);
     }
 
+    /** Marks an AI Action as generating or done, and has the menu's Cancel row follow. */
+    private void setBusy(boolean now) {
+        if (busy != now) {
+            busy = now;
+            host.refreshMenuEnablement();
+        }
+    }
+
+    /** Whether an AI Action is generating now, for {@code ai.cancel}'s row. FX thread. */
+    boolean isBusy() {
+        return busy;
+    }
+
     /** {@code ai.cancel}: drop the in-flight generation. */
     void cancel() {
         service.cancel();
-        busy = false;
+        setBusy(false);
         host.setStatus(tr("status.ai.cancelled"));
     }
 
@@ -306,7 +319,7 @@ final class AiCoordinator {
 
                             @Override
                             public void onDone(String stopReason) {
-                                busy = false;
+                                setBusy(false);
                                 // The message box may hold the user's own draft: only a whole answer replaces it.
                                 if (!usable(stopReason, out.toString())) {
                                     return;
@@ -391,7 +404,7 @@ final class AiCoordinator {
 
                 @Override
                 public void onDone(String stopReason) {
-                    busy = false;
+                    setBusy(false);
                     switch (AiStop.classify(stopReason)) {
                         case COMPLETE -> {
                             out.append(explanationProvenance(actionProvider, usedModel[0]));
@@ -461,7 +474,7 @@ final class AiCoordinator {
 
             @Override
             public void onDone(String stopReason) {
-                busy = false;
+                setBusy(false);
                 target.setPreviewLoading(false, null);
                 // The text streamed into its own buffer and stays there; only say what it is.
                 switch (AiStop.classify(stopReason)) {
@@ -690,7 +703,7 @@ final class AiCoordinator {
 
                     @Override
                     public void onDone(String stopReason) {
-                        busy = false;
+                        setBusy(false);
                         // The document stores CRLF as one newline: the selection below is measured on the LF
                         // form.
                         String replacement = LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
@@ -778,7 +791,7 @@ final class AiCoordinator {
 
                         @Override
                         public void onDone(String stopReason) {
-                            busy = false;
+                            setBusy(false);
                             String reply = LineEndings.toLf(out.toString());
                             if (!usable(stopReason, reply)) {
                                 return;
@@ -869,7 +882,7 @@ final class AiCoordinator {
 
                         @Override
                         public void onDone(String stopReason) {
-                            busy = false;
+                            setBusy(false);
                             switch (AiStop.classify(stopReason)) {
                                 case COMPLETE -> {
                                     // the model fenced it after all: the tab holds code, so drop the fence
@@ -1014,7 +1027,7 @@ final class AiCoordinator {
 
                         @Override
                         public void onDone(String stopReason) {
-                            busy = false;
+                            setBusy(false);
                             if (!usable(stopReason, out.toString())) {
                                 return;
                             }
@@ -1128,7 +1141,7 @@ final class AiCoordinator {
 
             @Override
             public void onDone(String stopReason) {
-                busy = false;
+                setBusy(false);
                 String line = AiRequests.oneLine(out.toString());
                 if (usable(stopReason, line)) {
                     onLine.accept(line);
@@ -1206,7 +1219,7 @@ final class AiCoordinator {
 
                         @Override
                         public void onDone(String stopReason) {
-                            busy = false;
+                            setBusy(false);
                             // The form may hold the user's own text: only a whole answer replaces it.
                             if (!usable(stopReason, out.toString())) {
                                 onBody.accept(null);
@@ -1273,12 +1286,12 @@ final class AiCoordinator {
     }
 
     private void start(String statusMessage) {
-        busy = true;
+        setBusy(true);
         host.setStatus(statusMessage);
     }
 
     private void fail(String message) {
-        busy = false;
+        setBusy(false);
         host.setStatus(tr("status.ai.failed", message));
     }
 
