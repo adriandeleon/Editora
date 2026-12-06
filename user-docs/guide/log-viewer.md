@@ -59,6 +59,13 @@ It also recognizes:
   `levelname`), since a JSON record's keys come in any order.
 - **Access logs** by status code: 5xx as an error, 4xx as a warning.
 
+Within a line, the parts get colours of their own: the timestamp, the level,
+Spring Boot's process id and `---`, a bracketed thread, the logger, the
+exception classes a message names, `Caused by:`, and a stack frame with its
+`File.java:12` location. The Run and Output consoles colour program output the
+same way, and filter it with the same bar (see
+[Running and debugging](/docs/run-debug)).
+
 Outside those positions a level word has to be upper case, so the word "error"
 inside a message doesn't recolor an INFO line. A line with no level, such as a
 stack-trace frame, belongs to the record above it and takes that record's color.

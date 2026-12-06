@@ -162,6 +162,28 @@
 .text.ansi-italic,  .editor-area .text.ansi-italic  { -fx-font-style: italic; }
 .text.ansi-underline, .editor-area .text.ansi-underline { -fx-underline: true; }
 
+/* The parts of a log line in the Run and Output consoles (com.editora.logviewer.LogTokens): the timestamp, the
+   level, Spring Boot's process id and `---`, the thread, the logger, the exception classes a message names, and a
+   stack trace's frames with their source location. After the stderr and log-level line rules, at their 0,3,0
+   specificity, so an ERROR line's timestamp and logger keep their own colours while its message stays red. A line
+   the program coloured itself (ANSI) gets none of these. The source.log grammar draws the same classes in .log
+   files. */
+.text.log-level-error, .editor-area .text.log-level-error { -fx-fill: -state-red; -fx-font-weight: bold; }
+.text.log-level-warn,  .editor-area .text.log-level-warn  { -fx-fill: -state-amber; -fx-font-weight: bold; }
+.text.log-level-info,  .editor-area .text.log-level-info  { -fx-fill: -ansi-green; -fx-font-weight: bold; }
+.text.log-level-debug, .editor-area .text.log-level-debug { -fx-fill: -color-accent-fg; -fx-font-weight: bold; }
+.text.log-level-trace, .editor-area .text.log-level-trace { -fx-fill: -color-fg-muted; -fx-font-weight: bold; }
+.text.log-pid,         .editor-area .text.log-pid         { -fx-fill: -ansi-magenta; -fx-font-weight: normal; }
+.text.log-punctuation, .editor-area .text.log-punctuation { -fx-fill: -color-fg-muted; -fx-font-weight: normal; }
+.text.log-thread,      .editor-area .text.log-thread      { -fx-fill: -color-fg-muted; -fx-font-weight: normal; }
+.text.log-logger,      .editor-area .text.log-logger      { -fx-fill: -ansi-cyan; -fx-font-weight: normal; }
+.text.log-exception,   .editor-area .text.log-exception   { -fx-fill: -state-red; -fx-font-weight: bold; }
+.text.log-exception-cause,   .editor-area .text.log-exception-cause   { -fx-fill: -state-red; -fx-font-weight: bold; }
+.text.log-frame,       .editor-area .text.log-frame       { -fx-fill: -color-fg-muted; -fx-font-weight: normal; }
+.text.log-location,    .editor-area .text.log-location    { -fx-fill: -color-accent-fg; -fx-underline: true; }
+.text.log-key,         .editor-area .text.log-key         { -fx-fill: -ansi-cyan; }
+.text.log-banner,      .editor-area .text.log-banner      { -fx-fill: -ansi-green; -fx-font-weight: bold; }
+
 /* Git/GitHub CLI transcript (com.editora.process.CommandLogFormat, shown in the Build Output
    console's Git / GitHub tabs): the echoed "$ git push …" line and the "exit 0 · 120 ms" footer that
    bracket each entry's output. A failed command's footer + stderr reuse .text.log-error above. */

@@ -115,7 +115,8 @@ in [Keymaps](/docs/keymaps).
 ## The Output console
 
 The Maven tab of the Output console colours `[ERROR]`, `[WARNING]`, `BUILD
-SUCCESS` and `BUILD FAILURE` lines under every editor theme, and a compiler
+SUCCESS` and `BUILD FAILURE` lines under every editor theme (and, in any tab, a
+log line's timestamp, level, thread, logger, exceptions and stack frames), and a compiler
 location such as `App.java:[5,18]` is a link that opens the file at that line
 and column, as stack-trace lines already were. Its header has four controls
 beside Stop and Clear:
@@ -124,6 +125,10 @@ beside Stop and Clear:
   focus) opens a find bar over the output. Every match is highlighted while the
   bar is open, the current one more strongly, and output that arrives meanwhile
   is highlighted and counted too.
+- **Filter** (the funnel, or *Output: Filter*, `buildOutput.filter`) shows only
+  the lines of a level and above, or that match a pattern, as the
+  [log viewer](/docs/log-viewer) filters a log. A stack trace stays with its
+  ERROR line, and new output is filtered as it arrives.
 - **Previous run** keeps the run before this one behind a toggle, so a failure
   can be compared with the build before it without re-running; Clear drops it.
   The header's buttons are commands too: *Output: Clear Output*

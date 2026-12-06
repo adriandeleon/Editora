@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Log output in colour, and a filter, in the Run and Output consoles.** A log line is drawn part by part: its
+  timestamp, level, process id, thread, logger, the exceptions it names, and a stack trace's frames with their
+  `File.java:12` locations — Spring Boot, Logback, Log4j, java.util.logging and Python layouts alike. A program's own
+  ANSI colours still win. `.log` files in the editor get the same parts. The consoles' new **Filter** button (*Run:
+  Filter Output*, *Output: Filter*) opens the log viewer's filter bar: a minimum level, lines to show and lines to
+  hide, with a stack trace kept with its ERROR line and new output filtered as it arrives.
+
 - **An AI menu.** While AI is on (Settings → AI, or View: Toggle AI), the menu bar has an **AI** menu between Tools
   and Window: the AI Agent and its sessions, the AI Actions on the selection (with an **Edit with AI** submenu), the
   ones that write a commit message, a pull request description, a regex or a shell command, reviewing and reverting

@@ -246,6 +246,16 @@ public final class BuildOutputPanel extends TabPane implements ToolWindowContent
         return true;
     }
 
+    /** Shows or hides the filter bar over the shown console; false when there is no console. */
+    boolean filterShownOutput() {
+        BuildToolPanel console = shownConsole();
+        if (console == null) {
+            return false;
+        }
+        console.toggleFilter();
+        return true;
+    }
+
     /** Saves the shown console's output to a file the user picks; false when there is no console. */
     boolean saveShownOutput() {
         BuildToolPanel console = shownConsole();
