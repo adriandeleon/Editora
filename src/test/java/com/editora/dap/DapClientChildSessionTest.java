@@ -298,6 +298,25 @@ class DapClientChildSessionTest {
     }
 
     /**
+     * A child that reports its program's exit and then closes without a terminated of its own ended normally: only a
+     * child that closes with its program unaccounted for is a crash (pass-5 review).
+     */
+    @Test
+    void aChildThatReportedItsExitAndThenClosedEndedNormally() throws Exception {
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
+            RecordingHost host = new RecordingHost();
+            DapClient client = new DapClient(host);
+            FakeDebugAdapter.Session[] sessions = launch(adapter, client);
+
+            sessions[1].exited(0); // the program ended…
+            sessions[1].dropConnection(); // …and the child closed, saying no more
+
+            assertEquals("terminated", next(host.ends, "the session's end"), "a normal end, not a crash");
+            client.dispose();
+        }
+    }
+
+    /**
      * D11 (LSP/DAP review 2026-12-06): each child session numbers its own threads, and js-debug's children can both
      * have a thread 7. One map keyed by the adapters' ids sent Continue for the first child's thread 7 to whichever
      * child had stopped last. The second child's thread now has an id of its own, translated back for its requests.

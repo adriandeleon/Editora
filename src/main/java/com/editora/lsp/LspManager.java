@@ -2034,6 +2034,23 @@ public final class LspManager {
         };
     }
 
+    /**
+     * Settles loans a drop or a teardown took out of the table: the handles that end them later find nothing. Each
+     * loan's problems are forgotten when no editor holds the file, and a server still running (shared with another
+     * window, which this one is leaving) is told the loan's document is closed, or it stayed open there under this
+     * window's opener for good.
+     */
+    private void settleLoans(Map<String, SessionTable.Loan> loans) {
+        loans.forEach((key, loan) -> {
+            if (!sessionByDocUri.containsKey(key)) {
+                diagnostics.forget(key);
+            }
+            if (!loan.heldElsewhere() && !loan.session().ended()) {
+                loan.session().didClose(key, loan.opener());
+            }
+        });
+    }
+
     /** The session {@code key}, a document URI, is lent to now, or null (see {@link #lendDocument}). */
     @Nullable
     LanguageServerSession lentTo(String key) {
@@ -2257,7 +2274,7 @@ public final class LspManager {
     private void disposeDeliberately(String key, LanguageServerSession session) {
         // Every trace of it goes BEFORE it stops: this window's own drop must not read as another's, and nothing
         // (a document, a loan, a lease, an eviction) is left on it (L14).
-        table.drop(key, session);
+        settleLoans(table.drop(key, session).loans());
         companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
@@ -2597,7 +2614,7 @@ public final class LspManager {
         for (String uri : companions.documentsOf(session)) {
             session.didClose(uri, this);
         }
-        table.drop(key, session);
+        settleLoans(table.drop(key, session).loans()); // the shared server runs on: its loans are closed on it
         companions.drop(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
@@ -3128,6 +3145,7 @@ public final class LspManager {
         workspaceDiagnostics.forget(session);
         // Every trace at once: the roots that joined it, its documents, loans, leases and evictions (L7, L14).
         SessionTable.Dropped dropped = table.drop(key, session);
+        settleLoans(dropped.loans());
         boolean wasMine = dropped.heldAtKey();
         boolean endedByThisWindow = dropped.endedHere();
         Runnable probe = dropProbeForTest;
@@ -4802,6 +4820,7 @@ public final class LspManager {
         }
         // Before they stop: this window's own drop must not read as another's. Every trace goes, the loans, leases
         // and pending evictions too (L14).
+        settleLoans(table.takeLoans());
         table.clear();
         companions.clear();
         workspaceDiagnostics.stopAll();

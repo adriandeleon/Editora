@@ -33,7 +33,7 @@ final class SessionTable {
     record Loan(LanguageServerSession session, int count, Object opener, boolean heldElsewhere) {}
 
     /** What {@link #drop} found: whether {@code key} held the session, and whether this window had ended it. */
-    record Dropped(boolean heldAtKey, boolean endedHere) {}
+    record Dropped(boolean heldAtKey, boolean endedHere, Map<String, Loan> loans) {}
 
     /** A document's binding: its session and the session key of the root it was opened under. */
     record Binding(LanguageServerSession session, @Nullable String folderKey) {}
@@ -244,7 +244,14 @@ final class SessionTable {
         clientOf.remove(session);
         boolean wasEndedHere = endedHere.remove(session);
         retained.remove(session);
-        lent.values().removeIf(loan -> loan.session() == session);
+        Map<String, Loan> loans = new HashMap<>();
+        for (var it = lent.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            if (e.getValue().session() == session) {
+                loans.put(e.getKey(), e.getValue());
+                it.remove();
+            }
+        }
         for (var it = evictions.values().iterator(); it.hasNext(); ) {
             Eviction e = it.next();
             if (e.session() == session) {
@@ -252,7 +259,18 @@ final class SessionTable {
                 it.remove();
             }
         }
-        return new Dropped(heldAtKey, wasEndedHere);
+        return new Dropped(heldAtKey, wasEndedHere, Map.copyOf(loans));
+    }
+
+    /**
+     * Takes every loan out (before {@link #clear}), for the caller to settle: the handles that end them later find
+     * nothing, so what they would have done — {@code didClose} on a server that runs on, the loan's diagnostics
+     * forgotten — is the caller's to do now.
+     */
+    synchronized Map<String, Loan> takeLoans() {
+        Map<String, Loan> loans = Map.copyOf(lent);
+        lent.clear();
+        return loans;
     }
 
     /**

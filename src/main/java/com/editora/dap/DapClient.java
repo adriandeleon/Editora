@@ -1379,7 +1379,11 @@ public final class DapClient implements IDebugProtocolClient {
             } catch (RuntimeException e) {
                 failure = e;
             }
-            endWith(SessionEnd.Reason.LOST, failure); // after a terminated (or a Stop) this changes nothing
+            // A child session that reported its program's exit and then closed, with no terminated of its own, ended
+            // normally: only a child that closes with its program unaccounted for was lost (pass-5 review, D9).
+            endWith(
+                    root != null && programExited ? SessionEnd.Reason.TERMINATED : SessionEnd.Reason.LOST,
+                    failure); // after a terminated (or a Stop) this changes nothing
         });
     }
 
@@ -2031,10 +2035,14 @@ public final class DapClient implements IDebugProtocolClient {
         }
     }
 
+    /** Whether this session's adapter said its program exited (an {@code exited} event). */
+    private volatile boolean programExited;
+
     @Override
     public void exited(ExitedEventArguments args) {
         // The debuggee process exited; the session ends on the following `terminated` event. The code is what
         // the console reports — a Python program's sys.exit(3) used to end without a word.
+        programExited = true;
         if (args != null && !disposed) {
             host.onExited(args.getExitCode());
         }
