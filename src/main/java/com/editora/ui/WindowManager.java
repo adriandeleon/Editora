@@ -2596,13 +2596,10 @@ public class WindowManager {
             // init() (which runs toolWindows.restore(), whose state a focus mode stashes) and after
             // setWindowContext (which selects this window's session).
             controller.applyStartupChrome(zen, expert, simple, diffUi != null);
-            restoreWindowBounds(stage, config.getWorkspaceState());
-            // Don't bury a secondary window full-screen on top of an existing one: drop maximized so it
-            // falls back to normal (cascadable) bounds. (Projects carried identical saved bounds — incl.
-            // maximized — from the single-window era, so otherwise every project window stacks exactly.)
-            if (secondary && stage.isMaximized()) {
-                stage.setMaximized(false);
-            }
+            // Don't bury a secondary window full-screen on top of an existing one: it opens at its normal
+            // (cascadable) bounds. (Projects carried identical saved bounds — incl. maximized — from the
+            // single-window era, so otherwise every project window stacks exactly.)
+            restoreWindowBounds(stage, config.getWorkspaceState(), !secondary, Os.isMac());
             Startup.mark(Startup.WINDOW_BUILT);
             stage.show();
             Startup.mark(Startup.WINDOW_SHOWN);
@@ -2914,21 +2911,40 @@ public class WindowManager {
         }
     }
 
-    /** Restores a window's size/position/maximized state from its session (see {@code App} original). */
-    private static void restoreWindowBounds(Stage stage, WorkspaceState state) {
+    /**
+     * Restores a window's size/position/maximized state from its session (see {@code App} original), before
+     * {@code show()}. {@code allowMaximized} false opens a saved-maximized window at its normal bounds. On macOS
+     * a maximized window is opened at the screen's visual bounds ({@link MaximizedOpen}) instead of being
+     * zoomed after it appears, which cost ~0.5 s of AppKit animation before the first frame.
+     */
+    static void restoreWindowBounds(Stage stage, WorkspaceState state, boolean allowMaximized, boolean mac) {
         double w = state.getWindowWidth();
         double h = state.getWindowHeight();
+        Rectangle2D normal = null;
+        boolean onScreen = false;
         if (w > 0 && h > 0) {
             double x = state.getWindowX();
             double y = state.getWindowY();
-            if (!Screen.getScreensForRectangle(x, y, w, h).isEmpty()) {
+            normal = new Rectangle2D(x, y, w, h);
+            onScreen = !Screen.getScreensForRectangle(x, y, w, h).isEmpty();
+            if (onScreen) {
                 stage.setX(x);
                 stage.setY(y);
             }
             stage.setWidth(w);
             stage.setHeight(h);
         }
-        if (state.isWindowMaximized()) {
+        if (!allowMaximized || !state.isWindowMaximized()) {
+            return;
+        }
+        if (mac) {
+            List<MaximizedOpen.ScreenArea> screens = Screen.getScreens().stream()
+                    .map(s -> new MaximizedOpen.ScreenArea(s.getBounds(), s.getVisualBounds()))
+                    .toList();
+            Rectangle2D frame = MaximizedOpen.screenFor(
+                    onScreen ? normal : null, screens, Screen.getPrimary().getVisualBounds());
+            MaximizedOpen.open(stage, frame, normal, onScreen);
+        } else {
             stage.setMaximized(true);
         }
     }

@@ -251,6 +251,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
+  then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
+  un-maximizing it still brings back the size it had before.
 - **AI: Rewrite Selection no longer pulls the first line to the left margin.** Rewriting whole indented lines lost
   the first line's indentation, because the answer was trimmed before it replaced the selection.
 - **A window shown again after a UI zoom change has the right toolbar height.** A window that was hidden when the zoom
