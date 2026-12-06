@@ -15,7 +15,10 @@ public final class RunConfigFields {
 
     private RunConfigFields() {}
 
-    /** Whether {@code type} launches the script path, make target or NPM script name. */
+    /**
+     * Whether {@code type} launches the script path, make target or NPM script name, or (for a Spring Boot app) uses
+     * the target field for its active profiles.
+     */
     public static boolean usesTarget(String type) {
         return !ScriptRunCommand.JAVA.equals(type);
     }

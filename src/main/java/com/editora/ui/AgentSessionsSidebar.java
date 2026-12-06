@@ -49,6 +49,25 @@ final class AgentSessionsSidebar extends VBox {
 
         /** The picker over every project's chats. */
         void allChats();
+
+        /** Whether {@code entry} ran in a worktree of its own (an {@code agent/…} branch): it can be merged. */
+        default boolean inWorktree(AgentSessionHistory.Entry entry) {
+            return false;
+        }
+
+        /** The words of the merge row for a worktree chat ("Merge into main"). */
+        default String mergeLabel(AgentSessionHistory.Entry entry) {
+            return tr("agent.chats.merge", "");
+        }
+
+        /** Commits a worktree chat's changes and merges its branch into this window's. */
+        default void merge(AgentSessionHistory.Entry entry) {}
+
+        /** Closes a worktree chat's window and removes its worktree (asking first). */
+        default void removeWorktree(AgentSessionHistory.Entry entry) {}
+
+        /** Starts a chat in a new worktree of its own. */
+        default void newInWorktree() {}
     }
 
     /** The column's width. */
@@ -136,7 +155,13 @@ final class AgentSessionsSidebar extends VBox {
         workspaceTitle.visibleProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(workspace.getChildren()));
         workspaceTitle.managedProperty().bind(workspaceTitle.visibleProperty());
 
-        getChildren().addAll(title, search, list, emptyBox, workspaceTitle, workspace);
+        javafx.scene.control.Button inWorktree = new javafx.scene.control.Button(tr("agent.chats.newInWorktree"));
+        inWorktree.getStyleClass().addAll("flat", "small", "agent-chats-new-worktree");
+        inWorktree.setMaxWidth(Double.MAX_VALUE);
+        inWorktree.setOnAction(e -> actions.newInWorktree());
+        CommandTips.name(inWorktree, "agent.newChatInWorktree");
+
+        getChildren().addAll(title, search, inWorktree, list, emptyBox, workspaceTitle, workspace);
         show();
     }
 
@@ -265,6 +290,10 @@ final class AgentSessionsSidebar extends VBox {
         private final Label sub = new Label();
         private final VBox box = new VBox(title, sub);
         private final ContextMenu menu = new ContextMenu();
+        private final MenuItem merge = new MenuItem();
+        private final MenuItem removeTree = new MenuItem(tr("agent.chats.removeWorktree"));
+        private final javafx.scene.control.SeparatorMenuItem worktreeLine =
+                new javafx.scene.control.SeparatorMenuItem();
 
         Cell() {
             title.getStyleClass().add("agent-chat-title");
@@ -282,7 +311,9 @@ final class AgentSessionsSidebar extends VBox {
             rename.setOnAction(e -> act(actions::rename));
             MenuItem delete = new MenuItem(tr("agent.chats.delete"));
             delete.setOnAction(e -> act(actions::delete));
-            menu.getItems().addAll(open, rename, delete);
+            merge.setOnAction(e -> act(actions::merge));
+            removeTree.setOnAction(e -> act(actions::removeWorktree));
+            menu.getItems().addAll(open, rename, delete, worktreeLine, merge, removeTree);
             setOnMouseClicked(e -> {
                 if (e.getButton() == MouseButton.PRIMARY && getItem() != null) {
                     actions.open(getItem());
@@ -309,6 +340,11 @@ final class AgentSessionsSidebar extends VBox {
             }
             title.setText(AgentCoordinator.displayLabel(item));
             sub.setText(detail.apply(item));
+            boolean tree = actions.inWorktree(item);
+            merge.setText(actions.mergeLabel(item));
+            merge.setVisible(tree);
+            removeTree.setVisible(tree);
+            worktreeLine.setVisible(tree);
             setGraphic(box);
             setContextMenu(menu);
             boolean isCurrent = item.sessionId().equals(current);

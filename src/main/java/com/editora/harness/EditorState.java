@@ -164,11 +164,6 @@ public record EditorState(
         if (root == null) {
             return path;
         }
-        try {
-            Path p = Path.of(path);
-            return p.startsWith(root) ? root.relativize(p).toString().replace('\\', '/') : path;
-        } catch (RuntimeException e) {
-            return path;
-        }
+        return ProjectPaths.relativeOr(root, path);
     }
 }

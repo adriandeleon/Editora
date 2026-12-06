@@ -162,6 +162,7 @@ final class MenuBarModel {
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.toggleChats",
+                        "agent.newChatInWorktree",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",

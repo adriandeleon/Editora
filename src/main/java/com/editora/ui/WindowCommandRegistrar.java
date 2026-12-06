@@ -347,6 +347,8 @@ final class WindowCommandRegistrar {
 
         TodoCoordinator todoCoordinator();
 
+        SpringBootCoordinator springBoot();
+
         TerminalCoordinator terminalCoordinator();
 
         CsvCoordinator csvCoordinator();
@@ -1632,6 +1634,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("agent.selectClient", host.agentCoordinator()::pickAgentClient));
         host.registry().register(Command.of("agent.resumeSession", host.agentCoordinator()::resumeSessionPicker));
         host.registry().register(Command.of("agent.toggleChats", host.agentCoordinator()::toggleChats));
+        host.registry().register(Command.of("agent.newChatInWorktree", host.agentCoordinator()::newChatInWorktree));
         host.registry()
                 .register(Command.of(
                         "view.toggleAgent",
@@ -2401,6 +2404,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("search.inFiles", host.searchCoordinator()::openToggle));
         host.registry().register(Command.of("search.inFilesPopup", host.searchCoordinator()::showFindInFilesPopup));
         host.todoCoordinator().registerCommands(host.registry()); // tool.todo + todo.refresh + todo.addPattern
+        host.springBoot().registerCommands(host.registry()); // tool.springBoot, springBoot.refresh, the conversions
         host.terminalCoordinator().registerCommands(host.registry()); // tool.terminal + terminal.new/close
         host.csvCoordinator().registerCommands(host.registry()); // csv.exportPdf/print/exportExcel/exportOds
         for (BuildCoordinator c : host.buildCoordinators()) {

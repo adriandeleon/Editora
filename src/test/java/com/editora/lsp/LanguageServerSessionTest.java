@@ -528,18 +528,21 @@ class LanguageServerSessionTest {
         assertEquals("Built", LanguageServerSession.endText(" Built "));
     }
 
+    /** Held while the server starts and sent once it is ready: dropped, a restart's handshake lost them (S12). */
     @Test
-    void watchedFileEventsGoOnlyToARunningServer() {
+    void watchedFileEventsHeardWhileStartingReachTheServerOnceReady() {
         FakeLanguageServer fake = new FakeLanguageServer();
         LanguageServerSession s = session("java", Path.of("/p"));
         var event = new FileEvent("file:///p/pom.xml", FileChangeType.Changed);
         s.didChangeWatchedFiles(List.of(event));
+        assertEquals(List.of(), fake.watchedFiles, "nothing while it starts");
         s.attachForTest(fake, new ServerCapabilities());
+        assertEquals(List.of(event), fake.watchedFiles.get(0).getChanges(), "held, and sent once it is ready");
         s.didChangeWatchedFiles(List.of());
         s.didChangeWatchedFiles(null);
-        assertEquals(List.of(), fake.watchedFiles);
+        assertEquals(1, fake.watchedFiles.size(), "none or null: nothing to send");
         s.didChangeWatchedFiles(List.of(event));
-        assertEquals(List.of(event), fake.watchedFiles.get(0).getChanges());
+        assertEquals(2, fake.watchedFiles.size());
     }
 
     @Test

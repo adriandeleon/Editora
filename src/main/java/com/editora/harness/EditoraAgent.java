@@ -873,15 +873,13 @@ public final class EditoraAgent {
         if (raw.isEmpty()) {
             return null;
         }
-        Path root = folder.toAbsolutePath().normalize();
         Path resolved;
         try {
-            Path p = Path.of(raw);
-            resolved = (p.isAbsolute() ? p : root.resolve(p)).normalize();
+            resolved = ProjectPaths.inside(folder, Path.of(raw));
         } catch (RuntimeException e) {
             return null;
         }
-        if (!resolved.startsWith(root)) {
+        if (resolved == null) {
             return null;
         }
         JsonNode line = args.hasNonNull("line") ? args.get("line") : args.get("start_line");

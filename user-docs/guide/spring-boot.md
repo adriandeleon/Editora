@@ -1,12 +1,13 @@
 ---
 title: "Spring Boot"
-description: "Completion, hover and checks for a Spring Boot project's application.properties and application.yml, from Spring's own language server."
+description: "Completion, hover and checks for a Spring Boot project's application.properties and application.yml, and its beans and request mappings in Java files, from Spring's own language server."
 category: Languages
 order: 23
 ---
 
 In a Spring Boot project, `application.properties` and `application.yml` know
-Spring Boot's configuration keys. You get completion as you type a key, the
+Spring Boot's configuration keys, and the Java files know the project's beans
+and request mappings. You get completion as you type a key, the
 key's type, default and description on hover, and a report of keys and values
 that are wrong. The help comes from the Spring Boot language server in Spring
 Tools, the same server that VS Code and Eclipse use. It reads the configuration
@@ -50,9 +51,9 @@ It has no command until it is installed. The installer sets its command to
 `java … -jar` with the downloaded jar. Editora runs it with the JDK chosen for
 Maven, Gradle and Run, which must be Java 21 or newer.
 
-The server starts when you open the first Spring Boot configuration file of a
-project, not before. It takes a few seconds, and about half a gigabyte of
-memory while it runs. A project with no such file open never starts it.
+The server starts when you open the first Spring Boot configuration file or Java
+file of a project, not before. It takes a few seconds, and about half a gigabyte of
+memory while it runs. A project that is not a Spring Boot project never starts it.
 [Doctor](/docs/doctor) expects the server while a Spring Boot configuration
 file is open.
 
@@ -73,16 +74,129 @@ keys: build the project once, or let the server resolve them when it starts.
 A key that comes from your own `@ConfigurationProperties` class is known once
 the project has been compiled with Spring Boot's configuration processor.
 
+## In Java files
+
+A Spring Boot project's `.java` files keep jdtls as their language server (see
+[Java](/docs/java)), and the Spring Boot server serves them too, beside it:
+
+- **Completion of configuration keys** inside `@Value("${…}")`: type
+  `@Value("${server.` for every key under `server.`.
+- **Beans and request mappings in Go to Symbol in Workspace**: search for `@/`
+  to list every request mapping (`@/orders -- GET`), and `@+` to list every
+  bean, each with its stereotype (`@RestController`, `@Service`, …). Choosing
+  one opens its declaration.
+- **Spring Boot's own checks** of Java code, when it reports any, show beside
+  jdtls's in the editor and Problems.
+- **Hover**: what the Spring Boot server says of a symbol follows what jdtls
+  says, under a line.
+
+Everything else (go to definition, references, rename, quick fixes, formatting,
+the Structure outline) stays jdtls's alone. The Spring Boot server's answer to a
+completion is waited for a moment at most: a slow answer never holds jdtls's
+items back.
+
+## Running a Spring Boot app
+
+A **Spring Boot app** run configuration runs a Spring Boot application's `main`
+the way a Java main class configuration does: Run, Debug, the toolbar's
+chooser, before-launch steps and deployments all work the same way. It adds:
+
+- **Profiles**: the profiles to activate, such as `dev, local`. They're passed
+  as `--spring.profiles.active=dev,local`, ahead of the program arguments, so
+  an argument of your own can still override them. Blank runs the default
+  profile.
+- **Live data on**: the app starts with JMX enabled and its actuator endpoints
+  readable over JMX (not over HTTP), named for its project. That is what lets
+  the Spring Boot server read a running app's beans, mappings and environment.
+  Each of these options you set yourself in **VM arguments** is kept as you set
+  it.
+
+**Run: Save Run Configuration…** (`run.saveConfig`) on a class annotated
+`@SpringBootApplication` makes a Spring Boot app configuration. In the
+Run Configurations window, choose **Spring Boot app** as the type.
+
+Live data needs the actuator (`spring-boot-starter-actuator`) in the project's
+build. Without it the app runs as usual, and the status line says there will be
+no live data.
+
+### The running app's live data
+
+While a Spring Boot app run configuration's app runs, the Spring Boot tool
+window's **Running app** tab shows what the app says about itself:
+
+- **Request mappings**: each mapping with its methods and the method that
+  handles it, the app's own first, then Spring's (such as `/error`), then the
+  actuator's. A mapping's row menu has **New HTTP Request**, as on the
+  Structure tab.
+- **Beans**: every bean the app made, its own first.
+- **Environment**: every property and where it comes from. Spring Boot masks
+  the values (`******`) unless the app shows them. To see them while you work,
+  set `management.endpoint.env.show-values=always` in a profile you run, never
+  in production.
+
+The tab connects when the app starts, and lets go of it when it ends. It takes
+a few seconds after startup, while the app starts up: the tab says so. To find
+the app, the Spring Boot server looks at your own user's Java processes
+(through the JDK's attach API) and connects only to the one Editora started. It
+reads live data in an app started from the Run console. An app run in a
+Terminal tab or on a deployment is not connected.
+
+## The Spring Boot tool window
+
+**Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
+Boot server sees it. Its button is on the right-hand stripe in a Spring Boot
+project, and nowhere else.
+
+- The **project**, its **packages**, and in each the groups the server finds:
+  **Request Mappings**, **Configuration classes**, **Controllers**,
+  **Services**, **Repositories** and the other Spring stereotypes, each listing
+  its classes and methods.
+- **Double-click** a row, or press **Enter** on it, to open its source at that
+  line.
+- On a request mapping (a row such as `@/orders -- GET`), **New HTTP Request**
+  (the toolbar button, or the row's context menu) adds a request for it to the
+  [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
+  a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
+  port is the project's `server.port` in `application.properties` or
+  `application.yml` (8080 when neither sets one). A `POST`, `PUT` or `PATCH`
+  gets a JSON body to fill in, and a path variable such as `{id}` is left for
+  you to replace.
+- **Refresh**, or **Spring Boot: Refresh Structure** (`springBoot.refresh`),
+  asks the server again after you change the code.
+
+The window shows the project of the file you have open (a module, in a
+multi-module build), else the window's project. It starts the Spring Boot
+server for the project when it is not running yet. When it cannot, it says
+why: the project isn't a Spring Boot project, the server is switched off or not
+installed (with **Install**), or the folder isn't trusted.
+
+## Converting between .properties and YAML
+
+With an `application.properties` open, **Spring Boot: Convert .properties to
+YAML** (`springBoot.propertiesToYaml`) turns it into `application.yml`, with the
+same settings: the file's text becomes the YAML and the file is renamed. **Spring
+Boot: Convert YAML to .properties** (`springBoot.yamlToProperties`) does the
+reverse. The conversion is the Spring Boot server's, as in VS Code and Eclipse,
+and it is one edit: **Undo** takes it back.
+
+- Comments don't survive the conversion. The new file starts with a comment that
+  says so, and lists anything else the conversion had to change. One example: a
+  key set twice becomes a list of both values.
+- A profile's file keeps its name: `application-dev.properties` becomes
+  `application-dev.yml`.
+- The conversion stops, and says so, when a file of the new name already exists.
+
 ## Trust
 
 To learn the classpath, the server builds the project's Maven model, or its
 Gradle model, which runs the Gradle build scripts. In a folder you have not
 [trusted](/docs/trusted-folders), a Spring Boot configuration file stays on its
-plain language's server until you trust the folder (see
+plain language's server, and a Java file on jdtls alone, until you trust the
+folder (see
 [Servers that load a project's build](/docs/lsp#servers-that-load-a-projects-build)).
 
 ## Settings
 
 **Settings → LSP → Spring Boot** turns the server on or off, and holds its
-command. Turning it off sends Spring Boot files back to their plain language's
-server.
+command. Turning it off sends Spring Boot configuration files back to their plain
+language's server, and leaves Java files to jdtls alone.

@@ -103,4 +103,45 @@ class JavaLaunchPlanTest {
         assertNull(JavaLaunchPlan.configurationFor("demo.Other", List.of(app)), "never another class's");
         assertNull(JavaLaunchPlan.configurationFor(null, List.of(app)));
     }
+
+    @Test
+    void aSpringBootAppGetsItsProfilesAndTheOptionsLiveDataNeeds() {
+        var springBoot = new com.editora.config.RunConfiguration(
+                "Shop",
+                "spring-boot",
+                "dev, local",
+                "shop.App",
+                "",
+                "--debug",
+                "-Xmx256m",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                false,
+                "");
+        JavaLaunchPlan plan =
+                JavaLaunchPlan.forConfiguration(springBoot, local(true)).plan();
+        assertEquals(
+                List.of("--spring.profiles.active=dev,local", "--debug"), plan.args(), "the user's own come after");
+        assertEquals(
+                List.of(
+                        "-Xmx256m",
+                        "-Dspring.jmx.enabled=true",
+                        "-Dmanagement.endpoints.jmx.exposure.include=*",
+                        "-Dspring.application.admin.enabled=true",
+                        "-Dspring.boot.project.name=" + root.getFileName()),
+                plan.vmArgs(),
+                "named for live data by its project folder when it names no project");
+
+        var plain = new com.editora.config.RunConfiguration(
+                "Shop", "java", "dev", "shop.App", "", "", "", "", "", "", "", "", "", false, "");
+        JavaLaunchPlan javaPlan =
+                JavaLaunchPlan.forConfiguration(plain, local(true)).plan();
+        assertEquals(List.of(), javaPlan.args(), "a Java configuration's target means nothing to it");
+        assertEquals(List.of(), javaPlan.vmArgs());
+        assertEquals("api", JavaLaunchPlan.projectName(plain.withName("x"), Path.of("/work/api")));
+    }
 }

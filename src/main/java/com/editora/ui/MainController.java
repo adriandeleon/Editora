@@ -342,6 +342,8 @@ public class MainController implements McpBridge {
 
     ToolWindow searchToolWindow;
     ToolWindow todoToolWindow;
+    /** The Spring Boot tool window: available in a Spring Boot project. */
+    ToolWindow springBootToolWindow;
 
     @Nullable
     MarkdownLintPanel markdownLintPanel;
@@ -1342,6 +1344,8 @@ public class MainController implements McpBridge {
         searchToolWindow =
                 WindowPanels.toolWindow("search", ToolWindow.Side.RIGHT, Icons::findInFiles, searchCoordinator::panel);
         todoToolWindow = WindowPanels.toolWindow("todo", ToolWindow.Side.BOTTOM, Icons::todo, todoCoordinator::panel);
+        springBootToolWindow =
+                WindowPanels.toolWindow("springBoot", ToolWindow.Side.RIGHT, Icons::springBoot, springBoot::panel);
         markdownLintToolWindow = WindowPanels.toolWindow(
                 "markdownLint", ToolWindow.Side.BOTTOM, Icons::warning, this::markdownLintPanel);
         problemsToolWindow = WindowPanels.toolWindow(
@@ -1436,6 +1440,8 @@ public class MainController implements McpBridge {
         // redundant. Keep the window registered so commands, restoration, and docking still work.
         toolWindows.registerWithoutStripe(searchToolWindow);
         toolWindows.register(todoToolWindow);
+        toolWindows.register(springBootToolWindow, true); // visible by preference…
+        toolWindows.setAvailable(springBootToolWindow, false); // …once the project is found to use Spring Boot
         toolWindows.register(markdownLintToolWindow);
         toolWindows.register(indexCoordinator.backlinks.toolWindow(toolWindows), false); // on demand
         toolWindows.register(problemsToolWindow);
@@ -1775,6 +1781,7 @@ public class MainController implements McpBridge {
     final TerminalCoordinator terminalCoordinator = new TerminalCoordinator(coordinatorHost, new TerminalOpsHost(this));
 
     final TodoCoordinator todoCoordinator = new TodoCoordinator(coordinatorHost, new TodoOpsHost(this));
+    final SpringBootCoordinator springBoot = new SpringBootCoordinator(coordinatorHost, new SpringBootOpsHost(this));
 
     /** CSV/TSV grid preview feature; owns the grid panel + parse/refresh (the tool window stays here). */
     final CsvCoordinator csvCoordinator = new CsvCoordinator(coordinatorHost, new CsvOpsHost(this));

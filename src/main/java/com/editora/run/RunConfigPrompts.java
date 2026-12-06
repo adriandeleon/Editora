@@ -14,6 +14,9 @@ public final class RunConfigPrompts {
 
     /** The Script / target prompt key. */
     public static String target(String type) {
+        if (ScriptRunCommand.SPRING_BOOT.equals(type)) {
+            return "settings.runConfig.targetPromptProfiles";
+        }
         if (ScriptRunCommand.PYTHON_MODULE.equals(type)) {
             return "settings.runConfig.targetPromptModule";
         }
@@ -88,6 +91,12 @@ public final class RunConfigPrompts {
                     "settings.runConfig.targetScript",
                     "settings.runConfig.interpreterNode",
                     "settings.runConfig.interpreterOptionsNode");
+        }
+        if (ScriptRunCommand.SPRING_BOOT.equals(type)) {
+            return List.of(
+                    "settings.runConfig.targetProfiles",
+                    "settings.runConfig.interpreter",
+                    "settings.runConfig.interpreterOptions");
         }
         if (ScriptRunCommand.isCompiled(type)) {
             return List.of(

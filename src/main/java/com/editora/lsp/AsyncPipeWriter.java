@@ -168,12 +168,25 @@ public final class AsyncPipeWriter extends OutputStream {
         thread.interrupt();
     }
 
-    /** The deferred entry's bytes, or null when producing them failed (the entry is then dropped). */
+    /**
+     * Whether a deferred entry that cannot be encoded ends the connection instead of being skipped. A language
+     * server's document sync sets it: a dropped change had already advanced what the session records the server
+     * holds, and every later change was spliced against text the server never got, silently, until the next full
+     * resync (LSP/DAP review 2026-12-06, S9). Ended, it is the crash it is, and a restart opens fresh.
+     */
+    private volatile boolean endOnEncodeFailure;
+
+    /** See {@link #endOnEncodeFailure}; call before writing. */
+    public void setEndOnEncodeFailure(boolean end) {
+        endOnEncodeFailure = end;
+    }
+
+    /** The deferred entry's bytes, or null when producing them failed. */
     private static byte @Nullable [] produce(Deferred deferred) {
         try {
             return deferred.bytes().get();
         } catch (RuntimeException e) {
-            LOG.log(Level.WARNING, "Dropping an outgoing message that could not be encoded", e);
+            LOG.log(Level.WARNING, "An outgoing message could not be encoded", e);
             return null;
         }
     }
@@ -198,6 +211,7 @@ public final class AsyncPipeWriter extends OutputStream {
                 writing = true;
             }
             boolean ok = true;
+            boolean broken = false; // the stream is out of step with what its owner thinks it sent
             try {
                 long size;
                 byte[] chunk;
@@ -207,6 +221,9 @@ public final class AsyncPipeWriter extends OutputStream {
                 } else {
                     chunk = (byte[]) entry;
                     size = chunk.length;
+                }
+                if (chunk == null && endOnEncodeFailure) {
+                    throw new IllegalStateException("an outgoing message could not be encoded"); // S9
                 }
                 if (chunk != null) {
                     target.write(chunk);
@@ -221,9 +238,15 @@ public final class AsyncPipeWriter extends OutputStream {
                 if (idle) {
                     target.flush();
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException e) {
                 ok = false;
                 LOG.log(Level.FINE, "peer input closed", e);
+            } catch (RuntimeException | Error e) {
+                // An Error (out of memory encoding a huge document) killed this thread with `writing` still set:
+                // every later write queued behind a writer that was gone, and each request timed out (S9).
+                ok = false;
+                broken = true;
+                LOG.log(Level.WARNING, "the writer failed; ending the connection", e);
             }
             synchronized (lock) {
                 writing = false;
@@ -235,6 +258,9 @@ public final class AsyncPipeWriter extends OutputStream {
                 lock.notifyAll();
             }
             if (!ok) {
+                if (broken) {
+                    onStalled.run(); // outside the lock: the owner ends the connection
+                }
                 return;
             }
         }

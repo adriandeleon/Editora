@@ -85,17 +85,23 @@ final class LspFileWatching {
         }
         Path key = root.toAbsolutePath().normalize();
         synchronized (rootWatchers) {
-            if (rootWatchers.containsKey(key)
-                    || rootWatchers.size() >= MAX_ROOT_WATCHERS
-                    || rootWatchers.values().stream().anyMatch(w -> key.startsWith(w.root()) && w.watches(key))) {
+            if (!wantsWatcher(key)) {
                 return;
             }
-            Consumer<List<WatchedFile>> sink = batch -> Platform.runLater(() -> {
-                notifyWatchedFiles(batch);
-                m.onWatchedFiles.accept(batch);
-            });
-            RootWatcher w = RootWatcher.start(key, sink);
-            if (w == null) {
+        }
+        Consumer<List<WatchedFile>> sink = batch -> Platform.runLater(() -> {
+            notifyWatchedFiles(batch);
+            m.onWatchedFiles.accept(batch);
+        });
+        // The walk of up to RootWatcher.MAX_DIRS folders and their .gitignore files is made outside the lock, which
+        // closing the watchers takes on the FX thread (LSP/DAP review 2026-12-06, M5).
+        RootWatcher w = RootWatcher.start(key, sink);
+        if (w == null) {
+            return;
+        }
+        synchronized (rootWatchers) {
+            if (!wantsWatcher(key)) {
+                w.close(); // another start got there first, or the cap was reached meanwhile
                 return;
             }
             rootWatchers
@@ -112,6 +118,39 @@ final class LspFileWatching {
         }
         if (m.isClosed()) {
             closeRootWatchers();
+        }
+    }
+
+    /** Whether {@code key} still needs a watcher of its own (under the lock). */
+    private boolean wantsWatcher(Path key) {
+        return !rootWatchers.containsKey(key)
+                && rootWatchers.size() < MAX_ROOT_WATCHERS
+                && rootWatchers.values().stream().noneMatch(w -> key.startsWith(w.root()) && w.watches(key));
+    }
+
+    /**
+     * Closes the watchers (and remote scanners) of roots no session serves any more: a server stopped or evicted.
+     * They were only ever closed with the window, so after {@link #MAX_ROOT_WATCHERS} roots in a day the next root
+     * got no watching at all, while the old ones went on holding inotify watches (LSP/DAP review 2026-12-06, M5).
+     */
+    void releaseUnused(Set<Path> liveRoots) {
+        synchronized (rootWatchers) {
+            rootWatchers.entrySet().removeIf(e -> {
+                boolean used = liveRoots.stream().anyMatch(r -> r.startsWith(e.getKey()));
+                if (!used) {
+                    e.getValue().close();
+                }
+                return !used;
+            });
+            remoteScanners.entrySet().removeIf(e -> {
+                Path key = e.getKey();
+                boolean used =
+                        liveRoots.stream().anyMatch(r -> r.getFileSystem() == key.getFileSystem() && r.startsWith(key));
+                if (!used) {
+                    e.getValue().close();
+                }
+                return !used;
+            });
         }
     }
 

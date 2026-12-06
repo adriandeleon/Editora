@@ -72,6 +72,16 @@ final class RunOpsHost implements RunCoordinator.Ops {
     }
 
     @Override
+    public void springBootStarted(java.nio.file.Path project, long pid) {
+        mc.springBoot.appStarted(project, pid);
+    }
+
+    @Override
+    public void springBootStopped(long pid) {
+        mc.springBoot.appStopped(pid);
+    }
+
+    @Override
     public void onRunStateChanged() {
         mc.runConfigurations.updateRunConfigButtons();
         mc.updateRunButton();

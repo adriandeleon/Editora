@@ -331,7 +331,7 @@ class MarkdownEditingFxTest {
     }
 
     @Test
-    void aTooltipNamesTheKeyBindingAndTheBarWrapsInANarrowPane() throws Exception {
+    void aTooltipNamesTheKeyBindingAndTheBarStaysOneRowInANarrowPane() throws Exception {
         EditorFx.onFx(() -> {
             EditorBuffer buffer = markdown("some «words» to select\n");
             buffer.markdown().configure(1, 6, id -> id.equals("markdown.bold") ? "C-c C-s b" : null);
@@ -345,10 +345,16 @@ class MarkdownEditingFxTest {
             assertTrue(ControlNames.tipText(bold).endsWith("C-c C-s b"), ControlNames.tipText(bold));
             assertFalse(ControlNames.tipText(italic).contains("·"), "unbound: just the name");
 
-            // 260 px is narrower than the bar's single row: it used to run out of the pane.
-            double rowHeight = bold.prefHeight(-1);
+            // 260 px is narrower than the bar's single row. It used to wrap onto a second row; now it stays one
+            // row, kept inside the pane and cut at its edge.
             assertTrue(node.getWidth() <= root.getWidth() + 0.5, node.getWidth() + " in " + root.getWidth());
-            assertTrue(node.getHeight() > rowHeight * 1.5, "a second row instead: " + node.getHeight());
+            node.layout();
+            double rowHeight = bold.getHeight();
+            assertTrue(node.getHeight() < rowHeight * 2, "one row, not two: " + node.getHeight() + " for " + rowHeight);
+            for (Node n : node.getChildren()) {
+                assertTrue(n.getLayoutY() < rowHeight / 2, "one row: " + n + " at y " + n.getLayoutY());
+            }
+            assertNotNull(node.getClip(), "what does not fit is cut at the bar's edge");
             assertTrue(node.getLayoutX() >= 0 && node.getLayoutX() + node.getWidth() <= root.getWidth() + 0.5);
             stage.hide();
             buffer.dispose();

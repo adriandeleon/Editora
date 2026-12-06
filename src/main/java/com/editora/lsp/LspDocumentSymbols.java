@@ -457,12 +457,36 @@ final class LspDocumentSymbols {
         }
         var stream = new SymbolStream(partial, done);
         var request = s.workspaceSymbol(query, batch -> stream.add(toMatches(batch, s)));
-        request.whenComplete((result, error) -> stream.finish(error == null ? toMatches(result, s) : List.of()));
+        // The anchor's companion server (LspCompanions) is asked too: its matches join the stream as they come,
+        // and the reply waits for it, a short while at most. Spring Boot's symbols are its beans and mappings.
+        LanguageServerSession companion = m.companions.of(LspManager.uri(anchorFile));
+        CompletableFuture<List<WorkspaceSymbolMatch>> extra = companion == null || companion == s
+                ? CompletableFuture.completedFuture(List.of())
+                : companion
+                        .workspaceSymbol(query)
+                        .handle((result, error) ->
+                                error == null ? toMatches(result, companion) : List.<WorkspaceSymbolMatch>of())
+                        .completeOnTimeout(List.of(), COMPANION_SYMBOL_MILLIS, TimeUnit.MILLISECONDS);
+        request.handle((result, error) -> error == null ? toMatches(result, s) : List.<WorkspaceSymbolMatch>of())
+                .thenCombine(extra, (own, more) -> {
+                    if (more.isEmpty()) {
+                        return own;
+                    }
+                    List<WorkspaceSymbolMatch> both = new ArrayList<>(own);
+                    both.addAll(more);
+                    return both;
+                })
+                .exceptionally(failed -> List.of()) // a reply that cannot be read still ends the search
+                .thenAccept(stream::finish);
         return () -> {
             stream.cancel();
             request.cancel(true);
+            extra.cancel(true);
         };
     }
+
+    /** How long a workspace-symbol search waits for the anchor's companion server. */
+    static final long COMPANION_SYMBOL_MILLIS = 2_000;
 
     /** At most one partial-result update of the UI in this long. */
     static final long PARTIAL_FLUSH_MILLIS = 80;

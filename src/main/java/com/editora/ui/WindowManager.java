@@ -2109,6 +2109,21 @@ public class WindowManager {
     }
 
     /**
+     * Closes the window whose project folder is {@code root}, if one is open; false when the user cancelled its
+     * save question (true when there was none).
+     */
+    public boolean closeWindowFor(Path root) {
+        Path want = root.toAbsolutePath().normalize();
+        for (Holder h : List.copyOf(windows)) {
+            Path at = h.controller() == null ? null : h.controller().projectRoot();
+            if (at != null && at.toAbsolutePath().normalize().equals(want)) {
+                return requestClose(h.controller());
+            }
+        }
+        return true;
+    }
+
+    /**
      * Closes the window for {@code projectKey} if one is open (used before deleting a project). Returns
      * {@code true} if there was no open window or it closed; {@code false} if the user cancelled.
      */

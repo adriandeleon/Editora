@@ -85,6 +85,15 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
+    public void refreshMenuEnablement() {
+        if (javafx.application.Platform.isFxApplicationThread()) {
+            mc.refreshMenuEnablement();
+        } else {
+            javafx.application.Platform.runLater(mc::refreshMenuEnablement);
+        }
+    }
+
+    @Override
     public void setStatus(@Nullable String message) {
         mc.setStatus(message);
     }

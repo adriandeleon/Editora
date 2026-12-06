@@ -29,6 +29,12 @@ public final class SpringBootServer {
     /** The route (and protocol) language id of a Spring Boot {@code .properties} file. */
     public static final String PROPERTIES_LANGUAGE_ID = "spring-boot-properties";
 
+    /**
+     * The route id a Spring Boot project's {@code .java} file is opened under on the Spring Boot server, as the
+     * <i>companion</i> of jdtls (see {@code LspCompanions}); the server is sent {@code java}.
+     */
+    public static final String JAVA_LANGUAGE_ID = "spring-boot-java";
+
     /** The route (and protocol) language id of a Spring Boot {@code .yml} or {@code .yaml} file. */
     public static final String YAML_LANGUAGE_ID = "spring-boot-properties-yaml";
 
@@ -44,6 +50,17 @@ public final class SpringBootServer {
             "-Djdk.util.zip.disableZip64ExtraFieldValidation=true",
             "-Dspring.main.web-application-type=NONE",
             "-Xlog:jni+resolve=off");
+
+    /**
+     * The settings the server is sent ({@code workspace/didChangeConfiguration}, section {@code boot-java}): its
+     * live data looks among all of this user's local JVMs (through the attach API, which reaches only the user's own
+     * processes), not only those it recognises as Spring Boot apps by itself, so it finds the app Editora started at
+     * once. It connects to none of them unless asked: Editora asks for the app it started, by its pid.
+     */
+    public static java.util.Map<String, Object> settings() {
+        return java.util.Map.of(
+                "boot-java", java.util.Map.of("live-information", java.util.Map.of("all-local-java-processes", true)));
+    }
 
     /** The system property that names the project the standalone server models. */
     static final String PROJECT_DIR_PROPERTY = "-Dspring.boot.ls.project.dir=";

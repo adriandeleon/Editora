@@ -9,12 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
+  `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
+  options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
+  class makes one; running one without the actuator says there will be no live data.
+  While it runs, the Spring Boot tool window's new **Running app** tab shows the app's live request mappings (with
+  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone.
+
+- **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
+  mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
+  finds them; a row opens its source, and a request mapping becomes an HTTP Client request on the project's
+  `server.port`. **Spring Boot: Convert .properties to YAML** (and back) converts the open configuration file in place,
+  as one undoable edit.
+
 - **Spring Boot configuration files.** In a Spring Boot project, `application.properties` and `application.yml` (and
   their profile and `bootstrap` variants) complete Spring Boot's keys and those of every library on the classpath,
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of
   the wrong type and keys set twice. The help comes from Spring Tools' Spring Boot language server, installed from
   the banner on the first such file (about 98 MB, Java 21 or newer). The same file names in other projects are left
-  as they were. See the new Spring Boot page of the guide.
+  as they were. A Spring Boot project's Java files get the same server beside jdtls: property keys complete inside
+  `@Value("${…}")`, and **Go to Symbol in Workspace** lists the request mappings (search `@/`) and beans (`@+`).
+  See the new Spring Boot page of the guide.
 
 - **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
   you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.

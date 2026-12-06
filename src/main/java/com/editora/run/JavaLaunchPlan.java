@@ -2,12 +2,14 @@ package com.editora.run;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import com.editora.build.SpringBootRun;
 import com.editora.config.RunConfiguration;
 import com.editora.perf.Looked;
 import com.editora.process.ExecTargets;
@@ -127,6 +129,18 @@ public record JavaLaunchPlan(
         return name -> "PATH".equalsIgnoreCase(name) ? ProcessRunner.augmentedPath() : System.getenv(name);
     }
 
+    /**
+     * The name a Spring Boot app's project goes by for live data: the configuration's project, else its project
+     * folder's name.
+     */
+    static String projectName(RunConfiguration cfg, @Nullable Path root) {
+        if (!cfg.projectName().isBlank()) {
+            return cfg.projectName();
+        }
+        Path name = root == null ? null : root.getFileName();
+        return name == null ? "app" : name.toString();
+    }
+
     /** The plan for {@code cfg} in {@code in}'s project. */
     public static Result forConfiguration(RunConfiguration cfg, Inputs in) {
         Path configured = RunConfigWorkingDirectory.resolve(cfg, in.root());
@@ -155,6 +169,19 @@ public record JavaLaunchPlan(
             return new Result(null, new Problem(Field.ENV, e.quote()));
         } catch (EnvVars.EnvFileException e) {
             return new Result(null, new Problem(Field.ENV, ' ', e.file().toString()));
+        }
+        if (cfg.isSpringBoot()) {
+            // A Spring Boot app: its profiles first among its arguments (the user's own may still override them),
+            // and the options the Spring Boot server's live data reads it by.
+            String profiles = SpringBootRun.profilesArgument(cfg.target());
+            if (profiles != null) {
+                List<String> withProfiles = new ArrayList<>(List.of(profiles));
+                withProfiles.addAll(args);
+                args = List.copyOf(withProfiles);
+            }
+            List<String> withLive = new ArrayList<>(vm);
+            withLive.addAll(SpringBootRun.liveDataOptions(projectName(cfg, in.root()), vm));
+            vm = List.copyOf(withLive);
         }
         Map<String, String> env = new LinkedHashMap<>(jdkEnv);
         env.putAll(configuredEnv);

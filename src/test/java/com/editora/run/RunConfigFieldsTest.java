@@ -69,4 +69,18 @@ class RunConfigFieldsTest {
         assertTrue(RunConfigPrompts.browses("npm"));
         assertTrue(!RunConfigPrompts.browses("make"));
     }
+
+    @Test
+    void aSpringBootAppUsesTheJavaFieldsAndItsTargetForProfiles() {
+        assertTrue(RunConfigFields.usesJavaFields(ScriptRunCommand.SPRING_BOOT));
+        assertTrue(RunConfigFields.usesJvmFields(ScriptRunCommand.SPRING_BOOT));
+        assertTrue(RunConfigFields.usesTarget(ScriptRunCommand.SPRING_BOOT), "its profiles");
+        assertFalse(RunConfigFields.usesScriptFile(ScriptRunCommand.SPRING_BOOT), "no file to browse for");
+        assertFalse(RunConfigFields.usesInterpreter(ScriptRunCommand.SPRING_BOOT));
+        assertEquals("settings.runConfig.targetPromptProfiles", RunConfigPrompts.target(ScriptRunCommand.SPRING_BOOT));
+        assertEquals(
+                "settings.runConfig.targetProfiles",
+                RunConfigPrompts.labels(ScriptRunCommand.SPRING_BOOT).get(0));
+        assertFalse(RunConfigPrompts.browses(ScriptRunCommand.SPRING_BOOT));
+    }
 }

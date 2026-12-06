@@ -132,6 +132,40 @@ test function at the caret under Delve, and in a Rust `#[test]` function that
 test alone under CodeLLDB (see [Debugging Go](/docs/go#debugging) and
 [Debugging Rust](/docs/rust#debugging)).
 
+## Testcontainers
+
+JUnit tests that use [Testcontainers](https://testcontainers.com) need nothing
+from Editora beyond what any Maven or Gradle test needs: the build tool runs
+them, Testcontainers starts their containers, and Test Results, the gutter ▶ and
+Run and Debug Test at Caret work as they do for any other test. What they need
+is a container engine Testcontainers can reach: Docker, or Podman with its API
+socket on (`systemctl --user enable --now podman.socket` on Linux).
+
+The test JVM gets Editora's environment, with your login shell's `PATH` added,
+but not the other variables your shell startup files set. Started from a
+terminal, Editora passes `DOCKER_HOST` and the other `TESTCONTAINERS_` variables
+on. Started from the desktop, it doesn't have them, so a Podman socket set only
+in `DOCKER_HOST` isn't found. Put the socket in `~/.testcontainers.properties`
+instead, which Testcontainers reads however the JVM was started:
+
+```properties
+docker.host=unix:///run/user/1000/podman/podman.sock
+```
+
+Use your own user id in place of `1000` (`id -u`). Docker Desktop, and Docker's
+own socket on Linux, need no setting.
+
+The first run pulls each image, which can take a while. Testcontainers logs the
+pull and the container start through SLF4J, so a test-scoped `slf4j-simple`
+shows them in the Output console, while Test Results waits for the first
+result. Mark the class `@Testcontainers(disabledWithoutDocker = true)` to have
+it skipped, rather than failed, on a machine with no engine running.
+
+![Test Results after a Maven run of ShelfTest, whose tests use PostgreSQL in a container: 1 of 7 tests failed, 5 passed, 1 failed and 1 skipped. The failing test is selected, and the detail pane shows its assertion, expected 0.00 but was 0. The editor above has the @Testcontainers class and its PostgreSQLContainer field.](/screenshots/docs/test-results-testcontainers.png "A Testcontainers test class in Test Results: the container starts once, then each test's result fills in.")
+
+`samples/tests/testcontainers/` in the source tree is a Maven project whose tests
+run against PostgreSQL this way.
+
 ## Python tests
 
 Python tests need no build tool. A test file (`test_*.py` or `*_test.py`) gets
