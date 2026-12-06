@@ -22,12 +22,14 @@ import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.editor.debug.DebugHover;
 import com.editora.editor.http.HttpHooks;
+import com.editora.editor.markdown.MarkdownFormatBar;
 import com.editora.editor.markdown.MarkdownMenus;
 import com.editora.editor.markdown.MermaidLintHover;
 import com.editora.i18n.Messages;
@@ -496,6 +498,56 @@ class EditorInteractionFxTest {
             stages[1].close();
             ref[0].dispose();
             ref[1].dispose();
+        });
+    }
+
+    @Test
+    void inMarkdownTheAiActionsJoinTheFormatBarInOneRow() throws Exception {
+        EditorFx.onFx(() -> {
+            EditorBuffer md = buffer("markdown", "some words to select\n");
+            EditorBuffer plain = buffer("text", "some words to select\n");
+            for (EditorBuffer b : List.of(md, plain)) {
+                b.setAiActionHandlers(() -> {}, () -> {});
+                b.setAiActionsEnabled(true);
+            }
+            Stage mdStage = EditorFx.show(md, 900, 300);
+            Stage plainStage = EditorFx.show(plain, 900, 300);
+
+            md.getArea().selectRange(5, 10);
+            EditorFx.call(md.selectionBars, "updateFormatBar");
+            EditorFx.call(md.selectionBars, "updateAiActionsBar");
+            Pane format = (Pane) EditorFx.<MarkdownFormatBar>field(md.selectionBars, "formatBar")
+                    .node();
+            assertTrue(format.isVisible(), "the format bar is up");
+            // The AI bar floated stacked above the format bar, and the two collided.
+            AiActionsBar floating = EditorFx.field(md.selectionBars, "aiActionsBar");
+            assertTrue(floating == null || !floating.node().isVisible(), "no second bar in Markdown");
+            AiActionsBar embedded = EditorFx.field(md.selectionBars, "embeddedAiActions");
+            assertNotNull(embedded, "the AI actions are in the format bar");
+            assertTrue(format.getChildren().contains(embedded.node()));
+            format.applyCss();
+            format.layout();
+            double rowHeight = ((Button) format.getChildren().get(0)).getHeight();
+            assertTrue(format.getHeight() < rowHeight * 2, "one row: " + format.getHeight() + " for " + rowHeight);
+            for (Node n : format.getChildren()) {
+                assertTrue(n.getLayoutY() < rowHeight / 2, "one row: " + n + " at y " + n.getLayoutY());
+            }
+
+            // Turned off, they leave the format bar again.
+            md.selectionBars.setAiActionsEnabled(false);
+            EditorFx.call(md.selectionBars, "updateFormatBar");
+            assertFalse(format.getChildren().contains(embedded.node()));
+
+            plain.getArea().selectRange(5, 10);
+            EditorFx.call(plain.selectionBars, "updateFormatBar");
+            EditorFx.call(plain.selectionBars, "updateAiActionsBar");
+            AiActionsBar plainAi = EditorFx.field(plain.selectionBars, "aiActionsBar");
+            assertTrue(plainAi != null && plainAi.node().isVisible(), "outside Markdown the AI bar floats alone");
+
+            mdStage.hide();
+            plainStage.hide();
+            md.dispose();
+            plain.dispose();
         });
     }
 
