@@ -422,6 +422,30 @@ The column shows by itself when the panel is wide, as in the
 **Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
 The newest 40 chats are kept.
 
+### Chats in worktrees of their own
+
+**Agent: New Chat in Worktree…** (also **New chat in worktree…** in the Chats
+column) starts a chat that works apart from your files: it asks what the agent
+should do, makes a Git worktree for it beside the repository
+(`<repo>-agent-<task>`, on a new branch `agent/<task>` from the branch you are
+on), opens it in a window of its own in the [agent layout](#agent-layout), and
+sends the task there as the first prompt. Start as many as you like; each runs
+on its own while you go on working, and none touches the others' files or
+yours. A project you trust has its worktrees trusted with it.
+
+The main window's Chats column lists these chats too, each with its branch and
+whether its agent is **working** or **waiting for you** (a question it asked).
+Clicking one brings its window forward (or opens it, reopening the chat). A
+worktree chat's menu adds:
+
+- **Merge into <branch>**: commits everything the chat changed in its worktree
+  (with the chat's title as the message, your commit hooks running) and merges
+  its branch into the branch you are on, as **Git: Merge Branch** does. Not
+  while its agent is still working.
+- **Remove Worktree…**: closes its window (asking about unsaved work) and
+  removes the worktree, asking first, as **Git: Worktrees** does. The branch
+  stays.
+
 ### Agent layout
 
 **View: Agent Layout** (in the AI menu) gives the AI Agent chat the whole

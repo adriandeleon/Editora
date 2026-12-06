@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.collections.FXCollections;
@@ -12,6 +13,8 @@ import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.DocumentWriteSequencer;
 import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
 
 /**
  * What {@link AgentCoordinator} needs from a window, resolved from {@link MainController} when called. It
@@ -154,6 +157,16 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void agentActivity(@Nullable String text, boolean needsYou) {
+        Runnable publish = () -> AgentActivity.set(
+                mc.windowProjectRoot(),
+                text == null || text.isBlank()
+                        ? null
+                        : needsYou ? AgentActivity.State.NEEDS_YOU : AgentActivity.State.WORKING);
+        if (javafx.application.Platform.isFxApplicationThread()) {
+            publish.run();
+        } else {
+            javafx.application.Platform.runLater(publish);
+        }
         if (javafx.application.Platform.isFxApplicationThread()) {
             mc.statusBar.setAgentActivity(text, needsYou);
         } else {
@@ -201,6 +214,61 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     public void openPathAt(Path file, int line) {
         mc.revealEditorBesideAgent();
         mc.openAndNavigate(file, line);
+    }
+
+    @Override
+    public void worktrees(Path root, java.util.function.Consumer<List<com.editora.git.GitWorktrees.Worktree>> found) {
+        if (!mc.git.isEnabled()) {
+            found.accept(List.of());
+            return;
+        }
+        mc.git.service().worktrees(root, found);
+    }
+
+    @Override
+    public void startWorktreeChat(Path root, AgentWorktrees.Place place, String task) {
+        GitBranchCoordinator branches = mc.gitWindows.branches;
+        branches.addWorktree(root, place.folder().toString(), place.branch(), true, () -> {
+            // A checkout of a trusted project's own repository is trusted with it: no second question.
+            if (mc.config.getTrustStore().isTrusted(root)) {
+                mc.config.getTrustStore().trust(place.folder());
+                mc.saveTrustDecision();
+            }
+            branches.openWorktree(place.folder().toString());
+            WindowManager windows = mc.windowManager;
+            if (windows != null) {
+                windows.applyAgentLaunch(place.folder(), true, task, false);
+            }
+            mc.setStatus(tr("status.agent.worktreeStarted", place.branch()));
+        });
+    }
+
+    @Override
+    public void openWorktreeChat(Path folder) {
+        mc.gitWindows.branches.openWorktree(folder.toString());
+        WindowManager windows = mc.windowManager;
+        if (windows != null) {
+            windows.applyAgentLaunch(folder, true, null, true);
+        }
+    }
+
+    @Override
+    public void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {
+        mc.gitWindows.branches.commitThenMerge(root, currentBranch(), Path.of(tree.path()), tree.branch(), message);
+    }
+
+    @Override
+    public void removeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree) {
+        WindowManager windows = mc.windowManager;
+        if (windows != null && !windows.closeWindowFor(Path.of(tree.path()))) {
+            return; // its window asked about unsaved work, and the user kept it open
+        }
+        mc.gitWindows.branches.removeWorktree(root, tree, () -> mc.agentCoordinator.refreshWorktrees());
+    }
+
+    @Override
+    public String currentBranch() {
+        return mc.gitWindows.branches.currentBranch();
     }
 
     @Override

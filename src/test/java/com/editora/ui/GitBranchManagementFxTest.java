@@ -67,6 +67,44 @@ class GitBranchManagementFxTest {
         Confirm.answerWith(null);
     }
 
+    // --- an AI Agent chat in a worktree of its own ---------------------------------------------------
+
+    @Test
+    void anAgentWorktreeChatsChangesAreCommittedAndMergedIntoMain(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repoWithCommit(dir);
+        Path tree = dir.resolve("repo-agent-add-a-cache");
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitBranchCoordinator branches = branches(fx, repo, "main", "");
+            run(async, after -> branches.addWorktree(repo.root, tree.toString(), "agent/add-a-cache", true, after));
+            assertTrue(Files.isDirectory(tree));
+            Files.writeString(tree.resolve("cache.txt"), "a cache\n"); // the agent's change: not committed
+
+            CountDownLatch merged = watchStatus(fx, tr("status.git.merged", "agent/add-a-cache", "main")::equals);
+            FxTestSupport.runOnFx(
+                    () -> branches.commitThenMerge(repo.root, "main", tree, "agent/add-a-cache", "Add a cache"));
+            async.await(merged, "commit and merge");
+
+            assertEquals("a cache\n", Files.readString(repo.root.resolve("cache.txt")), "merged into main");
+            assertEquals("main", currentBranch(repo));
+            assertTrue(repo.git("log", "--format=%s", "main").text().contains("Add a cache"), "committed as the chat");
+        }
+    }
+
+    @Test
+    void anAgentWorktreeWithNothingToCommitIsStillMerged(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repoWithCommit(dir);
+        Path tree = dir.resolve("repo-agent-done");
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitBranchCoordinator branches = branches(fx, repo, "main", "");
+            run(async, after -> branches.addWorktree(repo.root, tree.toString(), "agent/done", true, after));
+            CountDownLatch said = watchStatus(fx, tr("status.git.alreadyUpToDate", "agent/done")::equals);
+            FxTestSupport.runOnFx(() -> branches.commitThenMerge(repo.root, "main", tree, "agent/done", "Nothing"));
+            async.await(said, "nothing to commit, then merge");
+        }
+    }
+
     // --- delete ------------------------------------------------------------------------------------
 
     @Test
