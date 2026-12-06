@@ -1,12 +1,13 @@
 ---
 title: "Spring Boot"
-description: "Completion, hover and checks for a Spring Boot project's application.properties and application.yml, from Spring's own language server."
+description: "Completion, hover and checks for a Spring Boot project's application.properties and application.yml, and its beans and request mappings in Java files, from Spring's own language server."
 category: Languages
 order: 23
 ---
 
 In a Spring Boot project, `application.properties` and `application.yml` know
-Spring Boot's configuration keys. You get completion as you type a key, the
+Spring Boot's configuration keys, and the Java files know the project's beans
+and request mappings. You get completion as you type a key, the
 key's type, default and description on hover, and a report of keys and values
 that are wrong. The help comes from the Spring Boot language server in Spring
 Tools, the same server that VS Code and Eclipse use. It reads the configuration
@@ -50,9 +51,9 @@ It has no command until it is installed. The installer sets its command to
 `java … -jar` with the downloaded jar. Editora runs it with the JDK chosen for
 Maven, Gradle and Run, which must be Java 21 or newer.
 
-The server starts when you open the first Spring Boot configuration file of a
-project, not before. It takes a few seconds, and about half a gigabyte of
-memory while it runs. A project with no such file open never starts it.
+The server starts when you open the first Spring Boot configuration file or Java
+file of a project, not before. It takes a few seconds, and about half a gigabyte of
+memory while it runs. A project that is not a Spring Boot project never starts it.
 [Doctor](/docs/doctor) expects the server while a Spring Boot configuration
 file is open.
 
@@ -72,6 +73,27 @@ The project's dependencies need to be downloaded for the server to know their
 keys: build the project once, or let the server resolve them when it starts.
 A key that comes from your own `@ConfigurationProperties` class is known once
 the project has been compiled with Spring Boot's configuration processor.
+
+## In Java files
+
+A Spring Boot project's `.java` files keep jdtls as their language server (see
+[Java](/docs/java)), and the Spring Boot server serves them too, beside it:
+
+- **Completion of configuration keys** inside `@Value("${…}")`: type
+  `@Value("${server.` for every key under `server.`.
+- **Beans and request mappings in Go to Symbol in Workspace**: search for `@/`
+  to list every request mapping (`@/orders -- GET`), and `@+` to list every
+  bean, each with its stereotype (`@RestController`, `@Service`, …). Choosing
+  one opens its declaration.
+- **Spring Boot's own checks** of Java code, when it reports any, show beside
+  jdtls's in the editor and Problems.
+- **Hover**: what the Spring Boot server says of a symbol follows what jdtls
+  says, under a line.
+
+Everything else (go to definition, references, rename, quick fixes, formatting,
+the Structure outline) stays jdtls's alone. The Spring Boot server's answer to a
+completion is waited for a moment at most: a slow answer never holds jdtls's
+items back.
 
 ## The Spring Boot tool window
 
@@ -123,11 +145,12 @@ and it is one edit: **Undo** takes it back.
 To learn the classpath, the server builds the project's Maven model, or its
 Gradle model, which runs the Gradle build scripts. In a folder you have not
 [trusted](/docs/trusted-folders), a Spring Boot configuration file stays on its
-plain language's server until you trust the folder (see
+plain language's server, and a Java file on jdtls alone, until you trust the
+folder (see
 [Servers that load a project's build](/docs/lsp#servers-that-load-a-projects-build)).
 
 ## Settings
 
 **Settings → LSP → Spring Boot** turns the server on or off, and holds its
-command. Turning it off sends Spring Boot files back to their plain language's
-server.
+command. Turning it off sends Spring Boot configuration files back to their plain
+language's server, and leaves Java files to jdtls alone.
