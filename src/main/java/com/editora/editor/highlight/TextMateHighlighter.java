@@ -773,6 +773,12 @@ public final class TextMateHighlighter {
 
     /** Maps a single TextMate scope to a token category, checking the most specific prefixes first. */
     private static @Nullable String classify(String scope) {
+        // The parts of a log line (only the bundled source.log grammar emits these): markup.log-frame.log →
+        // log-frame, the classes com.editora.logviewer.LogTokens gives the same parts in the consoles.
+        if (scope.startsWith("markup.log-")) {
+            int end = scope.indexOf('.', "markup.".length());
+            return scope.substring("markup.".length(), end < 0 ? scope.length() : end);
+        }
         if (scope.startsWith("comment")) {
             return "comment";
         }

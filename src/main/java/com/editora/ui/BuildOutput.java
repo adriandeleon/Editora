@@ -156,6 +156,10 @@ final class BuildOutput {
         return panel != null && panel.findInShownOutput();
     }
 
+    boolean filterShownOutput() {
+        return panel != null && panel.filterShownOutput();
+    }
+
     boolean saveShownOutput() {
         return panel != null && panel.saveShownOutput();
     }

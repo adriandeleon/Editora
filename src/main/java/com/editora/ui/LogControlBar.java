@@ -127,6 +127,15 @@ public class LogControlBar extends HBox {
         getChildren().addAll(follow, level, pattern, hide, caseToggle, gap, state);
     }
 
+    /**
+     * Leaves the Follow toggle out: a console that filters its output (Run, Output) follows its tail on its own, as
+     * it does unfiltered.
+     */
+    void withoutFollow() {
+        follow.setVisible(false);
+        follow.setManaged(false);
+    }
+
     /** The shared wiring of the two pattern fields: keymap, Enter, Escape, live filtering, validity. */
     private void patternField(TextField field, Runnable onLeave) {
         // The configured keymap's caret/editing chords act on this field (the KeyDispatcher leaves them to it).

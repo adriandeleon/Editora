@@ -310,6 +310,11 @@ final class Icons {
         return line("M2.5999999999999996 7.0a4.4 4.4 0 1 0 8.8 0a4.4 4.4 0 1 0 -8.8 0M10.4 10.4L14 14");
     }
 
+    /** A funnel: the Run and Output consoles' Filter toggle. */
+    static Node filter() {
+        return line("M2.0 3.0h12.0l-4.6 5.4v4.6l-2.8 1.4v-6.0z");
+    }
+
     static Node findInFiles() {
         return line(
                 "M4.6 6.6a4.0 4.0 0 1 0 8.0 0a4.0 4.0 0 1 0 -8.0 0M11.7 9.7L14.5 12.5M1.5 4.5h3M1.5 7.5h2M1.5 10.5h3.5");

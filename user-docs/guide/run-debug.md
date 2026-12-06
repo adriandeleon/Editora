@@ -151,6 +151,17 @@ runs and reused by the debugger), and repeat the last run with `run.rerun`.
 Rerun first saves the file it runs, even when another tab is in front. *Run: Find in
 Output* (`run.findInOutput`) opens a find bar over the Run console, with every
 match highlighted.
+
+Log output is coloured part by part, as a terminal would show it: the
+timestamp, the level, the process id, the thread, the logger, the exceptions a
+message names, and a stack trace's frames with their `File.java:12` locations.
+Spring Boot, Logback, Log4j, java.util.logging and Python's `logging` layouts
+are read as they are; a line the program coloured itself keeps its own colours.
+The **Filter** button (the funnel), or *Run: Filter Output*
+(`run.filterOutput`), opens the [log viewer](/docs/log-viewer)'s filter bar over
+the console: a minimum level, a pattern of lines to show and one to hide. An
+ERROR line keeps its stack trace, and output that arrives while a filter is set
+is filtered as it comes. Close the bar to see everything again.
 Arguments are split the way a shell splits them: quote an argument that
 contains spaces (`"two words"` or `'two words'`), and put a backslash before a
 space, quote or backslash to keep it (`O\'Brien`). Inside double quotes, `\"`
