@@ -149,6 +149,8 @@ public final class StatusBar extends HBox {
     private final Label agent = segment("tool.agent", tr("statusbar.tip.agent"));
     /** How many files have agent changes you have not reviewed; a click goes to the next one. */
     private final Label agentReview = segment("agent.reviewNext", tr("statusbar.tip.agentReview"));
+    /** In the agent layout, the chat's line: its mode, how full its context is, what it used. A click goes to it. */
+    private final Label agentLayoutLine = segment("agent.focusChat", tr("statusbar.tip.agentLayout"));
     /**
      * Vim mode's line: the mode ({@code NORMAL}, {@code INSERT}, …), the half-typed command and a {@code q}
      * recording, or the {@code :} command line being typed. Shown only while Vim mode is on; clickable → Settings.
@@ -328,6 +330,9 @@ public final class StatusBar extends HBox {
         agentReview.getStyleClass().add("status-agent-change");
         agentReview.setVisible(false);
         agentReview.setManaged(false);
+        agentLayoutLine.getStyleClass().add("status-agent-layout");
+        agentLayoutLine.setVisible(false); // shown only in the agent layout
+        agentLayoutLine.setManaged(false);
         agent.getStyleClass().add("status-agent");
         agent.setVisible(false); // shown only while an agent turn runs
         agent.setManaged(false);
@@ -367,6 +372,7 @@ public final class StatusBar extends HBox {
         getChildren()
                 .addAll(
                         vim,
+                        agentLayoutLine,
                         echo,
                         unreadErrors,
                         spacer,
@@ -1076,6 +1082,21 @@ public final class StatusBar extends HBox {
         }
         agent.setVisible(show);
         agent.setManaged(show);
+    }
+
+    /** Shows the chat's line in the agent layout ({@code text}; null hides the segment: the layout is off). */
+    public void setAgentLayoutLine(@Nullable String text) {
+        boolean show = text != null;
+        if (text != null) {
+            agentLayoutLine.setText(text);
+        }
+        agentLayoutLine.setVisible(show);
+        agentLayoutLine.setManaged(show);
+    }
+
+    /** The agent layout's line, "" when hidden (tests). */
+    String agentLayoutLineText() {
+        return agentLayoutLine.isVisible() ? agentLayoutLine.getText() : "";
     }
 
     /** Shows how many files have agent changes to review ({@code text}; null hides the segment). */

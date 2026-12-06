@@ -375,6 +375,9 @@ final class WindowCommandRegistrar {
         /** {@code view.agentLayout}: the AI Agent window takes the whole window, or hands the room back. */
         void toggleAgentLayout();
 
+        /** {@code agent.focusChat}: the AI Agent's prompt has the keyboard; in the agent layout the chat is alone. */
+        void focusAgentChat();
+
         void applyAgentSupport();
 
         AiCoordinator aiCoordinator();
@@ -1600,6 +1603,7 @@ final class WindowCommandRegistrar {
                                         })));
         host.registry().register(Command.of("tool.agent", host.agentCoordinator()::toggleToolWindow));
         host.registry().register(Command.of("view.agentLayout", host::toggleAgentLayout));
+        host.registry().register(Command.of("agent.focusChat", host::focusAgentChat));
         host.registry().register(Command.of("agent.newSession", host.agentCoordinator()::newSession));
         // Whether the AI Agent's next session gets Editora's own MCP tools (while the MCP server is on).
         host.registry()

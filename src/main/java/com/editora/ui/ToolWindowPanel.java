@@ -34,6 +34,7 @@ final class ToolWindowPanel extends BorderPane {
     private final MenuItem floatItem = new MenuItem();
     private final MenuItem maximizeItem = new MenuItem();
     private final ContextMenu headerMenu;
+    private final HBox header;
 
     ToolWindowPanel(ToolWindow tw, Runnable onClose, Runnable onToggleMaximize, Runnable onToggleFloat) {
         getStyleClass().add("tool-window");
@@ -65,7 +66,7 @@ final class ToolWindowPanel extends BorderPane {
         maximize.setFocusTraversable(false);
         floatButton.setFocusTraversable(false);
 
-        HBox header = UiZoom.spacing(new HBox(title, spacer, floatButton, maximize, close), 8);
+        header = UiZoom.spacing(new HBox(title, spacer, floatButton, maximize, close), 8);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("tool-window-header");
         headerMenu = installHeaderMenu(header, onClose, onToggleMaximize, onToggleFloat);
@@ -120,6 +121,12 @@ final class ToolWindowPanel extends BorderPane {
         maximizeItem.setGraphic(maximized ? Icons.restoreSize() : Icons.maximize());
         // Maximize is meaningless for a detached stage — the same reason its button hides.
         maximizeItem.setVisible(!floating);
+    }
+
+    /** Shows or hides the header; a hidden one takes no room. */
+    void setHeaderShown(boolean shown) {
+        header.setVisible(shown);
+        header.setManaged(shown);
     }
 
     /** Highlights this panel's header when it holds keyboard focus (driven by the scene's focus owner). */

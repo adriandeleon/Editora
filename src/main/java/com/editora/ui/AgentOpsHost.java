@@ -200,6 +200,23 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void reviewFile(java.nio.file.Path file) {
+        java.nio.file.Path wanted = file.toAbsolutePath().normalize();
+        java.util.Map<java.nio.file.Path, @org.jspecify.annotations.Nullable String> one = new java.util.HashMap<>();
+        mc.agentChanges.sinceReview().forEach((path, was) -> {
+            if (path.toAbsolutePath().normalize().equals(wanted)) {
+                one.put(path, was);
+            }
+        });
+        if (one.isEmpty()) {
+            openPath(file); // reviewed already, or not the agent's: the file itself, beside the chat
+            return;
+        }
+        mc.revealEditorBesideAgent();
+        mc.diffCoordinator.openAgentChangesSinceReview(one);
+    }
+
+    @Override
     public void reviewTurn(AgentChangeSets.Turn turn) {
         mc.revealEditorBesideAgent();
         mc.diffCoordinator.openAgentChanges(turn);

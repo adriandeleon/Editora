@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="13">
+  <!-- Proposed agent layout (Editora Dark tokens, approximate). Numbers in circles refer to the ranked plan. -->
+  <rect width="1200" height="760" fill="#1b1e29"/>
+  <!-- menu bar kept, toolbar and tool stripes hidden -->
+  <rect width="1200" height="28" fill="#232736"/>
+  <text x="14" y="19" fill="#c9ccd6">File   Edit   Find   View   Navigate   Code   Run   Git   Tools   AI   Window   Help</text>
+  <!-- left column: Chats + Workspace -->
+  <rect x="0" y="28" width="230" height="704" fill="#20232f"/>
+  <text x="18" y="56" fill="#8b90a0" font-size="11" font-weight="600" letter-spacing="1">CHATS</text>
+  <text x="196" y="56" fill="#8b90a0" font-size="11">+ ⌕</text>
+  <rect x="10" y="66" width="210" height="44" rx="6" fill="#2d3243"/>
+  <circle cx="22" cy="81" r="4" fill="#3fd4b0"/>
+  <text x="32" y="85" fill="#e6e8ef">Authentication refactor</text>
+  <text x="32" y="102" fill="#8b90a0" font-size="11">running · 2 files changed</text>
+  <text x="32" y="132" fill="#c9ccd6">Fix migrations</text>
+  <text x="32" y="148" fill="#8b90a0" font-size="11">1 h ago</text>
+  <text x="32" y="174" fill="#c9ccd6">Review endpoints</text>
+  <text x="32" y="190" fill="#8b90a0" font-size="11">yesterday</text>
+  <text x="18" y="236" fill="#8b90a0" font-size="11" font-weight="600" letter-spacing="1">WORKSPACE</text>
+  <g fill="#c9ccd6">
+    <text x="32" y="264">Files</text>
+    <text x="32" y="290">Changes</text><text x="196" y="290" fill="#3fd4b0" text-anchor="end">2</text>
+    <text x="32" y="316">Terminal</text>
+    <text x="32" y="342">Tests</text><text x="196" y="342" fill="#4cc38a" text-anchor="end">6 ✓</text>
+    <text x="32" y="368">Problems</text><text x="196" y="368" fill="#8b90a0" text-anchor="end">0</text>
+    <text x="32" y="394">Debugger</text>
+    <text x="32" y="420">MCP servers</text>
+  </g>
+  <circle cx="214" cy="236" r="9" fill="#e0a72e"/><text x="214" y="240" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">3</text>
+  <!-- conversation column: one reading width -->
+  <text x="300" y="62" fill="#e6e8ef" font-size="20" font-weight="700">Authentication refactor</text>
+  <text x="300" y="84" fill="#8b90a0" font-size="12">Editora Agent · Edit · DeepSeek V4 Pro</text>
+  <circle cx="284" cy="56" r="9" fill="#e0a72e"/><text x="284" y="60" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">2</text>
+  <rect x="300" y="100" width="760" height="44" rx="8" fill="#2d3243"/>
+  <text x="316" y="127" fill="#e6e8ef">Implement refresh token rotation and add tests.</text>
+  <text x="300" y="176" fill="#3fd4b0" font-size="11" font-weight="700" letter-spacing="1">EDITORA AGENT</text>
+  <text x="300" y="198" fill="#e6e8ef">I will inspect the token service and the existing tests first.</text>
+  <text x="300" y="224" fill="#9fb3c8">▸ Read 2 files · Find references to TokenStore (4)                          ✓</text>
+  <circle cx="284" cy="220" r="9" fill="#e0a72e"/><text x="284" y="224" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">7</text>
+  <text x="300" y="256" fill="#e6e8ef">refresh returned the same token. I rotate it and revoke the old one:</text>
+  <rect x="300" y="270" width="760" height="120" rx="8" fill="#252a3a" stroke="#3a4054"/>
+  <text x="316" y="294" fill="#e6e8ef" font-weight="700">TokenService.java</text>
+  <text x="462" y="294" fill="#4cc38a">+2</text><text x="486" y="294" fill="#e5636b">−1</text>
+  <text x="512" y="294" fill="#8b90a0">· No problems</text>
+  <text x="1044" y="294" fill="#8b90a0" text-anchor="end">Keep · Undo</text>
+  <g font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="12">
+    <text x="316" y="320" fill="#e5636b">−        return token;</text>
+    <text x="316" y="338" fill="#4cc38a">+        store.revoke(token);</text>
+    <text x="316" y="356" fill="#4cc38a">+        return rotateRefreshToken(token);</text>
+  </g>
+  <text x="316" y="380" fill="#6cb6ff">Open diff beside the chat  ⌥D</text>
+  <circle cx="284" cy="280" r="9" fill="#e0a72e"/><text x="284" y="284" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">4</text>
+  <text x="300" y="418" fill="#9fb3c8">▸ mvn -q test -Dtest=TokenServiceTest   Tests run: 6, Failures: 0      ✓ 4.1 s</text>
+  <text x="300" y="450" fill="#e6e8ef">Done. refresh now rotates the refresh token and revokes the old one.</text>
+  <text x="300" y="470" fill="#e6e8ef">Six tests pass, including two new ones.</text>
+  <circle cx="284" cy="160" r="9" fill="#e0a72e"/><text x="284" y="164" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">1</text>
+  <!-- composer -->
+  <rect x="300" y="620" width="760" height="84" rx="10" fill="#252a3a" stroke="#3fd4b0"/>
+  <text x="316" y="648" fill="#8b90a0">Ask anything, @file, /command…</text>
+  <text x="316" y="690" fill="#3fd4b0" font-size="12">Edit ▾   DeepSeek V4 Pro ▾   @ Add context   Attach</text>
+  <text x="1044" y="690" fill="#8b90a0" font-size="12" text-anchor="end">Enter ↵ send</text>
+  <circle cx="284" cy="630" r="9" fill="#e0a72e"/><text x="284" y="634" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">6</text>
+  <!-- status line -->
+  <rect x="0" y="732" width="1200" height="28" fill="#232736"/>
+  <text x="14" y="751" fill="#c9ccd6" font-size="12">AGENT  │  my-project  main  │  Java ✓  │  41.2k / 128k  ▮▮▯▯▯▯▯▯  $0.03  │  Ctrl+Shift+H  agent ⇄ IDE layout</text>
+  <circle cx="1180" cy="746" r="9" fill="#e0a72e"/><text x="1180" y="750" fill="#1b1e29" font-size="11" text-anchor="middle" font-weight="700">8</text>
+</svg>
