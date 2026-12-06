@@ -699,6 +699,11 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public @Nullable String showOnMap(String title, List<MapStop> stops) {
+        return mcpBridge.showOnMap(title, stops);
+    }
+
+    @Override
     public String evaluate(String expression) {
         return mcpBridge.evaluate(expression);
     }

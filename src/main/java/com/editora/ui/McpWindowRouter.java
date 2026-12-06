@@ -489,6 +489,11 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public @Nullable String showOnMap(String title, List<MapStop> stops) {
+        return windows.home().showOnMap(title, stops);
+    }
+
+    @Override
     public String evaluate(String expression) {
         return windows.home().evaluate(expression);
     }

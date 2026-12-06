@@ -139,6 +139,11 @@ final class WindowMcpBridge implements McpBridge {
             return null;
         }
 
+        /** Opens the Project Map and plays {@code stops} as an unsaved tour; null when it plays, else why not. */
+        default @Nullable String showMapTour(String title, List<MapStop> stops) {
+            return "The Project Map is not available.";
+        }
+
         /** The focused debug session's manager, for an evaluation; null without a debugger. FX thread. */
         default com.editora.dap.@Nullable DapManager debugManager() {
             return null;
@@ -1221,6 +1226,14 @@ final class WindowMcpBridge implements McpBridge {
     public boolean hasBreakpoint(String path, int line) {
         Path file = Path.of(path).toAbsolutePath().normalize();
         return mcpOnFx(() -> host.breakpointLines(file).contains(line - 1));
+    }
+
+    @Override
+    public @Nullable String showOnMap(String title, List<MapStop> stops) {
+        if (stops.isEmpty()) {
+            return "No stops to show.";
+        }
+        return mcpOnFx(() -> host.showMapTour(title, stops));
     }
 
     /** How long an evaluation may take before the agent is told it did not answer. */

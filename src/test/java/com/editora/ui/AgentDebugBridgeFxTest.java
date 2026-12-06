@@ -59,6 +59,11 @@ class AgentDebugBridgeFxTest {
             assertEquals(0L, bridge.debugStops());
             assertEquals(0L, bridge.debugStarts());
             assertFalse(bridge.hasBreakpoint(path, 1));
+
+            // show_on_map needs a project: a window without one says so.
+            String noProject = bridge.showOnMap(
+                    "Tour", java.util.List.of(new com.editora.mcp.McpBridge.MapStop(path, 1, 2, "", "")));
+            assertTrue(noProject.startsWith("No project is open"), noProject);
         }
     }
 }

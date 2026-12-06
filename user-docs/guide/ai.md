@@ -350,6 +350,15 @@ nothing to install, and talks to a model provider you choose on its card in
   session is the Debug window's own, so you can watch it or take it over, and
   the breakpoints it set stay in the gutter. Starting a debug run and
   evaluating (which can run code) ask first; Plan mode only reads the state.
+- **It answers in the editor, not only in the chat:** **add_review_comment**
+  leaves a comment on lines, in the gutter and the Reviews window, for you to
+  answer and resolve like any review comment (it can also list, reply to and
+  resolve threads); **propose_edit** shows a change as a diff for you to accept
+  or reject, and nothing changes unless you accept; **show_on_map** walks you
+  through the places its answer is about on the Project Map, a card per stop
+  with its note beside it, stepped with the trail bar (an unsaved, read-only
+  trail: nothing is written into the project). None of these changes a file
+  by itself, so Plan mode keeps them.
 - **Modes**, in the panel's mode list: **Edit** (the default) changes files
   without asking; **Ask** asks before each change, with **Allow for this
   chat** to stop asking; **Plan** only looks and describes changes.

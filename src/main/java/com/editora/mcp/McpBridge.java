@@ -314,6 +314,20 @@ public interface McpBridge {
     }
 
     /**
+     * One stop of a tour of the code on the Project Map: an absolute {@code path}, its lines (1-based, inclusive; 0
+     * for the whole file), what the stop is called and the note shown with it.
+     */
+    record MapStop(String path, int startLine, int endLine, String title, String note) {}
+
+    /**
+     * Opens the Project Map and plays {@code stops} there as a tour named {@code title}: each stop's card at its
+     * lines, its note beside it, stepped with the trail bar. Nothing is saved. Null when it plays, else why not.
+     */
+    default @Nullable String showOnMap(String title, List<MapStop> stops) {
+        return "The Project Map is not available.";
+    }
+
+    /**
      * A Claude Code hook in a terminal session ({@code editora hook}): {@code pre} before it writes {@code path}, so
      * the file as it is now joins that session's change set; {@code stop} when its turn ends. {@code session} keeps
      * concurrent sessions apart. Default: ignored.
