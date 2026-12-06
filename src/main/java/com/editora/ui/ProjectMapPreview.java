@@ -2696,6 +2696,14 @@ final class ProjectMapPreview extends StackPane {
         return editor;
     }
 
+    /** The card's rows about its group on the canvas (round 4, item 5); none by default. */
+    private java.util.function.Supplier<List<MenuItem>> groupMenu = List::of;
+
+    /** Where the card's menu gets its group rows. */
+    void setGroupMenu(java.util.function.Supplier<List<MenuItem>> rows) {
+        groupMenu = rows;
+    }
+
     /** The card's title: its file's name, or {@code file › declaration}. */
     String title() {
         return title.getText();
@@ -3305,6 +3313,12 @@ final class ProjectMapPreview extends StackPane {
                 new MenuItem(tr("project.map.preview.moveToFreeSpace")), "projectMap.moveToFreeSpace");
         freeSpace.setOnAction(ignored -> onMoveToFreeSpace.run());
         card.add(freeSpace);
+        // Its group on the canvas (round 4, item 5): Move to Group…, Remove from Group.
+        List<MenuItem> grouping = groupMenu.get();
+        if (!grouping.isEmpty()) {
+            card.add(new SeparatorMenuItem());
+            card.addAll(grouping);
+        }
         items.add(new SeparatorMenuItem());
         items.add(submenu(tr("project.map.preview.menu.card"), card));
         List<MenuItem> views = viewsMenu.get();

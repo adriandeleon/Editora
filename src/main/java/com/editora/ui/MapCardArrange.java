@@ -104,6 +104,20 @@ final class MapCardArrange {
      * not fit go on below the area, where panning reaches them.
      */
     static double[][] gather(List<double[]> footprints, double width, double margin, double gap, List<double[]> avoid) {
+        return gather(footprints, width, margin, gap, avoid, java.util.Set.of());
+    }
+
+    /**
+     * As above, where each index of {@code breaks} starts a row of its own: a card group's first card (round 4, item
+     * 5), so each group's cards stay together, a row apart from the next group's.
+     */
+    static double[][] gather(
+            List<double[]> footprints,
+            double width,
+            double margin,
+            double gap,
+            List<double[]> avoid,
+            java.util.Set<Integer> breaks) {
         double[][] corners = new double[footprints.size()][];
         double x = margin;
         double y = margin;
@@ -112,6 +126,11 @@ final class MapCardArrange {
             double[] box = footprints.get(i);
             double w = box[2];
             double h = box[3];
+            if (breaks.contains(i) && x > margin) { // a new group: a row of its own
+                y += rowHeight + gap;
+                rowHeight = 0;
+                x = margin;
+            }
             double[] spot = {x, y, w, h};
             while (true) {
                 if (spot[0] + w > width - margin && spot[0] > margin) { // the row is full: the next one
