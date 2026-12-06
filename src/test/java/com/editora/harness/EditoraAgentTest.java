@@ -506,9 +506,7 @@ class EditoraAgentTest {
                 assertEquals("edit", info.currentModeId(), "Edit is the default mode");
                 assertEquals(3, info.modes().size());
                 client.prompt(info.sessionId(), "change it").get(30, TimeUnit.SECONDS);
-                assertEquals(
-                        "new\n",
-                        host.writes.get(dir.resolve("a.txt").toRealPath().toString()));
+                assertEquals("new\n", writtenTo(dir.resolve("a.txt")), "written through the client: " + host.writes);
                 assertTrue(host.asked.isEmpty());
                 AcpJson.ToolCall done = host.updates.stream()
                         .filter(u -> u.kind() == AcpJson.UpdateKind.TOOL_CALL_UPDATE)
@@ -653,5 +651,21 @@ class EditoraAgentTest {
                 client.dispose();
             }
         }
+    }
+
+    /**
+     * What the client wrote to {@code file}, found by file rather than by spelling: the path reaches the host spelled
+     * from the session folder, which macOS (/var for /private/var) and Windows (RUNNER~1) spell otherwise than
+     * toRealPath (Pure tests on both failed every attempt).
+     */
+    private @org.jspecify.annotations.Nullable String writtenTo(java.nio.file.Path file) throws java.io.IOException {
+        java.nio.file.Path wanted = file.toRealPath();
+        for (var e : host.writes.entrySet()) {
+            java.nio.file.Path written = java.nio.file.Path.of(e.getKey());
+            if (java.nio.file.Files.exists(written) && written.toRealPath().equals(wanted)) {
+                return e.getValue();
+            }
+        }
+        return null;
     }
 }
