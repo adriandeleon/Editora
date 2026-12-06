@@ -388,6 +388,9 @@ class TodoCoordinatorFxTest {
         EditorBuffer a = buffer(project.resolve("a.txt"), "// TODO in a\n");
         buffer(dir.resolve("b.txt"), "// TODO outside\n");
         active = a;
+        // The window is open, as in the tests around it: a scan with no panel and the window closed only feeds the
+        // Project Map, and the panel that awaitPanel's first look creates came too late on macOS (every attempt).
+        toolWindowOpen = true;
         fx(coordinator::runScan);
         assertEquals(List.of("a.txt", "b.txt"), files(awaitPanel(o -> o.totalMatches() == 2)));
     }
