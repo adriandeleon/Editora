@@ -195,6 +195,28 @@ class LspProjectOverridesFxTest {
     }
 
     @Test
+    void thePalettePickersSayWhenTheProjectOverridesThem() throws Exception {
+        projectFile("{\"lspEnabled\": {\"java\": false}, \"lspCommands\": {\"java\": \"" + PROJECT_JDTLS + "\"}}");
+        config.getTrustStore().trust(project);
+        applySupport();
+        boolean before = host.settings.isJavaLspEnabled();
+        assertFalse(FxTestSupport.callOnFx(() -> coordinator.serverEnabled("java")));
+
+        FxTestSupport.runOnFx(() -> coordinator.toggleServer("java"));
+        assertEquals(before, host.settings.isJavaLspEnabled(), "the global setting is not written to no effect");
+        assertEquals(tr("status.lsp.projectOverrides", coordinator.serverLabel("java")), host.statuses.getLast());
+
+        FxTestSupport.runOnFx(() -> coordinator.setServerCommandFromPalette("java", "  /opt/mine/jdtls "));
+        assertEquals(
+                tr("status.lsp.projectOverrides", coordinator.serverLabel("java")),
+                host.statuses.getLast(),
+                "the project's command keeps running here: not \"changed\" (M17)");
+
+        FxTestSupport.runOnFx(() -> coordinator.toggleServer("rust")); // nothing of the project's: as before
+        assertEquals(tr("status.settingToggled", "rust", tr("common.on")), host.statuses.getLast());
+    }
+
+    @Test
     void aProjectMayAlwaysSwitchAServerOff() throws Exception {
         projectFile("{\"lspEnabled\": {\"java\": false}}");
 

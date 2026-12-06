@@ -1254,8 +1254,7 @@ public final class LspManager {
             Platform.runLater(() -> cb.accept(null, new IllegalStateException("no language server for file")));
             return;
         }
-        s.executeCommand(command, args)
-                .orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
+        s.executeCommand(command, args, timeout) // the session's own bound is the caller's, not the shared 30 s
                 .whenComplete((r, e) -> Platform.runLater(() -> cb.accept(r, e)));
     }
 
@@ -1705,6 +1704,19 @@ public final class LspManager {
         return s == null || s.didChange(uri(file), text, onUnchanged);
     }
 
+    /**
+     * Whether {@code file} is open more than once on its server: in another window sharing it, or lent to the
+     * Project Map. The server's text may then be the other opener's, so a buffer's own "already sent this version"
+     * says nothing about it (LSP/DAP review 2026-12-06, H1). O(1): no text is compared.
+     */
+    public boolean openedMoreThanOnce(Path file) {
+        if (remote(file) != null) {
+            return false;
+        }
+        LanguageServerSession s = sessionFor(file);
+        return s != null && s.openedMoreThanOnce(uri(file));
+    }
+
     public void saveDocument(Path file, @Nullable String savedText) {
         if (remote(file) != null) {
             return;
@@ -1811,14 +1823,55 @@ public final class LspManager {
             return () -> {};
         }
         retained.merge(session, 1, Integer::sum);
+        session.lease(); // on the session itself, so a window sharing it sees it too
         cancelEviction(session);
         var released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)) {
                 retained.computeIfPresent(session, (k, n) -> n > 1 ? n - 1 : null);
+                session.unlease();
                 maybeScheduleEviction(session);
             }
         };
+    }
+
+    /**
+     * Whether a debug session runs inside one of this window's {@code serverId} servers (null: any server), in this
+     * or another window sharing it. Stopping that server ends the debug session and the program it debugs.
+     */
+    public boolean heldByDebug(@Nullable String serverId) {
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            if ((serverId == null || serverId.equals(s.serverId())) && s.leased()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Runs {@code action} (a restart of {@code serverId}) once no debug session runs inside any of this window's
+     * {@code serverId} servers: at once when none does, else on the FX thread when the last one ends. A restart
+     * nobody asked for here (a Lombok install, the debugger bundle changing) killed the debug session and its
+     * program (LSP/DAP review 2026-12-06, M1). Returns whether it ran now.
+     */
+    public boolean afterDebugSessions(String serverId, Runnable action) {
+        List<LanguageServerSession> held = new ArrayList<>();
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            if (serverId.equals(s.serverId()) && s.leased() && !held.contains(s)) {
+                held.add(s);
+            }
+        }
+        if (held.isEmpty()) {
+            action.run();
+            return true;
+        }
+        var left = new java.util.concurrent.atomic.AtomicInteger(held.size());
+        held.forEach(s -> s.whenUnleased(() -> {
+            if (left.decrementAndGet() == 0 && !closed) {
+                action.run();
+            }
+        }));
+        return false;
     }
 
     // --- Documents lent to a running server without an editor (Project Map linked cards) ------------
@@ -2607,7 +2660,11 @@ public final class LspManager {
         boolean typeAcquisition = typeScriptTypeAcquisition;
         String nodeSetting = nodePathSetting;
         boolean loose = root.toAbsolutePath().normalize().equals(looseRoot);
-        onStartExec(() -> {
+        onStartExec(() -> startGuarded(key, session, () -> {
+            Runnable probe = startProbeForTest;
+            if (probe != null) {
+                probe.run();
+            }
             awaitPriorExit(key); // a restart: let the server being replaced release what it holds
             String javaPreferredHome = javaPreferredHome(javaJdkSetting);
             if (closed || session.isDisposed()) {
@@ -2832,8 +2889,40 @@ public final class LspManager {
                     });
                 }
             }
-        });
+        }));
         return session;
+    }
+
+    /** The status type of a {@code window/showMessage} a server sent as an error (M16). */
+    public static final String MESSAGE_ERROR = "MessageError";
+
+    /** TEST SEAM: run first on the start thread of every production start (a test makes it throw). */
+    private volatile @Nullable Runnable startProbeForTest;
+
+    void setStartProbeForTest(@Nullable Runnable probe) {
+        startProbeForTest = probe;
+    }
+
+    /**
+     * Runs a server's start task. One that threw left its session cached but never started: every
+     * {@code didOpen} queued behind it, every command waited for good, the file read as served, and nothing was
+     * said. Now the session goes and the start reads as failed (LSP/DAP review 2026-12-06, M6).
+     */
+    private void startGuarded(String key, LanguageServerSession session, Runnable task) {
+        try {
+            task.run();
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, session.serverId() + ": starting the server failed", e);
+            List<Path> roots = crashedRoots(session);
+            endHere(session); // deliberate: no crash notice and no restart, the failed start is said instead
+            dropSession(key, session);
+            String serverId = session.serverId();
+            Platform.runLater(() -> {
+                if (!closed) {
+                    roots.forEach(r -> onStartFailed.accept(serverId, r));
+                }
+            });
+        }
     }
 
     /**
@@ -3103,7 +3192,7 @@ public final class LspManager {
         String summary = RequestErrorTracker.describe(response);
         LOG.warning(() -> s.serverId() + ": " + method + " failed inside the server with " + response.getCode() + " "
                 + summary + (response.getData() == null ? "" : "\n" + response.getData()));
-        RequestErrorTracker.Verdict verdict = requestErrors.onError(key, method);
+        RequestErrorTracker.Verdict verdict = requestErrors.onError(key, method, response.getCode());
         if (verdict.announce() || verdict.markFailing()) {
             String serverId = s.serverId();
             Path root = s.root();

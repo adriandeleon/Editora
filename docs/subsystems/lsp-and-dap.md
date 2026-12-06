@@ -77,7 +77,11 @@ workspace), else the nearest ancestor containing a root marker, else the file's 
 the user's home directory or at a filesystem root is ignored: a dotfiles `~/.git` must not hand a server the
 whole home directory. One root → one server process, shared by every file beneath it. A session with no open
 document is evicted after a grace period unless something holds a lease on it (`LspManager.retain`): a Java
-debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends.
+debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
+lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
+Restart Language Servers ask first, and `afterDebugSessions` holds a restart nobody asked for (a Lombok install,
+a changed debugger bundle) until the last lease is released. Trust and server-command changes still restart at
+once (LSP/DAP review 2026-12-06, M1).
 A file no editor tab has open can be *lent* to the session that already runs for it (`LspManager.lendDocument`,
 for the Project Map's linked reference cards): a `didOpen` under an opener of its own, so the file-keyed requests
 (references, call hierarchy, …) reach that server, and a `didClose` when the handle is run and nothing else holds
@@ -279,7 +283,8 @@ implements `LanguageClient`, so it receives `publishDiagnostics`/log/show-messag
   `executeCommand`, and the registered JDT extension requests used by Java editing and debugging.
   Ordinary requests use a shared 30-second bound that cancels the JSON-RPC future; initialization retains
   its 60-second budget. `bounded(request, timeout)` takes the budget as a parameter — `java/buildWorkspace`
-  passes its ten minutes — and cancels its timer as soon as the request completes (the timer runs on one
+  passes its ten minutes, and `executeCommand(command, args, timeout)` passes its caller's (Metals'
+`debug-adapter-start` compiles first and is given ten minutes) — and cancels its timer as soon as the request completes (the timer runs on one
   shared `removeOnCancel` scheduler), so a delivered result is not kept reachable for the rest of the
   timeout. Disposing or losing a session completes command/raw-request futures that were still queued for
   initialization.

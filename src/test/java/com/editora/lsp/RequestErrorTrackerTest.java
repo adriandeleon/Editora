@@ -72,6 +72,29 @@ class RequestErrorTrackerTest {
     }
 
     @Test
+    void onlyInternalErrorsCountTowardGivingTheServerUp() {
+        var t = new RequestErrorTracker();
+        int invalid = ResponseErrorCode.InvalidParams.getValue();
+        int missing = ResponseErrorCode.MethodNotFound.getValue();
+        assertEquals(new RequestErrorTracker.Verdict(true, false), t.onError("rust@/a", "hover", invalid));
+        assertEquals(new RequestErrorTracker.Verdict(false, false), t.onError("rust@/a", "hover", invalid));
+        assertEquals(new RequestErrorTracker.Verdict(true, false), t.onError("rust@/a", "declaration", missing));
+        assertEquals(
+                new RequestErrorTracker.Verdict(false, false),
+                t.onError("rust@/a", "hover", invalid),
+                "a stale position after a fast edit is said, never a reason to stop the server (H3)");
+        assertEquals(0, t.consecutive("rust@/a"));
+        int internal = ResponseErrorCode.InternalError.getValue();
+        t.onError("rust@/a", "hover", internal);
+        t.onError("rust@/a", "hover", invalid);
+        t.onError("rust@/a", "hover", internal);
+        assertEquals(
+                new RequestErrorTracker.Verdict(false, true),
+                t.onError("rust@/a", "hover", internal),
+                "the other faults neither count nor break a run of internal errors");
+    }
+
+    @Test
     void aSuccessEndsTheRunAndARestartForgetsTheServer() {
         var t = new RequestErrorTracker();
         t.onError("s", "hover");

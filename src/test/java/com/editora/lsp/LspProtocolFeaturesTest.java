@@ -46,6 +46,42 @@ class LspProtocolFeaturesTest {
         assertNull(LanguageServerSession.shownDocument("", false));
     }
 
+    @Test
+    void aServerErrorMessageIsTaggedAsAnError() {
+        List<String> statuses = new java.util.ArrayList<>();
+        var spec = new LspServerRegistry.ServerSpec("rust", List.of("rust-analyzer"), List.of());
+        var s = new LanguageServerSession(
+                spec, Path.of("/p"), d -> {}, (type, message) -> statuses.add(type + "|" + message));
+        s.showMessage(
+                new org.eclipse.lsp4j.MessageParams(org.eclipse.lsp4j.MessageType.Error, "Failed to load workspace"));
+        s.showMessage(new org.eclipse.lsp4j.MessageParams(org.eclipse.lsp4j.MessageType.Info, "Indexing"));
+        assertEquals(List.of(LspManager.MESSAGE_ERROR + "|Failed to load workspace", "Message|Indexing"), statuses);
+    }
+
+    @Test
+    void showDocumentReadsAFileUriWhereTheServerRuns() {
+        // A server in a container knows the project as /workspace: its file: URI names the local copy (M11).
+        WireUris container = new WireUris() {
+            @Override
+            public String toWire(String key) {
+                return key.replace("file:///home/me/proj/", "file:///workspace/");
+            }
+
+            @Override
+            public String toKey(String wireUri) {
+                return wireUri.replace("file:///workspace/", "file:///home/me/proj/");
+            }
+        };
+        assertEquals(
+                Path.of("/home/me/proj/main.go"),
+                LanguageServerSession.shownDocument("file:///workspace/main.go", false, container)
+                        .file());
+        // On an SSH host the file is that host's: never the local file that happens to have the same path.
+        assertNull(
+                LanguageServerSession.shownDocument("file:///home/ana/x.go", false, WireUris.remote("ana@build:22")),
+                "a host not connected opens nothing here, rather than /home/ana/x.go of this machine");
+    }
+
     private static FileOperationOptions options(String... globs) {
         FileOperationOptions o = new FileOperationOptions();
         if (globs.length > 0) {

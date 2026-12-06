@@ -305,6 +305,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
     /** When set, the {@code launch} of every connection after the first (a child session) is refused with it. */
     public volatile String childLaunchFailure;
 
+    /** When set, the adapter stops listening after the first connection: a child session's connect is refused. */
+    public volatile boolean refuseChildConnections;
+
     // --- Fixer B (engine): java-debug's start-up order, held answers, processid, a dropped connection ------
 
     /** When set, {@code launch} is answered only when this completes (the adapter still starting the JVM). */
@@ -371,6 +374,10 @@ public final class FakeDebugAdapter implements AutoCloseable {
                 sessions.add(session);
                 session.start();
                 accepted.add(session);
+                if (refuseChildConnections) {
+                    server.close(); // no more connections: the next connect is refused
+                    return;
+                }
             } catch (IOException e) {
                 return; // closed
             }
