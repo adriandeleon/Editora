@@ -91,4 +91,23 @@ class AgentSessionHistoryTest {
         assertTrue(a.getList().isEmpty());
         assertTrue(new AgentSessionHistory(dir).getList().isEmpty());
     }
+
+    @Test
+    void aChatIsRenamedInPlaceAndForgotten(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        AgentSessionHistory h = new AgentSessionHistory(dir);
+        h.remember("a", "/p", "First", 1, "claude");
+        h.remember("b", "/p", "Second", 2, "editora");
+        h.rename("a", "  Renamed  ");
+        h.rename("a", "   ");
+        assertEquals("Renamed", h.getList().get(1).label(), "renamed, a blank title ignored, its place kept");
+        assertEquals("b", h.getList().get(0).sessionId());
+        org.junit.jupiter.api.Assertions.assertTrue(h.remove("a"));
+        org.junit.jupiter.api.Assertions.assertFalse(h.remove("a"));
+        AgentSessionHistory again = new AgentSessionHistory(dir);
+        assertEquals(
+                java.util.List.of("b"),
+                again.getList().stream()
+                        .map(AgentSessionHistory.Entry::sessionId)
+                        .toList());
+    }
 }

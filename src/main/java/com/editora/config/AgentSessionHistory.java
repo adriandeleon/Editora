@@ -34,8 +34,11 @@ public class AgentSessionHistory {
      *  the agent client id that created it (which binary resume must relaunch — set once, like {@code label}). */
     public record Entry(String sessionId, String cwd, String label, long updatedAt, String agentId) {}
 
-    /** Whole conversations, not lightweight strings — a shorter cap than RecentFiles/SearchHistory. */
-    public static final int MAX_ENTRIES = 15;
+    /**
+     * Whole conversations, not lightweight strings — a shorter cap than RecentFiles/SearchHistory, but room for a
+     * few projects' worth in the AI Agent's Chats list (it shows the current project's).
+     */
+    public static final int MAX_ENTRIES = 40;
 
     public static final int SCHEMA_VERSION = 2;
 
@@ -98,6 +101,31 @@ public class AgentSessionHistory {
             sessions.remove(sessions.size() - 1);
         }
         save();
+    }
+
+    /** Gives chat {@code sessionId} the title {@code label} (stripped; a blank one is ignored). Its place stays. */
+    public void rename(String sessionId, String label) {
+        String value = label == null ? "" : label.strip();
+        if (value.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < sessions.size(); i++) {
+            Entry e = sessions.get(i);
+            if (e.sessionId().equals(sessionId) && !e.label().equals(value)) {
+                sessions.set(i, new Entry(e.sessionId(), e.cwd(), value, e.updatedAt(), e.agentId()));
+                save();
+                return;
+            }
+        }
+    }
+
+    /** Forgets chat {@code sessionId}; true when it was there. */
+    public boolean remove(String sessionId) {
+        boolean removed = sessions.removeIf(e -> e.sessionId().equals(sessionId));
+        if (removed) {
+            save();
+        }
+        return removed;
     }
 
     public void clear() {

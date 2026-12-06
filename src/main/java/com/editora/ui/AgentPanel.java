@@ -120,6 +120,16 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private final Button stopButton = new Button();
     private final Button newSessionButton = new Button();
     private final Button historyButton = new Button();
+
+    /** The Chats column at the panel's left: this project's chats. */
+    private final AgentSessionsSidebar chats = new AgentSessionsSidebar();
+
+    /** The panel width from which the Chats column shows by itself (the agent layout, a wide dock). */
+    static final double CHATS_AUTO_WIDTH = 760;
+
+    /** Whether the user showed or hid the Chats column; null while it follows the panel's width. */
+    private @Nullable Boolean chatsChosen;
+
     private final Button detachButton = new Button();
     /** Pops the panel out into (or back from) a separate window. Set by the coordinator; no-op until then. */
     private Runnable onDetach = () -> {};
@@ -199,6 +209,30 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return tailRenders;
     }
 
+    /** The Chats column. */
+    AgentSessionsSidebar chats() {
+        return chats;
+    }
+
+    /** Whether the Chats column shows. */
+    boolean chatsShown() {
+        return chats.isVisible();
+    }
+
+    /** Shows or hides the Chats column (the header's clock, {@code agent.toggleChats}); the choice then sticks. */
+    void toggleChats() {
+        chatsChosen = !chats.isVisible();
+        setChatsShown(chatsChosen);
+        if (chatsChosen) {
+            chats.search().requestFocus();
+        }
+    }
+
+    private void setChatsShown(boolean shown) {
+        chats.setVisible(shown);
+        historyButton.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"), shown);
+    }
+
     /** Characters parsed by those tail renders, in all. */
     int tailCharsRendered() {
         return tailChars;
@@ -232,8 +266,24 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // Each is named after its command, with the chord the keymap binds to it; this one in its own words.
         iconButton(detachButton, Icons.detach(), this::toggleDetached);
         CommandTips.name(detachButton, "agent.toggleDetached", () -> tr(detached ? "agent.redock" : "agent.detach"));
-        iconButton(historyButton, Icons.history(), onResumeSession);
-        CommandTips.name(historyButton, "agent.resumeSession");
+        iconButton(historyButton, Icons.history(), this::toggleChats);
+        // Until the coordinator gives the Chats column its actions, "All chats…" is the history picker.
+        chats.setActions(new AgentSessionsSidebar.Actions() {
+            @Override
+            public void open(com.editora.config.AgentSessionHistory.Entry entry) {}
+
+            @Override
+            public void rename(com.editora.config.AgentSessionHistory.Entry entry) {}
+
+            @Override
+            public void delete(com.editora.config.AgentSessionHistory.Entry entry) {}
+
+            @Override
+            public void allChats() {
+                onResumeSession.run();
+            }
+        });
+        CommandTips.name(historyButton, "agent.toggleChats");
         iconButton(newSessionButton, Icons.newFile(), onNewSession);
         CommandTips.name(newSessionButton, "agent.newSession");
         iconButton(stopButton, Icons.debugStop(), onStop);
@@ -393,7 +443,20 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         refreshChips();
 
         VBox.setVgrow(transcriptStack, Priority.ALWAYS);
-        getChildren().addAll(header, planBox, transcriptStack, composer);
+        VBox chat = UiZoom.spacing(new VBox(planBox, transcriptStack, composer), 6);
+        HBox.setHgrow(chat, Priority.ALWAYS);
+        chats.setVisible(false);
+        chats.managedProperty().bind(chats.visibleProperty());
+        HBox body = UiZoom.spacing(new HBox(chats, chat), 8);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        // The Chats column follows the panel's width (shown when it is wide, as in the agent layout) until the user
+        // shows or hides it.
+        widthProperty().addListener((obs, was, now) -> {
+            if (chatsChosen == null) {
+                setChatsShown(now.doubleValue() >= CHATS_AUTO_WIDTH);
+            }
+        });
+        getChildren().addAll(header, body);
         setBusy(false);
         status.setText(tr("agent.idle"));
     }

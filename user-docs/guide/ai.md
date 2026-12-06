@@ -405,6 +405,23 @@ nothing to install, and talks to a model provider you choose on its card in
   [Where API keys are kept](#where-api-keys-are-kept), and is refused over
   plain `http` to anything but this machine.
 
+### Chats
+
+The **Chats** column at the left of the AI Agent panel lists this project's
+chats, newest first, with when each was last used and which agent ran it; the
+one open is marked. Click one (or select it and press Enter) to reopen it, with
+its transcript when the agent replays it (the Editora Agent does). Type in
+**Search chats** to filter by words in the titles. Right-click a chat (or press
+F2 or Delete) to **Rename** it or **Delete** it; deleting an Editora Agent chat
+also deletes its saved copy, so it cannot be reopened. **All chats…**, under an
+empty list, opens the picker over every project's chats (**Agent: Resume
+Session**).
+
+The column shows by itself when the panel is wide, as in the
+[agent layout](#agent-layout); the clock button in the panel's header (or
+**Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
+The newest 40 chats are kept.
+
 ### Agent layout
 
 **View: Agent Layout** (in the AI menu) gives the AI Agent chat the whole

@@ -54,6 +54,14 @@ public final class EditoraAgent {
     /** The configuration directory's folder that keeps the agent's chats ({@link ChatStore}). */
     public static final String CHATS_FOLDER = ChatStore.FOLDER;
 
+    /**
+     * Deletes the Editora Agent chat {@code id} kept in {@code chatsDir} (the configuration directory's {@link
+     * #CHATS_FOLDER}), when there is one: a chat deleted from the Chats list is gone, not only unlisted.
+     */
+    public static void deleteChat(Path chatsDir, String id) throws java.io.IOException {
+        new ChatStore(chatsDir).delete(id);
+    }
+
     /** The prompt that compacts the chat instead of asking the model. */
     static final String COMPACT_COMMAND = "/compact";
 

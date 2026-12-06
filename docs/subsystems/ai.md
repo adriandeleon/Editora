@@ -116,6 +116,18 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   `EditoraAgentChatsTest` (through `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`;
   `RunToolsTest`, `ChatStoreTest`, `CompactionTest`, `AgentLayoutFxTest`, `AppAgentArgsTest`.
 
+## The Chats column
+
+`AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists
+`AgentCoordinator.chatsFor(history, projectRoot)` newest first, filtered by the words of its search field
+(`filter`, pure), the open session marked (`:current`). `wireChats` gives it its rows from
+`Ops.withSessionHistory` (refreshed on every change of that list, on `refreshPanelHeader` and on a project change)
+and its actions: open → `resumeSession`, Rename… → `host.promptText` → `Ops.renameSession`
+(`AgentSessionHistory.rename`), Delete… → an `OverlayInput` confirmation → `Ops.forgetSession`
+(`AgentSessionHistory.remove`) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX thread
+(deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH` (760
+px) until the header's clock (`agent.toggleChats`) is used. `AgentSessionHistory.MAX_ENTRIES` is 40.
+
 ## Codex
 
 The Codex provider uses `Settings.codexAgentCommand` (default `codex-acp`) and the adapter's
