@@ -6,7 +6,6 @@ import java.util.function.Consumer;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -18,6 +17,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import com.editora.editor.ControlNames;
 import com.editora.lsp.SpringBootStructure;
 import org.jspecify.annotations.Nullable;
 
@@ -51,7 +51,7 @@ final class SpringBootPanel extends BorderPane {
         Button refresh = new Button(tr("springBoot.refresh"));
         refresh.setOnAction(e -> onRefresh.run());
         httpRequest.setOnAction(e -> httpRequestSelected());
-        httpRequest.setTooltip(new Tooltip(tr("springBoot.httpRequest.tooltip")));
+        httpRequest.setTooltip(ControlNames.tooltip(tr("springBoot.httpRequest.tooltip")));
         httpRequest.setDisable(true);
         HBox toolbar = new HBox(6, refresh, httpRequest);
         toolbar.setPadding(new Insets(4, 6, 4, 6));

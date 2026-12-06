@@ -116,13 +116,6 @@ public final class SpringBoot {
     /** The port a Spring Boot app listens on when its configuration names none. */
     public static final int DEFAULT_PORT = 8080;
 
-    private static final java.util.regex.Pattern PROPERTIES_PORT =
-            java.util.regex.Pattern.compile("(?m)^\\s*server\\.port\\s*[=:]\\s*(\\d{1,5})\\s*$");
-
-    /** {@code server:} at the start of a line, then, indented under it, {@code port: N}. */
-    private static final java.util.regex.Pattern YAML_PORT = java.util.regex.Pattern.compile(
-            "(?m)^server:\\s*\\n(?:[ \\t]+[^\\n]*\\n)*?[ \\t]+port:\\s*(\\d{1,5})\\s*$");
-
     /**
      * The port {@code project}'s app listens on: {@code server.port} in its {@code src/main/resources/
      * application.properties}, else in its {@code application.yml} or {@code .yaml}, else {@link #DEFAULT_PORT}. A
@@ -134,21 +127,59 @@ public final class SpringBoot {
             return DEFAULT_PORT;
         }
         Path resources = project.resolve("src/main/resources");
-        Integer port = portIn(readQuietly(resources.resolve("application.properties")), PROPERTIES_PORT);
+        Integer port = propertiesPort(readQuietly(resources.resolve("application.properties")));
         for (String yaml : List.of("application.yml", "application.yaml")) {
             if (port == null) {
-                port = portIn(readQuietly(resources.resolve(yaml)), YAML_PORT);
+                port = yamlPort(readQuietly(resources.resolve(yaml)));
             }
         }
         return port == null ? DEFAULT_PORT : port;
     }
 
-    private static @Nullable Integer portIn(String text, java.util.regex.Pattern pattern) {
-        java.util.regex.Matcher m = pattern.matcher(text.replace("\r\n", "\n"));
-        if (!m.find()) {
+    /** {@code server.port=N} (or {@code :} {@code N}) on a line of a {@code .properties} text, else null. Pure. */
+    static @Nullable Integer propertiesPort(String text) {
+        for (String line : text.split("\\R")) {
+            String s = line.strip();
+            if (s.startsWith("server.port")) {
+                String rest = s.substring("server.port".length()).stripLeading();
+                if (!rest.isEmpty() && (rest.charAt(0) == '=' || rest.charAt(0) == ':')) {
+                    return port(rest.substring(1));
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * {@code port: N} indented under a {@code server:} at the start of a line of a YAML text, else null. Read line by
+     * line, so no text can make it slow. Pure.
+     */
+    static @Nullable Integer yamlPort(String text) {
+        boolean underServer = false;
+        for (String line : text.split("\\R")) {
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
+                continue;
+            }
+            boolean indented = line.charAt(0) == ' ' || line.charAt(0) == '\t';
+            if (!indented) {
+                underServer = line.strip().equals("server:");
+            } else if (underServer) {
+                String s = line.strip();
+                if (s.startsWith("port:")) {
+                    return port(s.substring("port:".length()));
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A literal port number (1–65535), else null: a placeholder or {@code 0} is no port. */
+    private static @Nullable Integer port(String value) {
+        String v = value.strip();
+        if (v.isEmpty() || v.length() > 5 || !v.chars().allMatch(Character::isDigit)) {
             return null;
         }
-        int port = Integer.parseInt(m.group(1));
+        int port = Integer.parseInt(v);
         return port > 0 && port <= 65_535 ? port : null;
     }
 

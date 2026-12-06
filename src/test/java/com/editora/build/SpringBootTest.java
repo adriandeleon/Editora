@@ -133,4 +133,17 @@ class SpringBootTest {
         assertEquals(dir.toAbsolutePath().normalize(), SpringBoot.projectRoot(dir));
         assertNull(SpringBoot.projectRoot(null));
     }
+
+    @Test
+    void portsAreReadLineByLineSoNoTextIsSlow() {
+        assertEquals(9000, SpringBoot.yamlPort("server:\n  # the app's\n  address: 0.0.0.0\n\n  port: 9000\n"));
+        assertNull(SpringBoot.yamlPort("server:\n  port: ${PORT:8081}\n"));
+        assertNull(SpringBoot.yamlPort("management:\n  server:\n    port: 9001\n"), "the management server's port");
+        assertNull(SpringBoot.yamlPort("server:\nport: 9000\n"), "not under server:");
+        assertEquals(8081, SpringBoot.propertiesPort("# x\r\nserver.port : 8081\r\n"));
+        assertNull(SpringBoot.propertiesPort("server.port.extra=1\nserver.portable=2"));
+        assertNull(SpringBoot.propertiesPort("server.port=70000"));
+        // CodeQL's case for the old pattern: many tab-only lines under server: are read in linear time.
+        assertNull(SpringBoot.yamlPort("server:\n" + "\t\t\n".repeat(50_000) + "x"));
+    }
 }
