@@ -216,6 +216,15 @@ executor. Its remote interface extends `LanguageServer` with the raw JDT request
 this registration gives LSP4J the response types it needs to retain their JSON payloads. The session
 implements `LanguageClient`, so it receives `publishDiagnostics`/log/show-message.
 
+- **Per-server quirks** live outside the session: each session picks one
+  [`ServerQuirks`](../../src/main/java/com/editora/lsp/ServerQuirks.java) by server id (`JdtlsQuirks`, `BashQuirks`,
+  `PythonQuirks`, `TypeScriptQuirks`, `LemminxQuirks`/`MavenPomQuirks`, `HtmlQuirks`, `SpringBootQuirks`; `NONE` for
+  the rest), whose hooks sit where the session used to branch on the id: client capabilities, which settings change
+  is pushed and what is pushed, `workspace/configuration` answers, code-action kinds, code-point fixes, diagnostics
+  filtering, references, log lines. A new server's workaround is a hook on its quirks, not an `if` in the session.
+  The settings every session is handed are in `SessionSettings`. JSON-RPC extensions any server may send are
+  answered whoever the server is: jdtls's `language/*` and `workspace/executeClientCommand` by `JdtlsExtensions`,
+  Metals' `metals/*` by `MetalsExtensions` (the session keeps the annotated endpoint methods and their payload types).
 - **Launch** reuses `ProcessRunner.resolveExecutable`/`applyUserEnv` (the GUI-launch PATH fix, so
   a Finder-launched `.app` finds `jdtls`; the server keeps the user's locale — see
   [below](#processregistry--processrunner)), then registers the process with `ProcessRegistry.track`.
