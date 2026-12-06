@@ -4,7 +4,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -75,25 +78,65 @@ final class LspAssists {
         var context = new CompletionContext(CompletionTriggerKind.forValue(triggerKind));
         context.setTriggerCharacter(triggerCharacter);
         long sent = CompletionTrace.now();
-        var request = session.completion(LspManager.uri(file), new Position(line, character), context);
+        String uri = LspManager.uri(file);
+        var request = session.completion(uri, new Position(line, character), context);
         if (sent != 0) request.whenComplete((r, e) -> CompletionTrace.elapsed("server", sent));
         var cancelled = new AtomicBoolean();
-        request.whenCompleteAsync((result, error) -> {
-            if (cancelled.get()) return;
-            long mapping = CompletionTrace.now();
-            var items = error == null ? serverItems(session, file, line, character, result) : List.<CompletionItem>of();
-            var mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(items, onAccept));
-            boolean incomplete = error == null && incomplete(result);
-            var batch = new CompletionResult(mapped, incomplete);
-            CompletionTrace.elapsed("map-and-rank", mapping);
-            Platform.runLater(() -> {
-                if (!cancelled.get() && m.sessionFor(file) == session) cb.accept(batch);
-            });
-        });
+        var companion = companionCompletion(uri, line, character, context);
+        request.thenCombine(companion, (result, extra) -> java.util.Map.entry(Optional.ofNullable(result), extra))
+                .whenCompleteAsync((both, error) -> {
+                    if (cancelled.get()) return;
+                    long mapping = CompletionTrace.now();
+                    var result = both == null ? null : both.getKey().orElse(null);
+                    var items = error == null && result != null
+                            ? serverItems(session, file, line, character, result)
+                            : List.<CompletionItem>of();
+                    var extra = both == null ? List.<CompletionItem>of() : both.getValue();
+                    if (!extra.isEmpty()) {
+                        m.companions.rememberItems(uri, extra);
+                        items = new ArrayList<>(items);
+                        items.addAll(extra); // the primary's first: the companion's add to them
+                    }
+                    var mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(items, onAccept));
+                    boolean incomplete = error == null && incomplete(result);
+                    var batch = new CompletionResult(mapped, incomplete);
+                    CompletionTrace.elapsed("map-and-rank", mapping);
+                    Platform.runLater(() -> {
+                        if (!cancelled.get() && m.sessionFor(file) == session) cb.accept(batch);
+                    });
+                });
         return () -> {
             cancelled.set(true);
             request.cancel(true);
+            companion.cancel(true);
         };
+    }
+
+    /** How long a completion waits for a document's companion server before going on with its primary's items. */
+    static final long COMPANION_COMPLETION_MILLIS = 400;
+
+    /**
+     * The items {@code uri}'s companion server offers at a position ({@link LspCompanions}), or none at once when it
+     * has no companion. Never fails and never takes longer than {@link #COMPANION_COMPLETION_MILLIS}: the primary's
+     * items are not held back by a slow or broken companion.
+     */
+    private CompletableFuture<List<CompletionItem>> companionCompletion(
+            String uri, int line, int character, CompletionContext context) {
+        LanguageServerSession companion = m.companions.of(uri);
+        if (companion == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        var request = companion.completion(uri, new Position(line, character), context);
+        return request.handle(
+                        (result, error) -> error == null ? CompletionMapper.itemsOf(result) : List.<CompletionItem>of())
+                .completeOnTimeout(List.of(), COMPANION_COMPLETION_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    /** The session that resolves {@code item} of {@code file}: its companion when the item came from there. */
+    private @Nullable LanguageServerSession resolverOf(Path file, CompletionItem item) {
+        String uri = LspManager.uri(file);
+        LanguageServerSession companion = m.companions.of(uri);
+        return companion != null && m.companions.ownsItem(uri, item) ? companion : m.sessionFor(file);
     }
 
     /**
@@ -170,7 +213,7 @@ final class LspAssists {
      * the FX thread (empty list if none or unresolved).
      */
     public void resolveCompletion(Path file, CompletionItem item, Consumer<List<LspTextEdit>> cb) {
-        LanguageServerSession s = m.sessionFor(file);
+        LanguageServerSession s = item == null ? null : resolverOf(file, item);
         if (s == null || item == null) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
@@ -207,7 +250,7 @@ final class LspAssists {
             return;
         }
         String existing = documentationOf(item);
-        LanguageServerSession s = m.sessionFor(file);
+        LanguageServerSession s = resolverOf(file, item);
         if (existing != null || s == null) {
             Platform.runLater(() -> cb.accept(existing));
             return;
@@ -542,6 +585,11 @@ final class LspAssists {
             cb.accept("");
             return;
         }
+        // The companion is asked at the same time; its answer follows the primary's (LspCompanions.hover).
+        LanguageServerSession companionSession = documentUri == null ? m.companions.of(LspManager.uri(anchor)) : null;
+        CompletableFuture<org.eclipse.lsp4j.Hover> companion = companionSession == null
+                ? null
+                : companionSession.hover(LspManager.uri(anchor), new Position(line, character));
         BashLsp.hoverDeadline(
                         s,
                         s.hover(
@@ -563,6 +611,14 @@ final class LspAssists {
                     String text = LspServerRegistry.MAVEN_POM_SERVER_ID.equals(s.serverId())
                             ? MavenPomServer.fixHoverLinks(raw) // a plugin's "managed in" link
                             : raw;
+                    if (documentUri == null && companion != null) {
+                        companion
+                                .handle((more, failed) -> failed == null ? hoverText(more) : "")
+                                .completeOnTimeout("", COMPANION_COMPLETION_MILLIS, TimeUnit.MILLISECONDS)
+                                .thenAccept(
+                                        more -> Platform.runLater(() -> cb.accept(LspCompanions.hover(text, more))));
+                        return;
+                    }
                     Platform.runLater(() -> cb.accept(text));
                 });
     }

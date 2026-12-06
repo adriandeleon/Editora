@@ -27,7 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   show a key's type, default and description on hover, and report unknown keys (with the nearest real one), values of
   the wrong type and keys set twice. The help comes from Spring Tools' Spring Boot language server, installed from
   the banner on the first such file (about 98 MB, Java 21 or newer). The same file names in other projects are left
-  as they were. See the new Spring Boot page of the guide.
+  as they were. A Spring Boot project's Java files get the same server beside jdtls: property keys complete inside
+  `@Value("${…}")`, and **Go to Symbol in Workspace** lists the request mappings (search `@/`) and beans (`@+`).
+  See the new Spring Boot page of the guide.
 
 - **Several working sets on one Project Map.** ⋯ → Working sets ▸ **Add to Map** opens a set's cards beside the ones
   you have open, as a group with a coloured outline and a chip naming it; add more sets and each is its own group.
