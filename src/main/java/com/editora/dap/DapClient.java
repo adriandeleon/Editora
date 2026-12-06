@@ -1961,9 +1961,21 @@ public final class DapClient implements IDebugProtocolClient {
         }
         child.connect(adapterPort, adapterId).whenComplete((caps, error) -> {
             if (error != null) {
-                children.remove(child);
-                child.disposeInBackground(); // possibly on the child's own reader thread
+                synchronized (configurationLock) {
+                    if (mainChild == child) {
+                        mainChild = null; // never connected: the program's child is the next that does
+                    }
+                }
                 started.completeExceptionally(error);
+                if (child.disposed || disposed) {
+                    children.remove(child);
+                    child.disposeInBackground();
+                    return;
+                }
+                // Said, and ended like any child: the last one gone ends the session. It sat in RUNNING with
+                // nothing to debug and nothing said (LSP/DAP review 2026-12-06, M12).
+                host.onError(Messages.tr("debug.error.targetFailed", DapErrors.userText(error.getMessage())));
+                childEnded(child); // disposes it in the background (possibly on the child's own reader thread)
                 return;
             }
             // The adapter binds this connection to the pending target named in the configuration it sent.

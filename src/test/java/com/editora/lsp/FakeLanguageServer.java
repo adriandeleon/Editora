@@ -166,6 +166,8 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public Object executeCommandResponse;
     /** When set, answers {@code workspace/executeCommand} per request instead of the canned value above. */
     public volatile Function<ExecuteCommandParams, Object> executeCommandHandler;
+    /** When set, every {@code workspace/executeCommand} answers with this future (a slow or silent server). */
+    public volatile @org.jspecify.annotations.Nullable CompletableFuture<Object> executeCommandPending;
 
     public List<TextEdit> onTypeFormattingResponse = List.of();
     public List<Location> definitionResponse = List.of();
@@ -788,6 +790,10 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     @Override
     public CompletableFuture<Object> executeCommand(ExecuteCommandParams params) {
         executedCommands.add(params);
+        var pendingAnswer = executeCommandPending;
+        if (pendingAnswer != null) {
+            return pendingAnswer;
+        }
         var handler = executeCommandHandler;
         if (handler != null && !failEverything) {
             return CompletableFuture.completedFuture(handler.apply(params));

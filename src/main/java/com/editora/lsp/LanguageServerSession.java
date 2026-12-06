@@ -2416,6 +2416,55 @@ final class LanguageServerSession implements LanguageClient {
         didOpen(uri, languageId, text, primary);
     }
 
+    /** Leases on this process that are not documents: a debug session running inside it (see LspManager.retain). */
+    private int leases;
+    /** Run (on the FX thread) once the last lease is released; see {@link #whenUnleased}. */
+    private final List<Runnable> onUnleased = new ArrayList<>();
+
+    /** Takes a lease: something other than an open document runs inside this server. */
+    synchronized void lease() {
+        leases++;
+    }
+
+    /** Releases a lease; the last one runs what {@link #whenUnleased} queued, on the FX thread. */
+    void unlease() {
+        List<Runnable> run;
+        synchronized (this) {
+            leases = Math.max(0, leases - 1);
+            if (leases > 0 || onUnleased.isEmpty()) {
+                return;
+            }
+            run = List.copyOf(onUnleased);
+            onUnleased.clear();
+        }
+        javafx.application.Platform.runLater(() -> run.forEach(Runnable::run));
+    }
+
+    /** Whether something other than an open document (a debug session) runs inside this server, in any window. */
+    synchronized boolean leased() {
+        return leases > 0;
+    }
+
+    /** Runs {@code action} once no lease is held, now (on the caller's thread) when none is. */
+    void whenUnleased(Runnable action) {
+        synchronized (this) {
+            if (leases > 0) {
+                onUnleased.add(action);
+                return;
+            }
+        }
+        action.run();
+    }
+
+    /**
+     * Whether more than one opener has {@code uri} open: another window sharing this server, or a loan. Then the
+     * text the server holds may be another opener's, and a window must send its own before it asks (H1).
+     */
+    boolean openedMoreThanOnce(String uri) {
+        Set<Object> by = openers.get(uri);
+        return by != null && by.size() > 1;
+    }
+
     /** Whether a Java document other than {@code uri} is open on this session, in any window. */
     boolean otherJavaDocumentOpen(String uri) {
         for (var e : openers.entrySet()) {
@@ -2688,12 +2737,27 @@ final class LanguageServerSession implements LanguageClient {
         return Collections.unmodifiableList(copy);
     }
 
+    /** Whether {@code e} is (or wraps) a cancellation, which is how a request bound ends a request. */
+    private static boolean cancelled(Throwable e) {
+        return e instanceof java.util.concurrent.CancellationException
+                || e.getCause() instanceof java.util.concurrent.CancellationException;
+    }
+
     /**
      * Runs a server-side command ({@code workspace/executeCommand}) — used to drive jdtls's debug
      * commands ({@code vscode.java.resolveMainClass}/{@code resolveClasspath}/{@code startDebugSession}/…).
      * Queued until {@code initialize} completes; completes exceptionally if the session is disposed first.
      */
     CompletableFuture<Object> executeCommand(String command, List<Object> args) {
+        return executeCommand(command, args, REQUEST_TIMEOUT);
+    }
+
+    /**
+     * As {@link #executeCommand(String, List)}, bounded by {@code timeout} instead of the shared 30 s: a command
+     * that does real work first (Metals' {@code debug-adapter-start} compiles the target) must not be cancelled
+     * under a caller that asked to wait longer.
+     */
+    CompletableFuture<Object> executeCommand(String command, List<Object> args, Duration timeout) {
         CompletableFuture<Object> out = new CompletableFuture<>();
         whenReady(
                 null,
@@ -2703,12 +2767,20 @@ final class LanguageServerSession implements LanguageClient {
                         return;
                     }
                     try {
-                        bounded(server().getWorkspaceService()
-                                        .executeCommand(new ExecuteCommandParams(
-                                                command, args == null ? List.of() : frozenList(args))))
+                        track(bounded(
+                                        server().getWorkspaceService()
+                                                .executeCommand(new ExecuteCommandParams(
+                                                        command, args == null ? List.of() : frozenList(args))),
+                                        timeout,
+                                        this))
                                 .whenComplete((r, e) -> {
                                     if (e != null) {
-                                        out.completeExceptionally(e);
+                                        // The bound cancels the request; its caller is told it ran out of time.
+                                        out.completeExceptionally(
+                                                cancelled(e) && !disposed
+                                                        ? new java.util.concurrent.TimeoutException(
+                                                                command + " took longer than " + timeout)
+                                                        : e);
                                     } else {
                                         out.complete(r);
                                     }
@@ -4323,7 +4395,7 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     private boolean showDocument(LspClientUi ui, org.eclipse.lsp4j.ShowDocumentParams params) {
-        ShownDocument target = shownDocument(params.getUri(), Boolean.TRUE.equals(params.getExternal()));
+        ShownDocument target = shownDocument(params.getUri(), Boolean.TRUE.equals(params.getExternal()), uris());
         if (target == null) {
             return false;
         }
@@ -4345,8 +4417,17 @@ final class LanguageServerSession implements LanguageClient {
     /** Where {@code window/showDocument} goes: a local file, or a web address; null for neither. */
     record ShownDocument(@Nullable Path file, @Nullable String url) {}
 
-    /** {@code uri} as a {@link ShownDocument}: http(s) to the browser, a file: URI to a tab; else null. Pure. */
+    /** {@code uri} as a {@link ShownDocument} from a server on this machine. Pure. */
     static @Nullable ShownDocument shownDocument(@Nullable String uri, boolean external) {
+        return shownDocument(uri, external, WireUris.LOCAL);
+    }
+
+    /**
+     * {@code uri} as a {@link ShownDocument}: http(s) to the browser, a file: URI to a tab; else null. A file: URI
+     * names a file where the server runs, so it is read through the session's {@code uris}: on an SSH host, in a
+     * container or WSL it is that file, not the local file of the same path (LSP/DAP review 2026-12-06, M11). Pure.
+     */
+    static @Nullable ShownDocument shownDocument(@Nullable String uri, boolean external, WireUris uris) {
         if (uri == null || uri.isBlank()) {
             return null;
         }
@@ -4362,7 +4443,8 @@ final class LanguageServerSession implements LanguageClient {
         }
         if (scheme.equals("file") && !external) {
             try {
-                return new ShownDocument(Path.of(parsed), null);
+                Path file = uris.toPath(uri);
+                return file == null ? null : new ShownDocument(file, null);
             } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
                 return null;
             }
@@ -4372,7 +4454,9 @@ final class LanguageServerSession implements LanguageClient {
 
     @Override
     public void showMessage(MessageParams messageParams) {
-        onStatus.accept("Message", messageParams.getMessage());
+        // An error ("Failed to load workspace") is said as one, not as a progress line the next status replaces (M16).
+        boolean error = messageParams.getType() == org.eclipse.lsp4j.MessageType.Error;
+        onStatus.accept(error ? LspManager.MESSAGE_ERROR : "Message", messageParams.getMessage());
     }
 
     /** Sets where this server's questions go ({@link LspManager} hands a wrapper that runs on the FX thread);

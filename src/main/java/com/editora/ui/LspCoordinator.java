@@ -1377,7 +1377,8 @@ final class LspCoordinator {
         if (failing) {
             failingServers.put(serverId, summary);
             startBlocked.add(crashKey(serverId, root));
-            lspManager.shutdownServer(serverId);
+            // Only the root whose requests failed: the same server on a healthy project keeps running (H3).
+            lspManager.shutdownServerAt(serverId, root);
             forEachCrashedBuffer(serverId, root, b -> {
                 b.setLspActive(false);
                 clearDiagnostics(lspPath(b));
@@ -2971,6 +2972,7 @@ final class LspCoordinator {
             buffer.setInlayHints(null);
             return;
         }
+        sendPendingChange(buffer);
         int[] window = paddedWindow(buffer.visibleLineWindow(), SEMANTIC_WINDOW_PAD, buffer.lineCount());
         long version = buffer.docVersion();
         var mode = InlayHintFilter.Mode.of(host.settings().getInlayHintMode());
@@ -3153,6 +3155,7 @@ final class LspCoordinator {
         if (path == null || !buffer.isSemanticActive() || !lspManager.isManaged(path)) {
             return;
         }
+        sendPendingChange(buffer);
         int[] window = paddedWindow(buffer.visibleLineWindow(), SEMANTIC_WINDOW_PAD, buffer.lineCount());
         long gen = buffer.semanticGen(); // capture now; the reply is dropped if the doc changes before it lands
         lspManager.requestSemanticTokens(
@@ -3164,6 +3167,18 @@ final class LspCoordinator {
                         buffer.setSemanticTokens(tokens, gen);
                     }
                 });
+    }
+
+    /**
+     * Sends an edit the typing pause has not sent yet, before a request about the text on screen. Scrolling settles
+     * (250 ms) before the typing pause (300 ms) sends: a hint answered on the text before the edit, and accepted
+     * at this version, put its text edit at the old columns (LSP/DAP review 2026-12-06, M10). Nothing when this
+     * version went out already; the pause that follows then sends nothing either.
+     */
+    private static void sendPendingChange(EditorBuffer buffer) {
+        if (buffer.sendsLspChanges()) {
+            buffer.sendLspChange();
+        }
     }
 
     /** The {@link EditorBuffer#semanticGen()} each buffer's displayed semantic tokens were applied at. */
@@ -4087,6 +4102,11 @@ final class LspCoordinator {
             return;
         }
         message = XmlServerNotices.rewrite(serverId, message); // lemminx's symbol limit names Editora's setting
+        if (LspManager.MESSAGE_ERROR.equals(type)) {
+            // The server's own error message: kept in the Message Log as an error, not flashed by as progress (M16).
+            host.setError(serverId == null ? message : tr("status.lsp.server", serverLabel(serverId), message));
+            return;
+        }
         String source = statusSource(serverId, root);
         if (serverId != null && root != null) {
             if ("Launching".equalsIgnoreCase(type)) {
@@ -4579,6 +4599,16 @@ final class LspCoordinator {
 
     /** Restarts every running server, clears diagnostics, then re-gates each buffer ({@code lsp.restartServers}). */
     void restartServers() {
+        // A Java debug session runs inside jdtls: a restart ends it and its program, in every window (M1).
+        if (lspManager.heldByDebug(null)
+                && !Confirm.ask(
+                        host.window(),
+                        tr("dialog.lsp.restartDuringDebug.title"),
+                        tr("dialog.lsp.restartDuringDebug.message"),
+                        tr("dialog.lsp.restartDuringDebug.action"))) {
+            host.setStatus(tr("status.lsp.restartKept"));
+            return;
+        }
         startBlocked.clear();
         noTypeScript.clear();
         failingServers.clear();
@@ -4856,7 +4886,13 @@ final class LspCoordinator {
      */
     static void syncText(LspManager manager, EditorBuffer buffer, Path path) {
         if (buffer.sendsLspChanges()) {
-            buffer.sendLspChange(); // nothing when this version went out already
+            if (manager.openedMoreThanOnce(path)) {
+                // Another window sharing the server (or a loan) may have replaced its text since this version
+                // went out: send this window's, or a format computed on theirs lands on this text (H1).
+                buffer.resendLspChange();
+            } else {
+                buffer.sendLspChange(); // nothing when this version went out already
+            }
         } else {
             manager.changeDocument(path, buffer.text());
         }
@@ -5110,18 +5146,28 @@ final class LspCoordinator {
                 id -> id + "  —  " + tr(serverEnabled(id) ? "common.on" : "common.off"),
                 this::serverLabel,
                 id -> {
-                    if (id == null) {
-                        return;
+                    if (id != null) {
+                        toggleServer(id);
                     }
-                    boolean next = !serverEnabled(id);
-                    setServerEnabled(id, next);
-                    host.requestSave();
-                    applySupport();
-                    host.syncSettingsWindow();
-                    host.setStatus(tr("status.settingToggled", id, tr(next ? "common.on" : "common.off")));
                 });
         picker.setOverlayHost(host.overlayHost());
         picker.show(host.window());
+    }
+
+    /** What {@link #chooseServerToggle} does with the server picked: flips its global enable. */
+    void toggleServer(String id) {
+        boolean next = !serverEnabled(id);
+        if (projectSettings().enabledFor(id, next, projectTrusted()) != next) {
+            // This picker writes the global setting, which the project's own value outranks: writing it changed
+            // nothing here, and the status said it had (LSP/DAP review 2026-12-06, M17).
+            host.setStatus(tr("status.lsp.projectOverrides", serverLabel(id)));
+            return;
+        }
+        setServerEnabled(id, next);
+        host.requestSave();
+        applySupport();
+        host.syncSettingsWindow();
+        host.setStatus(tr("status.settingToggled", id, tr(next ? "common.on" : "common.off")));
     }
 
     /** Palette picker over the LSP servers, then prompts for the chosen server's command ({@code lsp.setServerCommand}). */
@@ -5142,17 +5188,26 @@ final class LspCoordinator {
                             id,
                             tr("palette.setting.value"),
                             LspServerCommands.serverCommand(host.settings(), id),
-                            v -> {
-                                String value = v.trim();
-                                setServerCommand(id, value);
-                                host.requestSave();
-                                applySupport();
-                                host.syncSettingsWindow();
-                                host.setStatus(tr("status.settingChanged", id, value));
-                            });
+                            v -> setServerCommandFromPalette(id, v));
                 });
         picker.setOverlayHost(host.overlayHost());
         picker.show(host.window());
+    }
+
+    /** What {@link #chooseServerCommand} does with the command typed: stores it as the global command. */
+    void setServerCommandFromPalette(String id, String typed) {
+        String value = typed.trim();
+        setServerCommand(id, value);
+        host.requestSave();
+        applySupport();
+        host.syncSettingsWindow();
+        boolean overridden =
+                !projectSettings().commandFor(id, value, projectTrusted()).equals(value);
+        // A trusted project's own command keeps running here: say so, not "changed" (M17).
+        host.setStatus(
+                overridden
+                        ? tr("status.lsp.projectOverrides", serverLabel(id))
+                        : tr("status.settingChanged", id, value));
     }
 
     // --- folding ranges (#738) / selection ranges (#739) ---------------------------------------------
@@ -5548,8 +5603,14 @@ final class LspCoordinator {
                     Path jar = lombokInstaller.install(dir);
                     Platform.runLater(() -> {
                         host.setStatus(tr("status.lombok.installed", jar.getFileName()));
-                        lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
-                        applyGating(); // the project's files reopen on a server that has the agent
+                        // Not under a debug session running inside it: that waits for the session to end (M1).
+                        boolean now = lspManager.afterDebugSessions(LspServerRegistry.JAVA_SERVER_ID, () -> {
+                            lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
+                            applyGating(); // the project's files reopen on a server that has the agent
+                        });
+                        if (!now) {
+                            host.setStatus(tr("status.lsp.javaRestartAfterDebug"));
+                        }
                     });
                 } catch (Exception e) {
                     String why = String.valueOf(e.getMessage());
@@ -5765,8 +5826,10 @@ final class LspCoordinator {
             if (buffer != host.activeBuffer()) {
                 return; // user switched tabs before the server replied
             }
-            if (!buffer.getContent().equals(snapshot)) {
-                host.setStatus(tr("status.lsp.formatStale")); // edited mid-format — a re-run formats cleanly
+            if (!buffer.getContent().equals(snapshot)
+                    || (lspManager.openedMoreThanOnce(path) && !snapshot.equals(lspManager.sentText(path, path)))) {
+                // Edited mid-format, here or in another window sharing the server (H1): a re-run formats cleanly.
+                host.setStatus(tr("status.lsp.formatStale"));
                 return;
             }
             if (edits.isEmpty() || LspTextEdits.changesNothing(snapshot, edits)) {

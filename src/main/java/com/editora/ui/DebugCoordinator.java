@@ -59,6 +59,7 @@ import com.editora.dap.TypeRenderer;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
 import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
 import com.editora.run.ProgramArgs;
@@ -1595,8 +1596,15 @@ final class DebugCoordinator {
             forEachSession(() -> dap().stop()); // every session: a background one would go on stopping unseen
         }
         if (changed) {
-            lspManager.restartServer("java"); // reload a running jdtls with/without the bundle (no-op if none)
-            lsp.applyGating(); // re-open the java buffers on the fresh session
+            // Reload a running jdtls with/without the bundle (no-op if none), and re-open the java buffers on the
+            // fresh session; not under a debug session still running inside it, which it would kill (M1).
+            boolean now = lspManager.afterDebugSessions(LspServerRegistry.JAVA_SERVER_ID, () -> {
+                lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
+                lsp.applyGating();
+            });
+            if (!now) {
+                host.setStatus(tr("status.lsp.javaRestartAfterDebug"));
+            }
         }
         applyGating();
         if (on) {

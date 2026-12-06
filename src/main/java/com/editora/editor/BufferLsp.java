@@ -98,6 +98,15 @@ final class BufferLsp {
         lastLspSentVersion = b.docVersion;
         lspChangeListener.accept(b.documentTextSnapshot());
     }
+    /**
+     * Sends the current text even when this version went out already: the server's copy may since have been
+     * replaced by another window sharing it. The server drops a change equal to what it holds.
+     */
+    void resendLspChange() {
+        lastLspSentVersion = -1;
+        sendLspChange();
+    }
+
     /** Whether {@link #sendLspChange} has a sink: the buffer was wired to the language servers. */
     boolean sendsLspChanges() {
         return lspChangeListener != null;

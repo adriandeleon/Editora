@@ -63,9 +63,22 @@ one with nothing to say. The error is logged with the server's own detail, and
 the first failure of each request kind is announced in the status bar, such as
 `lemminx-maven: internal error on hover — see the log`. Hover then says
 *Hover failed: …* with the reason instead of "No documentation at the caret".
-Three failures in a row with no good answer between them stop the server: the
-status bar says so, Doctor shows the server as a warning with the reason, and
-*LSP: Restart Language Servers* (`lsp.restartServers`) tries it again.
+Three internal errors in a row with no good answer between them stop the
+server for that project only: the same server on another project keeps
+running. The status bar says so, Doctor shows the server as a warning with the
+reason, and *LSP: Restart Language Servers* (`lsp.restartServers`) tries it
+again. An answer that only says the request's position is out of date (which a
+fast edit can cause) or that the server lacks the feature is announced, but
+never stops the server.
+
+A server that sends an error message of its own, such as rust-analyzer's
+*Failed to load workspace*, shows it as an error and keeps it in the Message
+Log, rather than as a status line the next one replaces.
+
+A Java debug session runs inside the Java language server. *Restart Language
+Servers* asks before it ends one, and a restart Editora would make on its own
+(after installing Lombok, or when the debugger's bundle changes) waits until
+the debug session ends.
 
 ## Servers are auto-detected, never bundled
 
