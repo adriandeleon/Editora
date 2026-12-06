@@ -13,6 +13,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
 import org.jspecify.annotations.Nullable;
@@ -84,9 +85,225 @@ final class SpringBootCoordinator {
     }
 
     SpringBootCoordinator(CoordinatorHost host, Ops ops, Executor background) {
+        this(
+                host,
+                ops,
+                background,
+                (delay, task) -> Thread.ofVirtual().name("spring-boot-wait").start(() -> {
+                    try {
+                        Thread.sleep(delay);
+                        Platform.runLater(task);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+    }
+
+    /** As above, with how a task runs again a little later (a test runs it at once). */
+    SpringBootCoordinator(
+            CoordinatorHost host,
+            Ops ops,
+            Executor background,
+            java.util.function.BiConsumer<Duration, Runnable> later) {
         this.host = host;
         this.ops = ops;
         this.background = background;
+        this.later = later;
+    }
+
+    /** Runs a task again on the FX thread after a while: looking for the app, or for its live data, once more. */
+    private final java.util.function.BiConsumer<Duration, Runnable> later;
+
+    // --- The running app (live data) ------------------------------------------------------------------------------
+
+    /** The Spring Boot app Editora started, while it runs: its project, its pid, and whether it is connected. */
+    private record Live(Path project, long pid, boolean connected) {}
+
+    private @Nullable Live live;
+
+    /** How long, at most, the app is looked for among the local JVMs, and its live data waited for. */
+    static final int LIVE_TRIES = 30;
+
+    static final Duration LIVE_WAIT = Duration.ofSeconds(2);
+
+    /**
+     * A Spring Boot app of {@code project} started as {@code pid}, from a Spring Boot app run configuration: the
+     * Spring Boot server is asked to find it among this user's JVMs and connect to it, and its live data then fills
+     * the Running app tab. Only that app: the server connects to no other process. FX thread.
+     */
+    void appStarted(Path project, long pid) {
+        live = new Live(project, pid, false);
+        SpringBootLivePane pane = livePane();
+        if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
+            if (pane != null) {
+                pane.showStatus(tr(
+                        !ops.serverEnabled()
+                                ? "springBoot.disabled"
+                                : ops.serverMissing() ? "springBoot.missing" : "springBoot.untrusted"));
+            }
+            return;
+        }
+        if (pane != null) {
+            pane.showStatus(tr("springBoot.live.connecting", projectName(project), String.valueOf(pid)));
+        }
+        findAndConnect(pid, 0);
+    }
+
+    /** The app that started as {@code pid} ended: the server lets it go, and the Running app tab says so. FX thread. */
+    void appStopped(long pid) {
+        Live was = live;
+        if (was == null || was.pid() != pid) {
+            return;
+        }
+        live = null;
+        if (was.connected()) {
+            ops.lspManager()
+                    .projectCommand(
+                            was.project(),
+                            SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                            SpringBootLive.DISCONNECT,
+                            SpringBootLive.process(pid),
+                            Duration.ofSeconds(10),
+                            (r, e) -> {});
+        }
+        SpringBootLivePane pane = livePane();
+        if (pane != null) {
+            pane.showStatus(tr("springBoot.live.ended", projectName(was.project()), String.valueOf(pid)));
+        }
+    }
+
+    private boolean current(long pid) {
+        return live != null && live.pid() == pid;
+    }
+
+    private void findAndConnect(long pid, int attempt) {
+        Live l = live;
+        if (l == null || l.pid() != pid) {
+            return;
+        }
+        LspManager lsp = ops.lspManager();
+        lsp.projectCommand(
+                l.project(),
+                SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                SpringBootLive.LIST,
+                List.of(),
+                Duration.ofSeconds(30),
+                (found, error) -> {
+                    if (!current(pid)) {
+                        return;
+                    }
+                    if (error != null || !SpringBootLive.lists(found, pid)) {
+                        if (attempt + 1 < LIVE_TRIES) {
+                            later.accept(LIVE_WAIT, () -> findAndConnect(pid, attempt + 1));
+                        } else {
+                            liveFailed(pid, error == null ? tr("springBoot.live.notFound") : firstLine(error));
+                        }
+                        return;
+                    }
+                    lsp.projectCommand(
+                            l.project(),
+                            SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                            SpringBootLive.CONNECT,
+                            SpringBootLive.process(pid),
+                            Duration.ofSeconds(30),
+                            (r, failed) -> {
+                                if (!current(pid)) {
+                                    return;
+                                }
+                                if (failed != null) {
+                                    liveFailed(pid, firstLine(failed));
+                                    return;
+                                }
+                                live = new Live(l.project(), pid, true);
+                                fetchLive(pid, 0);
+                            });
+                });
+    }
+
+    private void liveFailed(long pid, String why) {
+        SpringBootLivePane pane = livePane();
+        if (pane != null) {
+            pane.showStatus(tr("springBoot.live.failed", String.valueOf(pid), why));
+        }
+    }
+
+    /** Reads the endpoint the Running app tab shows; the app's live data may take a few seconds to be there. */
+    private void fetchLive(long pid, int attempt) {
+        Live l = live;
+        SpringBootLivePane pane = livePane();
+        if (l == null || l.pid() != pid || !l.connected() || pane == null) {
+            return;
+        }
+        SpringBootLive.Endpoint endpoint = pane.endpoint();
+        ops.lspManager()
+                .projectCommand(
+                        l.project(),
+                        SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                        SpringBootLive.GET,
+                        SpringBootLive.get(pid, endpoint),
+                        Duration.ofSeconds(30),
+                        (answer, error) -> {
+                            if (!current(pid) || pane.endpoint() != endpoint) {
+                                return;
+                            }
+                            if (error != null) {
+                                if (attempt + 1 < LIVE_TRIES) {
+                                    pane.showStatus(tr(
+                                            "springBoot.live.waiting", projectName(l.project()), String.valueOf(pid)));
+                                    later.accept(LIVE_WAIT, () -> fetchLive(pid, attempt + 1));
+                                } else {
+                                    liveFailed(pid, firstLine(error));
+                                }
+                                return;
+                            }
+                            String running =
+                                    tr("springBoot.live.connected", projectName(l.project()), String.valueOf(pid));
+                            switch (endpoint) {
+                                case MAPPINGS -> {
+                                    List<SpringBootLive.Mapping> mappings = SpringBootLive.mappings(answer);
+                                    pane.showRows(
+                                            running,
+                                            mappings.stream()
+                                                    .map(SpringBootLive.Mapping::label)
+                                                    .toList(),
+                                            mappings);
+                                }
+                                case BEANS -> pane.showRows(running, SpringBootLive.beans(answer), List.of());
+                                case PROPERTIES ->
+                                    pane.showRows(
+                                            running,
+                                            SpringBootLive.properties(answer).stream()
+                                                    .map(SpringBootLive.Property::label)
+                                                    .toList(),
+                                            List.of());
+                            }
+                        });
+    }
+
+    /** Adds an HTTP Client request for the running app's request mapping {@code m}, on its project's port. */
+    void createLiveHttpRequest(SpringBootLive.Mapping m) {
+        Live l = live;
+        String path = m.paths().isEmpty() ? "/" : m.paths().get(0);
+        SpringBootStructure.Mapping mapping = new SpringBootStructure.Mapping(path, m.methods());
+        Path root = l == null ? project : l.project();
+        background.execute(() -> {
+            int port = SpringBoot.serverPort(root);
+            String request = mapping.httpRequest("http://localhost:" + port);
+            Platform.runLater(() -> {
+                boolean appended = ops.addHttpRequest(request);
+                String first = request.lines().findFirst().orElse(request);
+                host.setStatus(tr(appended ? "status.springBoot.httpAdded" : "status.springBoot.httpNew", first));
+            });
+        });
+    }
+
+    private @Nullable SpringBootLivePane livePane() {
+        return panel == null ? null : panel.live();
+    }
+
+    private static String projectName(Path project) {
+        Path name = project.getFileName();
+        return name == null ? project.toString() : name.toString();
     }
 
     void registerCommands(CommandRegistry registry) {
@@ -115,8 +332,35 @@ final class SpringBootCoordinator {
     /** The tool window's content, made on its first show; showing it asks for the structure. */
     Region panel() {
         if (panel == null) {
-            panel = new SpringBootPanel(this::refresh, this::open, this::createHttpRequest, ops::installServer);
+            SpringBootLivePane livePane = new SpringBootLivePane(
+                    endpoint -> {
+                        Live l = live;
+                        if (l != null && l.connected()) {
+                            fetchLive(l.pid(), 0);
+                        }
+                    },
+                    () -> {
+                        Live l = live;
+                        if (l != null) {
+                            if (l.connected()) {
+                                fetchLive(l.pid(), 0);
+                            } else {
+                                findAndConnect(l.pid(), 0);
+                            }
+                        }
+                    },
+                    this::createLiveHttpRequest);
+            panel = new SpringBootPanel(
+                    this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
             refresh();
+            Live l = live;
+            if (l != null) { // the app started before the window was first shown
+                livePane.showStatus(
+                        tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(l.pid())));
+                if (l.connected()) {
+                    fetchLive(l.pid(), 0);
+                }
+            }
         }
         return panel;
     }

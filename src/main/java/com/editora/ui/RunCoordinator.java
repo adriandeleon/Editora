@@ -144,6 +144,15 @@ final class RunCoordinator {
         void onRunStateChanged();
 
         /**
+         * A Spring Boot app of the project at {@code project} started as process {@code pid} (local, in the Run
+         * console): its live data can be read now. FX thread.
+         */
+        default void springBootStarted(Path project, long pid) {}
+
+        /** The Spring Boot app that started as {@code pid} ended. FX thread. */
+        default void springBootStopped(long pid) {}
+
+        /**
          * Opens the Run Configurations page on {@code name}, so a configuration that cannot run takes you to
          * where you fix it rather than only saying what is wrong.
          */
@@ -2790,6 +2799,8 @@ final class RunCoordinator {
         String jdkHome = plan.jdkHome();
         Map<String, String> launchEnv = plan.environment();
         boolean onHost = !ExecTargets.runsHere(root);
+        // A Spring Boot app run here, in the console: its pid goes to live data when it starts (see streamRun).
+        pendingSpringBoot = cfg.isSpringBoot() && !onHost && deployed == null ? root : null;
         String javaOverride = plan.javaExecutable();
         String label = shortName(cfg.mainClass());
         if (ops.javaLaunchAvailable()) {
@@ -4118,6 +4129,9 @@ final class RunCoordinator {
     /** The workspace-trust gate the next run passed ({@link RunTrust}), which its Rerun passes again; else null. */
     private RunTrust.@Nullable Gate pendingTrustGate;
 
+    /** The project of the Spring Boot app the next {@link #streamRun} starts, or null when it starts none. */
+    private @Nullable Path pendingSpringBoot;
+
     /** The gate the last run passed: Rerun asks it again, so a trust revoked meanwhile is not bypassed. */
     private RunTrust.@Nullable Gate lastRunGate;
 
@@ -4128,6 +4142,8 @@ final class RunCoordinator {
             List<String> command,
             Map<String, String> env,
             @Nullable Path script) {
+        Path springBoot = pendingSpringBoot;
+        pendingSpringBoot = null;
         if (terminalRun) {
             terminalRun = false;
             runtimeCommand = null;
@@ -4177,9 +4193,14 @@ final class RunCoordinator {
         runtimeCommand = null;
         showRuntime(runtime, workingDir, env, runtimeSource);
         host.setStatus(tr("status.run.started", label));
+        long[] springBootPid = {0};
         service.runInDir(workingDir, command, env, new RunService.Listener() {
             @Override
             public void onStart(String commandLine) {
+                if (springBoot != null && service.pid() > 0) {
+                    springBootPid[0] = service.pid();
+                    ops.springBootStarted(springBoot, springBootPid[0]);
+                }
                 // The console was cleared, and the deploy's summary shown, when the run began above: the program
                 // starts off the FX thread (PERF-01), and what was typed meanwhile stays.
                 panel().runningAs(commandLine);
@@ -4214,6 +4235,9 @@ final class RunCoordinator {
             @Override
             public void onExit(int code) {
                 closeDebugTunnel();
+                if (springBootPid[0] > 0) {
+                    ops.springBootStopped(springBootPid[0]);
+                }
                 if (tests != null) {
                     tests.exit(stopRequested ? -1 : code);
                 }
@@ -4232,6 +4256,9 @@ final class RunCoordinator {
             @Override
             public void onError(String message) {
                 closeDebugTunnel();
+                if (springBootPid[0] > 0) {
+                    ops.springBootStopped(springBootPid[0]);
+                }
                 if (tests != null) {
                     tests.exit(-1);
                 }

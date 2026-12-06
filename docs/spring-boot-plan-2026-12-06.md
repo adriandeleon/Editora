@@ -134,8 +134,12 @@ From a read of the codebase (file:line are on master 9f383affd):
   (`spring-boot`, `RunConfiguration.isSpringBoot`): launched and debugged as a Java main class (`isJava()` covers
   it), its `target` field holding the active profiles (no new field, no store migration), JMX/live-data options and
   the profiles argument added in `JavaLaunchPlan.forConfiguration` (so Run, deployed Run and Debug all get them).
-  The live connection, live view and lenses wait for M2 (#2079) and M3 (#2084): they need the companion and the tool
-  window.
+  Then the live connection and live view (after M3 merged): `RunCoordinator` tells the Spring Boot coordinator a
+  Spring Boot run's pid when it starts and ends; the server is pushed `boot-java.live-information.all-local-java-
+  processes` (attach API, this user's JVMs only), finds the pid with `sts/livedata/listProcesses`, connects to it
+  alone, and the tool window's Running app tab reads `mappings`, `beans` and `properties` (`lsp.SpringBootLive`).
+  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
+  `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
 
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:

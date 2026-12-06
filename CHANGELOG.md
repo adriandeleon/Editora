@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
   class makes one; running one without the actuator says there will be no live data.
+  While it runs, the Spring Boot tool window's new **Running app** tab shows the app's live request mappings (with
+  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone.
 
 - **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
   mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
