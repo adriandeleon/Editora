@@ -1540,6 +1540,50 @@ public class WindowManager {
         target.controller().openExternalFiles(files);
     }
 
+    /** How many times {@link #applyAgentLaunch} looks again for the project's window while it is being built. */
+    static final int AGENT_LAUNCH_TRIES = 40;
+
+    /**
+     * Applies a launch's agent request ({@code --agent}, {@code --prompt}, {@code --resume}) to the window that
+     * holds {@code project} (else the focused one), once the restored windows are built: the agent layout, then the
+     * resumed chat and the first prompt. FX thread.
+     */
+    public void applyAgentLaunch(@Nullable Path project, boolean layout, @Nullable String prompt, boolean resume) {
+        applyAgentLaunch(project, layout, prompt, resume, AGENT_LAUNCH_TRIES);
+    }
+
+    private void applyAgentLaunch(
+            @Nullable Path project, boolean layout, @Nullable String prompt, boolean resume, int triesLeft) {
+        if (restorePending()) {
+            deferredExternalLaunches.add(() -> applyAgentLaunch(project, layout, prompt, resume, triesLeft));
+            return;
+        }
+        Holder target = null;
+        if (project != null) {
+            Path want = project.toAbsolutePath().normalize();
+            for (Holder h : windows) {
+                Path root = h.controller() == null ? null : h.controller().projectRoot();
+                if (root != null && root.toAbsolutePath().normalize().equals(want)) {
+                    target = h;
+                }
+            }
+            if (target == null && triesLeft > 0) {
+                // The project's window may still be on its way (a forwarded launch opens it asynchronously).
+                javafx.animation.PauseTransition wait = new javafx.animation.PauseTransition(Duration.millis(250));
+                wait.setOnFinished(e -> applyAgentLaunch(project, layout, prompt, resume, triesLeft - 1));
+                wait.play();
+                return;
+            }
+        }
+        if (target == null) {
+            target = focusedHolder();
+        }
+        if (target != null && target.controller() != null) {
+            MainController controller = target.controller();
+            javafx.application.Platform.runLater(() -> controller.agentLaunch(layout, prompt, resume));
+        }
+    }
+
     /** The currently-focused window, else the most recently built one (null when no window is open). */
     private @Nullable Holder focusedHolder() {
         for (Holder h : windows) {

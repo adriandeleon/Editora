@@ -31,7 +31,8 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
 
 - `EditoraAgent` answers `initialize`, `session/new`, `session/prompt`, `session/cancel` and the model
   selector (`configOptions`, category `model`). Turns run one at a time on its own thread; a cancel stops
-  the request in flight through `ModelClient.Turn`. `session/resume` is refused: chats are in memory only.
+  the request in flight through `ModelClient.Turn`. `session/resume` and `session/load` reopen a saved chat
+  (below).
 - `ModelClient` streams OpenAI-compatible chat completions (JDK `HttpClient`, `SseParser`), with an idle
   watchdog and the cleartext-key refusal. `ChatStream` reads text, reasoning (`reasoning_content` or
   `reasoning`), finish reason and usage; reasoning is shown as thoughts and never sent back.
@@ -59,8 +60,36 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   warnings. Modes are the `mode` select of `configOptions`: Edit, Ask (`session/request_permission`, with "allow
   for this chat") and Plan (edit tools are not offered, and refused if called). Code actions and the formatter are
   not tools yet.
-- Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` (through
-  `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`.
+- Run and test (milestone 5): `RunTools` (`run_shell`, `run_tests`, `test_results`), kind `execute` except
+  `test_results`, so Plan mode leaves them out. Both runners ask through `Tool.Context.allowAction`; the
+  "allow for this chat" key of a shell command is its program plus a plain subcommand (`RunTools.permissionKey`),
+  or its whole text when it chains, pipes, redirects or substitutes. `Tool.Context.saveEdits` saves the open
+  buffers the chat wrote (`Session.unsaved`) before either runs. `run_shell` uses `bash -c` (else `sh -c`;
+  `cmd /c` on Windows) in the chat folder, input closed, `TERM=dumb` and pagers off, a timeout (120 s default,
+  600 s at most), output kept as its first 4,000 and last 16,000 characters; Stop or the timeout kills the
+  process tree. It refuses remote (`Vfs.isRemote`) folders. `run_tests` drives the window's own commands
+  (`test.runAtCaret`, `test.runClassAtCaret` after `McpBridge.openFile`, or `test.run`), tells its run from the
+  last by `McpBridge.lastTestRunStart`, waits for it to end (`test.stop` on Stop or timeout) and answers from
+  `McpBridge.testResults`. A file opened this way brings the editor back in the agent layout.
+- Chats between runs: `ChatStore` keeps each chat as `<config>/agent-chats/<id>.json` (owner-only, the newest 40),
+  written before a reply's tool calls run and when the turn ends. Reasoning is never kept. On load, `repair`
+  answers any call without a recorded result with `ChatStore.INTERRUPTED` (never re-run), and the agent replays
+  the chat as `user_message_chunk` / `agent_message_chunk` / `tool_call` updates before it answers; the
+  coordinator shows replayed prompts only while a resume is in flight (`replaying`). `AgentConfig.chatsDir`
+  null (tests, a host without a config dir) keeps chats in memory only.
+- Compaction (`Compaction`): when the last request's prompt tokens reach 75% of the model's window, tool results
+  longer than 300 characters before the last two user turns become a one-line stub; when the estimate is still
+  above half the window, the turns before those two are summarized by the same model (no tools) and replaced by
+  the summary and an acknowledgement. `/compact` (advertised with `available_commands_update`) forces both.
+- Agent layout: `view.agentLayout` (`MainController.toggleAgentLayout`) opens the AI Agent tool window and
+  maximizes it, so `WorkspaceState`'s presentation mode remembers it per project. `revealEditorBesideAgent`
+  un-maximizes it when a file is shown for the user (`WindowMcpBridge.Host.revealEditor`, and the agent ops'
+  `openPath`, `openPathAt`, `reviewTurn`, `openCodeTab`). CLI: `--agent`, `--prompt`, `--resume`
+  (`App.applyAgentRequest` → `WindowManager.applyAgentLaunch`, which waits for the project's window; forwarded
+  launches carry them).
+- Tests: `FakeModelServer` (loopback, scripted SSE) drives `ModelClientTest`, `EditoraAgentTest` and
+  `EditoraAgentChatsTest` (through `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`;
+  `RunToolsTest`, `ChatStoreTest`, `CompactionTest`, `AgentLayoutFxTest`, `AppAgentArgsTest`.
 
 ## Codex
 

@@ -96,6 +96,19 @@ public interface Tool {
             throw new Failure("Acting on the editor is not available here.");
         }
 
+        /**
+         * Saves the open buffers this chat's edits left unsaved, so a command or a test run started next sees them
+         * on disk. Returns a sentence naming what was saved ("" when nothing was).
+         */
+        default String saveEdits() {
+            return "";
+        }
+
+        /** Whether the user pressed Stop: a tool that waits (a command, a test run) checks it and gives up. */
+        default boolean stopped() {
+            return false;
+        }
+
         /** Notes the errors and warnings the language server reports in a file the call changed. */
         default void problems(int errors, int warnings) {}
 

@@ -251,6 +251,8 @@ public final class AcpJson {
         AGENT_MESSAGE,
         /** Streaming reasoning text ({@code agent_thought_chunk}). */
         AGENT_THOUGHT,
+        /** A user prompt replayed while a chat is loaded ({@code user_message_chunk}). */
+        USER_MESSAGE,
         /** A tool call started ({@code tool_call}) — {@code text} is its title. */
         TOOL_CALL,
         /** A tool call changed state ({@code tool_call_update}) — {@code text} is the new status. */
@@ -410,6 +412,7 @@ public final class AcpJson {
                 new Update(sessionId, UpdateKind.AGENT_MESSAGE, contentText(update), List.of());
             case "agent_thought_chunk" ->
                 new Update(sessionId, UpdateKind.AGENT_THOUGHT, contentText(update), List.of());
+            case "user_message_chunk" -> new Update(sessionId, UpdateKind.USER_MESSAGE, contentText(update), List.of());
             case "tool_call" ->
                 new Update(sessionId, UpdateKind.TOOL_CALL, toolCallLabel(update), List.of(), toolCall(update));
             case "tool_call_update" ->

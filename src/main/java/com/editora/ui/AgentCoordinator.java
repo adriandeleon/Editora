@@ -890,6 +890,10 @@ final class AgentCoordinator implements AcpClient.Host {
                         ? com.editora.harness.EditorState.NONE
                         : com.editora.harness.EditorState.capture(bridge, cwd),
                 bridge);
+        Path configDir = host.configDir();
+        if (configDir != null) {
+            config = config.withChats(configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
+        }
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 
@@ -941,15 +945,65 @@ final class AgentCoordinator implements AcpClient.Host {
         }));
     }
 
+    /** Whether a reopened chat's transcript is being replayed: its prompts are shown then. FX thread. */
+    private boolean replaying;
+
     /** Reopens a past chat: tears down the current session, spawns a fresh process, and drives
-     *  {@code session/resume}. The transcript starts empty (ACP resume does not replay history — a known
-     *  v1 limitation); the agent retains full context internally, so the next prompt works normally. */
+     *  {@code session/resume}. An agent that replays the chat as updates (the Editora Agent does) refills the
+     *  transcript, prompts included; for one that does not, it starts empty, and the agent keeps its full context
+     *  internally, so the next prompt works normally. */
     private void resumeSession(AgentSessionHistory.Entry entry) {
+        resumeSession(entry, null);
+    }
+
+    /**
+     * Reopens the newest chat kept for the project at {@code root} ({@code --resume}), then runs {@code then} (a
+     * launch's first prompt); with none kept, says so and runs {@code then} in a new chat. FX thread.
+     */
+    void resumeLatest(@Nullable Path root, @Nullable Runnable then) {
+        ifAgent(() -> ops.withSessionHistory(history -> {
+            AgentSessionHistory.Entry latest = latestFor(history, root);
+            if (latest == null) {
+                host.setStatus(tr("status.agent.noChatHere"));
+                if (then != null) {
+                    then.run();
+                }
+                return;
+            }
+            resumeSession(latest, then);
+        }));
+    }
+
+    /** The most recently used chat that ran in {@code root}; null when none did (or there is no root). Pure. */
+    static AgentSessionHistory.@Nullable Entry latestFor(List<AgentSessionHistory.Entry> history, @Nullable Path root) {
+        if (root == null) {
+            return null;
+        }
+        Path want = root.toAbsolutePath().normalize();
+        AgentSessionHistory.Entry best = null;
+        for (AgentSessionHistory.Entry e : history) {
+            Path cwd;
+            try {
+                cwd = Path.of(e.cwd()).toAbsolutePath().normalize();
+            } catch (RuntimeException ex) {
+                continue;
+            }
+            if (cwd.equals(want) && (best == null || e.updatedAt() > best.updatedAt())) {
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    private void resumeSession(AgentSessionHistory.Entry entry, @Nullable Runnable then) {
         if (entry == null) {
             return;
         }
         if (entry.sessionId().equals(sessionId)) {
             host.setStatus(tr("status.agent.resumed", displayLabel(entry)));
+            if (then != null) {
+                then.run();
+            }
             return;
         }
         // Resume must relaunch the SAME agent that created the session. If that differs from the current
@@ -968,12 +1022,14 @@ final class AgentCoordinator implements AcpClient.Host {
         panel().clearTranscript();
         panel().setSessionTitle(entry.label());
         panel().setBusy(true);
+        replaying = true;
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it.
         openSession(
                         isPrivateFolder(cwd) ? null : cwd,
                         (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
-                .whenComplete((sid, error) -> Platform.runLater(() -> {
+                .whenComplete((sid, error) -> post((Runnable) () -> {
+                    replaying = false; // after the replayed updates, which the inbox applies first
                     panel().setBusy(false);
                     if (error != null && rootCause(error) instanceof Abandoned) {
                         return; // a later choice replaced it: the session that is current now stays
@@ -992,6 +1048,9 @@ final class AgentCoordinator implements AcpClient.Host {
                                 Instant.now().getEpochSecond(),
                                 entryAgent.id());
                         host.setStatus(tr("status.agent.resumed", displayLabel(entry)));
+                        if (then != null) {
+                            then.run();
+                        }
                     }
                 }));
     }
@@ -2048,6 +2107,13 @@ final class AgentCoordinator implements AcpClient.Host {
                 }
             }
             case AGENT_THOUGHT -> panel().appendThought(update.text());
+            case USER_MESSAGE -> {
+                // Only a chat being reopened replays prompts; an agent that echoes the one just sent is not shown
+                // twice.
+                if (replaying && !update.text().isBlank()) {
+                    panel().appendUserPrompt(update.text(), null);
+                }
+            }
             case PLAN -> panel().setPlan(update.planEntries());
             case MODE_CHANGED -> {
                 currentModeId = update.text();

@@ -38,6 +38,11 @@ public final class TestRun {
         this.startedAtMillis = startedAtMillis;
     }
 
+    /** When the run started, in epoch milliseconds. */
+    public long startedAtMillis() {
+        return startedAtMillis;
+    }
+
     public TestNode root() {
         return root;
     }

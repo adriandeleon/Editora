@@ -157,6 +157,7 @@ final class MenuBarModel {
                 "menubar.ai",
                 List.of(
                         "tool.agent",
+                        "view.agentLayout",
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.addSelection",

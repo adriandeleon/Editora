@@ -252,6 +252,14 @@ public interface McpBridge {
         throw new IllegalStateException("Test results are not available.");
     }
 
+    /**
+     * When the window's last test run started (epoch milliseconds), or -1 when there is none: tells a run just
+     * started from the one before it.
+     */
+    default long lastTestRunStart() {
+        return -1;
+    }
+
     /** A frame of the call stack: its id, name, file ("" for none) and 1-based line and column. */
     record Frame(int id, String name, String path, int line, int column) {}
 
