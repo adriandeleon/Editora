@@ -254,7 +254,7 @@ final class Chrome {
             simpleRule(PaletteGates::testRunner, "test.", "view.toggleTestRunner", "tool.testResults"),
             simpleRule(PaletteGates::debug, "debug.", "view.toggleDebug", "tool.debug"),
             simpleRule(PaletteGates::ai, "ai.", "view.toggleAi"),
-            simpleRule(PaletteGates::agent, "agent.", "view.toggleAgent", "tool.agent"),
+            simpleRule(PaletteGates::agent, "agent.", "view.toggleAgent", "tool.agent", "view.agentLayout"),
             rule(PaletteGates::todo, "todo.", "view.toggleTodoHighlight", "tool.todo"),
             rule(PaletteGates::spell, "spell.", "view.toggleSpellCheck"),
             rule(PaletteGates::csv, "csv.", "view.toggleCsvGrid"),

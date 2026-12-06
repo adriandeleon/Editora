@@ -323,6 +323,19 @@ nothing to install, and talks to a model provider you choose on its card in
   runs commands that would end the chat (quit, restart, close or switch the
   project), drive the AI Agent or the AI switches, or change a plugin, trust
   or safety setting.
+- **It runs and tests:** **run_tests** runs the test at a line, a whole test
+  class, or all of the project's tests with Editora's own test runner, so the
+  run shows in the **Tests** window, and gets back each failure with its
+  message, stack trace and location; **test_results** reads the last run, yours
+  or its own. **run_shell** runs a command line (a build, a script, `git`) in
+  the project folder and gets its exit code and output; long output keeps its
+  start and end. Both ask first, in every mode, and Plan mode does not offer
+  them. **Allow for this chat** on a command covers the same program and
+  subcommand only (allowing `git status` does not allow `git push`), and a
+  command that chains, pipes or redirects is allowed for that exact text only.
+  Before either runs, the files the agent edited are saved, so the run sees its
+  changes. **Stop** ends a running command (and what it started) or test run.
+  run_shell does not reach SSH, WSL or container projects yet.
 - **Modes**, in the panel's mode list: **Edit** (the default) changes files
   without asking; **Ask** asks before each change, with **Allow for this
   chat** to stop asking; **Plan** only looks and describes changes.
@@ -343,11 +356,34 @@ nothing to install, and talks to a model provider you choose on its card in
   chat, or raise the cap.
 - The model list in the panel header switches the model for the rest of the
   chat. A setting changed in Settings applies from the next chat.
-- A chat lives as long as the agent: it cannot be resumed from the history
-  list after the agent stops.
+- **Chats are kept between runs.** Reopen one from the history list (**AI:
+  Resume Session**, or `/history`) and its prompts, answers and tool rows come
+  back, and the model has the whole chat again. Nothing is run again: a tool
+  call that was cut off (Editora quit or crashed while it ran) shows as failed,
+  and the agent is told it may or may not have taken effect. The newest 40
+  chats are kept, in the `agent-chats` folder of the
+  [config folder](/docs/settings), readable by you alone.
+- **Long chats are compacted.** When a request has used three quarters of the
+  model's context window, the bodies of old tool results are dropped (the agent
+  reads again what it needs) and, if that is not enough, the agent summarizes
+  the oldest turns and goes on from the summary. The last two turns are always
+  kept whole. **/compact** does it now.
 - The key is kept like the AI Actions keys, under
   [Where API keys are kept](#where-api-keys-are-kept), and is refused over
   plain `http` to anything but this machine.
+
+### Agent layout
+
+**View: Agent Layout** (in the AI menu) gives the AI Agent chat the whole
+window, for when you delegate a task rather than code it yourself. Nothing
+restarts: the same window, buffers, language servers and chat. When the agent
+shows you a file, or you open one from a tool row or **Review**, the editor
+comes back beside the chat, which stays open; run the command again to give
+the chat the window back, or to leave the layout. It is the AI Agent tool
+window maximized, so a project remembers it like any tool window's size.
+From a terminal, `editora --agent .` opens a project this way, and
+`--prompt "…"` and `--resume` send a first prompt or reopen the project's last
+chat (see [Command line](/docs/cli#flags)).
 
 ### Adding code to the prompt
 

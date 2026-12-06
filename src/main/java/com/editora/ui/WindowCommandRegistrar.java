@@ -370,6 +370,9 @@ final class WindowCommandRegistrar {
 
         AgentCoordinator agentCoordinator();
 
+        /** {@code view.agentLayout}: the AI Agent window takes the whole window, or hands the room back. */
+        void toggleAgentLayout();
+
         void applyAgentSupport();
 
         AiCoordinator aiCoordinator();
@@ -1594,6 +1597,7 @@ final class WindowCommandRegistrar {
                                             host.aiCoordinator().applySupport();
                                         })));
         host.registry().register(Command.of("tool.agent", host.agentCoordinator()::toggleToolWindow));
+        host.registry().register(Command.of("view.agentLayout", host::toggleAgentLayout));
         host.registry().register(Command.of("agent.newSession", host.agentCoordinator()::newSession));
         // Whether the AI Agent's next session gets Editora's own MCP tools (while the MCP server is on).
         host.registry()

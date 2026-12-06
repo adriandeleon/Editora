@@ -112,8 +112,28 @@ public class FakeBridge implements McpBridge {
         boolean known = commands.stream().anyMatch(c -> c.id().equals(id));
         if (known) {
             ran.add(id);
+            if (id.startsWith("test.run") && nextTestRun != null) {
+                testSummary = nextTestRun;
+                testStart = System.nanoTime();
+            }
         }
         return known;
+    }
+
+    /** What a test command's run ends with; null: a test command starts no run. */
+    public volatile TestSummary nextTestRun;
+
+    public volatile TestSummary testSummary = new TestSummary(false, false, 0, 0, 0, 0, 0, 0, List.of());
+    public volatile long testStart = -1;
+
+    @Override
+    public TestSummary testResults(boolean includePassed) {
+        return testSummary;
+    }
+
+    @Override
+    public long lastTestRunStart() {
+        return testStart;
     }
 
     @Override

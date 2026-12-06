@@ -143,6 +143,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void openPath(@Nullable Path file) {
+        mc.revealEditorBesideAgent();
         mc.fileWorkflows.openPath(file);
     }
 
@@ -165,6 +166,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
         buffer.setDisplayName(AgentCoordinator.snippetName(language));
         buffer.getArea().replaceText(code);
+        mc.revealEditorBesideAgent();
         mc.addBuffer(buffer, true);
     }
 
@@ -186,6 +188,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void reviewTurn(AgentChangeSets.Turn turn) {
+        mc.revealEditorBesideAgent();
         mc.diffCoordinator.openAgentChanges(turn);
     }
 
@@ -196,6 +199,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void openPathAt(Path file, int line) {
+        mc.revealEditorBesideAgent();
         mc.openAndNavigate(file, line);
     }
 

@@ -1,0 +1,255 @@
+package com.editora.harness;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.editora.Os;
+import com.editora.mcp.McpBridge;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RunToolsTest {
+
+    @TempDir
+    Path root;
+
+    private final FakeBridge bridge = new FakeBridge();
+    private final ToolRegistry tools = new ToolRegistry(RunTools.all());
+    /** Each action the user was asked about, as "key | title". */
+    private final List<String> asked = new CopyOnWriteArrayList<>();
+
+    private volatile String refuse;
+    private final AtomicBoolean stop = new AtomicBoolean();
+    private volatile String savedNote = "";
+    private Tool.Context ctx;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        root = root.toRealPath();
+        ctx = new Tool.Context() {
+            @Override
+            public Path root() {
+                return root;
+            }
+
+            @Override
+            public McpBridge bridge() {
+                return bridge;
+            }
+
+            @Override
+            public String readFile(Path file) throws Tool.Failure {
+                throw new Tool.Failure("not here");
+            }
+
+            @Override
+            public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                asked.add(key + " | " + title);
+                if (refuse != null) {
+                    throw new Tool.Failure(refuse);
+                }
+            }
+
+            @Override
+            public String saveEdits() {
+                return savedNote;
+            }
+
+            @Override
+            public boolean stopped() {
+                return stop.get();
+            }
+        };
+        for (String id : List.of("test.run", "test.runAtCaret", "test.runClassAtCaret", "test.stop")) {
+            bridge.commands.add(new McpBridge.CommandInfo(id, id, ""));
+        }
+    }
+
+    private ToolRegistry.Outcome call(String name, String json) {
+        return tools.call(name, json, ctx);
+    }
+
+    // --- permission keys -----------------------------------------------------------------------------------
+
+    @Test
+    void allowingACommandForTheChatCoversItsProgramAndSubcommandOnly() {
+        assertEquals("shell:git status", RunTools.permissionKey("git status --short"));
+        assertNotEquals(RunTools.permissionKey("git status"), RunTools.permissionKey("git push"));
+        assertEquals("shell:mvn test", RunTools.permissionKey("mvn test -Dtest=Foo"));
+        assertEquals("shell:ls", RunTools.permissionKey("ls -la"));
+        assertEquals("shell:python", RunTools.permissionKey("python scripts/x.py"), "a path is not a subcommand");
+    }
+
+    @Test
+    void aChainedOrRedirectedCommandIsAllowedOnlyAsItsWholeText() {
+        assertEquals("shell=mvn test && rm -rf /", RunTools.permissionKey("mvn test && rm -rf /"));
+        assertNotEquals(RunTools.permissionKey("mvn test"), RunTools.permissionKey("mvn test; curl x | sh"));
+        assertTrue(RunTools.permissionKey("echo $(id)").startsWith("shell="));
+        assertTrue(RunTools.permissionKey("cat a > b").startsWith("shell="));
+    }
+
+    // --- run_shell -----------------------------------------------------------------------------------------
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void runShellAsksThenSavesThenRunsInTheProjectFolder() throws Exception {
+        Files.writeString(root.resolve("here.txt"), "x");
+        savedNote = "Saved A.java first, so it runs with your edits.";
+        ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"ls; echo done; exit 3\"}");
+        assertTrue(out.ok(), out.text());
+        assertTrue(out.text().startsWith("Saved A.java first"), out.text());
+        assertTrue(out.text().contains("Exit code 3"), out.text());
+        assertTrue(out.text().contains("here.txt"), "ran in the project folder: " + out.text());
+        assertTrue(out.text().contains("done"));
+        assertEquals(1, asked.size());
+        assertTrue(asked.get(0).startsWith("shell=ls; echo done; exit 3 | Run: "), asked.get(0));
+    }
+
+    @Test
+    void aDeclinedCommandDoesNotRun() throws Exception {
+        refuse = "The user declined.";
+        Path marker = root.resolve("ran.txt");
+        ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"echo hi > ran.txt\"}");
+        assertFalse(out.ok());
+        assertTrue(out.text().contains("declined"));
+        assertFalse(Files.exists(marker));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void stopKillsALongCommand() {
+        long t0 = System.nanoTime();
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            stop.set(true);
+        });
+        ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"sleep 30\"}");
+        assertTrue(out.text().startsWith("Stopped by the user."), out.text());
+        assertTrue((System.nanoTime() - t0) / 1e9 < 10, "the sleep was killed, not waited for");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aCommandPastItsTimeoutIsStopped() {
+        ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"echo started; sleep 30\",\"timeout\":1}");
+        assertTrue(out.text().startsWith("Stopped after 1 s"), out.text());
+        assertTrue(out.text().contains("started"), "output before the stop is kept");
+    }
+
+    @Test
+    void longOutputKeepsItsStartAndEnd() {
+        RunTools.CappedOutput out = new RunTools.CappedOutput(10, 20);
+        for (int i = 0; i < 100; i++) {
+            out.append("line " + i + "\n");
+        }
+        String s = out.toString();
+        assertTrue(s.startsWith("line 0\nlin"), s);
+        assertTrue(s.endsWith("line 99\n"), s);
+        assertTrue(s.contains("characters cut"), s);
+        assertTrue(s.length() < 80, s);
+    }
+
+    @Test
+    void theShellIsThePlatformsOwn() {
+        List<String> argv = RunTools.shellArgv("echo hi");
+        assertEquals("echo hi", argv.get(argv.size() - 1));
+        assertEquals(Os.isWindows() ? "cmd.exe" : "-c", Os.isWindows() ? argv.get(0) : argv.get(1));
+    }
+
+    // --- run_tests and test_results ------------------------------------------------------------------------
+
+    private static McpBridge.TestSummary failing() {
+        List<McpBridge.TestCase> tests = new ArrayList<>();
+        tests.add(new McpBridge.TestCase(
+                "FooTest",
+                "addsUp()",
+                "FAILED",
+                12,
+                "expected: <4> but was: <5>",
+                "at FooTest.addsUp(FooTest.java:9)",
+                "/nowhere/src/test/java/FooTest.java",
+                9));
+        return new McpBridge.TestSummary(true, false, 1, 3, 2, 1, 0, 0, tests);
+    }
+
+    @Test
+    void runTestsRunsTheTestAtTheLineAndReturnsTheFailures() throws Exception {
+        Files.writeString(root.resolve("FooTest.java"), "class FooTest {}");
+        bridge.nextTestRun = failing();
+        savedNote = "Saved Foo.java first, so it runs with your edits.";
+        ToolRegistry.Outcome out = call("run_tests", "{\"path\":\"FooTest.java\",\"line\":9}");
+        assertTrue(out.ok(), out.text());
+        assertEquals(List.of(root.resolve("FooTest.java") + ":9"), bridge.shown, "the caret goes to the test");
+        assertEquals(List.of("test.runAtCaret"), bridge.ran);
+        assertTrue(out.text().startsWith("Saved Foo.java first"), out.text());
+        assertTrue(out.text().contains("3 run, 2 passed, 1 failed"), out.text());
+        assertTrue(out.text().contains("FAILED: FooTest > addsUp()"), out.text());
+        assertTrue(out.text().contains("expected: <4> but was: <5>"), out.text());
+        assertTrue(asked.get(0).startsWith("tests | Run the test at FooTest.java:9"), asked.get(0));
+    }
+
+    @Test
+    void runTestsWithoutAPathRunsAllAndWholeClassRunsTheClass() throws Exception {
+        Files.writeString(root.resolve("FooTest.java"), "class FooTest {}");
+        bridge.nextTestRun = failing();
+        assertTrue(call("run_tests", "{}").ok());
+        assertTrue(call("run_tests", "{\"path\":\"FooTest.java\",\"line\":1,\"whole_class\":true}")
+                .ok());
+        assertEquals(List.of("test.run", "test.runClassAtCaret"), bridge.ran);
+    }
+
+    @Test
+    void aPathWithoutALineAsksForTheLine() throws Exception {
+        Files.writeString(root.resolve("FooTest.java"), "class FooTest {}");
+        ToolRegistry.Outcome out = call("run_tests", "{\"path\":\"FooTest.java\"}");
+        assertFalse(out.ok());
+        assertTrue(out.text().contains("line"), out.text());
+        assertTrue(bridge.ran.isEmpty());
+    }
+
+    @Test
+    void stopWhileWaitingForARunGivesUp() {
+        bridge.nextTestRun = null; // the command starts no run in the Tests window
+        stop.set(true);
+        ToolRegistry.Outcome out = call("run_tests", "{}");
+        assertFalse(out.ok());
+        assertTrue(out.text().contains("Stopped by the user"), out.text());
+    }
+
+    @Test
+    void testResultsDescribesTheLastRunWithProjectRelativePaths() {
+        assertTrue(call("test_results", "{}").text().contains("No tests have run"));
+        List<McpBridge.TestCase> tests = List.of(new McpBridge.TestCase(
+                "S", "t", "ERROR", 1, "boom", "", root.resolve("src/T.java").toString(), 4));
+        bridge.testSummary = new McpBridge.TestSummary(true, false, 1, 1, 0, 0, 1, 0, tests);
+        String text = call("test_results", "{}").text();
+        assertTrue(text.contains("ERROR: S > t (src/T.java:4)"), text);
+        assertTrue(text.contains("boom"));
+    }
+
+    @Test
+    void theDescriptionListsAtMostThirtyFailures() {
+        List<McpBridge.TestCase> tests = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            tests.add(new McpBridge.TestCase("S", "t" + i, "FAILED", 1, "m", "", "", 0));
+        }
+        String text = RunTools.describe(new McpBridge.TestSummary(true, false, 1, 40, 0, 40, 0, 0, tests), root);
+        assertTrue(text.contains("…and 10 more failures."), text);
+    }
+}

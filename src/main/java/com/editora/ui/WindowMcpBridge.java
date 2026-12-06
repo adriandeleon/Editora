@@ -147,6 +147,9 @@ final class WindowMcpBridge implements McpBridge {
         /** Says {@code message} in the window's status bar (FX thread). */
         default void status(String message) {}
 
+        /** A file is being shown for the user: in the agent layout, the editor comes back beside the chat. */
+        default void revealEditor() {}
+
         /** What agents changed, turn by turn. */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -502,6 +505,7 @@ final class WindowMcpBridge implements McpBridge {
     @Nullable
     String openUnconfined(Path file, int line, int col) {
         return mcpOnFx(() -> {
+            host.revealEditor();
             host.fileWorkflows().openPath(file);
             // Navigate only for text buffers — an image/hex/binary tab has no caret to move.
             if (line > 0 && openBufferForPath(file.toString()) != null) {
@@ -1070,6 +1074,14 @@ final class WindowMcpBridge implements McpBridge {
                     c.errored(),
                     c.skipped(),
                     tests);
+        });
+    }
+
+    @Override
+    public long lastTestRunStart() {
+        return mcpOnFx(() -> {
+            TestRun run = host.lastTestRun();
+            return run == null ? -1L : run.startedAtMillis();
         });
     }
 

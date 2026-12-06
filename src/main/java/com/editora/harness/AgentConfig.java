@@ -12,6 +12,7 @@ import com.editora.ai.AgentProviders;
  * @param costCapUsd what one chat may spend before the agent stops and says so; 0 = no cap
  * @param bridge the window the tools look into (language server, search, diagnostics, Git); null outside one
  * @param maxSteps how many model requests one turn may make before it stops and says so
+ * @param chatsDir where chats are kept between runs ({@link ChatStore}); null: they are not kept
  */
 public record AgentConfig(
         AgentProviders.Provider provider,
@@ -21,7 +22,26 @@ public record AgentConfig(
         double costCapUsd,
         Supplier<EditorState> editorState,
         com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
-        int maxSteps) {
+        int maxSteps,
+        java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir) {
+
+    /** A config whose chats are not kept between runs. */
+    public AgentConfig(
+            AgentProviders.Provider provider,
+            String endpoint,
+            String model,
+            String apiKey,
+            double costCapUsd,
+            Supplier<EditorState> editorState,
+            com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
+            int maxSteps) {
+        this(provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, null);
+    }
+
+    /** This config keeping its chats in {@code dir}. */
+    public AgentConfig withChats(java.nio.file.@org.jspecify.annotations.Nullable Path dir) {
+        return new AgentConfig(provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, dir);
+    }
 
     /** The default {@link #maxSteps}. */
     public static final int DEFAULT_MAX_STEPS = 40;

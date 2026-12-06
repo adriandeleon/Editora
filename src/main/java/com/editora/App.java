@@ -314,6 +314,7 @@ public class App extends Application {
                     simpleFlag(rawArgs),
                     singleWindowArg(rawArgs),
                     noSessionFlag(rawArgs));
+            applyAgentRequest(windows, rawArgs, Path.of("").toAbsolutePath());
             // A save that was killed while overwriting a file in place left the previous bytes in a backup.
             SaveBackupRecovery.offerAtStartup(shared, stage);
         }
@@ -372,6 +373,16 @@ public class App extends Application {
      * having drifted is exactly the bug class that produced "opens the file but reports it failed" before.
      */
     private static void openForwardedLaunch(WindowManager windows, SharedConfig shared, List<String> args) {
+        openForwardedFiles(windows, shared, args);
+        try {
+            // Its paths were made absolute by the forwarding process (forwardArgs), so the cwd here is not used.
+            applyAgentRequest(windows, args, Path.of("").toAbsolutePath());
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Could not apply a forwarded agent request", e);
+        }
+    }
+
+    private static void openForwardedFiles(WindowManager windows, SharedConfig shared, List<String> args) {
         try {
             // fileTargets, not a second parser: these are the argv the forwarding process would itself have
             // parsed, so they must resolve identically here.
@@ -942,6 +953,10 @@ public class App extends Application {
                   --expert              Start in Expert mode: like Zen, but keeps the editor
                                         view (line numbers, status bar) (session only)
                   --simple              Start in Simple UI mode (minimal chrome; session only)
+                  --agent               Open the AI Agent in the agent layout: the chat has the window,
+                                        files open beside it (with a project, e.g. editora --agent .)
+                  --prompt[=]<text>     Send <text> to the AI Agent once the window is open (implies --agent)
+                  --resume              Reopen the project's last AI Agent chat (implies --agent)
                   --disable-plugins     Start with every plugin switched off (session only): a way out
                                         of a plugin that hangs or breaks Editora at startup
                   --report              Write a problem report (system details and the last two session
@@ -1069,6 +1084,16 @@ public class App extends Application {
         if (simpleFlag(args)) {
             out.add("--simple");
         }
+        if (agentFlag(args)) {
+            out.add("--agent");
+        }
+        if (resumeFlag(args)) {
+            out.add("--resume");
+        }
+        String prompt = promptArg(args);
+        if (prompt != null) {
+            out.add("--prompt=" + prompt);
+        }
         String project = projectArg(args);
         if (project != null) {
             out.add("--project=" + cwd.resolve(project).normalize());
@@ -1088,6 +1113,52 @@ public class App extends Application {
             out.add(cwd.resolve(t.file()).normalize() + position);
         }
         return out;
+    }
+
+    /** True if {@code --agent} is present: open the AI Agent in the agent layout. */
+    static boolean agentFlag(List<String> args) {
+        return args != null && options(args).contains("--agent");
+    }
+
+    /** True if {@code --resume} is present: reopen the project's last AI Agent chat. */
+    static boolean resumeFlag(List<String> args) {
+        return args != null && options(args).contains("--resume");
+    }
+
+    /** The {@code --prompt=TEXT} / {@code --prompt TEXT} value, or {@code null} when not given. */
+    static @Nullable String promptArg(List<String> args) {
+        return optionValue(args, "--prompt");
+    }
+
+    /** Whether the launch asks anything of the AI Agent ({@code --agent}, {@code --prompt}, {@code --resume}). */
+    static boolean agentRequested(List<String> args) {
+        return agentFlag(args) || resumeFlag(args) || promptArg(args) != null;
+    }
+
+    /**
+     * The project an agent request is for: the {@code --project} folder, else the first folder among the targets,
+     * made absolute against {@code cwd}; null when the launch names none (the focused window takes it then).
+     */
+    static @Nullable Path agentProject(List<String> args, Path cwd, Predicate<Path> isDirectory) {
+        String project = projectArg(args);
+        if (project != null) {
+            return cwd.resolve(project).toAbsolutePath().normalize();
+        }
+        for (MainController.OpenTarget t : fileTargets(args)) {
+            Path p = cwd.resolve(t.file()).toAbsolutePath().normalize();
+            if (isDirectory.test(p)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** Hands a launch's agent request, if it made one, to the window it is for. FX thread. */
+    private static void applyAgentRequest(WindowManager windows, List<String> args, Path cwd) {
+        if (agentRequested(args)) {
+            windows.applyAgentLaunch(
+                    agentProject(args, cwd, Files::isDirectory), true, promptArg(args), resumeFlag(args));
+        }
     }
 
     /** True if {@code --zen} is present (a session-only Zen override — the saved session is untouched). */
@@ -1292,7 +1363,7 @@ public class App extends Application {
     }
 
     /** Editora's own two-token options — the token after one of these is its value, never a file. */
-    private static final Set<String> VALUE_OPTIONS = Set.of("--config-dir", "--project");
+    private static final Set<String> VALUE_OPTIONS = Set.of("--config-dir", "--project", "--prompt");
 
     /** Editora's own options that consume no separate value token (the bare forms of the optional-value ones
      *  included: {@code --new-file} / {@code --single-window} mean "blank" / "no project" on their own). */
@@ -1301,6 +1372,8 @@ public class App extends Application {
             "--zen",
             "--expert",
             "--simple",
+            "--agent",
+            "--resume",
             "--disable-plugins",
             "--diff-ui",
             "--no-session",
@@ -1317,7 +1390,7 @@ public class App extends Application {
 
     /** Prefixes of Editora's own single-token {@code --option=value} spellings. */
     private static final List<String> KNOWN_PREFIXES =
-            List.of("--config-dir=", "--project=", "--new-file=", "--single-window=");
+            List.of("--config-dir=", "--project=", "--new-file=", "--single-window=", "--prompt=");
 
     /** Whether {@code a} is an option Editora itself defines (any spelling). Anything else starting with a
      *  dash is foreign — a JVM/launcher flag whose arity we cannot know. */
