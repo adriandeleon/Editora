@@ -35,6 +35,8 @@ architecture and contributor guidance; the exhaustive historical notes are prese
 - [plugins.md](plugins.md) — the public plugin API (SPI + declarative manifest), building,
   packaging, and the registry. The full plugin catalog lives in the
   [editora-plugins](https://github.com/adriandeleon/editora-plugins) repo.
+- [plugin-decorations-api.md](plugin-decorations-api.md) — draft of plugin API level 2: decorators that
+  colour text, wash ranges, report problems, and add inline notes and gutter marks.
 
 ## Subsystem deep-dives
 
