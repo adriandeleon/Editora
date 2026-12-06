@@ -2,11 +2,13 @@
 # is not listed here fails the build. Keep the reason beside each group.
 
 # Opt-in probes: need a real JDT LS, debug adapter, Node or Codex login (-Dgroups=probe and friends).
+# (EditoraAgentProbeTest is paid: a real model and EDITORA_AGENT_API_KEY, -Deditora.harness.probe=true.)
 # (HistoryIndexWriteProbeTest is a timing probe: -Dhistory.probe=true. PtyZombieAfterExitProbeTest spawns shells
 # until one counts as alive after its onExit: -Dterminal.zombie.probe=true.)
 com.editora.config.HistoryIndexWriteProbeTest
 com.editora.terminal.PtyZombieAfterExitProbeTest
 com.editora.ai.CodexAiProbeTest
+com.editora.harness.EditoraAgentProbeTest
 com.editora.lsp.JavaProjectEditingProbeTest
 com.editora.lsp.JdtlsClientSettingsProbeTest
 com.editora.lsp.JdtlsCompactSourceProbeTest
