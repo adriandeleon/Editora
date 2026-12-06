@@ -51,6 +51,17 @@ public final class SpringBootServer {
             "-Dspring.main.web-application-type=NONE",
             "-Xlog:jni+resolve=off");
 
+    /**
+     * The settings the server is sent ({@code workspace/didChangeConfiguration}, section {@code boot-java}): its
+     * live data looks among all of this user's local JVMs (through the attach API, which reaches only the user's own
+     * processes), not only those it recognises as Spring Boot apps by itself, so it finds the app Editora started at
+     * once. It connects to none of them unless asked: Editora asks for the app it started, by its pid.
+     */
+    public static java.util.Map<String, Object> settings() {
+        return java.util.Map.of(
+                "boot-java", java.util.Map.of("live-information", java.util.Map.of("all-local-java-processes", true)));
+    }
+
     /** The system property that names the project the standalone server models. */
     static final String PROJECT_DIR_PROPERTY = "-Dspring.boot.ls.project.dir=";
 

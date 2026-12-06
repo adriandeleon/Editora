@@ -341,6 +341,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         changed.add(params);
     }
 
+    /** Every {@code workspace/didRenameFiles}, in order. */
+    public final List<org.eclipse.lsp4j.RenameFilesParams> renamedFiles = new CopyOnWriteArrayList<>();
+
+    /** Every {@code workspace/didDeleteFiles}, in order. */
+    public final List<org.eclipse.lsp4j.DeleteFilesParams> deletedFiles = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void didRenameFiles(org.eclipse.lsp4j.RenameFilesParams params) {
+        renamedFiles.add(params);
+    }
+
+    @Override
+    public void didDeleteFiles(org.eclipse.lsp4j.DeleteFilesParams params) {
+        deletedFiles.add(params);
+    }
+
     @Override
     public void didClose(DidCloseTextDocumentParams params) {
         closed.add(params);

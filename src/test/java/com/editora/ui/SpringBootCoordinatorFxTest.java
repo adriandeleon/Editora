@@ -9,12 +9,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import javafx.application.Platform;
+
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
 import com.editora.testkit.Await;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -121,6 +125,16 @@ class SpringBootCoordinatorFxTest {
         public void toggleToolWindow() {}
     }
 
+    /** The pid the fake server lists the app under. */
+    private volatile long appPid = 4242;
+
+    private static JsonObject liveFixture() throws Exception {
+        try (InputStream in = LspTestHooks.class.getResourceAsStream("spring-boot-live.json")) {
+            return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+        }
+    }
+
     private static Object structure() throws Exception {
         try (InputStream in = LspTestHooks.class.getResourceAsStream("spring-boot-structure.json")) {
             return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
@@ -135,12 +149,24 @@ class SpringBootCoordinatorFxTest {
         Files.writeString(resources.resolve("application.properties"), "server.port=9000\n");
         ops.root = project;
         Object answer = structure();
+        JsonObject live = liveFixture();
         manager = new LspManager((f, d) -> {}, (t, m) -> {});
         fakes = LspTestHooks.useFakeSessions(
-                manager, new org.eclipse.lsp4j.ServerCapabilities(), fake -> fake.executeCommandHandler = p -> answer);
+                manager,
+                new org.eclipse.lsp4j.ServerCapabilities(),
+                fake -> fake.executeCommandHandler = p -> switch (p.getCommand()) {
+                    case SpringBootLive.LIST ->
+                        JsonParser.parseString("[{\"processKey\":\"" + appPid + "\",\"label\":\"greeting\"}]");
+                    case SpringBootLive.CONNECT, SpringBootLive.DISCONNECT -> null;
+                    case SpringBootLive.GET ->
+                        live.get(((JsonObject) p.getArguments().get(0))
+                                .get("endpoint")
+                                .getAsString());
+                    default -> answer;
+                });
         manager.configure(true, Map.of(SpringBootServer.SERVER_ID, "java -jar spring.jar"));
         FxTestSupport.runOnFx(() -> {
-            coordinator = new SpringBootCoordinator(host, ops, Runnable::run);
+            coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> Platform.runLater(task));
         });
     }
 
@@ -235,5 +261,65 @@ class SpringBootCoordinatorFxTest {
         assertEquals("application.properties", SpringBootCoordinator.convertedName("application.yaml", false));
         List<String> none = new ArrayList<>();
         assertEquals(none, ops.requests);
+    }
+
+    @Test
+    void theAppStartedFromARunConfigurationShowsItsLiveMappingsAndBeansUntilItStops() throws Exception {
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(
+                () -> fx(() -> panel.live().rowsForTest()).stream().anyMatch(r -> r.startsWith("GET /greeting")),
+                "the running app's mappings");
+        assertEquals(
+                tr("springBoot.live.connected", "greeting", "4242"),
+                fx(() -> panel.live().statusForTest()));
+        List<String> commands = fakes.get(0).executedCommands.stream()
+                .map(org.eclipse.lsp4j.ExecuteCommandParams::getCommand)
+                .toList();
+        assertTrue(
+                commands.indexOf(SpringBootLive.LIST) < commands.indexOf(SpringBootLive.CONNECT),
+                "found among the JVMs, then connected: " + commands);
+
+        // a mapping becomes a request on the project's port
+        FxTestSupport.runOnFx(() -> panel.live().selectForTest(SpringBootLive.Endpoint.MAPPINGS, 0));
+        FxTestSupport.runOnFx(() -> panel.live().httpRequestSelected());
+        Await.until(() -> !ops.requests.isEmpty(), "the request added");
+        assertEquals(List.of("GET http://localhost:9000/greeting"), ops.requests);
+
+        FxTestSupport.runOnFx(() -> panel.live().selectForTest(SpringBootLive.Endpoint.BEANS, -1));
+        Await.until(
+                () -> fx(() -> panel.live().rowsForTest()).stream().noneMatch(r -> r.startsWith("GET ")), "the beans");
+
+        FxTestSupport.runOnFx(() -> coordinator.appStopped(4242));
+        assertEquals(
+                tr("springBoot.live.ended", "greeting", "4242"),
+                fx(() -> panel.live().statusForTest()));
+        Await.until(
+                () -> fakes.get(0).executedCommands.stream()
+                        .anyMatch(c -> c.getCommand().equals(SpringBootLive.DISCONNECT)),
+                "the server lets it go");
+    }
+
+    @Test
+    void anAppTheServerNeverFindsIsSaidSoAndNoOtherProcessIsConnected() throws Exception {
+        appPid = 1; // the server lists another JVM only
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(
+                () -> fx(() -> panel.live().statusForTest())
+                        .equals(tr("springBoot.live.failed", "4242", tr("springBoot.live.notFound"))),
+                "given up after its tries");
+        assertTrue(
+                fakes.get(0).executedCommands.stream()
+                        .noneMatch(c -> c.getCommand().equals(SpringBootLive.CONNECT)),
+                "never connects to a process it was not asked for");
+    }
+
+    @Test
+    void withTheServerOffTheRunningAppTabSaysSo() throws Exception {
+        show();
+        ops.enabled = false;
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        assertEquals(tr("springBoot.disabled"), fx(() -> panel.live().statusForTest()));
     }
 }

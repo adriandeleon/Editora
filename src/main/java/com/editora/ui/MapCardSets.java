@@ -363,6 +363,10 @@ final class MapCardSets {
             }
         });
         host.canvasHost().getChildren().add(chip);
+        // The canvas paints inside a layout pass, after that pulse's CSS: without this the chip would have no skin
+        // until the next pulse, so it would measure as nothing (drawn at the wrong height) and a press on it would
+        // not give it the keyboard (ButtonBehavior, which requests focus, comes with the skin).
+        chip.applyCss();
         return chip;
     }
 

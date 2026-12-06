@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Install progress and Cancel.** A download shows how much has arrived, **Install: Cancel** stops the install that
   is running, and a download that stops sending for a minute is given up instead of hanging every later install.
 
+- **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
+  `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
+  options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
+  class makes one; running one without the actuator says there will be no live data.
+  While it runs, the Spring Boot tool window's new **Running app** tab shows the app's live request mappings (with
+  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone.
+
 - **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
   mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server
   finds them; a row opens its source, and a request mapping becomes an HTTP Client request on the project's

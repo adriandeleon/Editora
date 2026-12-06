@@ -116,6 +116,62 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    @Test
+    void aWorktreeChatIsListedWithItsBranchAndStateAndIsOpenedMergedAndRemovedThere(@TempDir Path dir)
+            throws Exception {
+        Path root = Files.createDirectories(dir.resolve("shop"));
+        Path tree = Files.createDirectories(dir.resolve("shop-agent-add-a-cache"));
+        try (Rig rig = new Rig(root, "ok")) {
+            rig.ops.trees = List.of(
+                    new com.editora.git.GitWorktrees.Worktree(
+                            root.toString(), "h", "main", true, false, false, false, false),
+                    new com.editora.git.GitWorktrees.Worktree(
+                            tree.toString(), "h", "agent/add-a-cache", false, false, false, false, false));
+            FxTestSupport.runOnFx(() -> rig.ops.history.setAll(
+                    new AgentSessionHistory.Entry("w1", tree.toString(), "Add a cache", 200, "editora"),
+                    new AgentSessionHistory.Entry("c1", root.toString(), "Fix the parser", 100, "claude")));
+            FxTestSupport.runOnFx(() -> {
+                AgentSessionsSidebar chats = rig.panel.chats();
+                assertEquals(List.of("w1", "c1"), ids(chats.shown()), "its worktree's chat is listed here too");
+                AgentActivity.set(tree, AgentActivity.State.WORKING); // the chat runs in its own window
+                java.util.function.Function<AgentSessionHistory.Entry, String> rowText =
+                        FxTestSupport.field(chats, "detail");
+                String detail = rowText.apply(chats.shown().get(0));
+                assertTrue(detail.startsWith("⎇ agent/add-a-cache · " + tr("agent.chats.working")), detail);
+
+                chats.list().getSelectionModel().select(0);
+                chats.list().fireEvent(key(javafx.scene.input.KeyCode.ENTER));
+                assertEquals(List.of("open shop-agent-add-a-cache"), rig.ops.worktreeCalls, "opened in its window");
+
+                rig.coordinator.panel(); // the row's menu: merge refused while it works, then done
+                AgentSessionsSidebar.Actions actions = FxTestSupport.field(chats, "actions");
+                assertTrue(actions.inWorktree(chats.shown().get(0)), "the worktree chat can be merged");
+                assertFalse(actions.inWorktree(chats.shown().get(1)), "this folder's own chat cannot");
+                assertEquals(
+                        tr("agent.chats.merge", "main"),
+                        actions.mergeLabel(chats.shown().get(0)));
+                actions.merge(chats.shown().get(0));
+                assertEquals(tr("status.agent.worktreeBusy", "agent/add-a-cache"), rig.host.lastStatus());
+                AgentActivity.set(tree, null);
+                actions.merge(chats.shown().get(0));
+                actions.removeWorktree(chats.shown().get(0));
+                assertEquals(
+                        List.of(
+                                "open shop-agent-add-a-cache",
+                                "merge agent/add-a-cache: Add a cache",
+                                "remove agent/add-a-cache"),
+                        rig.ops.worktreeCalls);
+
+                // A new one: the task names its branch and folder, beside the repository.
+                rig.host.promptAnswer = "Fix the parser's NPE";
+                rig.coordinator.newChatInWorktree();
+                assertEquals(
+                        "start agent/fix-the-parser-s-npe shop-agent-fix-the-parser-s-npe: Fix the parser's NPE",
+                        rig.ops.worktreeCalls.get(3));
+            });
+        }
+    }
+
     private static List<String> ids(List<AgentSessionHistory.Entry> entries) {
         return entries.stream().map(AgentSessionHistory.Entry::sessionId).toList();
     }
@@ -1127,6 +1183,41 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public void forgetSession(String sessionId) {
             history.removeIf(e -> e.sessionId().equals(sessionId));
+        }
+
+        /** The repository's work trees, as git would list them; what the worktree actions were asked to do. */
+        volatile List<com.editora.git.GitWorktrees.Worktree> trees = List.of();
+
+        final List<String> worktreeCalls = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void worktrees(Path at, java.util.function.Consumer<List<com.editora.git.GitWorktrees.Worktree>> found) {
+            found.accept(trees);
+        }
+
+        @Override
+        public void startWorktreeChat(Path at, AgentWorktrees.Place place, String task) {
+            worktreeCalls.add("start " + place.branch() + " " + place.folder().getFileName() + ": " + task);
+        }
+
+        @Override
+        public void openWorktreeChat(Path folder) {
+            worktreeCalls.add("open " + folder.getFileName());
+        }
+
+        @Override
+        public void mergeWorktreeChat(Path at, com.editora.git.GitWorktrees.Worktree tree, String message) {
+            worktreeCalls.add("merge " + tree.branch() + ": " + message);
+        }
+
+        @Override
+        public void removeWorktreeChat(Path at, com.editora.git.GitWorktrees.Worktree tree) {
+            worktreeCalls.add("remove " + tree.branch());
+        }
+
+        @Override
+        public String currentBranch() {
+            return "main";
         }
     }
 

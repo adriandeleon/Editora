@@ -381,9 +381,12 @@ another (`join`). A remote or container root is never shared.
 
 A `LanguageServerSession` serves its windows through `LanguageServerSession.Client`s: the window that started it
 holds `primaryClient()` (what the older setters configure), others `attach` their own. Diagnostics, status,
-refreshes, request outcomes and death reach every client. `workspace/applyEdit` and the client-UI questions
-(`showMessageRequest`, Metals' prompts, `chooseImports`) go to the client whose window has the focus
-(`LspManager.setWindowFocused`), else the longest-attached one. Each document is opened per window
+refreshes, request outcomes and death reach every client. `workspace/applyEdit` goes to the client whose window
+ran the command it comes from (`Client.awaitsApplyEdit`, from that window's `pendingApplyExpected`), and while it is
+applied — behind a confirmation, perhaps — request timeouts are held; a command's outcome is told only once every
+edit it sent has been applied, and is a success only when each one was (review 2026-12-06, M8/M9). The client-UI
+questions (`showMessageRequest`, Metals' prompts, `chooseImports`), and an `applyEdit` no window is waiting for, go
+to the client whose window has the focus (`LspManager.setWindowFocused`), else the longest-attached one. Each document is opened per window
 (`didOpen(uri, …, opener)`): the server hears the first open and the last close, and a second window's open is
 sent as a change, so the server holds the text of the window it last heard from (each window syncs before
 it asks).
@@ -797,7 +800,10 @@ jdtls updates a project's classpath from a build file only when told it changed,
 grammar only when told it changed, and the Bash server never re-reads a sourced library on its own. The Project panel
 reports changes from its expanded folders alone, so every local server root gets a recursive watcher of its own
 (`LspFileWatching.ensureRootWatcher`, one `RootWatcher` per root, none for a root inside one already watched, at most eight),
-project or not. It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
+project or not. A watcher is closed once no session serves its root (`releaseUnused`, when a server is stopped or
+evicted), so the cap counts roots in use, not every root opened since the window did; the tree walk runs outside the
+lock that closing takes (review 2026-12-06, M5). Watched-file events, renames and deletes heard while a server is in
+its handshake are held and sent once it is ready (S12). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
 files leave out (nested ones too). A watcher registers at most 2,000 folders (300 when polling), level by level so build files near the top come
 first, and it reports a file only when its own folder is registered (`RootWatcher.watches`), not anything under its root; the panel's own event for a
 file that a watcher reports is not sent again (`LspManager.reportsChangesTo`). A build file saved here that no watcher

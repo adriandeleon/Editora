@@ -161,6 +161,8 @@ shows them in the Output console, while Test Results waits for the first
 result. Mark the class `@Testcontainers(disabledWithoutDocker = true)` to have
 it skipped, rather than failed, on a machine with no engine running.
 
+![Test Results after a Maven run of ShelfTest, whose tests use PostgreSQL in a container: 1 of 7 tests failed, 5 passed, 1 failed and 1 skipped. The failing test is selected, and the detail pane shows its assertion, expected 0.00 but was 0. The editor above has the @Testcontainers class and its PostgreSQLContainer field.](/screenshots/docs/test-results-testcontainers.png "A Testcontainers test class in Test Results: the container starts once, then each test's result fills in.")
+
 `samples/tests/testcontainers/` in the source tree is a Maven project whose tests
 run against PostgreSQL this way.
 
