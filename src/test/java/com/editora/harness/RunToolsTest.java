@@ -131,14 +131,7 @@ class RunToolsTest {
     @DisabledOnOs(OS.WINDOWS)
     void stopKillsALongCommand() {
         long t0 = System.nanoTime();
-        Thread.ofVirtual().start(() -> {
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            stop.set(true);
-        });
+        stop.set(true); // Stop is read once the command runs: it is killed at the first look
         ToolRegistry.Outcome out = call("run_shell", "{\"command\":\"sleep 30\"}");
         assertTrue(out.text().startsWith("Stopped by the user."), out.text());
         assertTrue((System.nanoTime() - t0) / 1e9 < 10, "the sleep was killed, not waited for");

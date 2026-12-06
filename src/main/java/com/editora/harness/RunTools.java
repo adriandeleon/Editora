@@ -356,6 +356,8 @@ final class RunTools {
         ProcessBuilder pb = new ProcessBuilder(shellArgv(command))
                 .directory(folder.toFile())
                 .redirectErrorStream(true);
+        // The user's own environment, as their terminal has it: the augmented PATH, their locale.
+        com.editora.process.ProcessRunner.applyUserEnv(pb);
         var env = pb.environment();
         env.put("TERM", "dumb");
         env.put("NO_COLOR", "1");
