@@ -238,6 +238,30 @@ class DoctorCoordinatorFxTest {
         }
     }
 
+    /**
+     * A plugin's server is a row like a server of the user's, labelled with the plugin's name, whose Settings… opens the
+     * Plugins page (where the plugin is switched off) rather than language-servers.json, which does not hold it.
+     */
+    @Test
+    void aPluginsServerHasARowNamedForItAndItsPlugin() throws Exception {
+        CustomServers.install(List.of(new CustomServers.Server(
+                        "foo-ls", "Foo LS", List.of("foo-ls"), Set.of("foo"), List.of(".git"), null, null, true)
+                .fromPlugin("Foo Tools", List.of("foo-ls"), Set.of("foo"))));
+        try {
+            FakeHost host = new FakeHost();
+            FakeOps ops = new FakeOps();
+            ops.servers = List.of("foo-ls");
+            DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
+
+            DoctorCheck row = placeholder(FxTestSupport.callOnFx(doctor::buildSpecs), "lsp.foo-ls");
+            assertEquals(tr("doctor.label.pluginServer", "Foo LS", "foo", "Foo Tools"), row.label());
+            assertEquals("plugins", row.settingsKey());
+            assertEquals(DoctorCheck.Install.NONE, row.install());
+        } finally {
+            CustomServers.install(List.of());
+        }
+    }
+
     @Test
     void absentMermaidLinterIsOnlyNotInstalled() throws Exception {
         FakeHost host = new FakeHost();

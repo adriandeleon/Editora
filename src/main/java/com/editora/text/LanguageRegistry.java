@@ -273,6 +273,20 @@ public final class LanguageRegistry {
         if (user != null) {
             return user;
         }
+        return builtInFor(fileName, base);
+    }
+
+    /**
+     * The language Editora itself gives {@code fileName} (a file name, or a path's last segment), the user's and the
+     * plugins' languages left out, or null when that is plain text: what a plugin's language may not take over.
+     */
+    public static @org.jspecify.annotations.Nullable String builtInLanguageFor(String fileName) {
+        String language = builtInFor(fileName, fileName);
+        return PLAINTEXT.equals(language) ? null : language;
+    }
+
+    /** {@link #forFileName} without the user's mapping: {@code fileName} as given, {@code base} its last segment. */
+    private static String builtInFor(String fileName, String base) {
         // Name/location-determined config files (Dockerfile, dotenv, ssh/git config, hosts, ...).
         String special = ConfigFileType.resolve(fileName);
         if (special != null) {

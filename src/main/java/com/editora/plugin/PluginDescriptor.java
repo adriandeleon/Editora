@@ -17,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  * see {@link PluginManager#launchSet()}), and a non-null {@code loadError} when discovery/loading failed (shown
  * in Settings; the plugin is otherwise skipped). One bad plugin never blocks the others.
  *
- * <p>{@link #digest()} fingerprints what the consent dialog disclosed (main class, jars, commands, keymaps):
+ * <p>{@link #digest()} fingerprints what the consent dialog disclosed (main class, jars, commands, keymaps,
+ * languages and language servers):
  * the user's consent is stored with it, and a plugin whose capabilities changed since is not loaded until it is
  * enabled again.
  */
@@ -181,7 +182,8 @@ public final class PluginDescriptor {
 
     /**
      * A SHA-256 over what the consent dialog shows for a plugin: its {@code main} class, its jar names, each
-     * declared command (id, title, argv, dir) and every keymap entry. The name, version and description are
+     * declared command (id, title, argv, dir), every keymap entry, and each language (id, grammar, extensions, file
+     * names) and language server (id, command, languages) it brings. The name, version and description are
      * left out — they disclose nothing the plugin can do — so a release that only bumps its version keeps the
      * consent, while one that adds code, a command or a chord is asked about again. Pure.
      */
@@ -209,6 +211,19 @@ public final class PluginDescriptor {
         keymap(sb, "", m.keymap);
         if (m.keymaps != null) {
             new TreeMap<>(m.keymaps).forEach((name, chords) -> keymap(sb, name, chords));
+        }
+        // Its languages and language servers, only when it declares some: a plugin without them keeps the
+        // fingerprint (and so the consent) it had before plugins could bring them.
+        for (PluginLanguages.DeclaredLanguage l : PluginLanguages.declaredLanguages(m)) {
+            field(sb, "lang", l.id());
+            field(sb, "grammar", l.grammar());
+            l.extensions().forEach(e -> field(sb, "ext", e));
+            l.fileNames().forEach(n -> field(sb, "file", n));
+        }
+        for (PluginLanguages.DeclaredServer s : PluginLanguages.declaredServers(m)) {
+            field(sb, "lsp", s.id());
+            s.command().forEach(a -> field(sb, "lsp-arg", a));
+            s.languages().forEach(l -> field(sb, "lsp-lang", l));
         }
         try {
             byte[] hash =

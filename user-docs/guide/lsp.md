@@ -180,6 +180,15 @@ actions, formatting and the rest, as far as the server offers them. It runs on a
 the same command there. The file is the config folder's own; a project cannot
 add servers.
 
+A [plugin](/docs/plugins#languages-and-language-servers) can bring a server in
+the same form, and it runs as yours do: only while LSP is on, through the same
+Doctor checks, listed in Settings → LSP and Doctor with the plugin's name. A
+server of yours wins over a plugin's: one with the same `id` replaces it (so
+`{"id": "<its id>", "command": ["x"], "languages": ["x"], "enabled": false}`
+switches it off without switching off the plugin), and a language your server
+serves stays with yours. A plugin's server never takes a language one of
+Editora's servers serves.
+
 ### Per-project overrides
 
 A project can commit a `.editora/settings.json` naming **which server to run for

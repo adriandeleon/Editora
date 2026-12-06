@@ -87,20 +87,26 @@ class LazyToolWindowsFxTest {
                 if (manager.isOpen(tw)) {
                     continue;
                 }
+                // Opened and looked at in one FX turn: a context-gated window forced available here (Maven, with no
+                // pom.xml) can be gated again by a later look of its own, which took Maven's panel out of the scene
+                // before it was looked at (macOS CI).
+                Region[] content = new Region[1];
+                boolean[] inScene = new boolean[1];
                 boolean available = FxTestSupport.callOnFx(() -> {
                     manager.setAvailable(tw, true); // a context-gated window (Run, Debug, Git Log) opens too
                     manager.open(tw, false);
+                    content[0] = tw.contentIfBuilt();
+                    inScene[0] = content[0] != null && content[0].getScene() != null;
                     return manager.isOpen(tw);
                 });
                 settle();
                 assertTrue(available, tw.getId() + " did not open");
-                Region content = tw.contentIfBuilt();
-                assertNotNull(content, tw.getId() + " opened without building its panel");
-                assertSame(content, tw.getContent(), tw.getId() + " must build its panel once");
-                assertNotNull(content.getScene(), tw.getId() + "'s panel is not in the scene");
+                assertNotNull(content[0], tw.getId() + " opened without building its panel");
+                assertSame(content[0], tw.getContent(), tw.getId() + " must build its panel once");
+                assertTrue(inScene[0], tw.getId() + "'s panel is not in the scene");
                 FxTestSupport.runOnFx(() -> manager.close(tw));
                 settle();
-                assertSame(content, tw.contentIfBuilt(), tw.getId() + " must keep its panel across a close");
+                assertSame(content[0], tw.contentIfBuilt(), tw.getId() + " must keep its panel across a close");
             }
             assertTrue(failures.isEmpty(), "FX-thread failures: " + failures);
             // The buffer-attached panels picked up the file that was open before they existed.

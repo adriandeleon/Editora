@@ -2123,9 +2123,10 @@ class LspWorkspaceEditFxTest {
                 .contains(new WorkspaceEditMapper.FileRename(notes, docs.resolve("notes.txt"), false)));
 
         FxTestSupport.runOnFx(coordinator::undoRefactoring);
-        Await.until(() -> Files.exists(notes), "notes.txt moved back with the drag");
+        // The undo moves the files back one after another, off the FX thread: wait for both (Windows CI read Big.java
+        // still in docs/ once notes.txt was back).
+        Await.until(() -> Files.exists(notes) && Files.exists(big), "notes.txt and Big.java moved back with the drag");
         FxTestSupport.drainFx();
-        assertTrue(Files.exists(notes) && Files.exists(big), "moved back with the drag");
 
         // a drag of a text file alone: no refactoring, so it does not replace the last one
         fakes.get(0).willRenameResponse = canvasEdit(canvas, 0, "/*2*/");

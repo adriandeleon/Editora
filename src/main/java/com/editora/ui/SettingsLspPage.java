@@ -168,8 +168,12 @@ final class SettingsLspPage {
         for (String id : CustomServers.ids()) {
             CustomServers.Server s = CustomServers.byId(id);
             if (s != null) {
-                shown.add(s.name() + " ("
-                        + String.join(", ", s.languages().stream().sorted().toList()) + ")");
+                String languages =
+                        String.join(", ", s.languages().stream().sorted().toList());
+                shown.add(
+                        s.plugin() == null
+                                ? s.name() + " (" + languages + ")"
+                                : tr("settings.lsp.pluginServer", s.name(), languages, s.plugin()));
             }
         }
         return shown.isEmpty() ? tr("settings.lsp.none") : String.join(", ", shown);
@@ -178,7 +182,7 @@ final class SettingsLspPage {
     /** The user's languages that bring a grammar, by name, or that there are none. */
     static String userLanguagesText() {
         List<String> names = UserLanguages.withGrammars().stream()
-                .map(UserLanguages.Language::name)
+                .map(l -> l.plugin() == null ? l.name() : tr("settings.lsp.pluginLanguage", l.name(), l.plugin()))
                 .sorted()
                 .toList();
         return names.isEmpty() ? tr("settings.lsp.none") : String.join(", ", names);

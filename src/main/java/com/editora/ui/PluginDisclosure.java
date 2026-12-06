@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import com.editora.plugin.PluginLanguages;
 import com.editora.plugin.PluginManifest;
 import org.jspecify.annotations.Nullable;
 
@@ -13,7 +14,8 @@ import static com.editora.i18n.Messages.tr;
 /**
  * What the consent dialog says a plugin can do, built from its manifest: the Java code it ships (main class and
  * every jar its loader reads), each external command with its title, its exact argv and where it runs, each
- * chord in the user's notation with what it replaces, and the snippets and templates it adds. Pure aside from
+ * chord in the user's notation with what it replaces, each language server with its exact argv and languages, each
+ * language with its extensions, file names and grammar, and the snippets and templates it adds. Pure aside from
  * {@code tr(...)}, so the wording is unit-tested.
  *
  * <p>Every manifest string is {@linkplain #clean escaped and capped} first. They used to go into the dialog
@@ -237,6 +239,33 @@ final class PluginDisclosure {
                     chords.forEach((chord, command) -> lines.add("    " + otherLine(chord, command)));
                 }
             });
+        }
+        List<PluginLanguages.DeclaredServer> servers = PluginLanguages.declaredServers(m);
+        if (!servers.isEmpty()) {
+            // A language server is a program: its exact command line, as a declared command's is shown.
+            lines.add(tr("plugins.cap.servers"));
+            for (PluginLanguages.DeclaredServer server : servers) {
+                lines.add("    " + clean(server.name(), MAX_FIELD) + ": " + quoted(server.command()));
+                lines.add("        "
+                        + tr("plugins.cap.serverFor", clean(String.join(", ", server.languages()), MAX_FIELD)));
+            }
+        }
+        List<PluginLanguages.DeclaredLanguage> languages = PluginLanguages.declaredLanguages(m);
+        if (!languages.isEmpty()) {
+            lines.add(tr("plugins.cap.languages"));
+            for (PluginLanguages.DeclaredLanguage language : languages) {
+                List<String> names = new ArrayList<>();
+                language.extensions().forEach(e -> names.add(e.startsWith(".") ? e : "." + e));
+                names.addAll(language.fileNames());
+                String line = "    " + clean(language.name(), MAX_FIELD) + " (" + clean(language.id(), 40) + ")";
+                if (!names.isEmpty()) {
+                    line += ": " + clean(String.join(", ", names), MAX_FIELD * 2);
+                }
+                lines.add(line);
+                if (!language.grammar().isBlank()) {
+                    lines.add("        " + tr("plugins.cap.grammar", clean(language.grammar(), MAX_FIELD)));
+                }
+            }
         }
         if (hasSnippets) {
             lines.add(tr("plugins.cap.snippets"));

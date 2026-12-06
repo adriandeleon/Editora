@@ -77,6 +77,8 @@ change, with a *Restart now* next to it.
 | `keymap` | Chord → command id. A bare id (`"insertStamp"`) is this plugin's own command (`plugin.<id>.insertStamp`); a dotted id is used as written (a built-in, e.g. `file.save`); `""` removes the chord. |
 | `keymaps` | Optional chords for one keymap only: `{"emacs": {"C-c C-x s": "insertStamp"}, "cua": {...}}`. While that keymap (`emacs`, `cua`, `vscode`, `intellij`, `sublime`) is active its entry is used **instead of** `keymap`; other keymaps get `keymap`. Chords mean different things per keymap (`C-c` copies in CUA but starts a prefix in Emacs), so one flat map rarely suits them all. |
 | `commands` | Palette commands that run an external program (`run` is an argv list; `dir` is an optional working dir relative to the plugin). What the program prints is shown in the status bar and the Message Log. |
+| `languages` | Languages the plugin brings, each entry as in the config folder's `languages.json` (`id`, `name`, `grammar` relative to the plugin folder, `extensions`, `fileNames`, `lineComment`, `blockComment`, `indentation`). Read by `PluginLanguages`; see below. |
+| `languageServers` | Language servers the plugin brings, each entry as in `language-servers.json` (`id`, `name`, `command`, `languages`, `rootMarkers`, `initializationOptions`, `settings`, `enabled`). A `command` whose program is a relative path (`bin/ls`) runs the plugin's own copy. |
 
 Unknown fields are ignored (the parser is lenient), so a manifest can carry extra metadata.
 
@@ -97,6 +99,19 @@ Unknown fields are ignored (the parser is lenient), so a manifest can carry extr
   key bindings always win over a plugin's.
 - **External commands** — the manifest `commands` array; each becomes a palette entry
   `Example: …` that runs its argv via Editora's subprocess runner (with a timeout).
+- **Languages and language servers** — the manifest `languages` and `languageServers` arrays, in the schemas of
+  `languages.json` and `language-servers.json` and read by the same parsers (`UserLanguages.parseEntries`,
+  `CustomServers.parseEntries`). `PluginLanguages` refuses a path that leaves the plugin folder (absolute, `..`,
+  or a symbolic link out), a built-in language id, a bundled grammar scope, an extension or file name Editora gives
+  another language, and a language one of Editora's servers serves; `PluginLanguages.merge` puts them beside the
+  user's own (`UserLanguageFiles`), the user's winning, and of two plugins the first by id. Unlike everything
+  else here they are not frozen into the launch set: `PluginManager.languageSources()` is read again (off the FX
+  thread) after every enable, disable, install, removal and Reload (`WindowManager.pluginLanguagesMayHaveChanged`),
+  so they follow at once. Problems go on the plugin's Settings row, its Doctor row and the Message Log. They are
+  in the consent dialog and its fingerprint (each server's command and languages, each language's id, grammar
+  and names), only when the plugin declares some, so a plugin without them keeps its fingerprint. They are
+  manifest fields, not plugin API: `PluginApi.VERSION` stays (the level counts members of the API types, see
+  `PluginApiCompatibilityTest`), and an older Editora ignores the fields and loads the rest of the plugin.
 
 ## Java plugins (the SPI)
 
