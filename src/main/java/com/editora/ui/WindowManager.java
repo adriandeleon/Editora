@@ -277,7 +277,61 @@ public class WindowManager {
         if (shared.getPluginStore().reconcile(present)) {
             shared.savePlugins();
         }
+        installPluginLanguages(manager);
         return manager;
+    }
+
+    /**
+     * Installs the languages and language servers {@code manager}'s enabled plugins bring, beside the user's own
+     * ({@link UserLanguageFiles#installPlugins}), before the first window resolves a file's language. Off the FX thread
+     * at launch. A plugin's problems are logged here and shown on its Settings row and in each window's Message Log.
+     */
+    static void installPluginLanguages(PluginManager manager) {
+        try {
+            UserLanguageFiles.installPlugins(UserLanguageFiles.readPlugins(manager));
+            UserLanguageFiles.allPluginProblems()
+                    .forEach((id, problems) -> Logger.getLogger(WindowManager.class.getName())
+                            .warning("Plugin " + id + "'s languages: " + String.join("; ", problems)));
+        } catch (RuntimeException e) {
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Could not install the plugins' languages", e);
+        }
+    }
+
+    /**
+     * A plugin was enabled, disabled, installed, updated or removed: reads again what the enabled plugins bring (off
+     * the FX thread), installs it, and, when that changed anything, has every window take its files' languages again
+     * and start or stop the servers that came or went ({@link MainController#userLanguagesChanged}). {@code status}
+     * gets the line naming a plugin whose languages have problems.
+     */
+    public void pluginLanguagesMayHaveChanged(Consumer<String> status) {
+        PluginManager manager = pluginManager;
+        if (manager == null) {
+            return;
+        }
+        OffFx.then(
+                "plugin-languages",
+                () -> UserLanguageFiles.installPlugins(UserLanguageFiles.readPlugins(manager)),
+                answer -> {
+                    if (!Boolean.TRUE.equals(answer.value())) {
+                        return; // nothing changed (or it could not be read: the languages stay as they were)
+                    }
+                    for (Holder h : new ArrayList<>(windows)) {
+                        h.controller().userLanguagesChanged();
+                        h.controller().settingsWindow().syncPluginsCheck(); // a row's problems follow
+                    }
+                    List<String> said = new ArrayList<>();
+                    for (PluginDescriptor d : manager.descriptors()) {
+                        List<String> problems = UserLanguageFiles.pluginProblems(d.id());
+                        if (!problems.isEmpty()) {
+                            said.add(Messages.tr(
+                                    "status.plugins.languageProblems", d.displayName(), String.join("; ", problems)));
+                        }
+                    }
+                    if (!said.isEmpty()) {
+                        status.accept(String.join(" ", said));
+                    }
+                });
     }
 
     /**

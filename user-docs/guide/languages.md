@@ -143,6 +143,12 @@ reason. A grammar may embed Editora's own grammars by scope (`source.js`,
 `text.html.basic`), but it cannot replace one: a grammar whose `scopeName` is
 one of Editora's is refused.
 
+A [plugin](/docs/plugins#languages-and-language-servers) can bring a language
+too, in the same form. Yours win: a language of yours with a plugin's id
+replaces the plugin's, and an extension or file name you map is yours, while an
+entry of yours with no `grammar` can add names to a plugin's language. Settings
+→ LSP lists a plugin's languages with yours, each with the plugin's name.
+
 ### When the file name says nothing
 
 A file whose name gives no language (an extension-less script, or a `.txt`

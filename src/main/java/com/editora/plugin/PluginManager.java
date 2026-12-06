@@ -288,6 +288,44 @@ public final class PluginManager {
         return null;
     }
 
+    /**
+     * The plugins whose languages and language servers are installed now ({@link PluginLanguages}): those of the
+     * latest scan that declare some, loaded without a problem, and enabled with what they declare now. Unlike code,
+     * keymaps and commands, which wait for a restart, these are data and a server started on demand, so they follow
+     * an enable, a disable, an install or a removal at once. A plugin whose update waits for the next start keeps the
+     * languages of the copy that runs. Reads the consent (the store), and the disk only for a waiting update's
+     * manifest; off the FX thread.
+     */
+    public List<PluginDescriptor> languageSources() {
+        List<PluginDescriptor> out = new ArrayList<>();
+        for (PluginDescriptor d : descriptors) {
+            if (d.loadError() != null || !PluginLanguages.declaresAny(d.manifest())) {
+                continue;
+            }
+            if (consent.allows(d.id(), d.digest())) {
+                out.add(d);
+                continue;
+            }
+            PluginDescriptor running = running(d.id());
+            if (running != null
+                    && pendingUpdates.containsKey(d.id())
+                    && consent.allows(d.id(), pendingDigest(d.id()))) {
+                out.add(running); // the update was agreed to and waits for the restart: the copy that runs stays
+            }
+        }
+        return out;
+    }
+
+    /** The consent fingerprint of {@code id}'s waiting update, or "" when it cannot be read. */
+    private String pendingDigest(String id) {
+        Path dir = pluginsDir.resolve(PluginInstaller.PENDING_PREFIX + id);
+        try (InputStream in = Files.newInputStream(dir.resolve("plugin.json"))) {
+            return PluginDescriptor.digest(parseManifest(mapper, in), jarNames(dir));
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
+    }
+
     /** The version of {@code id}'s update waiting for the next start, or null when there is none. */
     public @Nullable String pendingUpdate(String id) {
         return pendingUpdates.get(id);

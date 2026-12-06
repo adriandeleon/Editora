@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The parsed {@code plugin.json} manifest (a lenient Jackson POJO, like the template DTOs —
@@ -66,6 +67,21 @@ public class PluginManifest {
         String c = command.strip();
         return c.indexOf('.') < 0 ? "plugin." + pluginId + "." + c : c;
     }
+
+    /**
+     * Languages the plugin brings: a list of entries in {@code languages.json}'s schema (id, name, a {@code grammar}
+     * path relative to the plugin's folder, extensions, file names, comment tokens, indentation). Kept as JSON
+     * ({@code List}, {@code Map}, strings) and read by {@link PluginLanguages}, so a malformed entry is a problem on
+     * the plugin's row rather than a manifest that fails to load. An Editora from before this field ignores it.
+     */
+    public @Nullable Object languages;
+
+    /**
+     * Language servers the plugin brings: a list of entries in {@code language-servers.json}'s schema (id, name,
+     * command, languages, root markers, initialization options, settings). Read by {@link PluginLanguages}, as
+     * {@link #languages} is.
+     */
+    public @Nullable Object languageServers;
 
     /** Palette commands that run an external program. */
     public List<DeclaredCommand> commands = new ArrayList<>();

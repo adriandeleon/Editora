@@ -100,6 +100,12 @@ final class PluginCoordinator {
 
         /** Shows a scrollable error dialog (summary + multi-line detail), titled "Plugins". */
         void showError(String summary, String detail);
+
+        /**
+         * A plugin was enabled, disabled, installed or removed: the languages and language servers the enabled
+         * plugins bring are read and installed again, in every window ({@link WindowManager#pluginLanguagesMayHaveChanged}).
+         */
+        default void pluginLanguagesMayHaveChanged() {}
     }
 
     private final CoordinatorHost host;
@@ -522,6 +528,14 @@ final class PluginCoordinator {
             templates.reload();
         }
         reapplyUserBindings();
+        // What its languages and servers could not use (installed at launch, before any window): said here, where
+        // the Message Log keeps it, as well as on its Settings row.
+        for (PluginDescriptor d : pluginManager.launchSet()) {
+            List<String> problems = UserLanguageFiles.pluginProblems(d.id());
+            if (!problems.isEmpty()) {
+                host.setError(tr("status.plugins.languageProblems", d.displayName(), String.join("; ", problems)));
+            }
+        }
     }
 
     /** {@code id} in plugin {@code d}'s namespace ({@code plugin.<id>.…}), unless it is there already. */
@@ -963,6 +977,7 @@ final class PluginCoordinator {
                     }
                     config.getPluginStore().enable(st.id(), facts.digest());
                     config.savePlugins();
+                    languagesMayHaveChanged();
                     if (pluginRegistry != null) { // set whenever the installer is
                         pluginRegistry.invalidate(); // status labels (Installed/Update) changed
                     }
@@ -1048,6 +1063,7 @@ final class PluginCoordinator {
         }
         config.getPluginStore().enable(d.id(), d.digest());
         config.savePlugins();
+        languagesMayHaveChanged(); // its languages and servers come at once; its code at the next start
         return true;
     }
 
@@ -1055,6 +1071,12 @@ final class PluginCoordinator {
     void disableFromSettings(PluginDescriptor d) {
         config.getPluginStore().setEnabled(d.id(), false);
         config.savePlugins();
+        languagesMayHaveChanged(); // its languages and servers go at once
+    }
+
+    /** The plugins' languages and language servers are read and installed again (enable, disable, install, …). */
+    void languagesMayHaveChanged() {
+        ops.pluginLanguagesMayHaveChanged();
     }
 
     /** How the disclosure names chords and commands in this window. */
@@ -1224,6 +1246,7 @@ final class PluginCoordinator {
                         }
                         config.getPluginStore().forget(d.id());
                         config.savePlugins();
+                        languagesMayHaveChanged();
                         settingsWindow.syncPluginsCheck();
                         report(
                                 running

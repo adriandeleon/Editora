@@ -69,11 +69,70 @@ public final class UserLanguages {
             @Nullable String lineComment,
             @Nullable String blockStart,
             @Nullable String blockEnd,
-            Indentation indentation) {
+            Indentation indentation,
+            @Nullable String plugin) {
+
+        /** A language of the user's own ({@code languages.json} or {@code grammars/}): no {@link #plugin}. */
+        public Language(
+                String id,
+                String name,
+                @Nullable Path grammar,
+                @Nullable String scopeName,
+                List<String> extensions,
+                List<String> fileNames,
+                @Nullable String lineComment,
+                @Nullable String blockStart,
+                @Nullable String blockEnd,
+                Indentation indentation) {
+            this(
+                    id,
+                    name,
+                    grammar,
+                    scopeName,
+                    extensions,
+                    fileNames,
+                    lineComment,
+                    blockStart,
+                    blockEnd,
+                    indentation,
+                    null);
+        }
 
         /** Whether this entry brings a grammar of its own rather than only adding file names to a language. */
         public boolean hasGrammar() {
             return grammar != null && scopeName != null;
+        }
+
+        /** This language as plugin {@code pluginName} brings it (its name shown wherever the language is listed). */
+        public Language fromPlugin(String pluginName) {
+            return new Language(
+                    id,
+                    name,
+                    grammar,
+                    scopeName,
+                    extensions,
+                    fileNames,
+                    lineComment,
+                    blockStart,
+                    blockEnd,
+                    indentation,
+                    pluginName);
+        }
+
+        /** This entry with only {@code extensions} and {@code fileNames} (the rest taken by another source). */
+        public Language withNames(List<String> extensions, List<String> fileNames) {
+            return new Language(
+                    id,
+                    name,
+                    grammar,
+                    scopeName,
+                    List.copyOf(extensions),
+                    List.copyOf(fileNames),
+                    lineComment,
+                    blockStart,
+                    blockEnd,
+                    indentation,
+                    plugin);
         }
     }
 
@@ -161,10 +220,8 @@ public final class UserLanguages {
      */
     public static Parsed parse(
             @Nullable String text, Path configDir, Set<String> builtIn, Function<Path, @Nullable String> scopes) {
-        List<Language> out = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
         if (text == null || text.isBlank()) {
-            return new Parsed(out, problems);
+            return new Parsed(List.of(), List.of());
         }
         Object root;
         try {
@@ -176,6 +233,17 @@ public final class UserLanguages {
         if (!(list instanceof List<?> entries)) {
             return new Parsed(List.of(), List.of(FILE_NAME + ": no \"languages\" list"));
         }
+        return parseEntries(entries, configDir, builtIn, scopes);
+    }
+
+    /**
+     * The entries of a {@code "languages"} list, read as {@link #parse} reads them: the same schema whether it comes
+     * from {@code languages.json} or a plugin's {@code plugin.json}. A grammar path resolves against {@code baseDir}.
+     */
+    public static Parsed parseEntries(
+            List<?> entries, Path baseDir, Set<String> builtIn, Function<Path, @Nullable String> scopes) {
+        List<Language> out = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         for (Object e : entries) {
             if (!(e instanceof Map<?, ?> m)) {
@@ -206,7 +274,7 @@ public final class UserLanguages {
                 problems.add("\"" + id + "\": one of Editora's own languages; give yours another id");
                 continue;
             }
-            Path grammar = configDir.resolve(grammarName).normalize();
+            Path grammar = baseDir.resolve(grammarName).normalize();
             String scope = m.get("scopeName") instanceof String s && !s.isBlank() ? s : scopes.apply(grammar);
             if (scope == null) {
                 problems.add("\"" + id + "\": cannot read a \"scopeName\" from " + grammarName);

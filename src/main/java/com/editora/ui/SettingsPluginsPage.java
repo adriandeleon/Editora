@@ -80,6 +80,13 @@ final class SettingsPluginsPage {
     private Predicate<PluginDescriptor> onEnablePlugin = d -> false;
     /** Unticking a row: switches it off. */
     private Consumer<PluginDescriptor> onDisablePlugin = d -> {};
+    /** Reload read the plugins folder again: their languages are read again too. */
+    private Runnable onPluginsReloaded = () -> {};
+
+    /** What Reload does after it read the plugins folder again (the plugins' languages, read again). */
+    void setOnPluginsReloaded(@Nullable Runnable action) {
+        this.onPluginsReloaded = action == null ? () -> {} : action;
+    }
 
     private @Nullable Label pluginStatusLabel; // what Browse / Install from file did, said where the user clicked
     /** What the installed list was last built from; an unchanged list is not rebuilt on every Settings open. */
@@ -145,6 +152,7 @@ final class SettingsPluginsPage {
                     reload.setDisable(false);
                     pluginListKey = null;
                     refreshPluginList();
+                    onPluginsReloaded.run(); // a plugin's languages, read again (they follow without a restart)
                 });
             }
         });
@@ -274,7 +282,12 @@ final class SettingsPluginsPage {
         }
         List<PluginDescriptor> ds = pluginManager == null ? List.of() : pluginManager.descriptors();
         PluginStore store = config.getPluginStore();
-        Object key = List.of(ds, Map.copyOf(store.enabled), Map.copyOf(store.consent), pluginCheck.isSelected());
+        Object key = List.of(
+                ds,
+                Map.copyOf(store.enabled),
+                Map.copyOf(store.consent),
+                pluginCheck.isSelected(),
+                UserLanguageFiles.allPluginProblems());
         if (key.equals(pluginListKey)) {
             return; // D6: re-opening Settings no longer rebuilds an unchanged list
         }
@@ -393,6 +406,19 @@ final class SettingsPluginsPage {
                 UiZoom.padding(more, 0, 0, 0, 20);
                 entry.getChildren().add(more);
             }
+        }
+        List<String> languageProblems = UserLanguageFiles.pluginProblems(d.id());
+        if (!languageProblems.isEmpty()) {
+            // A grammar it could not use, a path outside its folder, a language another plugin brings first: its
+            // other languages and contributions still load, so this is a note on the row, not a failed load.
+            Label lang = new Label(tr(
+                    "settings.plugins.languageProblems",
+                    PluginDisclosure.clean(String.join("; ", languageProblems), 600)));
+            lang.getStyleClass().add("settings-git-missing");
+            lang.setWrapText(true);
+            UiZoom.maxWidth(lang, 420);
+            UiZoom.padding(lang, 0, 0, 0, 20);
+            entry.getChildren().add(lang);
         }
         return entry;
     }
