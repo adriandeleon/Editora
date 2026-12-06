@@ -219,8 +219,10 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - What the agent thinks before it answers (models that send their reasoning,
   such as DeepSeek's reasoner) is one closed line, *Thinking…* while it comes
   and *Thought for 4 s* after. Open it to read it.
-- The transcript follows the newest text until you scroll up to read. It then
-  stays where you are, and **Jump to latest** takes you back to the end.
+- The transcript follows the newest text as it comes. Only scrolling up
+  yourself (the wheel, the scroll bar or Page Up) stops that: it then stays
+  where you are reading, and **Jump to latest**, scrolling back to the end, or
+  sending a prompt follows the end again.
 - A call that changes files shows the change: its card's head says how many
   lines it added and removed and, for the Editora Agent, the errors and
   warnings the language server then reports in those files (*No problems*,
@@ -250,6 +252,10 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
   the agent offers (an agent's own command is typed out for you to send).
 - Up at the start of the prompt brings back the prompts you sent; Down at its
   end goes forward again, back to what you were writing.
+- The prompt follows your keymap's editing keys, as other prompts do: with the
+  Emacs keymap, C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y and the rest.
+  C-n and C-p move in the @ and / list and walk the prompts you sent, as Down
+  and Up do; C-g closes the list; C-y pastes files or a picture as Ctrl+V does.
 - A prompt sent while a turn runs waits as a **Next:** chip and is sent when
   the turn ends; its × drops it.
 - The header shows the session's title (its first prompt). Under the prompt
