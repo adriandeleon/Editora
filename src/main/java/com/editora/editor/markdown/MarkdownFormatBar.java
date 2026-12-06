@@ -68,7 +68,6 @@ public final class MarkdownFormatBar {
         node.setFocusTraversable(false);
         UiZoom.padding(node, 3);
         node.setAlignment(Pos.CENTER_LEFT);
-        node.setFillHeight(false);
         // Always one row: in a pane narrower than the bar the controls shrink, and what still does not fit is
         // cut at the bar's edge rather than wrapped onto a second row.
         clip.widthProperty().bind(node.widthProperty());
@@ -126,6 +125,11 @@ public final class MarkdownFormatBar {
     private @Nullable Node trailing;
 
     private final Separator trailingSeparator = new Separator(Orientation.VERTICAL);
+
+    {
+        // Drawn, unlike the bar's other separator (a gap only): the AI actions are a group of their own.
+        trailingSeparator.getStyleClass().add("md-fmt-ai-divider");
+    }
 
     /**
      * Puts {@code extra} at the end of the bar, behind a separator, or takes the last one away when it is null:

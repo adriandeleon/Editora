@@ -23,6 +23,8 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
@@ -511,6 +513,14 @@ class EditorInteractionFxTest {
                 b.setAiActionsEnabled(true);
             }
             Stage mdStage = EditorFx.show(md, 900, 300);
+            // The app's styles, which hide the bar's other separator line: the divider must be drawn even so.
+            mdStage.getScene()
+                    .getStylesheets()
+                    .addAll(
+                            new atlantafx.base.theme.PrimerLight().getUserAgentStylesheet(),
+                            EditorInteractionFxTest.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
             Stage plainStage = EditorFx.show(plain, 900, 300);
 
             md.getArea().selectRange(5, 10);
@@ -525,6 +535,16 @@ class EditorInteractionFxTest {
             AiActionsBar embedded = EditorFx.field(md.selectionBars, "embeddedAiActions");
             assertNotNull(embedded, "the AI actions are in the format bar");
             assertTrue(format.getChildren().contains(embedded.node()));
+            int at = format.getChildren().indexOf(embedded.node());
+            Node divider = format.getChildren().get(at - 1);
+            assertTrue(divider.getStyleClass().contains("md-fmt-ai-divider"), "a divider before the AI actions");
+            Region line = (Region) divider.lookup(".line");
+            assertNotNull(line);
+            assertTrue(
+                    line.getBorder() != null
+                            && line.getBorder().getStrokes().stream()
+                                    .anyMatch(st -> !Color.TRANSPARENT.equals(st.getLeftStroke())),
+                    "drawn, not hidden like the bar's other separator");
             format.applyCss();
             format.layout();
             double rowHeight = ((Button) format.getChildren().get(0)).getHeight();
@@ -532,6 +552,9 @@ class EditorInteractionFxTest {
             for (Node n : format.getChildren()) {
                 assertTrue(n.getLayoutY() < rowHeight / 2, "one row: " + n + " at y " + n.getLayoutY());
             }
+            assertTrue(
+                    divider.getLayoutBounds().getHeight() >= rowHeight * 0.8,
+                    "the divider spans the row: " + divider.getLayoutBounds().getHeight() + " for " + rowHeight);
 
             // Turned off, they leave the format bar again.
             md.selectionBars.setAiActionsEnabled(false);
