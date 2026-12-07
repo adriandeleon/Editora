@@ -407,6 +407,11 @@ public class SharedConfig {
         Thread.ofPlatform().daemon().name("config-json-warm").start(this::warmJson);
     }
 
+    /** The settings as a JSON tree, written by this config's mapper (whose settings writer the load built). */
+    public JsonNode settingsTree() {
+        return json.valueToTree(settings);
+    }
+
     /** What {@link #warmJsonAsync} runs: each type written and read back the way the load and saves do. */
     void warmJson() {
         try {

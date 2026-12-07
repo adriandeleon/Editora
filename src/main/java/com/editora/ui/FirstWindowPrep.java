@@ -20,7 +20,6 @@ import com.editora.markdown.MarkdownEmoji;
 import com.editora.mermaid.MermaidService;
 import com.editora.process.ConfiguredCommand;
 import com.editora.search.Ripgrep;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * The disk work a window's set-up would otherwise do on the FX thread, done ahead by the launch on its
@@ -109,7 +108,7 @@ public final class FirstWindowPrep {
                         settings.getContainerEngine())));
         step(
                 "command paths", // every other configured command line with a space (server and tool commands)
-                () -> ConfiguredCommand.prepareAllIn(new ObjectMapper().valueToTree(settings)));
+                () -> ConfiguredCommand.prepareAllIn(shared.settingsTree()));
     }
 
     private static String blankOr(String value, String fallback) {
