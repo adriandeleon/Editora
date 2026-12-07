@@ -3201,6 +3201,28 @@
     -fx-text-fill: -state-amber;
     -fx-font-weight: bold;
 }
+/* New Spring Boot Project: category headers over the starters, a starter's description under its name, the
+   picks as chips, and the warning that the folder is inside another project. */
+.list-cell.spring-starter-group {
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 6 4 2 4;
+}
+.spring-starter-description {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+.list-cell:selected .spring-starter-description {
+    -fx-text-fill: -color-fg-default;
+}
+.button.spring-starter-chip {
+    -fx-background-color: -state-accent-bg;
+    -fx-background-radius: 999;
+    -fx-padding: 2 10 2 10;
+}
+.spring-initializr-nested-warning {
+    -fx-text-fill: -state-amber;
+}
 
 .tool-window-close,
 .tool-window-float,

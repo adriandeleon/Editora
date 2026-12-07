@@ -17,8 +17,8 @@ final class SpringInitializrWindowOps implements SpringInitializrCoordinator.Ops
     }
 
     @Override
-    public @Nullable Path defaultParentDir() {
-        return c.templateActions.defaultNewDir();
+    public @Nullable Path projectRoot() {
+        return c.windowProjectRoot();
     }
 
     @Override

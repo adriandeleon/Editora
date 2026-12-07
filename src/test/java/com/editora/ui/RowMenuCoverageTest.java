@@ -63,8 +63,8 @@ class RowMenuCoverageTest {
             Map.entry("HttpEmptyState.rows", "a row's one action is to run its request (click or Enter)"),
             Map.entry("MavenUpgradeList.list", "the check-box list of an overlay dialog; a row's action is its box"),
             Map.entry(
-                    "SpringInitializrCoordinator.starters",
-                    "the check-box list of an overlay dialog; a row's action is its box (Space picks it)"));
+                    "SpringStarterPicker.list",
+                    "the check-box list of an overlay dialog; a row's action is its box (Space or Enter picks it)"));
 
     private static final Pattern DECLARATION = Pattern.compile(
             "(?:(?:ListView|TreeView|TableView|TreeTableView)<[^=;]*?>\\s+|^\\s+(?:this\\.)?)"
