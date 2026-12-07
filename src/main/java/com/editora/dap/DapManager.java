@@ -128,6 +128,14 @@ public final class DapManager {
         void onError(@Nullable String message);
 
         /**
+         * An error an adapter refused a request with, and what its answer asks beyond the text ({@link
+         * DapErrors.Detail}: whether to show it, a link). A sink that does not care shows it as any error.
+         */
+        default void onError(@Nullable String message, DapErrors.Detail detail) {
+            onError(message);
+        }
+
+        /**
          * What the adapter says about {@code file}'s breakpoints (see {@link DapModels.BreakpointStatus}):
          * with {@code whole}, its answer for all of them — a breakpoint it does not list has no answer yet;
          * otherwise a later change to the ones listed. Only arrives while a session is live.
@@ -1376,7 +1384,7 @@ public final class DapManager {
                     fail(epoch, tr("debug.error.transport", language));
                 }
             } catch (Exception e) {
-                fail(epoch, tr("debug.error.startFailed", msg(e)));
+                fail(epoch, tr("debug.error.startFailed", msg(e)), e);
             }
         });
     }
@@ -2709,6 +2717,11 @@ public final class DapManager {
             }
 
             @Override
+            public void onError(String message, DapErrors.Detail detail) {
+                sessionEvents.onError(epoch, message, detail);
+            }
+
+            @Override
             public void onProcessId(long pid) {
                 fx(() -> sessionEvents.onProcessId(epoch, pid));
             }
@@ -2845,6 +2858,18 @@ public final class DapManager {
                     }
                     return null;
                 });
+    }
+
+    /** {@link #fail(long, String)} for a failure that is an adapter's refusal: {@code cause} says how to show it. */
+    void fail(long epoch, @Nullable String message, Throwable cause) {
+        DapErrors.Detail detail = DapErrors.detail(cause);
+        fx(() -> {
+            if (!isCurrent(epoch)) {
+                return;
+            }
+            listener.onError(message, detail);
+            stop();
+        });
     }
 
     void fail(long epoch, @Nullable String message) {
@@ -3110,7 +3135,7 @@ public final class DapManager {
                         return;
                     }
                     if (e != null) {
-                        listener.onError(msg(e));
+                        listener.onError(msg(e), DapErrors.detail(e));
                     }
                     cb.accept(targets == null ? List.of() : targets);
                 }));

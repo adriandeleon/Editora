@@ -109,7 +109,7 @@ final class JvmSessions {
                 c.connectStreams(adapter.fromAdapter(), adapter.toAdapter(), adapter, spec.adapterId())
                         .whenComplete((caps, e) -> {
                             if (e != null) {
-                                dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                                dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)), e);
                                 return;
                             }
                             if (!dap.isCurrent(epoch)) {
@@ -118,7 +118,7 @@ final class JvmSessions {
                             }
                             c.attach(attach).whenComplete((v, ae) -> {
                                 if (ae != null) {
-                                    dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(ae)));
+                                    dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(ae)), ae);
                                 }
                             });
                             dap.fx(() -> {
@@ -128,7 +128,7 @@ final class JvmSessions {
                             });
                         });
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
             }
         });
     }
@@ -394,7 +394,7 @@ final class JvmSessions {
         c.connectStreams(adapter.fromAdapter(), adapter.toAdapter(), adapter, spec.adapterId())
                 .whenComplete((caps, e) -> {
                     if (e != null) {
-                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)), e);
                         return;
                     }
                     if (!dap.isCurrent(epoch)) {
@@ -403,7 +403,7 @@ final class JvmSessions {
                     }
                     c.launch(launch).whenComplete((v, le) -> {
                         if (le != null) {
-                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)));
+                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)), le);
                         }
                     });
                     dap.fx(() -> {
@@ -473,7 +473,7 @@ final class JvmSessions {
                     return;
                 }
                 if (err != null) {
-                    dap.fail(epoch, tr("debug.error.sessionFailed", DapManager.msg(err)));
+                    dap.fail(epoch, tr("debug.error.sessionFailed", DapManager.msg(err)), err);
                     return;
                 }
                 HostedDebugAdapter.Address address = HostedDebugAdapter.address(res);
@@ -497,7 +497,7 @@ final class JvmSessions {
                 launch.put("noDebug", false);
                 dap.io.submit(() -> c.connect(address.port(), spec.adapterId()).whenComplete((caps, e) -> {
                     if (e != null) {
-                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)), e);
                         return;
                     }
                     if (!dap.isCurrent(epoch, c)) {
@@ -506,7 +506,7 @@ final class JvmSessions {
                     }
                     c.launch(launch).whenComplete((v, le) -> {
                         if (le != null) {
-                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)));
+                            dap.fail(epoch, tr("debug.error.launchFailed", DapManager.msg(le)), le);
                             return;
                         }
                         dap.fx(() -> {

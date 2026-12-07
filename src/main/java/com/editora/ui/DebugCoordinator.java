@@ -1951,6 +1951,55 @@ final class DebugCoordinator {
         }
     }
 
+    /** A debug error said to the user: in the status bar, and in the Debug console when it is more than a line. */
+    private void debugError(@Nullable String message) {
+        if (message != null && DapErrors.multiLine(message)) {
+            // A compiler's or adapter's report does not fit the one-line status bar: the whole of it
+            // goes to the Debug console, the status bar names its first line and says where the rest is.
+            panel().appendOutput(message.endsWith("\n") ? message : message + "\n", "stderr");
+            host.setStatus(tr("status.debug.error", tr("debug.error.detailsInConsole", DapErrors.firstLine(message))));
+            return;
+        }
+        host.setStatus(tr("status.debug.error", message));
+    }
+
+    /**
+     * An adapter's refusal, shown as it asks ({@link DapErrors.Detail}): with {@code showUser} false it goes to the
+     * Debug console only, not the status bar; with a web address it is shown and offered as a link on the front
+     * file's banner, labelled as the adapter labelled it, and named in the Debug console. Both were ignored (LSP/DAP
+     * review 2026-12-06, U19).
+     */
+    void adapterError(@Nullable String message, DapErrors.Detail detail) {
+        if (!detail.showUser()) {
+            if (message != null && !message.isBlank()) {
+                panel().appendOutput(message.endsWith("\n") ? message : message + "\n", "stderr");
+            }
+            return;
+        }
+        debugError(message);
+        String url = detail.url();
+        if (url == null) {
+            return;
+        }
+        String label = detail.urlLabel();
+        String line = label == null ? tr("debug.error.moreInfo", url) : tr("debug.error.link", label, url);
+        panel().appendOutput(line + "\n", "stderr");
+        EditorBuffer front = host.activeBuffer();
+        if (front == null) {
+            return;
+        }
+        String said = message == null ? "" : DapErrors.firstLine(message);
+        front.setInstallPrompt(
+                said.isEmpty() ? detail.linkLabel() : said,
+                detail.linkLabel(),
+                () -> {
+                    front.showInstallBar(false);
+                    host.openExternalUrl(url);
+                },
+                () -> front.showInstallBar(false));
+        front.showInstallBar(true);
+    }
+
     /**
      * A notice from the adapter. java-debug reports a breakpoint condition or logpoint message it could not
      * evaluate this way — and then stops on every hit — so the breakpoints carrying that expression are
@@ -2780,15 +2829,12 @@ final class DebugCoordinator {
 
             @Override
             public void onError(@Nullable String message) {
-                if (message != null && DapErrors.multiLine(message)) {
-                    // A compiler's or adapter's report does not fit the one-line status bar: the whole of it
-                    // goes to the Debug console, the status bar names its first line and says where the rest is.
-                    panel().appendOutput(message.endsWith("\n") ? message : message + "\n", "stderr");
-                    host.setStatus(
-                            tr("status.debug.error", tr("debug.error.detailsInConsole", DapErrors.firstLine(message))));
-                    return;
-                }
-                host.setStatus(tr("status.debug.error", message));
+                debugError(message);
+            }
+
+            @Override
+            public void onError(@Nullable String message, DapErrors.Detail detail) {
+                adapterError(message, detail);
             }
 
             @Override

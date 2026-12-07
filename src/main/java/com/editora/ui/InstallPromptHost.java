@@ -4,6 +4,7 @@ import javafx.stage.Stage;
 
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.CustomServers;
 
 /**
  * What {@link InstallPromptCoordinator} needs from a window, resolved from {@link MainController} when called. It
@@ -73,5 +74,14 @@ final class InstallPromptHost implements InstallPromptCoordinator.Host {
     @Override
     public void openLspSettings() {
         mc.settingsWindow.showDoctorTarget("lsp", mc.stage);
+    }
+
+    @Override
+    public void openServerSettings(String serverId) {
+        if (CustomServers.byId(serverId) != null) {
+            mc.executeCommand("lsp.editCustomServers"); // a server of the user's is set in language-servers.json
+            return;
+        }
+        mc.settingsWindow.showDoctorTarget("lsp:" + serverId, mc.stage);
     }
 }

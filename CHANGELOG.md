@@ -306,6 +306,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A language server Editora can't install now says when it is missing.** Dart's, PowerShell's, or one of your
+  own in `language-servers.json`, switched on but not found, showed nothing. Its files now show a banner naming the
+  program Editora looked for, with a button to where the command is set; **Not now** works as for Install.
+- **The server pickers name each server and list your own.** **LSP: Toggle Server…** and **LSP: Set Server
+  Command…** showed raw ids and left out the servers in `language-servers.json`. They now show names, list yours
+  (picking one opens that file), and warn when a command you set is neither on `PATH` nor an executable file.
+- **A debug adapter's error link and quiet errors are honoured.** When an adapter asks for an error not to be shown,
+  it goes to the Debug console instead of the status bar. When an error comes with a web link, the Debug console
+  names it and a banner offers it, labelled as the adapter labels it; only http and https links open.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the

@@ -113,7 +113,9 @@ for the Project Map's linked reference cards): a `didOpen` under an opener of it
 (references, call hierarchy, …) reach that server, and a `didClose` when the handle is run and nothing else holds
 the document. Overlapping loans of one file (a closed-file outline and a links question) share the first loan's
 opener and count: `didClose` goes only when the last of them ends (Map review 4, C13). It starts no server and opens
-no editor; `runsFor(file)` says whether one runs. `prepareCallHierarchy` and `callHierarchyChildren` take an optional
+no editor; `runsFor(file)` says whether one runs. A loan is not a lease: taking one cancels an idle eviction that is
+pending, but it does not keep the session, so once the last editor document under the root closes the session is
+evicted after the grace period with its loans (their handles then close nothing). `prepareCallHierarchy` and `callHierarchyChildren` take an optional
 `onError`, as `references` does, so a failed or timed-out request is not read as "no callers" (the session's
 futures no longer turn a failure into an empty list).
 
@@ -148,8 +150,10 @@ inlay hints), `SemanticTokenRequests`, `LspRename` (symbol and file renames), `L
 `initializationOptions`), `NodeServerPaths` (tsserver, TypeScript SDK, Node.js) and `JdtlsWorkspaces` (the
 process-wide `-data` claims); `FxClientUi` posts a server's questions to the FX thread.
 
-`LspManager` warms the augmented PATH off-thread in its constructor (`ProcessRunner::augmentedPath`),
-since both detection and the FX-thread session start read it. A remote (SFTP) file is served by a server on
+`LspManager.configure` warms the augmented PATH off-thread (`ProcessRunner.warmAugmentedPathAsync`): at once when
+language servers are on, since both detection and the FX-thread session start read it, and after the first painted
+frame when they are off (Run, Build and Debug read it too), so a launch with them off starts no login shell while the
+file is still loading. The constructor does not. A remote (SFTP) file is served by a server on
 its host, and debugged there; how documents are named across the connection (`WireUris`, `DapPaths`), where
 jdtls keeps its workspace and how the debuggers are reached is in [remote](remote.md).
 
@@ -396,7 +400,9 @@ Windows of one process share a project's Java server (Java review C12) instead o
 workspace of its own (`-2`), which cost another ~1.5 GB and a cold import. `LspManager.SHARED_SERVERS` (static;
 tests get a private registry from `setSessionStarterForTest`, and `shareServersForTest` joins two) maps a local
 root's Java session key to its session, and `sessionForRoot` joins one that is running before it creates
-another (`join`). A remote or container root is never shared.
+another (`join`). A remote or container root is never shared. Only Java's server is shared: every other server runs
+once per window, so two windows on one Rust project run two rust-analyzers, which then wait on each other for Cargo's
+build-directory lock.
 
 A `LanguageServerSession` serves its windows through `LanguageServerSession.Client`s: the window that started it
 holds `primaryClient()` (what the older setters configure), others `attach` their own. Diagnostics, status,
@@ -1041,7 +1047,10 @@ before recording the same per-folder trust the build-wrapper prompt writes. `rel
 settings apply, and a save of the project file) re-runs `applySupport` when the resolved overrides changed;
 `syncBuffer` does the same when the window's project changed since the manager was configured, because a
 window learns its project after `init` has already run. The `lsp.setServerCommand` prompt is prefilled from
-the global value, never the project's, since it writes the global setting.
+the global value, never the project's, since it writes the global setting. Its picker and `lsp.toggleServer`'s
+(`LspServerPickers`) name each server (`serverLabel`) and list the user's own servers last, which they send to
+`language-servers.json`; a command set there is looked at off the FX thread (`LspServerCommands.resolves`) and a
+warning said when it is neither on PATH nor an executable file — not refused, since a remote host may have it.
 
 **Loading a project's build is under the same gate** (`lsp/UntrustedBuilds`, since 0.27.1, when language
 servers became on by default). Some servers run the folder's own code just to load it: jdtls imports Gradle by
@@ -3048,6 +3057,12 @@ gutter. `debugEffectiveFor(language)` gates start (java = the jdtls server enabl
 found, via `lspCoordinator.isServerAvailable("java")`; python/js = their enable + detected adapter).
 `DapManager` stays a `MainController` field (built on `lspManager`) and is passed in, mirroring the
 `lspManager`/`LspCoordinator` split.
+
+An adapter's refusal reaches the sink with its `DapErrors.Detail` (`Listener.onError(message, detail)`, from
+`DapManager.fail(epoch, message, cause)` and the request failures): the protocol's `body.error.showUser`, `url` and
+`urlLabel`. `adapterError` keeps an error whose `showUser` is `false` out of the status bar (the Debug console has
+it), and offers an http or https `url` as a link (the front file's banner, labelled `urlLabel` or the address, opened
+through `openExternalUrl`, and a line in the Debug console); any other scheme is dropped (`DapErrors.webUrl`).
 
 The coordinator keeps the state and the event sink; the flows hang off it as package-private helpers that each hold it
 (`d`) and are fields of it, one per concern (2026-11-25 split, 9,998 → about 4,600 lines; `SourceFileSizeTest` fails a

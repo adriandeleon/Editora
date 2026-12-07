@@ -3040,12 +3040,12 @@ final class LspCoordinator {
     }
 
     /** Sets a server's per-server enable toggle (mirrors {@link #serverEnabled}). */
-    private void setServerEnabled(String serverId, boolean on) {
+    void setServerEnabled(String serverId, boolean on) {
         LspServerCommands.setServerEnabled(host.settings(), serverId, on);
     }
 
     /** Sets a server's configured command (blank ⇒ the server's default); mirrors {@link #serverCommand}. */
-    private void setServerCommand(String serverId, String command) {
+    void setServerCommand(String serverId, String command) {
         var s = host.settings();
         switch (serverId) {
             case "typescript" -> s.setTypescriptLspCommand(command);
@@ -4380,6 +4380,10 @@ final class LspCoordinator {
      * E8); the program's name when no such label exists.
      */
     String serverLabel(String serverId) {
+        CustomServers.Server custom = CustomServers.byId(serverId);
+        if (custom != null && !custom.name().isBlank()) {
+            return custom.name(); // the user's own server, as language-servers.json names it
+        }
         String key = "install.lang." + serverId;
         String label = tr(key);
         return label.equals(key) ? serverProgram(serverId) : label;
@@ -5619,77 +5623,34 @@ final class LspCoordinator {
         syncBufferWhenShown(buffer);
     }
 
-    /** Palette picker over the LSP servers: toggles the chosen server's per-server enable ({@code lsp.toggleServer}). */
+    /** {@code lsp.toggleServer}: see {@link LspServerPickers#chooseToggle}. */
     void chooseServerToggle() {
-        QuickOpen<String> picker = new QuickOpen<>(
-                tr("command.lsp.toggleServer"),
-                tr("palette.setting.pick"),
-                () -> List.of(LspServerCommands.SERVER_IDS),
-                id -> id + "  —  " + tr(serverEnabled(id) ? "common.on" : "common.off"),
-                this::serverLabel,
-                id -> {
-                    if (id != null) {
-                        toggleServer(id);
-                    }
-                });
-        picker.setOverlayHost(host.overlayHost());
-        picker.show(host.window());
+        pickers().chooseToggle();
     }
 
-    /** What {@link #chooseServerToggle} does with the server picked: flips its global enable. */
     void toggleServer(String id) {
-        boolean next = !serverEnabled(id);
-        if (projectSettings().enabledFor(id, next, projectTrusted()) != next) {
-            // This picker writes the global setting, which the project's own value outranks: writing it changed
-            // nothing here, and the status said it had (LSP/DAP review 2026-12-06, M17).
-            host.setStatus(tr("status.lsp.projectOverrides", serverLabel(id)));
-            return;
-        }
-        setServerEnabled(id, next);
-        host.requestSave();
-        applySupport();
-        host.syncSettingsWindow();
-        host.setStatus(tr("status.settingToggled", id, tr(next ? "common.on" : "common.off")));
+        pickers().toggle(id);
     }
 
-    /** Palette picker over the LSP servers, then prompts for the chosen server's command ({@code lsp.setServerCommand}). */
+    /** {@code lsp.setServerCommand}: see {@link LspServerPickers#chooseCommand}. */
     void chooseServerCommand() {
-        QuickOpen<String> picker = new QuickOpen<>(
-                tr("command.lsp.setServerCommand"),
-                tr("palette.setting.pick"),
-                () -> List.of(LspServerCommands.SERVER_IDS),
-                id -> id,
-                this::serverLabel,
-                id -> {
-                    if (id == null) {
-                        return;
-                    }
-                    // Prefill with the GLOBAL value: this prompt writes the persistent global setting, so
-                    // showing the project's override here would copy a repository's command into it.
-                    host.promptText(
-                            id,
-                            tr("palette.setting.value"),
-                            LspServerCommands.serverCommand(host.settings(), id),
-                            v -> setServerCommandFromPalette(id, v));
-                });
-        picker.setOverlayHost(host.overlayHost());
-        picker.show(host.window());
+        pickers().chooseCommand();
     }
 
-    /** What {@link #chooseServerCommand} does with the command typed: stores it as the global command. */
     void setServerCommandFromPalette(String id, String typed) {
-        String value = typed.trim();
-        setServerCommand(id, value);
-        host.requestSave();
-        applySupport();
-        host.syncSettingsWindow();
-        boolean overridden =
-                !projectSettings().commandFor(id, value, projectTrusted()).equals(value);
-        // A trusted project's own command keeps running here: say so, not "changed" (M17).
-        host.setStatus(
-                overridden
-                        ? tr("status.lsp.projectOverrides", serverLabel(id))
-                        : tr("status.settingChanged", id, value));
+        pickers().setCommand(id, typed);
+    }
+
+    String serverToggleLabel(String id) {
+        return pickers().toggleLabel(id);
+    }
+
+    String serverPickerDetail(String id) {
+        return pickers().detail(id);
+    }
+
+    private LspServerPickers pickers() {
+        return new LspServerPickers(this, host, ops);
     }
 
     // --- folding ranges (#738) / selection ranges (#739) ---------------------------------------------

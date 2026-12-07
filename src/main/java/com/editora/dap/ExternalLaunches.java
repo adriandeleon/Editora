@@ -255,7 +255,7 @@ final class ExternalLaunches {
             try {
                 runExternal(file, language, external, executable, bps, filters, epoch, launch, tail);
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
             }
         });
     }
@@ -427,7 +427,7 @@ final class ExternalLaunches {
                     .whenComplete((v, le) -> {
                         if (le != null) {
                             String key = attach ? "debug.error.attachFailed" : "debug.error.launchFailed";
-                            dap.fail(epoch, tr(key, DapManager.msg(le)) + AdapterStderr.suffix(tail));
+                            dap.fail(epoch, tr(key, DapManager.msg(le)) + AdapterStderr.suffix(tail), le);
                         }
                     });
             dap.fx(() -> {
@@ -572,7 +572,7 @@ final class ExternalLaunches {
                     }
                     c.attach(attach).whenComplete((v, ae) -> {
                         if (ae != null) {
-                            dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
+                            dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)), ae);
                         }
                     });
                     dap.fx(() -> {
@@ -582,7 +582,7 @@ final class ExternalLaunches {
                     });
                 });
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
             }
         });
     }

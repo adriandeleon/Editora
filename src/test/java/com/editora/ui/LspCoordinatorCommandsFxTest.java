@@ -6,6 +6,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,6 +42,7 @@ import javafx.stage.Popup;
 import com.editora.config.ConfigManager;
 import com.editora.dap.JavaSourceRootFix;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
@@ -1433,14 +1435,14 @@ class LspCoordinatorCommandsFxTest {
         assertFalse(fx.host.settings.isPythonLspEnabled());
         assertEquals(1, fx.host.saveRequests);
         assertEquals(1, fx.host.settingsSyncs);
-        assertEquals(tr("status.settingToggled", "python", tr("common.off")), fx.host.lastStatus());
+        assertEquals(tr("status.settingToggled", tr("install.lang.python"), tr("common.off")), fx.host.lastStatus());
 
         FxTestSupport.runOnFx(() -> {
             fx.coordinator.chooseServerToggle();
             fx.choose(python);
         });
         assertTrue(fx.host.settings.isPythonLspEnabled());
-        assertEquals(tr("status.settingToggled", "python", tr("common.on")), fx.host.lastStatus());
+        assertEquals(tr("status.settingToggled", tr("install.lang.python"), tr("common.on")), fx.host.lastStatus());
 
         FxTestSupport.runOnFx(() -> {
             fx.coordinator.chooseServerToggle();
@@ -1459,13 +1461,101 @@ class LspCoordinatorCommandsFxTest {
             fx.choose(rust);
         });
         LspCoordinatorFixture.Prompt prompt = fx.lastPrompt();
-        assertEquals("rust", prompt.title());
+        assertEquals(tr("install.lang.rust"), prompt.title());
         assertEquals("rust-analyzer --old", prompt.initial());
 
         FxTestSupport.runOnFx(() -> prompt.onAccept().accept("  /opt/ra/rust-analyzer  "));
         assertEquals("/opt/ra/rust-analyzer", fx.host.settings.getRustLspCommand());
         assertEquals(1, fx.host.saveRequests);
-        assertEquals(tr("status.settingChanged", "rust", "/opt/ra/rust-analyzer"), fx.host.lastStatus());
+        assertEquals(
+                tr("status.settingChanged", tr("install.lang.rust"), "/opt/ra/rust-analyzer"),
+                fx.host.statuses.get(fx.host.statuses.size() - 1 - warnings(fx.host.statuses)));
+    }
+
+    /** How many of {@code statuses} are a "command not found" warning (the last ones, when any). */
+    private static int warnings(List<String> statuses) {
+        int n = 0;
+        for (int i = statuses.size() - 1; i >= 0 && statuses.get(i).contains("PATH"); i--) {
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * The server pickers named each server by its raw id, left out the user's own servers ({@code
+     * language-servers.json}), and took any command without a look (LSP/DAP review 2026-12-06, U18).
+     */
+    @Test
+    void theServerPickersNameEachServerListTheUsersOwnAndWarnOfACommandNotFound() throws Exception {
+        CustomServers.install(List.of(new CustomServers.Server(
+                "zls", "Zig Language Server", List.of("zls"), Set.of("zig"), List.of(), null, null, true)));
+        try {
+            FxTestSupport.runOnFx(() -> {
+                assertEquals(
+                        tr("install.lang.python") + "  —  " + tr("common.on"),
+                        fx.coordinator.serverToggleLabel("python"));
+                assertEquals("python", fx.coordinator.serverPickerDetail("python"));
+                assertEquals("Zig Language Server", fx.coordinator.serverLabel("zls"));
+                assertEquals(
+                        tr("lsp.picker.ownServer", "zls", CustomServers.FILE_NAME),
+                        fx.coordinator.serverPickerDetail("zls"));
+                fx.coordinator.chooseServerToggle();
+                List<String> rows = fx.pickerRows();
+                assertEquals("zls", rows.get(rows.size() - 1), "the user's own server is listed, last");
+                fx.choose(rows.size() - 1);
+            });
+            // Its switch and command live in language-servers.json: that file is opened, nothing else changes.
+            assertEquals(List.of("lsp.editCustomServers"), fx.ops.commands);
+            assertEquals(0, fx.host.saveRequests);
+            assertEquals(
+                    tr("status.lsp.ownServerFile", "Zig Language Server", CustomServers.FILE_NAME),
+                    fx.host.lastStatus());
+            FxTestSupport.runOnFx(() -> {
+                fx.coordinator.chooseServerCommand();
+                List<String> rows = fx.pickerRows();
+                fx.choose(rows.size() - 1);
+            });
+            assertEquals(List.of("lsp.editCustomServers", "lsp.editCustomServers"), fx.ops.commands);
+            assertTrue(fx.host.prompts.isEmpty(), "no prompt for a command it would not store");
+        } finally {
+            CustomServers.install(List.of());
+        }
+
+        // A command that names nothing here: stored (a remote host may have it), and said.
+        String missing = Path.of(System.getProperty("java.io.tmpdir"), "no-such-dir-u18", "rust-analyzer")
+                .toString();
+        FxTestSupport.runOnFx(() -> fx.coordinator.setServerCommandFromPalette("rust", missing));
+        assertEquals(missing, fx.host.settings.getRustLspCommand());
+        String warning = tr("status.lsp.commandNotFound", tr("install.lang.rust"), missing);
+        Await.until(() -> statusSaid(warning), "the warning", Duration.ofSeconds(30));
+
+        // One that resolves is not warned about.
+        Path tool = java.nio.file.Files.createTempFile("u18-server", ".sh");
+        try {
+            tool.toFile().setExecutable(true);
+            int before = fx.host.statuses.size();
+            FxTestSupport.runOnFx(() -> fx.coordinator.setServerCommandFromPalette("go", tool + " --stdio"));
+            for (int i = 0; i < 20; i++) {
+                FxTestSupport.drainFx();
+            }
+            assertFalse(
+                    fx.host.statuses.subList(before, fx.host.statuses.size()).stream()
+                            .anyMatch(m -> m.contains("PATH")),
+                    "a command that is there: " + fx.host.statuses);
+        } finally {
+            java.nio.file.Files.deleteIfExists(tool);
+        }
+        assertFalse(LspServerCommands.resolves(List.of("no-such-program-u18")));
+        assertFalse(LspServerCommands.resolves(List.of()));
+    }
+
+    private boolean statusSaid(String message) {
+        try {
+            FxTestSupport.drainFx();
+            return FxTestSupport.callOnFx(() -> fx.host.statuses.contains(message));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     private Map<String, Boolean> enabledStates(List<String> ids) throws Exception {
