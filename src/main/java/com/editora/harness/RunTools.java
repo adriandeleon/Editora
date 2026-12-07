@@ -10,12 +10,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import com.editora.Os;
 import com.editora.mcp.McpBridge;
-import com.editora.vfs.Vfs;
+import com.editora.process.ExecSpec;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
+import com.editora.process.RemoteProcess;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +56,8 @@ final class RunTools {
         return ReadTools.tool(
                 "run_shell",
                 "execute",
-                "Run a shell command in the project folder and get its exit code and output (stdout and stderr"
+                "Run a shell command in the project folder (on its host, for an SSH, WSL or container project) and get"
+                        + " its exit code and output (stdout and stderr"
                         + " together; long output keeps its start and end). For builds, scripts, git and anything"
                         + " else with a command line. To run tests prefer run_tests, which shows the run in the"
                         + " editor. The user is asked first. No input can be typed: avoid interactive commands."
@@ -69,10 +74,6 @@ final class RunTools {
                     String command = a.path("command").asText("").strip();
                     if (command.isEmpty()) {
                         throw new Tool.Failure("\"command\" is empty.");
-                    }
-                    if (Vfs.isRemote(ctx.root())) {
-                        throw new Tool.Failure("run_shell does not reach remote projects yet. Use run_tests, or"
-                                + " ask the user to run the command in the terminal.");
                     }
                     int timeout = Math.clamp(a.path("timeout").asInt(DEFAULT_TIMEOUT_SECONDS), 1, MAX_TIMEOUT_SECONDS);
                     ctx.allowAction("Run: " + shorten(command, 200), permissionKey(command), "execute");
@@ -347,24 +348,28 @@ final class RunTools {
      * and bounded output.
      */
     static String run(String command, Path folder, int timeoutSeconds, Stop stop) throws Tool.Failure {
-        ProcessBuilder pb = new ProcessBuilder(shellArgv(command))
-                .directory(folder.toFile())
-                .redirectErrorStream(true);
-        // The user's own environment, as their terminal has it: the augmented PATH, their locale.
-        com.editora.process.ProcessRunner.applyUserEnv(pb);
-        var env = pb.environment();
-        env.put("TERM", "dumb");
-        env.put("NO_COLOR", "1");
-        env.put("PAGER", "cat");
-        env.put("GIT_PAGER", "cat");
-        env.put("GIT_TERMINAL_PROMPT", "0");
+        return run(command, folder, timeoutSeconds, stop, ExecTargets.forPath(folder));
+    }
+
+    /** What every command gets on top of the user's environment: no colours, no pager, no password prompt. */
+    static final Map<String, String> PLAIN_OUTPUT =
+            Map.of("TERM", "dumb", "NO_COLOR", "1", "PAGER", "cat", "GIT_PAGER", "cat", "GIT_TERMINAL_PROMPT", "0");
+
+    /**
+     * As {@link #run(String, Path, int, Stop)} on {@code target}: this machine (bash, sh or cmd, the user's own
+     * environment), or the host, WSL distribution or container that owns the folder ({@code sh -c} there, its
+     * standard error joined to its output). Stop or the timeout ends the whole process tree, on the target too.
+     */
+    static String run(String command, Path folder, int timeoutSeconds, Stop stop, ExecTarget target)
+            throws Tool.Failure {
         long started = System.nanoTime();
         Process p;
         try {
-            p = pb.start();
+            p = target.isLocal() ? startHere(command, folder) : startOn(target, command, folder);
             p.getOutputStream().close();
         } catch (IOException e) {
-            throw new Tool.Failure("Could not start the command: " + e.getMessage());
+            throw new Tool.Failure("Could not start the command" + (target.isLocal() ? "" : " on " + target.id()) + ": "
+                    + e.getMessage());
         }
         CappedOutput output = new CappedOutput(HEAD_CHARS, TAIL_CHARS);
         Thread reader =
@@ -399,12 +404,44 @@ final class RunTools {
         StringBuilder sb = new StringBuilder();
         if (ending != null) {
             sb.append(ending);
+        } else if (p instanceof RemoteProcess remote && remote.connectionLost()) {
+            sb.append("The connection to ")
+                    .append(remote.targetId())
+                    .append(" was lost; the command may not have" + " finished");
         } else {
             sb.append("Exit code ").append(p.exitValue());
+        }
+        if (!target.isLocal()) {
+            sb.append(" on ").append(target.id());
         }
         sb.append(String.format(Locale.ROOT, " (%.1f s)", seconds));
         sb.append(out.isEmpty() ? "\n(no output)" : "\n" + out);
         return sb.toString();
+    }
+
+    private static Process startHere(String command, Path folder) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(shellArgv(command))
+                .directory(folder.toFile())
+                .redirectErrorStream(true);
+        // The user's own environment, as their terminal has it: the augmented PATH, their locale.
+        com.editora.process.ProcessRunner.applyUserEnv(pb);
+        pb.environment().putAll(PLAIN_OUTPUT);
+        return pb.start();
+    }
+
+    private static Process startOn(ExecTarget target, String command, Path folder) throws IOException {
+        if (!target.isAvailable()) {
+            throw new IOException("not connected");
+        }
+        return target.start(ExecSpec.of(remoteArgv(command), folder, PLAIN_OUTPUT, ExecSpec.Locale.USER));
+    }
+
+    /**
+     * The argv that runs {@code command} on a remote target: its POSIX {@code sh}, standard error joined to standard
+     * output first (a remote process has two streams, and the model reads them as one, in order). Pure.
+     */
+    static List<String> remoteArgv(String command) {
+        return List.of("sh", "-c", "exec 2>&1\n" + command);
     }
 
     /** The argv that runs {@code command} through the platform's shell: cmd on Windows, else bash or sh. */
@@ -436,7 +473,11 @@ final class RunTools {
     }
 
     private static void kill(Process p) {
-        p.descendants().forEach(ProcessHandle::destroyForcibly);
+        if (p instanceof RemoteProcess remote) {
+            remote.signalTree(true); // its process group on the target: a remote pid means nothing here
+        } else {
+            p.descendants().forEach(ProcessHandle::destroyForcibly);
+        }
         p.destroyForcibly();
         try {
             p.waitFor(2, TimeUnit.SECONDS);
