@@ -139,6 +139,10 @@ class AiMenuContextGatesTest {
         Chrome.PaletteContext noRepo = ctx(false, false, false, IDLE);
         assertEquals("palette.disabled.needsRepo", reason("ai.generateCommitMessage", noRepo));
         assertEquals("palette.disabled.needsRepo", reason("ai.generatePrDescription", noRepo));
+        assertEquals("palette.disabled.needsRepo", reason("agent.reviewUncommitted", noRepo));
+        assertEquals("palette.disabled.needsRepo", reason("agent.reviewBranch", noRepo));
+        assertNull(reason("agent.reviewUncommitted", ctx(false, true, false, IDLE)), "no agent turn needed");
+        assertNull(reason("agent.reviewBranch", ctx(false, true, false, IDLE)));
         for (String id : new String[] {
             "ai.regexFromDescription",
             "ai.shellCommandFromDescription",

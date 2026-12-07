@@ -857,7 +857,10 @@ final class Chrome {
             case "ai.cancel" -> {
                 return ai.aiBusy() ? null : new DisabledReason("palette.disabled.needsAiRunning", null);
             }
-            case "ai.generateCommitMessage", "ai.generatePrDescription" -> {
+            case "ai.generateCommitMessage",
+                    "ai.generatePrDescription",
+                    "agent.reviewUncommitted",
+                    "agent.reviewBranch" -> {
                 return c.inRepo() ? null : new DisabledReason("palette.disabled.needsRepo", null);
             }
             case "agent.addSelection" -> {

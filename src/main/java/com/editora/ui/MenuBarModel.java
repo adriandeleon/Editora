@@ -186,6 +186,8 @@ final class MenuBarModel {
                         SEPARATOR,
                         "agent.reviewChanges",
                         "agent.reviewSinceLastReview",
+                        "agent.reviewUncommitted",
+                        "agent.reviewBranch",
                         "review.sendWaitingToAgent",
                         submenu("menubar.ai.changes"),
                         "agent.revertTurn",

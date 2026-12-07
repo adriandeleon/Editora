@@ -347,4 +347,61 @@ class AgentChangesFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.diffCoordinator.revertTurn(turnWith(b.getPath())));
         assertEquals("int a = 1;\nint b = 3;\n", text(b));
     }
+
+    @Test
+    void theScopeSwitchOpensTheScopePickedInPlaceOfTheReviewItIsOn() throws Exception {
+        EditorBuffer b = open("Scoped.java");
+        assertNull(fx.controller.editBuffer(b.getPath().toString(), "int a = 1;", "int a = 5;", false));
+        FxTestSupport.runOnFx(() -> fx.controller.registry.run("agent.reviewSinceLastReview"));
+        PatchReviewPane since = awaitReviewTab("since your last review");
+        ReviewScopeBar bar = FxTestSupport.callOnFx(since::scopeBar);
+        assertEquals(ReviewScope.SINCE_REVIEW, FxTestSupport.callOnFx(bar::selected));
+        int tabs = FxTestSupport.callOnFx(() -> fx.controller.editorArea.tabs().size());
+
+        FxTestSupport.runOnFx(() -> bar.segment(ReviewScope.LAST_TURN).fire());
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(
+                                () -> fx.controller.editorArea.selectedTab().getUserData() instanceof PatchReviewPane r
+                                        && r != since);
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the last turn's review opened");
+        PatchReviewPane last = FxTestSupport.callOnFx(
+                () -> (PatchReviewPane) fx.controller.editorArea.selectedTab().getUserData());
+        assertEquals(
+                ReviewScope.LAST_TURN,
+                FxTestSupport.callOnFx(() -> last.scopeBar().selected()));
+        assertEquals(
+                fx.controller.agentChanges.turns().get(0).before().keySet().stream()
+                        .map(Path::toString)
+                        .sorted()
+                        .toList(),
+                last.entries().stream()
+                        .map(PatchReviewPane.Entry::label)
+                        .sorted()
+                        .toList(),
+                "the newest turn's files");
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() ->
+                                fx.controller.editorArea.tabs().stream().noneMatch(t -> t.getUserData() == since));
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the review whose switch was used closed");
+        assertEquals(
+                tabs,
+                FxTestSupport.callOnFx(() -> fx.controller.editorArea.tabs().size()),
+                "one in its place");
+        assertEquals(
+                ReviewScope.SINCE_REVIEW,
+                FxTestSupport.callOnFx(bar::selected),
+                "the old switch is left as it was, not moved by the click");
+    }
 }

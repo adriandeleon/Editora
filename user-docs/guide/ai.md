@@ -37,8 +37,9 @@ spread over the palette and the right-click menus:
   (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests);
 - the ones that write something elsewhere: a commit message, a pull request
   description, a regex, a shell command;
-- **Agent: Review Changes**, **Review Changes Since Last Review** and **Revert
-  Turn**, for what an agent changed;
+- **Agent: Review Changes**, **Review Changes Since Last Review**, **Review
+  Uncommitted Changes**, **Review Branch Changes** and **Revert Turn**, for what
+  an agent changed;
 - the switches for each part, and three submenus of settings: the agent's, the
   AI Actions' provider, and the **MCP server** and Claude Code connection
   outside agents use.
@@ -556,6 +557,15 @@ commands below do for that turn.
   then, against the file now. A file you never reviewed is shown from before
   the agent's first write, and a file with nothing new since is left out. Every
   review of agent changes you open counts as having seen its files.
+- **The scope switch** sits at the top of these reviews: **Last turn**, **Since
+  review**, **Uncommitted** and **Branch**. Pick one and its review opens in
+  place of the one you are on, so the review beside the chat follows what you
+  want to see. **Uncommitted** is every change since the last commit, new files
+  included. **Branch** is what this branch changes since it left the default
+  branch (origin's, else main, master, trunk or develop), uncommitted changes
+  included, as its pull request would show. **Agent: Review Uncommitted
+  Changes** and **Agent: Review Branch Changes** open those two from the
+  command palette.
 
 The last 20 turns are kept while the window is open, holding together at most
 about 64 MB of file text; past that the oldest turns go first, and a turn that
@@ -568,7 +578,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewNext`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewNext`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.reviewUncommitted`, `agent.reviewBranch`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

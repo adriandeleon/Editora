@@ -125,6 +125,9 @@ final class DiffCoordinator {
         /** Adds a diff/merge viewer as a selected tab. */
         void addDiffTab(TabContent pane);
 
+        /** Closes {@code pane}'s tab, if it is still open: a review the scope switch replaced. */
+        default void closeDiffTab(TabContent pane) {}
+
         /** Applies window-specific affordances to every diff pane, including panes nested in a review. */
         default void prepareDiffPane(DiffViewerPane pane) {}
 
@@ -1533,6 +1536,19 @@ final class DiffCoordinator {
             String displayRef,
             @Nullable String rightRef,
             GitService.WorkingTreeDiff result) {
+        openGitDirectoryReview(folder, root, folderRel, ref, displayRef, rightRef, result, null);
+    }
+
+    /** As above; a review opened for a {@link ReviewScope} shows the scope switch. */
+    private void openGitDirectoryReview(
+            Path folder,
+            Path root,
+            String folderRel,
+            String ref,
+            String displayRef,
+            @Nullable String rightRef,
+            GitService.WorkingTreeDiff result,
+            @Nullable ReviewScope scope) {
         boolean working = rightRef == null;
         String prefix = folderRel.isEmpty() ? "" : folderRel + "/";
         List<DirectoryReviewPane.Entry> entries = result.files().stream()
@@ -1581,7 +1597,12 @@ final class DiffCoordinator {
                                             built.model().added(),
                                             built.model().removed())));
         });
-        ops.addDiffTab(review);
+        if (scope == null) {
+            ops.addDiffTab(review);
+        } else {
+            review.setScopeBar(scopeBar(scope, review));
+            addScoped(review);
+        }
         host.setStatus(
                 entries.isEmpty()
                         ? (working
@@ -1725,6 +1746,98 @@ final class DiffCoordinator {
         this.laterTurns = later;
     }
 
+    /** The newest turn that changed files (null: none), for the Last turn scope. */
+    private Supplier<AgentChangeSets.@Nullable Turn> lastTurn = () -> null;
+
+    /** What agents changed since you last reviewed ({@link AgentChangeSets#sinceReview}), for Since review. */
+    private Supplier<Map<Path, @Nullable String>> sinceReview = Map::of;
+
+    void setScopeSources(
+            Supplier<AgentChangeSets.@Nullable Turn> lastTurn, Supplier<Map<Path, @Nullable String>> sinceReview) {
+        this.lastTurn = lastTurn;
+        this.sinceReview = sinceReview;
+    }
+
+    /** The review whose scope switch was used: the next scoped review to open takes its tab's place. */
+    private @Nullable TabContent replacedByScope;
+
+    /**
+     * Opens the review of {@code scope}: the agent's last turn, what agents changed since your last review, every
+     * uncommitted change (HEAD against the working tree, new files included), or what this branch changes since it
+     * left the default branch. Each shows the scope switch at its top. With nothing to show, the status says so.
+     */
+    void openScope(ReviewScope scope) {
+        switch (scope) {
+            case LAST_TURN -> {
+                AgentChangeSets.Turn turn = lastTurn.get();
+                if (turn == null) {
+                    host.setStatus(tr("status.agent.noChanges"));
+                } else {
+                    openAgentChanges(turn);
+                }
+            }
+            case SINCE_REVIEW -> openAgentChangesSinceReview(sinceReview.get());
+            case UNCOMMITTED -> reviewUncommitted();
+            case BRANCH -> reviewBranch();
+        }
+    }
+
+    private void reviewUncommitted() {
+        Path root = git.repoRoot();
+        if (root == null) {
+            host.setStatus(tr("status.notARepo"));
+            return;
+        }
+        host.setStatus(tr("status.diff.scanningGitFolder", "HEAD"));
+        git.service().workingTreeDiff(root, root, "HEAD", result -> {
+            if (!result.ok()) {
+                host.setStatus(tr("status.diff.gitFolderFailed", result.error()));
+                return;
+            }
+            openGitDirectoryReview(root, root, "", "HEAD", "HEAD", null, result, ReviewScope.UNCOMMITTED);
+        });
+    }
+
+    private void reviewBranch() {
+        Path root = git.repoRoot();
+        if (root == null) {
+            host.setStatus(tr("status.notARepo"));
+            return;
+        }
+        git.service().forkPoint(root, fork -> {
+            if (fork == null) {
+                host.setStatus(tr("status.review.noBranchBase"));
+                return;
+            }
+            host.setStatus(tr("status.diff.scanningGitFolder", fork.base()));
+            git.service().workingTreeDiff(root, root, fork.commit(), result -> {
+                if (!result.ok()) {
+                    host.setStatus(tr("status.diff.gitFolderFailed", result.error()));
+                    return;
+                }
+                openGitDirectoryReview(root, root, "", fork.commit(), fork.base(), null, result, ReviewScope.BRANCH);
+            });
+        });
+    }
+
+    /** {@code review}'s scope switch, {@code current} selected (null: an older turn, which is none of the four). */
+    private ReviewScopeBar scopeBar(@Nullable ReviewScope current, TabContent review) {
+        return new ReviewScopeBar(current, picked -> {
+            replacedByScope = review;
+            openScope(picked);
+        });
+    }
+
+    /** Opens a scoped review, in place of the one whose switch asked for it. */
+    private void addScoped(TabContent review) {
+        TabContent old = replacedByScope;
+        replacedByScope = null;
+        ops.addDiffTab(review);
+        if (old != null && old != review) {
+            ops.closeDiffTab(old);
+        }
+    }
+
     /**
      * Opens {@code turn}'s changes as one review tab: each file it wrote, as it was before the turn (left) against
      * what it is now (right, editable: a change can be taken back from the left), and Revert Turn above them.
@@ -1734,9 +1847,15 @@ final class DiffCoordinator {
             host.setStatus(tr("status.agent.noChanges"));
             return;
         }
+        AgentChangeSets.Turn newest = lastTurn.get();
         openAgentReview(
                 turn.before(),
                 false,
+                newest != null
+                                && newest.number() == turn.number()
+                                && newest.agent().equals(turn.agent())
+                        ? ReviewScope.LAST_TURN
+                        : null,
                 n -> tr("diff.title.agentChanges", turn.agent(), n),
                 review -> review.setAction(tr("agent.changes.revertTurn"), "agent.revertTurn", () -> revertTurn(turn)));
     }
@@ -1751,12 +1870,13 @@ final class DiffCoordinator {
             host.setStatus(tr("status.agent.noChanges"));
             return;
         }
-        openAgentReview(since, true, n -> tr("diff.title.agentSinceReview", n), review -> {});
+        openAgentReview(since, true, ReviewScope.SINCE_REVIEW, n -> tr("diff.title.agentSinceReview", n), review -> {});
     }
 
     private void openAgentReview(
             Map<Path, @Nullable String> before,
             boolean sinceReview,
+            @Nullable ReviewScope scope,
             java.util.function.IntFunction<String> title,
             Consumer<PatchReviewPane> decorate) {
         List<Map.Entry<Path, @Nullable String>> files = new ArrayList<>(before.entrySet());
@@ -1817,7 +1937,8 @@ final class DiffCoordinator {
                         }
                         PatchReviewPane review = new PatchReviewPane(title.apply(entries.size()), entries);
                         decorate.accept(review);
-                        ops.addDiffTab(review);
+                        review.setScopeBar(scopeBar(scope, review));
+                        addScoped(review);
                         host.setStatus(tr("status.diff.reviewOpened", entries.size()));
                     });
         }

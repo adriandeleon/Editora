@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -120,6 +122,17 @@ class GitServiceWorkingChangesRepoTest {
                 .startsWith("no base"));
         assertFalse(GitService.ChangesBase.HEAD.equals(new GitService.ChangesBase("main", true)));
         assertTrue(GitService.ChangesBase.HEAD.head());
+
+        GitService.ForkPoint fork = service.forkPointNow(repo);
+        assertNotNull(fork, "a branch off main has a fork point");
+        assertEquals("main", fork.base());
+        assertEquals(branch.base(), fork.commit(), "the commit the branch left main at");
+        Path onMain = Files.createDirectories(temp.resolve("onMain"));
+        GitServiceRecentChangesTest.git(onMain, null, "init", "-q", "-b", "main");
+        Files.writeString(onMain.resolve("A.txt"), "a\n");
+        GitServiceRecentChangesTest.commit(onMain, 1, "Ada", "start");
+        assertNull(service.forkPointNow(onMain), "on the default branch there is nothing to compare with");
+        assertNull(service.forkPointNow(null));
 
         GitService.ReviewRefs refs = service.reviewRefsNow(repo);
         assertEquals("feature", refs.branch());

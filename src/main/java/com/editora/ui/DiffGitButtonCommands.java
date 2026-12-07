@@ -69,6 +69,12 @@ final class DiffGitButtonCommands {
         mc.registry.register(Command.of(
                 "agent.reviewSinceLastReview",
                 () -> mc.diffCoordinator.openAgentChangesSinceReview(mc.agentChanges.sinceReview())));
+        // The review scope switch's other two scopes, from the palette: every uncommitted change, and the branch.
+        mc.registry.register(Command.of(
+                "agent.reviewUncommitted",
+                () -> mc.git.ifEnabled(() -> mc.diffCoordinator.openScope(ReviewScope.UNCOMMITTED))));
+        mc.registry.register(Command.of(
+                "agent.reviewBranch", () -> mc.git.ifEnabled(() -> mc.diffCoordinator.openScope(ReviewScope.BRANCH))));
         mc.registry.register(Command.of(
                 "agent.revertTurn", () -> chooseTurn(mc, "command.agent.revertTurn", mc.diffCoordinator::revertTurn)));
         // One agent change at a time, in the editor: the gutter's amber marks (AgentReviewCoordinator).
