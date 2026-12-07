@@ -317,8 +317,11 @@ in a terminal.
   searching) and Editora's tools as an MCP server, as above. The **Mode** list
   is Claude Code's: **Ask** asks before each change and command, **Edit**
   changes files without asking but asks before commands, **Plan** only looks;
-  approving a plan switches to Ask. The **Model** list is the one Claude Code
-  offers your plan.
+  approving a plan switches to Ask. **Auto** is Claude Code Desktop's Auto
+  mode: Claude Code makes the permission decisions itself, checking each
+  action for risk. Where your plan or the chosen model has no Auto, Claude
+  Code stays in or falls back to another mode and the Mode list shows the one
+  it runs in. The **Model** list is the one Claude Code offers your plan.
 - Each permission Claude Code asks for is the usual permission card, with the
   diff of an edit. **Allow for this chat** keeps the rule for this chat only; it
   is never written into your Claude Code settings.

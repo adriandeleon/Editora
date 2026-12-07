@@ -163,6 +163,10 @@ class ClaudeStreamTest {
         assertInstanceOf(ClaudeStream.Ignored.class, ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\"}"));
         assertInstanceOf(
                 ClaudeStream.Ignored.class, ClaudeStream.parse(m, "{\"type\":\"system\",\"subtype\":\"status\"}"));
+        assertEquals(
+                new ClaudeStream.ModeChanged("auto"),
+                ClaudeStream.parse(
+                        m, "{\"type\":\"system\",\"subtype\":\"status\",\"status\":null,\"permissionMode\":\"auto\"}"));
     }
 
     @Test

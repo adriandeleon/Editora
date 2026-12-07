@@ -50,6 +50,9 @@ import static com.editora.i18n.Messages.tr;
  *       ({@link ClaudeUpdates}) and its {@code result} ends the turn.
  *   <li>The CLI's {@code can_use_tool} becomes {@code session/request_permission} (the panel's permission card), and
  *       "Allow for this chat" keeps the CLI's suggested rules for the session only.
+ *   <li>The mode selector (Ask, Edit, Plan, Auto) sets the CLI's permission mode, and follows the mode the CLI says
+ *       it runs in ({@code init}, {@code status}, the answer to a switch), so a plan or model without Auto shows the
+ *       mode the CLI fell back to.
  *   <li>Before the CLI changes a file (the PreToolUse hook, which runs even where no permission is asked), the host's
  *       {@link Config#beforeWrite} keeps a Local History copy of it, or refuses the change.
  *   <li>{@code session/cancel} sends {@code interrupt}; a CLI that does not stop in time is killed, and the next prompt
@@ -620,10 +623,44 @@ public final class ClaudeCodeAgent {
         if (mode == null) {
             throw new IllegalArgumentException("Unknown mode: " + modeId);
         }
+        ClaudeCli.Mode before = c.mode;
         c.mode = mode;
-        sendQuietly(
-                c, m.createObjectNode().put("subtype", "set_permission_mode").put("mode", mode.cliMode));
+        Process p = c.process;
+        if (p != null && p.isAlive()) {
+            try {
+                control(
+                                c,
+                                m.createObjectNode()
+                                        .put("subtype", "set_permission_mode")
+                                        .put("mode", mode.cliMode))
+                        .whenComplete((answer, refused) -> {
+                            if (refused == null) {
+                                follow(c, answer.path("mode").asText("")); // the mode the CLI took
+                            } else if (c.mode == mode) {
+                                // e.g. Auto, which the plan or the model may not have: the CLI keeps its mode
+                                LOG.log(Level.FINE, "Claude Code CLI: mode " + mode.cliMode + " refused", refused);
+                                c.mode = before;
+                                update(c, "config_option_update", u -> addConfigOptions(u, c));
+                            }
+                        });
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Claude Code CLI: a control request failed", e);
+            }
+        }
         return configResult(c);
+    }
+
+    /**
+     * The CLI says it runs in {@code cliMode} (its {@code init}, a {@code status}, or its answer to a switch): when that
+     * is not the chat's mode (no Auto for this plan or model, a setting that chose another), the chat takes the CLI's
+     * mode and the panel's selector follows. A blank or unknown mode changes nothing.
+     */
+    private void follow(Chat c, String cliMode) {
+        ClaudeCli.Mode mode = ClaudeCli.Mode.from(cliMode);
+        if (mode != null && mode != c.mode) {
+            c.mode = mode;
+            update(c, "config_option_update", u -> addConfigOptions(u, c));
+        }
     }
 
     /** Sends a control request to a running CLI; one that is not running takes the setting at its next start. */
@@ -776,6 +813,8 @@ public final class ClaudeCodeAgent {
                 }
             }
             case ClaudeStream.ControlRequest r -> waits.submit(() -> answer(c, r));
+            case ClaudeStream.Init i -> follow(c, i.permissionMode());
+            case ClaudeStream.ModeChanged mc -> follow(c, mc.permissionMode());
             case ClaudeStream.Result r -> finish(c, r);
             case ClaudeStream.Assistant a
             when a.model().equals("<synthetic>")

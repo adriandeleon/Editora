@@ -28,6 +28,9 @@ public final class ClaudeStream {
     /** {@code system/init}: the CLI is ready, with the session's id, model and permission mode. */
     public record Init(String sessionId, String model, String permissionMode) implements Event {}
 
+    /** {@code system/status} with a {@code permissionMode}: the mode the CLI now runs in, after a switch. */
+    public record ModeChanged(String permissionMode) implements Event {}
+
     /**
      * A piece of streamed text ({@code thinking} false) or thinking, of the API message {@code messageId}.
      * {@code parentToolUseId} is set for a subagent's message.
@@ -146,13 +149,7 @@ public final class ClaudeStream {
         String type = n.path("type").asText("");
         @Nullable String parent = text(n, "parent_tool_use_id");
         return switch (type) {
-            case "system" ->
-                "init".equals(n.path("subtype").asText())
-                        ? new Init(
-                                n.path("session_id").asText(""),
-                                n.path("model").asText(""),
-                                n.path("permissionMode").asText(""))
-                        : new Ignored("system/" + n.path("subtype").asText(""));
+            case "system" -> system(n);
             case "stream_event" ->
                 streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent);
             case "assistant" -> assistant(n.path("message"), parent);
@@ -173,6 +170,15 @@ public final class ClaudeStream {
             }
             default -> new Ignored(type);
         };
+    }
+
+    private static Event system(JsonNode n) {
+        String subtype = n.path("subtype").asText("");
+        String mode = n.path("permissionMode").asText("");
+        if (subtype.equals("init")) {
+            return new Init(n.path("session_id").asText(""), n.path("model").asText(""), mode);
+        }
+        return subtype.equals("status") && !mode.isEmpty() ? new ModeChanged(mode) : new Ignored("system/" + subtype);
     }
 
     private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent) {

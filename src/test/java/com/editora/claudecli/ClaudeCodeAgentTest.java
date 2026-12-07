@@ -75,6 +75,15 @@ class ClaudeCodeAgentTest {
             return requestPermission(request.title(), request.options());
         }
 
+        /** The model/mode selectors as the agent last reported them. */
+        volatile AcpJson.@Nullable SessionInfo config;
+
+        @Override
+        public void onSessionConfig(String sessionId, AcpJson.SessionInfo info) {
+            config = info;
+            Await.changed();
+        }
+
         String text(AcpJson.UpdateKind kind) {
             StringBuilder sb = new StringBuilder();
             updates.stream().filter(u -> u.kind() == kind).forEach(u -> sb.append(u.text()));
@@ -169,6 +178,73 @@ class ClaudeCodeAgentTest {
         } finally {
             client.dispose();
         }
+    }
+
+    @Test
+    void autoIsOfferedAndTheChatRunsInIt() throws Exception {
+        // the switch, its answer and the status line are shaped after the real CLI's (2.1.332), recorded by hand
+        AcpClient client = start("auto.jsonl");
+        try {
+            AcpJson.SessionInfo session = client.newSession(dir).get(60, TimeUnit.SECONDS);
+            String sid = session.sessionId();
+            assertTrue(
+                    session.modes().stream()
+                            .anyMatch(mo -> mo.id().equals("auto") && mo.name().equals("Auto")),
+                    "Auto is in the mode list, as in Claude Code Desktop: " + session.modes());
+
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+            assertTrue(askedFor("auto"), "the CLI is asked for Auto");
+            assertEquals("auto", modeOf(host), "the CLI's init says auto: the selector stays on Auto");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void aCliThatTakesAnotherModeThanAutoMovesTheSelector() throws Exception {
+        // the CLI answers the switch with the mode it took: here not Auto (the plan or the model has none)
+        AcpClient client = start("auto-fallback.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+            Await.until(() -> "edit".equals(modeOf(host)), "the selector follows the CLI to Edit");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    @Test
+    void aSwitchToAutoTheCliRefusesLeavesTheModeItHad() throws Exception {
+        // the refusal at the end of this fixture is written by hand: the rest was recorded from the real program
+        AcpClient client = start("auto-refused.jsonl");
+        try {
+            String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", client.prompt(sid, "Hi").get(60, TimeUnit.SECONDS));
+
+            client.setMode(sid, "auto").get(30, TimeUnit.SECONDS);
+            Await.until(() -> askedFor("auto"), "the CLI is asked for Auto");
+            Await.until(() -> "ask".equals(modeOf(host)), "the selector goes back to Ask");
+        } finally {
+            client.dispose();
+        }
+    }
+
+    /** Whether the agent asked the CLI to switch to {@code cliMode}. */
+    private boolean askedFor(String cliMode) {
+        try {
+            return received().stream()
+                    .anyMatch(l -> l.path("request").path("subtype").asText().equals("set_permission_mode")
+                            && l.path("request").path("mode").asText().equals(cliMode));
+        } catch (IOException e) {
+            return false; // the fake is still writing it
+        }
+    }
+
+    private static @Nullable String modeOf(Host host) {
+        AcpJson.SessionInfo config = host.config;
+        return config == null ? null : config.currentModeId();
     }
 
     @Test
