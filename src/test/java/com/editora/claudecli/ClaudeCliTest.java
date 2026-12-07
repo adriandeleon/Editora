@@ -148,6 +148,17 @@ class ClaudeCliTest {
     }
 
     @Test
+    void autoIsClaudeCodesAutoMode() {
+        assertEquals("auto", ClaudeCli.Mode.AUTO.cliMode);
+        assertEquals("Auto", ClaudeCli.Mode.AUTO.title);
+        assertEquals(ClaudeCli.Mode.AUTO, ClaudeCli.Mode.from("auto"));
+        assertEquals(ClaudeCli.Mode.ASK, ClaudeCli.Mode.from("manual"), "the CLI's newer name for default");
+        List<String> argv = ClaudeCli.command(
+                Path.of("claude"), List.of(), new ClaudeCli.Launch("s", false, ClaudeCli.Mode.AUTO, "", null), false);
+        assertTrue(String.join(" ", argv).contains("--permission-mode auto"), argv.toString());
+    }
+
+    @Test
     void anEditsResultIsWorkedOutForThePermissionDiff() throws Exception {
         ObjectMapper m = new ObjectMapper();
         assertEquals(

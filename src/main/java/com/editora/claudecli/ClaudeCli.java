@@ -30,7 +30,12 @@ public final class ClaudeCli {
         /** Edits files without asking; still asks before commands: {@code acceptEdits}. */
         EDIT("edit", "Edit", "Changes files without asking; asks before commands.", "acceptEdits"),
         /** Only looks and plans: {@code plan}. */
-        PLAN("plan", "Plan", "Only looks and plans; changes nothing.", "plan");
+        PLAN("plan", "Plan", "Only looks and plans; changes nothing.", "plan"),
+        /**
+         * Claude Code decides each permission itself, checking every action for risk: {@code auto}, Claude Code
+         * Desktop's Auto mode. The CLI starts in another mode when the plan or the model has no Auto, and says which.
+         */
+        AUTO("auto", "Auto", "Claude Code makes the permission decisions, checking each action for risk.", "auto");
 
         public final String id;
         public final String title;
@@ -45,8 +50,14 @@ public final class ClaudeCli {
             this.cliMode = cliMode;
         }
 
-        /** The mode for a panel id or a CLI permission mode; null when neither. */
+        /**
+         * The mode for a panel id or a CLI permission mode; null when neither. {@code manual} is the CLI's newer name
+         * for {@code default} (Ask).
+         */
         public static @Nullable Mode from(String id) {
+            if (id.equals("manual")) {
+                return ASK;
+            }
             for (Mode mode : values()) {
                 if (mode.id.equals(id) || mode.cliMode.equals(id)) {
                     return mode;
