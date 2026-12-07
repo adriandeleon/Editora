@@ -73,7 +73,7 @@ public final class Startup {
             System.getProperty("editora.perfSample") != null || "1".equals(System.getenv("EDITORA_PERF_SAMPLE"));
 
     /** Fine enough to attribute a ~100 ms stall, coarse enough not to perturb what it measures. */
-    private static final int SAMPLE_INTERVAL_MS = 5;
+    private static final int SAMPLE_INTERVAL_MS = 2; //TMPMARK
 
     private static final List<Mark> MARKS = new ArrayList<>();
     private static final List<String> SAMPLES = new ArrayList<>();
@@ -117,6 +117,7 @@ public final class Startup {
             System.err.print(formatLate(previous, late));
         }
         if (FIRST_PAINT.equals(phase)) {
+            dumpStacks(); //TMPMARK
             report();
             if (EXIT_ON_FIRST_PAINT) {
                 Runtime.getRuntime().halt(0); // halt, not exit: don't run shutdown hooks into the timing
@@ -175,6 +176,11 @@ public final class Startup {
                             synchronized (SAMPLES) {
                                 SAMPLES.add(phase + " | " + frame);
                             }
+                            if (STACKS_FILE != null) { //TMPMARK
+                                StringBuilder sb = new StringBuilder(phase); //TMPMARK
+                                for (int i = stack.length - 1; i >= 0; i--) sb.append(';').append(stack[i].getClassName()).append('.').append(stack[i].getMethodName()); //TMPMARK
+                                synchronized (STACKS) { STACKS.add(sb.toString()); } //TMPMARK
+                            } //TMPMARK
                         }
                         try {
                             Thread.sleep(SAMPLE_INTERVAL_MS);
@@ -205,6 +211,13 @@ public final class Startup {
     }
 
     /** Renders the sampler's tally, hottest first. Empty when sampling is off. */
+    private static final @Nullable String STACKS_FILE = System.getenv("EDITORA_PERF_STACKS"); //TMPMARK
+    private static final List<String> STACKS = new java.util.ArrayList<>(); //TMPMARK
+    static void dumpStacks() { //TMPMARK
+        if (STACKS_FILE == null) return; //TMPMARK
+        try { synchronized (STACKS) { java.nio.file.Files.write(java.nio.file.Path.of(STACKS_FILE), STACKS); } } catch (java.io.IOException e) { System.err.println(e); } //TMPMARK
+    } //TMPMARK
+
     public static String sampleReport() {
         List<String> snapshot;
         synchronized (SAMPLES) {
