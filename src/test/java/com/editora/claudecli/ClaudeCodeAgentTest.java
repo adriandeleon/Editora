@@ -132,6 +132,7 @@ class ClaudeCodeAgentTest {
     void aChatStartsTheCliAndStreamsItsAnswer() throws Exception {
         AcpClient client = start("text.jsonl");
         try {
+            assertTrue(client.acceptsImages(), "the composer may attach images");
             AcpJson.SessionInfo session = client.newSession(dir).get(60, TimeUnit.SECONDS);
             String sid = session.sessionId();
             assertNotNull(sid);
@@ -170,6 +171,37 @@ class ClaudeCodeAgentTest {
         } finally {
             client.dispose();
         }
+    }
+
+    @Test
+    void aPromptsImagesGoToTheCliAsImageBlocks() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        JsonNode prompt = m.readTree("""
+                [{"type":"text","text":"What is this?"},
+                 {"type":"image","mimeType":"image/png","data":"iVBORw0=","uri":"file:///p/shot.png"},
+                 {"type":"resource","resource":{"uri":"file:///p/a.txt","text":"hello"}},
+                 {"type":"image","mimeType":"image/tiff","data":"AAAA","uri":"file:///p/scan.tiff"}]""");
+        JsonNode content = ClaudeCodeAgent.promptContent(m, prompt);
+        assertEquals(3, content.size(), content.toString());
+        assertEquals("What is this?", content.get(0).path("text").asText());
+        JsonNode image = content.get(1);
+        assertEquals("image", image.path("type").asText());
+        assertEquals("base64", image.path("source").path("type").asText());
+        assertEquals("image/png", image.path("source").path("media_type").asText());
+        assertEquals("iVBORw0=", image.path("source").path("data").asText());
+        String rest = content.get(2).path("text").asText();
+        assertTrue(rest.startsWith("<attached uri=\"file:///p/a.txt\">"), rest);
+        assertTrue(rest.endsWith("[attached: file:///p/scan.tiff]"), "a TIFF is named, not sent: " + rest);
+
+        JsonNode message =
+                m.readTree(ClaudeStream.userMessage(m, (com.fasterxml.jackson.databind.node.ArrayNode) content));
+        assertEquals(content, message.path("message").path("content"));
+        assertEquals(
+                "text",
+                ClaudeCodeAgent.promptContent(m, m.createArrayNode())
+                        .get(0)
+                        .path("type")
+                        .asText());
     }
 
     @Test

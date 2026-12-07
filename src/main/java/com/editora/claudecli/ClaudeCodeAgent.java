@@ -290,7 +290,8 @@ public final class ClaudeCodeAgent {
         r.putObject("agentCapabilities")
                 .put("loadSession", false)
                 .putObject("promptCapabilities")
-                .put("embeddedContext", true);
+                .put("embeddedContext", true)
+                .put("image", true);
         r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
         r.putArray("authMethods");
         return r;
@@ -543,7 +544,7 @@ public final class ClaudeCodeAgent {
             }
             c.turn = id;
         }
-        String text = promptText(params.path("prompt"));
+        ArrayNode content = promptContent(m, params.path("prompt"));
         c.cancelRequested = false;
         work.submit(() -> {
             try {
@@ -552,7 +553,7 @@ public final class ClaudeCodeAgent {
                     start(c); // stopped, or ended: --resume when the CLI kept the chat
                     advertiseCommands(c);
                 }
-                writeCli(c, ClaudeStream.userMessage(m, text));
+                writeCli(c, ClaudeStream.userMessage(m, content));
             } catch (StartFailure e) {
                 endTurn(c, c.cancelRequested ? null : String.valueOf(e.getMessage()), turnEnd(c));
             } catch (IOException | RuntimeException e) {
@@ -564,13 +565,27 @@ public final class ClaudeCodeAgent {
         });
     }
 
-    /** The prompt's text blocks, joined; an embedded file is given with its text, a link by its URI. Pure. */
-    static String promptText(JsonNode blocks) {
+    /**
+     * The prompt as the CLI's content blocks: its text blocks joined, an embedded file given with its text, a link by
+     * its URI, and an image as an {@code image} block (one of a type the CLI does not take is named, like a link).
+     * Pure.
+     */
+    static ArrayNode promptContent(ObjectMapper m, JsonNode blocks) {
+        ArrayNode content = m.createArrayNode();
         StringBuilder sb = new StringBuilder();
         for (JsonNode b : blocks) {
-            String piece = switch (b.path("type").asText()) {
+            String type = b.path("type").asText();
+            String mime = b.path("mimeType").asText("");
+            if (type.equals("image")
+                    && ClaudeStream.imageType(mime)
+                    && b.path("data").isTextual()) {
+                flushText(content, sb);
+                content.add(ClaudeStream.image(m, mime, b.path("data").asText()));
+                continue;
+            }
+            String piece = switch (type) {
                 case "text" -> b.path("text").asText();
-                case "resource_link" -> "[attached: " + b.path("uri").asText() + "]";
+                case "resource_link", "image" -> "[attached: " + b.path("uri").asText() + "]";
                 case "resource" -> {
                     JsonNode res = b.path("resource");
                     yield "<attached uri=\"" + res.path("uri").asText() + "\">\n"
@@ -585,7 +600,18 @@ public final class ClaudeCodeAgent {
                 sb.append(piece);
             }
         }
-        return sb.toString();
+        flushText(content, sb);
+        if (content.isEmpty()) {
+            content.addObject().put("type", "text").put("text", "");
+        }
+        return content;
+    }
+
+    private static void flushText(ArrayNode content, StringBuilder sb) {
+        if (sb.length() > 0) {
+            content.addObject().put("type", "text").put("text", sb.toString());
+            sb.setLength(0);
+        }
     }
 
     /** How a turn that could not run ends: cancelled when Stop came first. */

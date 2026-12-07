@@ -313,6 +313,10 @@ in a terminal.
   Dock or the Start menu finds it too. Set the card's command to a path to use
   another one; words after the program are passed to it.
 - If `claude` is missing or not signed in, the chat says so and what to do.
+  [Doctor](/docs/doctor)'s agent row finds `claude` the same way and says
+  whether it is signed in.
+- Images you attach to a message (PNG, JPEG, GIF or WebP) are sent to Claude
+  Code as images; another kind of image is named by its path.
 - Claude Code runs its own tools (reading and editing files, running commands,
   searching) and Editora's tools as an MCP server, as above. The **Mode** list
   is Claude Code's: **Ask** asks before each change and command, **Edit**

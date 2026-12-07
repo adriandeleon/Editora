@@ -178,6 +178,12 @@ per chat and translates between ACP and the CLI's stream-json.
 - Before-write hook: `ClaudeCodeAgent.BeforeWrite` is `AgentCoordinator.beforeClaudeWrite`, which refuses an
   encrypted file, the config folder, VCS metadata, a project's `.editora`, or a buffer with unsaved text, then runs
   `recordBeforeWrite` (Local History, refused if not durable) and `AgentChangeSets.beforeAgentWrite`.
+- Prompt: `promptContent` joins text, embedded files (`<attached uri=…>`) and links into text blocks; an `image`
+  of a type the CLI takes (`ClaudeStream.imageType`: PNG, JPEG, GIF, WebP) becomes an `image` block with a base64
+  `source`, another is named like a link. `promptCapabilities` advertises `image` and `embeddedContext`.
+- Doctor's agent row (`DoctorCoordinator.claudeCliCheck`, pure) locates with `AgentCoordinator.locateClaude` and
+  runs `ClaudeCodeAgent.signedIn` (the same `claude auth status`, scrubbed environment): signed out or unknown is
+  a warning.
 - Stop sends `interrupt`; with no `result` after `INTERRUPT_GRACE_MILLIS` (5 s) the process tree is killed and the
   turn ends `cancelled`. A prompt to a chat whose process is gone starts it again with `--resume` once the CLI kept
   the chat (a `result` arrived).
