@@ -252,4 +252,30 @@ final class LspOpsHost implements LspCoordinator.Ops {
     public void fixWithAgent(java.nio.file.Path file, com.editora.text.LspDiagnostic d) {
         mc.agentCoordinator.fixProblem(file, d);
     }
+
+    @Override
+    public void reviewEdit(
+            String who,
+            Path file,
+            String before,
+            String after,
+            String why,
+            LspCoordinator.Link link,
+            java.util.concurrent.CompletableFuture<ProposalPane.Decision> decided) {
+        String name = String.valueOf(file.getFileName());
+        ProposalPane pane = ProposalTabs.build(
+                name,
+                file,
+                before,
+                after,
+                com.editora.diff.DiffEngine.compute(before, after, com.editora.diff.DiffEngine.DiffOptions.DEFAULT),
+                why,
+                who,
+                decided,
+                mc.config.getSettings());
+        pane.hideReason(); // no agent to tell why
+        pane.addLink(link.label(), () -> mc.openExternalUrl(link.url()));
+        Tab tab = mc.addContentTab(pane, true);
+        ProposalTabs.closeWhenDecided(tab, pane, mc.editorArea::contains, mc::closeTab);
+    }
 }

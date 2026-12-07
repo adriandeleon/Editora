@@ -112,6 +112,17 @@ public final class LspTestHooks {
         return created;
     }
 
+    /**
+     * {@code file}'s companion server sends {@code edit} as a {@code workspace/applyEdit}, as the Spring Boot server
+     * does while its upgrade command runs: the answer it gets is whether the edit was applied.
+     */
+    public static CompletableFuture<Boolean> companionAppliesEdit(
+            LspManager manager, Path file, org.eclipse.lsp4j.WorkspaceEdit edit) {
+        LanguageServerSession s = manager.companions.of(LspManager.uri(file));
+        return s.applyEdit(new org.eclipse.lsp4j.ApplyWorkspaceEditParams(edit))
+                .thenApply(org.eclipse.lsp4j.ApplyWorkspaceEditResponse::isApplied);
+    }
+
     /** Plays the server serving {@code serving} publishing {@code params} (for any file of its project). */
     public static void publishDiagnostics(LspManager manager, Path serving, PublishDiagnosticsParams params) {
         manager.sessionForTest(serving).publishDiagnostics(params);
