@@ -1,0 +1,24 @@
+[
+ {
+  "position": {
+   "line": 9,
+   "character": 28
+  },
+  "label": [
+   {
+    "value": "Upgrade to the Latest Patch",
+    "command": {
+     "title": "Upgrade to the Latest Patch",
+     "command": "sts/upgrade/spring-boot-patch",
+     "arguments": [
+      "file:/work/greeting/",
+      "3.5.16",
+      false
+     ]
+    }
+   }
+  ],
+  "kind": 2,
+  "paddingLeft": true
+ }
+]

@@ -28,7 +28,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
@@ -52,7 +51,6 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.build.BuildTool;
-import com.editora.build.SpringBoot;
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionSource;
@@ -88,6 +86,7 @@ import com.editora.lsp.ServerProgramName;
 import com.editora.lsp.ServerStatusNarrator;
 import com.editora.lsp.SpringBootLenses;
 import com.editora.lsp.SpringBootServer;
+import com.editora.lsp.SpringBootUpgrade;
 import com.editora.lsp.StartRefusal;
 import com.editora.lsp.SymbolNode;
 import com.editora.lsp.TypeScriptServer;
@@ -310,7 +309,24 @@ final class LspCoordinator {
          */
         @Nullable
         Path canonicalize(@Nullable Path file);
+
+        /**
+         * Shows a server's edit of {@code file} ({@code before} → {@code after}, proposed by {@code who} for the
+         * reason {@code why}, with {@code link} to read more) as a diff to accept or reject, in a tab; {@code decided}
+         * hears the answer. This default, for test stand-ins, shows nothing and never answers.
+         */
+        default void reviewEdit(
+                String who,
+                Path file,
+                String before,
+                String after,
+                String why,
+                Link link,
+                java.util.concurrent.CompletableFuture<ProposalPane.Decision> decided) {}
     }
+
+    /** A link a review shows beside the reason: {@code label}, opening {@code url}. */
+    record Link(String label, String url) {}
 
     /** Filesystem boundary for staging and recovering LSP create/rename/delete transactions. */
     interface WorkspaceFileOperations {
@@ -445,6 +461,9 @@ final class LspCoordinator {
     final LspRefactoringUndo refactoringUndo;
     /** Rename and the jdtls refactorings and generators the client drives. */
     final LspRefactorings refactorings;
+
+    /** The Spring Boot server's part in the open files: its projects, its companions, its upgrade offer. */
+    private final LspSpringBoot springBoot;
 
     /** Diagnostics by file, <b>scoped to open files only</b> (a server publishes project-wide). */
     private final Map<Path, List<LspDiagnostic>> problems = new LinkedHashMap<>();
@@ -740,6 +759,45 @@ final class LspCoordinator {
                 },
                 workspaceEdits,
                 refactoringUndo);
+        this.springBoot = new LspSpringBoot(
+                host,
+                lspManager,
+                ops,
+                new LspSpringBoot.Host() {
+                    @Override
+                    public boolean serverUsable() {
+                        String spring = SpringBootServer.SERVER_ID;
+                        return serverEnabled(spring) && Boolean.TRUE.equals(serverAvailable.get(spring));
+                    }
+
+                    @Override
+                    public boolean folderTrusted(Path folder) {
+                        return LspCoordinator.this.folderTrusted(folder);
+                    }
+
+                    @Override
+                    public @Nullable Path javaRoot(EditorBuffer buffer) {
+                        return lspRootFor(buffer, LspServerRegistry.JAVA_SERVER_ID);
+                    }
+
+                    @Override
+                    public @Nullable Path lspPath(EditorBuffer buffer) {
+                        return LspCoordinator.this.lspPath(buffer);
+                    }
+
+                    @Override
+                    public void projectSettled(EditorBuffer buffer) {
+                        syncBuffer(buffer);
+                        ops.onDetectionSettled(); // the Spring Boot server's install offer may apply now
+                    }
+
+                    @Override
+                    public void redrawLenses(Path file) {
+                        LspCoordinator.this.redrawLenses(file);
+                    }
+                },
+                lensLayers,
+                this.workspaceExecutor);
         this.problemsActions = new ProblemsPanel.Actions() {
             @Override
             public void open(Path file, int line, int col) {
@@ -892,6 +950,7 @@ final class LspCoordinator {
         Map<String, Set<Object>> due = new LinkedHashMap<>(pendingRefreshes);
         pendingRefreshes.clear();
         Set<Object> capabilityOrigins = due.remove(CAPABILITIES);
+        springBoot.inlayHintsRefreshed(due.get("inlayHints")); // a pom's upgrade offer, from its companion
         EditorBuffer active = host.activeBuffer();
         boolean[] activeGated = {false};
         host.forEachBuffer(buffer -> {
@@ -2171,7 +2230,8 @@ final class LspCoordinator {
             // application.properties or .yml for the Spring Boot server's.
             if (serverId.equals(serverIdForBuffer(b))
                     || (pomServer && isPomBuffer(b))
-                    || (springServer && (isSpringBootConfigName(b) || "java".equals(b.getLanguage())))) {
+                    || (springServer
+                            && (isSpringBootConfigName(b) || isPomBuffer(b) || "java".equals(b.getLanguage())))) {
                 syncBufferWhenShown(b);
             }
         });
@@ -2251,8 +2311,7 @@ final class LspCoordinator {
     @Nullable
     Boolean springBootProjectKnownForTest(EditorBuffer b) {
         Path p = lspPath(b);
-        Path folder = p == null ? null : p.toAbsolutePath().normalize().getParent();
-        return folder == null ? null : springBootFolders.get(folder);
+        return p == null ? null : springBoot.knownProject(p);
     }
 
     /**
@@ -3233,6 +3292,11 @@ final class LspCoordinator {
      */
     void showSpringBootLenses(Path file, List<SpringBootLenses.Lens> lenses) {
         lensLayers.setLive(file, lenses);
+        redrawLenses(file);
+    }
+
+    /** Draws {@code file}'s lenses again in each tab showing it: one of their layers changed. */
+    private void redrawLenses(Path file) {
         Path key = CodeLensLayers.key(file);
         host.forEachBuffer(b -> {
             Path p = lspPath(b);
@@ -3269,6 +3333,10 @@ final class LspCoordinator {
 
     /** Puts the caret on the declaration's name and runs the navigation the lens stands for. */
     private void openCodeLens(EditorBuffer buffer, int line, EditorBuffer.CodeLens lens) {
+        if (buffer == host.activeBuffer() && lens.token() instanceof SpringBootUpgrade.Lens offer) {
+            springBoot.open(buffer, offer); // the Spring Boot upgrade on a pom, or its release notes
+            return;
+        }
         if (buffer == host.activeBuffer() && lens.token() instanceof SpringBootLenses.Lens live) {
             // a Spring Boot live note: the running app's URL opens, a bean's wiring shows in its hover
             if (live.action() == SpringBootLenses.Action.OPEN_URL && live.url() != null) {
@@ -3548,7 +3616,7 @@ final class LspCoordinator {
                 lspManager.openDocument(path, root, routeLanguageId(buffer, serverId), buffer.text());
                 correctPlainFolderSourceRoot(buffer, path); // queued until the server is up (C6)
             }
-            syncSpringBootCompanion(buffer, path, serverId);
+            springBoot.syncCompanion(buffer, path, serverId);
             buffer.setLspActive(true);
             // Push the server's completion trigger characters + request initial pull diagnostics. Both are
             // no-ops until the server's initialize completes (then onServerStatus "ready" refreshes them),
@@ -3915,86 +3983,15 @@ final class LspCoordinator {
                 : buffer.getLanguage();
     }
 
-    /**
-     * Opens a Spring Boot project's Java file on the Spring Boot server too, as jdtls's <i>companion</i>
-     * ({@code lsp.LspCompanions}): its completion in {@code @Value("${…}")}, its bean and request-mapping symbols and
-     * its checks join jdtls's. Only when the file is on jdtls, the Spring Boot server is switched on and installed,
-     * the project uses Spring Boot, the folder is trusted and the file is on this machine; closed again when that
-     * stops being so. Whether the project uses Spring Boot is looked for off the FX thread: the buffer syncs again
-     * when that lands.
-     */
-    private void syncSpringBootCompanion(EditorBuffer buffer, Path path, String serverId) {
-        String spring = SpringBootServer.SERVER_ID;
-        if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
-            return; // not a Java file's primary: a pom, a properties file, … never get one
-        }
-        Path folder = path.toAbsolutePath().getParent();
-        boolean wanted = folder != null
-                && serverEnabled(spring)
-                && Boolean.TRUE.equals(serverAvailable.get(spring))
-                && ExecTargets.runsHere(path)
-                && Boolean.TRUE.equals(springBootProject(buffer, path))
-                && folderTrusted(folder);
-        if (wanted && !lspManager.hasCompanion(path)) {
-            // The Java file's own root: Spring Boot's markers are jdtls's, so the project's configuration files are
-            // served by the same Spring Boot server.
-            lspManager.openCompanion(
-                    path,
-                    lspRootFor(buffer, LspServerRegistry.JAVA_SERVER_ID),
-                    SpringBootServer.JAVA_LANGUAGE_ID,
-                    buffer.text());
-        } else if (!wanted && lspManager.hasCompanion(path)) {
-            lspManager.closeCompanion(path);
-        }
-    }
-
-    /** Whether each folder holding a Spring Boot configuration file is in a Spring Boot project, once known. */
-    private final Map<Path, Boolean> springBootFolders = new ConcurrentHashMap<>();
-
-    /** The folders whose answer for {@link #springBootFolders} is being looked for. */
-    private final Set<Path> springBootLookups = ConcurrentHashMap.newKeySet();
-
-    /**
-     * Whether {@code file} (a Spring Boot configuration file's name) is in a Spring Boot project, or null while
-     * that is being looked for. Reading its build files happens off the FX thread (PERF-01, Pauta 6.2.0); the
-     * buffer syncs again, and the install banner is looked at again, when the answer lands. Asked once per folder.
-     */
+    /** Whether {@code file} is in a Spring Boot project, or null while that is being looked for. */
     @Nullable
     Boolean springBootProject(EditorBuffer buffer, Path file) {
-        Path folder = file.toAbsolutePath().normalize().getParent();
-        if (folder == null) {
-            return false;
-        }
-        Boolean known = springBootFolders.get(folder);
-        if (known != null || !springBootLookups.add(folder)) {
-            return known;
-        }
-        workspaceExecutor.execute(() -> {
-            boolean boot = SpringBoot.inSpringBootProject(file);
-            Platform.runLater(() -> {
-                springBootFolders.put(folder, boot);
-                springBootLookups.remove(folder);
-                if (!buffer.isDisposed() && file.equals(lspPath(buffer))) {
-                    syncBuffer(buffer);
-                    ops.onDetectionSettled(); // the Spring Boot server's install offer may apply now
-                }
-            });
-        });
-        return null;
+        return springBoot.project(buffer, file);
     }
 
-    /**
-     * Whether {@code buffer} is a Spring Boot configuration file of a Spring Boot project, as far as it is known
-     * now: false while that is still being looked for. The install banner's question.
-     */
+    /** Whether {@code buffer} is a Spring Boot configuration file of a Spring Boot project, as far as known now. */
     boolean isSpringBootConfig(EditorBuffer buffer) {
-        Path p = lspPath(buffer);
-        if (p == null
-                || p.getFileName() == null
-                || !SpringBootServer.isConfigFile(p.getFileName().toString())) {
-            return false;
-        }
-        return Boolean.TRUE.equals(springBootProject(buffer, p));
+        return springBoot.isConfig(buffer);
     }
 
     /**
@@ -5465,6 +5462,7 @@ final class LspCoordinator {
                 ops.onTypingPause(buffer);
                 if (buffer == host.activeBuffer()) popups.refreshSignatureHelpIfShowing();
                 requestFoldingRanges(buffer); // #738 — rides the same debounce, no extra pulse
+                springBoot.edited(buffer, path); // a pom's Spring Boot upgrade offer follows its text
             }
         });
         // Semantic tokens re-request (fired on the same debounce as didChange + on scroll-settle).

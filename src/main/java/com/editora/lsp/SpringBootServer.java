@@ -35,6 +35,13 @@ public final class SpringBootServer {
      */
     public static final String JAVA_LANGUAGE_ID = "spring-boot-java";
 
+    /**
+     * The route id a Spring Boot project's {@code pom.xml} is opened under on the Spring Boot server, as the companion
+     * of lemminx: the server offers the Spring Boot patch upgrade on it ({@link SpringBootUpgrade}). It is sent
+     * {@code xml}.
+     */
+    public static final String POM_LANGUAGE_ID = "spring-boot-pom";
+
     /** The route (and protocol) language id of a Spring Boot {@code .yml} or {@code .yaml} file. */
     public static final String YAML_LANGUAGE_ID = "spring-boot-properties-yaml";
 

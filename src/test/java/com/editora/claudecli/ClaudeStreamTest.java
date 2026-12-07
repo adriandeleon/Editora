@@ -1,0 +1,223 @@
+package com.editora.claudecli;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link ClaudeStream} against output recorded from a real {@code claude -p} run (Claude Code 2.1.337, driven as
+ * {@link ClaudeCodeAgent} drives it; {@code scripts/claude-cli-fixtures} records and sanitizes them). The signed-out
+ * fixture is the one exception: it is written by hand from the CLI's "Not logged in · Please run /login" message,
+ * because a signed-out run cannot be recorded where these were.
+ */
+class ClaudeStreamTest {
+
+    private final ObjectMapper m = new ObjectMapper();
+
+    /** The events of the lines the CLI wrote in {@code fixture}. */
+    static List<ClaudeStream.Event> events(ObjectMapper m, String fixture) throws IOException {
+        List<ClaudeStream.Event> out = new ArrayList<>();
+        for (String raw : Files.readAllLines(FakeClaudeCli.fixturePath(fixture), StandardCharsets.UTF_8)) {
+            if (raw.isBlank()) {
+                continue;
+            }
+            JsonNode rec = m.readTree(raw);
+            if (rec.path("dir").asText().equals("out")) {
+                ClaudeStream.Event e = ClaudeStream.parse(m, rec.path("line").toString());
+                assertNotNull(e, "every line the CLI wrote is an event: " + raw);
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static <T> List<T> only(List<ClaudeStream.Event> events, Class<T> type) {
+        return events.stream().filter(type::isInstance).map(type::cast).toList();
+    }
+
+    @Test
+    void aTextTurnStreamsItsAnswerAndEndsWithASuccessfulResult() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "text.jsonl");
+
+        ClaudeStream.Init init = only(events, ClaudeStream.Init.class).get(0);
+        assertFalse(init.sessionId().isBlank());
+        assertEquals("claude-haiku-5-5", init.model());
+        assertEquals("default", init.permissionMode());
+
+        String streamed = only(events, ClaudeStream.Delta.class).stream()
+                .filter(d -> !d.thinking())
+                .map(ClaudeStream.Delta::text)
+                .reduce("", String::concat);
+        assertEquals("Hello from Claude", streamed);
+        ClaudeStream.Assistant whole =
+                only(events, ClaudeStream.Assistant.class).get(0);
+        assertEquals(List.of(new ClaudeStream.Text("Hello from Claude")), whole.blocks());
+
+        ClaudeStream.Result result = only(events, ClaudeStream.Result.class).get(0);
+        assertEquals("success", result.subtype());
+        assertFalse(result.isError());
+        assertFalse(result.interrupted());
+        assertFalse(result.signedOut());
+        assertEquals(init.sessionId(), result.sessionId());
+        assertTrue(result.usage().outputTokens() > 0);
+
+        ClaudeStream.ControlResponse initialize =
+                only(events, ClaudeStream.ControlResponse.class).get(0);
+        assertTrue(initialize.ok());
+        assertEquals("editora-1", initialize.requestId());
+        assertTrue(initialize.response().path("models").size() > 1, "initialize lists the models");
+        assertTrue(only(events, ClaudeStream.MessageUsage.class).stream()
+                .anyMatch(u -> u.usage().promptTokens() > 0));
+    }
+
+    @Test
+    void anEditAsksTheHookThenThePermissionAndReportsItsResult() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "edit-ask.jsonl");
+        List<ClaudeStream.ControlRequest> asks = only(events, ClaudeStream.ControlRequest.class);
+        assertEquals(
+                List.of("hook_callback", "can_use_tool"),
+                asks.stream().map(ClaudeStream.ControlRequest::subtype).toList(),
+                "the PreToolUse hook runs before the permission prompt");
+
+        JsonNode hook = asks.get(0).request();
+        assertEquals(ClaudeStream.BEFORE_WRITE_HOOK, hook.path("callback_id").asText());
+        assertEquals("Edit", hook.path("input").path("tool_name").asText());
+        assertEquals(
+                "${CWD}/note.txt",
+                hook.path("input").path("tool_input").path("file_path").asText());
+
+        JsonNode permission = asks.get(1).request();
+        assertEquals("Edit", permission.path("tool_name").asText());
+        assertEquals("hello", permission.path("input").path("old_string").asText());
+        assertEquals("goodbye", permission.path("input").path("new_string").asText());
+        assertFalse(permission.path("tool_use_id").asText().isBlank());
+
+        ClaudeStream.ToolUse use = only(events, ClaudeStream.Assistant.class).stream()
+                .flatMap(a -> a.blocks().stream())
+                .filter(ClaudeStream.ToolUse.class::isInstance)
+                .map(ClaudeStream.ToolUse.class::cast)
+                .filter(u -> u.name().equals("Edit"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(permission.path("tool_use_id").asText(), use.id());
+        ClaudeStream.ToolResult result = only(events, ClaudeStream.ToolResults.class).stream()
+                .flatMap(r -> r.results().stream())
+                .filter(r -> r.toolUseId().equals(use.id()))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(result.error());
+        assertEquals("success", only(events, ClaudeStream.Result.class).get(0).subtype());
+    }
+
+    @Test
+    void anInterruptedTurnEndsWithAnAbortedResult() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "interrupt.jsonl");
+        ClaudeStream.Result result = only(events, ClaudeStream.Result.class).get(0);
+        assertTrue(result.isError());
+        assertEquals("error_during_execution", result.subtype());
+        assertTrue(result.interrupted());
+        assertTrue(
+                only(events, ClaudeStream.ControlResponse.class).stream()
+                        .anyMatch(r -> r.requestId().equals("editora-2") && r.ok()),
+                "the interrupt is answered");
+    }
+
+    @Test
+    void aSignedOutCliSaysSoInAResult() throws IOException {
+        List<ClaudeStream.Event> events = events(m, "signed-out.jsonl");
+        ClaudeStream.Result result = only(events, ClaudeStream.Result.class).get(0);
+        assertTrue(result.signedOut());
+        ClaudeStream.Assistant own = only(events, ClaudeStream.Assistant.class).get(0);
+        assertEquals("<synthetic>", own.model());
+    }
+
+    @Test
+    void signInFailuresAreRecognized() {
+        assertTrue(ClaudeStream.looksSignedOut("Invalid API key · Please run /login"));
+        assertTrue(ClaudeStream.looksSignedOut("OAuth token has expired. Please obtain a new token"));
+        assertTrue(ClaudeStream.looksSignedOut("API Error: 401 {\"type\":\"authentication_error\"}"));
+        assertFalse(ClaudeStream.looksSignedOut("The login form now validates the password."));
+        assertTrue(
+                new ClaudeStream.Result("success", false, "", "s", "", 401, ClaudeStream.Usage.NONE, List.of())
+                        .signedOut(),
+                "a 401 from the API");
+    }
+
+    @Test
+    void linesThatAreNotJsonObjectsAreSkippedAndUnknownOnesIgnored() {
+        assertNull(ClaudeStream.parse(m, "npm WARN something"));
+        assertNull(ClaudeStream.parse(m, "[1,2]"));
+        assertInstanceOf(ClaudeStream.Ignored.class, ClaudeStream.parse(m, "{\"type\":\"rate_limit_event\"}"));
+        assertInstanceOf(
+                ClaudeStream.Ignored.class, ClaudeStream.parse(m, "{\"type\":\"system\",\"subtype\":\"status\"}"));
+    }
+
+    @Test
+    void whatEditoraWritesHasTheShapeTheCliReads() throws IOException {
+        JsonNode user = m.readTree(ClaudeStream.userMessage(m, "Hi"));
+        assertEquals("user", user.path("type").asText());
+        assertEquals(
+                "Hi", user.path("message").path("content").get(0).path("text").asText());
+
+        JsonNode init = m.readTree(ClaudeStream.controlRequest(m, "editora-1", ClaudeStream.initialize(m)));
+        assertEquals("editora-1", init.path("request_id").asText());
+        JsonNode hook = init.path("request").path("hooks").path("PreToolUse").get(0);
+        assertEquals("Edit|MultiEdit|Write|NotebookEdit", hook.path("matcher").asText());
+        assertEquals(
+                ClaudeStream.BEFORE_WRITE_HOOK,
+                hook.path("hookCallbackIds").get(0).asText());
+
+        JsonNode ok = m.readTree(ClaudeStream.controlSuccess(m, "r1", ClaudeStream.hookAnswer(m, null)));
+        assertEquals("success", ok.path("response").path("subtype").asText());
+        assertEquals("r1", ok.path("response").path("request_id").asText());
+        assertTrue(ok.path("response").path("response").path("continue").asBoolean());
+        assertTrue(
+                ok.path("response").path("response").path("hookSpecificOutput").isMissingNode());
+
+        JsonNode refused = ClaudeStream.hookAnswer(m, "no copy");
+        assertEquals(
+                "deny",
+                refused.path("hookSpecificOutput").path("permissionDecision").asText());
+        assertEquals(
+                "no copy",
+                refused.path("hookSpecificOutput")
+                        .path("permissionDecisionReason")
+                        .asText());
+
+        JsonNode err = m.readTree(ClaudeStream.controlError(m, "r2", "nope"));
+        assertEquals("error", err.path("response").path("subtype").asText());
+        assertEquals("nope", err.path("response").path("error").asText());
+    }
+
+    @Test
+    void alwaysAllowRulesAreKeptForTheSessionOnly() throws IOException {
+        JsonNode suggestions =
+                m.readTree("[{\"type\":\"addRules\",\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"ls\"}],"
+                        + "\"behavior\":\"allow\",\"destination\":\"localSettings\"}]");
+        JsonNode rules = ClaudeStream.sessionRules(m, suggestions);
+        assertNotNull(rules);
+        assertEquals("session", rules.get(0).path("destination").asText());
+        assertEquals("localSettings", suggestions.get(0).path("destination").asText(), "the input is not changed");
+        JsonNode allow = ClaudeStream.allow(m, m.readTree("{\"command\":\"ls\"}"), rules);
+        assertEquals("allow", allow.path("behavior").asText());
+        assertEquals("ls", allow.path("updatedInput").path("command").asText());
+        assertEquals(1, allow.path("updatedPermissions").size());
+        assertNull(ClaudeStream.sessionRules(m, m.readTree("[]")));
+        JsonNode deny = ClaudeStream.deny(m, "no", true);
+        assertEquals("deny", deny.path("behavior").asText());
+        assertTrue(deny.path("interrupt").asBoolean());
+    }
+}

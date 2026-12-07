@@ -91,6 +91,9 @@ final class WindowChromeCoordinator {
 
         List<BuildCoordinator> buildCoordinators();
 
+        /** Runs {@code work} with the menu's enablement refreshed once at the end, not at every change inside. */
+        void holdingMenuEnablement(Runnable work);
+
         SearchEverywherePopup.Ops searchEverywhereOps();
 
         IndexCoordinator indexCoordinator();
@@ -270,7 +273,8 @@ final class WindowChromeCoordinator {
         // Each build-tool button's visibility otherwise follows marker-file detection (BuildCoordinator), not
         // this unconditional show/hide — re-derive it from the cached detection now that isEnabled() (which
         // folds in !simpleModeActive()) may have changed, rather than forcing it shown.
-        host.buildCoordinators().forEach(BuildCoordinator::reapplyVisibility);
+        // Each one refreshes the menu's enablement: once, after them all.
+        host.holdingMenuEnablement(() -> host.buildCoordinators().forEach(BuildCoordinator::reapplyVisibility));
         collapseToolbarSeparators();
         // The toolbar button reads as "on" while the mode is, like the find/palette/split toggles — Simple
         // mode is a state you are IN, and its own button is the most likely way back out, so it must not look

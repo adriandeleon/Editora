@@ -1,0 +1,6 @@
+{"dir":"in","line":{"type":"control_request","request_id":"editora-1","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":"Edit|MultiEdit|Write|NotebookEdit","hookCallbackIds":["editora_before_write"]}]}}}}
+{"dir":"out","line":{"type":"control_response","response":{"subtype":"success","request_id":"editora-1","response":{"commands":[],"models":[]}}}}
+{"dir":"in","line":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Hi"}]}}}
+{"dir":"out","line":{"type":"system","subtype":"init","cwd":"${CWD}","session_id":"5d0c8f2e-6a54-4f53-9e0e-0b7a2f0c1a11","tools":["Read"],"mcp_servers":[],"model":"claude-sonnet-5-5","permissionMode":"default","apiKeySource":"none"}}
+{"dir":"out","line":{"type":"assistant","message":{"id":"synthetic-1","model":"<synthetic>","role":"assistant","type":"message","content":[{"type":"text","text":"Not logged in · Please run /login"}]},"parent_tool_use_id":null,"session_id":"5d0c8f2e-6a54-4f53-9e0e-0b7a2f0c1a11"}}
+{"dir":"out","line":{"type":"result","subtype":"success","is_error":true,"duration_ms":12,"num_turns":1,"result":"Not logged in · Please run /login","session_id":"5d0c8f2e-6a54-4f53-9e0e-0b7a2f0c1a11","total_cost_usd":0,"usage":{"input_tokens":0,"output_tokens":0}}}

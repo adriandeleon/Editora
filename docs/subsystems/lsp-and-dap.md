@@ -90,8 +90,14 @@ the document's open (under the route id's protocol id), changes, saves and close
 
 Everything else (definition, references, rename, code actions, formatting, the outline, semantic tokens, inlay
 hints, code lenses) is the primary's alone. A companion counts as a document of its session for idle eviction and is
-dropped wherever its session is. The one user is the Spring Boot server for a Spring Boot project's `.java` files
-(route id `spring-boot-java`, sent as `java`), attached by `LspCoordinator.syncSpringBootCompanion` on every sync.
+dropped wherever its session is. The one user is the Spring Boot server, for a Spring Boot project's `.java` files
+(route id `spring-boot-java`, sent as `java`) and its `pom.xml` (route id `spring-boot-pom`, sent as `xml`), attached
+by `LspSpringBoot.syncCompanion` on every sync. `LspManager.companionRequest` and `companionCommand` ask the companion
+alone: the pom's inlay hints, where the server offers the Spring Boot patch upgrade, and the upgrade command, whose
+`workspace/applyEdit` is held for review (`LspManager.EditReview`, kept per session in `LspCodeActions.reviews`, taken by
+the first edit that comes): shown as a diff, applied only when accepted. A companion counts its own versions of the
+document, so a reviewed edit is checked against the text it was computed for, not the primary's version
+(`LspCodeActions.guardedByText`).
 
 ### One session per `(serverId, root)`
 
@@ -926,7 +932,11 @@ The Spring Boot server's live notes on a Java file (`sts/highlight`, pushed whil
 not answered to `textDocument/codeLens`) arrive through `LanguageServerSession.stsHighlight` and
 `LspClientUi.springBootLenses`; `LspCoordinator.setLenses` draws them with the requested lenses, whether or not
 `Settings.codeLens` is on, and a click opens the note's URL or shows the hover at its position
-(`SpringBootLenses`). Each push replaces the file's notes.
+(`SpringBootLenses`). Each push replaces the file's notes. A third layer of `ui/CodeLensLayers` holds the Spring Boot
+server's upgrade offer on a pom (`LspSpringBoot`, from the companion's inlay hints, asked when the companion opens, at
+each typing pause and on an inlay-hint refresh); a click asks the server for the upgrade and opens its edit in a
+review tab (`LspCoordinator.Ops.reviewEdit`, a `ProposalPane` without the agent's reason field, with a link to the
+release notes).
 The fork's inlay labels are mouse-transparent, so `BufferInlays.installCodeLensClick` finds the lens
 under the pointer by its bounds and sets the hover pseudo-class (`lens-hover`) and hand cursor itself; a
 test that fires a click must pick the area, not the label.

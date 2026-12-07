@@ -2066,7 +2066,8 @@ final class DoctorCoordinator {
                 "copilot", s.getCopilotAgentCommand(),
                 "codex", s.getCodexAgentCommand(),
                 "qwen", s.getQwenAgentCommand(),
-                "opencode", s.getOpencodeAgentCommand());
+                "opencode", s.getOpencodeAgentCommand(),
+                "claude-cli", s.getClaudeCliAgentCommand());
     }
 
     private static List<String> withArgs(List<String> base, String... args) {

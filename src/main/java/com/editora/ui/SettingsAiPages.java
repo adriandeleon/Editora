@@ -453,6 +453,7 @@ final class SettingsAiPages {
             String setup = switch (a.id()) {
                 case "codex" -> "settings.agent.codexHint";
                 case "lmstudio" -> "settings.agent.lmstudioHint";
+                case "claude-cli" -> "settings.agent.claudeCliHint";
                 default -> null;
             };
             if (setup != null) {
@@ -593,6 +594,14 @@ final class SettingsAiPages {
                         "agent claude code acp command executable path",
                         s::setAgentCommand,
                         s::getAgentCommand),
+                new AgentClientUi(
+                        "claude-cli",
+                        "Claude Code CLI",
+                        AcpAgentRegistry.defaultCommandFor("claude-cli"),
+                        "settings.agent.command.claude-cli",
+                        "agent claude code cli subscription plan pro max login program executable path",
+                        s::setClaudeCliAgentCommand,
+                        s::getClaudeCliAgentCommand),
                 new AgentClientUi(
                         "gemini",
                         "Gemini CLI",

@@ -1,0 +1,172 @@
+package com.editora.claudecli;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** {@link ClaudeCli} and {@link ClaudeEdits}: finding the program, its command line, its environment; diffs. */
+class ClaudeCliTest {
+
+    private static final String SEP = java.io.File.separator;
+
+    private static Path p(String... parts) {
+        return Path.of(String.join(SEP, parts));
+    }
+
+    @Test
+    void theProgramIsFoundOnThePathFirst() {
+        Path onPath = p("", "usr", "bin", "claude");
+        Path local = p("", "home", "u", ".local", "bin", "claude");
+        Set<Path> files = Set.of(onPath, local);
+        assertEquals(
+                onPath,
+                ClaudeCli.locate(
+                        List.of(),
+                        p("", "usr", "bin") + java.io.File.pathSeparator + p("", "opt"),
+                        Map.of(),
+                        p("", "home", "u"),
+                        false,
+                        files::contains));
+    }
+
+    @Test
+    void aGuiLaunchedEditorWithoutThePathFindsTheInstallersPlaces() {
+        Path local = p("", "home", "u", ".local", "bin", "claude");
+        Path legacy = p("", "home", "u", ".claude", "local", "claude");
+        assertEquals(
+                local,
+                ClaudeCli.locate(List.of(), "", Map.of(), p("", "home", "u"), false, Set.of(local, legacy)::contains));
+        assertEquals(
+                legacy,
+                ClaudeCli.locate(List.of(), null, Map.of(), p("", "home", "u"), false, Set.of(legacy)::contains));
+        assertNull(ClaudeCli.locate(List.of(), null, Map.of(), p("", "home", "u"), false, f -> false));
+    }
+
+    @Test
+    void onWindowsTheExeAndNpmsCmdAreFoundNeverTheShim() {
+        Path exe = p("C:", "Users", "u", ".local", "bin", "claude.exe");
+        Path cmd = p("C:", "Users", "u", "AppData", "Roaming", "npm", "claude.cmd");
+        Path shim = p("C:", "Users", "u", "AppData", "Roaming", "npm", "claude");
+        Map<String, String> env =
+                Map.of("APPDATA", p("C:", "Users", "u", "AppData", "Roaming").toString());
+        assertEquals(
+                cmd, ClaudeCli.locate(List.of(), null, env, p("C:", "Users", "u"), true, Set.of(cmd, shim)::contains));
+        assertEquals(
+                exe, ClaudeCli.locate(List.of(), null, env, p("C:", "Users", "u"), true, Set.of(exe, cmd)::contains));
+    }
+
+    @Test
+    void theSettingsCommandIsTakenAsAPathOrAName() {
+        Path mine = p("", "opt", "tools", "claude");
+        assertEquals(
+                mine, ClaudeCli.locate(List.of(mine.toString()), null, Map.of(), null, false, Set.of(mine)::contains));
+        assertNull(
+                ClaudeCli.locate(List.of(mine.toString()), null, Map.of(), null, false, f -> false),
+                "a path that is not there is not replaced by another claude");
+        Path named = p("", "usr", "bin", "claude-beta");
+        assertEquals(
+                named,
+                ClaudeCli.locate(
+                        List.of("claude-beta"),
+                        p("", "usr", "bin").toString(),
+                        Map.of(),
+                        null,
+                        false,
+                        Set.of(named)::contains));
+    }
+
+    @Test
+    void theCommandLineSpeaksStreamJsonAndLetsEditoraAnswer() {
+        Path bin = p("", "usr", "bin", "claude");
+        List<String> argv = ClaudeCli.command(
+                bin,
+                List.of("--debug"),
+                new ClaudeCli.Launch("sid-1", false, ClaudeCli.Mode.EDIT, "opus", "/tmp/mcp.json"),
+                false);
+        assertEquals(bin.toString(), argv.get(0));
+        assertEquals("--debug", argv.get(1), "the setting's own arguments come first");
+        String line = String.join(" ", argv);
+        assertTrue(line.contains("-p --input-format stream-json --output-format stream-json --verbose"), line);
+        assertTrue(line.contains("--include-partial-messages"), line);
+        assertTrue(line.contains("--permission-prompt-tool stdio"), line);
+        assertTrue(line.contains("--permission-mode acceptEdits"), line);
+        assertTrue(line.contains("--disallowed-tools AskUserQuestion"), line);
+        assertTrue(line.contains("--session-id sid-1"), line);
+        assertTrue(line.contains("--model opus"), line);
+        assertTrue(line.contains("--mcp-config /tmp/mcp.json"), line);
+
+        List<String> resumed = ClaudeCli.command(
+                bin, List.of(), new ClaudeCli.Launch("sid-1", true, ClaudeCli.Mode.PLAN, "", null), false);
+        String again = String.join(" ", resumed);
+        assertTrue(again.contains("--resume sid-1"), again);
+        assertFalse(again.contains("--session-id"), again);
+        assertFalse(again.contains("--model"), "a blank model leaves the CLI's default");
+        assertFalse(again.contains("--mcp-config"), again);
+        assertTrue(again.contains("--permission-mode plan"), again);
+
+        List<String> windows = ClaudeCli.command(
+                Path.of("C:\\npm\\claude.cmd"),
+                List.of(),
+                new ClaudeCli.Launch("s", false, ClaudeCli.Mode.ASK, "", null),
+                true);
+        assertEquals(List.of("cmd.exe", "/c", "C:\\npm\\claude.cmd"), windows.subList(0, 3));
+    }
+
+    @Test
+    void theEnvironmentLosesApiKeysAndNestingMarkersOnly() {
+        Map<String, String> env = new HashMap<>(Map.of(
+                "ANTHROPIC_API_KEY", "sk-ant",
+                "ANTHROPIC_AUTH_TOKEN", "t",
+                "ANTHROPIC_BASE_URL", "https://proxy",
+                "CLAUDECODE", "1",
+                "CLAUDE_CODE_USE_BEDROCK", "1",
+                "CLAUDE_CONFIG_DIR", "/home/u/.claude-work",
+                "PATH", "/usr/bin",
+                "HOME", "/home/u"));
+        ClaudeCli.scrub(env);
+        assertEquals(Set.of("CLAUDE_CONFIG_DIR", "PATH", "HOME"), env.keySet());
+    }
+
+    @Test
+    void modesMapToTheClisPermissionModes() {
+        assertEquals("default", ClaudeCli.Mode.ASK.cliMode);
+        assertEquals("acceptEdits", ClaudeCli.Mode.EDIT.cliMode);
+        assertEquals("plan", ClaudeCli.Mode.PLAN.cliMode);
+        assertEquals(ClaudeCli.Mode.EDIT, ClaudeCli.Mode.from("acceptEdits"));
+        assertEquals(ClaudeCli.Mode.ASK, ClaudeCli.Mode.from("ask"));
+        assertNull(ClaudeCli.Mode.from("bypassPermissions"));
+    }
+
+    @Test
+    void anEditsResultIsWorkedOutForThePermissionDiff() throws Exception {
+        ObjectMapper m = new ObjectMapper();
+        assertEquals(
+                "goodbye world\n",
+                ClaudeEdits.after(
+                        "Edit", m.readTree("{\"old_string\":\"hello\",\"new_string\":\"goodbye\"}"), "hello world\n"));
+        assertEquals(
+                "b b",
+                ClaudeEdits.after(
+                        "Edit", m.readTree("{\"old_string\":\"a\",\"new_string\":\"b\",\"replace_all\":true}"), "a a"));
+        assertNull(ClaudeEdits.after("Edit", m.readTree("{\"old_string\":\"zz\",\"new_string\":\"b\"}"), "a"));
+        assertEquals(
+                "x2 y2",
+                ClaudeEdits.after(
+                        "MultiEdit",
+                        m.readTree("{\"edits\":[{\"old_string\":\"x\",\"new_string\":\"x2\"},"
+                                + "{\"old_string\":\"y\",\"new_string\":\"y2\"}]}"),
+                        "x y"));
+        assertEquals("new", ClaudeEdits.after("Write", m.readTree("{\"content\":\"new\"}"), null));
+        assertNull(ClaudeEdits.after("NotebookEdit", m.readTree("{}"), "{}"));
+    }
+}
