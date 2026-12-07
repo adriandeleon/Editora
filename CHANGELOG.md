@@ -46,7 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
   class makes one; running one without the actuator says there will be no live data.
   While it runs, the Spring Boot tool window's new **Running app** tab shows the app's live request mappings (with
-  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone.
+  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone Its Java files
+  show live notes after their lines: what a bean is wired to (click for the running app's hover) and a request
+  mapping's URL in the running app (click to open it).
 
 - **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
   mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server

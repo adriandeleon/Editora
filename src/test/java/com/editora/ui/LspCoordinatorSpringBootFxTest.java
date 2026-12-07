@@ -62,6 +62,21 @@ class LspCoordinatorSpringBootFxTest {
         public void forEachBuffer(Consumer<EditorBuffer> action) {
             new ArrayList<>(buffers).forEach(action);
         }
+
+        @Nullable
+        EditorBuffer active;
+
+        final List<String> opened = new ArrayList<>();
+
+        @Override
+        public @Nullable EditorBuffer activeBuffer() {
+            return active;
+        }
+
+        @Override
+        public void openExternalUrl(String url) {
+            opened.add(url);
+        }
     }
 
     private static final class FakeOps extends LspOpsStub {
@@ -268,5 +283,34 @@ class LspCoordinatorSpringBootFxTest {
         assertNull(
                 fx(() -> coordinator.springBootProjectKnownForTest(java)),
                 "no build file read for a Java file while the server is not installed");
+    }
+
+    @Test
+    void theSpringBootServersLiveNotesAreDrawnAndAUrlOneOpensTheRunningApp() throws Exception {
+        EditorBuffer java = javaFile("shop", BOOT_POM);
+        FxTestSupport.runOnFx(() -> host.active = java);
+        Path file = java.getPath();
+        var url = new com.editora.lsp.SpringBootLenses.Lens(
+                1,
+                0,
+                "http://127.0.0.1:8080/orders",
+                com.editora.lsp.SpringBootLenses.Action.OPEN_URL,
+                "http://127.0.0.1:8080/orders");
+        var wiring = new com.editora.lsp.SpringBootLenses.Lens(
+                0, 0, "→ OrderController", com.editora.lsp.SpringBootLenses.Action.HOVER, null);
+
+        FxTestSupport.runOnFx(() -> coordinator.showSpringBootLenses(file, List.of(wiring, url)));
+        assertEquals(
+                List.of("→ OrderController"),
+                fx(() -> java.codeLensesOn(0).stream()
+                        .map(EditorBuffer.CodeLens::label)
+                        .toList()),
+                "drawn with code lenses off: they say what the running app says");
+        FxTestSupport.runOnFx(() -> java.activateCodeLens(1));
+        assertEquals(List.of("http://127.0.0.1:8080/orders"), host.opened);
+
+        FxTestSupport.runOnFx(() -> coordinator.showSpringBootLenses(file, List.of()));
+        assertTrue(
+                fx(() -> java.codeLensesOn(0).isEmpty() && java.codeLensesOn(1).isEmpty()), "the app stopped");
     }
 }

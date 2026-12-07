@@ -60,6 +60,16 @@ final class FxClientUi implements LspClientUi {
     }
 
     @Override
+    public void springBootLenses(Path file, List<SpringBootLenses.Lens> lenses) {
+        Platform.runLater(() -> {
+            LspClientUi ui = m.clientUi;
+            if (ui != null && !m.isClosed()) {
+                ui.springBootLenses(file, lenses);
+            }
+        });
+    }
+
+    @Override
     public boolean openExternal(String serverId, String url) {
         Platform.runLater(() -> {
             LspClientUi ui = m.clientUi;

@@ -903,6 +903,11 @@ settle; `EditorBuffer.setCodeLenses` draws each as an inlay after the end of its
 `editor/CodeLensShift` moves them with line edits until the next answer, and a click puts the caret on
 the declaration and runs Find References or Go to Implementation. A references lens always opens the
 References tool window — also for one reference (the command jumps straight there) and for none.
+The Spring Boot server's live notes on a Java file (`sts/highlight`, pushed while it is connected to a running app,
+not answered to `textDocument/codeLens`) arrive through `LanguageServerSession.stsHighlight` and
+`LspClientUi.springBootLenses`; `LspCoordinator.setLenses` draws them with the requested lenses, whether or not
+`Settings.codeLens` is on, and a click opens the note's URL or shows the hover at its position
+(`SpringBootLenses`). Each push replaces the file's notes.
 The fork's inlay labels are mouse-transparent, so `BufferInlays.installCodeLensClick` finds the lens
 under the pointer by its bounds and sets the hover pseudo-class (`lens-hover`) and hand cursor itself; a
 test that fires a click must pick the area, not the label.

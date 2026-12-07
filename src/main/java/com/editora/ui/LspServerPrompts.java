@@ -15,6 +15,7 @@ import javafx.stage.Modality;
 
 import com.editora.editor.UiZoom;
 import com.editora.lsp.LspClientUi;
+import com.editora.lsp.SpringBootLenses;
 import org.eclipse.lsp4j.MessageType;
 import org.jspecify.annotations.Nullable;
 
@@ -38,9 +39,26 @@ final class LspServerPrompts implements LspClientUi {
     private final Opener openAndGoto;
 
     LspServerPrompts(CoordinatorHost host, Function<String, String> serverLabel, Opener openAndGoto) {
+        this(host, serverLabel, openAndGoto, (file, lenses) -> {});
+    }
+
+    LspServerPrompts(
+            CoordinatorHost host,
+            Function<String, String> serverLabel,
+            Opener openAndGoto,
+            java.util.function.BiConsumer<Path, List<SpringBootLenses.Lens>> springBootLenses) {
         this.host = host;
         this.serverLabel = serverLabel;
         this.openAndGoto = openAndGoto;
+        this.springBootLenses = springBootLenses;
+    }
+
+    /** Where the Spring Boot server's live notes go: the window's code lenses. */
+    private final java.util.function.BiConsumer<Path, List<SpringBootLenses.Lens>> springBootLenses;
+
+    @Override
+    public void springBootLenses(Path file, List<SpringBootLenses.Lens> lenses) {
+        springBootLenses.accept(file, lenses);
     }
 
     @Override
