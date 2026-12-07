@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **New Spring Boot Project on your company's Initializr.** Set your company's own Spring Initializr in Settings →
+  Build Tools → Maven → **Spring Initializr URL** (or **Spring Boot: Set Initializr URL…**) and the wizard reads its
+  starters and defaults and makes the project with it; the form names the Initializr your choices go to. It takes an
+  https address (or http to this computer), a settings import leaves yours as it is, and an MCP client cannot change
+  it.
+
 - **AI Actions on your Claude plan.** AI Actions (Explain, Rewrite, Fix, commit messages and the rest) can use the
   **Claude Code CLI**: pick it as the provider in Settings → AI Actions and every action runs through the `claude`
   program you already signed in with `claude auth login`, no API key needed. It uses the AI Agent's Claude Code

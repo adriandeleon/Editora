@@ -154,7 +154,12 @@ From a read of the codebase (file:line are on master 9f383affd):
   made executable (a Java unzip drops the bit); opened as a project seeded with a `spring-boot` run configuration
   built by the project's own tool (`NewMavenProjectSession.openSpringBoot`). Decision 5 taken as recommended: the
   form says the choices go to start.spring.io. Left for later: a custom Initializr URL (a company's own), and *Add
-  starters* to an existing build. The File menu was at the height a 1024-pixel screen allows, so the three project
+  starters* to an existing build. **Custom Initializr URL built** (2026-12-07, branch
+  `feat/spring-boot-initializr-url`): setting `springInitializrUrl` (blank = start.spring.io, schema 207 → 208),
+  https only or http to loopback, edited in Settings → Build Tools → Maven and by *Spring Boot: Set Initializr
+  URL…*; the metadata is kept per URL, the form keeps the URL it was read from for its zip, and the privacy line,
+  status and errors name the Initializr's host. A security key: not imported from a settings zip, and the command
+  is refused to MCP clients (the project's wrapper runs). The File menu was at the height a 1024-pixel screen allows, so the three project
   creators moved into a **File → New Project** submenu.
 - **Boot upgrade lens built** (2026-12-06, branch `feat/spring-boot-upgrade`). Probed on the 2.4.0 jar: the offer
   is an inlay hint on a pom's parent `<version>` (*Upgrade to the Latest Patch*, `sts/upgrade/spring-boot-patch` with

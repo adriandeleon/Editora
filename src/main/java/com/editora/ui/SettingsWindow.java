@@ -422,6 +422,7 @@ public class SettingsWindow {
     private @Nullable ToolStatusRow jkitStatus;
 
     private TextField mavenArchetypeCatalogField;
+    private TextField springInitializrField;
     private final Map<BuildTool, Label> buildToolStatusLabels = new EnumMap<>(BuildTool.class);
     private CheckBox ripgrepCheck;
     private TextField encryptionGpgPathField;
@@ -1076,6 +1077,7 @@ public class SettingsWindow {
         jkitRow.link(tr("settings.jkit.doctor"), () -> runAppCommand("toolchain.jkit.doctor"));
         jkitRow.linkWhenMissing(tr("settings.jkit.get"), () -> runAppCommand("toolchain.jkit.website"));
         mavenArchetypeCatalogField = new TextField();
+        springInitializrField = new TextField();
         scopeUi = new ProjectScopeSettings(
                 this::projectScope, this::apply, this::isLoading, this::load, this::trustProject, () -> stage);
         scopeUi.setProjectName(projectName);
@@ -1507,6 +1509,19 @@ public class SettingsWindow {
                                 config.getSettings().getMavenArchetypeCatalogUrlRaw()),
                         now -> {
                             config.getSettings().setMavenArchetypeCatalogUrl(now);
+                            apply();
+                        });
+                springInitializrField.setPromptText(Settings.DEFAULT_SPRING_INITIALIZR);
+                springInitializrField.setId("settings-spring-initializr");
+                commitOnEnterOrBlur(
+                        springInitializrField,
+                        () -> shownOrBlank(
+                                springInitializrField,
+                                config.getSettings().getSpringInitializrUrl(),
+                                config.getSettings().getSpringInitializrUrlRaw()),
+                        now -> {
+                            config.getSettings().setSpringInitializrUrl(now);
+                            springInitializrField.setText(config.getSettings().getSpringInitializrUrl());
                             apply();
                         });
             }
@@ -3359,6 +3374,15 @@ public class SettingsWindow {
                                 tr("settings.maven.archetypeCatalog.hint"),
                                 mavenArchetypeCatalogField),
                         kw + " archetype catalog url new project wizard");
+                UiZoom.prefWidth(springInitializrField, PATH_FIELD_WIDTH + 120);
+                cardRow(
+                        c,
+                        Category.BUILD_TOOLS,
+                        settingRow(
+                                tr("settings.springBoot.initializrUrl"),
+                                tr("settings.springBoot.initializrUrl.hint"),
+                                springInitializrField),
+                        kw + " spring boot initializr start.spring.io url new project wizard company");
             }
         }
         return p;
@@ -4736,6 +4760,7 @@ public class SettingsWindow {
                     jkitPathField.setText(settings.getJkitPath());
                     JdkChoice.select(mavenJdkCombo, settings.getMavenJdkHome());
                     mavenArchetypeCatalogField.setText(settings.getMavenArchetypeCatalogUrl());
+                    springInitializrField.setText(settings.getSpringInitializrUrl());
                 }
             }
             refreshBuildToolStatus();

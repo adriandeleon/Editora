@@ -15,6 +15,7 @@ import java.util.zip.ZipOutputStream;
 import com.editora.build.BuildTool;
 import com.editora.build.SpringInitializr;
 import com.editora.command.KeymapManager;
+import com.editora.config.Settings;
 import com.editora.maven.GeneratedProject;
 import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
@@ -50,7 +51,13 @@ class SpringInitializrCoordinatorFxTest {
 
     private final List<String> statuses = new CopyOnWriteArrayList<>();
     private final List<URI> asked = new CopyOnWriteArrayList<>();
+    private final Settings settings = new Settings();
     private final CoordinatorHostStub host = new CoordinatorHostStub() {
+        @Override
+        public Settings settings() {
+            return settings;
+        }
+
         @Override
         public void setStatus(@Nullable String message) {
             statuses.add(String.valueOf(message));
@@ -229,6 +236,49 @@ class SpringInitializrCoordinatorFxTest {
     }
 
     @Test
+    void aCompanysOwnInitializrIsReadAndMakesTheProjectAndTheFormSaysSo() throws Exception {
+        SpringInitializrCoordinator.Form first = openForm();
+        assertEquals("start.spring.io", asked.get(0).getHost());
+
+        // Another Initializr set in Settings: the next wizard reads it, not the start.spring.io answer kept.
+        settings.setSpringInitializrUrl("https://start.acme.example:8443/initializr");
+        FxTestSupport.runOnFx(() -> coordinator.form = null);
+        SpringInitializrCoordinator.Form f = openForm();
+        assertTrue(f != first);
+        assertEquals(
+                URI.create("https://start.acme.example:8443/initializr/metadata/client"), asked.get(asked.size() - 1));
+        assertTrue(
+                statuses.contains(tr("status.springInitializr.loading", "start.acme.example:8443")),
+                statuses.toString());
+
+        // Set back while the form is open: the project still comes from the Initializr the form was read from.
+        settings.setSpringInitializrUrl("");
+        FxTestSupport.runOnFx(() -> f.name.setText("shop")); // what the fake Initializr's zip holds
+        Await.until(() -> fx(() -> f.valid.get()), "the form valid");
+        FxTestSupport.runOnFx(() -> f.accept.run());
+        Await.until(() -> ops.opened != null, "the project opened");
+        URI zip = asked.get(asked.size() - 1);
+        assertEquals("start.acme.example", zip.getHost());
+        assertEquals("/initializr/starter.zip", zip.getPath());
+        assertTrue(
+                statuses.contains(tr("status.springInitializr.creating", "shop", "start.acme.example:8443")),
+                statuses.toString());
+
+        int before = asked.size();
+        FxTestSupport.runOnFx(() -> coordinator.form = null);
+        openForm();
+        assertEquals(before + 1, asked.size(), "start.spring.io is read again: the answer kept was another's");
+        assertEquals("start.spring.io", asked.get(asked.size() - 1).getHost());
+    }
+
+    @Test
+    void anInitializrIsNamedByItsHost() {
+        assertEquals("start.spring.io", SpringInitializrCoordinator.hostOf("https://start.spring.io"));
+        assertEquals("localhost:8080", SpringInitializrCoordinator.hostOf("http://localhost:8080/x"));
+        assertEquals("not a url", SpringInitializrCoordinator.hostOf("not a url"));
+    }
+
+    @Test
     void aStarterNotForTheBootVersionChosenIsDropped() throws Exception {
         SpringInitializrCoordinator.Form f = openForm();
         chooseBoot(f, "4.0.10");
@@ -263,7 +313,7 @@ class SpringInitializrCoordinatorFxTest {
         offline = new IOException("Connection refused");
         FxTestSupport.runOnFx(() -> coordinator.newProject(null));
         Await.until(
-                () -> statuses.contains(tr("status.springInitializr.offline", "Connection refused")),
+                () -> statuses.contains(tr("status.springInitializr.offline", "Connection refused", "start.spring.io")),
                 "the error shown: " + statuses);
         assertNull(coordinator.form);
     }
@@ -298,6 +348,11 @@ class SpringInitializrCoordinatorFxTest {
                 coordinator = new SpringInitializrCoordinator(
                         new CoordinatorHostStub() {
                             @Override
+                            public Settings settings() {
+                                return settings;
+                            }
+
+                            @Override
                             public OverlayHost overlayHost() {
                                 return overlay;
                             }
@@ -318,7 +373,7 @@ class SpringInitializrCoordinatorFxTest {
                 }
                 return all.toString();
             });
-            assertTrue(text.contains(tr("dialog.springInitializr.privacy")), text);
+            assertTrue(text.contains(tr("dialog.springInitializr.privacy", "start.spring.io")), text);
             assertTrue(text.contains(tr("dialog.springInitializr.title")), text);
             FxTestSupport.runOnFx(() -> {
                 f.starters.requestFocus();
