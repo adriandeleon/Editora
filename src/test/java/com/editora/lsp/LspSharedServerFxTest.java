@@ -150,6 +150,41 @@ class LspSharedServerFxTest {
     }
 
     /**
+     * Regression (LSP/DAP review 2026-12-06, M1): changing the Java server's command (Settings, Set Server Command) in
+     * either window stopped the jdtls a debug session ran inside, killing the program. The stop now waits for the
+     * session to end, and the window hears both when it was put off and when it ran (to open its files again).
+     */
+    @Test
+    void aCommandChangeWaitsForTheDebugSessionInsideTheServer() throws Exception {
+        Path one = javaFile("A.java");
+        a.openDocument(one, root, "java", "class A {}");
+        b.openDocument(javaFile("B.java"), root, "java", "class B {}");
+        List<String> events = new CopyOnWriteArrayList<>();
+        b.setOnDeferredRestart(new LspManager.DeferredRestartListener() {
+            @Override
+            public void deferred(String serverId) {
+                events.add("deferred " + serverId);
+            }
+
+            @Override
+            public void restarted(String serverId) {
+                events.add("restarted " + serverId);
+            }
+        });
+        Runnable lease = a.retain(one); // a Java debug session in window A runs inside the shared jdtls
+
+        b.configure(true, Map.of("java", "jdtls --other"));
+        drainFx();
+        assertFalse(sessions.get(0).isDisposed(), "not while the debug session runs");
+        assertEquals(List.of("deferred java"), events);
+
+        lease.run(); // the debug session ends
+        awaitFx(() -> events.contains("restarted java"), "the stop runs once it has ended");
+        assertTrue(sessions.get(0).isDisposed(), "the old command's server is gone; the next open starts the new one");
+        assertEquals(List.of("deferred java", "restarted java"), events);
+    }
+
+    /**
      * A window that leaves a server it shares with another closes the documents it had lent on it (a Project Map card's):
      * the loan's end handle finds it taken out of the table, so the server kept the document open under the window that
      * had gone, for good (pass-5 review, settled loans).

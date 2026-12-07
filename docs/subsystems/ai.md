@@ -96,6 +96,14 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   call (`callKey`) gets `loopNote` from the third time and stops the turn at the fifth. `EditoraAgentProbeTest`
   (opt-in: `-Deditora.harness.probe=true`, `EDITORA_AGENT_API_KEY`) runs three tasks against a real model with a
   $0.10 cap each and prints requests, tool calls, tokens and cost per task.
+- Secrets (`SecretRedactor`, pure): every tool result (in `runTools`, before the panel row and the model
+  message), the rendered `EditorState` and the text of attached `resource` blocks (`promptText(blocks,
+  redactor)`; typed text is left as the user wrote it) are redacted. Known values (`AgentConfig.secrets`: the AI
+  Actions keys from `AgentCoordinator`, plus the agent's own key) and environment values whose names say secret are
+  replaced exactly, longest first; then token formats, `scheme://user:password@`, and `name = value` assignments
+  whose name says secret and whose value `looksSecret` (not an interpolation, placeholder, call or dotted
+  reference). The result gets `SecretRedactor.note`. `Tool.Context.writeFile` refuses content holding a placeholder
+  the file did not already hold. Saved chats hold the redacted text.
 - Chats between runs: `ChatStore` keeps each chat as `<config>/agent-chats/<id>.json` (owner-only, the newest 40),
   written before a reply's tool calls run and when the turn ends. Reasoning is never kept. On load, `repair`
   answers any call without a recorded result with `ChatStore.INTERRUPTED` (never re-run), and the agent replays
@@ -199,6 +207,16 @@ thread) holds each window's agent state by project folder, set from `Ops.agentAc
 window, `--resume`-style), Merge into <branch> (`GitBranchCoordinator.commitThenMerge`: `add -A`, `commit -m <title>`
 in the worktree, then `merge`, refused while its agent works), Remove Worktree… (`WindowManager.closeWindowFor`,
 then `removeWorktree` with its questions).
+
+`agent.moveChatToWorktree` (`AgentCoordinator.moveChatToWorktree`) moves the open chat instead: Editora Agent only
+(its chat is kept by `ChatStore` and reopens in any folder; tool paths are relative to the session folder), between
+turns, with nothing unsaved (`Ops.unsavedFiles`), and not from an `agent/…` branch. The place is named for the chat's
+title. `GitBranchCoordinator.moveChangesToNewWorktree` adds the worktree first, then `stash push --include-untracked`
+at the root, `stash apply <sha>` in the worktree, and drops that stash by its commit (the stash list is shared, so it
+is found again by hash, not by index). With nothing to stash the worktree is just added; a failed apply leaves the
+changes in the stash and says so. Then the coordinator's `moved` step disposes the session here, clears the panel and
+re-records the history entry with the worktree as its `cwd`, so the worktree window's `applyAgentLaunch(…, resume)`
+finds the chat as its newest.
 
 ## Codex
 

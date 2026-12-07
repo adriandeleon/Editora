@@ -208,7 +208,7 @@ public class SettingsWindow {
                 SettingsIcons::collaboration,
                 SettingsFrameBits.Stage.BETA),
         ENCRYPTION(tr("settings.cat.encryption"), Group.SYSTEM, SettingsIcons::encryption),
-        PLUGINS(tr("settings.cat.plugins"), Group.SYSTEM, SettingsIcons::plugins, SettingsFrameBits.Stage.ALPHA),
+        PLUGINS(tr("settings.cat.plugins"), Group.SYSTEM, SettingsIcons::plugins, SettingsFrameBits.Stage.BETA),
         SYNC(tr("settings.cat.sync"), Group.SYSTEM, SettingsIcons::sync, SettingsFrameBits.Stage.BETA),
         MCP(tr("settings.cat.mcp"), Group.SYSTEM, SettingsIcons::mcp, SettingsFrameBits.Stage.BETA),
         ADVANCED(tr("settings.cat.advanced"), Group.SYSTEM, SettingsIcons::advanced);

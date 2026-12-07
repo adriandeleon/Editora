@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -995,9 +996,9 @@ final class DebugCoordinator {
      * The program of the session being handled started a subprocess the adapter can debug ({@link
      * DapManager.Listener#onChildSession}): a session of its own attaches to it, beside its parent, named as the
      * adapter names it ("Subprocess 1234"). It is shown when it stops; its tab goes when it ends unless it is shown;
-     * stopping or ending the parent stops it.
+     * stopping or ending the parent stops it. {@code started} is debugpy's answer ({@link DapManager#startPythonChild}).
      */
-    private void openChildSession(Map<String, Object> configuration) {
+    private void openChildSession(Map<String, Object> configuration, CompletableFuture<Void> started) {
         DebugSession parent = s();
         makeRoom();
         DebugSession child = new DebugSession(parent.dap.newSession());
@@ -1010,7 +1011,7 @@ final class DebugCoordinator {
         inSession(child, () -> {
             nameSession(name);
             s().relaunch = SUBPROCESS;
-            dap().startPythonChild(anchor, configuration);
+            dap().startPythonChild(anchor, configuration, started);
         });
         refreshSessionTabs();
     }
@@ -2755,8 +2756,8 @@ final class DebugCoordinator {
             }
 
             @Override
-            public void onChildSession(Map<String, Object> configuration) {
-                openChildSession(configuration);
+            public void onChildSession(Map<String, Object> configuration, CompletableFuture<Void> started) {
+                openChildSession(configuration, started);
             }
 
             @Override

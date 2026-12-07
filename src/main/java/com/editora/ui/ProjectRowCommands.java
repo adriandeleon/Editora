@@ -22,6 +22,7 @@ final class ProjectRowCommands {
         NEW_FOLDER("project.newFolderHere", Applies.FOLDER, true),
         NEW_FROM_TEMPLATE("project.newFromTemplateHere", Applies.FOLDER, false),
         NEW_MAVEN_PROJECT("project.newMavenProjectHere", Applies.FOLDER, false),
+        NEW_SPRING_BOOT_PROJECT("project.newSpringBootProjectHere", Applies.FOLDER, false),
         RENAME("project.renameSelected", Applies.BOTH, true),
         UNDO_MOVE("project.undoMove", Applies.BOTH, true),
         DELETE("project.deleteSelected", Applies.FILE, true),

@@ -16,6 +16,7 @@ import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 
 import com.editora.build.BuildTool;
+import com.editora.build.SpringBootRun;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
@@ -49,13 +50,43 @@ final class NewMavenProjectSession {
             Path root,
             String name,
             GeneratedProject.@Nullable MainClass main) {
+        open(projects, windows, root, name, project -> seed(projects, config, project, root, name, main));
+    }
+
+    /**
+     * As {@link #open}, for a project New Spring Boot Project made: seeded with a Spring Boot run configuration
+     * for its application class, built by {@code tool} before it launches, and opened on that class and its build
+     * file.
+     */
+    static void openSpringBoot(
+            ProjectManager projects,
+            ConfigManager config,
+            @Nullable WindowManager windows,
+            Path root,
+            String name,
+            GeneratedProject.@Nullable MainClass main,
+            BuildTool tool) {
+        open(projects, windows, root, name, project -> {
+            Path build =
+                    tool == BuildTool.MAVEN ? root.resolve("pom.xml") : SpringInitializrCoordinator.buildGradle(root);
+            GeneratedProject.MainClass launch =
+                    main != null && main.fqn() != null && !main.fqn().isBlank() ? main : null;
+            seed(projects, config, project, name, launch, true, build, SpringBootRun.TYPE, tool);
+        });
+    }
+
+    private static void open(
+            ProjectManager projects,
+            @Nullable WindowManager windows,
+            Path root,
+            String name,
+            java.util.function.Consumer<Project> seeding) {
         Project project = projects.createOrGet(name, root);
         projects.save();
         // The seeding looks at the new folder and writes the project's session: off the FX thread (PERF-01, Pauta
         // 6.2.0), on the thread a window's session is read on, and the window opens once it is done.
         Executor work = windows != null ? windows.sessionReads : BlockingTasks.named("maven-seed");
-        CompletableFuture<Void> seeded =
-                CompletableFuture.runAsync(() -> seed(projects, config, project, root, name, main), work);
+        CompletableFuture<Void> seeded = CompletableFuture.runAsync(() -> seeding.accept(project), work);
         if (windows == null) {
             return;
         }
@@ -104,8 +135,28 @@ final class NewMavenProjectSession {
             GeneratedProject.@Nullable MainClass main) {
         GeneratedProject.MainClass launch =
                 main != null && main.fqn() != null && !main.fqn().isBlank() ? main : null;
+        // A JavaFX archetype's main opens, but gets no configuration: see above.
+        boolean configure = !GeneratedProject.needsMavenToRun(GeneratedProject.mavenRunGoal(root));
+        seed(projects, config, project, name, launch, configure, root.resolve("pom.xml"), "java", BuildTool.MAVEN);
+    }
+
+    /**
+     * Writes the new project's session: a run configuration of {@code type} for {@code launch} when it is not null
+     * and {@code configure}, built by {@code tool} before it launches, and {@code launch}'s file and {@code
+     * buildFile} open. Blocking.
+     */
+    private static void seed(
+            ProjectManager projects,
+            ConfigManager config,
+            Project project,
+            String name,
+            GeneratedProject.@Nullable MainClass launch,
+            boolean configure,
+            Path buildFile,
+            String type,
+            BuildTool tool) {
         boolean runnable = launch != null;
-        Path pom = root.resolve("pom.xml");
+        Path pom = buildFile;
         boolean hasPom = Files.isRegularFile(pom);
         if (!runnable && !hasPom) {
             return;
@@ -117,7 +168,7 @@ final class NewMavenProjectSession {
             }
             ConfigManager seeded = new ConfigManager(config.shared(), stateFile);
             WorkspaceState state = seeded.getWorkspaceState(); // fresh defaults; see the note above
-            if (launch != null && !GeneratedProject.needsMavenToRun(GeneratedProject.mavenRunGoal(root))) {
+            if (launch != null && configure) {
                 // workingDir = blank, which already means the project root (RunConfigWorkingDirectory), so the
                 // configuration survives the folder being moved or renamed; a relative path in the program
                 // behaves as it would from a terminal at the root.
@@ -133,16 +184,7 @@ final class NewMavenProjectSession {
                 // (the project's wrapper once trusted, the command override, else PATH mvn), so nothing rots
                 // when Maven moves.
                 state.setRunConfigurations(List.of(new RunConfiguration(
-                        name,
-                        "java",
-                        "",
-                        launch.fqn(),
-                        name,
-                        "",
-                        "",
-                        "",
-                        "",
-                        BuildBeforeLaunch.seededStep(BuildTool.MAVEN))));
+                        name, type, "", launch.fqn(), name, "", "", "", "", BuildBeforeLaunch.seededStep(tool))));
                 state.setSelectedRunConfig(name);
             }
             List<WorkspaceState.OpenFile> open = new ArrayList<>();

@@ -86,6 +86,9 @@ public final class EditoraAgent {
 
     private final @Nullable ChatStore store;
 
+    /** Hides secrets from all the model is sent: tool results, the editor state, attached files. */
+    private final SecretRedactor redactor;
+
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
         tools.addAll(EditTools.all());
@@ -163,6 +166,9 @@ public final class EditoraAgent {
         this.client = client;
         this.os = os;
         this.store = config.chatsDir() == null ? null : new ChatStore(config.chatsDir());
+        java.util.Set<String> keys = new java.util.HashSet<>(config.secrets());
+        keys.add(config.apiKey());
+        this.redactor = SecretRedactor.of(keys, System.getenv());
     }
 
     /** The agent for an {@link InProcessAcpTransport}: a fresh agent and model client per connection. */
@@ -504,7 +510,7 @@ public final class EditoraAgent {
     private void prompt(JsonNode id, JsonNode params) {
         Session s = session(params);
         advertiseCommands(s); // again: the panel may have taken the session's id after the first one arrived
-        String text = promptText(params.path("prompt"));
+        String text = promptText(params.path("prompt"), redactor);
         ModelClient.Turn turn = new ModelClient.Turn();
         s.turn = turn;
         turns.submit(() -> {
@@ -523,6 +529,11 @@ public final class EditoraAgent {
 
     /** The prompt's text blocks, joined; resource links are named so the model knows they were attached. */
     static String promptText(JsonNode blocks) {
+        return promptText(blocks, new SecretRedactor(java.util.List.of()));
+    }
+
+    /** As above, with the attached files' text passed through {@code redactor} (what the user typed is theirs). */
+    static String promptText(JsonNode blocks, SecretRedactor redactor) {
         StringBuilder sb = new StringBuilder();
         for (JsonNode b : blocks) {
             String type = b.path("type").asText();
@@ -531,8 +542,9 @@ public final class EditoraAgent {
                 case "resource_link" -> "[attached: " + b.path("uri").asText() + "]";
                 case "resource" -> {
                     JsonNode res = b.path("resource");
-                    yield "<attached uri=\"" + res.path("uri").asText() + "\">\n"
-                            + res.path("text").asText() + "\n</attached>";
+                    SecretRedactor.Result r = redactor.redact(res.path("text").asText());
+                    yield "<attached uri=\"" + res.path("uri").asText() + "\">\n" + r.text()
+                            + (r.hidden() > 0 ? SecretRedactor.note(r.hidden()) : "") + "\n</attached>";
                 }
                 default -> "";
             };
@@ -589,7 +601,7 @@ public final class EditoraAgent {
         } catch (RuntimeException e) {
             state = EditorState.NONE;
         }
-        String block = state.render();
+        String block = redactor.redact(state.render()).text(); // a selection may hold a key
         List<ChatRequests.Message> messages = withHistory(s);
         // This turn's messages: the prompt, each reply and each tool result. They join the history at its end.
         List<ChatRequests.Message> turnMessages = new ArrayList<>();
@@ -746,7 +758,12 @@ public final class EditoraAgent {
                     }
                 }
             });
-            ToolRegistry.Outcome ran = registry.call(call.name(), call.arguments(), ctx);
+            ToolRegistry.Outcome raw = registry.call(call.name(), call.arguments(), ctx);
+            SecretRedactor.Result hidden = redactor.redact(raw.text());
+            ToolRegistry.Outcome ran = hidden.hidden() == 0
+                    ? raw
+                    : new ToolRegistry.Outcome(
+                            hidden.text() + SecretRedactor.note(hidden.hidden()), raw.ok(), raw.title());
             int times = seen.merge(Endurance.callKey(call.name(), call.arguments()), 1, Integer::sum);
             ToolRegistry.Outcome outcome = times >= Endurance.LOOP_WARN && ran.ok()
                     ? new ToolRegistry.Outcome(Endurance.loopNote(times - 1) + ran.text(), true, ran.title())
@@ -957,6 +974,14 @@ public final class EditoraAgent {
 
             @Override
             public void writeFile(Path file, String content) throws Tool.Failure {
+                String before = seen.get(file);
+                if (SecretRedactor.hasPlaceholder(content)
+                        && (before == null || !SecretRedactor.hasPlaceholder(before))) {
+                    // The model saw this file with secrets hidden: writing its copy back would put the placeholder
+                    // where the real value is.
+                    throw new Tool.Failure("Refused: the new text holds " + SecretRedactor.MARK + "…], a secret"
+                            + " hidden from you. Do not rewrite those lines; change only the others, with edit_file.");
+                }
                 ObjectNode params = m.createObjectNode()
                         .put("sessionId", s.id)
                         .put("path", file.toString())

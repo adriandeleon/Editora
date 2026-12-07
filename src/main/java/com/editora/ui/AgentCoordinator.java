@@ -232,6 +232,19 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Opens the worktree at {@code folder} in its window (or brings it forward) and reopens its last chat. */
         default void openWorktreeChat(Path folder) {}
 
+        /**
+         * Moves this window's chat into a new worktree at {@code place} (a new branch from the one checked out at
+         * {@code root}): adds the worktree, carries the uncommitted changes over to it (they leave {@code root}),
+         * runs {@code moved} (the chat now belongs there), then opens the worktree in its window, which reopens the
+         * chat. A Git failure is said where Git's are and stops it before {@code moved}. FX thread.
+         */
+        default void moveChatToWorktree(Path root, AgentWorktrees.Place place, Runnable moved) {}
+
+        /** How many files open in this window have changes not saved yet. FX thread. */
+        default int unsavedFiles() {
+            return 0;
+        }
+
         /** Commits a worktree chat's changes as {@code message} and merges its branch into the one at {@code root}. */
         default void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {}
 
@@ -980,6 +993,14 @@ final class AgentCoordinator implements AcpClient.Host {
         if (configDir != null) {
             config = config.withChats(configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
         }
+        // The editor's other API keys are hidden from this agent's model like any secret it might read.
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (String key : List.of(settings.getAiApiKey(), settings.getAiApiKeyOpenai())) {
+            if (key != null && !key.isBlank()) {
+                keys.add(key);
+            }
+        }
+        config = config.withSecrets(keys);
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 
@@ -1321,6 +1342,79 @@ final class AgentCoordinator implements AcpClient.Host {
                         p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder()));
                 ops.startWorktreeChat(root, place, task);
             });
+        });
+    }
+
+    /**
+     * {@code agent.moveChatToWorktree}: moves the open Editora Agent chat, with the uncommitted changes, into a
+     * worktree of its own (branch {@code agent/<title>}, beside the repository) and reopens it there, in its own
+     * window; this window starts a new chat. Refused while a turn runs, while files are unsaved, for an agent that
+     * cannot reopen a chat in another folder, and in a chat's worktree already. FX thread.
+     */
+    void moveChatToWorktree() {
+        ifAgent(() -> {
+            Path root = ops.projectRoot();
+            String sid = sessionId;
+            if (root == null) {
+                host.setStatus(tr("status.agent.worktreeNeedsProject"));
+                return;
+            }
+            if (sid == null) {
+                host.setStatus(tr("status.agent.moveNoChat"));
+                return;
+            }
+            if (!activeAgent().inProcess()) {
+                host.setStatus(tr("status.agent.moveOnlyEditora", activeAgent().displayName()));
+                return;
+            }
+            if (turnRunning()) {
+                host.setStatus(tr("status.agent.moveBusy"));
+                return;
+            }
+            if (AgentWorktrees.isAgentBranch(ops.currentBranch())) {
+                host.setStatus(tr("status.agent.moveAlready", ops.currentBranch()));
+                return;
+            }
+            int unsaved = ops.unsavedFiles();
+            if (unsaved > 0) {
+                host.setStatus(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
+                return;
+            }
+            String title = panel().sessionTitle();
+            String label = title == null || title.isBlank() ? tr("agent.untitledSession") : title;
+            java.util.Set<Path> trees = new java.util.HashSet<>(agentTrees.keySet());
+            java.util.Set<String> branches = new java.util.HashSet<>();
+            agentTrees.values().forEach(t -> branches.add(t.branch()));
+            AgentWorktrees.Place place = AgentWorktrees.place(
+                    root,
+                    label,
+                    p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder()));
+            javafx.scene.control.Label question = new javafx.scene.control.Label(tr(
+                    "agent.move.confirm", label, place.branch(), place.folder().toString()));
+            question.setWrapText(true);
+            OverlayInput.show(
+                    host.overlayHost(),
+                    tr("agent.move.title"),
+                    question,
+                    null,
+                    tr("agent.move.ok"),
+                    null,
+                    () -> ops.moveChatToWorktree(root, place, () -> {
+                        if (sid.equals(sessionId)) {
+                            disposeClient(); // the worktree's window reopens it: one agent writes the chat
+                            panel().clearTranscript();
+                        }
+                        // The chat's history now points at the worktree: that window's resume finds it there.
+                        ops.rememberSession(
+                                sid,
+                                place.folder().toString(),
+                                label,
+                                Instant.now().getEpochSecond(),
+                                activeAgent().id());
+                        host.setStatus(tr("status.agent.moved", label, place.branch()));
+                    }),
+                    null,
+                    false);
         });
     }
 
