@@ -1,8 +1,6 @@
 package com.editora.dap;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.function.Consumer;
@@ -22,6 +20,9 @@ final class AdapterStderr {
 
     static final int MAX_LINES = 20;
     static final int MAX_LINE_CHARS = 500;
+
+    /** The longest stderr line read whole (D12): the rest of a longer one is never held. */
+    static final int MAX_READ_CHARS = BoundedLines.DEFAULT_MAX_CHARS;
 
     private final ArrayDeque<String> lines = new ArrayDeque<>();
 
@@ -45,8 +46,9 @@ final class AdapterStderr {
     static AdapterStderr drain(Process process, Consumer<String> each) {
         AdapterStderr tail = new AdapterStderr();
         Thread.ofVirtual().name("dap-adapter-stderr").start(() -> {
-            try (BufferedReader r =
-                    new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
+            // Bounded as it is read (D12). The tail cuts each line again to MAX_LINE_CHARS, after an Erlang binary in
+            // it is shown as text: that needs all of the thousand or so characters the VM writes.
+            try (BoundedLines r = BoundedLines.utf8(process.getErrorStream(), MAX_READ_CHARS)) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     tail.add(line);

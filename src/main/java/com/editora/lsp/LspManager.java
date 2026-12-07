@@ -675,6 +675,16 @@ public final class LspManager {
         return s == null ? null : JavaRuntimes.defaultMajor(s.javaRuntimes());
     }
 
+    /** Counts {@link #setJavaDefaultJdk} changes: only the latest one's JDK list reaches the servers (L13). */
+    private final AtomicLong javaDefaultJdkGeneration = new AtomicLong();
+
+    /** TEST SEAM: finds the JDK list for a Default JDK in place of the disk scan (null: the scan). */
+    private volatile @Nullable Function<String, List<Map<String, Object>>> javaRuntimesForTest;
+
+    void setJavaRuntimesForTest(@Nullable Function<String, List<Map<String, Object>>> discover) {
+        javaRuntimesForTest = discover;
+    }
+
     /**
      * The JDK the user chose in Settings (Build Tools ▸ Default JDK, "" for none). A Java server marks it as its
      * default runtime (else PATH's java, {@link #javaPreferredHome}) and runs Gradle on it; one started after this
@@ -693,11 +703,20 @@ public final class LspManager {
                     .map(Map.Entry::getValue)
                     .filter(session -> ExecTargets.runsHere(session.root()))
                     .toList();
+            long generation = javaDefaultJdkGeneration.incrementAndGet();
             if (!running.isEmpty()) {
+                Function<String, List<Map<String, Object>>> discover = javaRuntimesForTest;
                 onStartExec(() -> {
-                    List<Map<String, Object>> runtimes =
-                            JavaRuntimes.runtimes(JavaRuntimes.discover(), javaPreferredHome(next), true);
-                    running.forEach(session -> session.setJavaRuntimes(runtimes));
+                    List<Map<String, Object>> runtimes = discover != null
+                            ? discover.apply(next)
+                            : JavaRuntimes.runtimes(JavaRuntimes.discover(), javaPreferredHome(next), true);
+                    // Two quick changes run side by side: the older one finishing last set the JDK the user had
+                    // already changed (LSP/DAP review 2026-12-06, L13). Checked and applied as one step.
+                    synchronized (javaDefaultJdkGeneration) {
+                        if (generation == javaDefaultJdkGeneration.get()) {
+                            running.forEach(session -> session.setJavaRuntimes(runtimes));
+                        }
+                    }
                 });
             }
         }
@@ -1157,14 +1176,17 @@ public final class LspManager {
         String cmd = command == null || command.isBlank() ? def : command;
         String prev = commands.put(serverId, cmd);
         if (!cmd.equals(prev)) {
-            availableCache.remove(serverId); // command changed → re-probe on next detect
+            synchronized (availableCache) {
+                probeGeneration.incrementAndGet(); // a probe of the old command already running is not kept (L5)
+                availableCache.remove(serverId); // command changed → re-probe on next detect
+            }
             if (prev != null) {
                 // …and the session running the OLD command must go. The session key is (serverId, root) — the
                 // command isn't part of it — so without this the stale session is handed straight back:
                 // isManaged() stays true so the buffer is never re-opened, the new command never runs, and the
                 // old process leaks. Meanwhile the Settings row re-probes the new command and turns green, so
-                // it looks like it applied.
-                shutdownServer(serverId);
+                // it looks like it applied. Not under a debug session running inside it: that waits (M1).
+                stopUnlessDebugged(serverId, null);
             }
         }
     }
@@ -1176,9 +1198,18 @@ public final class LspManager {
     /** Clears the cached per-server availability so the next {@link #detect} re-probes — used after an
      *  in-app install drops a server onto PATH / into the config dir without changing its command. */
     public void invalidateDetection() {
-        availableCache.clear();
         detectionGeneration.incrementAndGet();
+        synchronized (availableCache) {
+            probeGeneration.incrementAndGet(); // a probe already running answers for the state before (L5)
+            availableCache.clear();
+        }
     }
+
+    /**
+     * Bumped by {@link #invalidateDetection} and by a changed command: a {@link #detect} probe started before keeps
+     * its answer out of {@link #availableCache} (L5).
+     */
+    private final AtomicLong probeGeneration = new AtomicLong();
 
     /** Counts {@link #invalidateDetection} calls (an install ends with one): a server may now be fixed (B112). */
     private final AtomicLong detectionGeneration = new AtomicLong();
@@ -1552,9 +1583,21 @@ public final class LspManager {
         }
         List<String> command = LspServerRegistry.commandFor(serverId, commands);
         String node = nodePathSetting;
+        long generation = probeGeneration.get();
+        Runnable probe = detectProbeForTest;
         detectExec.submit(() -> {
             boolean ok = available(serverId, NpmServerBins.resolve(serverId, command, node));
-            availableCache.put(serverId, ok);
+            if (probe != null) {
+                probe.run();
+            }
+            // A probe of the command (or the install state) as it was must not refill the cache once that has
+            // changed: the stale answer stuck until the next change (LSP/DAP review 2026-12-06, L5).
+            synchronized (availableCache) {
+                if (generation == probeGeneration.get()
+                        && command.equals(LspServerRegistry.commandFor(serverId, commands))) {
+                    availableCache.put(serverId, ok);
+                }
+            }
             Platform.runLater(() -> {
                 if (!closed) {
                     onResult.accept(ok);
@@ -2117,6 +2160,68 @@ public final class LspManager {
         return false;
     }
 
+    /** Told (FX thread) of a restart {@link #stopUnlessDebugged} put off, and when it has run. */
+    public interface DeferredRestartListener {
+        /** {@code serverId}'s restart waits for the debug session running inside it to end. */
+        void deferred(String serverId);
+
+        /** The restart that waited has run: the files {@code serverId} served open again. */
+        void restarted(String serverId);
+    }
+
+    private volatile DeferredRestartListener onDeferredRestart = new DeferredRestartListener() {
+        @Override
+        public void deferred(String serverId) {}
+
+        @Override
+        public void restarted(String serverId) {}
+    };
+
+    /** The sessions whose restart waits for their debug sessions to end (one wait each, however often asked). */
+    private final Set<LanguageServerSession> restartsAfterDebug =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    public void setOnDeferredRestart(@Nullable DeferredRestartListener listener) {
+        if (listener != null) {
+            onDeferredRestart = listener;
+        }
+    }
+
+    /**
+     * Stops {@code serverId}'s sessions on {@code root} (null: every root) for a restart: at once, except one a debug
+     * session runs inside, which stops when its last debug session ends; the listener hears both. A trust grant or a
+     * command change stopped jdtls and the program being debugged with it (LSP/DAP review 2026-12-06, M1). A trust
+     * <em>revocation</em> does not come here: it stops the server at once.
+     */
+    private void stopUnlessDebugged(String serverId, @Nullable Path root) {
+        Path only = root == null ? null : root.toAbsolutePath().normalize();
+        boolean deferred = false;
+        for (LanguageServerSession s : List.copyOf(sessionsByRoot.values())) {
+            if (!serverId.equals(s.serverId())
+                    || (only != null && !only.equals(s.root().toAbsolutePath().normalize()))) {
+                continue;
+            }
+            if (!s.leased()) {
+                shutdownServerAt(serverId, s.root());
+                continue;
+            }
+            deferred = true;
+            if (restartsAfterDebug.add(s)) {
+                s.whenUnleased(() -> {
+                    restartsAfterDebug.remove(s);
+                    if (closed || !sessionsByRoot.containsValue(s)) {
+                        return; // gone meanwhile: what replaces it starts as things are now
+                    }
+                    shutdownServerAt(serverId, s.root());
+                    onDeferredRestart.restarted(serverId);
+                });
+            }
+        }
+        if (deferred) {
+            onDeferredRestart.deferred(serverId);
+        }
+    }
+
     // --- Documents lent to a running server without an editor (Project Map linked cards) ------------
 
     /**
@@ -2478,6 +2583,13 @@ public final class LspManager {
     /** TEST SEAM — what a start on {@code serverId}/{@code root} waits for first, or null (CN1). */
     static @Nullable CompletableFuture<Void> pendingExitForTest(String serverId, Path root) {
         return exiting.get(sessionKey(serverId, root));
+    }
+
+    /** TEST SEAM: run in every {@link #detect} probe once it has its answer (a test holds one there). */
+    private volatile @Nullable Runnable detectProbeForTest;
+
+    void setDetectProbeForTest(@Nullable Runnable probe) {
+        detectProbeForTest = probe;
     }
 
     /** TEST SEAM — {@code serverId}'s availability as if probed, so a re-detection answers it without a probe. */
@@ -2914,6 +3026,10 @@ public final class LspManager {
         // A server that runs the folder's own code to load its build waits for trust (UntrustedBuilds): jdtls starts
         // with its imports off, the others not at all on a folder with their build files.
         boolean folderTrusted = !UntrustedBuilds.gated(serverId) || folderTrust.test(root);
+        // Recorded now, not on the start thread: a grant before that ran found the default "started trusted", and
+        // restartForTrust left jdtls running with its imports off (LSP/DAP review 2026-12-06, L9). Whether a build
+        // was left out reads the disk, so the start thread adds it below.
+        session.setStartTrust(folderTrusted, UntrustedBuilds.importsOff(serverId, folderTrusted), false);
         boolean typeAcquisition = typeScriptTypeAcquisition;
         String nodeSetting = nodePathSetting;
         boolean loose = root.toAbsolutePath().normalize().equals(looseRoot);
@@ -4811,10 +4927,13 @@ public final class LspManager {
      * ({@link UntrustedBuilds#gated}) whose folder's trust no longer matches the one it started with — a jdtls that
      * started without its build on a folder now trusted, and any of them on a folder no longer trusted. True when
      * one stopped; the caller opens their files again, which starts them as the trust now says. A server that
-     * started untrusted with no build to load (a loose file's) has nothing to gain and keeps running.
+     * started untrusted with no build to load (a loose file's) has nothing to gain and keeps running. A grant waits
+     * for a debug session running inside the server ({@link #setOnDeferredRestart} hears when it has run); a revoke
+     * does not.
      */
     public boolean restartForTrust() {
         List<Map.Entry<String, Path>> stale = new ArrayList<>();
+        List<Map.Entry<String, Path>> granted = new ArrayList<>();
         sessionsByRoot.forEach((key, session) -> {
             String id = session.serverId();
             if (!UntrustedBuilds.gated(id)) {
@@ -4826,13 +4945,17 @@ public final class LspManager {
                 trusted = session.folderRoots().stream().allMatch(folderTrust);
             }
             boolean wasTrusted = session.startedTrusted();
-            boolean restart = wasTrusted ? !trusted : trusted && session.buildImportsOff();
-            if (restart) {
+            if (wasTrusted && !trusted) {
                 stale.add(Map.entry(id, session.root())); // the Path itself: a remote root is not on this disk
+            } else if (!wasTrusted && trusted && session.buildImportsOff()) {
+                granted.add(Map.entry(id, session.root()));
             }
         });
+        // A revoke stops the server at once, a debug session inside it or not: trust beats a debug session. A grant
+        // only adds what the server may load, so it waits for one to end (M1).
         stale.forEach(e -> shutdownServerAt(e.getKey(), e.getValue()));
-        return !stale.isEmpty();
+        granted.forEach(e -> stopUnlessDebugged(e.getKey(), e.getValue()));
+        return !stale.isEmpty() || !granted.isEmpty();
     }
 
     /** Told when a Java server starts on a second workspace for a project another window already serves. */
@@ -5002,7 +5125,8 @@ public final class LspManager {
 
     /**
      * Stops {@code serverId}'s sessions on folders that are no longer trusted (a revoke, here or in another window):
-     * the pom server must not keep resolving a folder's poms once its trust is gone.
+     * the pom server must not keep resolving a folder's poms once its trust is gone. At once, a debug session inside
+     * it or not: a revoke never waits (M1).
      */
     public void shutdownUntrusted(String serverId) {
         String prefix = sessionKeyPrefix(serverId);

@@ -242,4 +242,45 @@ class UntrustedBuildTrustFxTest {
         assertEquals(started + 1, servers.size(), "started again, this time as an untrusted folder's");
         assertTrue(manager.isManaged(java.getPath()));
     }
+
+    /**
+     * Regression (LSP/DAP review 2026-12-06, M1): trusting the folder while a Java debug session ran inside its jdtls
+     * restarted the server at once, ending the debug session and killing the program. The restart now waits for the
+     * session to end, says so, and then opens the file again on the new server.
+     */
+    @Test
+    void trustingTheFolderDuringADebugSessionRestartsTheServerWhenTheSessionEnds() throws Exception {
+        EditorBuffer java = open(project.resolve("src/main/java/App.java"), "class App {}\n");
+        FxTestSupport.runOnFx(() -> coordinator.syncBuffer(java));
+        LspTestHooks.startedUntrusted(manager, java.getPath(), true);
+        int started = servers.size();
+        Runnable debugSession = FxTestSupport.callOnFx(() -> manager.retain(java.getPath()));
+
+        config.getTrustStore().trust(project);
+        FxTestSupport.runOnFx(coordinator::reloadProjectSettings);
+        assertEquals(started, servers.size(), "not while the debug session runs inside it");
+        assertTrue(manager.isManaged(java.getPath()));
+        assertEquals(tr("status.lsp.javaRestartAfterDebug"), host.lastStatus, "and it says so");
+
+        FxTestSupport.runOnFx(debugSession); // the debug session ends
+        FxTestSupport.runOnFx(() -> {}); // the restart it queued has run
+        assertEquals(started + 1, servers.size(), "jdtls started again, now with the build");
+        assertTrue(manager.isManaged(java.getPath()), "the file is open again on the new server");
+        assertFalse(manager.buildNotLoaded(java.getPath()));
+    }
+
+    /** M1's other half: a revoke never waits for a debug session, security comes first. */
+    @Test
+    void revokingTrustDuringADebugSessionStillRestartsTheServerAtOnce() throws Exception {
+        config.getTrustStore().trust(project);
+        EditorBuffer java = open(project.resolve("src/main/java/App.java"), "class App {}\n");
+        FxTestSupport.runOnFx(() -> coordinator.syncBuffer(java));
+        int started = servers.size();
+        FxTestSupport.callOnFx(() -> manager.retain(java.getPath()));
+
+        config.getTrustStore().revoke(project);
+        FxTestSupport.runOnFx(coordinator::reloadProjectSettings);
+        assertEquals(started + 1, servers.size(), "stopped at once and started again as an untrusted folder's");
+        assertTrue(manager.isManaged(java.getPath()));
+    }
 }

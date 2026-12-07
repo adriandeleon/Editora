@@ -1,10 +1,7 @@
 package com.editora.dap;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -497,7 +494,7 @@ final class JsSessions {
     static int listeningPort(InputStream out, Duration timeout) {
         CompletableFuture<Integer> port = new CompletableFuture<>();
         Thread.ofVirtual().name("dap-adapter-stdout").start(() -> {
-            try (var reader = new BufferedReader(new InputStreamReader(out, StandardCharsets.UTF_8))) {
+            try (var reader = BoundedLines.utf8(out)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     var m = LISTENING.matcher(line);

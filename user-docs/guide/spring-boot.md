@@ -19,6 +19,36 @@ for its language server, running and debugging (*Debug via Build Tool* runs
 `spring-boot:run` or `bootRun`), and [Maven](/docs/maven) and
 [Build tools](/docs/build-tools) for the build.
 
+## Creating a Spring Boot project
+
+**File → New Project → New Spring Boot Project…** (or **Spring Boot: New Spring Boot
+Project…** in the command palette, or **New → Spring Boot Project…** on a folder
+in the project tree) makes a new project with
+[Spring Initializr](https://start.spring.io), the service behind Spring's own
+project generator. The form asks for:
+
+- the project's name, the folder it goes in, its group and its package
+  (filled in from the group and the name until you change it);
+- the build (Maven, or Gradle with the Groovy or Kotlin DSL), the language,
+  the Spring Boot version, the Java version, the packaging (jar or war) and the
+  configuration format (`.properties` or YAML), each starting on what
+  start.spring.io suggests;
+- the starters: type to search them by name, id, group or description, and
+  tick a box (or press <kbd>Space</kbd> on a row) to add one. A starter that
+  does not work with the Spring Boot version chosen is not listed, and one you
+  picked is dropped when you change to a version it does not support.
+
+**Create** downloads the project from start.spring.io, unpacks it into the
+folder and opens it in its own window, on its application class, with a
+**Spring Boot** run configuration that builds the project with its own Maven or
+Gradle wrapper first. **Create** stays disabled while the folder holds
+something.
+
+What you choose is sent to start.spring.io, which makes the project; the form
+says so. Without a connection to start.spring.io the command says it cannot
+reach it and opens nothing. For a project from a Maven archetype instead, use
+**File → New Project → New Maven Project…** (see [Maven](/docs/maven)).
+
 ## Which files
 
 A file goes to the Spring Boot server when both of these hold:

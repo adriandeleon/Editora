@@ -605,6 +605,60 @@ final class GitBranchCoordinator {
     }
 
     /**
+     * Adds a worktree at {@code folder} on a new {@code branch} from the checked-out commit, then moves the
+     * uncommitted changes of {@code root} (untracked files too) into it: stashed at {@code root}, applied in the new
+     * worktree, and the stash dropped once applied. Then runs {@code after}. With nothing to move, the worktree is
+     * just added. A failure stops it, said like any Git failure; changes that could not be applied stay in the
+     * stash, and the status says so.
+     */
+    void moveChangesToNewWorktree(Path root, Path folder, String branch, Runnable after) {
+        if (root == null || folder == null) {
+            return;
+        }
+        addWorktree(root, folder.toString(), branch, true, () -> {
+            String[] stash = new com.editora.git.StashOptions("Editora: moved to " + branch, true, false, false).args();
+            runTree(root, stash, stashed -> {
+                if (!stashed.ok()) {
+                    fail(tr("status.git.agentMoveFailed", branch), stashed);
+                    return;
+                }
+                if (nz(stashed.out()).contains("No local changes to save")) {
+                    Platform.runLater(after);
+                    return;
+                }
+                runLocal(root, new String[] {"rev-parse", "-q", "--verify", "refs/stash"}, top -> {
+                    String sha = nz(top.out()).strip();
+                    if (!top.ok() || !GitSafety.isSafeRevision(sha) || sha.isEmpty()) {
+                        fail(tr("status.git.agentMoveFailed", branch), top);
+                        return;
+                    }
+                    runTree(folder, new String[] {"stash", "apply", sha}, applied -> {
+                        if (!applied.ok()) {
+                            fail(tr("status.git.agentMoveKeptInStash", branch), applied);
+                            return;
+                        }
+                        dropStash(root, sha);
+                        Platform.runLater(after);
+                    });
+                });
+            });
+        });
+    }
+
+    /** Drops the stash entry whose commit is {@code sha}, wherever the list has it now (other stashes may move it). */
+    private void dropStash(Path root, String sha) {
+        runLocal(root, new String[] {"stash", "list", "--format=%H"}, listed -> {
+            if (!listed.ok()) {
+                return;
+            }
+            int at = nz(listed.out()).strip().lines().toList().indexOf(sha);
+            if (at >= 0) {
+                runLocal(root, new String[] {"stash", "drop", "stash@{" + at + "}"}, dropped -> {});
+            }
+        });
+    }
+
+    /**
      * {@link #report} for a merge or rebase run with {@code --autostash}: when applying the stashed changes back
      * conflicted, git keeps them as a stash entry, and that is what the user must hear about — the Commit window
      * shows the conflicts, the status line says the changes are in the stash.

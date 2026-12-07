@@ -13,6 +13,7 @@ import com.editora.ai.AgentProviders;
  * @param bridge the window the tools look into (language server, search, diagnostics, Git); null outside one
  * @param maxSteps how many model requests one turn may make before it stops and says so
  * @param chatsDir where chats are kept between runs ({@link ChatStore}); null: they are not kept
+ * @param secrets values never sent to the model as they are (the editor's API keys): see {@link SecretRedactor}
  */
 public record AgentConfig(
         AgentProviders.Provider provider,
@@ -23,7 +24,32 @@ public record AgentConfig(
         Supplier<EditorState> editorState,
         com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
         int maxSteps,
-        java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir) {
+        java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir,
+        java.util.Set<String> secrets) {
+
+    /** A config whose chats are kept in {@code chatsDir}, hiding only the standard secret formats. */
+    public AgentConfig(
+            AgentProviders.Provider provider,
+            String endpoint,
+            String model,
+            String apiKey,
+            double costCapUsd,
+            Supplier<EditorState> editorState,
+            com.editora.mcp.@org.jspecify.annotations.Nullable McpBridge bridge,
+            int maxSteps,
+            java.nio.file.@org.jspecify.annotations.Nullable Path chatsDir) {
+        this(
+                provider,
+                endpoint,
+                model,
+                apiKey,
+                costCapUsd,
+                editorState,
+                bridge,
+                maxSteps,
+                chatsDir,
+                java.util.Set.of());
+    }
 
     /** A config whose chats are not kept between runs. */
     public AgentConfig(
@@ -40,7 +66,23 @@ public record AgentConfig(
 
     /** This config keeping its chats in {@code dir}. */
     public AgentConfig withChats(java.nio.file.@org.jspecify.annotations.Nullable Path dir) {
-        return new AgentConfig(provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, dir);
+        return new AgentConfig(
+                provider, endpoint, model, apiKey, costCapUsd, editorState, bridge, maxSteps, dir, secrets);
+    }
+
+    /** This config also hiding {@code values} (the editor's other API keys) from the model. */
+    public AgentConfig withSecrets(java.util.Set<String> values) {
+        return new AgentConfig(
+                provider,
+                endpoint,
+                model,
+                apiKey,
+                costCapUsd,
+                editorState,
+                bridge,
+                maxSteps,
+                chatsDir,
+                java.util.Set.copyOf(values));
     }
 
     /** The default {@link #maxSteps}. */

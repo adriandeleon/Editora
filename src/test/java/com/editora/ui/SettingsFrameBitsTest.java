@@ -74,9 +74,10 @@ class SettingsFrameBitsTest {
     }
 
     @Test
-    void pluginsIsAlphaAndTheBetaPagesStayBeta() {
-        assertEquals(SettingsFrameBits.Stage.ALPHA, SettingsWindow.Category.PLUGINS.stage);
+    void gitLabIsAlphaAndTheBetaPagesStayBeta() {
+        assertEquals(SettingsFrameBits.Stage.ALPHA, SettingsWindow.Category.GITLAB.stage);
         for (SettingsWindow.Category c : List.of(
+                SettingsWindow.Category.PLUGINS,
                 SettingsWindow.Category.AI_GENERAL,
                 SettingsWindow.Category.AGENT,
                 SettingsWindow.Category.AI,

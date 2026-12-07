@@ -145,6 +145,15 @@ From a read of the codebase (file:line are on master 9f383affd):
   Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
   `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
 
+- **M5 built** (2026-12-06, branch `feat/spring-boot-initializr`): New Spring Boot Project
+  (`ui.SpringInitializrCoordinator`, pure model `build.SpringInitializr`) on start.spring.io's
+  `/metadata/client` (v2.3) and `/starter.zip`; read once a run; starters filtered by their `versionRange`; the zip
+  unpacked with `plugin.Unzip` (zip-slip guard and caps) into a scratch folder, moved into place, `mvnw`/`gradlew`
+  made executable (a Java unzip drops the bit); opened as a project seeded with a `spring-boot` run configuration
+  built by the project's own tool (`NewMavenProjectSession.openSpringBoot`). Decision 5 taken as recommended: the
+  form says the choices go to start.spring.io. Left for later: a custom Initializr URL (a company's own), and *Add
+  starters* to an existing build. The File menu was at the height a 1024-pixel screen allows, so the three project
+  creators moved into a **File → New Project** submenu.
 - **M6 built** (2026-12-06, branch `feat/spring-boot-map-agent`): the Map's Spring layer and the `spring_beans`,
   `spring_mappings` and `spring_live` tools (MCP and the Editora Agent). Both read `spring/index/beans`, not
   `sts/spring-boot/structure`: the bean index has each bean's type, supertypes, stereotype annotations, injection

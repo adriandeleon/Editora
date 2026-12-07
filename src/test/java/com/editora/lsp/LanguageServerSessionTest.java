@@ -48,6 +48,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.services.LanguageServer;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.eclipse.lsp4j.services.WorkspaceService;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,6 +70,11 @@ class LanguageServerSessionTest {
     /** A server whose answers a test sets: each request is recorded by name and answered by its future. */
     private static final class Answers implements LanguageServer, TextDocumentService, WorkspaceService {
         final List<String> asked = new ArrayList<>();
+        final List<String> opened = new ArrayList<>();
+
+        @Nullable
+        String failOpen;
+
         final List<DidChangeConfigurationParams> configurations = new ArrayList<>();
         CompletableFuture<List<ColorInformation>> colors = CompletableFuture.completedFuture(List.of());
         CompletableFuture<List<org.eclipse.lsp4j.ColorPresentation>> presentations =
@@ -103,7 +109,13 @@ class LanguageServerSessionTest {
         }
 
         @Override
-        public void didOpen(DidOpenTextDocumentParams params) {}
+        public void didOpen(DidOpenTextDocumentParams params) {
+            String uri = params.getTextDocument().getUri();
+            if (uri.equals(failOpen)) {
+                throw new IllegalStateException("the server's endpoint threw");
+            }
+            opened.add(uri);
+        }
 
         @Override
         public void didChange(DidChangeTextDocumentParams params) {}
@@ -191,6 +203,25 @@ class LanguageServerSessionTest {
                 .isEmpty());
         CompletionItem item = new CompletionItem("x");
         assertSame(item, get(s.resolveCompletion(item)));
+    }
+
+    /**
+     * Regression (LSP/DAP review 2026-12-06, L12): one queued call that threw while the start's queue was flushed
+     * skipped every later one, and in {@code initialize}'s handler marked the healthy server dead.
+     */
+    @Test
+    void oneQueuedCallThatThrowsDoesNotStopTheOthersAtTheStart() {
+        LanguageServerSession s = session("html", Path.of("/p"));
+        s.didOpen("file:///p/a.html", "html", "a");
+        s.didOpen("file:///p/b.html", "html", "b");
+        s.didOpen("file:///p/c.html", "html", "c");
+        Answers server = new Answers();
+        server.failOpen = "file:///p/b.html";
+
+        s.attachForTest(server, new ServerCapabilities());
+
+        assertEquals(List.of("file:///p/a.html", "file:///p/c.html"), server.opened, "the one after it still ran");
+        assertTrue(s.isInitialized(), "the server is still ready");
     }
 
     @Test

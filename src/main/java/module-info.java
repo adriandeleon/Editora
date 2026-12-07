@@ -57,6 +57,8 @@ module com.editora {
     requires org.eclipse.lsp4j.debug;
     // JDI, the JDK's debugger API: Editora's JVM debug adapter (com.editora.dap.jvm) attaches to the program.
     requires jdk.jdi;
+    // TCP keepalive timings for a remote debug attach (com.editora.dap.DapClient#keepAlive); jlink bundles it.
+    requires jdk.net;
     // Gson (already a transitive module via jsonrpc) — the DAP layer parses jdtls's untyped
     // workspace/executeCommand results, which lsp4j hands back as gson JsonElements.
     requires com.google.gson;
