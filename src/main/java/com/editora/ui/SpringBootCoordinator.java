@@ -436,6 +436,14 @@ final class SpringBootCoordinator {
      * of a reactor), else the window's. Says why when it cannot be asked.
      */
     void refresh() {
+        refresh(false);
+    }
+
+    /**
+     * As {@link #refresh()}; {@code quietly} (the index changed) keeps a tree already shown, with its folding,
+     * selection and scroll, until the new answer replaces it, rather than "Loading…" on every save.
+     */
+    private void refresh(boolean quietly) {
         SpringBootPanel p = panel;
         if (p == null) {
             return;
@@ -444,7 +452,9 @@ final class SpringBootCoordinator {
         EditorBuffer active = host.activeBuffer();
         Path from = active == null || active.getPath() == null ? ops.projectRoot() : active.getPath();
         Path fallback = ops.projectRoot();
-        p.showMessage(tr("springBoot.loading"), false);
+        if (!quietly || !p.showingTree()) {
+            p.showMessage(tr("springBoot.loading"), false);
+        }
         background.execute(() -> {
             Path found = bootProject(from, fallback);
             Path server = found == null ? null : serverRoot(found, fallback);
@@ -622,13 +632,36 @@ final class SpringBootCoordinator {
         onIndexUpdated = handler;
     }
 
+    /** How long index updates are gathered before anyone is told: a save sends a burst of them. */
+    static final Duration INDEX_UPDATE_QUIET = Duration.ofMillis(300);
+
+    /** The project names of index updates not passed on yet. FX thread. */
+    private final Set<String> pendingUpdates = new java.util.LinkedHashSet<>();
+
     /**
      * The server says its index of {@code projects} (by name) changed ({@code spring/index/updated}): its first index
-     * is done, a Java file was saved, a file came or went. The Map is told of each such project it asked about, and
-     * of the window's project when none of them is one it knows by name yet (the server had not started when the Map
-     * asked); an open Spring Boot tool window shows the structure again. FX thread.
+     * is done, a Java file was saved, a file came or went. Updates are gathered for {@link #INDEX_UPDATE_QUIET}, then
+     * passed on at once. FX thread.
      */
     void indexUpdated(Set<String> projects) {
+        boolean waiting = !pendingUpdates.isEmpty();
+        pendingUpdates.addAll(projects);
+        if (!waiting && !pendingUpdates.isEmpty()) {
+            later.accept(INDEX_UPDATE_QUIET, () -> {
+                Set<String> names = Set.copyOf(pendingUpdates);
+                pendingUpdates.clear();
+                indexUpdatedNow(names);
+            });
+        }
+    }
+
+    /**
+     * The Map is told of each updated project it asked about by name, and of the window's project while the server
+     * has not named that one yet (it had not started when the Map asked): an update of some other project (a module
+     * the Map never asked about) is not the window's. An open Spring Boot tool window shows the structure again,
+     * keeping the tree until the answer comes. FX thread.
+     */
+    private void indexUpdatedNow(Set<String> projects) {
         List<Path> changed = new ArrayList<>();
         projectNames.forEach((root, name) -> {
             if (projects.contains(name)) {
@@ -636,13 +669,15 @@ final class SpringBootCoordinator {
             }
         });
         Path window = ops.projectRoot();
-        if (changed.isEmpty() && window != null) {
+        if (changed.isEmpty()
+                && window != null
+                && !projectNames.containsKey(window.toAbsolutePath().normalize())) {
             changed.add(window);
         }
         changed.forEach(onIndexUpdated);
         Path shown = project;
         if (panel != null && ops.isToolWindowOpen() && (shown == null || changed.contains(shown))) {
-            refresh();
+            refresh(true);
         }
     }
 

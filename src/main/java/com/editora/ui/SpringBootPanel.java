@@ -140,14 +140,101 @@ final class SpringBootPanel extends BorderPane {
         structure.getChildren().setAll(messageBox);
     }
 
-    /** Shows {@code nodes}: projects and packages expanded, the groups' elements folded under them. */
+    /**
+     * Shows {@code nodes}: projects and packages expanded, the groups' elements folded under them. When a tree is
+     * already shown (the index changed: a file was saved), the rows the user unfolded or folded, the selected row and
+     * the scroll position are kept, by each row's path of texts.
+     */
     void show(List<SpringBootStructure.Node> nodes) {
+        boolean again = showingTree() && tree.getRoot() != null;
+        java.util.Map<List<String>, Boolean> expanded = new java.util.HashMap<>();
+        List<String> selectedPath = null;
+        int top = -1;
+        if (again) {
+            remember(tree.getRoot(), new java.util.ArrayList<>(), expanded);
+            TreeItem<SpringBootStructure.Node> sel = tree.getSelectionModel().getSelectedItem();
+            selectedPath = sel == null ? null : path(sel);
+            top = firstVisibleRow();
+        }
         TreeItem<SpringBootStructure.Node> root = new TreeItem<>();
         for (SpringBootStructure.Node n : nodes) {
-            root.getChildren().add(item(n, 0));
+            root.getChildren().add(item(n, 0, new java.util.ArrayList<>(), expanded));
         }
         tree.setRoot(root);
         structure.getChildren().setAll(tree);
+        if (selectedPath != null) {
+            TreeItem<SpringBootStructure.Node> found = find(root, selectedPath, 0);
+            if (found != null) {
+                tree.getSelectionModel().select(found);
+            }
+        }
+        if (top > 0) {
+            tree.scrollTo(Math.min(top, Math.max(0, tree.getExpandedItemCount() - 1)));
+        }
+    }
+
+    /** Whether the tree (not a message) is shown. */
+    boolean showingTree() {
+        return structure.getChildren().contains(tree);
+    }
+
+    /** The index of the first row in view, or -1 before the tree is laid out. */
+    private int firstVisibleRow() {
+        if (tree.lookup(".virtual-flow") instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
+            javafx.scene.control.IndexedCell<?> cell = flow.getFirstVisibleCell();
+            return cell == null ? -1 : cell.getIndex();
+        }
+        return -1;
+    }
+
+    private static void remember(
+            TreeItem<SpringBootStructure.Node> item, List<String> at, java.util.Map<List<String>, Boolean> expanded) {
+        for (TreeItem<SpringBootStructure.Node> child : item.getChildren()) {
+            List<String> path = new java.util.ArrayList<>(at);
+            path.add(child.getValue().text());
+            if (!child.isLeaf()) {
+                expanded.put(List.copyOf(path), child.isExpanded());
+            }
+            remember(child, path, expanded);
+        }
+    }
+
+    private static List<String> path(TreeItem<SpringBootStructure.Node> item) {
+        java.util.ArrayDeque<String> out = new java.util.ArrayDeque<>();
+        for (TreeItem<SpringBootStructure.Node> i = item; i != null && i.getValue() != null; i = i.getParent()) {
+            out.addFirst(i.getValue().text());
+        }
+        return List.copyOf(out);
+    }
+
+    private static @Nullable TreeItem<SpringBootStructure.Node> find(
+            TreeItem<SpringBootStructure.Node> item, List<String> path, int depth) {
+        for (TreeItem<SpringBootStructure.Node> child : item.getChildren()) {
+            if (child.getValue().text().equals(path.get(depth))) {
+                return depth == path.size() - 1 ? child : find(child, path, depth + 1);
+            }
+        }
+        return null;
+    }
+
+    /** The selected row's text, or null; for a test. */
+    @Nullable
+    String selectedForTest() {
+        SpringBootStructure.Node node = selected();
+        return node == null ? null : node.text();
+    }
+
+    /** Selects and unfolds the row shown as {@code text}; for a test. */
+    void selectForTest(String text, boolean expand) {
+        for (int i = 0; i < tree.getExpandedItemCount(); i++) {
+            TreeItem<SpringBootStructure.Node> item = tree.getTreeItem(i);
+            if (item != null && item.getValue().text().equals(text)) {
+                item.setExpanded(expand);
+                tree.getSelectionModel().select(item);
+                return;
+            }
+        }
+        throw new IllegalArgumentException(text);
     }
 
     /** The tree's rows below its hidden root, as shown, for a test. */
@@ -187,12 +274,16 @@ final class SpringBootPanel extends BorderPane {
         return structure.getChildren().contains(messageBox) && install.isVisible();
     }
 
-    private static TreeItem<SpringBootStructure.Node> item(SpringBootStructure.Node node, int depth) {
+    private static TreeItem<SpringBootStructure.Node> item(
+            SpringBootStructure.Node node, int depth, List<String> at, java.util.Map<List<String>, Boolean> expanded) {
         TreeItem<SpringBootStructure.Node> item = new TreeItem<>(node);
+        List<String> path = new java.util.ArrayList<>(at);
+        path.add(node.text());
         for (SpringBootStructure.Node child : node.children()) {
-            item.getChildren().add(item(child, depth + 1));
+            item.getChildren().add(item(child, depth + 1, path, expanded));
         }
-        item.setExpanded(depth < 2); // project and package open; each group shows its elements
+        // As the user left it; else project and package open, each group showing its elements.
+        item.setExpanded(expanded.getOrDefault(path, depth < 2));
         return item;
     }
 

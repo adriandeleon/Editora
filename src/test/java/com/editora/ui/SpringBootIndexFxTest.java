@@ -242,12 +242,36 @@ class SpringBootIndexFxTest {
         // Before any project was asked about by name: the window's project is told (the server has just started).
         project = elsewhere;
         FxTestSupport.runOnFx(() -> coordinator.indexUpdated(java.util.Set.of("greeting")));
+        com.editora.testkit.Await.until(() -> !told.isEmpty(), "the window's project told");
         assertEquals(List.of(elsewhere), told);
 
         project = work.resolve("greeting");
         index(project, true); // the server names it "greeting"
         told.clear();
         FxTestSupport.runOnFx(() -> coordinator.indexUpdated(java.util.Set.of("greeting", "other")));
+        com.editora.testkit.Await.until(() -> !told.isEmpty(), "the project told");
+        assertEquals(List.of(project.toAbsolutePath().normalize()), told);
+    }
+
+    @Test
+    void anUpdateOfAProjectTheWindowNeverAskedAboutTellsNoOne() throws Exception {
+        java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        project = work.resolve("greeting");
+        index(project, true); // the window's project, named "greeting" by the server
+
+        FxTestSupport.runOnFx(() -> coordinator.indexUpdated(java.util.Set.of("other")));
+        FxTestSupport.runOnFx(() -> {}); // after the gathered updates are passed on
+        FxTestSupport.runOnFx(() -> {}); // after the gathered updates are passed on
+        assertEquals(List.of(), told, "another project's index is not the window's");
+
+        // A burst of updates of the window's project tells the Map once.
+        FxTestSupport.runOnFx(() -> {
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+        });
+        com.editora.testkit.Await.until(() -> !told.isEmpty(), "the project told");
+        FxTestSupport.runOnFx(() -> {}); // after the gathered updates are passed on
         assertEquals(List.of(project.toAbsolutePath().normalize()), told);
     }
 }

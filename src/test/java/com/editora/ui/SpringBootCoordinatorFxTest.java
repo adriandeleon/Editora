@@ -231,6 +231,40 @@ class SpringBootCoordinatorFxTest {
     }
 
     @Test
+    void anIndexUpdateKeepsTheTreeItsFoldingAndSelectionUntilTheNewAnswerComes() throws Exception {
+        show();
+        Await.until(() -> !fx(() -> panel.rowsForTest()).isEmpty(), "the tree shown");
+        SpringBootStructure.Node pkg =
+                SpringBootStructure.parse(structure()).get(0).children().get(0);
+        String unfolded = pkg.children().get(2).text(); // a group: folded until the user unfolds it
+        String folded = pkg.children().get(0).text();
+        FxTestSupport.runOnFx(() -> panel.selectForTest(unfolded, true));
+        List<String> before = fx(() -> panel.rowsForTest());
+        FakeLanguageServer fake = fakes.get(0);
+        int asked = fake.executedCommands.size();
+
+        java.util.concurrent.CompletableFuture<Object> answer = new java.util.concurrent.CompletableFuture<>();
+        fake.executeCommandPending = answer;
+        // A save sends a burst of updates: one question follows them.
+        FxTestSupport.runOnFx(() -> {
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+        });
+        Await.until(() -> fake.executedCommands.size() > asked, "the structure asked again");
+        assertEquals(null, fx(() -> panel.messageForTest()), "the tree stays while the answer is awaited");
+        assertEquals(before, fx(() -> panel.rowsForTest()));
+
+        fake.executeCommandPending = null;
+        answer.complete(structure());
+        FxTestSupport.runOnFx(() -> {}); // after the gathered updates are passed on
+        Await.until(() -> fx(() -> panel.rowsForTest()).equals(before), "the same rows, folded as left");
+        assertEquals(unfolded, fx(() -> panel.selectedForTest()), "the selection kept");
+        assertTrue(fx(() -> panel.rowsForTest()).contains(folded));
+        assertEquals(asked + 1, fake.executedCommands.size(), "one question for the burst");
+    }
+
+    @Test
     void withoutASpringBootProjectItSaysSo() throws Exception {
         Files.writeString(project.resolve("pom.xml"), "<artifactId>quarkus-bom</artifactId>");
         assertEquals(tr("springBoot.noProject"), settledMessage());
