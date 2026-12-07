@@ -117,6 +117,12 @@ Four MCP tools and a resource reach the window's review threads through `McpBrid
   same anchored text, and `WindowMcpBridge.addReview` refuses a new finding there with the user's reason. A plain
   comment (no severity) is never refused; a resolved finding may be raised again.
 
+- **The review scope switch** (`ReviewScopeBar` over a `PatchReviewPane` or `DirectoryReviewPane`): Last turn,
+  Since review, Uncommitted and Branch. `DiffCoordinator.openScope` opens each: the newest kept turn, then
+  `AgentChangeSets.sinceReview` (both from `setScopeSources`), `workingTreeDiff` against HEAD, and against
+  `GitService.forkPoint` (the merge base with the default branch). A review opened from the switch replaces the one
+  the switch was on (`Ops.closeDiffTab`); opened any other way, it is a new tab.
+
 ## Keeping threads in the project
 
 With `Settings.reviewsInProject` (schema 187, Settings → Git) the threads of a repository live in its

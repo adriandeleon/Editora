@@ -1292,6 +1292,46 @@ public final class LspManager {
             List<Object> args,
             Duration timeout,
             BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
+        onProject(root, routeLanguageId, s -> s.executeCommand(command, args, timeout), cb);
+    }
+
+    /**
+     * Sends the non-standard request {@code method} to the server that serves {@code routeLanguageId} for the project
+     * at {@code root}, starting it as {@link #projectCommand} does: the Spring Boot server's bean index
+     * ({@code spring/index/beans}). The result is the decoded JSON. FX thread.
+     */
+    public void projectRequest(
+            Path root,
+            String routeLanguageId,
+            String method,
+            Object params,
+            Duration timeout,
+            BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
+        onProject(root, routeLanguageId, s -> s.rawRequest(method, params, timeout), cb);
+    }
+
+    /**
+     * Whether the server that serves {@code routeLanguageId} for the project at {@code root} is running (or starting)
+     * already: something asked only while the user works with it does not start one. FX thread.
+     */
+    public boolean projectServerRunning(Path root, String routeLanguageId) {
+        String serverId = LspServerRegistry.serverIdFor(routeLanguageId);
+        if (closed || !enabled || serverId == null || remote(root) != null) {
+            return false;
+        }
+        String key = sessionKey(serverId, root);
+        LanguageServerSession s = sessionsByRoot.get(key);
+        if (s == null) {
+            s = sessionAt(key);
+        }
+        return s != null && !s.isDisposed();
+    }
+
+    private void onProject(
+            Path root,
+            String routeLanguageId,
+            java.util.function.Function<LanguageServerSession, java.util.concurrent.CompletableFuture<Object>> send,
+            BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
         LanguageServerSession s =
                 closed || !enabled || remote(root) != null ? null : sessionForRoot(root, routeLanguageId);
         if (s == null) {
@@ -1299,7 +1339,7 @@ public final class LspManager {
             return;
         }
         cancelEviction(sessionKey(s.serverId(), root));
-        s.executeCommand(command, args, timeout)
+        send.apply(s)
                 .whenComplete((r, e) -> Platform.runLater(() -> {
                     if (!s.isDisposed()) {
                         maybeScheduleEviction(

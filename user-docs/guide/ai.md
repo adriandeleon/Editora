@@ -37,8 +37,9 @@ spread over the palette and the right-click menus:
   (Rewrite, Simplify, Convert, Add Types, Add Docs, Generate Tests);
 - the ones that write something elsewhere: a commit message, a pull request
   description, a regex, a shell command;
-- **Agent: Review Changes**, **Review Changes Since Last Review** and **Revert
-  Turn**, for what an agent changed;
+- **Agent: Review Changes**, **Review Changes Since Last Review**, **Review
+  Uncommitted Changes**, **Review Branch Changes** and **Revert Turn**, for what
+  an agent changed;
 - the switches for each part, and three submenus of settings: the agent's, the
   AI Actions' provider, and the **MCP server** and Claude Code connection
   outside agents use.
@@ -250,8 +251,12 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - Typing `/` at the start of the prompt lists commands: `/new`, `/model`,
   `/mode`, `/agent`, `/history`, `/review`, `/undo`, `/copy`, and the commands
   the agent offers (an agent's own command is typed out for you to send).
-- Up at the start of the prompt brings back the prompts you sent; Down at its
-  end goes forward again, back to what you were writing.
+- Up at the start of the prompt brings back the prompts you sent in this chat
+  (a reopened chat's too); Down at its end goes forward again, back to what you
+  were writing.
+- Stop a turn (Esc, **Stop** or **AI: Stop**) and its prompt comes back to the
+  composer, with what was attached, so you can change it and send it again. It
+  does not replace something you have started writing.
 - The prompt follows your keymap's editing keys, as other prompts do: with the
   Emacs keymap, C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y and the rest.
   C-n and C-p move in the @ and / list and walk the prompts you sent, as Down
@@ -341,7 +346,9 @@ nothing to install, and talks to a model provider you choose on its card in
   command that chains, pipes or redirects is allowed for that exact text only.
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
-  run_shell does not reach SSH, WSL or container projects yet.
+  In an SSH, WSL or container project, run_shell runs on that host,
+  distribution or container (when running commands there is turned on and
+  allowed for it), and Stop ends the command there too.
 - **It debugs the failing test:** **debug_test** runs one test (or its class)
   under Editora's debugger with the breakpoints it chooses, and gets back
   where the test stopped: the call stack and the paused frame's variables.
@@ -350,6 +357,11 @@ nothing to install, and talks to a model provider you choose on its card in
   session is the Debug window's own, so you can watch it or take it over, and
   the breakpoints it set stay in the gutter. Starting a debug run and
   evaluating (which can run code) ask first; Plan mode only reads the state.
+- **It knows a Spring Boot project:** **spring_mappings** finds the handler of
+  a URL, **spring_beans** shows how the beans are wired (and an injection no
+  bean answers), and **spring_live** reads the running app's mappings, beans or
+  environment. All three only read; see
+  [Spring Boot](/docs/spring-boot#for-agents-spring_beans-spring_mappings-spring_live).
 - **It answers in the editor, not only in the chat:** **add_review_comment**
   leaves a comment on lines, in the gutter and the Reviews window, for you to
   answer and resolve like any review comment (it can also list, reply to and
@@ -575,6 +587,15 @@ commands below do for that turn.
   then, against the file now. A file you never reviewed is shown from before
   the agent's first write, and a file with nothing new since is left out. Every
   review of agent changes you open counts as having seen its files.
+- **The scope switch** sits at the top of these reviews: **Last turn**, **Since
+  review**, **Uncommitted** and **Branch**. Pick one and its review opens in
+  place of the one you are on, so the review beside the chat follows what you
+  want to see. **Uncommitted** is every change since the last commit, new files
+  included. **Branch** is what this branch changes since it left the default
+  branch (origin's, else main, master, trunk or develop), uncommitted changes
+  included, as its pull request would show. **Agent: Review Uncommitted
+  Changes** and **Agent: Review Branch Changes** open those two from the
+  command palette.
 
 The last 20 turns are kept while the window is open, holding together at most
 about 64 MB of file text; past that the oldest turns go first, and a turn that
@@ -587,7 +608,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewNext`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.copyLastAnswer`, `agent.reviewNext`, `agent.peekChange`, `agent.keepChange`, `agent.undoChange`, `agent.nextChange`, `agent.previousChange`, `agent.keepFile`, `agent.undoFile`, `agent.fixProblemAtCaret`, `agent.permission.allow`, `agent.permission.allowAlways`, `agent.permission.reject`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.reviewUncommitted`, `agent.reviewBranch`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

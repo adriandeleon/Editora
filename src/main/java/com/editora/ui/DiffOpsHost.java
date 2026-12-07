@@ -36,6 +36,16 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
+    public void closeDiffTab(TabContent pane) {
+        for (Tab tab : List.copyOf(mc.editorArea.tabs())) {
+            if (tab.getUserData() == pane) {
+                mc.closeTab(tab);
+                return;
+            }
+        }
+    }
+
+    @Override
     public SharedConfig sharedConfig() {
         return mc.config.shared();
     }

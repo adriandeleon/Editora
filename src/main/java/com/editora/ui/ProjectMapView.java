@@ -102,6 +102,7 @@ import com.editora.git.GitChanges;
 import com.editora.git.GitFileStatus;
 import com.editora.git.GitService;
 import com.editora.git.LineHistory;
+import com.editora.lsp.SpringBootBeans;
 import com.editora.lsp.SymbolNode;
 import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
@@ -152,6 +153,8 @@ final class ProjectMapView extends VBox {
     private final ToggleButton problemsFilter = filterButton("project.map.filter.problems");
     /** Files with TODO comments (Map gaps round 3, item 5). */
     private final ToggleButton todosFilter = filterButton("project.map.filter.todos");
+    /** Files declaring Spring beans (Spring Boot plan, M6): shown only once the project has some. */
+    private final ToggleButton springFilter = filterButton("project.map.filter.spring");
     /** The Problems window's diagnostics, last given; counted again for a new root. */
     private Map<Path, List<LspDiagnostic>> problemSource = Map.of();
     // The three session options and the two output actions live in the options (⋯) menu, not in the filter row.
@@ -1045,13 +1048,15 @@ final class ProjectMapView extends VBox {
         } else if (subject != null && read != null) {
             // Off the FX thread: a folder high in a large project walks every edge of every file in it (perf review
             // S5). The rows keep the last overlay until this one lands; a newer selection supersedes it.
-            dependencyOverlayWork.submit(() -> MapDependencyOverlay.of(read, current, subject, folder), overlay -> {
-                if (disposed || !dependencyOverlayOption.isSelected() || !current.equals(root)) {
-                    return;
-                }
-                dependencyOverlays.put(read, current, subject, folder, overlay);
-                dependencyOverlayShow(overlay);
-            });
+            ProjectMapSpring wiring = surface.spring();
+            dependencyOverlayWork.submit(
+                    () -> MapDependencyOverlay.of(read, current, subject, folder, wiring), overlay -> {
+                        if (disposed || !dependencyOverlayOption.isSelected() || !current.equals(root)) {
+                            return;
+                        }
+                        dependencyOverlays.put(read, current, subject, folder, overlay);
+                        dependencyOverlayShow(overlay);
+                    });
         }
         long now = System.nanoTime();
         if (reread
@@ -1528,6 +1533,7 @@ final class ProjectMapView extends VBox {
             personalNotesFilter.setSelected(false);
             problemsFilter.setSelected(false);
             todosFilter.setSelected(false);
+            springFilter.setSelected(false);
             // The search is a filter too and goes with the rest; "Hide all open Personal Notes" is a view
             // option in the ⋯ menu, not a filter, and is left as it is (B23).
             if (!query.isBlank()) {
@@ -1548,7 +1554,8 @@ final class ProjectMapView extends VBox {
                 bookmarksFilter,
                 personalNotesFilter,
                 problemsFilter,
-                todosFilter)) {
+                todosFilter,
+                springFilter)) {
             button.setOnAction(event -> updateFilters());
         }
         typeFilter.setOnAction(event -> updateFilters());
@@ -1560,6 +1567,9 @@ final class ProjectMapView extends VBox {
         MapButtonCommands.bind(this, "projectMap.filterPersonalNotes", personalNotesFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterProblems", problemsFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterTodos", todosFilter::fire);
+        MapButtonCommands.bind(this, "projectMap.filterSpring", springFilter::fire);
+        springFilter.setVisible(false);
+        springFilter.setManaged(false);
         MapButtonCommands.bind(this, "projectMap.toggleHideUnmatched", hideUnmatched::fire);
         MapButtonCommands.bind(this, "projectMap.clearFilters", clear::fire);
         MapButtonCommands.bind(this, "projectMap.filterType", this::pickTypeFilter);
@@ -1588,6 +1598,7 @@ final class ProjectMapView extends VBox {
                 personalNotesFilter,
                 problemsFilter,
                 todosFilter,
+                springFilter,
                 typeFilter,
                 hideUnmatched,
                 narrowedBadge,
@@ -1955,6 +1966,8 @@ final class ProjectMapView extends VBox {
         }
         todosRebuild(); // the TODOs below the new folder, of the scan last given, until a new one lands
         wantTodos();
+        showSpring(ProjectMapSpring.NONE); // another folder's beans are asked afresh
+        wantSpring();
         cards.closeAll();
         structure.clear();
         Path remembered = mapLoader.setRoot(normalized); // what was open there last time comes back
@@ -2722,6 +2735,7 @@ final class ProjectMapView extends VBox {
             coverageRebuild(); // a report that came while the Map was hidden
         }
         wantTodos(); // the project's TODOs, scanned again for the Map shown
+        wantSpring(); // and its Spring beans
         bearingsRestore(); // the first show of the folder the workspace remembers brings it back (B6)
         reload();
         if (showingStatesStale) {
@@ -3422,6 +3436,7 @@ final class ProjectMapView extends VBox {
     /** The Project watcher saw entries come or go in {@code directories}: those are listed again, the rest kept. */
     void refresh(Collection<Path> directories) {
         wantTodos(); // a file came or went: its TODOs with it
+        wantSpring();
         activity.ownerFilesMayHaveChanged(directories);
         mapLoader.refresh(directories);
         scheduleCardRefresh();
@@ -3433,6 +3448,7 @@ final class ProjectMapView extends VBox {
      */
     void listingsChanged(Collection<Path> directories) {
         wantTodos(); // a file was saved: its TODOs may have changed
+        wantSpring(); // and its beans
         activity.ownerFilesMayHaveChanged(directories); // an edited CODEOWNERS or OWNERS
         mapLoader.listingsChanged(directories);
     }
@@ -4145,6 +4161,65 @@ final class ProjectMapView extends VBox {
                 place.message()));
     }
 
+    // --- Spring beans on the Map (Spring Boot plan, M6) -------------------------------------------------
+
+    /** Asks for the project's bean index ({@link #setOnWantSpring}); quiet for a moment first. */
+    private final PauseTransition springAsk = new PauseTransition(TODOS_QUIET);
+
+    private Consumer<Path> onWantSpring = ignored -> {};
+
+    /**
+     * What asks the Spring Boot server for the bean index of the Map's folder, answered through {@link #setSpring}:
+     * run while the Map shows, a moment after it is shown, its folder changes or a file under it is saved, created or
+     * deleted. It asks only a server already running for the project.
+     */
+    void setOnWantSpring(@Nullable Consumer<Path> ask) {
+        onWantSpring = ask == null ? ignored -> {} : ask;
+        springAsk.setOnFinished(event -> {
+            Path current = root;
+            if (active && current != null && !disposed) {
+                onWantSpring.accept(current);
+            }
+        });
+    }
+
+    private void wantSpring() {
+        if (active && root != null && !disposed) {
+            springAsk.playFromStart();
+        }
+    }
+
+    /**
+     * The bean index of {@code folder}, the Map's folder when it was asked: the rows mark the files that declare
+     * beans, the Spring chip filters by them (shown once there are some), and the dependency overlay adds how they
+     * are wired. An answer for another folder is dropped.
+     */
+    void setSpring(Path folder, List<SpringBootBeans.Bean> beans) {
+        Path current = root;
+        if (current == null || !current.equals(ProjectMapModel.normalize(folder))) {
+            return;
+        }
+        showSpring(beans.isEmpty() ? ProjectMapSpring.NONE : new ProjectMapSpring(beans, current));
+    }
+
+    private void showSpring(ProjectMapSpring found) {
+        boolean any = !found.isEmpty();
+        springFilter.setVisible(any);
+        springFilter.setManaged(any);
+        if (!any && springFilter.isSelected()) {
+            springFilter.setSelected(false);
+            updateFilters();
+        }
+        surface.setSpring(found);
+        dependencyOverlays.clear(); // worked out without this wiring
+        dependencyOverlayUpdate(false);
+    }
+
+    /** The Spring beans the Map shows. */
+    ProjectMapSpring spring() {
+        return surface.spring();
+    }
+
     // --- TODOs on the Map (Map gaps round 3, item 5) ---------------------------------------------------
 
     /** The TODO window's project scan, last given: counted again for a new root. */
@@ -4713,6 +4788,7 @@ final class ProjectMapView extends VBox {
         activity.dispose();
         noMatchesDelay.stop();
         todosAsk.stop();
+        springAsk.stop();
         if (helpPopup != null) {
             helpPopup.hide();
         }
@@ -4729,6 +4805,7 @@ final class ProjectMapView extends VBox {
                 personalNotesFilter.isSelected(),
                 problemsFilter.isSelected(),
                 todosFilter.isSelected(),
+                springFilter.isSelected(),
                 type == null ? ProjectMapModel.TypeFilter.ALL : type));
     }
 

@@ -7720,3 +7720,15 @@
     -fx-font-size: 11px;
     -fx-font-style: italic;
 }
+
+/* The review scope switch above a review beside the chat: Last turn, Since review, Uncommitted, Branch. Text
+   segments, the active one washed in the selection tint, as the Markdown view toggle's. */
+.review-scope-segment {
+    -fx-padding: 3 9 3 9;
+    -fx-background-radius: 6;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+}
+.review-scope-segment:hover { -fx-text-fill: -color-fg-default; }
+.review-scope-segment:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }

@@ -354,6 +354,9 @@ final class MapSurface extends Region {
     /** The TODO comments the rows mark and the TODOs chip filters by (Map gaps round 3, item 5). */
     private ProjectMapTodos todos = ProjectMapTodos.NONE;
 
+    /** The Spring beans the rows mark and the Spring chip filters by (Spring Boot plan, M6). */
+    private ProjectMapSpring spring = ProjectMapSpring.NONE;
+
     private Set<Path> emphasized = Set.of();
     /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection". */
     private MapDependencyOverlay dependencyOverlay = MapDependencyOverlay.NONE;
@@ -2397,6 +2400,7 @@ final class MapSurface extends Region {
                         filters.personalNotes(),
                         filters.problems(),
                         filters.todos(),
+                        filters.spring(),
                         filters.type());
         for (ProjectMapModel.Entry entry : entries) {
             Path path = entry.path();
@@ -2416,7 +2420,8 @@ final class MapSurface extends Region {
                     bookmarkedPaths.contains(path),
                     notedPaths.contains(path),
                     problems.has(path),
-                    todos.has(path))) {
+                    todos.has(path),
+                    spring.has(path))) {
                 direct.add(path);
             }
         }
@@ -2451,6 +2456,7 @@ final class MapSurface extends Region {
                 filters.personalNotes(),
                 filters.problems(),
                 filters.todos(),
+                filters.spring(),
                 filters.type());
         Set<Path> result = new HashSet<>();
         Map<Path, Boolean> fileAccepted = new HashMap<>();
@@ -2471,7 +2477,8 @@ final class MapSurface extends Region {
                             bookmarkedPaths.contains(file),
                             notedPaths.contains(file),
                             problems.has(file),
-                            todos.has(file)));
+                            todos.has(file),
+                            spring.has(file)));
             if (accepted) {
                 result.add(entry.path());
             }
@@ -2487,7 +2494,7 @@ final class MapSurface extends Region {
     private void addUnloadedMatches(Set<Path> direct, Set<Path> loadedPaths) {
         boolean tabs = filters.open() || filters.modified();
         boolean markers = filters.bookmarked() || filters.personalNotes();
-        if (view.root == null || !tabs && !markers && !filters.problems() && !filters.todos()) {
+        if (view.root == null || !tabs && !markers && !filters.problems() && !filters.todos() && !filters.spring()) {
             return;
         }
         Set<Path> candidates = new HashSet<>();
@@ -2501,6 +2508,9 @@ final class MapSurface extends Region {
             }
             if (filters.todos()) {
                 candidates.addAll(todos.files()); // and a file with TODOs
+            }
+            if (filters.spring()) {
+                candidates.addAll(spring.files()); // and a file declaring beans
             }
         } catch (RuntimeException failed) {
             ProjectMapLog.unexpected("listing open and marked files", failed);
@@ -2528,7 +2538,8 @@ final class MapSurface extends Region {
                     filters.bookmarked() && safeTest(bookmarkState, path),
                     filters.personalNotes() && safeTest(noteState, path),
                     filters.problems() && problems.has(path),
-                    filters.todos() && todos.has(path))) {
+                    filters.todos() && todos.has(path),
+                    filters.spring() && spring.has(path))) {
                 direct.add(path);
             }
         }
@@ -4061,6 +4072,9 @@ final class MapSurface extends Region {
         if (!entry.isSymbol() && todos.has(entry.path())) {
             MapRowMarks.todoDot(g, iconX, iconY, zoom, fill, color(accentProbe, UNSTYLED));
         }
+        if (!entry.isSymbol() && spring.has(entry.path())) {
+            MapRowMarks.springDot(g, iconX, iconY, zoom, fill, color(successProbe, UNSTYLED));
+        }
         if (entry.isSymbol()) {
             drawSymbolRow(g, entry, content, focusedSelection, isSelected);
             g.setGlobalAlpha(1);
@@ -4538,6 +4552,19 @@ final class MapSurface extends Region {
             recomputeEmphasis();
         }
         repaint();
+    }
+
+    /** The Spring beans the rows show (the Spring Boot server's index), and the Spring chip filters by. */
+    void setSpring(ProjectMapSpring found) {
+        spring = found;
+        if (filters != null && filters.spring()) {
+            recomputeEmphasis();
+        }
+        repaint();
+    }
+
+    ProjectMapSpring spring() {
+        return spring;
     }
 
     ProjectMapTodos todos() {
@@ -5148,6 +5175,12 @@ final class MapSurface extends Region {
         int todoCount = todos.of(entry.path());
         if (todoCount > 0) {
             statuses.add(tr("project.map.tooltip.todos", todoCount));
+        }
+        String beans = entry.directory() ? "" : spring.describe(entry.path());
+        if (!beans.isEmpty()) {
+            statuses.add(tr("project.map.tooltip.spring", beans));
+        } else if (spring.has(entry.path())) {
+            statuses.add(tr("project.map.tooltip.springBeans", spring.of(entry.path())));
         }
         switch (entry.path().equals(selected) ? 0 : dependencyOverlay.mark(entry.path())) {
             case MapDependencyOverlay.USES -> statuses.add(tr("project.map.tooltip.depUsed"));

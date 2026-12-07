@@ -25,6 +25,11 @@ final class MapRowMarks {
         dot(g, iconX + 15 * zoom, iconY + 1 * zoom, 3.2 * zoom, zoom, ground, accent);
     }
 
+    /** A row declaring Spring beans: a dot in Spring's green on its icon's lower-left corner, clear of the others. */
+    static void springDot(GraphicsContext g, double iconX, double iconY, double zoom, Color ground, Color green) {
+        dot(g, iconX + 1 * zoom, iconY + 15 * zoom, 3.2 * zoom, zoom, ground, green);
+    }
+
     /**
      * A row the coverage report speaks of: a thin stripe along its top edge ({@code x}, {@code y}, {@code width} of
      * the row as drawn), {@code ran} for the share of its lines the tests ran and {@code missed} for the rest (the heat

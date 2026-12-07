@@ -149,9 +149,26 @@ building:
    step group, tool card and thought, including ones still to come. Each item's own open or closed state is kept,
    so turning it off puts the transcript back as it was. The choice lasts while the window is open and is not saved.
 
+Item 5, the review scope switch, is its own PR (decision 2). What changed from the plan while building:
+
+5. **The switch** (`ReviewScopeBar`, `ReviewScope`) sits at the top of every review of agent changes and of the
+   two new reviews: **Last turn**, **Since review**, **Uncommitted** and **Branch**. Picking a scope opens its review
+   in place of the one the switch was on (`DiffCoordinator.openScope`). "Working tree" became **Uncommitted**: HEAD
+   against the working tree, staged and new files included, which is what Codex's Unstaged and Staged add up to.
+   **Branch** compares the working tree with the fork point (`GitService.forkPoint`: `git merge-base HEAD` and the
+   default branch, as the Map's Changes card finds it). On the default branch the status says there is nothing to
+   compare with. A review of an older turn shows the switch with no scope selected. Two palette commands open the
+   new scopes: **Agent: Review Uncommitted Changes** and **Agent: Review Branch Changes**. They have no keys and
+   need a repository but no agent turn.
+
 Item 6, built afterwards: **Agent: Move Chat to Worktree…** (`agent.moveChatToWorktree`, AI menu). The worktree is
 named for the chat's title and made from the checked-out commit. The uncommitted changes go there with a stash
 (untracked files too) that is dropped once applied, so they leave the main checkout. The chat's history entry
 points at the worktree, and its window reopens the same chat. Editora Agent chats only: an external agent keeps
 its sessions per folder. It runs between turns, with every file saved.
+
+Item 7, built afterwards: Up already walked the prompts sent (the composer had history since it was built), so
+the gap was smaller than written. What changed: a stopped turn's prompt comes back to an empty composer with its
+attachments (whether stopped by Esc, the Stop button or `agent.stop`), and history is the chat's own. It is
+cleared with the transcript and rebuilt from a reopened chat's replayed prompts.
 

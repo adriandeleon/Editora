@@ -330,5 +330,8 @@ sends the task; the main window's Chats column lists those chats with their stat
 remote projects.
 
 **Secret redaction (2026-12-06):** `SecretRedactor` hides secrets from everything the Editora Agent sends its model
-(tool results, editor state, attached files), always on; writes holding a placeholder are refused. Its own PR. Left
-from the proposal: `run_shell` for remote projects.
+(tool results, editor state, attached files), always on; writes holding a placeholder are refused. Its own PR.
+
+**run_shell for remote projects (2026-12-06):** `run_shell` runs on the folder's own target through `ExecTargets`
+(SSH host, WSL distribution, container), stopped there with `signalTree`. With it, every item taken from the Harness
+Mode proposal is built.

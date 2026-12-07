@@ -39,7 +39,14 @@ class AgentComposerFxTest {
 
     private AgentPanel panel() {
         AgentPanel panel = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
-        panel.setOnSend(text -> sent.add(panel.takeOutgoing()));
+        panel.setOnSend(
+                text -> { // as the coordinator does
+                    AgentPanel.Outgoing out = panel.takeOutgoing();
+                    sent.add(out);
+                    if (out != null) {
+                        panel.turnStarted(out);
+                    }
+                });
         panel.setMentionSource((query, then) -> {
             queries.add(query);
             then.accept("foo".startsWith(query.toLowerCase()) ? List.of(FOO) : List.of());
@@ -155,6 +162,68 @@ class AgentComposerFxTest {
             input(panel).positionCaret(input(panel).getLength());
             key(panel, KeyCode.DOWN);
             assertEquals("draft", input(panel).getText());
+        });
+    }
+
+    @Test
+    void aStoppedTurnGivesItsPromptBackWithWhatWasAttached() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.addMention(FOO);
+            type(panel, "rename everything");
+            key(panel, KeyCode.ENTER);
+            panel.setBusy(true);
+            panel.stopRequested();
+            panel.setBusy(false);
+            assertEquals("rename everything", input(panel).getText());
+            assertEquals(input(panel).getLength(), input(panel).getCaretPosition());
+            assertTrue(chipsText(panel).contains("Foo.java"), chipsText(panel));
+        });
+    }
+
+    @Test
+    void aTurnThatEndsByItselfLeavesTheComposerEmpty() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "explain this");
+            key(panel, KeyCode.ENTER);
+            panel.setBusy(true);
+            panel.setBusy(false);
+            assertEquals("", input(panel).getText());
+        });
+    }
+
+    @Test
+    void aStoppedPromptDoesNotReplaceWhatIsBeingWritten() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "first try");
+            key(panel, KeyCode.ENTER);
+            panel.setBusy(true);
+            type(panel, "a better idea");
+            panel.stopRequested();
+            panel.setBusy(false);
+            assertEquals("a better idea", input(panel).getText());
+        });
+    }
+
+    @Test
+    void upWalksThisChatsPromptsIncludingTheOnesAReopenedChatReplays() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            type(panel, "from the other chat");
+            key(panel, KeyCode.ENTER);
+            panel.clearTranscript(); // another chat opens
+            key(panel, KeyCode.UP);
+            assertEquals("", input(panel).getText());
+            panel.rememberPrompt("asked before the restart");
+            panel.rememberPrompt("and then this");
+            assertEquals(List.of("asked before the restart", "and then this"), panel.history());
+            key(panel, KeyCode.UP);
+            assertEquals("and then this", input(panel).getText());
+            input(panel).positionCaret(0);
+            key(panel, KeyCode.UP);
+            assertEquals("asked before the restart", input(panel).getText());
         });
     }
 

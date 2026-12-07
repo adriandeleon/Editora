@@ -349,6 +349,25 @@ TODO (`todo.next`, `todo.previous`) typed on the map step through the whole
 project's TODOs, opening each one's card, and the status line shows the TODO's
 line. With TODO highlighting off, the Map marks none.
 
+## Spring beans on the map
+
+In a [Spring Boot](/docs/spring-boot) project, files that declare Spring beans
+have a small green dot on their icon's lower-left corner. A file's tooltip names
+its beans by stereotype, such as `@Controller OrderController (GET /orders)`.
+A folder's tooltip says how many beans it holds. The **Spring** chip in the
+filter row (`projectMap.filterSpring`) highlights them. It shows only once the
+project has beans.
+
+With **Show dependencies of the selection** on, the files a bean is wired to
+count as used, and the files whose beans inject it count as users. Spring wires
+by type, so an injected interface's implementation and a class in the same
+package count too, with no import.
+
+The beans come from the Spring Boot server's index. The Map asks for them when
+it is shown, and again a moment after a file under it is saved, created or
+deleted. It asks only a server already running for the project, so with no
+Java file of the project open yet, nothing is marked.
+
 ## Following the debugger
 
 When a debug session pauses while the Map window is open, the Map opens the card

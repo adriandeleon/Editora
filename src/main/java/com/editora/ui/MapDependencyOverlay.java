@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +49,15 @@ final class MapDependencyOverlay {
      * one) stops early with part of the answer, which nobody reads.
      */
     static MapDependencyOverlay of(ProjectMapDependencies dependencies, Path root, Path subject, boolean folder) {
+        return of(dependencies, root, subject, folder, ProjectMapSpring.NONE);
+    }
+
+    /**
+     * As above, with the Spring layer's wiring: a file whose beans the subject's inject is one it uses, and one whose
+     * beans inject the subject's uses it, imported or not (Spring wires by type).
+     */
+    static MapDependencyOverlay of(
+            ProjectMapDependencies dependencies, Path root, Path subject, boolean folder, ProjectMapSpring spring) {
         Path base = root.toAbsolutePath().normalize();
         Path at = subject.toAbsolutePath().normalize();
         if (at.equals(base) || !at.startsWith(base)) {
@@ -55,17 +65,24 @@ final class MapDependencyOverlay {
         }
         String rel = base.relativize(at).toString().replace('\\', '/');
         ProjectMapDependencies.Neighbours around = dependencies.neighbours(rel, folder);
+        Set<String> uses = new HashSet<>(around.uses());
+        Set<String> users = new HashSet<>(around.users());
+        for (Path wired : spring.wired(at, folder, false)) {
+            uses.add(relative(base, wired));
+        }
+        for (Path wired : spring.wired(at, folder, true)) {
+            users.add(relative(base, wired));
+        }
         Map<Path, Integer> marks = new HashMap<>();
-        mark(marks, base, at, around.uses(), USES);
-        mark(marks, base, at, around.users(), USED_BY);
-        boolean read = folder || dependencies.read(rel);
+        mark(marks, base, at, uses, USES);
+        mark(marks, base, at, users, USED_BY);
+        boolean read = folder || dependencies.read(rel) || spring.has(at);
         return new MapDependencyOverlay(
-                at,
-                read,
-                Map.copyOf(marks),
-                around.uses().size(),
-                around.users().size(),
-                dependencies.truncated());
+                at, read, Map.copyOf(marks), uses.size(), users.size(), dependencies.truncated());
+    }
+
+    private static String relative(Path base, Path file) {
+        return base.relativize(file).toString().replace('\\', '/');
     }
 
     private static void mark(Map<Path, Integer> marks, Path base, Path subject, Set<String> files, int side) {
