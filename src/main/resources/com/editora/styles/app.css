@@ -1389,6 +1389,8 @@
     -fx-background-color: -color-neutral-emphasis;
     -fx-text-fill: -color-light;
 }
+/* The Spring Boot tool window's request mapping rows wear the same badges, sized for a tree row. */
+.spring-boot-panel .openapi-method { -fx-min-width: 0; -fx-padding: 0 4 0 4; -fx-font-size: 0.75em; }
 
 /* Independent preview color theme (toggled by the floating sun/moon control, persisted, separate from
    the app/editor theme). When "md-light"/"md-dark" is set on the preview pane, it redefines the

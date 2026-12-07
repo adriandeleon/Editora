@@ -104,6 +104,14 @@ class SpringBootIndexFxTest {
 
         @Override
         public void toggleToolWindow() {}
+
+        @Override
+        public void editInEditor(
+                Path file,
+                java.util.function.Function<String, @Nullable String> edit,
+                java.util.function.Consumer<Boolean> done) {
+            done.accept(false);
+        }
     }
 
     private static Object fixture(String name) throws Exception {

@@ -1,9 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.SpringBootServer;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +57,37 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
     public void openAt(Path file, int line, int column) {
         mc.fileWorkflows.openPath(file);
         Platform.runLater(() -> mc.sessions.gotoInFile(file, line, column));
+    }
+
+    @Override
+    public void editInEditor(
+            Path file, java.util.function.Function<String, @Nullable String> edit, Consumer<Boolean> done) {
+        mc.fileWorkflows.openThen(file, () -> {
+            EditorBuffer buffer = mc.openBufferFor(file);
+            String text = buffer == null ? null : buffer.getArea().getText();
+            String out = text == null ? null : edit.apply(text);
+            if (buffer == null || text == null || out == null) {
+                done.accept(false);
+                return;
+            }
+            // Only the changed span is replaced: one undo step, and the rest of the file keeps its marks.
+            int start = 0;
+            int max = Math.min(text.length(), out.length());
+            while (start < max && text.charAt(start) == out.charAt(start)) {
+                start++;
+            }
+            int oldEnd = text.length();
+            int newEnd = out.length();
+            while (oldEnd > start && newEnd > start && text.charAt(oldEnd - 1) == out.charAt(newEnd - 1)) {
+                oldEnd--;
+                newEnd--;
+            }
+            var area = buffer.getArea();
+            area.replaceText(start, oldEnd, out.substring(start, newEnd));
+            area.moveTo(start);
+            area.requestFollowCaret();
+            done.accept(true);
+        });
     }
 
     @Override

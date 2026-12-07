@@ -14,6 +14,7 @@ import javafx.application.Platform;
 import javafx.scene.layout.Region;
 
 import com.editora.build.SpringBoot;
+import com.editora.build.SpringBootRun;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -71,6 +72,13 @@ final class SpringBootCoordinator {
         boolean isToolWindowOpen();
 
         void toggleToolWindow();
+
+        /**
+         * Opens {@code file} in the editor and replaces its text with {@code edit}'s answer (undoable, not saved);
+         * {@code done} hears whether it changed: false when the file did not open or {@code edit} answered null.
+         */
+        void editInEditor(
+                Path file, java.util.function.Function<String, @Nullable String> edit, Consumer<Boolean> done);
     }
 
     /** How long the structure may take: the first one indexes the project. */
@@ -128,7 +136,7 @@ final class SpringBootCoordinator {
      * it (its build's: a reactor's, so the same server whose live notes its Java files show), its pid, and whether it
      * is connected.
      */
-    private record Live(Path project, Path server, long pid, boolean connected) {}
+    private record Live(Path project, Path server, long pid, boolean connected, boolean actuator) {}
 
     private @Nullable Live live;
 
@@ -137,6 +145,9 @@ final class SpringBootCoordinator {
      * "connecting" forever when the connect had already failed, or was never tried).
      */
     private String liveStatus = "";
+
+    /** Whether the Running app tab offers to add the actuator, with {@link #liveStatus}. */
+    private boolean offerActuator;
 
     /**
      * Which connect, and which read of live data, is the current one: a Refresh starts another and the older one's
@@ -148,10 +159,16 @@ final class SpringBootCoordinator {
 
     /** Says {@code text} on the Running app tab, now and when it is first shown. */
     private void liveStatus(String text) {
+        liveStatus(text, false);
+    }
+
+    /** As above; {@code offer}: with a button that adds the actuator to the project's build. */
+    private void liveStatus(String text, boolean offer) {
         liveStatus = text;
+        offerActuator = offer;
         SpringBootLivePane pane = livePane();
         if (pane != null) {
-            pane.showStatus(text);
+            pane.showStatus(text, offer);
         }
     }
 
@@ -161,12 +178,31 @@ final class SpringBootCoordinator {
     static final Duration LIVE_WAIT = Duration.ofSeconds(2);
 
     /**
+     * The tries for an app whose build has no actuator: a few, in case the server reads it anyway, rather than a
+     * minute of "Waiting…" before an error.
+     */
+    static final int NO_ACTUATOR_TRIES = 3;
+
+    private static int tries(Live l) {
+        return l.actuator() ? LIVE_TRIES : NO_ACTUATOR_TRIES;
+    }
+
+    /** The project whose build the Running app tab offers to add the actuator to. */
+    private @Nullable Path actuatorProject;
+
+    /** Says the app has no actuator, with the button that adds it. */
+    private void noActuator(Live l) {
+        actuatorProject = l.project();
+        liveStatus(tr("springBoot.live.noActuator", projectName(l.project()), String.valueOf(l.pid())), true);
+    }
+
+    /**
      * A Spring Boot app of {@code project} started as {@code pid}, from a Spring Boot app run configuration: the
      * Spring Boot server is asked to find it among this user's JVMs and connect to it, and its live data then fills
      * the Running app tab. Only that app: the server connects to no other process. FX thread.
      */
     void appStarted(Path project, long pid) {
-        live = new Live(project, project, pid, false);
+        live = new Live(project, project, pid, false, true);
         if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
             liveStatus(tr(
                     !ops.serverEnabled()
@@ -178,10 +214,11 @@ final class SpringBootCoordinator {
         background.execute(
                 () -> { // the build's root is read off the FX thread (PERF-01, Pauta 6.2.0)
                     Path server = serverRoot(project, window);
+                    boolean actuator = SpringBootRun.hasActuator(project);
                     Platform.runLater(() -> {
                         Live l = live;
                         if (l != null && l.pid() == pid && !l.connected()) {
-                            live = new Live(project, server, pid, false);
+                            live = new Live(project, server, pid, false, actuator);
                             connect(pid);
                         }
                     });
@@ -205,7 +242,54 @@ final class SpringBootCoordinator {
                             Duration.ofSeconds(10),
                             (r, e) -> {});
         }
-        liveStatus(tr("springBoot.live.ended", projectName(was.project()), String.valueOf(pid)));
+        // Still offered once the app ended: it is what the next run needs for live data.
+        liveStatus(tr("springBoot.live.ended", projectName(was.project()), String.valueOf(pid)), !was.actuator());
+    }
+
+    /**
+     * Adds the actuator starter to the build of the app that has none, in the editor (undoable, for the user to
+     * save); a build it cannot place it in gets the line to add instead. The build file is found off the FX thread.
+     */
+    void addActuator() {
+        Path p = actuatorProject;
+        if (p == null) {
+            return;
+        }
+        background.execute(() -> {
+            Path build = SpringBootRun.buildFile(p);
+            Platform.runLater(() -> {
+                Path fileName = build == null ? null : build.getFileName();
+                if (build == null || fileName == null) {
+                    liveStatus(tr("springBoot.live.actuatorManual", "pom.xml", SpringBootRun.actuatorLine("pom.xml")));
+                    return;
+                }
+                String name = fileName.toString();
+                ops.editInEditor(
+                        build,
+                        text -> SpringBootRun.withActuator(name, text),
+                        changed -> liveStatus(
+                                changed
+                                        ? tr("springBoot.live.actuatorAdded", name)
+                                        : tr(
+                                                "springBoot.live.actuatorManual",
+                                                name,
+                                                SpringBootRun.actuatorLine(name))));
+            });
+        });
+    }
+
+    /**
+     * Opens the source of the running app's request mapping {@code m}: the Structure tab's row for the same path and
+     * method (the live data names a handler, not a file). Says so when the structure has none.
+     */
+    void openLive(SpringBootLive.Mapping m) {
+        SpringBootPanel p = panel;
+        SpringBootStructure.Node node = p == null ? null : p.mappingNode(m.paths(), m.methods());
+        if (node != null && node.file() != null) {
+            open(node);
+        } else {
+            host.setStatus(tr("status.springBoot.noSource", m.handler()));
+        }
     }
 
     private boolean current(long pid) {
@@ -218,7 +302,11 @@ final class SpringBootCoordinator {
         if (l == null || l.pid() != pid) {
             return;
         }
-        liveStatus(tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(pid)));
+        if (l.actuator()) {
+            liveStatus(tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(pid)));
+        } else {
+            noActuator(l); // said at once, while the few tries run
+        }
         findAndConnect(pid, 0, ++connectRun);
     }
 
@@ -239,8 +327,10 @@ final class SpringBootCoordinator {
                         return;
                     }
                     if (error != null || !SpringBootLive.lists(found, pid)) {
-                        if (attempt + 1 < LIVE_TRIES) {
+                        if (attempt + 1 < tries(l)) {
                             later.accept(LIVE_WAIT, () -> findAndConnect(pid, attempt + 1, run));
+                        } else if (!l.actuator()) {
+                            noActuator(l);
                         } else {
                             liveFailed(pid, error == null ? tr("springBoot.live.notFound") : firstLine(error));
                         }
@@ -257,10 +347,14 @@ final class SpringBootCoordinator {
                                     return;
                                 }
                                 if (failed != null) {
-                                    liveFailed(pid, firstLine(failed));
+                                    if (l.actuator()) {
+                                        liveFailed(pid, firstLine(failed));
+                                    } else {
+                                        noActuator(l);
+                                    }
                                     return;
                                 }
-                                live = new Live(l.project(), l.server(), pid, true);
+                                live = new Live(l.project(), l.server(), pid, true, l.actuator());
                                 fetchLive(pid);
                             });
                 });
@@ -295,10 +389,16 @@ final class SpringBootCoordinator {
                                 return;
                             }
                             if (error != null) {
-                                if (attempt + 1 < LIVE_TRIES) {
-                                    liveStatus(tr(
-                                            "springBoot.live.waiting", projectName(l.project()), String.valueOf(pid)));
+                                if (attempt + 1 < tries(l)) {
+                                    if (l.actuator()) {
+                                        liveStatus(tr(
+                                                "springBoot.live.waiting",
+                                                projectName(l.project()),
+                                                String.valueOf(pid)));
+                                    }
                                     later.accept(LIVE_WAIT, () -> fetchLive(pid, attempt + 1, run));
+                                } else if (!l.actuator()) {
+                                    noActuator(l);
                                 } else {
                                     liveFailed(pid, firstLine(error));
                                 }
@@ -307,6 +407,7 @@ final class SpringBootCoordinator {
                             String running =
                                     tr("springBoot.live.connected", projectName(l.project()), String.valueOf(pid));
                             liveStatus = running;
+                            offerActuator = false;
                             switch (endpoint) {
                                 case MAPPINGS -> {
                                     List<SpringBootLive.Mapping> mappings = SpringBootLive.mappings(answer);
@@ -358,8 +459,11 @@ final class SpringBootCoordinator {
     void registerCommands(CommandRegistry registry) {
         registry.register(Command.of("tool.springBoot", ops::toggleToolWindow));
         registry.register(Command.of("springBoot.refresh", () -> {
+            SpringBootPanel p = panel;
             if (!ops.isToolWindowOpen()) {
                 ops.toggleToolWindow(); // its first show refreshes it
+            } else if (p != null) {
+                p.refreshActive();
             } else {
                 refresh();
             }
@@ -398,13 +502,15 @@ final class SpringBootCoordinator {
                             }
                         }
                     },
-                    this::createLiveHttpRequest);
+                    this::createLiveHttpRequest,
+                    this::openLive,
+                    this::addActuator);
             panel = new SpringBootPanel(
                     this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
             refresh();
             Live l = live;
             if (l != null || !liveStatus.isEmpty()) { // an app started (or ended) before the window was first shown
-                livePane.showStatus(liveStatus);
+                livePane.showStatus(liveStatus, offerActuator);
                 if (l != null && l.connected()) {
                     fetchLive(l.pid());
                 }

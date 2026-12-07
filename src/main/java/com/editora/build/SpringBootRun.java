@@ -150,6 +150,59 @@ public final class SpringBootRun {
     private static final java.util.regex.Pattern CATALOG_ACTUATOR = java.util.regex.Pattern.compile(
             "\\b\\w+\\.(?:[\\w.]*\\.)?(?:starter\\.actuator|starterActuator|actuator)\\b");
 
+    /** The actuator starter, as a build names it. */
+    public static final String ACTUATOR = "org.springframework.boot:spring-boot-starter-actuator";
+
+    /**
+     * The build file of {@code project} itself (a module's own, not its parent's) that the actuator is added to:
+     * {@code pom.xml}, else {@code build.gradle.kts}, else {@code build.gradle}; null when it has none. Reads the
+     * folder: off the FX thread.
+     */
+    public static @Nullable Path buildFile(Path project) {
+        for (String name : List.of("pom.xml", "build.gradle.kts", "build.gradle")) {
+            Path build = project.resolve(name);
+            if (Files.isRegularFile(build)) {
+                return build;
+            }
+        }
+        return null;
+    }
+
+    /** The line that adds the actuator to the build file named {@code fileName}, as its dependencies list it. Pure. */
+    public static String actuatorLine(String fileName) {
+        if (fileName.equals("pom.xml")) {
+            return "<dependency><groupId>org.springframework.boot</groupId>"
+                    + "<artifactId>spring-boot-starter-actuator</artifactId></dependency>";
+        }
+        return fileName.endsWith(".kts") ? "implementation(\"" + ACTUATOR + "\")" : "implementation '" + ACTUATOR + "'";
+    }
+
+    /** A Gradle build's top-level {@code dependencies {} block's first line, at column 0. */
+    private static final Pattern GRADLE_DEPENDENCIES = Pattern.compile("(?m)^dependencies\\s*\\{[ \\t]*\\R");
+
+    /**
+     * The build file's text (named {@code fileName}) with the actuator starter added to its dependencies, or null when
+     * it has it already or there is no place to add it (a Gradle build with no top-level {@code dependencies} block).
+     * Pure.
+     */
+    public static @Nullable String withActuator(String fileName, String text) {
+        if (mentionsActuator(text)) {
+            return null;
+        }
+        if (fileName.equals("pom.xml")) {
+            String out = com.editora.maven.PomEdits.addDependency(
+                    text, "org.springframework.boot", "spring-boot-starter-actuator");
+            return out.equals(text) ? null : out;
+        }
+        Matcher m = GRADLE_DEPENDENCIES.matcher(text);
+        if (!m.find()) {
+            return null;
+        }
+        Matcher next = Pattern.compile("[ \\t]+").matcher(text);
+        String indent = next.region(m.end(), text.length()).lookingAt() ? next.group() : "    ";
+        return text.substring(0, m.end()) + indent + actuatorLine(fileName) + "\n" + text.substring(m.end());
+    }
+
     private static String read(Path file) {
         try {
             return Files.readString(file);
