@@ -204,6 +204,46 @@ public final class ClaudeCli {
         return argv;
     }
 
+    /**
+     * The argv that runs {@code binary} once for an AI action: print mode, the prompt on stdin, streamed text out
+     * (stream-json with partial messages), and nothing the CLI could act with: no built-in tool ({@code --tools ""}),
+     * no MCP server ({@code --strict-mcp-config} without a config), plan mode, and no session saved to resume.
+     * {@code systemPromptFile} replaces Claude Code's own system prompt; it is a file, not an argument, because a
+     * multi-line argument does not survive {@code cmd /c} quoting on Windows. {@code extra} (the rest of the user's
+     * command setting) goes right after the program; a blank {@code model} is the CLI's own default.
+     */
+    public static List<String> actionCommand(
+            Path binary, List<String> extra, String model, String systemPromptFile, boolean windows) {
+        List<String> argv = new ArrayList<>();
+        String exe = binary.toString();
+        String lower = exe.toLowerCase(Locale.ROOT);
+        if (windows && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            argv.add("cmd.exe");
+            argv.add("/c");
+        }
+        argv.add(exe);
+        argv.addAll(extra);
+        argv.addAll(List.of(
+                "-p",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages",
+                "--tools",
+                "",
+                "--strict-mcp-config",
+                "--permission-mode",
+                Mode.PLAN.cliMode,
+                "--no-session-persistence",
+                "--system-prompt-file",
+                systemPromptFile));
+        if (!model.isBlank()) {
+            argv.add("--model");
+            argv.add(model.strip());
+        }
+        return argv;
+    }
+
     /** The command that asks the CLI whether it is signed in ({@code claude auth status}, JSON). */
     public static List<String> authStatusCommand(Path binary, boolean windows) {
         List<String> argv = new ArrayList<>();

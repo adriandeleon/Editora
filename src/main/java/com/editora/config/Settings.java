@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 206;
+    public static final int SCHEMA_VERSION = 207;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -872,7 +872,8 @@ public class Settings {
     /** The model for inline completion; blank = the built-in default (claude-haiku-4-5 — latency). */
     private String aiCompletionModel = "";
     /** The AI provider: {@code "anthropic"} (default), {@code "openai"} for a compatible HTTP server,
-     *  {@code "lmstudio"} for isolated Bionic settings, or {@code "codex"} for the ACP adapter. */
+     *  {@code "lmstudio"} for isolated Bionic settings, {@code "codex"} for the ACP adapter, or
+     *  {@code "claude_cli"} for the Claude Code CLI (the user's Claude plan). */
     private String aiProvider = "";
     /** The Anthropic (and Codex) endpoint URL; blank = Anthropic's API. */
     private String aiEndpoint = "";
@@ -894,6 +895,8 @@ public class Settings {
     private String aiApiKeyLmstudio = "";
     /** Codex's model id (blank = the Codex default). Its own field: it shared the Anthropic one. */
     private String aiModelCodex = "";
+    /** The Claude Code CLI's model for AI Actions (blank = the CLI's own default). */
+    private String aiModelClaudeCli = "";
     /**
      * Whether the AI keys were moved to the system keychain ({@link ApiKeyVault}). Kept so that a session in which
      * the keychain does not answer can say the keys are there, not lost.
@@ -2116,7 +2119,7 @@ public class Settings {
      * {@code provider} null → Anthropic.
      */
     public String getApiKeyFor(AiProvider provider) {
-        if (provider == AiProvider.CODEX) {
+        if (provider == AiProvider.CODEX || provider == AiProvider.CLAUDE_CLI) {
             return "";
         }
         ApiKeyVault vault = apiKeyVault;
@@ -2147,8 +2150,8 @@ public class Settings {
      * into its field for the session (never saved to settings.json).
      */
     public void setApiKeyFor(AiProvider provider, String key) {
-        if (provider == AiProvider.CODEX || provider == AiProvider.AGENT) {
-            return; // Codex has its own login; the agent's key is set on its card
+        if (provider == AiProvider.CODEX || provider == AiProvider.CLAUDE_CLI || provider == AiProvider.AGENT) {
+            return; // Codex and the Claude Code CLI have their own logins; the agent's key is set on its card
         }
         ApiKeyVault vault = apiKeyVault;
         if (vault != null) {
@@ -2246,6 +2249,14 @@ public class Settings {
 
     public void setAiApiKeysInKeychain(boolean aiApiKeysInKeychain) {
         this.aiApiKeysInKeychain = aiApiKeysInKeychain;
+    }
+
+    public String getAiModelClaudeCli() {
+        return aiModelClaudeCli == null ? "" : aiModelClaudeCli;
+    }
+
+    public void setAiModelClaudeCli(String value) {
+        aiModelClaudeCli = value;
     }
 
     public String getAiModelCodex() {
@@ -2376,6 +2387,7 @@ public class Settings {
             case LMSTUDIO -> getAiLmStudioModel();
             case OPENAI -> getAiModelOpenai();
             case CODEX -> getAiModelCodex();
+            case CLAUDE_CLI -> getAiModelClaudeCli();
             default -> getAiModel();
         };
     }
@@ -2388,6 +2400,7 @@ public class Settings {
             case LMSTUDIO -> setAiLmStudioModel(value);
             case OPENAI -> setAiModelOpenai(value);
             case CODEX -> setAiModelCodex(value);
+            case CLAUDE_CLI -> setAiModelClaudeCli(value);
             default -> setAiModel(value);
         }
     }

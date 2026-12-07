@@ -686,6 +686,18 @@ Pick a provider in Settings:
   separate text-only sessions and leave your Agent chat intact. Codex has its
   own **Model** field (blank uses the Codex default). Inline completion is
   unavailable with this provider, and it takes no API key or endpoint.
+- **Claude Code CLI**: every AI action runs through the official `claude`
+  program, signed in with `claude auth login`, so it uses your Claude Pro, Max,
+  Team or Enterprise plan instead of an API key. It is the same program the
+  AI Agent's **Claude Code CLI** client uses: set its path once, under
+  **Settings → AI Agent → Claude Code CLI** (blank finds `claude` on your
+  `PATH` or in `~/.local/bin`). Each action starts `claude` once, in an empty
+  temporary folder, with all of its tools and MCP servers switched off: it
+  only answers, and Editora applies the text. **Model** is optional (`haiku`,
+  `sonnet`, `opus` or a full model id; blank uses the CLI's default). **Test
+  connection** checks that `claude` is found and signed in without spending
+  anything. Inline completion is unavailable with this provider, and it takes
+  no API key or endpoint.
 
 When AI Actions are enabled and connected, the editor right-click menu includes
 **AI Actions → Explain** and **Rewrite**. Generated `explanation.md` buffers
@@ -737,7 +749,8 @@ carries them, wherever they are kept. **Reset to Defaults** keeps your keys; see
 
 AI Actions send the following to the provider you selected: Anthropic's API,
 the endpoint you configured for a local or LM Studio provider, or the
-`codex-acp` adapter running on your machine for Codex. The AI Agent's external
+`codex-acp` adapter running on your machine for Codex, or the `claude`
+program on your machine (and from it, Anthropic) for the Claude Code CLI. The AI Agent's external
 clients, the Claude Code CLI among them, send what you and their own tools give
 them to their own service.
 

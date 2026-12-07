@@ -5,6 +5,8 @@ import com.editora.config.Settings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Which key the AI feature actually sends. The {@code ANTHROPIC_API_KEY} environment variable is Anthropic's
@@ -26,6 +28,23 @@ class AiKeyScopeTest {
         assertEquals("anthropic-secret", settings.getAiApiKey());
         assertEquals("local-secret", settings.getAiApiKeyOpenai());
         assertEquals("", AiCoordinator.effectiveKey("configured-secret", AiProvider.CODEX, ENV));
+    }
+
+    @Test
+    void theClaudeCodeCliNeverUsesOrOverwritesApiKeys() {
+        var settings = new Settings();
+        settings.setAiApiKey("anthropic-secret");
+        settings.setApiKeyFor(AiProvider.CLAUDE_CLI, "ignored");
+        assertEquals("", settings.getApiKeyFor(AiProvider.CLAUDE_CLI));
+        assertEquals("anthropic-secret", settings.getAiApiKey());
+        // Its own sign-in bills the user's Claude plan: the Anthropic environment key must not reach it.
+        assertEquals("", AiCoordinator.effectiveKey("configured-secret", AiProvider.CLAUDE_CLI, ENV));
+        assertEquals(AiProvider.CLAUDE_CLI, AiProvider.from("claude_cli"));
+        assertTrue(AiProvider.CLAUDE_CLI.ownsLogin());
+        assertFalse(AiProvider.CLAUDE_CLI.requiresApiKey());
+        settings.setAiModelFor(AiProvider.CLAUDE_CLI, "sonnet");
+        assertEquals("sonnet", settings.getAiModelFor(AiProvider.CLAUDE_CLI));
+        assertEquals("", settings.getAiModelCodex(), "its own model field");
     }
 
     @Test

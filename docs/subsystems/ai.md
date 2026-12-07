@@ -10,7 +10,7 @@ in-memory `BytePipe`s. Everything above the transport (the JSON-RPC loop, `AcpFs
 for both. `FakeAcpAgent` runs either way, so the tests check the two transports against each other.
 
 AI Actions supports Anthropic Messages, OpenAI-compatible chat completions, the dedicated
-LM Studio / Bionic provider, Codex, and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
+LM Studio / Bionic provider, Codex, the Claude Code CLI (`AiProvider.CLAUDE_CLI`), and `AiProvider.AGENT`: the Editora Agent's provider, endpoint, model and
 key (`Settings.get*For(AGENT)` resolve them through `ai.AgentProviders`; the `set*For(AGENT)` calls do nothing,
 so the AI Actions page cannot change the agent's settings). All palette actions resolve through
 `WindowCommandRegistrar`.
@@ -239,6 +239,21 @@ working directory. It selects `read-only` before prompting, refuses client files
 and permission approvals, and forwards only assistant message chunks. A blank model uses Codex's
 default; endpoint and API-key settings are ignored. Inline completion is disabled for Codex.
 
+## Claude Code CLI
+
+`AiProvider.CLAUDE_CLI` runs each action through the official `claude` program in print mode, signed in as the
+user, so actions bill their Claude plan. It shares the AI Agent's program setting
+(`Settings.claudeCliAgentCommand`, found by `AgentCoordinator.locateClaude`): its first word is the program, the
+rest go right after it. `ClaudeCliAiClient` writes the action's system prompt to a file in a private temporary
+folder, starts `ClaudeCli.actionCommand` there through `ClaudeCodeAgent::startScrubbed` (the same environment
+scrub as the agent, so an exported `ANTHROPIC_API_KEY` cannot redirect billing), writes the prompt to stdin and
+streams the `text_delta`s of the stream-json output. The command switches off every built-in tool (`--tools ""`)
+and MCP server (`--strict-mcp-config`), uses plan mode and saves no session; `--system-prompt-file` replaces
+Claude Code's own system prompt (a file, because a multi-line argument does not survive `cmd /c` on Windows).
+`ownsLogin()` (Codex and the CLI) hides endpoint and key fields and disables inline completion. The Test button
+runs `claude auth status` instead of a model request. `aiModelClaudeCli` (schema 207) is its own model field;
+blank is the CLI's default.
+
 ## LM Studio / Bionic
 
 `AiProvider.LMSTUDIO` uses the same request/SSE dialect as `OPENAI`. It has dedicated
@@ -354,6 +369,10 @@ working directory and a harmless prompt rather than sending repository content.
 
 `CodexAiClientTest` covers the ACP handshake, streaming, refused writes and permissions,
 cancellation, timeout, startup and authentication errors. To run the opt-in live Codex probe:
+
+`ClaudeCliAiClientTest` replays the CLI's stream-json through a fake `Process`: the argv, system prompt file and
+stdin Editora sends, streamed text, failed and signed-out turns, a missing program, cancellation and the
+`auth status` check.
 
 ```sh
 mvn test -Dtest=CodexAiProbeTest -Dgroups=probe -Deditora.ai.codex.probe=true

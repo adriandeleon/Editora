@@ -1,14 +1,19 @@
 package com.editora.ai;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
+import com.editora.claudecli.ClaudeCodeAgent;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The UI-facing AI facade (the {@code GitService} idiom): every request runs on a daemon executor,
@@ -142,6 +147,77 @@ public final class AiService {
                                 post(gen, () -> cb.onError(message));
                             }
                         }));
+    }
+
+    /**
+     * Claude Code CLI actions run {@code claude -p} once, signed in as the user, with every tool off. {@code binary}
+     * finds the program (called on the worker, never the FX thread); {@code extra} is the rest of its command setting.
+     */
+    public void generateClaudeCli(
+            Supplier<@Nullable Path> binary,
+            List<String> extra,
+            String model,
+            String system,
+            String user,
+            Callbacks cb) {
+        long gen = generation.incrementAndGet();
+        exec.submit(() -> claudeCli(binary, extra)
+                .run(
+                        model,
+                        system,
+                        user,
+                        ClaudeCliAiClient.REQUEST_TIMEOUT,
+                        () -> gen != generation.get(),
+                        new AiClient.Listener() {
+                            @Override
+                            public void onModel(String model) {
+                                post(gen, () -> cb.onModel(model));
+                            }
+
+                            @Override
+                            public void onText(String delta) {
+                                post(gen, () -> cb.onText(delta));
+                            }
+
+                            @Override
+                            public void onDone(String reason) {
+                                post(gen, () -> cb.onDone(reason));
+                            }
+
+                            @Override
+                            public void onError(String message) {
+                                post(gen, () -> cb.onError(message));
+                            }
+                        }));
+    }
+
+    /** Checks that the Claude Code CLI is there and signed in, without spending a generation. */
+    public void pingClaudeCli(Supplier<@Nullable Path> binary, List<String> extra, Consumer<Ping> cb) {
+        exec.submit(() -> claudeCli(binary, extra)
+                .run(
+                        "",
+                        "",
+                        null,
+                        AiClient.PING_TIMEOUT,
+                        () -> Thread.currentThread().isInterrupted(),
+                        new AiClient.Listener() {
+                            @Override
+                            public void onText(String delta) {}
+
+                            @Override
+                            public void onDone(String reason) {
+                                Platform.runLater(() -> cb.accept(new Ping("end_turn".equals(reason), reason)));
+                            }
+
+                            @Override
+                            public void onError(String message) {
+                                Platform.runLater(() -> cb.accept(new Ping(false, message)));
+                            }
+                        }));
+    }
+
+    private static ClaudeCliAiClient claudeCli(Supplier<@Nullable Path> binary, List<String> extra) {
+        return new ClaudeCliAiClient(binary, extra, ClaudeCodeAgent::startScrubbed, Os.isWindows());
     }
 
     /** Checks Codex startup/authentication/model without spending a generation or interrupting an action. */

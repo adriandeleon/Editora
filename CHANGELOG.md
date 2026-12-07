@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI Actions on your Claude plan.** AI Actions (Explain, Rewrite, Fix, commit messages and the rest) can use the
+  **Claude Code CLI**: pick it as the provider in Settings → AI Actions and every action runs through the `claude`
+  program you already signed in with `claude auth login`, no API key needed. It uses the AI Agent's Claude Code
+  CLI path, runs with all of Claude Code's tools switched off, and the Test button checks the sign-in for free.
 - **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
   `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
   with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
