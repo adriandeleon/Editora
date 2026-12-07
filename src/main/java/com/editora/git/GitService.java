@@ -2538,10 +2538,18 @@ public final class GitService {
         }
         Path r = realPath(root);
         Path f = realPath(file);
-        if (!f.startsWith(r)) {
-            return null;
+        if (f.startsWith(r)) {
+            return r.relativize(f).toString().replace('\\', '/');
         }
-        return r.relativize(f).toString().replace('\\', '/');
+        // On the FX thread the file may not be looked at yet (answered as given) while the root was (its real path):
+        // a new file under a repository on macOS reads /var/… against /private/var/…. Then both are compared as
+        // given. A file that was looked at keeps its real path's answer (a symbolic link out of the repository).
+        Path rGiven = root.toAbsolutePath().normalize();
+        Path fGiven = file.toAbsolutePath().normalize();
+        if (f.equals(fGiven) && !r.equals(rGiven) && fGiven.startsWith(rGiven)) {
+            return rGiven.relativize(fGiven).toString().replace('\\', '/');
+        }
+        return null;
     }
 
     /**

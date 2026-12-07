@@ -78,10 +78,9 @@ class DiffCharsetFxTest {
         });
 
         Object pane = awaitNewPane(ops, before);
-        // It sometimes never came on macOS CI (after exportedPatchAppliesToACrlfFile in the same window, then fine
-        // alone), and nothing reproduces it here: say what the window held when it did not.
-        // The CI failures said only that the pane had not come (repoRoot the test's repo, no new pane): the status
-        // line (a refused diff says why there) and whether it came late, slowly, or never tell the cause apart.
+        // It sometimes never came on macOS CI: the status said "File is not in the repository", the root's real path
+        // (/private/var/…) against the new file's not looked at yet (/var/…), fixed in GitService.repoRelative
+        // (RepoRelativeFxTest). Should it fail again, say what the window held.
         if (pane == null) {
             String state = FxTestSupport.callOnFx(() -> "repoRoot=" + FxTestSupport.field(git, "repoRoot")
                     + ", diff panes=" + ((List<?>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {})).size()
