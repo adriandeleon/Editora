@@ -735,6 +735,9 @@ public class App extends Application {
     static Bootstrap loadForFirstWindow(Path configDir, List<String> args) {
         ConfigManager manager = new ConfigManager(configDir);
         SharedConfig shared = manager.shared();
+        // Its JSON readers and writers are built on a thread of its own while this one parses the settings (startup:
+        // building them in the load was about half of it on a fresh JVM). Reads and writes no file.
+        shared.warmJsonAsync();
         // Claim the config dir before anything is loaded or written in it. A launch that is not forwarded
         // (--new-instance, --disable-plugins, or one that could not reach the running editor) is a second
         // process on the same directory; only the first may garbage-collect shared data, and WindowManager

@@ -396,6 +396,42 @@ public class SharedConfig {
         return json;
     }
 
+    /**
+     * Builds this config's JSON readers and writers for what {@link #load} reads and writes, on a thread of its own,
+     * so the load finds them built: the launch calls it just before the load, whose settings parse it overlaps.
+     * Each one is built the first time it is used, about half of the load on a fresh JVM (the settings writer
+     * that makes the sync baseline, the session reader, the stores'). Reads and writes no file; the mapper's
+     * caches are thread-safe, and a piece the load reaches first is built there, as before.
+     */
+    public void warmJsonAsync() {
+        Thread.ofPlatform().daemon().name("config-json-warm").start(this::warmJson);
+    }
+
+    /** What {@link #warmJsonAsync} runs: each type written and read back the way the load and saves do. */
+    void warmJson() {
+        try {
+            json.writeValueAsBytes(new Settings()); // the baseline load() takes right after the settings parse
+            for (Object value : List.of(
+                    new WorkspaceState(),
+                    new BookmarkStore(),
+                    new BreakpointStore(),
+                    new HistoryStore(),
+                    new NoteStore(),
+                    new ReviewStore(),
+                    new ConnectionStore(),
+                    new PluginStore(),
+                    new TrustStore(),
+                    new CollabKeyStore(),
+                    new MacroStore(),
+                    new AbbrevStore())) {
+                // As ConfigMigrations.readVersioned reads a file: a tree, then onto defaults.
+                json.readerForUpdating(value).readValue(json.readTree(json.writeValueAsBytes(value)));
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // A warm-up only: the load builds what is missing and reports what is wrong.
+        }
+    }
+
     /** Reads all shared config files, merging stored values onto defaults. Falls back to defaults on error. */
     public void load() {
         loadProblems.clear();
