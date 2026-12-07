@@ -745,11 +745,11 @@ public class App extends Application {
             // What the first window reads that depends on neither the settings nor the shared config (the build
             // information, the user's themes, the bundled tables, the folders Editora keeps here) is read on a
             // thread of its own while this one loads the settings (startup R3). After the claim: it creates folders.
-            FutureTask<@Nullable Void> apart = new FutureTask<>(() -> StartupPrep.apartForFirstWindow(configDir), null);
+            FutureTask<@Nullable Void> apart = new FutureTask<>(() -> { StartupPrep.apartForFirstWindow(configDir); Startup.mark("a-done"); }, null);
             Thread.ofPlatform().daemon().name("config-prefetch-apart").start(apart);
             // The keychain's client is made beside the settings load too (loading its native library is most of
             // the keys' wait); it is asked for the keys once the settings are in, below.
-            FutureTask<SecretStore> keychain = new FutureTask<>(SecretStores::forThisMachine);
+            FutureTask<SecretStore> keychain = new FutureTask<>(() -> { SecretStore st = SecretStores.forThisMachine(); Startup.mark("k-client"); return st; });
             Thread.ofPlatform().daemon().name("config-prefetch-keychain").start(keychain);
             Settings settings;
             String language;
@@ -764,7 +764,7 @@ public class App extends Application {
                 // settings nor the shared config, which the keys may change (startup R3: it was ~70 ms of the wait
                 // in start()).
                 FutureTask<@Nullable Void> keys =
-                        new FutureTask<>(() -> shared.useSecretStore(awaitRethrowing(keychain)), null);
+                        new FutureTask<>(() -> { SecretStore st = awaitRethrowing(keychain); Startup.mark("k-gotclient"); shared.useSecretStore(st); Startup.mark("k-keys"); }, null);
                 Thread.ofPlatform().daemon().name("config-prefetch-keys").start(keys);
                 try {
                     // The message catalog (a few hundred KB of properties) is parsed here too rather than on the

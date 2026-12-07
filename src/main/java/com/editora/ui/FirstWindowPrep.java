@@ -119,6 +119,7 @@ public final class FirstWindowPrep {
     static void step(String what, Runnable work) {
         try {
             work.run();
+ com.editora.perf.Startup.mark("w-" + what.replace(' ', '-').replace("java-debug","javadebug")); //TMPMARK
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Could not prepare " + what + " ahead of the first window", e);
         }
