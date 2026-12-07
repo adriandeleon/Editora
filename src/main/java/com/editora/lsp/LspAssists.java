@@ -2,10 +2,13 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -83,7 +86,8 @@ final class LspAssists {
         if (sent != 0) request.whenComplete((r, e) -> CompletionTrace.elapsed("server", sent));
         var cancelled = new AtomicBoolean();
         var companion = companionCompletion(uri, line, character, context);
-        request.thenCombine(companion, (result, extra) -> java.util.Map.entry(Optional.ofNullable(result), extra))
+        request.thenCombine(
+                        companion.items(), (result, extra) -> java.util.Map.entry(Optional.ofNullable(result), extra))
                 .whenCompleteAsync((both, error) -> {
                     if (cancelled.get()) return;
                     long mapping = CompletionTrace.now();
@@ -108,7 +112,7 @@ final class LspAssists {
         return () -> {
             cancelled.set(true);
             request.cancel(true);
-            companion.cancel(true);
+            companion.request().cancel(true); // the JSON-RPC future: its cancel is what reaches the server
         };
     }
 
@@ -116,20 +120,61 @@ final class LspAssists {
     static final long COMPANION_COMPLETION_MILLIS = 400;
 
     /**
-     * The items {@code uri}'s companion server offers at a position ({@link LspCompanions}), or none at once when it
-     * has no companion. Never fails and never takes longer than {@link #COMPANION_COMPLETION_MILLIS}: the primary's
-     * items are not held back by a slow or broken companion.
+     * How long it waits instead while the companion is slow (its last completion ran out of time, as it does while
+     * the Spring Boot server indexes a project): the primary's items are not held back on every keystroke.
      */
-    private CompletableFuture<List<CompletionItem>> companionCompletion(
-            String uri, int line, int character, CompletionContext context) {
+    static final long SLOW_COMPANION_COMPLETION_MILLIS = 50;
+
+    /** How long a companion counts as slow after a completion of it ran out of time. */
+    static final long SLOW_COMPANION_NANOS = TimeUnit.SECONDS.toNanos(10);
+
+    /** Until when each companion that ran out of time counts as slow ({@link System#nanoTime}). */
+    private final Map<LanguageServerSession, Long> slowCompanions = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** The marker a companion's completion gives when its wait runs out: compared by identity. */
+    private static final List<CompletionItem> TIMED_OUT = new ArrayList<>(0);
+
+    /** How long a completion waits for {@code companion} now. */
+    long companionWaitMillis(LanguageServerSession companion) {
+        Long until = slowCompanions.get(companion);
+        if (until != null && System.nanoTime() - until < 0) {
+            return SLOW_COMPANION_COMPLETION_MILLIS;
+        }
+        return COMPANION_COMPLETION_MILLIS;
+    }
+
+    /** A companion's completion: its items, never failing, and the request on the wire, for cancelling. */
+    private record CompanionAsk(CompletableFuture<List<CompletionItem>> items, CompletableFuture<?> request) {}
+
+    private static final CompanionAsk NO_COMPANION =
+            new CompanionAsk(CompletableFuture.completedFuture(List.of()), CompletableFuture.completedFuture(null));
+
+    /**
+     * The items {@code uri}'s companion server offers at a position ({@link LspCompanions}), or none at once when it
+     * has no companion. Never fails and never takes longer than {@link #companionWaitMillis}: the primary's items are
+     * not held back by a slow or broken companion. A request that runs out of time is cancelled on the server
+     * ({@code $/cancelRequest}), so a busy server's queue does not grow by one with every keystroke.
+     */
+    private CompanionAsk companionCompletion(String uri, int line, int character, CompletionContext context) {
         LanguageServerSession companion = m.companions.of(uri);
         if (companion == null) {
-            return CompletableFuture.completedFuture(List.of());
+            return NO_COMPANION;
         }
+        long wait = companionWaitMillis(companion);
         var request = companion.completion(uri, new Position(line, character), context);
-        return request.handle(
+        var items = request.handle(
                         (result, error) -> error == null ? CompletionMapper.itemsOf(result) : List.<CompletionItem>of())
-                .completeOnTimeout(List.of(), COMPANION_COMPLETION_MILLIS, TimeUnit.MILLISECONDS);
+                .completeOnTimeout(TIMED_OUT, wait, TimeUnit.MILLISECONDS)
+                .thenApply(list -> {
+                    if (list == TIMED_OUT) {
+                        slowCompanions.put(companion, System.nanoTime() + SLOW_COMPANION_NANOS);
+                        request.cancel(true);
+                        return List.<CompletionItem>of();
+                    }
+                    slowCompanions.remove(companion); // answered in time: it is not slow (any more)
+                    return list;
+                });
+        return new CompanionAsk(items, request);
     }
 
     /** The session that resolves {@code item} of {@code file}: its companion when the item came from there. */

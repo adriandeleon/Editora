@@ -33,7 +33,9 @@ final class MultiRootFolders {
      * import gated by the root's trust), lemminx and the pom server (per-root trust, catalogs and Maven
      * workspace), the HTML server (a site root's settings), bash-language-server (per-root analysis limits; it
      * shares one loose-files root already), typescript-language-server and astro-ls (the TypeScript SDK and
-     * tsserver are chosen from the root's own {@code node_modules} when it is trusted).
+     * tsserver are chosen from the root's own {@code node_modules} when it is trusted), and the Spring Boot server
+     * (started with {@code -Dspring.boot.ls.project.dir} set to its root: it models that project, not the folders it is
+     * sent).
      */
     private static final Set<String> ONE_PER_ROOT = Set.of(
             LspServerRegistry.JAVA_SERVER_ID,
@@ -42,7 +44,8 @@ final class MultiRootFolders {
             HtmlServerSettings.SERVER_ID,
             "bash",
             TypeScriptServer.SERVER_ID,
-            ServerInitOptions.ASTRO_SERVER_ID);
+            ServerInitOptions.ASTRO_SERVER_ID,
+            SpringBootServer.SERVER_ID);
 
     /** Whether the kill switch leaves multi-root sessions on (the default). */
     static boolean enabledByDefault() {

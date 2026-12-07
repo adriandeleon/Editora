@@ -42,8 +42,8 @@ public final class SpringBootLenses {
             Action action,
             @Nullable String url) {}
 
-    /** A push: the document it is for and its notes. */
-    public record Highlight(String uri, List<Lens> lenses) {
+    /** A push: the document it is for, the version of its text the notes are for (null: not said) and its notes. */
+    public record Highlight(String uri, @Nullable Integer version, List<Lens> lenses) {
         public Highlight {
             lenses = List.copyOf(lenses);
         }
@@ -71,7 +71,13 @@ public final class SpringBootLenses {
                 out.add(lens);
             }
         }
-        return new Highlight(uri, out);
+        JsonElement version = doc == null ? null : doc.get("version");
+        Integer v = version != null
+                        && version.isJsonPrimitive()
+                        && version.getAsJsonPrimitive().isNumber()
+                ? version.getAsInt()
+                : null;
+        return new Highlight(uri, v, out);
     }
 
     private static @Nullable Lens lens(JsonObject json) {
@@ -120,6 +126,10 @@ public final class SpringBootLenses {
     }
 
     private static int integer(JsonObject json, String key) {
-        return json.has(key) && json.get(key).isJsonPrimitive() ? json.get(key).getAsInt() : 0;
+        return json.has(key)
+                        && json.get(key).isJsonPrimitive()
+                        && json.get(key).getAsJsonPrimitive().isNumber()
+                ? json.get(key).getAsInt()
+                : 0;
     }
 }

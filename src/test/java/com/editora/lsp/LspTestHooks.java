@@ -209,6 +209,11 @@ public final class LspTestHooks {
         manager.sessionForTest(file).simulateServerDeathForTest();
     }
 
+    /** Plays {@code file}'s companion server (the Spring Boot server beside jdtls) dying on its own. */
+    public static void simulateCompanionDeath(LspManager manager, Path file) {
+        manager.companions.of(LspManager.uri(file)).simulateServerDeathForTest();
+    }
+
     /** Plays the server serving {@code file} dying before it was ever ready, having written {@code stderr} first. */
     public static void simulateStartupDeath(LspManager manager, Path file, String stderr) {
         manager.sessionForTest(file).simulateStartupDeathForTest(stderr);

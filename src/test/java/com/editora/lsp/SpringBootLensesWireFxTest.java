@@ -24,7 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The Spring Boot server's {@code sts/highlight} notification, sent over the wire as the real server sends it, reaches
- * the window's {@link LspClientUi#springBootLenses} on the FX thread, for the file it names.
+ * the window's {@link LspClientUi#springBootLenses} on the FX thread, for the file it names, when it is for the text
+ * the file has.
  */
 @Tag("fx")
 class SpringBootLensesWireFxTest {
@@ -88,13 +89,22 @@ class SpringBootLensesWireFxTest {
         opened.get();
         Await.until(() -> !fakes.isEmpty() && manager.isReady(file), "a ready session");
 
+        var session = manager.sessionForTest(file);
+        int version = session.documentVersion(LspTestHooks.uri(file));
         String push = SpringBootLensesTest.PUSH.replace(
                 "file:///work/demo/src/main/java/com/example/demo/DemoApplication.java", LspTestHooks.uri(file));
-        manager.sessionForTest(file)
-                .wiredServerEndpointForTest
-                .notify(
-                        SpringBootLenses.NOTIFICATION,
-                        JsonParser.parseString(push).getAsJsonObject());
+        // Notes for an older text, and for a file not open here, are not drawn: their lines may have moved.
+        session.wiredServerEndpointForTest.notify(
+                SpringBootLenses.NOTIFICATION,
+                JsonParser.parseString(push.replace("\"version\": 2", "\"version\": " + (version - 1)))
+                        .getAsJsonObject());
+        session.wiredServerEndpointForTest.notify(
+                SpringBootLenses.NOTIFICATION,
+                JsonParser.parseString(SpringBootLensesTest.PUSH).getAsJsonObject());
+        session.wiredServerEndpointForTest.notify(
+                SpringBootLenses.NOTIFICATION,
+                JsonParser.parseString(push.replace("\"version\": 2", "\"version\": " + version))
+                        .getAsJsonObject());
 
         Await.until(() -> !received.isEmpty(), "the notes reached the window");
         assertEquals(

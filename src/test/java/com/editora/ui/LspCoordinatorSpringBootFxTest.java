@@ -254,6 +254,29 @@ class LspCoordinatorSpringBootFxTest {
     }
 
     @Test
+    void aCrashedSpringBootServerReopensBesideJdtlsUntilItsCrashesAreGivenUp() throws Exception {
+        EditorBuffer java = javaFile("shop", BOOT_POM);
+        ops.config.getTrustStore().trust(root);
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, true));
+        assertTrue(companionAfterSync(java));
+
+        // A crash the editor restarts: the Java file is back on a fresh Spring Boot server, with no tab sync.
+        FxTestSupport.runOnFx(() -> LspTestHooks.simulateCompanionDeath(manager, java.getPath()));
+        Await.until(() -> fx(() -> manager.hasCompanion(java.getPath())), "the companion reopened after its crash");
+
+        // Crashing again and again: given up, and no tab sync forks it again.
+        for (int i = 0; i < 12 && fx(() -> manager.hasCompanion(java.getPath())); i++) {
+            FxTestSupport.runOnFx(() -> LspTestHooks.simulateCompanionDeath(manager, java.getPath()));
+            FxTestSupport.runOnFx(() -> {}); // the crash report, marshaled to the FX thread
+            FxTestSupport.runOnFx(() -> {});
+        }
+        assertFalse(fx(() -> manager.hasCompanion(java.getPath())), "given up after the allowed restarts");
+        FxTestSupport.runOnFx(() -> coordinator.syncBuffer(java));
+        assertFalse(fx(() -> manager.hasCompanion(java.getPath())), "a tab sync does not fork it again");
+        assertTrue(fx(() -> manager.isManaged(java.getPath())), "the file stays on jdtls");
+    }
+
+    @Test
     void anotherProjectsOrAnUntrustedFoldersJavaFileGetsNone() throws Exception {
         EditorBuffer quarkus = javaFile("quarkus", "<artifactId>quarkus-bom</artifactId>");
         EditorBuffer untrusted = javaFile("shop", BOOT_POM);

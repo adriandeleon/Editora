@@ -162,6 +162,43 @@ class LspCompanionFxTest {
     }
 
     @Test
+    void aCompanionThatRunsOutOfTimeIsCancelledOnTheServerAndWaitedForLessUntilItRecovers() throws Exception {
+        primary().completionFuture =
+                CompletableFuture.completedFuture(Either.forLeft(List.of(new CompletionItem("toString"))));
+        var silent = new CompletableFuture<Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList>>();
+        companion().completionFuture = silent; // indexing: never answers in time
+        var session = manager.companions.of(LspTestHooks.uri(file));
+        assertEquals(LspAssists.COMPANION_COMPLETION_MILLIS, manager.assists.companionWaitMillis(session));
+
+        var result = new AtomicReference<CompletionResult>();
+        fx(() -> manager.completion(file, 0, 6, 1, null, item -> null, result::set));
+        Await.until(() -> result.get() != null, "the primary's items, after the companion's wait");
+        assertTrue(silent.isCancelled(), "the abandoned request was cancelled, so the server is told");
+        assertEquals(
+                LspAssists.SLOW_COMPANION_COMPLETION_MILLIS,
+                manager.assists.companionWaitMillis(session),
+                "the next keystrokes wait for it only briefly");
+
+        companion().completionFuture =
+                CompletableFuture.completedFuture(Either.forLeft(List.of(new CompletionItem("server.port"))));
+        result.set(null);
+        fx(() -> manager.completion(file, 0, 6, 1, null, item -> null, result::set));
+        Await.until(() -> result.get() != null, "answered");
+        assertEquals(LspAssists.COMPANION_COMPLETION_MILLIS, manager.assists.companionWaitMillis(session), "recovered");
+    }
+
+    @Test
+    void cancellingACompletionCancelsTheCompanionsRequestToo() throws Exception {
+        primary().completionFuture = new CompletableFuture<>();
+        var pending = new CompletableFuture<Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList>>();
+        companion().completionFuture = pending;
+        var cancel = new AtomicReference<Runnable>();
+        fx(() -> cancel.set(manager.completion(file, 0, 6, 1, null, item -> null, r -> {})));
+        cancel.get().run();
+        assertTrue(pending.isCancelled(), "the companion's request on the wire was cancelled");
+    }
+
+    @Test
     void theCompanionsHoverFollowsThePrimarys() throws Exception {
         primary().hoverFuture =
                 CompletableFuture.completedFuture(new Hover(new MarkupContent("markdown", "class Shop")));
@@ -199,6 +236,43 @@ class LspCompanionFxTest {
         fx(() -> manager.closeCompanion(file));
         Await.until(() -> lastShown().isEmpty(), "the companion's go with it");
         assertTrue(companion().closed.size() == 1 && primary().closed.isEmpty(), "only the companion closed");
+    }
+
+    @Test
+    void aCompanionOpenedAfterThePrimaryPublishedKeepsThePrimarysDiagnostics() throws Exception {
+        String uri = LspTestHooks.uri(file);
+        fx(() -> manager.closeCompanion(file));
+        fx(() -> manager.sessionForTest(file)
+                .publishDiagnostics(new PublishDiagnosticsParams(uri, List.of(problem("java problem")))));
+        Await.until(() -> !shown.isEmpty() && lastShown().equals(List.of("java problem")), "the primary's, alone");
+
+        // Trust given late, the server installed or restarted: the companion opens on a file already reported.
+        fx(() -> manager.openCompanion(file, root, SpringBootServer.JAVA_LANGUAGE_ID, "class Shop {}\n"));
+        assertTrue(manager.hasCompanion(file), "the companion is back");
+        int before = shown.size();
+        fx(() -> manager.companions.of(uri).publishDiagnostics(new PublishDiagnosticsParams(uri, List.of())));
+        Await.until(() -> shown.size() > before, "the companion's first report was shown");
+        assertEquals(List.of("java problem"), lastShown(), "the primary's problem is still shown");
+    }
+
+    @Test
+    void aCompanionThatCrashesTakesItsDiagnosticsAndLiveNotesWithIt() throws Exception {
+        String uri = LspTestHooks.uri(file);
+        var gone = new CopyOnWriteArrayList<Path>();
+        fx(() -> manager.setOnCompanionGone(gone::add));
+        fx(() -> manager.sessionForTest(file)
+                .publishDiagnostics(new PublishDiagnosticsParams(uri, List.of(problem("java problem")))));
+        fx(() -> manager.companions
+                .of(uri)
+                .publishDiagnostics(new PublishDiagnosticsParams(uri, List.of(problem("spring problem")))));
+        Await.until(() -> lastShown().equals(List.of("java problem", "spring problem")), "both");
+
+        manager.companions.of(uri).simulateServerDeathForTest();
+
+        Await.until(() -> lastShown().equals(List.of("java problem")), "the primary's alone, at once");
+        Await.until(() -> gone.contains(file), "the window is told, so the crashed app's live notes go");
+        assertFalse(manager.hasCompanion(file));
+        assertTrue(manager.isManaged(file), "the file stays on its own server");
     }
 
     @Test

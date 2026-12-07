@@ -58,6 +58,16 @@ final class LspCompanions {
         folderKeys.put(uri, folderKey);
     }
 
+    /**
+     * Records {@code shown} as what {@code uri}'s primary last gave, for a companion that opens after the primary has
+     * published: its first report is merged with them rather than shown alone.
+     */
+    void seedPrimary(String uri, List<LspDiagnostic> shown) {
+        if (byDoc.containsKey(uri)) {
+            primaryShown.put(uri, List.copyOf(shown));
+        }
+    }
+
     /** Forgets {@code uri}'s companion and what it said; returns the session it was, or null. */
     @Nullable
     LanguageServerSession remove(String uri) {

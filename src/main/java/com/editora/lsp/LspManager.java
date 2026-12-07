@@ -143,7 +143,7 @@ public final class LspManager {
     private final LspNavigationRequests navigation = new LspNavigationRequests(this);
 
     /** Completion, signature help, highlights and hover. */
-    private final LspAssists assists = new LspAssists(this);
+    final LspAssists assists = new LspAssists(this);
 
     /** Code actions, and every server edit on its way to the editor. */
     final LspCodeActions codeActions = new LspCodeActions(this);
@@ -1817,10 +1817,17 @@ public final class LspManager {
         if (session == null || session == primary || companions.of(uri) == session) {
             return;
         }
+        // What the primary has shown so far: kept under the companion's reports. A companion that opens after the
+        // primary's publish (trust given late, the server installed or restarted) must not hide it.
+        List<LspDiagnostic> primaryShown = companions.primaryDiagnostics(uri);
+        if (primaryShown == null) {
+            primaryShown = diagnostics.shownDiagnostics.getOrDefault(uri, List.of());
+        }
         closeCompanion(uri); // another companion before: this one replaces it
         String folderKey = sessionKey(session.serverId(), root);
         cancelEviction(folderKey);
         companions.put(uri, session, folderKey);
+        companions.seedPrimary(uri, primaryShown);
         if (session.ended()) { // died or disposed meanwhile: its drop has run, so this entry would outlive it (L7)
             companions.remove(uri);
             return;
@@ -1846,6 +1853,7 @@ public final class LspManager {
         closeCompanion(uri);
         if (primary != null) {
             diagnostics.show(file, uri, primary);
+            onCompanionGone.accept(file);
         }
     }
 
@@ -1910,6 +1918,45 @@ public final class LspManager {
                             s, review); // the command ended without an edit: nothing is held any more
                     cb.accept(r, e);
                 }));
+    }
+
+    /** Called with each file a companion server stops serving: its live notes go with it. FX thread. */
+    private Consumer<Path> onCompanionGone = file -> {};
+
+    /** Sets what is told of each file a companion server stops serving (see {@link #onCompanionGone}). */
+    public void setOnCompanionGone(Consumer<Path> callback) {
+        onCompanionGone = callback;
+    }
+
+    /**
+     * Forgets {@code session} as every document's companion: it crashed, was stopped or this window left it. Each
+     * document still open on its primary shows the primary's own diagnostics again (the companion's would otherwise
+     * stay until the primary next published), and its live notes go.
+     */
+    private void dropCompanions(LanguageServerSession session) {
+        List<String> uris = companions.documentsOf(session);
+        if (uris.isEmpty()) {
+            return;
+        }
+        Map<String, List<LspDiagnostic>> primaries = new HashMap<>();
+        for (String uri : uris) {
+            List<LspDiagnostic> primary = companions.primaryDiagnostics(uri);
+            companions.remove(uri);
+            diagnostics.diagnosticRequestGeneration.remove(LspDiagnostics.generationKey(uri, true));
+            primaries.put(uri, primary == null ? List.of() : primary);
+        }
+        runOnFx(() -> {
+            for (String uri : uris) {
+                Path file = DocumentUris.toPath(uri);
+                if (closed || file == null || companions.of(uri) != null) {
+                    continue; // a new companion took over meanwhile: what it reports is shown
+                }
+                if (sessionByDocUri.containsKey(uri)) {
+                    diagnostics.show(file, uri, primaries.getOrDefault(uri, List.of()));
+                }
+                onCompanionGone.accept(file);
+            }
+        });
     }
 
     /** Closes {@code uri}'s companion document, if it has one, and lets its server go idle. */
@@ -2596,7 +2643,7 @@ public final class LspManager {
         // Every trace of it goes BEFORE it stops: this window's own drop must not read as another's, and nothing
         // (a document, a loan, a lease, an eviction) is left on it (L14).
         settleLoans(table.drop(key, session).loans());
-        companions.drop(session);
+        dropCompanions(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
         workspaceDiagnostics.forget(session);
@@ -2945,7 +2992,7 @@ public final class LspManager {
             session.didClose(uri, this);
         }
         settleLoans(table.drop(key, session).loans()); // the shared server runs on: its loans are closed on it
-        companions.drop(session);
+        dropCompanions(session);
         codeActions.pendingApplyExpected.remove(session);
         requestErrors.forget(key);
         session.detach(client);
@@ -3488,7 +3535,7 @@ public final class LspManager {
             probe.run();
         }
         sharedServers.remove(key, session);
-        companions.drop(session);
+        dropCompanions(session);
         codeActions.pendingApplyExpected.remove(session);
         String workspaceName = JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
         // Distinguish a crash from a deliberate teardown: dispose() sets its flag BEFORE killing the
