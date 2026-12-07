@@ -645,7 +645,15 @@ final class SpringInitializrCoordinator {
     }
 
     private void created(Path dir, String name, GeneratedProject.@Nullable MainClass main, BuildTool tool) {
-        host.setStatus(tr("status.springInitializr.created", name));
+        // A Kotlin or Groovy project has no Java main for a run configuration: say how to run it instead.
+        host.setStatus(
+                main != null
+                        ? tr("status.springInitializr.created", name)
+                        : tr(
+                                "status.springInitializr.createdNoMain",
+                                name,
+                                tr("command.debug.viaBuild"),
+                                tool == BuildTool.MAVEN ? "spring-boot:run" : "bootRun"));
         ops.refreshProjectTree();
         ops.openProject(dir, name, main, tool);
         if (!ops.projectsEnabled()) {

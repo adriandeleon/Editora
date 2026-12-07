@@ -334,6 +334,36 @@ class SpringInitializrCoordinatorFxTest {
     }
 
     @Test
+    void aKotlinProjectWithNoJavaMainSaysHowToRunIt() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (String[] e : new String[][] {
+                {"shop/pom.xml", "<project><artifactId>shop</artifactId></project>"},
+                {"shop/src/main/kotlin/com/acme/shop/ShopApplication.kt", "fun main(args: Array<String>) {}\n"},
+            }) {
+                zip.putNextEntry(new ZipEntry(e[0]));
+                zip.write(e[1].getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        zipAnswer = new SpringInitializrCoordinator.Response(200, bytes.toByteArray());
+        SpringInitializrCoordinator.Form f = openForm();
+        FxTestSupport.runOnFx(() -> {
+            f.name.setText("shop");
+            f.type.setValue(f.type.getItems().stream()
+                    .filter(o -> o.id().equals("maven-project"))
+                    .findFirst()
+                    .orElseThrow());
+        });
+        Await.until(() -> fx(() -> f.valid.get()), "the form valid");
+        FxTestSupport.runOnFx(() -> f.accept.run());
+        String says =
+                tr("status.springInitializr.createdNoMain", "shop", tr("command.debug.viaBuild"), "spring-boot:run");
+        Await.until(() -> statuses.contains(says), "how to run it: " + statuses);
+        assertNotNull(ops.opened, "the project opened all the same");
+    }
+
+    @Test
     void anErrorAnswerSaysWhyAndLeavesNothingBehind() throws Exception {
         SpringInitializrCoordinator.Form f = openForm();
         zipAnswer = new SpringInitializrCoordinator.Response(
