@@ -2577,12 +2577,14 @@ public final class GitService {
         if (f.startsWith(r)) {
             return r.relativize(f).toString().replace('\\', '/');
         }
-        // On the FX thread the file may not be looked at yet (answered as given) while the root was (its real path):
-        // a new file under a repository on macOS reads /var/… against /private/var/…. Then both are compared as
-        // given. A file that was looked at keeps its real path's answer (a symbolic link out of the repository).
+        // On the FX thread one side may not be looked at yet (answered as given) while the other was (its real path):
+        // a new file, or a root just learned, under a temp folder on macOS reads /var/… against /private/var/….
+        // Then both are compared as given. When both were looked at, the real paths' answer stands (a symbolic link
+        // out of the repository).
         Path rGiven = root.toAbsolutePath().normalize();
         Path fGiven = file.toAbsolutePath().normalize();
-        if (f.equals(fGiven) && !r.equals(rGiven) && fGiven.startsWith(rGiven)) {
+        boolean bothKnown = !onThisFileSystem(root) || (REAL_PATHS.knows(root) && REAL_PATHS.knows(file));
+        if (!bothKnown && fGiven.startsWith(rGiven)) {
             return rGiven.relativize(fGiven).toString().replace('\\', '/');
         }
         return null;

@@ -677,9 +677,18 @@ class AgentCoordinatorSessionFxTest {
             assertEquals("written", rig.lastLine().strip());
             Path written = root.toRealPath().resolve("notes").resolve("new.txt");
             com.editora.testkit.Await.until(() -> !rig.ops.reloaded.isEmpty(), "the window told about the write");
+            // Compared as real paths: on macOS the temp folder is /var/..., a link to /private/var/...
             assertEquals(
                     List.of(written),
-                    rig.ops.reloaded.stream().map(p -> p.toAbsolutePath()).toList());
+                    rig.ops.reloaded.stream()
+                            .map(p -> {
+                                try {
+                                    return p.toRealPath();
+                                } catch (java.io.IOException e) {
+                                    return p.toAbsolutePath();
+                                }
+                            })
+                            .toList());
             assertEquals("claude-cli", rig.ops.remembered.get(0).agentId());
             try (var kept = Files.list(rig.host.configDir.resolve(com.editora.claudecli.ClaudeTranscript.FOLDER))) {
                 assertEquals(1, kept.count(), "the chat's transcript is kept");

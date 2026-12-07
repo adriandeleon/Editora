@@ -204,7 +204,11 @@ final class JsSessions {
         if (port < 0) {
             boolean ended = false;
             try {
-                ended = proc.waitFor(500, TimeUnit.MILLISECONDS); // let its last stderr lines arrive
+                ended = proc.waitFor(500, TimeUnit.MILLISECONDS);
+                if (ended) {
+                    // Its exit comes before the reader has its last lines (on macOS often): read them to the end.
+                    stderr.awaitEnd(500);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

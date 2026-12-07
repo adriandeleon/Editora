@@ -767,7 +767,10 @@ class DoctorCatalogFxTest {
 
         // The Claude Code CLI is found as its agent finds it, and asked whether it is signed in.
         host.settings.setAgentClient("claude-cli");
-        Path claudeCli = executable(dir.resolve("claude"), "#!/bin/sh\necho '{\"loggedIn\": true}'\n");
+        // A batch file on Windows, where a shell script cannot be run to ask it.
+        Path claudeCli = com.editora.Os.isWindows()
+                ? executable(dir.resolve("claude.cmd"), "@echo {\"loggedIn\": true}\r\n")
+                : executable(dir.resolve("claude"), "#!/bin/sh\necho '{\"loggedIn\": true}'\n");
         host.settings.setClaudeCliAgentCommand(claudeCli.toString());
         DoctorService.CheckSpec cli = spec(specs(host, ops), "agent");
         assertEquals(DoctorStatus.OK, cli.probe().get().status());
