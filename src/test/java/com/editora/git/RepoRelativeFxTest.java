@@ -56,6 +56,21 @@ class RepoRelativeFxTest {
         assertEquals("new.txt", rel);
     }
 
+    /**
+     * The other way round ({@code DiffCharsetFxTest} on macOS CI again, 2026-12-07): the file's real path known, the
+     * root's not yet (a repository just learned, {@code /var/…}), the file's {@code /private/var/…}.
+     */
+    @Test
+    void aRootNotLookedAtYetStillHoldsAFileThatWas() throws Exception {
+        Path real = Files.createDirectory(tmp.resolve("real2"));
+        Path root = Files.createSymbolicLink(tmp.resolve("link2"), real);
+        Path file = Files.writeString(root.resolve("new.txt"), "x");
+        assertEquals(real.toRealPath().resolve("new.txt"), GitService.realPath(file), "the file's real path known");
+        OffFx.runnerForTest((name, task) -> {}); // the root's look never lands
+
+        assertEquals("new.txt", onFx(() -> GitService.repoRelative(root, file)));
+    }
+
     /** The fallback is for a file not looked at yet: one reached through a link out of the repository stays out. */
     @Test
     void aFileWhoseRealPathLeavesTheRepositoryStaysOutside() throws Exception {
