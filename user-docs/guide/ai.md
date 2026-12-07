@@ -145,13 +145,14 @@ bundled**. Each client has a card with its command and a line saying whether
 it is there, for example *claude-code-acp: found (/usr/local/bin/claude-code-acp)*
 or *gemini: not found*; the card of the client in use is marked **In use**.
 
-Pick a client in the **Active agent client** list. Seven are external tools
+Pick a client in the **Active agent client** list. Eight are external tools
 with cards of their own, where the command field replaces the default command;
-the eighth, the [Editora Agent](#editora-agent), is built in.
+the ninth, the [Editora Agent](#editora-agent), is built in.
 
 | Client | Default command |
 | --- | --- |
 | Claude Code | `claude-code-acp` |
+| Claude Code CLI (your Claude plan) | `claude`, the official program itself: see [Claude Code CLI](#claude-code-cli) |
 | Gemini CLI | `gemini --acp` |
 | GitHub Copilot CLI | `copilot --acp` |
 | Codex CLI | `codex-acp` (the ACP adapter: `npm install -g @agentclientprotocol/codex-acp @openai/codex`, then `codex login`) |
@@ -287,6 +288,47 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
   tool result keeps its start and says how much was cut), and the whole
   transcript up to 1,000,000 characters or 2,000 entries, the oldest going
   first.
+
+### Claude Code CLI
+
+**Claude Code CLI (your Claude plan)** drives the official `claude` program
+directly, with no adapter to install. Chats use the Claude plan `claude` is
+signed in to (Pro, Max or a Team or Enterprise seat), the way Claude Code does
+in a terminal.
+
+- Install Claude Code from [claude.com/claude-code](https://claude.com/claude-code)
+  and sign in once in a terminal with `claude auth login`. Editora never reads
+  Claude Code's credentials; it starts `claude` and lets it sign in by itself.
+- So that a chat is billed to your plan, Editora starts `claude` without any
+  `ANTHROPIC_` environment variable (an API key, a token or another endpoint
+  you may have set for other tools).
+- A blank command finds `claude` on the `PATH` and where its installers put it
+  (`~/.local/bin`, `~/.claude/local`, Homebrew, npm's global folder, on
+  Windows `claude.exe` or npm's `claude.cmd`), so an Editora started from the
+  Dock or the Start menu finds it too. Set the card's command to a path to use
+  another one; words after the program are passed to it.
+- If `claude` is missing or not signed in, the chat says so and what to do.
+- Claude Code runs its own tools (reading and editing files, running commands,
+  searching) and Editora's tools as an MCP server, as above. The **Mode** list
+  is Claude Code's: **Ask** asks before each change and command, **Edit**
+  changes files without asking but asks before commands, **Plan** only looks;
+  approving a plan switches to Ask. The **Model** list is the one Claude Code
+  offers your plan.
+- Each permission Claude Code asks for is the usual permission card, with the
+  diff of an edit. **Allow for this chat** keeps the rule for this chat only; it
+  is never written into your Claude Code settings.
+- Claude Code writes files itself rather than through Editora's buffers. Before
+  it changes a file, in any mode, Editora keeps a copy in
+  [local file history](/docs/local-history) and adds the file to the turn's
+  changes, so [Review](#reviewing-what-an-agent-changed) and Revert see it. The
+  change is refused if that copy cannot be made, if the file's buffer has
+  unsaved changes (save or revert them first), or if the file is Editora's
+  configuration, version-control metadata or a project's `.editora` folder.
+  A command Claude Code runs can still change files without a copy.
+- **Stop** interrupts Claude Code; one that does not stop within a few seconds is
+  ended, and the next message picks the chat up again. Reopening a chat from
+  **Chats** resumes Claude Code's own session: Claude Code remembers it, though
+  the transcript starts empty.
 
 ### Editora Agent
 
@@ -655,7 +697,9 @@ carries them, wherever they are kept. **Reset to Defaults** keeps your keys; see
 
 AI Actions send the following to the provider you selected: Anthropic's API,
 the endpoint you configured for a local or LM Studio provider, or the
-`codex-acp` adapter running on your machine for Codex.
+`codex-acp` adapter running on your machine for Codex. The AI Agent's external
+clients, the Claude Code CLI among them, send what you and their own tools give
+them to their own service.
 
 - **Generate commit message** sends the staged diff (`git diff --cached`).
 - **Explain** sends the selected text and the file's language name.

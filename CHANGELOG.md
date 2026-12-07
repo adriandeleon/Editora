@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
+  `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
+  with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
+  are the usual permission cards, with the edit's diff; Ask, Edit and Plan are its modes and its model list is
+  yours. Before Claude Code changes a file Editora keeps a Local History copy and adds it to the turn's changes for
+  Review and Revert. `claude` is found on the PATH and where its installers put it, and a missing or signed-out
+  `claude` says what to do.
+
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.

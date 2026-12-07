@@ -133,6 +133,45 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   `EditoraAgentChatsTest` (through `AcpClient`) and the panel test in `AgentCoordinatorSessionFxTest`;
   `RunToolsTest`, `ChatStoreTest`, `CompactionTest`, `AgentLayoutFxTest`, `AppAgentArgsTest`.
 
+## Claude Code CLI
+
+The `claude-cli` row of `AcpAgentRegistry` (`AgentDef.claudeCli()`), decided in
+[ADR 0021](../decisions/0021-claude-code-cli-agent.md). `AgentCoordinator.claudeCliTransport` opens
+`claudecli.ClaudeCodeAgent.server(config)` over an `InProcessAcpTransport`; the agent starts one `claude -p` process
+per chat and translates between ACP and the CLI's stream-json.
+
+- `ClaudeCli` (pure): `locate` finds the program (the `claudeCliAgentCommand` setting's first word, a path or a name;
+  then the augmented PATH; then `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`,
+  `~/.volta/bin`, Homebrew and `/usr/local/bin`, or `%APPDATA%\npm` and `%LOCALAPPDATA%\Programs\claude` on
+  Windows, `.exe`/`.cmd` only); `command` builds the argv (`--permission-prompt-tool stdio`, `--permission-mode`,
+  `--session-id` or `--resume`, `--model`, `--mcp-config <owner-only temp file>`, `AskUserQuestion` disallowed;
+  a `.cmd` through `cmd /c`); `scrub` removes `ANTHROPIC_*`, the Bedrock/Vertex/Foundry switches and the nesting
+  markers (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SSE_PORT`) after `ProcessRunner.applyUserEnv`.
+- `ClaudeStream` (pure) parses the CLI's lines (`system/init`, streamed text and thinking deltas, whole assistant
+  messages, tool results, `result`, control requests and responses; everything else `Ignored`) and builds what
+  Editora writes. `ClaudeUpdates` turns events into `session/update`s: streamed text once (a whole message's text
+  only when nothing of it streamed), tool cards with their file and, for a change, the diff from the text kept by
+  the hook; a subagent's events are left out.
+- Start (`ClaudeCodeAgent.start`, its own thread): `claude auth status` first (`loggedIn: false` → the signed-out
+  message), then the process, then `initialize` with the PreToolUse hook; its `models` are the model selector, its
+  `commands` the panel's slash commands. A missing program, a refused start and a sign-in failure (at start, or a
+  turn's `result`, a 401 or "Please run /login") end with a message that says what to do.
+- Permissions: `can_use_tool` → `session/request_permission` with the edit's diff (`ClaudeEdits.after`); "Allow for
+  this chat" returns the CLI's suggestions with `destination: session`. `ExitPlanMode` approved switches to Ask
+  (`set_permission_mode default`, `config_option_update`). Modes: Ask `default`, Edit `acceptEdits`, Plan `plan`
+  (`set_permission_mode` live); model changes are `set_model`.
+- Before-write hook: `ClaudeCodeAgent.BeforeWrite` is `AgentCoordinator.beforeClaudeWrite`, which refuses an
+  encrypted file, the config folder, VCS metadata, a project's `.editora`, or a buffer with unsaved text, then runs
+  `recordBeforeWrite` (Local History, refused if not durable) and `AgentChangeSets.beforeAgentWrite`.
+- Stop sends `interrupt`; with no `result` after `INTERRUPT_GRACE_MILLIS` (5 s) the process tree is killed and the
+  turn ends `cancelled`. A prompt to a chat whose process is gone starts it again with `--resume` once the CLI kept
+  the chat (a `result` arrived).
+- Tests: `FakeClaudeCli` replays sessions recorded from the real CLI (`src/test/resources/com/editora/claudecli`;
+  `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written) for
+  `ClaudeStreamTest`, `ClaudeUpdatesTest` and `ClaudeCodeAgentTest` (through `AcpClient`); `ClaudeCliTest` covers
+  `locate`, `command`, `scrub` and `ClaudeEdits`. Opt-in live run:
+  `mvn test -Dtest=ClaudeCodeAgentProbeTest -Dgroups=probe -Deditora.claudecli.probe=true`.
+
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists
