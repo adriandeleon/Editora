@@ -370,6 +370,18 @@ nothing to install, and talks to a model provider you choose on its card in
   times, or when it makes the very same call five times (from the third it is
   told it already has that answer), and says so; your next message lets it go
   on.
+- **Secrets stay on your machine.** Before anything goes to the model, every
+  tool result (a file it read, a command's output, search hits), the editor
+  context and attached files are scanned, and secrets in them are replaced by
+  `[REDACTED:<kind>]`: well-known keys and tokens (cloud, GitHub, GitLab, AI
+  providers, Slack, Stripe, Google, JWTs), private-key blocks, passwords in
+  URLs, values assigned to names like `password`, `token` or `api_key` in
+  config and `.env` files (not placeholders such as `${API_KEY}` or
+  `changeme`), Editora's own API keys, and the values of your environment
+  variables whose names say secret. The agent is told values were hidden, and a
+  write that would put a placeholder back into a file is refused, so a real
+  secret is never overwritten with it. What you type yourself is sent as you
+  typed it. Tool rows in the panel show what the model saw.
 - **It rides out a bad moment at the provider.** A rate limit, an overloaded
   or failing server or a dropped connection is tried again up to three more
   times, waiting 1, 2 then 4 seconds (or what the provider asks for, at most

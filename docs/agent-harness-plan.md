@@ -328,3 +328,7 @@ Worktree… makes an `agent/<task>` worktree beside the repository, opens it in 
 sends the task; the main window's Chats column lists those chats with their state and offers Merge into <branch>
 (commit, then merge) and Remove Worktree…. Its own PR. Left from the proposal: secret redaction, `run_shell` for
 remote projects.
+
+**Secret redaction (2026-12-06):** `SecretRedactor` hides secrets from everything the Editora Agent sends its model
+(tool results, editor state, attached files), always on; writes holding a placeholder are refused. Its own PR. Left
+from the proposal: `run_shell` for remote projects.

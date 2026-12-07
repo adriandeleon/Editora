@@ -992,6 +992,14 @@ final class AgentCoordinator implements AcpClient.Host {
         if (configDir != null) {
             config = config.withChats(configDir.resolve(com.editora.harness.EditoraAgent.CHATS_FOLDER));
         }
+        // The editor's other API keys are hidden from this agent's model like any secret it might read.
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (String key : List.of(settings.getAiApiKey(), settings.getAiApiKeyOpenai())) {
+            if (key != null && !key.isBlank()) {
+                keys.add(key);
+            }
+        }
+        config = config.withSecrets(keys);
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
     }
 
