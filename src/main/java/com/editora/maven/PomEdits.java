@@ -309,6 +309,47 @@ public final class PomEdits {
         return pom.substring(0, existing[1]) + escape(version) + pom.substring(existing[2]);
     }
 
+    /**
+     * Adds a {@code <dependency>} on {@code groupId:artifactId}, with no version (a parent or bom manages it), at the
+     * end of the project's own {@code <dependencies>}: never a {@code <dependencyManagement>}'s or a profile's. The
+     * block is created before {@code <build>} (else at the end) when the pom has none. A pom it cannot read is
+     * returned as it was.
+     */
+    public static String addDependency(String pom, String groupId, String artifactId) {
+        if (blank(pom) || blank(groupId) || blank(artifactId)) {
+            return pom;
+        }
+        int[] root = rootChildren(pom);
+        if (root == null) {
+            return pom;
+        }
+        int[] deps = findChild(pom, root[0], root[1], "dependencies");
+        if (deps != null && deps[1] == deps[3]) {
+            return pom; // <dependencies/>: nowhere to add a child without rewriting the tag
+        }
+        int firstChild = pom.indexOf('<', root[0]);
+        String outer = firstChild > 0 && firstChild < root[1] ? indentOf(pom, firstChild) : "  ";
+        String step = outer.isEmpty() ? "  " : outer;
+        if (deps != null) {
+            String indent = innerIndentOf(pom, deps);
+            int at = trimEnd(pom, deps[1], deps[2]);
+            return pom.substring(0, at) + "\n" + dependency(indent, step, groupId, artifactId) + pom.substring(at);
+        }
+        int[] build = findChild(pom, root[0], root[1], "build");
+        String block = "<dependencies>\n" + dependency(outer + step, step, groupId, artifactId) + "\n" + outer
+                + "</dependencies>";
+        if (build != null) {
+            return pom.substring(0, build[0]) + block + "\n\n" + outer + pom.substring(build[0]);
+        }
+        int at = trimEnd(pom, root[0], root[1]);
+        return pom.substring(0, at) + "\n\n" + outer + block + pom.substring(at);
+    }
+
+    private static String dependency(String indent, String step, String groupId, String artifactId) {
+        return indent + "<dependency>\n" + indent + step + "<groupId>" + escape(groupId) + "</groupId>\n" + indent
+                + step + "<artifactId>" + escape(artifactId) + "</artifactId>\n" + indent + "</dependency>";
+    }
+
     /** The top-level {@code <properties>} entries, name → value as written, in document order. */
     public static Map<String, String> properties(String pom) {
         Map<String, String> out = new LinkedHashMap<>();

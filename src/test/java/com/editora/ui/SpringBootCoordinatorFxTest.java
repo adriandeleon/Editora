@@ -127,7 +127,37 @@ class SpringBootCoordinatorFxTest {
 
         @Override
         public void toggleToolWindow() {}
+
+        /** The build files edited "in the editor": written here, as a save would. */
+        final List<Path> edited = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void editInEditor(
+                Path file,
+                java.util.function.Function<String, @Nullable String> edit,
+                java.util.function.Consumer<Boolean> done) {
+            try {
+                String out = edit.apply(Files.readString(file));
+                if (out != null) {
+                    Files.writeString(file, out);
+                    edited.add(file);
+                }
+                done.accept(out != null);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
     }
+
+    private static final String WITH_ACTUATOR = "<project><parent><artifactId>spring-boot-starter-parent</artifactId>"
+            + "</parent><dependencies><dependency><artifactId>spring-boot-starter-actuator</artifactId></dependency>"
+            + "</dependencies></project>";
+
+    private static final String WITHOUT_ACTUATOR = "<project>\n    <parent>\n"
+            + "        <artifactId>spring-boot-starter-parent</artifactId>\n    </parent>\n    <dependencies>\n"
+            + "        <dependency>\n            <groupId>org.springframework.boot</groupId>\n"
+            + "            <artifactId>spring-boot-starter-web</artifactId>\n        </dependency>\n"
+            + "    </dependencies>\n</project>\n";
 
     /** The pid the fake server lists the app under. */
     private volatile long appPid = 4242;
@@ -148,7 +178,7 @@ class SpringBootCoordinatorFxTest {
     @BeforeEach
     void setUp() throws Exception {
         project = Files.createDirectories(work.resolve("greeting"));
-        Files.writeString(project.resolve("pom.xml"), "<artifactId>spring-boot-starter-parent</artifactId>");
+        Files.writeString(project.resolve("pom.xml"), WITH_ACTUATOR);
         Path resources = Files.createDirectories(project.resolve("src/main/resources"));
         Files.writeString(resources.resolve("application.properties"), "server.port=9000\n");
         ops.root = project;
@@ -416,5 +446,144 @@ class SpringBootCoordinatorFxTest {
         FxTestSupport.runOnFx(() -> coordinator.refreshAvailability());
         Await.until(() -> ops.available != null, "looked at");
         assertTrue(ops.available, "its module is a Spring Boot app");
+    }
+
+    @Test
+    void anAppWithoutTheActuatorSaysSoInTheTabAfterAFewTriesAndOffersToAddIt() throws Exception {
+        Files.writeString(project.resolve("pom.xml"), WITHOUT_ACTUATOR);
+        appPid = 1; // the server never finds it: no actuator, no live data
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        String noActuator = tr("springBoot.live.noActuator", "greeting", "4242");
+        Await.until(() -> !fakes.isEmpty() && lists() >= SpringBootCoordinator.NO_ACTUATOR_TRIES, "the few tries made");
+        FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(SpringBootCoordinator.NO_ACTUATOR_TRIES, lists(), "a few tries, not a minute of them");
+        assertEquals(noActuator, fx(() -> panel.live().statusForTest()), "said in the tab, not a raw error");
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
+
+        // the app ends: the tab says so, and still offers the actuator the next run needs
+        FxTestSupport.runOnFx(() -> coordinator.appStopped(4242));
+        assertEquals(
+                tr("springBoot.live.ended", "greeting", "4242"),
+                fx(() -> panel.live().statusForTest()));
+        assertTrue(fx(() -> panel.live().actuatorOfferedForTest()));
+
+        FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
+        Await.until(() -> !ops.edited.isEmpty(), "the pom edited");
+        String pom = Files.readString(project.resolve("pom.xml"));
+        assertTrue(
+                pom.contains(
+                        "            <artifactId>spring-boot-starter-actuator</artifactId>\n        </dependency>\n"
+                                + "    </dependencies>"),
+                pom);
+        Await.until(
+                () -> fx(() -> panel.live().statusForTest()).equals(tr("springBoot.live.actuatorAdded", "pom.xml")),
+                "said what was added");
+        assertTrue(!fx(() -> panel.live().actuatorOfferedForTest()), "offered once");
+    }
+
+    @Test
+    void theAppsRetriesStopWhenItEnds() throws Exception {
+        appPid = 1; // never found: each look asks again later
+        var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> queued.size() == 1, "the first look asked, and will ask again");
+        long before = lists();
+        FxTestSupport.runOnFx(() -> coordinator.appStopped(4242));
+        for (Runnable task : List.copyOf(queued)) {
+            FxTestSupport.runOnFx(task);
+        }
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(before, lists(), "no look after the app ended");
+        assertEquals(1, queued.size());
+        assertEquals(
+                tr("springBoot.live.ended", "greeting", "4242"),
+                fx(() -> panel.live().statusForTest()));
+    }
+
+    @Test
+    void theToolbarsRefreshRefreshesTheActiveTab() throws Exception {
+        appPid = 1;
+        var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        Await.until(() -> !fx(() -> panel.rowsForTest()).isEmpty(), "the tree shown");
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> queued.size() == 1, "the first look asked");
+        FakeLanguageServer fake = fakes.get(0);
+        long structures = structures(fake);
+
+        FxTestSupport.runOnFx(() -> {
+            panel.selectTabForTest(true);
+            panel.refreshActive();
+        });
+        Await.until(() -> queued.size() == 2, "the Running app tab looked for the app again");
+        assertEquals(structures, structures(fake), "the structure not asked for");
+
+        FxTestSupport.runOnFx(() -> {
+            panel.selectTabForTest(false);
+            panel.refreshActive();
+        });
+        Await.until(() -> structures(fake) == structures + 1, "the Structure tab asked again");
+        assertEquals(2, queued.size(), "no look for the app");
+    }
+
+    private static long structures(FakeLanguageServer fake) {
+        return fake.executedCommands.stream()
+                .filter(c -> c.getCommand().equals(SpringBootStructure.COMMAND))
+                .count();
+    }
+
+    @Test
+    void theRequestMappingsOpenUnfoldedAndAFilterNarrowsTheRows() throws Exception {
+        show();
+        Await.until(() -> !fx(() -> panel.rowsForTest()).isEmpty(), "the tree shown");
+        List<String> rows = fx(() -> panel.visibleRowsForTest());
+        assertTrue(rows.contains("@/greeting -- GET"), "the request mappings unfolded: " + rows);
+        assertTrue(!rows.contains("c.e.g.GreetingService"), "the other groups folded: " + rows);
+
+        FxTestSupport.runOnFx(() -> panel.filterForTest("service"));
+        assertEquals(
+                List.of("greeting", "com.example.greeting", "Services (Spring)", "c.e.g.GreetingService"),
+                fx(() -> panel.visibleRowsForTest()));
+
+        FxTestSupport.runOnFx(() -> panel.filterForTest(""));
+        assertEquals(rows, fx(() -> panel.visibleRowsForTest()), "the folding as it was");
+    }
+
+    @Test
+    void newHttpRequestFollowsTheActiveTabAndALiveMappingOpensItsSource() throws Exception {
+        show();
+        Await.until(() -> !fx(() -> panel.rowsForTest()).isEmpty(), "the tree shown");
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(
+                () -> fx(() -> panel.live().rowsForTest()).stream().anyMatch(r -> r.startsWith("GET /greeting")),
+                "the running app's mappings");
+        FxTestSupport.runOnFx(() -> panel.selectForTest("@/greeting -- GET", false));
+        assertTrue(fx(() -> panel.httpRequestEnabledForTest()), "a mapping selected on the Structure tab");
+
+        FxTestSupport.runOnFx(() -> panel.selectTabForTest(true));
+        assertTrue(!fx(() -> panel.httpRequestEnabledForTest()), "no row selected on the Running app tab");
+        FxTestSupport.runOnFx(() -> panel.live().selectForTest(SpringBootLive.Endpoint.MAPPINGS, 0));
+        assertTrue(fx(() -> panel.httpRequestEnabledForTest()), "a live mapping selected");
+
+        assertTrue(fx(() -> panel.openSelected()));
+        SpringBootStructure.Node mapping = SpringBootStructure.parse(structure())
+                .get(0)
+                .children()
+                .get(0)
+                .children()
+                .get(0)
+                .children()
+                .get(0);
+        assertEquals(
+                List.of(mapping.file() + ":" + (mapping.line() + 1) + ":" + (mapping.character() + 1)),
+                ops.opened,
+                "the structure's row for the same path and method");
     }
 }

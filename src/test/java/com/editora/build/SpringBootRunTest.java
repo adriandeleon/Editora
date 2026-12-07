@@ -82,4 +82,36 @@ class SpringBootRunTest {
                 "a version catalog's accessor");
         assertFalse(SpringBootRun.mentionsActuator("implementation(libs.spring.boot.starter.web)"));
     }
+
+    @Test
+    void theActuatorIsAddedToAGradleBuildsTopLevelDependencies() {
+        String kts = "plugins {\n    java\n}\n\ndependencies {\n"
+                + "    implementation(\"org.springframework.boot:spring-boot-starter-web\")\n}\n";
+        assertEquals(
+                "plugins {\n    java\n}\n\ndependencies {\n"
+                        + "    implementation(\"org.springframework.boot:spring-boot-starter-actuator\")\n"
+                        + "    implementation(\"org.springframework.boot:spring-boot-starter-web\")\n}\n",
+                SpringBootRun.withActuator("build.gradle.kts", kts));
+        String groovy = "buildscript {\n  dependencies {\n  }\n}\ndependencies {\n\timplementation 'x:y'\n}\n";
+        assertEquals(
+                "buildscript {\n  dependencies {\n  }\n}\ndependencies {\n"
+                        + "\timplementation 'org.springframework.boot:spring-boot-starter-actuator'\n"
+                        + "\timplementation 'x:y'\n}\n",
+                SpringBootRun.withActuator("build.gradle", groovy),
+                "the top-level block, not buildscript's");
+        assertNull(SpringBootRun.withActuator("build.gradle", "plugins { id 'java' }\n"), "no block to add it to");
+        assertNull(SpringBootRun.withActuator("build.gradle.kts", kts.replace("web", "actuator")), "already there");
+        assertEquals(
+                "implementation 'org.springframework.boot:spring-boot-starter-actuator'",
+                SpringBootRun.actuatorLine("build.gradle"));
+    }
+
+    @Test
+    void theBuildFileIsTheProjectsOwn(@TempDir Path project) throws Exception {
+        assertNull(SpringBootRun.buildFile(project));
+        Files.writeString(project.resolve("build.gradle"), "");
+        assertEquals(project.resolve("build.gradle"), SpringBootRun.buildFile(project));
+        Files.writeString(project.resolve("pom.xml"), "");
+        assertEquals(project.resolve("pom.xml"), SpringBootRun.buildFile(project));
+    }
 }
