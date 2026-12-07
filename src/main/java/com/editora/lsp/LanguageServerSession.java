@@ -724,8 +724,24 @@ final class LanguageServerSession implements LanguageClient {
         jdtls.forgetOpenProgress();
     }
 
-    /** The {@code $/progress} tokens begun and not yet ended. */
-    private final Set<String> openProgress = ConcurrentHashMap.newKeySet();
+    /** The {@code $/progress} tokens begun and not yet ended, each with its title. */
+    private final Map<String, String> openProgress = new ConcurrentHashMap<>();
+
+    /** A progress title of index work: jdtls's "Java indexing...", rust-analyzer's and clangd's "Indexing". */
+    private static final Pattern INDEXING = Pattern.compile("(?i)\\bindex");
+
+    /** Whether {@code title}, a progress task's, is index work. */
+    static boolean indexingTitle(@Nullable String title) {
+        return title != null && INDEXING.matcher(title).find();
+    }
+
+    /**
+     * Whether work the server reports is indexing: the status bar then says "indexing" rather than "working", which
+     * read as stuck through the minutes jdtls takes to index a large repository from a cleaned workspace.
+     */
+    boolean indexing() {
+        return openProgress.values().stream().anyMatch(LanguageServerSession::indexingTitle) || jdtls.indexing();
+    }
 
     /**
      * Partial-result tokens of requests still on the wire, and who takes each batch: a {@code $/progress} under one
@@ -2989,14 +3005,14 @@ final class LanguageServerSession implements LanguageClient {
         }
         var n = params.getValue().getLeft();
         if (n instanceof WorkDoneProgressBegin begin) {
-            if (openProgress.add(token)) {
+            if (openProgress.putIfAbsent(token, String.valueOf(begin.getTitle())) == null) {
                 onStatus.accept("Progress", progressText(begin.getTitle(), begin.getMessage(), begin.getPercentage()));
             }
         } else if (n instanceof WorkDoneProgressEnd end) {
-            if (openProgress.remove(token)) {
+            if (openProgress.remove(token) != null) {
                 onStatus.accept("ProgressEnd", endText(end.getMessage())); // null message ⇒ just stop the bar
             }
-        } else if (n instanceof WorkDoneProgressReport && openProgress.contains(token)) {
+        } else if (n instanceof WorkDoneProgressReport && openProgress.containsKey(token)) {
             reportActivity();
         }
     }

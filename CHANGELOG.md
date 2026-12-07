@@ -323,6 +323,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
+  and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project
+  failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That
+  failure now restarts the server and keeps its index; a Maven model error still cleans. The status bar says
+  **· indexing** rather than **· working** while the server indexes, and the Groovy Spock sample now imports in jdtls.
 - **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
   from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
   never found it.

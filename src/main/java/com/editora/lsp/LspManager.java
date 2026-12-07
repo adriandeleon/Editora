@@ -1489,6 +1489,8 @@ public final class LspManager {
     public enum ServerState {
         STARTING,
         WORKING,
+        /** Working, and the work is indexing: a large repository's first index takes minutes. */
+        INDEXING,
         NOT_RESPONDING,
         READY
     }
@@ -1508,7 +1510,10 @@ public final class LspManager {
         if (s.notResponding()) {
             return ServerState.NOT_RESPONDING;
         }
-        return s.reportsWork() ? ServerState.WORKING : ServerState.READY;
+        if (!s.reportsWork()) {
+            return ServerState.READY;
+        }
+        return s.indexing() ? ServerState.INDEXING : ServerState.WORKING;
     }
 
     /** See {@link LanguageServerSession#forgetUnendedProgress}, for each of this window's {@code serverId} sessions. */
