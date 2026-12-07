@@ -148,3 +148,9 @@ building:
    every keymap (Open File, Override Methods, or Emacs's open-line). It opens every
    step group, tool card and thought, including ones still to come. Each item's own open or closed state is kept,
    so turning it off puts the transcript back as it was. The choice lasts while the window is open and is not saved.
+
+Item 7, built afterwards: Up already walked the prompts sent (the composer had history since it was built), so
+the gap was smaller than written. What changed: a stopped turn's prompt comes back to an empty composer with its
+attachments (whether stopped by Esc, the Stop button or `agent.stop`), and history is the chat's own. It is
+cleared with the transcript and rebuilt from a reopened chat's replayed prompts.
+

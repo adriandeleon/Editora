@@ -890,6 +890,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private int historyAt;
     /** The prompt being written when the walk started, put back past the newest. */
     private String historyDraft = "";
+    /** The prompt of the turn running now (or last sent), so a stopped turn can give it back. */
+    private @Nullable Outgoing inFlight;
+    /** Whether the user stopped the turn running now. */
+    private boolean stopAsked;
 
     static final int MAX_HISTORY = 100;
 
@@ -1167,6 +1171,47 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             input.setText(historyAt == history.size() ? historyDraft : history.get(historyAt));
             input.positionCaret(input.getLength());
         }
+    }
+
+    /**
+     * Adds a prompt of this chat to Up and Down's history without sending it: the prompts a reopened chat replays.
+     */
+    void rememberPrompt(String text) {
+        remember(text.strip());
+    }
+
+    /** The prompts Up walks, oldest first. For tests. */
+    List<String> history() {
+        return List.copyOf(history);
+    }
+
+    /**
+     * The user stopped the running turn (Esc, Stop, {@code agent.stop}): when it ends, its prompt comes back to an
+     * empty composer, to change and send again.
+     */
+    void stopRequested() {
+        if (busy) {
+            stopAsked = true;
+        }
+    }
+
+    /** The prompt of the turn starting now, given back if the user stops it. */
+    void turnStarted(Outgoing prompt) {
+        inFlight = prompt;
+        stopAsked = false;
+    }
+
+    /** Puts a stopped turn's prompt back in the composer, unless something else is being written or waits. */
+    private void restoreStopped(@Nullable Outgoing stopped) {
+        String now = input.getText() == null ? "" : input.getText();
+        if (stopped == null || queued != null || !now.isBlank() || !mentions.isEmpty()) {
+            return;
+        }
+        input.setText(stopped.text());
+        input.positionCaret(input.getLength());
+        mentions.addAll(stopped.mentions());
+        contextIncluded = stopped.context();
+        refreshChips();
     }
 
     private void remember(String text) {
@@ -2122,6 +2167,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         meterShown = false;
         refreshUsageShown();
         queued = null;
+        // Up and Down walk this chat's prompts: a reopened chat gives its own back as it replays them.
+        history.clear();
+        historyAt = 0;
+        historyDraft = "";
+        inFlight = null;
+        stopAsked = false;
         refreshChips();
         scrollToEnd();
     }
@@ -2148,6 +2199,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             }
             cancelPermissions(); // and nothing waits for an answer any more
             onTurnEnded.run();
+            Outgoing stopped = stopAsked ? inFlight : null;
+            stopAsked = false;
+            inFlight = null;
+            restoreStopped(stopped);
             Outgoing next = queued;
             if (next != null) {
                 queued = null;

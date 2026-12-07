@@ -444,6 +444,9 @@ class AgentCoordinatorSessionFxTest {
             List<String> lines = rig.transcript();
             assertEquals(tr("agent.turnCancelled"), lines.get(lines.size() - 1));
             assertEquals("working", lines.get(1).strip());
+            TextArea input = FxTestSupport.field(rig.panel, "input");
+            assertEquals("long job #hang", FxTestSupport.callOnFx(input::getText), "the stopped prompt is back");
+            FxTestSupport.runOnFx(input::clear);
 
             rig.prompt("still there #echo");
             assertEquals("sess-1", rig.ops.remembered.get(1).sessionId());

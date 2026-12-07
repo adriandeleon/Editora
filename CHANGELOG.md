@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A stopped prompt comes back.** Stop an AI Agent turn (Esc, **Stop**, **AI: Stop**) and its prompt returns to the
+  composer with its attachments, ready to change and send again. Up and Down now walk this chat's own prompts,
+  including those of a reopened chat.
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
