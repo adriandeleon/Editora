@@ -166,6 +166,7 @@ final class MenuBarModel {
                         "agent.previousChat",
                         "agent.toggleStepDetail",
                         "agent.newChatInWorktree",
+                        "agent.moveChatToWorktree",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",

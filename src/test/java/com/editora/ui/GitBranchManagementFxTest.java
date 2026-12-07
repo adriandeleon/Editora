@@ -105,6 +105,49 @@ class GitBranchManagementFxTest {
         }
     }
 
+    /** Agent: Move Chat to Worktree: the uncommitted changes, untracked files too, leave for the new worktree. */
+    @Test
+    void movingAChatCarriesTheUncommittedChangesToItsNewWorktree(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repoWithCommit(dir);
+        repo.write("file.txt", "changed\n");
+        repo.write("new.txt", "not tracked yet\n");
+        repo.git("stash", "push", "-m", "someone else's"); // a stash already there stays
+        repo.write("file.txt", "changed\n");
+        repo.write("new.txt", "not tracked yet\n");
+        Path tree = dir.resolve("repo-agent-add-a-cache");
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitBranchCoordinator branches = branches(fx, repo, "main", "");
+            run(async, after -> branches.moveChangesToNewWorktree(repo.root, tree, "agent/add-a-cache", after));
+
+            assertEquals("changed\n", Files.readString(tree.resolve("file.txt")));
+            assertEquals("not tracked yet\n", Files.readString(tree.resolve("new.txt")));
+            assertEquals(
+                    "agent/add-a-cache",
+                    repo.git("-C", tree.toString(), "branch", "--show-current")
+                            .text()
+                            .strip());
+            assertEquals("", repo.git("status", "--porcelain").text().strip(), "the changes left the main checkout");
+            assertEquals("base\n", Files.readString(repo.root.resolve("file.txt")));
+            com.editora.testkit.Await.until(() -> stashes(repo) == 1, "the move's stash dropped");
+            assertTrue(repo.git("stash", "list").text().contains("someone else's"), "only its own stash is dropped");
+        }
+    }
+
+    @Test
+    void movingAChatWithNothingChangedJustAddsTheWorktree(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repoWithCommit(dir);
+        Path tree = dir.resolve("repo-agent-plan");
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitBranchCoordinator branches = branches(fx, repo, "main", "");
+            run(async, after -> branches.moveChangesToNewWorktree(repo.root, tree, "agent/plan", after));
+
+            assertEquals("base\n", Files.readString(tree.resolve("file.txt")));
+            assertEquals("", repo.git("stash", "list").text().strip());
+        }
+    }
+
     // --- delete ------------------------------------------------------------------------------------
 
     @Test
@@ -1081,6 +1124,14 @@ class GitBranchManagementFxTest {
             } finally {
                 service.shutdown();
             }
+        }
+    }
+
+    private static long stashes(GitTestRepo repo) {
+        try {
+            return repo.git("stash", "list").text().strip().lines().count();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 

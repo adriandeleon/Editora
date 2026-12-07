@@ -161,6 +161,16 @@ window, `--resume`-style), Merge into <branch> (`GitBranchCoordinator.commitThen
 in the worktree, then `merge`, refused while its agent works), Remove Worktree… (`WindowManager.closeWindowFor`,
 then `removeWorktree` with its questions).
 
+`agent.moveChatToWorktree` (`AgentCoordinator.moveChatToWorktree`) moves the open chat instead: Editora Agent only
+(its chat is kept by `ChatStore` and reopens in any folder; tool paths are relative to the session folder), between
+turns, with nothing unsaved (`Ops.unsavedFiles`), and not from an `agent/…` branch. The place is named for the chat's
+title. `GitBranchCoordinator.moveChangesToNewWorktree` adds the worktree first, then `stash push --include-untracked`
+at the root, `stash apply <sha>` in the worktree, and drops that stash by its commit (the stash list is shared, so it
+is found again by hash, not by index). With nothing to stash the worktree is just added; a failed apply leaves the
+changes in the stash and says so. Then the coordinator's `moved` step disposes the session here, clears the panel and
+re-records the history entry with the worktree as its `cwd`, so the worktree window's `applyAgentLaunch(…, resume)`
+finds the chat as its newest.
+
 ## Codex
 
 The Codex provider uses `Settings.codexAgentCommand` (default `codex-acp`) and the adapter's

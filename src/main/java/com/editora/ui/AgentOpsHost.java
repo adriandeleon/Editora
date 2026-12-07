@@ -300,6 +300,36 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void moveChatToWorktree(Path root, AgentWorktrees.Place place, Runnable moved) {
+        GitBranchCoordinator branches = mc.gitWindows.branches;
+        branches.moveChangesToNewWorktree(root, place.folder(), place.branch(), () -> {
+            // A checkout of a trusted project's own repository is trusted with it: no second question.
+            if (mc.config.getTrustStore().isTrusted(root)) {
+                mc.config.getTrustStore().trust(place.folder());
+                mc.saveTrustDecision();
+            }
+            moved.run();
+            branches.openWorktree(place.folder().toString());
+            WindowManager windows = mc.windowManager;
+            if (windows != null) {
+                windows.applyAgentLaunch(place.folder(), true, null, true);
+            }
+        });
+    }
+
+    @Override
+    public int unsavedFiles() {
+        int n = 0;
+        for (javafx.scene.control.Tab tab : mc.editorArea.tabs()) {
+            com.editora.editor.EditorBuffer buffer = MainController.bufferOf(tab);
+            if (buffer != null && buffer.isDirty() && buffer.getPath() != null) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
     public void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {
         mc.gitWindows.branches.commitThenMerge(root, currentBranch(), Path.of(tree.path()), tree.branch(), message);
     }

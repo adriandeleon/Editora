@@ -1656,6 +1656,7 @@ final class WindowCommandRegistrar {
                         "agent.previousChat", () -> host.agentCoordinator().stepChat(-1)));
         host.registry().register(Command.of("agent.toggleStepDetail", host.agentCoordinator()::toggleStepDetail));
         host.registry().register(Command.of("agent.newChatInWorktree", host.agentCoordinator()::newChatInWorktree));
+        host.registry().register(Command.of("agent.moveChatToWorktree", host.agentCoordinator()::moveChatToWorktree));
         host.registry()
                 .register(Command.of(
                         "view.toggleAgent",

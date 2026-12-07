@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Move a chat to a worktree.** **Agent: Move Chat to Worktree…** takes an Editora Agent chat that is under way, and
+  your uncommitted changes, to a new `agent/…` branch in a worktree of its own. The chat goes on there in its own
+  window, with its history; this window starts a new chat.
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
