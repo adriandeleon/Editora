@@ -31,7 +31,7 @@ final class JdtlsExtensions {
 
     /** Active JDT legacy progress ids; intermediate reports are intentionally coalesced like standard
      *  {@code $/progress} reports so a cold import cannot flood the FX queue. */
-    private final Set<String> jdtProgressIds = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> jdtProgressIds = new ConcurrentHashMap<>(); // id -> task
 
     /** jdtls's last "Starting" line, and whether it has said itself that it is ready (its import done). */
     private volatile @Nullable String lastStarting;
@@ -57,6 +57,11 @@ final class JdtlsExtensions {
     /** Whether a {@code language/progressReport} task is still open. */
     boolean progressOpen() {
         return !jdtProgressIds.isEmpty();
+    }
+
+    /** Whether an open {@code language/progressReport} task is indexing ("Java indexing..."). */
+    boolean indexing() {
+        return jdtProgressIds.values().stream().anyMatch(LanguageServerSession::indexingTitle);
     }
 
     /** The first line of a {@code language/status} Error jdtls sent before it said it is ready, or null. */
@@ -102,12 +107,12 @@ final class JdtlsExtensions {
         }
         String id = report.id == null ? String.valueOf(report.task) : report.id;
         if (report.complete) {
-            if (jdtProgressIds.remove(id)) {
+            if (jdtProgressIds.remove(id) != null) {
                 session.status("ProgressEnd", LanguageServerSession.endText(report.status));
             }
             return;
         }
-        if (!jdtProgressIds.add(id)) {
+        if (jdtProgressIds.putIfAbsent(id, String.valueOf(report.task)) != null) {
             session.reportActivity(); // a step of work already begun
             return;
         }

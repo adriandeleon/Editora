@@ -53,7 +53,7 @@ final class ExecutionControl {
                     } else if (dap.state == DapManager.State.RUNNING) {
                         // Refused (the adapter thinks the thread is not stopped, or it timed out): the program is
                         // still where it stopped, which is shown again instead of a Running it is not.
-                        dap.listener.onError(DapManager.msg(e));
+                        dap.listener.onError(DapManager.msg(e), DapErrors.detail(e));
                         dap.sessionEvents.onStopped(
                                 epoch, threadId, stoppedFor == null ? "" : stoppedFor, wasAllSuspended);
                     }
@@ -461,8 +461,10 @@ final class ExecutionControl {
                         return;
                     }
                     if (e != null) {
-                        dap.listener.onError(DapManager.msg(
-                                e instanceof CompletionException && e.getCause() != null ? e.getCause() : e));
+                        dap.listener.onError(
+                                DapManager.msg(
+                                        e instanceof CompletionException && e.getCause() != null ? e.getCause() : e),
+                                DapErrors.detail(e));
                         return;
                     }
                     if (dap.stopCount != stops || dap.state != DapManager.State.SUSPENDED) {

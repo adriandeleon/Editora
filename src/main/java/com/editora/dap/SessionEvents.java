@@ -716,9 +716,13 @@ final class SessionEvents {
     }
 
     void onError(long epoch, String message) {
+        onError(epoch, message, DapErrors.Detail.PLAIN);
+    }
+
+    void onError(long epoch, String message, DapErrors.Detail detail) {
         dap.fx(() -> {
             if (dap.isCurrent(epoch)) {
-                dap.listener.onError(message);
+                dap.listener.onError(message, detail);
             }
         });
     }

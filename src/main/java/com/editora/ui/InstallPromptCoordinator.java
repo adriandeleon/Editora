@@ -22,6 +22,7 @@ import com.editora.install.InstallCatalog;
 import com.editora.install.TypeScriptServerInstall;
 import com.editora.install.VersionFloor;
 import com.editora.install.WebServerInstall;
+import com.editora.lsp.CustomServers;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.StartRefusal;
@@ -56,6 +57,14 @@ final class InstallPromptCoordinator {
 
         /** Opens Settings on the language-server page (a configured server command was not found, B8). */
         default void openLspSettings() {}
+
+        /**
+         * Opens where {@code serverId}'s command is set: its card in Settings, or {@code language-servers.json} for a
+         * server of the user's own.
+         */
+        default void openServerSettings(String serverId) {
+            openLspSettings();
+        }
     }
 
     /**
@@ -212,7 +221,43 @@ final class InstallPromptCoordinator {
             }
             return;
         }
+        if (serverId != null
+                && host.lspEnabled()
+                && host.lspCoordinator().serverEnabled(serverId)
+                && host.lspCoordinator().isServerMissing(serverId)) {
+            // One Editora cannot install (Dart, PowerShell, a server of the user's own): said all the same, with the
+            // command it looked for and where that is set. Nothing was shown (LSP/DAP review 2026-12-06, U15).
+            offerNotFound(buffer, serverId);
+            return;
+        }
         buffer.showInstallBar(false);
+    }
+
+    /**
+     * The banner of a server that is switched on but not found, which Editora cannot install: it names the server
+     * and the program looked for, and its button opens where that command is set (the server's Settings card, or
+     * {@code language-servers.json} for the user's own). "Not now" holds for every file of that server until the
+     * window closes, as for an Install offer.
+     */
+    private void offerNotFound(EditorBuffer buffer, String serverId) {
+        if (dismissedKinds.contains(serverId)) {
+            buffer.showInstallBar(false);
+            return;
+        }
+        LspCoordinator lsp = host.lspCoordinator();
+        List<String> argv = lsp.serverArgv(serverId);
+        String program = argv.isEmpty() ? serverId : argv.get(0);
+        boolean own = CustomServers.byId(serverId) != null;
+        buffer.setInstallPrompt(
+                tr("install.banner.serverNotFound", lsp.serverLabel(serverId), program),
+                own ? tr("install.banner.openFile", CustomServers.FILE_NAME) : tr("install.banner.openSettings"),
+                () -> host.openServerSettings(serverId),
+                () -> {
+                    dismissedKinds.add(serverId);
+                    installDismissed.add(buffer);
+                    buffer.showInstallBar(false);
+                });
+        buffer.showInstallBar(true);
     }
 
     /**

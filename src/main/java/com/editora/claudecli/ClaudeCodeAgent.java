@@ -79,6 +79,8 @@ public final class ClaudeCodeAgent {
     /** How long {@code claude auth status} may take. */
     static final long AUTH_CHECK_SECONDS = 20;
 
+    private static final ObjectMapper STATUS_JSON = new ObjectMapper();
+
     /** How much of a file is read for a diff or a history copy; larger files are copied without a diff. */
     static final long MAX_DIFF_FILE_BYTES = 1_000_000;
 
@@ -87,6 +89,15 @@ public final class ClaudeCodeAgent {
     public interface BeforeWrite {
         @Nullable
         String beforeWrite(Path file) throws InterruptedException;
+    }
+
+    /**
+     * Told after one of the CLI's edit tools changed {@code file} (it reported success): the host reloads a buffer
+     * of the file that has no unsaved text. The reading thread: hand the work off, do not block.
+     */
+    @FunctionalInterface
+    public interface AfterWrite {
+        void afterWrite(Path file);
     }
 
     /** Starts a process: the real one runs {@code argv} in {@code folder} with the scrubbed environment. */
@@ -105,8 +116,10 @@ public final class ClaudeCodeAgent {
             List<String> extraArgs,
             String model,
             BeforeWrite beforeWrite,
+            AfterWrite afterWrite,
             Starter starter,
-            boolean windows) {}
+            boolean windows,
+            @Nullable ClaudeTranscript transcripts) {}
 
     /** The {@link Starter} that runs the real program: the user's environment, less what {@link ClaudeCli#scrub}s. */
     public static Process startScrubbed(List<String> argv, Path folder) throws IOException {
@@ -145,6 +158,8 @@ public final class ClaudeCodeAgent {
     private final class Chat {
         final String id;
         final Path folder;
+        /** Where what the panel is shown of this chat is kept, to be shown again when it is reopened; or null. */
+        final ClaudeTranscript.@Nullable Recorder transcript;
         /** {@link #folder} with its links resolved, as the CLI names the files in it (/private/var for /var on macOS). */
         final Path realFolder;
 
@@ -172,6 +187,8 @@ public final class ClaudeCodeAgent {
 
         Chat(String id, Path folder, @Nullable Path mcpConfig, String model, boolean kept) {
             this.id = id;
+            ClaudeTranscript t = config.transcripts();
+            this.transcript = t == null ? null : t.recorder(id);
             this.folder = folder;
             this.realFolder = realPath(folder);
             this.mcpConfig = mcpConfig;
@@ -288,7 +305,8 @@ public final class ClaudeCodeAgent {
         r.putObject("agentCapabilities")
                 .put("loadSession", false)
                 .putObject("promptCapabilities")
-                .put("embeddedContext", true);
+                .put("embeddedContext", true)
+                .put("image", true);
         r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
         r.putArray("authMethods");
         return r;
@@ -318,6 +336,9 @@ public final class ClaudeCodeAgent {
                 Chat c = new Chat(sid, folder, mcp, config.model(), resumeId != null);
                 start(c);
                 chats.put(sid, c);
+                if (resumeId != null) {
+                    replay(c);
+                }
                 respond(id, configResult(c));
                 advertiseCommands(c);
             } catch (StartFailure e) {
@@ -418,9 +439,18 @@ public final class ClaudeCodeAgent {
      * and the start goes on: the first turn then says so if it is not. Work thread.
      */
     private @Nullable Boolean signedIn(Path binary, Path folder) {
+        return signedIn(config.starter(), binary, folder, config.windows(), waits);
+    }
+
+    /**
+     * Whether {@code claude auth status} says the CLI is signed in; null when it cannot tell (it did not start, did
+     * not answer within {@link #AUTH_CHECK_SECONDS}, or did not answer JSON). Blocks: call it off the FX thread.
+     */
+    public static @Nullable Boolean signedIn(
+            Starter starter, Path binary, Path folder, boolean windows, java.util.concurrent.Executor readers) {
         Process p;
         try {
-            p = config.starter().start(ClaudeCli.authStatusCommand(binary, config.windows()), folder);
+            p = starter.start(ClaudeCli.authStatusCommand(binary, windows), folder);
         } catch (IOException e) {
             return null;
         }
@@ -434,8 +464,8 @@ public final class ClaudeCodeAgent {
                             return new byte[0];
                         }
                     },
-                    waits);
-            waits.submit(() -> {
+                    readers);
+            readers.execute(() -> {
                 try (InputStream s = p.getErrorStream()) {
                     s.transferTo(OutputStream.nullOutputStream());
                 } catch (IOException ignored) {
@@ -457,10 +487,9 @@ public final class ClaudeCodeAgent {
     }
 
     /** {@code loggedIn} from {@code claude auth status}'s JSON; null when it is not that JSON. */
-    @Nullable
-    Boolean parseSignedIn(String json) {
+    static @Nullable Boolean parseSignedIn(String json) {
         try {
-            JsonNode n = m.readTree(json.strip());
+            JsonNode n = STATUS_JSON.readTree(json.strip());
             JsonNode v = n == null ? null : n.get("loggedIn");
             return v != null && v.isBoolean() ? v.asBoolean() : null;
         } catch (IOException e) {
@@ -533,7 +562,10 @@ public final class ClaudeCodeAgent {
             }
             c.turn = id;
         }
-        String text = promptText(params.path("prompt"));
+        ArrayNode content = promptContent(m, params.path("prompt"));
+        if (c.transcript != null) {
+            c.transcript.record(c.updates.chunk("user_message_chunk", shownPrompt(params.path("prompt"))));
+        }
         c.cancelRequested = false;
         work.submit(() -> {
             try {
@@ -542,7 +574,7 @@ public final class ClaudeCodeAgent {
                     start(c); // stopped, or ended: --resume when the CLI kept the chat
                     advertiseCommands(c);
                 }
-                writeCli(c, ClaudeStream.userMessage(m, text));
+                writeCli(c, ClaudeStream.userMessage(m, content));
             } catch (StartFailure e) {
                 endTurn(c, c.cancelRequested ? null : String.valueOf(e.getMessage()), turnEnd(c));
             } catch (IOException | RuntimeException e) {
@@ -554,13 +586,27 @@ public final class ClaudeCodeAgent {
         });
     }
 
-    /** The prompt's text blocks, joined; an embedded file is given with its text, a link by its URI. Pure. */
-    static String promptText(JsonNode blocks) {
+    /**
+     * The prompt as the CLI's content blocks: its text blocks joined, an embedded file given with its text, a link by
+     * its URI, and an image as an {@code image} block (one of a type the CLI does not take is named, like a link).
+     * Pure.
+     */
+    static ArrayNode promptContent(ObjectMapper m, JsonNode blocks) {
+        ArrayNode content = m.createArrayNode();
         StringBuilder sb = new StringBuilder();
         for (JsonNode b : blocks) {
-            String piece = switch (b.path("type").asText()) {
+            String type = b.path("type").asText();
+            String mime = b.path("mimeType").asText("");
+            if (type.equals("image")
+                    && ClaudeStream.imageType(mime)
+                    && b.path("data").isTextual()) {
+                flushText(content, sb);
+                content.add(ClaudeStream.image(m, mime, b.path("data").asText()));
+                continue;
+            }
+            String piece = switch (type) {
                 case "text" -> b.path("text").asText();
-                case "resource_link" -> "[attached: " + b.path("uri").asText() + "]";
+                case "resource_link", "image" -> "[attached: " + b.path("uri").asText() + "]";
                 case "resource" -> {
                     JsonNode res = b.path("resource");
                     yield "<attached uri=\"" + res.path("uri").asText() + "\">\n"
@@ -575,7 +621,82 @@ public final class ClaudeCodeAgent {
                 sb.append(piece);
             }
         }
+        flushText(content, sb);
+        if (content.isEmpty()) {
+            content.addObject().put("type", "text").put("text", "");
+        }
+        return content;
+    }
+
+    /**
+     * A reopened chat's transcript, as it was shown, before {@code session/resume} is answered: the panel shows what
+     * comes then as the chat's past. A tool call that never ended is shown ended. The work thread.
+     */
+    private void replay(Chat c) {
+        ClaudeTranscript t = config.transcripts();
+        if (t == null) {
+            return;
+        }
+        java.util.Set<String> open = new java.util.LinkedHashSet<>();
+        for (ObjectNode u : t.read(c.id)) {
+            String kind = u.path("sessionUpdate").asText();
+            String call = u.path("toolCallId").asText("");
+            if (kind.equals("tool_call")) {
+                open.add(call);
+            } else if (kind.equals("tool_call_update")
+                    && !u.path("status").asText().equals("in_progress")
+                    && !u.path("status").asText().equals("pending")) {
+                open.remove(call);
+            }
+            show(c, u);
+        }
+        for (String call : open) {
+            show(
+                    c,
+                    m.createObjectNode()
+                            .put("sessionUpdate", "tool_call_update")
+                            .put("toolCallId", call)
+                            .put("status", "failed"));
+        }
+    }
+
+    /**
+     * The prompt as the transcript shows it again: what was typed, and each attachment by its name (an embedded file's
+     * text is not kept). Pure.
+     */
+    static String shownPrompt(JsonNode blocks) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode b : blocks) {
+            String piece = switch (b.path("type").asText()) {
+                case "text" -> b.path("text").asText();
+                case "image" -> "[image: " + attachmentName(b.path("uri").asText()) + "]";
+                case "resource_link" ->
+                    "[attached: " + attachmentName(b.path("uri").asText()) + "]";
+                case "resource" ->
+                    "[attached: "
+                            + attachmentName(b.path("resource").path("uri").asText()) + "]";
+                default -> "";
+            };
+            if (!piece.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append("\n\n");
+                }
+                sb.append(piece);
+            }
+        }
         return sb.toString();
+    }
+
+    private static String attachmentName(String uri) {
+        int slash = uri.lastIndexOf('/');
+        return slash >= 0 && slash < uri.length() - 1 ? uri.substring(slash + 1) : uri;
+    }
+
+    private static void flushText(ArrayNode content, StringBuilder sb) {
+        if (sb.length() > 0) {
+            content.addObject().put("type", "text").put("text", sb.toString());
+            sb.setLength(0);
+        }
     }
 
     /** How a turn that could not run ends: cancelled when Stop came first. */
@@ -788,11 +909,16 @@ public final class ClaudeCodeAgent {
             when r.parentToolUseId() == null -> {
                 for (ClaudeStream.ToolResult result : r.results()) {
                     ObjectNode u;
+                    Path edited;
                     synchronized (c.updates) {
-                        String path = c.updates.pathOf(result.toolUseId());
-                        u = c.updates.toolResult(result, path == null ? null : readText(Path.of(path)));
+                        String path = c.updates.editedPath(result.toolUseId());
+                        edited = path == null ? null : local(c.folder, c.realFolder, path);
+                        u = c.updates.toolResult(result, edited == null ? null : readText(edited));
                     }
                     send(c, u);
+                    if (edited != null && !result.error()) {
+                        afterWrite(edited);
+                    }
                 }
             }
             default -> {
@@ -836,6 +962,9 @@ public final class ClaudeCodeAgent {
         }
         if (message != null) {
             send(c, c.updates.chunk("agent_message_chunk", message));
+        }
+        if (c.transcript != null) {
+            c.transcript.flush();
         }
         respond(id, m.createObjectNode().put("stopReason", stopReason));
     }
@@ -896,6 +1025,14 @@ public final class ClaudeCodeAgent {
             refusal = tr("agent.claudeCli.noHistoryCopy", file.toString());
         }
         return ClaudeStream.hookAnswer(m, refusal);
+    }
+
+    private void afterWrite(Path file) {
+        try {
+            config.afterWrite().afterWrite(file);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Claude Code CLI: telling the editor about a changed file failed", e);
+        }
     }
 
     /** {@code can_use_tool}: the panel's permission card, its answer in the CLI's terms. */
@@ -1075,6 +1212,14 @@ public final class ClaudeCodeAgent {
     }
 
     private void send(Chat c, ObjectNode update) {
+        if (c.transcript != null) {
+            c.transcript.record(update);
+        }
+        show(c, update);
+    }
+
+    /** Sends {@code update} to the panel without keeping it (a replayed one is kept already). */
+    private void show(Chat c, ObjectNode update) {
         ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
         ObjectNode params = n.putObject("params").put("sessionId", c.id);
         params.set("update", update);

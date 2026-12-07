@@ -213,7 +213,8 @@ class LspProjectOverridesFxTest {
                 "the project's command keeps running here: not \"changed\" (M17)");
 
         FxTestSupport.runOnFx(() -> coordinator.toggleServer("rust")); // nothing of the project's: as before
-        assertEquals(tr("status.settingToggled", "rust", tr("common.on")), host.statuses.getLast());
+        assertEquals(
+                tr("status.settingToggled", coordinator.serverLabel("rust"), tr("common.on")), host.statuses.getLast());
     }
 
     @Test

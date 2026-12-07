@@ -89,6 +89,19 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public void reloadUnmodified(Path file) {
+        EditorBuffer buffer = bufferForPath(file.toString());
+        if (buffer == null) {
+            buffer = bufferInAnotherWindow(file);
+        }
+        if (buffer == null || buffer.isDisposed() || buffer.isDirty()) {
+            return; // not open, or unsaved text: the external-change check asks, as for any other change
+        }
+        MainController owner = mc.windowManager == null ? mc : mc.windowManager.ownerOf(buffer, mc);
+        owner.fileWorkflows.reloadFromDisk(owner.tabFor(buffer), buffer, HistoryRevision.REASON_AGENT, applied -> {});
+    }
+
+    @Override
     public void recordHistory(Path file, @Nullable String content, Consumer<Boolean> completion) {
         mc.historyCoordinator.recordDurably(file, content, HistoryRevision.REASON_AGENT, completion);
     }

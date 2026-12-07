@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -1153,12 +1154,17 @@ final class DoctorCoordinator {
                 DoctorCheck agent = DoctorCheck.checking(
                                 "agent", "ai", agentName.isBlank() ? agentId : agentName, String.join(" ", agentCmd))
                         .withSettings("ai");
-                specs.add(probe(agent, base -> {
-                    String path = DoctorProbes.resolvedPath(agentCmd);
-                    return path.isEmpty()
-                            ? base.missing("doctor.tip.missing", agentCmd.isEmpty() ? base.label() : agentCmd.get(0))
-                            : base.ok(path);
-                }));
+                if (AcpAgentRegistry.from(agentId).claudeCli()) {
+                    specs.add(probe(agent, base -> claudeCliRow(base, agentCmd)));
+                } else {
+                    specs.add(probe(agent, base -> {
+                        String path = DoctorProbes.resolvedPath(agentCmd);
+                        return path.isEmpty()
+                                ? base.missing(
+                                        "doctor.tip.missing", agentCmd.isEmpty() ? base.label() : agentCmd.get(0))
+                                : base.ok(path);
+                    }));
+                }
             }
         }
 
@@ -2051,6 +2057,43 @@ final class DoctorCoordinator {
                         ? base.ok(a.version())
                         : base.warn(a.version(), "doctor.tip.ghOld", GhVersion.MINIMUM);
         };
+    }
+
+    /**
+     * Probes the Claude Code CLI agent's program, {@code command} (the setting; blank finds {@code claude}): found as
+     * the agent finds it, then {@code claude auth status}. Blocks: Doctor's probe thread.
+     */
+    static DoctorCheck claudeCliRow(DoctorCheck base, List<String> command) {
+        Path claude = AgentCoordinator.locateClaude(command);
+        if (claude == null) {
+            return claudeCliCheck(base, null, null);
+        }
+        String home = System.getProperty("user.home", "");
+        try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
+            return claudeCliCheck(
+                    base,
+                    claude,
+                    com.editora.claudecli.ClaudeCodeAgent.signedIn(
+                            com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
+                            claude,
+                            Path.of(home.isBlank() ? "." : home),
+                            isWindows(),
+                            readers));
+        }
+    }
+
+    /**
+     * The Claude Code CLI agent's row: {@code claude} found as the agent finds it ({@code null} = not found), and
+     * whether {@code claude auth status} says it is signed in ({@code null} = it could not tell). Pure.
+     */
+    static DoctorCheck claudeCliCheck(DoctorCheck base, @Nullable Path claude, @Nullable Boolean signedIn) {
+        if (claude == null) {
+            return base.missing("doctor.tip.missing", "claude");
+        }
+        if (signedIn == null) {
+            return base.warn(claude.toString(), "doctor.tip.claudeCliUnverified");
+        }
+        return signedIn ? base.ok(claude.toString()) : base.warn(claude.toString(), "doctor.tip.claudeCliAuth");
     }
 
     /** The glab row for a probe result ({@code null} = glab did not answer in time): {@link #ghCheck}'s twin. Pure. */

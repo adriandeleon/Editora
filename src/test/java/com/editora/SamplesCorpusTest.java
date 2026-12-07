@@ -177,6 +177,30 @@ class SamplesCorpusTest {
         }
     }
 
+    /**
+     * No sample Gradle build gives a source set a folder outside its own. Eclipse Buildship (so jdtls) turns such a
+     * folder into a linked resource, and Eclipse refuses one that holds the project ("overlaps the location of the
+     * project"): the build then fails to import every time the repo is opened. The spock sample's
+     * {@code srcDirs = ['..']} did that; a build that needs outside sources adds them to its compile task instead.
+     */
+    @Test
+    void noSampleGradleBuildPointsASourceSetOutsideItsFolder() throws IOException {
+        Assumptions.assumeTrue(Files.isDirectory(SAMPLES), "samples/ not present (skipping)");
+        Pattern outside = Pattern.compile("srcDirs?\\s*[(=]?\\s*\\[?\\s*(?:file\\(\\s*)?['\"]\\.\\.");
+        Set<String> bad = new TreeSet<>();
+        for (String rel : committedSamples()) {
+            if (rel.endsWith("build.gradle") || rel.endsWith("build.gradle.kts")) {
+                if (outside.matcher(Files.readString(Path.of(rel))).find()) {
+                    bad.add(rel);
+                }
+            }
+        }
+        if (!bad.isEmpty()) {
+            fail("These sample builds point a source set outside their folder, which jdtls cannot import; add the"
+                    + " sources to the compile task instead: " + bad);
+        }
+    }
+
     /** The language a sample opens as. Resolved from the absolute path, as the editor does, because several
      *  config grammars are matched by an enclosing folder ({@code etc/}, {@code debian/}). */
     private static String languageOf(String rel) {

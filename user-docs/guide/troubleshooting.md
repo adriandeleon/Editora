@@ -59,8 +59,9 @@ A server or tool that Editora installs at the release it is tested with gets an
 ## A language server starts but does nothing
 
 The status bar shows an **LSP: \<server\>** segment, with what the server is
-doing (**· starting**, **· working**, **· not responding**, **· stopped**), and a
-loading bar while it initializes. *LSP: Show Server Log…* (`lsp.showServerLog`)
+doing (**· starting**, **· working**, **· indexing**, **· not responding**, **· stopped**), and a
+loading bar while it initializes. **· indexing** is normal after Clean Java Workspace or on a first
+open: a large Java project can take several minutes to index, and searches and references wait for it. *LSP: Show Server Log…* (`lsp.showServerLog`)
 shows what it said, which usually names the problem. If it never settles,
 restart it with *LSP: Restart Server…* (`lsp.restartServer`), or every server
 with *LSP: Restart Language Servers* (`lsp.restartServers`). For Java specifically, a stale `jdtls` process from a

@@ -364,9 +364,12 @@ by type, so an injected interface's implementation and a class in the same
 package count too, with no import.
 
 The beans come from the Spring Boot server's index. The Map asks for them when
-it is shown, and again a moment after a file under it is saved, created or
-deleted. It asks only a server already running for the project, so with no
-Java file of the project open yet, nothing is marked.
+it is shown, a moment after a file under it is saved, created or deleted, and
+whenever the server says its index of the project changed: once it has read
+the project, and after each Java file you save. It asks only a server already
+running for the project, so with no Java file of the project open yet, nothing
+is marked; the beans appear once one is open and the server has read the
+project.
 
 ## Following the debugger
 

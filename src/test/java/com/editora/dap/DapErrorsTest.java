@@ -2,10 +2,14 @@ package com.editora.dap;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 
 import com.editora.i18n.Messages;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -99,5 +103,35 @@ class DapErrorsTest {
                         + " attach to localhost:38147 (attach timeout 30000, handshake timeout 0)"));
         assertNull(DapErrors.refusedAttach("Failed to attach to remote debuggee VM. Reason: handshake failed"));
         assertNull(DapErrors.refusedAttach(null));
+    }
+
+    /** DAP's {@code showUser}, {@code url} and {@code urlLabel} were ignored (LSP/DAP review 2026-12-06, U19). */
+    @Test
+    void aRefusalsShowUserAndLinkAreRead() {
+        JsonObject body = JsonParser.parseString("{\"error\":{\"id\":7,\"format\":\"x\",\"showUser\":false,"
+                        + "\"url\":\"https://example.org/help\",\"urlLabel\":\"Read the help\"}}")
+                .getAsJsonObject();
+        ResponseErrorException refused =
+                new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, "x", body));
+        DapErrors.Detail detail = DapErrors.detail(new CompletionException(refused));
+        assertFalse(detail.showUser());
+        assertEquals("https://example.org/help", detail.url());
+        assertEquals("Read the help", detail.linkLabel());
+
+        // A Map body (as a test adapter sends it), no label: the address is its own label; showUser absent shows it.
+        DapErrors.Detail plain = DapErrors.detailOf(Map.of("error", Map.of("url", "http://example.org/a")));
+        assertTrue(plain.showUser());
+        assertEquals("http://example.org/a", plain.linkLabel());
+        assertNull(plain.urlLabel());
+
+        // Only web addresses: no link for any other scheme, and its label goes with it.
+        for (String url : List.of("file:///etc/passwd", "javascript:alert(1)", "command:x", "https://", "not a url")) {
+            DapErrors.Detail d = DapErrors.detailOf(Map.of("error", Map.of("url", url, "urlLabel", "Open")));
+            assertNull(d.url(), url);
+            assertNull(d.urlLabel(), url);
+        }
+        assertEquals(DapErrors.Detail.PLAIN, DapErrors.detail(new IllegalStateException("not a refusal")));
+        assertEquals(DapErrors.Detail.PLAIN, DapErrors.detail(null));
+        assertEquals(DapErrors.Detail.PLAIN, DapErrors.detailOf(Map.of()));
     }
 }

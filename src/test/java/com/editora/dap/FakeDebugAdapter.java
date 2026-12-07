@@ -302,6 +302,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
     /** When set (before the client connects), every {@code launch}/{@code attach} is refused with this message. */
     public volatile String launchFailure;
 
+    /** The body sent with {@link #launchFailure}'s refusal (DAP's {@code {error: {…}}}), or null for none. */
+    public volatile Object launchFailureBody;
+
     /** When set, the {@code launch} of every connection after the first (a child session) is refused with it. */
     public volatile String childLaunchFailure;
 
@@ -875,7 +878,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             launchArgs = args;
             record("launch");
             if (launchFailure != null) {
-                return refused(launchFailure);
+                return refused(launchFailure, launchFailureBody);
             }
             if (!first && childLaunchFailure != null) {
                 return refused(childLaunchFailure);
@@ -914,7 +917,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             attached = true;
             record("attach");
             if (launchFailure != null) {
-                return refused(launchFailure);
+                return refused(launchFailure, launchFailureBody);
             }
             createJavaDebugSession();
             return CompletableFuture.completedFuture(null);
@@ -1232,8 +1235,12 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         private static <T> CompletableFuture<T> refused(String message) {
+            return refused(message, null);
+        }
+
+        private static <T> CompletableFuture<T> refused(String message, Object body) {
             return CompletableFuture.failedFuture(
-                    new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, message, null)));
+                    new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, message, body)));
         }
 
         @Override

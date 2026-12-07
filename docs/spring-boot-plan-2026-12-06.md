@@ -165,6 +165,10 @@ From a read of the codebase (file:line are on master 9f383affd):
   for a review tab (a diff, Accept / Edit / Reject, a release-notes link). Only Maven and only patch upgrades: the
   server's limits. The Spring Boot buffer code moved out of `LspCoordinator` into `ui/LspSpringBoot` to keep it under
   7000 lines.
+- **Map refresh on `spring/index/updated` built** (2026-12-06, branch `feat/spring-boot-index-updated`). Probed on
+  the 2.4.0 jar: `{affectedProjects: [names]}`, sent once the first index is done (about 3 s), after a Java file is
+  saved (not on an unsaved change) and after a watched file is created. The names are `bootProjectInfo`'s; Editora
+  maps them back to the folders it asked about, re-asks the Map and refreshes an open tool window.
 - **M6 built** (2026-12-06, branch `feat/spring-boot-map-agent`): the Map's Spring layer and the `spring_beans`,
   `spring_mappings` and `spring_live` tools (MCP and the Editora Agent). Both read `spring/index/beans`, not
   `sts/spring-boot/structure`: the bean index has each bean's type, supertypes, stereotype annotations, injection

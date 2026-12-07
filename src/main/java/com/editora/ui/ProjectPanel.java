@@ -1704,6 +1704,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         toMap("spring", () -> mapView().setSpring(folder, beans));
     }
 
+    /** The Spring Boot server's bean index of {@code project} changed: the Map asks again when it shows that project. */
+    void mapSpringIndexUpdated(Path project) {
+        ifMapBuilt(view -> view.springIndexUpdated(project));
+    }
+
     /** What the Map runs to ask for its folder's bean index, while it shows. */
     void setOnMapWantsSpring(Consumer<Path> ask) {
         toMap("springAsk", () -> mapView().setOnWantSpring(ask));
