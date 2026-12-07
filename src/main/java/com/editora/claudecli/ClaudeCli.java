@@ -1,0 +1,243 @@
+package com.editora.claudecli;
+
+import java.io.File;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Finding and starting the {@code claude} program: where it is ({@link #locate}), the command line that runs it as an
+ * agent ({@link #command}) and the environment it gets ({@link #scrub}). Pure: the file system, PATH and home folder
+ * come in as arguments, so the tests drive every platform.
+ */
+public final class ClaudeCli {
+
+    private ClaudeCli() {}
+
+    /** The program's name, without the Windows extension. */
+    public static final String PROGRAM = "claude";
+
+    /** What the CLI's permission mode is for each of the panel's modes. */
+    public enum Mode {
+        /** Asks before each change and command: the CLI's {@code default}. */
+        ASK("ask", "Ask", "Asks before changing files or running commands.", "default"),
+        /** Edits files without asking; still asks before commands: {@code acceptEdits}. */
+        EDIT("edit", "Edit", "Changes files without asking; asks before commands.", "acceptEdits"),
+        /** Only looks and plans: {@code plan}. */
+        PLAN("plan", "Plan", "Only looks and plans; changes nothing.", "plan");
+
+        public final String id;
+        public final String title;
+        public final String description;
+        /** The CLI's {@code --permission-mode}. */
+        public final String cliMode;
+
+        Mode(String id, String title, String description, String cliMode) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+            this.cliMode = cliMode;
+        }
+
+        /** The mode for a panel id or a CLI permission mode; null when neither. */
+        public static @Nullable Mode from(String id) {
+            for (Mode mode : values()) {
+                if (mode.id.equals(id) || mode.cliMode.equals(id)) {
+                    return mode;
+                }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Where {@code claude} is, or null when it is nowhere Editora looks. {@code override} is the command the user set
+     * in Settings, tokenized (empty: none); a path is taken as it is when it is a file, a bare name is looked up like
+     * {@code claude}. Then the PATH, then the places the installers put it, which a GUI-launched editor's PATH often
+     * lacks (the native installer's {@code ~/.local/bin}, the old {@code ~/.claude/local}, Homebrew, npm's global
+     * folder). On Windows {@code claude.exe} and npm's {@code claude.cmd} are found, never an extension-less shim.
+     */
+    public static @Nullable Path locate(
+            List<String> override,
+            @Nullable String pathVariable,
+            Map<String, String> env,
+            @Nullable Path home,
+            boolean windows,
+            Predicate<Path> isFile) {
+        String name = PROGRAM;
+        if (!override.isEmpty() && !override.get(0).isBlank()) {
+            String first = override.get(0).strip();
+            if (first.indexOf('/') >= 0 || first.indexOf('\\') >= 0) {
+                Path given = path(first);
+                return given != null && isFile.test(given) ? given : null;
+            }
+            name = first;
+        }
+        List<Path> candidates = new ArrayList<>();
+        if (pathVariable != null) {
+            for (String dir : pathVariable.split(windows ? ";" : File.pathSeparator)) {
+                if (!dir.isBlank()) {
+                    addNamed(candidates, path(dir.strip()), name, windows);
+                }
+            }
+        }
+        if (home != null) {
+            addNamed(candidates, home.resolve(".local").resolve("bin"), name, windows);
+            addNamed(candidates, home.resolve(".claude").resolve("local"), name, windows);
+            addNamed(candidates, home.resolve(".npm-global").resolve("bin"), name, windows);
+            addNamed(candidates, home.resolve(".bun").resolve("bin"), name, windows);
+            addNamed(candidates, home.resolve(".volta").resolve("bin"), name, windows);
+        }
+        if (windows) {
+            addNamed(candidates, env("APPDATA", env), "npm", name, true);
+            addNamed(candidates, env("LOCALAPPDATA", env), "Programs/claude", name, true);
+        } else {
+            addNamed(candidates, Path.of("/opt/homebrew/bin"), name, false);
+            addNamed(candidates, Path.of("/usr/local/bin"), name, false);
+        }
+        for (Path c : candidates) {
+            if (isFile.test(c)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable Path env(String key, Map<String, String> env) {
+        for (Map.Entry<String, String> e : env.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(key) && !e.getValue().isBlank()) {
+                return path(e.getValue());
+            }
+        }
+        return null;
+    }
+
+    private static void addNamed(List<Path> out, @Nullable Path base, String sub, String name, boolean windows) {
+        if (base != null) {
+            addNamed(out, path(base.toString() + File.separator + sub), name, windows);
+        }
+    }
+
+    private static void addNamed(List<Path> out, @Nullable Path dir, String name, boolean windows) {
+        if (dir == null) {
+            return;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (windows && !(lower.endsWith(".exe") || lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            for (String ext : List.of(".exe", ".cmd")) {
+                Path p = path(dir + File.separator + name + ext);
+                if (p != null) {
+                    out.add(p);
+                }
+            }
+            return;
+        }
+        Path p = path(dir + File.separator + name);
+        if (p != null) {
+            out.add(p);
+        }
+    }
+
+    private static @Nullable Path path(String text) {
+        try {
+            return Path.of(text);
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /** What a chat's CLI process is started with. */
+    public record Launch(
+            String sessionId,
+            boolean resume,
+            Mode mode,
+            String model,
+            @Nullable String mcpConfig) {}
+
+    /**
+     * The argv that runs {@code binary} as the agent of one chat: print mode over stream-json both ways, partial
+     * messages, permission prompts and the before-write hook answered by Editora ({@code --permission-prompt-tool
+     * stdio}), the chat's id (a new one, or {@code --resume}), its mode and model, and Editora's tools as an MCP
+     * server. {@code AskUserQuestion} is left out: the panel has no way to answer it. {@code extra} (the rest of the
+     * user's command setting) goes right after the program. A Windows {@code .cmd} runs through {@code cmd /c}.
+     */
+    public static List<String> command(Path binary, List<String> extra, Launch launch, boolean windows) {
+        List<String> argv = new ArrayList<>();
+        String exe = binary.toString();
+        String lower = exe.toLowerCase(Locale.ROOT);
+        if (windows && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            argv.add("cmd.exe");
+            argv.add("/c");
+        }
+        argv.add(exe);
+        argv.addAll(extra);
+        argv.addAll(List.of(
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--include-partial-messages",
+                "--permission-prompt-tool",
+                "stdio",
+                "--permission-mode",
+                launch.mode().cliMode,
+                "--disallowed-tools",
+                "AskUserQuestion"));
+        argv.add(launch.resume() ? "--resume" : "--session-id");
+        argv.add(launch.sessionId());
+        if (!launch.model().isBlank()) {
+            argv.add("--model");
+            argv.add(launch.model());
+        }
+        if (launch.mcpConfig() != null) {
+            argv.add("--mcp-config");
+            argv.add(launch.mcpConfig());
+        }
+        return argv;
+    }
+
+    /** The command that asks the CLI whether it is signed in ({@code claude auth status}, JSON). */
+    public static List<String> authStatusCommand(Path binary, boolean windows) {
+        List<String> argv = new ArrayList<>();
+        String lower = binary.toString().toLowerCase(Locale.ROOT);
+        if (windows && (lower.endsWith(".cmd") || lower.endsWith(".bat"))) {
+            argv.add("cmd.exe");
+            argv.add("/c");
+        }
+        argv.add(binary.toString());
+        argv.add("auth");
+        argv.add("status");
+        return argv;
+    }
+
+    /**
+     * Removes from a child's environment what would make the CLI use something other than the user's own sign-in:
+     * every {@code ANTHROPIC_*} variable (an API key, an auth token, another endpoint), the switches to a cloud
+     * provider's billing, and the markers of a Claude Code session around Editora (an editor started from Claude
+     * Code's terminal would otherwise start a nested session). The CLI then signs in as {@code claude auth login}
+     * left it, so a chat is billed to the user's Claude plan.
+     */
+    public static void scrub(Map<String, String> env) {
+        env.keySet().removeIf(ClaudeCli::scrubbed);
+    }
+
+    /** Whether {@link #scrub} removes the variable {@code key}. Pure. */
+    static boolean scrubbed(String key) {
+        String k = key.toUpperCase(Locale.ROOT);
+        return k.startsWith("ANTHROPIC_")
+                || k.equals("CLAUDECODE")
+                || k.equals("CLAUDE_CODE_ENTRYPOINT")
+                || k.equals("CLAUDE_CODE_USE_BEDROCK")
+                || k.equals("CLAUDE_CODE_USE_VERTEX")
+                || k.equals("CLAUDE_CODE_USE_FOUNDRY")
+                || k.equals("CLAUDE_CODE_SSE_PORT");
+    }
+}

@@ -179,6 +179,11 @@ final class WindowChromeHost implements WindowChromeCoordinator.Host {
     }
 
     @Override
+    public void holdingMenuEnablement(Runnable work) {
+        mc.holdingMenuEnablement(work);
+    }
+
+    @Override
     public SearchEverywherePopup.Ops searchEverywhereOps() {
         return mc.searchEverywhereOps;
     }

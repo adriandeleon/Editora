@@ -56,6 +56,14 @@ A backlog of planned features and improvements. Unordered within each section.
 - [ ] Browse: the whole description and the homepage of an entry; Update from the installed row.
 - [ ] Config import: program-path settings (`agentCommand`, `*DebugPath`, `terminalShell`, …) still import.
 
+## Claude Code CLI agent follow-up (2026-12-07)
+
+- [ ] Reload an open, unmodified buffer as soon as one of Claude Code's file tools reports success, instead of
+      waiting for the window's external-change check.
+- [ ] Replay a resumed chat's transcript (today it starts empty; the CLI keeps the conversation).
+- [ ] Doctor's agent row: find `claude` with `ClaudeCli.locate`, as Settings does, and say whether it is signed in.
+- [ ] Images in a prompt: send them to the CLI as image blocks.
+
 ## Controller decomposition
 
 - [x] Extract exports, editing, templates, settings, run configurations, navigation, previews, Git actions,

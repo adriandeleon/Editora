@@ -11,17 +11,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AcpAgentRegistryTest {
 
     @Test
-    void allReturnsEightAgentsInOrder() {
+    void allReturnsNineAgentsInOrder() {
         List<AcpAgentRegistry.AgentDef> all = AcpAgentRegistry.all();
-        assertEquals(8, all.size());
+        assertEquals(9, all.size());
         assertEquals(
-                List.of("claude", "gemini", "copilot", "codex", "qwen", "opencode", "lmstudio", "editora"),
+                List.of(
+                        "claude",
+                        "claude-cli",
+                        "gemini",
+                        "copilot",
+                        "codex",
+                        "qwen",
+                        "opencode",
+                        "lmstudio",
+                        "editora"),
                 all.stream().map(AcpAgentRegistry.AgentDef::id).toList());
     }
 
     @Test
     void defaultCommandForEachAgent() {
         assertEquals("claude-code-acp", AcpAgentRegistry.defaultCommandFor("claude"));
+        assertEquals("claude", AcpAgentRegistry.defaultCommandFor("claude-cli"));
         assertEquals("gemini --acp", AcpAgentRegistry.defaultCommandFor("gemini"));
         assertEquals("copilot --acp", AcpAgentRegistry.defaultCommandFor("copilot"));
         assertEquals("codex-acp", AcpAgentRegistry.defaultCommandFor("codex"));

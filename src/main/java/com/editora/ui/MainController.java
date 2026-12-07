@@ -2812,6 +2812,10 @@ public class MainController implements McpBridge {
         windowGates.refreshMenuEnablement();
     }
 
+    void holdingMenuEnablement(Runnable work) {
+        windowGates.holdingMenuEnablement(work);
+    }
+
     void updateBufferToolWindows() {
         windowGates.updateBufferToolWindows();
     }

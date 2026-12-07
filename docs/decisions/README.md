@@ -29,6 +29,7 @@ rather than rewriting history.
 | [0018](0018-jvm-debug-adapter.md) | Editora's own in-process JDI debug adapter for JVM languages java-debug cannot map (Groovy first) | Accepted |
 | [0019](0019-vim-mode.md) | Vim mode: a native engine in front of the keymap, Neovim as the cached test oracle | Accepted |
 | [0020](0020-live-collaboration.md) | Live collaboration: a host that orders every edit, operational transformation, no server of ours | Accepted |
+| [0021](0021-claude-code-cli-agent.md) | The Claude Code CLI as an AI Agent client: drive the program, let it run the loop | Accepted |
 
 ## Writing a new one
 

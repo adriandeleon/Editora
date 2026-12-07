@@ -109,15 +109,32 @@ final class MainMenuBar {
 
     private static double titleColumnWidth(List<Row> group) {
         double max = 0;
+        boolean fontSet = false;
         for (Row r : group) {
             if (r.title() == null) {
                 continue;
             }
-            MEASURE.setFont(Font.font(UI_FONT, UiZoom.px(UI_FONT_SIZE)));
+            if (!fontSet) {
+                measureIn(UiZoom.px(UI_FONT_SIZE));
+                fontSet = true;
+            }
             MEASURE.setText(r.title().getText());
             max = Math.max(max, MEASURE.getLayoutBounds().getWidth());
         }
         return Math.ceil(max) + UiZoom.px(2);
+    }
+
+    /**
+     * How many times a measuring font was looked up: each lookup makes a font, which on macOS took about 45 ms of
+     * the first window's build when it was done for every menu of the system menu bar, whose rows have nothing to
+     * measure. Read by a test.
+     */
+    static int measureFontLookups;
+
+    /** Sets {@link #MEASURE}'s font: the chrome font at {@code size}, looked up now. */
+    private static void measureIn(double size) {
+        measureFontLookups++;
+        MEASURE.setFont(Font.font(UI_FONT, size));
     }
 
     /** The chrome font, matching styles/ui-font.css and the theme's 14px root size. */
@@ -127,6 +144,9 @@ final class MainMenuBar {
 
     /** The chord label's size, matching `.menu-item-chord` in app.css. */
     private static final double CHORD_FONT_SIZE = 11;
+
+    /** How many times {@link #refreshEnablement} ran. Read by a test. */
+    int enablementRefreshes;
 
     /** True when the native menu bar owns rendering, so items must carry plain text (see the class javadoc). */
     private final boolean systemMenu = KeymapManager.isMac();
@@ -599,6 +619,7 @@ final class MainMenuBar {
      * a feature switched off grays a whole menu with one.
      */
     void refreshEnablement() {
+        enablementRefreshes++;
         Chrome.PaletteGates g = gates.get();
         Chrome.PaletteContext ctx = context.get();
         Map<Chrome.DisabledReason, String> sentences = new HashMap<>();
@@ -734,6 +755,9 @@ final class MainMenuBar {
      * growing spacer alone leaves every row hugging its own content — which is exactly what it did.
      */
     private void alignChordColumns() {
+        if (systemMenu) {
+            return; // AppKit draws the system menu bar's rows: their chords are in the item's text, nothing to align
+        }
         for (List<Row> group : menuGroups) {
             double w = titleColumnWidth(group);
             String widestChord = widestChord(group);
@@ -755,10 +779,14 @@ final class MainMenuBar {
     private static String widestChord(List<Row> group) {
         String widest = "";
         double max = 0;
-        MEASURE.setFont(Font.font(UI_FONT, CHORD_FONT_SIZE));
+        boolean fontSet = false;
         for (Row r : group) {
             if (r.chord() == null || r.item() instanceof Menu) {
                 continue;
+            }
+            if (!fontSet) {
+                measureIn(CHORD_FONT_SIZE); // only for a group with a chord to measure
+                fontSet = true;
             }
             MEASURE.setText(r.chord().getText());
             double width = MEASURE.getLayoutBounds().getWidth();
