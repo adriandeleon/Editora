@@ -653,6 +653,41 @@ class AgentCoordinatorSessionFxTest {
     }
 
     @Test
+    void theClaudeCodeCliChatRunsTheProgramTheSettingNamesAndReloadsWhatItWrote(@TempDir Path root) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                com.editora.Os.isWindows(), "the stand-in claude is a shell script");
+        Path fixture = Path.of(AgentCoordinatorSessionFxTest.class
+                .getResource("/com/editora/claudecli/write-accept.jsonl")
+                .toURI());
+        Path claude = root.resolve("bin").resolve("claude");
+        Files.createDirectories(claude.getParent());
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
+        Files.writeString(
+                claude,
+                "#!/bin/sh\n"
+                        + "if [ \"$1\" = auth ]; then echo '{\"loggedIn\": true}'; exit 0; fi\n"
+                        + "exec '" + java + "' -cp '" + System.getProperty("java.class.path")
+                        + "' com.editora.claudecli.FakeClaudeCli '" + fixture + "' \"$@\"\n");
+        assertTrue(claude.toFile().setExecutable(true));
+        try (Rig rig = new Rig(root, "ok")) {
+            rig.host.configDir = Files.createDirectories(root.resolve("config"));
+            rig.host.settings.setAgentClient("claude-cli");
+            rig.host.settings.setClaudeCliAgentCommand(claude.toString());
+            rig.prompt("Write notes/new.txt");
+            assertEquals("written", rig.lastLine().strip());
+            Path written = root.toRealPath().resolve("notes").resolve("new.txt");
+            com.editora.testkit.Await.until(() -> !rig.ops.reloaded.isEmpty(), "the window told about the write");
+            assertEquals(
+                    List.of(written),
+                    rig.ops.reloaded.stream().map(p -> p.toAbsolutePath()).toList());
+            assertEquals("claude-cli", rig.ops.remembered.get(0).agentId());
+            try (var kept = Files.list(rig.host.configDir.resolve(com.editora.claudecli.ClaudeTranscript.FOLDER))) {
+                assertEquals(1, kept.count(), "the chat's transcript is kept");
+            }
+        }
+    }
+
+    @Test
     void aCodexAdapterThatCannotBeStartedExplainsItsSetup(@TempDir Path root) throws Exception {
         try (Rig rig = new Rig(root, "ok")) {
             rig.host.settings.setAgentClient("codex");
@@ -1229,6 +1264,7 @@ class AgentCoordinatorSessionFxTest {
         final List<Boolean> opened = new CopyOnWriteArrayList<>();
         final List<Path> openedPaths = new CopyOnWriteArrayList<>();
         final List<Path> backgroundOpened = new CopyOnWriteArrayList<>();
+        final List<Path> reloaded = new CopyOnWriteArrayList<>();
         /** Whether a folder is trusted (or the user trusts it when asked); the folders asked about. */
         volatile boolean trusts = true;
 
@@ -1236,6 +1272,11 @@ class AgentCoordinatorSessionFxTest {
 
         Ops(Path root) {
             this.root = root;
+        }
+
+        @Override
+        public void reloadUnmodified(Path file) {
+            reloaded.add(file);
         }
 
         @Override
