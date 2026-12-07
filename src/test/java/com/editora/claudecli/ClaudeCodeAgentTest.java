@@ -25,6 +25,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -169,6 +170,28 @@ class ClaudeCodeAgentTest {
         } finally {
             client.dispose();
         }
+    }
+
+    @Test
+    void theSignInCheckReadsClaudeAuthStatus() {
+        for (boolean in : new boolean[] {true, false}) {
+            ClaudeCodeAgent.Starter starter = (argv, folder) -> {
+                assertEquals(List.of("claude", "auth", "status"), argv);
+                return new ProcessBuilder(FakeClaudeCli.command("text.jsonl", "auth", String.valueOf(in)))
+                        .directory(folder.toFile())
+                        .start();
+            };
+            try (var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                assertEquals(in, ClaudeCodeAgent.signedIn(starter, Path.of("claude"), dir, false, readers));
+            }
+        }
+        ClaudeCodeAgent.Starter broken = (argv, folder) -> {
+            throw new java.io.IOException("no such program");
+        };
+        try (var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            assertNull(ClaudeCodeAgent.signedIn(broken, Path.of("claude"), dir, false, readers));
+        }
+        assertNull(ClaudeCodeAgent.parseSignedIn("Not JSON"));
     }
 
     @Test

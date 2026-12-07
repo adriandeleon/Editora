@@ -79,6 +79,8 @@ public final class ClaudeCodeAgent {
     /** How long {@code claude auth status} may take. */
     static final long AUTH_CHECK_SECONDS = 20;
 
+    private static final ObjectMapper STATUS_JSON = new ObjectMapper();
+
     /** How much of a file is read for a diff or a history copy; larger files are copied without a diff. */
     static final long MAX_DIFF_FILE_BYTES = 1_000_000;
 
@@ -418,9 +420,18 @@ public final class ClaudeCodeAgent {
      * and the start goes on: the first turn then says so if it is not. Work thread.
      */
     private @Nullable Boolean signedIn(Path binary, Path folder) {
+        return signedIn(config.starter(), binary, folder, config.windows(), waits);
+    }
+
+    /**
+     * Whether {@code claude auth status} says the CLI is signed in; null when it cannot tell (it did not start, did
+     * not answer within {@link #AUTH_CHECK_SECONDS}, or did not answer JSON). Blocks: call it off the FX thread.
+     */
+    public static @Nullable Boolean signedIn(
+            Starter starter, Path binary, Path folder, boolean windows, java.util.concurrent.Executor readers) {
         Process p;
         try {
-            p = config.starter().start(ClaudeCli.authStatusCommand(binary, config.windows()), folder);
+            p = starter.start(ClaudeCli.authStatusCommand(binary, windows), folder);
         } catch (IOException e) {
             return null;
         }
@@ -434,8 +445,8 @@ public final class ClaudeCodeAgent {
                             return new byte[0];
                         }
                     },
-                    waits);
-            waits.submit(() -> {
+                    readers);
+            readers.execute(() -> {
                 try (InputStream s = p.getErrorStream()) {
                     s.transferTo(OutputStream.nullOutputStream());
                 } catch (IOException ignored) {
@@ -457,10 +468,9 @@ public final class ClaudeCodeAgent {
     }
 
     /** {@code loggedIn} from {@code claude auth status}'s JSON; null when it is not that JSON. */
-    @Nullable
-    Boolean parseSignedIn(String json) {
+    static @Nullable Boolean parseSignedIn(String json) {
         try {
-            JsonNode n = m.readTree(json.strip());
+            JsonNode n = STATUS_JSON.readTree(json.strip());
             JsonNode v = n == null ? null : n.get("loggedIn");
             return v != null && v.isBoolean() ? v.asBoolean() : null;
         } catch (IOException e) {
