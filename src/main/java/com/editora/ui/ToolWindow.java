@@ -36,12 +36,12 @@ public final class ToolWindow {
     private @Nullable Region content;
     private final String commandId;
 
-    /** The share of the window's height this bottom window takes on its first open (0: its side's default). */
+    /** The share of the window this window takes on its first open (0: its side's default). */
     private double firstOpenShare;
 
     /**
-     * A bottom window that is unusable at the default strip height asks for more on its first open: the Debug
-     * window showed one variable row in a 1000×650 window. The user's own size wins afterwards.
+     * A window that is unusable at its side's default size asks for more on its first open: the Debug window showed
+     * one variable row in a 1000×650 window. The user's own size wins afterwards.
      */
     public void setFirstOpenShare(double share) {
         this.firstOpenShare = Math.max(0, Math.min(0.8, share));
@@ -79,11 +79,13 @@ public final class ToolWindow {
 
     /**
      * The first-open share of the bottom windows that show a program's output: at the default strip height the
-     * Run console showed three lines, Test Results two rows and Output four.
+     * Run console showed three lines, Test Results two rows and Output four. And of the side windows too narrow at
+     * their side's default width: the Spring Boot window's tabs read "Runnin" and its groups "Request Mappings (S…".
      */
     static double defaultFirstOpenShare(String id) {
         return switch (id == null ? "" : id) {
             case "run", "testResults", "buildOutput" -> 0.36;
+            case "springBoot" -> 0.3;
             default -> 0;
         };
     }

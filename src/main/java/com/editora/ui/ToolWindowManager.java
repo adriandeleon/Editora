@@ -2029,8 +2029,13 @@ public class ToolWindowManager {
         if (own != null) {
             return own;
         }
-        if (side == ToolWindow.Side.BOTTOM && tw.firstOpenShare() > 0) {
-            return Math.min(s.getBottomDividerPosition(), 1 - tw.firstOpenShare());
+        double share = tw.firstOpenShare();
+        if (share > 0) { // at least that share: the divider sits before a bottom or right window, after a left one
+            return switch (side) {
+                case LEFT -> Math.max(s.getLeftDividerPosition(), share);
+                case RIGHT -> Math.min(s.getRightDividerPosition(), 1 - share);
+                case BOTTOM -> Math.min(s.getBottomDividerPosition(), 1 - share);
+            };
         }
         return switch (side) {
             case LEFT -> s.getLeftDividerPosition();
