@@ -283,6 +283,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
+  restarts when the session ends, and the status line says so; revoking trust still stops it at once.
+- **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
+  server stays up.
+- **Two quick Default JDK changes no longer leave the Java server on the older one.**
+- **A changed language server command is no longer reported as found from a probe of the old command.**
+- **Trusting a folder while its Java server is still starting now restarts it with the build loaded.**
+- **A language server's folder watcher no longer loses changes when the system drops events, or a nested `.gitignore`
+  for a folder made later.**
+- **Debugging: a remote attach whose network drops now ends instead of showing as live forever.** A connection to
+  another machine turns on TCP keepalive, and a session whose adapter answers none of three requests in a row ends
+  as the debugger lost.
+- **Debugging: an adapter that writes a huge line without a break no longer holds it all in memory.** Its standard
+  error and output are cut to 64 KiB a line as they are read.
+- **Debugging Python subprocesses: debugpy is told when a subprocess's session cannot start.** It was answered
+  success at once, even when the parent session had ended or the subprocess named no port to attach to.
 - **Editora starts about 60 ms sooner.** Since 0.23.0 each launch unpacked a small native library (JNA's, used for
   the system keychain and the terminal) into a temp folder and loaded it from there, while the window was being set
   up; macOS checks a library that new before it may load. The packages now carry it beside the app.
