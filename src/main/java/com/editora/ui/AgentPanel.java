@@ -296,6 +296,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         this.onStop = onStop;
         getStyleClass().add("agent-panel");
         getProperties().put("editora.ownsKeys", Boolean.TRUE);
+        // A press anywhere in the panel (the prompt, most of all) closes a Copy menu left up, which would keep the
+        // keys.
+        addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            if (!e.isSecondaryButtonDown()) {
+                hideCopyMenu();
+            }
+        });
+        // Popped out, docked or floated: the menu belongs to the window the panel left.
+        sceneProperty().addListener((obs, was, now) -> hideCopyMenu());
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 6);
 
@@ -1858,15 +1867,43 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return entry;
     }
 
+    /**
+     * The one Copy menu the transcript shows, while it shows. A context menu takes the window's keys while it is up, so
+     * one left showing (its reply re-rendered under it, the panel moved to another window, a press its auto-hide missed)
+     * left the prompt deaf to typing: any press in the panel and any change of window closes it.
+     */
+    private @Nullable ContextMenu copyMenu;
+
     /** Gives {@code entry} a context menu whose Copy puts {@code text} on the clipboard. */
-    private static void copyMenu(Node entry, java.util.function.Supplier<String> text) {
+    private void copyMenu(Node entry, java.util.function.Supplier<String> text) {
         entry.setOnContextMenuRequested(e -> {
+            hideCopyMenu();
             MenuItem copy = new MenuItem(tr("agent.copyMessage"));
             copy.setOnAction(a -> copyText(text.get()));
             ContextMenu menu = new ContextMenu(copy);
+            copyMenu = menu;
+            menu.setOnHidden(h -> {
+                if (copyMenu == menu) {
+                    copyMenu = null;
+                }
+            });
             menu.show(entry, e.getScreenX(), e.getScreenY());
             e.consume();
         });
+    }
+
+    /** Closes the transcript's Copy menu if it shows. */
+    void hideCopyMenu() {
+        ContextMenu menu = copyMenu;
+        copyMenu = null;
+        if (menu != null) {
+            menu.hide();
+        }
+    }
+
+    /** Whether the transcript's Copy menu shows (tests). */
+    boolean copyMenuShowing() {
+        return copyMenu != null && copyMenu.isShowing();
     }
 
     private static void copyText(String text) {

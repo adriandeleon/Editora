@@ -298,6 +298,39 @@ class ToolWindowFloatFxTest {
         });
     }
 
+    /**
+     * A window that has a detached form of its own (the AI Agent's) redocks with {@code openDocked}: a remembered
+     * "floating" must not float it straight back out, and the next plain open docks it too.
+     */
+    @Test
+    void openDockedBringsAFloatingWindowBackAndForgetsThatItFloated() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Rig r = rigUnchecked();
+            List<String> events = new java.util.ArrayList<>();
+            r.manager().setFloatingListener((tw, floating) -> events.add(tw.getId() + "=" + floating));
+            r.manager().open(r.a());
+            r.manager().toggleFloating(r.a());
+            r.manager().close(r.a()); // left floating: a plain open would float it again
+
+            r.manager().openDocked(r.a(), false);
+
+            assertTrue(r.manager().isOpen(r.a()));
+            assertFalse(r.manager().isFloating(r.a()), "docked, not floated out again");
+            assertTrue(r.stages().isEmpty());
+            r.manager().close(r.a());
+            r.manager().open(r.a(), false);
+            assertFalse(r.manager().isFloating(r.a()), "the next plain open docks it too");
+            assertEquals(List.of("alpha=true", "alpha=false"), events, "floating out and closing are both told");
+
+            // Still floating when asked: it comes back to its side.
+            r.manager().toggleFloating(r.a());
+            r.manager().openDocked(r.a(), false);
+            assertFalse(r.manager().isFloating(r.a()));
+            assertTrue(r.manager().isOpen(r.a()));
+            close(r);
+        });
+    }
+
     private static Rig rigUnchecked() {
         try {
             return rig();

@@ -133,6 +133,110 @@ class AgentPanelCardsFxTest {
         });
     }
 
+    /**
+     * A command wider than the panel stays one line in its card's head, cut at the edge: it used to wrap inside the
+     * head's one-line height and its lines were drawn over the cards above and below.
+     */
+    @Test
+    void aLongCommandStaysOneLineInsideItsCard() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            String command = "grep -rln \"AiAction\\|aiAction\" src/main/java | head -30; echo ---; "
+                    + "grep -rn \"class .*Provider\\b\\|implements .*AiProvider\" src/main/java --include=*.java";
+            panel.toolCall(new AcpJson.ToolCall("t", "Terminal", "execute", "completed", List.of(), "", command));
+            AgentToolCard card = panel.toolCard("t");
+            VBox box = new VBox(card);
+            Scene scene = new Scene(box, 300, 200);
+            box.applyCss();
+            box.layout();
+            javafx.scene.text.TextFlow flow = FxTestSupport.field(card, "commandFlow");
+            javafx.scene.Node head = FxTestSupport.field(card, "head");
+            javafx.geometry.Bounds flowInHead = head.sceneToLocal(flow.localToScene(flow.getLayoutBounds()));
+            double oneLine = new Text("grep").getLayoutBounds().getHeight();
+            assertTrue(
+                    flow.getHeight() < oneLine * 1.5,
+                    "one line, not wrapped: " + flow.getHeight() + " vs a line of " + oneLine);
+            assertTrue(
+                    flowInHead.getMinY() >= -0.5
+                            && flowInHead.getMaxY() <= head.getLayoutBounds().getHeight() + 0.5,
+                    "inside the head: " + flowInHead + " in " + head.getLayoutBounds());
+            assertTrue(card.getWidth() <= 300.5, "the card keeps to the panel's width: " + card.getWidth());
+            javafx.scene.control.Label title = FxTestSupport.field(card, "title");
+            javafx.scene.control.Label statusLabel = FxTestSupport.field(card, "statusLabel");
+            javafx.scene.Node line = title.getGraphic();
+            double lineEnd = line.localToScene(line.getLayoutBounds()).getMaxX();
+            assertTrue(
+                    lineEnd
+                            <= statusLabel
+                                            .localToScene(statusLabel.getLayoutBounds())
+                                            .getMinX()
+                                    + 0.5,
+                    "the command is cut before the status: ends at " + lineEnd);
+            assertNotNull(scene);
+        });
+    }
+
+    /**
+     * A Copy menu takes the window's keys while it shows: a press in the panel (the prompt) and a move to another
+     * window close it, or the prompt could not be typed into.
+     */
+    @Test
+    void theCopyMenuClosesOnAPressInThePanelAndWhenThePanelMovesWindow() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.appendUserPrompt("explain this", null);
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setScene(new Scene(new javafx.scene.layout.StackPane(panel), 600, 500));
+            stage.show();
+            try {
+                Node turn = transcript(panel).getChildren().get(0);
+                javafx.scene.control.TextArea input = FxTestSupport.field(panel, "input");
+                Runnable rightClick = () -> javafx.event.Event.fireEvent(
+                        turn,
+                        new javafx.scene.input.ContextMenuEvent(
+                                javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                                5,
+                                5,
+                                stage.getX() + 20,
+                                stage.getY() + 20,
+                                false,
+                                null));
+                rightClick.run();
+                assertTrue(panel.copyMenuShowing());
+
+                javafx.event.Event.fireEvent(
+                        input,
+                        new javafx.scene.input.MouseEvent(
+                                javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                                5,
+                                5,
+                                5,
+                                5,
+                                javafx.scene.input.MouseButton.PRIMARY,
+                                1,
+                                false,
+                                false,
+                                false,
+                                false,
+                                true,
+                                false,
+                                false,
+                                true,
+                                false,
+                                false,
+                                null));
+                assertFalse(panel.copyMenuShowing(), "a press in the prompt gives the keys back");
+
+                rightClick.run();
+                assertTrue(panel.copyMenuShowing());
+                stage.setScene(new Scene(new javafx.scene.layout.StackPane(), 10, 10)); // the panel leaves the window
+                assertFalse(panel.copyMenuShowing(), "the menu goes with the window the panel left");
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
     @Test
     void theEndOfATurnStopsCallsLeftRunning() throws Exception {
         FxTestSupport.runOnFx(() -> {

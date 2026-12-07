@@ -131,6 +131,23 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public boolean toolWindowFloating() {
+        return mc.toolWindows.isFloating(mc.agentToolWindow);
+    }
+
+    @Override
+    public void dockToolWindow() {
+        if (mc.toolWindows.isFloating(mc.agentToolWindow)) {
+            mc.toolWindows.toggleFloating(mc.agentToolWindow);
+        }
+    }
+
+    @Override
+    public void openToolWindowDocked(boolean focus) {
+        mc.toolWindows.openDocked(mc.agentToolWindow, focus);
+    }
+
+    @Override
     public void closeToolWindow() {
         mc.toolWindows.close(mc.agentToolWindow);
     }

@@ -323,6 +323,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
+  with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
+  a second window, and closing that floated it straight back out. The button now docks it, and the redock from the
+  Agent's own window always lands in the dock. A Copy menu left showing over a reply kept the window's keys, so the
+  prompt ignored typing; any press in the panel, or a move to another window, now closes it. A command wider than its
+  card no longer wraps over the cards above and below; it is cut at the card's edge (the full command is in the
+  tooltip and the opened card).
+
 - **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
   and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project
   failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That

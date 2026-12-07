@@ -51,6 +51,9 @@ final class AgentToolCard extends VBox {
     private final HBox iconSlot = new HBox();
     private final Label title = new Label();
     private final TextFlow commandFlow = new TextFlow();
+    /** Holds {@link #commandFlow} on one line, cut at the head's edge. */
+    private final OneLine commandLine = new OneLine(commandFlow);
+
     private final Label statusLabel = new Label();
     /** "+3 −1" across the files the call changed, and the problems in them, between the title and the status. */
     private final HBox badges = new HBox();
@@ -284,7 +287,7 @@ final class AgentToolCard extends VBox {
         }
         if (command != null && "execute".equals(kind)) {
             title.setText(null);
-            title.setGraphic(commandFlow);
+            title.setGraphic(commandLine);
             if (commandFlow.getUserData() != command) {
                 commandFlow.getChildren().setAll(commandRuns(command));
                 commandFlow.setUserData(command);
@@ -448,5 +451,46 @@ final class AgentToolCard extends VBox {
             case "fetch" -> Icons.open();
             default -> Icons.tools();
         };
+    }
+
+    /**
+     * One line of rich text, cut where its width ends. A {@link TextFlow} wraps whenever it is given less than its
+     * preferred width, and a command in a card's head was: its lines drew over the cards above and below, the head
+     * keeping the height of one. Here the flow always gets its whole width and the box clips it.
+     */
+    static final class OneLine extends Region {
+        private final TextFlow flow;
+        private final javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle();
+
+        OneLine(TextFlow flow) {
+            this.flow = flow;
+            getChildren().add(flow);
+            setClip(clip);
+            setMinWidth(0);
+        }
+
+        @Override
+        protected double computePrefWidth(double height) {
+            return flow.prefWidth(-1);
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            return flow.prefHeight(-1);
+        }
+
+        @Override
+        protected double computeMinHeight(double width) {
+            return computePrefHeight(width);
+        }
+
+        @Override
+        protected void layoutChildren() {
+            double w = flow.prefWidth(-1);
+            double h = flow.prefHeight(-1);
+            flow.resizeRelocate(0, Math.max(0, (getHeight() - h) / 2), w, h);
+            clip.setWidth(getWidth());
+            clip.setHeight(getHeight());
+        }
     }
 }
