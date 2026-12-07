@@ -215,10 +215,25 @@ final class ProjectMapModel {
             boolean personalNotes,
             boolean problems,
             boolean todos,
+            boolean spring,
             TypeFilter type) {
         Filters {
             query = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
             type = type == null ? TypeFilter.ALL : type;
+        }
+
+        /** Without the Spring chip. */
+        Filters(
+                String query,
+                boolean open,
+                boolean modified,
+                boolean gitChanged,
+                boolean bookmarked,
+                boolean personalNotes,
+                boolean problems,
+                boolean todos,
+                TypeFilter type) {
+            this(query, open, modified, gitChanged, bookmarked, personalNotes, problems, todos, false, type);
         }
 
         /** Without the TODOs chip. */
@@ -231,7 +246,7 @@ final class ProjectMapModel {
                 boolean personalNotes,
                 boolean problems,
                 TypeFilter type) {
-            this(query, open, modified, gitChanged, bookmarked, personalNotes, problems, false, type);
+            this(query, open, modified, gitChanged, bookmarked, personalNotes, problems, false, false, type);
         }
 
         /** Without the Problems chip. */
@@ -243,7 +258,7 @@ final class ProjectMapModel {
                 boolean bookmarked,
                 boolean personalNotes,
                 TypeFilter type) {
-            this(query, open, modified, gitChanged, bookmarked, personalNotes, false, false, type);
+            this(query, open, modified, gitChanged, bookmarked, personalNotes, false, false, false, type);
         }
 
         boolean active() {
@@ -255,6 +270,7 @@ final class ProjectMapModel {
                     || personalNotes
                     || problems
                     || todos
+                    || spring
                     || type != TypeFilter.ALL;
         }
     }
@@ -1201,6 +1217,21 @@ final class ProjectMapModel {
             boolean personalNotes,
             boolean problems,
             boolean todos) {
+        return matches(entry, filters, open, modified, gitChanged, bookmarked, personalNotes, problems, todos, false);
+    }
+
+    /** As above, with whether the entry declares Spring beans (the Spring chip). */
+    static boolean matches(
+            Entry entry,
+            Filters filters,
+            boolean open,
+            boolean modified,
+            boolean gitChanged,
+            boolean bookmarked,
+            boolean personalNotes,
+            boolean problems,
+            boolean todos,
+            boolean spring) {
         if (entry == null || filters == null) {
             return false;
         }
@@ -1215,7 +1246,8 @@ final class ProjectMapModel {
                 || filters.bookmarked()
                 || filters.personalNotes()
                 || filters.problems()
-                || filters.todos();
+                || filters.todos()
+                || filters.spring();
         if (hasStatusFilter
                 && !((filters.open() && open)
                         || (filters.modified() && modified)
@@ -1223,7 +1255,8 @@ final class ProjectMapModel {
                         || (filters.bookmarked() && bookmarked)
                         || (filters.personalNotes() && personalNotes)
                         || (filters.problems() && problems)
-                        || (filters.todos() && todos))) {
+                        || (filters.todos() && todos)
+                        || (filters.spring() && spring))) {
             return false;
         }
         return matchesType(entry, filters.type());

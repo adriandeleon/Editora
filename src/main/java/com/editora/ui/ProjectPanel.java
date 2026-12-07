@@ -1699,6 +1699,16 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         toMap("todos", () -> mapView().setTodos(outcome));
     }
 
+    /** The Spring Boot server's bean index of {@code folder} (the Map's, when it asked), for the Map's Spring layer. */
+    void setMapSpring(Path folder, List<com.editora.lsp.SpringBootBeans.Bean> beans) {
+        toMap("spring", () -> mapView().setSpring(folder, beans));
+    }
+
+    /** What the Map runs to ask for its folder's bean index, while it shows. */
+    void setOnMapWantsSpring(Consumer<Path> ask) {
+        toMap("springAsk", () -> mapView().setOnWantSpring(ask));
+    }
+
     /** What the Map runs to ask for a new scan of the project's TODOs, while it shows. */
     void setOnMapWantsTodos(Runnable ask) {
         toMap("todosAsk", () -> mapView().setOnWantTodos(ask));

@@ -79,6 +79,10 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   stop's call stack arrived), so a run that starts and ends between two looks is still told, and a step's new stop
   is told from the old one. `evaluate` (asks, key `evaluate`) calls `DapManager.evaluate` in the selected frame
   (`repl` context, 10 s). `debug_state` is read-only and stays in Plan mode.
+- Spring Boot (Spring Boot plan, M6): `SpringTools` (`spring_beans`, `spring_mappings`, `spring_live`), kinds
+  `search`/`read`, so Plan mode keeps them. They render `McpBridge.springBeans` / `springMappings` / `springLive` as
+  text (the MCP tools of the same names answer JSON); a bridge refusal (no Spring Boot project, server off or
+  untrusted, no running app) is the tool's failure.
 - Answer in the editor (milestone 7): `AnswerTools` (`add_review_comment`, `list_review_comments`,
   `reply_review_comment`, `resolve_review_comment`, `propose_edit`, `show_on_map`), kind `other`/`read`, so Plan mode
   keeps them; the author is "Editora Agent". Review comments go through `McpBridge.addReview` and friends.

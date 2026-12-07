@@ -277,6 +277,30 @@ final class McpToolCatalog {
                         + " far as they are expanded there (depth 0 is a scope). Nothing is asked of the program.",
                 obj()));
         tools.add(tool(
+                "spring_beans",
+                "The beans of the Spring Boot project of the active file, from the Spring Boot language server's index of"
+                        + " its source (the app need not run): {name, type, stereotype (controller, service,"
+                        + " repository, configuration, component), path, line, injects [{name, type, beans}],"
+                        + " injectedInto, mappings}. An injection with no beans is wired to none of the project's own"
+                        + " (a @Value, a bean Spring Boot configures, or a missing one). The first call may take a"
+                        + " minute while the server indexes.",
+                obj().set("query", strProp("Optional: keep the beans whose name or type contains this."))));
+        tools.add(tool(
+                "spring_mappings",
+                "The request mappings of the Spring Boot project of the active file, read from its source:"
+                        + " {methods, path, handler, bean, file, line}, sorted by path.",
+                obj().set("query", strProp("Optional: keep the mappings whose path or handler contains this."))));
+        ObjectNode live = obj();
+        live.set("endpoint", strProp("mappings, beans or properties."));
+        live.set("query", strProp("Optional: keep the rows containing this."));
+        tools.add(toolReq(
+                "spring_live",
+                "Live data of the Spring Boot app running from Editora in this window, read through its actuator:"
+                        + " its request mappings, bean names, or environment properties (values masked as the"
+                        + " actuator masks them). An error when no app runs.",
+                live,
+                "endpoint"));
+        tools.add(tool(
                 "git_status",
                 "Get the Git status of the repository at root (else the editor's context): branch, upstream,"
                         + " ahead/behind, changed files.",
@@ -392,6 +416,9 @@ final class McpToolCatalog {
             case "local_history" -> new Info("Local History", Kind.READ);
             case "test_results" -> new Info("Test Results", Kind.READ);
             case "debug_state" -> new Info("Debug State", Kind.READ);
+            case "spring_beans" -> new Info("Spring Beans", Kind.READ);
+            case "spring_mappings" -> new Info("Spring Request Mappings", Kind.READ);
+            case "spring_live" -> new Info("Spring Running App", Kind.READ);
             case "git_status" -> new Info("Git Status", Kind.READ);
             case "list_tabs" -> new Info("List Tabs", Kind.READ);
             case "todo_scan" -> new Info("Scan TODOs", Kind.READ);

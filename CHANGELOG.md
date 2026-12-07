@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spring beans on the Project Map, and Spring tools for agents.** In a Spring Boot project the Project Map marks
+  the files that declare beans (a green dot; the tooltip names them, such as `@Controller OrderController (GET
+  /orders)`), a **Spring** chip highlights them, and the dependency overlay adds how beans are wired: Spring injects
+  by type, so a controller is shown using the implementation of the interface it injects, with no import. Three
+  read-only tools, both MCP tools and Editora Agent tools, answer from the Spring Boot server: **spring_beans** (each
+  bean's stereotype, what it injects and which bean each injection is wired to), **spring_mappings** (which handler
+  serves a URL) and **spring_live** (the running app's mappings, beans or environment).
+
 - **Move a chat to a worktree.** **Agent: Move Chat to Worktree…** takes an Editora Agent chat that is under way, and
   your uncommitted changes, to a new `agent/…` branch in a worktree of its own. The chat goes on there in its own
   window, with its history; this window starts a new chat.

@@ -449,6 +449,21 @@ final class McpWindowRouter implements McpBridge {
     }
 
     @Override
+    public List<SpringBean> springBeans(@Nullable String query) {
+        return windows.home().springBeans(query);
+    }
+
+    @Override
+    public List<SpringMapping> springMappings(@Nullable String query) {
+        return windows.home().springMappings(query);
+    }
+
+    @Override
+    public SpringLive springLive(String endpoint, @Nullable String query) {
+        return windows.home().springLive(endpoint, query);
+    }
+
+    @Override
     public TestSummary testResults(boolean includePassed) {
         return windows.home().testResults(includePassed);
     }

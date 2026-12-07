@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.scene.layout.Region;
@@ -13,6 +14,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.SpringBootBeans;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
@@ -458,6 +460,142 @@ final class SpringBootCoordinator {
         String message = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
         int nl = message.indexOf('\n');
         return nl < 0 ? message : message.substring(0, nl);
+    }
+
+    // --- The bean index (the Map's Spring layer, the spring_* agent and MCP tools) ---------------------------------
+
+    /** A project's bean index as asked: the project, its beans, or why there are none (English, for an agent). */
+    record Index(
+            @Nullable Path project,
+            List<SpringBootBeans.Bean> beans,
+            @Nullable String problem) {
+        Index {
+            beans = List.copyOf(beans);
+        }
+
+        static Index failed(@Nullable Path project, String problem) {
+            return new Index(project, List.of(), problem);
+        }
+    }
+
+    /**
+     * Asks the Spring Boot server for the bean index of {@code from}'s Spring Boot project (a file or folder in it;
+     * else the window's project). {@code start}: start the server when it is not running, as an explicit question
+     * does; else (the Map) only a server already running is asked. Answered on the FX thread. FX thread.
+     */
+    void index(@Nullable Path from, boolean start, Consumer<Index> answer) {
+        Path fallback = ops.projectRoot();
+        background.execute(() -> {
+            Path root = from == null ? null : SpringBoot.projectRoot(from);
+            if (root == null || !SpringBoot.inSpringBootProject(root.resolve("pom.xml"))) {
+                root = fallback != null && SpringBoot.inSpringBootProject(fallback.resolve("pom.xml"))
+                        ? fallback
+                        : null;
+            }
+            Path found = root;
+            Platform.runLater(() -> askIndex(found, start, answer));
+        });
+    }
+
+    private void askIndex(@Nullable Path root, boolean start, Consumer<Index> answer) {
+        LspManager lsp = ops.lspManager();
+        if (root == null) {
+            answer.accept(
+                    Index.failed(null, "Not a Spring Boot project (no Spring Boot in its pom.xml or Gradle build)."));
+            return;
+        }
+        String problem = !ops.serverEnabled()
+                ? "The Spring Boot language server is switched off in Settings."
+                : ops.serverMissing()
+                        ? "The Spring Boot language server is not installed."
+                        : !ops.trusted(root)
+                                ? "The project folder is not trusted, so no language server runs for it."
+                                : !start && !lsp.projectServerRunning(root, SpringBootServer.PROPERTIES_LANGUAGE_ID)
+                                        ? "The Spring Boot language server is not running for this project."
+                                        : null;
+        if (problem != null) {
+            answer.accept(Index.failed(root, problem));
+            return;
+        }
+        lsp.projectCommand(
+                root,
+                SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                SpringBootBeans.PROJECT_INFO,
+                SpringBootBeans.projectInfoArguments(LspManager.documentUri(root)),
+                STRUCTURE_TIMEOUT,
+                (info, error) -> {
+                    String name = SpringBootBeans.projectName(info);
+                    if (error != null || name == null) {
+                        answer.accept(Index.failed(
+                                root,
+                                error != null
+                                        ? "The Spring Boot language server failed: " + firstLine(error)
+                                        : "The Spring Boot language server does not know this project yet."));
+                        return;
+                    }
+                    lsp.projectRequest(
+                            root,
+                            SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                            SpringBootBeans.REQUEST,
+                            SpringBootBeans.params(name),
+                            STRUCTURE_TIMEOUT,
+                            (beans, failed) -> answer.accept(
+                                    failed != null
+                                            ? Index.failed(
+                                                    root,
+                                                    "The Spring Boot language server failed: " + firstLine(failed))
+                                            : new Index(root, SpringBootBeans.parse(beans), null)));
+                });
+    }
+
+    /** The running app's live data, read now: the app, and the rows the Running app tab would list. */
+    record LiveRows(Path project, long pid, List<String> rows) {
+        LiveRows {
+            rows = List.copyOf(rows);
+        }
+    }
+
+    /**
+     * Reads {@code endpoint} of the Spring Boot app Editora started and is connected to; {@code failed} hears why not
+     * (none runs, it is not connected yet, the server failed). Answered on the FX thread. FX thread.
+     */
+    void liveData(SpringBootLive.Endpoint endpoint, Consumer<LiveRows> rows, Consumer<String> failed) {
+        Live l = live;
+        if (l == null) {
+            failed.accept("No Spring Boot app is running from Editora in this window."
+                    + " Start one with a Spring Boot app run configuration.");
+            return;
+        }
+        if (!l.connected()) {
+            failed.accept(
+                    "The Spring Boot app (pid " + l.pid() + ") is not connected yet. Try again in a few seconds.");
+            return;
+        }
+        ops.lspManager()
+                .projectCommand(
+                        l.project(),
+                        SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                        SpringBootLive.GET,
+                        SpringBootLive.get(l.pid(), endpoint),
+                        Duration.ofSeconds(30),
+                        (answer, error) -> {
+                            if (error != null) {
+                                failed.accept("The running app did not answer: " + firstLine(error));
+                                return;
+                            }
+                            List<String> out = switch (endpoint) {
+                                case MAPPINGS ->
+                                    SpringBootLive.mappings(answer).stream()
+                                            .map(SpringBootLive.Mapping::label)
+                                            .toList();
+                                case BEANS -> SpringBootLive.beans(answer);
+                                case PROPERTIES ->
+                                    SpringBootLive.properties(answer).stream()
+                                            .map(SpringBootLive.Property::label)
+                                            .toList();
+                            };
+                            rows.accept(new LiveRows(l.project(), l.pid(), out));
+                        });
     }
 
     /** Opens what {@code node} stands for, when it stands for a place in a file. */
