@@ -712,7 +712,9 @@ public class App extends Application {
                                 .name("config-prefetch-warm")
                                 .start(App::warmBundledForLoad);
                         warmConfigLoad(configDir);
+ Startup.mark("p-warmed"); //TMPMARK
                         loadGate.await();
+ Startup.mark("p-gate"); //TMPMARK
                         future.complete(loadForFirstWindow(configDir, args));
                     } catch (Throwable e) { // NOSONAR: deliberately broad — see takeBootstrap
                         future.completeExceptionally(e);
@@ -738,6 +740,7 @@ public class App extends Application {
         // process on the same directory; only the first may garbage-collect shared data, and WindowManager
         // tells the user of a later one about the other.
         shared.claimInstance();
+ Startup.mark("p-claimed"); //TMPMARK
         try {
             // What the first window reads that depends on neither the settings nor the shared config (the build
             // information, the user's themes, the bundled tables, the folders Editora keeps here) is read on a
@@ -752,7 +755,9 @@ public class App extends Application {
             String language;
             try {
                 settings = manager.load();
+ Startup.mark("p-settings"); //TMPMARK
                 StartupPrep.beforeAnyServer(shared);
+ Startup.mark("p-beforesrv"); //TMPMARK
                 language = uiLanguage(settings);
                 // The AI keys live in the system keychain; asking it may block (a round trip per provider), so it
                 // happens here, on a thread of its own while this one does the pieces that read neither the
@@ -766,11 +771,14 @@ public class App extends Application {
                     // FX thread: this thread already has the setting that selects the language. Completing the
                     // future publishes it — start() reads no message before join().
                     Messages.init(language);
+ Startup.mark("p-messages"); //TMPMARK
                     // The bundled pauta.json is parsed here as well (if the warm-up has not), so About and the
                     // Pauta window read no resource on the FX thread.
                     PautaConformance.exceptions();
+ Startup.mark("p-pauta"); //TMPMARK
                 } finally {
                     awaitRethrowing(keys); // what the keys' thread threw is this load's failure, as it was inline
+ Startup.mark("p-keys"); //TMPMARK
                 }
             } catch (RuntimeException | Error e) {
                 awaitQuietly(apart); // it writes in the directory whose claim the handler below lets go of
@@ -778,11 +786,16 @@ public class App extends Application {
                 throw e;
             }
             awaitRethrowing(apart); // what it threw is this load's failure, as it was inline
+ Startup.mark("p-apart"); //TMPMARK
             PluginManager plugins = WindowManager.discoverPlugins(shared);
+ Startup.mark("p-plugins"); //TMPMARK
             manager.setStartupSessionScan(
                     SessionScan.of(manager.getWorkspaceState().getOpenFiles(), Vfs::parseStorable));
+ Startup.mark("p-scan"); //TMPMARK
             ConfigManager projectWindow = prefetchProjectWindow(shared, args);
+ Startup.mark("p-projwin"); //TMPMARK
             StartupPrep.forFirstWindow(shared, UI_FONT_CSS);
+ Startup.mark("p-forfirst"); //TMPMARK
             return new Bootstrap(manager, settings, language, plugins, projectWindow);
         } catch (RuntimeException | Error e) {
             // A failed prefetch is loaded again by the fallback, on a config of its own: let go of this
