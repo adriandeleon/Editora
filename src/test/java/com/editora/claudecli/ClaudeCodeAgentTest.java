@@ -172,6 +172,19 @@ class ClaudeCodeAgentTest {
     }
 
     @Test
+    void aFileTheCliNamesUnderTheFoldersRealPathIsNamedUnderTheFolder() {
+        Path folder = Path.of(java.io.File.separator + "var", "proj").toAbsolutePath();
+        Path real = Path.of(java.io.File.separator + "private", "var", "proj").toAbsolutePath();
+        assertEquals(
+                folder.resolve("src").resolve("a.txt"),
+                ClaudeCodeAgent.local(
+                        folder, real, real.resolve("src").resolve("a.txt").toString()));
+        assertEquals(folder.resolve("b.txt"), ClaudeCodeAgent.local(folder, real, "b.txt"));
+        Path elsewhere = Path.of(java.io.File.separator + "etc", "hosts").toAbsolutePath();
+        assertEquals(elsewhere, ClaudeCodeAgent.local(folder, real, elsewhere.toString()));
+    }
+
+    @Test
     void anEditKeepsACopyFirstAndAsksThePanel() throws Exception {
         Files.writeString(dir.resolve("note.txt"), "hello world\n");
         AcpClient client = start("edit-ask.jsonl");

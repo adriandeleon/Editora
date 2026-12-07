@@ -145,6 +145,9 @@ public final class ClaudeCodeAgent {
     private final class Chat {
         final String id;
         final Path folder;
+        /** {@link #folder} with its links resolved, as the CLI names the files in it (/private/var for /var on macOS). */
+        final Path realFolder;
+
         final @Nullable Path mcpConfig;
         final ClaudeUpdates updates = new ClaudeUpdates(m);
         volatile ClaudeCli.Mode mode = ClaudeCli.Mode.ASK;
@@ -170,10 +173,31 @@ public final class ClaudeCodeAgent {
         Chat(String id, Path folder, @Nullable Path mcpConfig, String model, boolean kept) {
             this.id = id;
             this.folder = folder;
+            this.realFolder = realPath(folder);
             this.mcpConfig = mcpConfig;
             this.model = model;
             this.kept = kept;
         }
+    }
+
+    private static Path realPath(Path folder) {
+        try {
+            return folder.toRealPath();
+        } catch (IOException | RuntimeException e) {
+            return folder;
+        }
+    }
+
+    /**
+     * A file the CLI names, as Editora names it: relative to the chat's folder, and a path under the folder's real
+     * path (the CLI's working directory has its links resolved) put back under the folder, so it matches the buffers.
+     */
+    static Path local(Path folder, Path realFolder, String given) {
+        Path file = folder.resolve(given).toAbsolutePath().normalize();
+        if (!realFolder.equals(folder) && file.startsWith(realFolder)) {
+            return folder.resolve(realFolder.relativize(file)).normalize();
+        }
+        return file;
     }
 
     /** One of the CLI's models, as {@code initialize} lists them. */
@@ -855,7 +879,7 @@ public final class ClaudeCodeAgent {
         if (given.isBlank()) {
             return ClaudeStream.hookAnswer(m, null);
         }
-        Path file = c.folder.resolve(given).toAbsolutePath().normalize();
+        Path file = local(c.folder, c.realFolder, given);
         String text = readText(file);
         String toolUseId =
                 request.path("tool_use_id").asText(input.path("tool_use_id").asText(""));
@@ -895,7 +919,7 @@ public final class ClaudeCodeAgent {
                     .put("text", input.path("plan").asText());
         } else if (info.path() != null) {
             call.putArray("locations").addObject().put("path", info.path());
-            Path file = c.folder.resolve(info.path()).toAbsolutePath().normalize();
+            Path file = local(c.folder, c.realFolder, info.path());
             String before = readText(file);
             String after = ClaudeEdits.after(tool, input, before);
             if (after != null) {
