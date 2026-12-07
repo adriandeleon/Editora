@@ -1733,8 +1733,8 @@ final class DoctorCoordinator {
     }
 
     /**
-     * The AI provider the actions and chat use: a key is set where the provider needs one, or Codex's command
-     * is installed. No network call — whether the endpoint answers is the AI page's Test button's job.
+     * The AI provider the actions and chat use: a key is set where the provider needs one, or Codex's command or
+     * the {@code claude} program is installed. No network call — whether the endpoint answers is the AI page's Test button's job.
      */
     private DoctorService.CheckSpec aiProviderRow(Settings s) {
         AiProvider provider = AiProvider.from(s.getAiProvider());
@@ -1748,6 +1748,13 @@ final class DoctorCoordinator {
                 return path.isEmpty()
                         ? base.missing("doctor.tip.missing", codex.isEmpty() ? "codex" : codex.get(0))
                         : base.ok(path);
+            });
+        }
+        if (provider == AiProvider.CLAUDE_CLI) {
+            List<String> claude = AcpAgentRegistry.commandFor("claude-cli", agentOverrides(s));
+            return probe(row, base -> {
+                Path found = AgentCoordinator.locateClaude(claude);
+                return found == null ? base.missing("doctor.tip.missing", "claude") : base.ok(found.toString());
             });
         }
         boolean keyMissing =

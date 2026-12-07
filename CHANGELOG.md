@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **AI Actions on your Claude plan.** AI Actions (Explain, Rewrite, Fix, commit messages and the rest) can use the
+  **Claude Code CLI**: pick it as the provider in Settings → AI Actions and every action runs through the `claude`
+  program you already signed in with `claude auth login`, no API key needed. It uses the AI Agent's Claude Code
+  CLI path, runs with all of Claude Code's tools switched off, and the Test button checks the sign-in for free.
+
 - **The Project Map's Spring beans keep up with the code.** The Map asks the Spring Boot server again whenever it
   says its index of the project changed: once it has read the project, and after each Java file you save. A new
   `@Service` shows on the Map without reopening it, and an open Spring Boot tool window refreshes too.

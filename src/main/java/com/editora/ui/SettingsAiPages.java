@@ -732,7 +732,7 @@ final class SettingsAiPages {
         if (provider == AiProvider.AGENT) {
             return; // read-only here: the Editora Agent card owns these
         }
-        if (provider != AiProvider.CODEX) { // disabled for Codex, which owns its own login
+        if (!provider.ownsLogin()) { // disabled for Codex and the Claude Code CLI, which own their logins
             settings.setAiEndpointFor(provider, aiEndpointField.getText());
             settings.setApiKeyFor(provider, aiApiKeyField.getText());
             settings.setAiCompletionModelFor(provider, aiCompletionModelField.getText());
@@ -782,6 +782,8 @@ final class SettingsAiPages {
 
     /** Shown while AI Actions use the Editora Agent's provider: where those settings are. */
     private @Nullable Label aiAgentNote;
+    /** Shown only when the provider is the Claude Code CLI: how it signs in and what it costs. */
+    private @Nullable Label aiClaudeCliNote;
 
     /** Says where the API keys are stored: the system keychain, the encrypted file, or this session only. */
     private @Nullable Label aiKeyNote;
@@ -808,10 +810,10 @@ final class SettingsAiPages {
         };
     }
 
-    /** Codex owns its login/transport; inline completion remains available for HTTP providers. */
+    /** Codex and the Claude Code CLI own their login/transport; inline completion remains for HTTP providers. */
     private void updateAiProviderControls() {
         var provider = AiProvider.from(aiProviderCombo.getValue());
-        boolean codex = provider == AiProvider.CODEX;
+        boolean codex = provider.ownsLogin();
         boolean agent = provider == AiProvider.AGENT;
         boolean anthropic = provider == AiProvider.ANTHROPIC;
         // The Editora Agent's values are shown, not edited, here: its card on the AI Agent page owns them.
@@ -822,6 +824,9 @@ final class SettingsAiPages {
         aiCompletionModelField.setDisable(codex || agent);
         if (aiAgentNote != null) {
             aiAgentNote.setVisible(agent);
+        }
+        if (aiClaudeCliNote != null) {
+            aiClaudeCliNote.setVisible(provider == AiProvider.CLAUDE_CLI);
         }
         aiModelField.setPromptText(
                 anthropic
@@ -918,6 +923,16 @@ final class SettingsAiPages {
         aiAgentNote.managedProperty().bind(aiAgentNote.visibleProperty());
         aiAgentNote.setVisible(selectedAiProvider() == AiProvider.AGENT);
         w.cardRow(mainCard, Category.AI, aiAgentNote, "ai editora agent deepseek openrouter shared provider key model");
+        aiClaudeCliNote = SettingsWindow.note(tr("settings.ai.claudeCliHint"));
+        aiClaudeCliNote.setWrapText(true);
+        UiZoom.maxWidth(aiClaudeCliNote, 440);
+        aiClaudeCliNote.managedProperty().bind(aiClaudeCliNote.visibleProperty());
+        aiClaudeCliNote.setVisible(selectedAiProvider() == AiProvider.CLAUDE_CLI);
+        w.cardRow(
+                mainCard,
+                Category.AI,
+                aiClaudeCliNote,
+                "ai claude code cli login subscription plan pro max sign in setup");
         Label codexHint = SettingsWindow.note(tr("settings.ai.codexHint"));
         codexHint.setWrapText(true);
         UiZoom.maxWidth(codexHint, 440);

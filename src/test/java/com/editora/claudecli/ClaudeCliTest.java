@@ -180,4 +180,27 @@ class ClaudeCliTest {
         assertEquals("new", ClaudeEdits.after("Write", m.readTree("{\"content\":\"new\"}"), null));
         assertNull(ClaudeEdits.after("NotebookEdit", m.readTree("{}"), "{}"));
     }
+
+    @Test
+    void anAiActionRunsOnceWithNothingToActWith() {
+        List<String> argv = ClaudeCli.actionCommand(
+                p("", "bin", "claude"), List.of("--settings", "s.json"), "opus", "sys.txt", false);
+
+        assertEquals(List.of(p("", "bin", "claude").toString(), "--settings", "s.json", "-p"), argv.subList(0, 4));
+        assertEquals("", argv.get(argv.indexOf("--tools") + 1));
+        assertTrue(argv.contains("--strict-mcp-config"));
+        assertTrue(argv.contains("--no-session-persistence"));
+        assertEquals("plan", argv.get(argv.indexOf("--permission-mode") + 1));
+        assertEquals("sys.txt", argv.get(argv.indexOf("--system-prompt-file") + 1));
+        assertEquals("opus", argv.get(argv.indexOf("--model") + 1));
+        assertFalse(
+                ClaudeCli.actionCommand(p("claude"), List.of(), " ", "f", false).contains("--model"));
+    }
+
+    @Test
+    void aWindowsBatchShimRunsThroughCmd() {
+        List<String> argv = ClaudeCli.actionCommand(Path.of("claude.cmd"), List.of(), "", "f", true);
+
+        assertEquals(List.of("cmd.exe", "/c", "claude.cmd", "-p"), argv.subList(0, 4));
+    }
 }

@@ -210,7 +210,7 @@ final class AiCoordinator {
     /** The effective inline-completion gate: master + sub-toggle + a key when the provider needs one. */
     boolean isInlineCompletionEnabled() {
         return isEnabled()
-                && provider() != AiProvider.CODEX
+                && !provider().ownsLogin()
                 && host.settings().isAiInlineCompletion()
                 && (!provider().requiresApiKey() || !apiKey().isEmpty());
     }
@@ -500,6 +500,7 @@ final class AiCoordinator {
         String agent = switch (provider) {
             case LMSTUDIO -> "LM Studio / Bionic";
             case CODEX -> "Codex";
+            case CLAUDE_CLI -> "Claude Code CLI";
             case ANTHROPIC -> "Anthropic";
             case OPENAI -> "OpenAI-compatible";
             case AGENT -> "Editora Agent";
@@ -1241,6 +1242,15 @@ final class AiCoordinator {
     private void generate(String system, String user, AiService.Callbacks callbacks) {
         if (provider() == AiProvider.CODEX) {
             service.generateCodex(codexCommand(), model(), system, user, callbacks);
+        } else if (provider() == AiProvider.CLAUDE_CLI) {
+            List<String> command = claudeCliCommand();
+            service.generateClaudeCli(
+                    () -> AgentCoordinator.locateClaude(command),
+                    claudeCliExtra(command),
+                    model(),
+                    system,
+                    user,
+                    callbacks);
         } else {
             service.generate(provider(), endpoint(), apiKey(), model(), system, user, callbacks);
         }
@@ -1251,10 +1261,25 @@ final class AiCoordinator {
                 "codex", Map.of("codex", host.settings().getCodexAgentCommand()));
     }
 
+    /**
+     * The Claude Code CLI's command: the AI Agent's Claude Code CLI setting, so one place says where {@code claude}
+     * is. Its first word is the program ({@code claude} when blank), the rest goes after it.
+     */
+    private List<String> claudeCliCommand() {
+        return AcpAgentRegistry.commandFor(
+                "claude-cli", Map.of("claude-cli", host.settings().getClaudeCliAgentCommand()));
+    }
+
+    private static List<String> claudeCliExtra(List<String> command) {
+        return command.size() > 1 ? List.copyOf(command.subList(1, command.size())) : List.of();
+    }
+
     private String connectionSignature() {
-        return provider() == AiProvider.CODEX
-                ? "codex|" + codexCommand() + "|" + model()
-                : provider() + "|" + endpoint() + "|" + apiKey() + "|" + model();
+        return switch (provider()) {
+            case CODEX -> "codex|" + codexCommand() + "|" + model();
+            case CLAUDE_CLI -> "claude_cli|" + claudeCliCommand();
+            default -> provider() + "|" + endpoint() + "|" + apiKey() + "|" + model();
+        };
     }
 
     // --- helpers --------------------------------------------------------------------------------------
@@ -1343,7 +1368,7 @@ final class AiCoordinator {
      * idle pause, unprompted. It also let a blank-field user past the "no key configured" gate.
      */
     static String effectiveKey(String configured, AiProvider provider, String anthropicEnvKey) {
-        if (provider == AiProvider.CODEX) {
+        if (provider.ownsLogin()) {
             return "";
         }
         if (configured != null && !configured.isBlank()) {
@@ -1430,6 +1455,9 @@ final class AiCoordinator {
         };
         if (provider() == AiProvider.CODEX) {
             probeService.pingCodex(codexCommand(), model(), result);
+        } else if (provider() == AiProvider.CLAUDE_CLI) {
+            List<String> command = claudeCliCommand();
+            probeService.pingClaudeCli(() -> AgentCoordinator.locateClaude(command), claudeCliExtra(command), result);
         } else {
             probeService.ping(provider(), endpoint(), apiKey(), model(), result);
         }
