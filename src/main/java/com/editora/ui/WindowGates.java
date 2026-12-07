@@ -100,11 +100,40 @@ final class WindowGates {
      * popup and that hook may not fire, so these pushes are what keep it honest there.
      */
     void refreshMenuEnablement() {
+        if (menuEnablementHolds > 0) {
+            menuEnablementPending = true; // once, when the hold ends
+            return;
+        }
         if (mc.menuBar != null) {
             mc.menuBar.refreshEnablement();
         }
         if (mc.toolbar != null) {
             mc.toolbar.refreshCommandState(); // the toolbar's buttons take the same answer
+        }
+    }
+
+    /** How many {@link #holdingMenuEnablement} calls are running; while any is, a refresh is only noted. */
+    private int menuEnablementHolds;
+
+    /** Whether a refresh was asked for during a hold. */
+    private boolean menuEnablementPending;
+
+    /**
+     * Runs {@code work} with {@link #refreshMenuEnablement} held, then refreshes once if it was asked for meanwhile:
+     * for work that changes the context many times over, such as every build tool's availability re-applied in
+     * turn (on the macOS system menu bar each refresh walks all ~300 rows; it was about 26 ms of the first
+     * window's build). Nests.
+     */
+    void holdingMenuEnablement(Runnable work) {
+        menuEnablementHolds++;
+        try {
+            work.run();
+        } finally {
+            menuEnablementHolds--;
+            if (menuEnablementHolds == 0 && menuEnablementPending) {
+                menuEnablementPending = false;
+                refreshMenuEnablement();
+            }
         }
     }
 
