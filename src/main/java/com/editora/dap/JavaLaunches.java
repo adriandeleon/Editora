@@ -82,7 +82,7 @@ final class JavaLaunches {
                 return;
             }
             if (err != null) {
-                dap.fail(epoch, tr("debug.error.resolveMainClassFailed", DapManager.msg(err)));
+                dap.fail(epoch, tr("debug.error.resolveMainClassFailed", DapManager.msg(err)), err);
                 return;
             }
             // The reply's parse and the file's own main are read off the FX thread (PERF-01, Pauta 6.2.0).
@@ -723,7 +723,7 @@ final class JavaLaunches {
                                 false,
                                 epoch)));
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.compileLaunchFailed", fqn, DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.compileLaunchFailed", fqn, DapManager.msg(e)), e);
             } finally {
                 if (!retained && out != null) {
                     JavaCompilation.removeCompilation(out, removal);
@@ -832,7 +832,7 @@ final class JavaLaunches {
                 return;
             }
             if (err != null) {
-                dap.fail(epoch, tr("debug.error.sessionFailed", DapManager.msg(err)));
+                dap.fail(epoch, tr("debug.error.sessionFailed", DapManager.msg(err)), err);
                 return;
             }
             int port = JdtlsReplies.asInt(res);
@@ -870,7 +870,7 @@ final class JavaLaunches {
                 }
                 connectJava(c, file, port).whenComplete((caps, e) -> {
                     if (e != null) {
-                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)));
+                        dap.fail(epoch, tr("debug.error.connectFailed", DapManager.msg(e)), e);
                         return;
                     }
                     if (!dap.isCurrent(epoch, c)) {
@@ -892,7 +892,8 @@ final class JavaLaunches {
                                     epoch,
                                     tr(
                                             attach ? "debug.error.attachFailed" : "debug.error.launchFailed",
-                                            DapManager.msg(le)));
+                                            DapManager.msg(le)),
+                                    le);
                             return;
                         }
                         // Running once the adapter has the program, not when the request left: until then

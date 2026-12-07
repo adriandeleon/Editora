@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * One window's record of its language-server sessions: which session serves each root and each open document, the
  * roots that joined a session as workspace folders, this window's client on each, the sessions it stopped itself,
- * the debug leases and document loans that keep a session in use, and the idle evictions pending.
+ * the debug leases that keep a session from being evicted, the document loans (which do not: an idle session is
+ * evicted with its loans), and the idle evictions pending.
  *
  * <p>These were a dozen maps on {@link LspManager}, changed from the FX, start and process-exit threads and kept
  * consistent only by the order of the statements around them. A crash racing {@code openDocument} left a document

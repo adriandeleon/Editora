@@ -198,6 +198,11 @@ public final class DapClient implements IDebugProtocolClient {
 
         void onError(String message);
 
+        /** An adapter's refusal ({@link DapErrors.Detail}: whether to show it, a link); plain by default. */
+        default void onError(String message, DapErrors.Detail detail) {
+            onError(message);
+        }
+
         default void onTransportClosed(@Nullable Throwable error) {
             onTerminated();
         }
@@ -2292,7 +2297,9 @@ public final class DapClient implements IDebugProtocolClient {
                     LOG.log(Level.FINE, "child debug session did not answer launch/attach", launchError);
                     return;
                 }
-                host.onError(Messages.tr("debug.error.targetFailed", DapErrors.userText(launchError.getMessage())));
+                host.onError(
+                        Messages.tr("debug.error.targetFailed", DapErrors.userText(launchError.getMessage())),
+                        DapErrors.detail(launchError));
                 child.endWith(SessionEnd.Reason.CHILD_FAILED, launchError);
             });
             started.complete(null);
@@ -2379,6 +2386,11 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onError(String message) {
                 host.onError(message);
+            }
+
+            @Override
+            public void onError(String message, DapErrors.Detail detail) {
+                host.onError(message, detail);
             }
 
             @Override

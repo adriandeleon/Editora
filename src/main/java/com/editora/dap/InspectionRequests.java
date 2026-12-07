@@ -439,7 +439,8 @@ final class InspectionRequests {
                         if (e == null) {
                             cb.accept(r);
                         } else {
-                            dap.listener.onError(tr("debug.setValue.failed", expression, DapManager.msg(e)));
+                            dap.listener.onError(
+                                    tr("debug.setValue.failed", expression, DapManager.msg(e)), DapErrors.detail(e));
                         }
                     }));
         } else if (variableRef > 0) {

@@ -232,4 +232,22 @@ class SpringBootIndexFxTest {
         assertFalse(got.rows().isEmpty());
         assertTrue(got.rows().get(0).contains("→"), got.rows().toString());
     }
+
+    @Test
+    void theServersIndexUpdateTellsTheMapOfTheProjectByItsName() throws Exception {
+        java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        Path elsewhere = Files.createDirectories(work.resolve("elsewhere"));
+
+        // Before any project was asked about by name: the window's project is told (the server has just started).
+        project = elsewhere;
+        FxTestSupport.runOnFx(() -> coordinator.indexUpdated(java.util.Set.of("greeting")));
+        assertEquals(List.of(elsewhere), told);
+
+        project = work.resolve("greeting");
+        index(project, true); // the server names it "greeting"
+        told.clear();
+        FxTestSupport.runOnFx(() -> coordinator.indexUpdated(java.util.Set.of("greeting", "other")));
+        assertEquals(List.of(project.toAbsolutePath().normalize()), told);
+    }
 }

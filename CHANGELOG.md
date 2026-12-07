@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Project Map's Spring beans keep up with the code.** The Map asks the Spring Boot server again whenever it
+  says its index of the project changed: once it has read the project, and after each Java file you save. A new
+  `@Service` shows on the Map without reopening it, and an open Spring Boot tool window refreshes too.
+
 - **Upgrade Spring Boot to its latest patch, after a look at the diff.** In a Spring Boot project's `pom.xml` the
   parent's version says **Upgrade Spring Boot to 3.5.16…** when a newer patch release is out. Click it: the Spring
   Boot server rewrites every Spring Boot version in the pom (with OpenRewrite) and the change opens as a diff with a
@@ -322,6 +326,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That
   failure now restarts the server and keeps its index; a Maven model error still cleans. The status bar says
   **· indexing** rather than **· working** while the server indexes, and the Groovy Spock sample now imports in jdtls.
+- **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
+  from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
+  never found it.
+- **A language server that shares a project between two windows is told of each file change once.** It was told once
+  per window, and the Java server reloaded a changed `pom.xml` twice. A server that asks to watch only some files is
+  now told only of those.
+- **A language server Editora can't install now says when it is missing.** Dart's, PowerShell's, or one of your
+  own in `language-servers.json`, switched on but not found, showed nothing. Its files now show a banner naming the
+  program Editora looked for, with a button to where the command is set; **Not now** works as for Install.
+- **The server pickers name each server and list your own.** **LSP: Toggle Server…** and **LSP: Set Server
+  Command…** showed raw ids and left out the servers in `language-servers.json`. They now show names, list yours
+  (picking one opens that file), and warn when a command you set is neither on `PATH` nor an executable file.
+- **A debug adapter's error link and quiet errors are honoured.** When an adapter asks for an error not to be shown,
+  it goes to the Debug console instead of the status bar. When an error comes with a web link, the Debug console
+  names it and a banner offers it, labelled as the adapter labels it; only http and https links open.
 - **Live Collab: a guest knows who is there as soon as they join.** The host's list of who is in the session
   could reach a guest before their side was ready and be lost, so the Live Collab window showed nobody and **Follow**
   stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.

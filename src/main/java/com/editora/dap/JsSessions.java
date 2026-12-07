@@ -302,7 +302,7 @@ final class JsSessions {
                         false,
                         null);
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
             }
         });
     }
@@ -372,7 +372,8 @@ final class JsSessions {
                                     epoch,
                                     tr(
                                             attach ? "debug.error.attachFailed" : "debug.error.launchFailed",
-                                            DapManager.msg(le)));
+                                            DapManager.msg(le)),
+                                    le);
                         } else if (attach && Boolean.FALSE.equals(request.get("continueOnAttach"))) {
                             // A user's Node.js attach: nothing else says it worked, a running server prints nothing
                             // (D103).

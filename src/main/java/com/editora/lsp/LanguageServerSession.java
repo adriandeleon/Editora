@@ -799,6 +799,8 @@ final class LanguageServerSession implements LanguageClient {
         volatile BooleanSupplier awaitsApplyEdit = () -> false;
         /** Told (on the reader's thread) of the libraries whose sources jdtls attached: every window's tabs reload. */
         volatile Consumer<Set<String>> onSourceInvalidated = roots -> {};
+        /** Told (on the reader's thread) of the projects whose Spring bean index changed: every window asks again. */
+        volatile Consumer<Set<String>> onSpringIndexUpdated = projects -> {};
 
         Client(
                 @Nullable Consumer<PublishDiagnosticsParams> diagnostics,
@@ -3254,11 +3256,27 @@ final class LanguageServerSession implements LanguageClient {
         if (server == null || isDisposed()) {
             return;
         }
+        List<FileEvent> wanted = watchedFileFilter.wanted(events, dynamicRegistrations.values());
+        if (wanted.isEmpty()) {
+            return; // none its registered watchers ask for
+        }
         try {
-            server().getWorkspaceService().didChangeWatchedFiles(new DidChangeWatchedFilesParams(events));
+            server().getWorkspaceService().didChangeWatchedFiles(new DidChangeWatchedFilesParams(wanted));
         } catch (RuntimeException ignored) {
             // best effort — an advisory notification
         }
+    }
+
+    /** The globs and kinds the server registered for watched files, and the changes already sent (S11). */
+    private final WatchedFileFilter watchedFileFilter = new WatchedFileFilter();
+
+    /**
+     * The {@code events} a window's watching ({@code source}) heard that another window sharing this server has not
+     * just sent: each window watches the shared server's root itself, and the server was told of every change once
+     * per window (LSP/DAP review 2026-12-06, S11). FX thread or any.
+     */
+    List<FileEvent> firstHearing(List<FileEvent> events, Object source) {
+        return watchedFileFilter.firstHearing(events, source, System.nanoTime());
     }
 
     /** Inlay hints ({@code textDocument/inlayHint}) over {@code range} — parameter names / inferred
@@ -4185,6 +4203,9 @@ final class LanguageServerSession implements LanguageClient {
             for (var registration : params.getRegistrations()) {
                 if (registration != null && registration.getId() != null && registration.getMethod() != null) {
                     dynamicRegistrations.put(registration.getId(), registration);
+                    if (WatchedFileFilter.METHOD.equals(registration.getMethod())) {
+                        watchedFileFilter.registrationsChanged(); // the globs to filter watched files on (S11)
+                    }
                     if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(registration.getMethod())) {
                         rememberMultiRoot(); // Pyright and the other vscode-languageserver servers register it
                     }
@@ -4209,6 +4230,9 @@ final class LanguageServerSession implements LanguageClient {
                 }
                 var removed = dynamicRegistrations.remove(removal.getId());
                 String method = removed != null ? removed.getMethod() : removal.getMethod();
+                if (WatchedFileFilter.METHOD.equals(method)) {
+                    watchedFileFilter.registrationsChanged();
+                }
                 if (method == null) {
                     continue; // names neither a registration we hold nor a method: nothing to undo
                 }
@@ -4642,6 +4666,21 @@ final class LanguageServerSession implements LanguageClient {
         Path file = DocumentUris.toPath(named.toKey(highlight.uri()));
         if (file != null) {
             ui.springBootLenses(file, highlight.lenses());
+        }
+    }
+
+    /**
+     * {@code spring/index/updated}: the Spring Boot server's bean index of some projects changed (its first index,
+     * a saved Java file, a file created or deleted). Every window sharing the server hears the projects' names.
+     */
+    @org.eclipse.lsp4j.jsonrpc.services.JsonNotification(SpringBootBeans.UPDATED)
+    public void springIndexUpdated(com.google.gson.JsonObject params) {
+        Set<String> projects = SpringBootBeans.affectedProjects(params);
+        if (isDisposed() || projects.isEmpty()) {
+            return;
+        }
+        for (Client c : clients) {
+            c.onSpringIndexUpdated.accept(projects);
         }
     }
 
