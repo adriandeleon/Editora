@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
@@ -694,6 +695,11 @@ final class SettingsSnippetPages {
         state.generation++; // an answer still under way is for text that is changing
         state.pause.setOnFinished(e -> highlightSnippetBody(area, languageName));
         state.pause.playFromStart();
+    }
+
+    /** Whether a highlight of {@code area} waits for typing to pause: asked for, and not yet tokenized or sent off. */
+    static boolean highlightPending(CodeArea area) {
+        return state(area).pause.getStatus() == Animation.Status.RUNNING;
     }
 
     /**

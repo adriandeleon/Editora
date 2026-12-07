@@ -189,7 +189,14 @@ class HandlersConsoleOffFxThreadFxTest {
                 body.appendText(typed);
                 SettingsSnippetPages.highlightSnippetBodySoon(body, "java");
             }
-            assertTrue(heard.isEmpty(), "nothing tokenized while typing goes on");
+            // The listener hears every named place on every thread: work an earlier test left running in this JVM
+            // (a grammar load, a watcher, another window's snippet body) may be heard now. Not this body's, so
+            // "nothing heard" is not the question; whether this body's highlight still waits for the pause is.
+            Thread elsewhere = new Thread(() -> BlockingSites.enter("an earlier test's work, still running"));
+            elsewhere.start();
+            joinQuietly(elsewhere);
+            assertTrue(SettingsSnippetPages.highlightPending(body), "nothing tokenized while typing goes on");
+            assertFalse(heard.stream().anyMatch(Heard::fx), "nothing tokenized on the FX thread: " + heard);
         });
         SettingsRig.awaitFx(
                 "styled once typing paused",
@@ -205,6 +212,15 @@ class HandlersConsoleOffFxThreadFxTest {
                 "one tokenizing for the pause, not one per keystroke: " + heard);
         FxTestSupport.drainFx();
         assertNothingOnFx();
+    }
+
+    private static void joinQuietly(Thread thread) {
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
     }
 
     @Test
