@@ -27,6 +27,34 @@ public class FakeBridge implements McpBridge {
     volatile String hoverText = "";
     volatile GitState git = new GitState(false, null, null, null, 0, 0, List.of());
 
+    volatile List<SpringBean> springBeans = List.of();
+    volatile List<SpringMapping> springMappings = List.of();
+    /** The running app's answer, or null for none running. */
+    volatile SpringLive springLive;
+
+    final List<String> springAsked = new CopyOnWriteArrayList<>();
+
+    @Override
+    public List<SpringBean> springBeans(String query) {
+        springAsked.add("beans " + query);
+        return springBeans;
+    }
+
+    @Override
+    public List<SpringMapping> springMappings(String query) {
+        springAsked.add("mappings " + query);
+        return springMappings;
+    }
+
+    @Override
+    public SpringLive springLive(String endpoint, String query) {
+        springAsked.add("live " + endpoint + " " + query);
+        if (springLive == null) {
+            throw new IllegalStateException("No Spring Boot app is running from Editora in this window.");
+        }
+        return springLive;
+    }
+
     @Override
     public String openForLanguageServer(String path) {
         openedForLsp.add(path);

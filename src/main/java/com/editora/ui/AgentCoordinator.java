@@ -524,6 +524,7 @@ final class AgentCoordinator implements AcpClient.Host {
             AcpClient c = client;
             String sid = sessionId;
             if (c != null && sid != null) {
+                panel().stopRequested(); // its prompt comes back to the composer when the turn ends
                 c.cancel(sid);
             }
         });
@@ -690,6 +691,7 @@ final class AgentCoordinator implements AcpClient.Host {
         AgentPanel.Outgoing out = panel().takeOutgoing();
         boolean withContext = host.settings().isAgentIncludeContext() && (out == null || out.context());
         List<AgentMention> attached = out == null ? List.of() : out.mentions();
+        panel().turnStarted(out != null ? out : new AgentPanel.Outgoing(text, List.of(), true));
         // Read by the Editora Agent's editor-state supplier when this prompt reaches it.
         contextForNextPrompt = withContext;
         // The Editora Agent sends a fuller editor-state block of its own (caret symbol, open files, debugger), so
@@ -2678,6 +2680,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 // twice.
                 if (replaying && !update.text().isBlank()) {
                     panel().appendUserPrompt(update.text(), null);
+                    panel().rememberPrompt(update.text()); // Up recalls a reopened chat's prompts too
                 }
             }
             case PLAN -> panel().setPlan(update.planEntries());

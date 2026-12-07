@@ -254,6 +254,9 @@ final class WindowPanels {
         mc.coverage.setOnReport(panel::setMapCoverage); // the coverage report, on the Map's rows and card gutters
         mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
         panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
+        panel.setOnMapWantsSpring(folder -> mc.springBoot.index(folder, false, found -> {
+            panel.setMapSpring(folder, found.beans()); // the Map's Spring layer: none when the server is not running
+        }));
         panel.setMapCardAids(
                 () -> { // the Map's code cards read as the editor does: its settings
                     Settings s = mc.config.getSettings();

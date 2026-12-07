@@ -65,4 +65,10 @@ public interface LspClientUi {
     default CompletableFuture<Object> clientCommand(String serverId, String command, List<Object> arguments) {
         return CompletableFuture.completedFuture(null);
     }
+
+    /**
+     * The Spring Boot server's live notes on open file {@code file} ({@code sts/highlight}): what the running app it
+     * is connected to says of the code; an empty list takes them away. Nothing by default.
+     */
+    default void springBootLenses(Path file, List<SpringBootLenses.Lens> lenses) {}
 }

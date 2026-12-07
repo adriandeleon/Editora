@@ -210,6 +210,59 @@ public interface McpBridge {
         throw new IllegalStateException("Code intelligence is not available.");
     }
 
+    // --- Spring Boot (read-only) --------------------------------------------------------------------------------
+
+    /** What a Spring bean injects: the field or parameter's name, its type, and the beans it is wired to. */
+    record SpringInjection(String name, String type, List<String> beans) {}
+
+    /**
+     * A bean of the project's Spring Boot index, read from the source: its name, type, stereotype
+     * ({@code controller}, {@code service}, {@code repository}, {@code configuration}, {@code component}), where it is
+     * declared (an absolute path, "" for none; a 1-based line), what it injects, the beans that inject it, and its
+     * request mappings ({@code GET /orders/{id}}).
+     */
+    record SpringBean(
+            String name,
+            String type,
+            String stereotype,
+            String path,
+            int line,
+            List<SpringInjection> injects,
+            List<String> injectedInto,
+            List<String> mappings) {}
+
+    /**
+     * A request mapping of the project, read from the source: its HTTP methods ("" for any), its path, the handler
+     * method's signature, the bean that declares it, and where (an absolute path; a 1-based line).
+     */
+    record SpringMapping(String methods, String path, String handler, String bean, String file, int line) {}
+
+    /** The running Spring Boot app's live data: its project folder, pid, the endpoint read and its rows. */
+    record SpringLive(String project, long pid, String endpoint, List<String> rows) {}
+
+    /**
+     * The beans of the Spring Boot project of the active file (else the window's), from the Spring Boot language
+     * server's index; {@code query} (null for all) keeps those whose name or type contains it, ignoring case. Throws
+     * with the reason when there is no Spring Boot project or server.
+     */
+    default List<SpringBean> springBeans(@Nullable String query) {
+        throw new IllegalStateException("Spring Boot support is not available.");
+    }
+
+    /** The request mappings of that project, as {@link #springBeans}; {@code query} matches the path or handler. */
+    default List<SpringMapping> springMappings(@Nullable String query) {
+        throw new IllegalStateException("Spring Boot support is not available.");
+    }
+
+    /**
+     * Live data of the Spring Boot app Editora runs in this window, through its actuator: {@code endpoint} is
+     * {@code mappings}, {@code beans} or {@code properties}; {@code query} keeps the rows containing it. Throws with
+     * the reason when no app runs or it cannot be read.
+     */
+    default SpringLive springLive(String endpoint, @Nullable String query) {
+        throw new IllegalStateException("Spring Boot support is not available.");
+    }
+
     /** The Local History revisions of open file {@code path}, newest first. Throws with the reason it cannot. */
     default List<HistoryEntry> localHistory(String path) {
         throw new IllegalStateException("Local History is not available.");

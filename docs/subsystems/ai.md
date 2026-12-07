@@ -67,7 +67,10 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   buffers the chat wrote (`Session.unsaved`) before either runs. `run_shell` uses `bash -c` (else `sh -c`;
   `cmd /c` on Windows) in the chat folder, input closed, `TERM=dumb` and pagers off, a timeout (120 s default,
   600 s at most), output kept as its first 4,000 and last 16,000 characters; Stop or the timeout kills the
-  process tree. It refuses remote (`Vfs.isRemote`) folders. `run_tests` drives the window's own commands
+  process tree. For a remote or mapped folder it runs on `ExecTargets.forPath(folder)` (the SSH host, WSL distribution or container
+  that owns it, gated by the remote-commands setting and the host's permission) as `sh -c "exec 2>&1\n<command>"`
+  with the same plain-output variables; Stop and the timeout call `RemoteProcess.signalTree(true)` (its process
+  group there), a dropped connection is said as such, and a target that cannot run says why. `run_tests` drives the window's own commands
   (`test.runAtCaret`, `test.runClassAtCaret` after `McpBridge.openFile`, or `test.run`), tells its run from the
   last by `McpBridge.lastTestRunStart`, waits for it to end (`test.stop` on Stop or timeout) and answers from
   `McpBridge.testResults`. A file opened this way brings the editor back in the agent layout.
@@ -79,6 +82,10 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   stop's call stack arrived), so a run that starts and ends between two looks is still told, and a step's new stop
   is told from the old one. `evaluate` (asks, key `evaluate`) calls `DapManager.evaluate` in the selected frame
   (`repl` context, 10 s). `debug_state` is read-only and stays in Plan mode.
+- Spring Boot (Spring Boot plan, M6): `SpringTools` (`spring_beans`, `spring_mappings`, `spring_live`), kinds
+  `search`/`read`, so Plan mode keeps them. They render `McpBridge.springBeans` / `springMappings` / `springLive` as
+  text (the MCP tools of the same names answer JSON); a bridge refusal (no Spring Boot project, server off or
+  untrusted, no running app) is the tool's failure.
 - Answer in the editor (milestone 7): `AnswerTools` (`add_review_comment`, `list_review_comments`,
   `reply_review_comment`, `resolve_review_comment`, `propose_edit`, `show_on_map`), kind `other`/`read`, so Plan mode
   keeps them; the author is "Editora Agent". Review comments go through `McpBridge.addReview` and friends.

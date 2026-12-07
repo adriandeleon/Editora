@@ -164,6 +164,17 @@ window's **Running app** tab shows what the app says about itself:
   set `management.endpoint.env.show-values=always` in a profile you run, never
   in production.
 
+While it runs, the app's Java files show **live notes** after their lines, as
+code lenses do, even with code lenses switched off:
+
+- On a bean, what it is wired to: `→ OrderController` (this bean is injected
+  there) or `← OrderService` (this one is injected here). Click it to see the
+  running app's hover for it, with the details.
+- On a request mapping, its URL in the running app, such as
+  `http://127.0.0.1:8080/orders`. Click it to open it in the browser.
+
+The notes go when the app stops.
+
 The tab connects when the app starts, and lets go of it when it ends. It takes
 a few seconds after startup, while the app starts up: the tab says so. To find
 the app, the Spring Boot server looks at your own user's Java processes
@@ -199,6 +210,42 @@ multi-module build), else the window's project. It starts the Spring Boot
 server for the project when it is not running yet. When it cannot, it says
 why: the project isn't a Spring Boot project, the server is switched off or not
 installed (with **Install**), or the folder isn't trusted.
+
+## On the Project Map
+
+In a Spring Boot project, the [Project Map](/docs/project-map-code#spring-beans-on-the-map)
+marks the files that declare Spring beans with a small green dot, and its
+**Spring** chip highlights them. With **Show dependencies of the selection** on,
+selecting a file also tints the files its beans are wired to, and the files
+whose beans inject it. Spring wires beans by type, so a controller that injects
+an `OrderService` interface is shown using its `OrderServiceImpl`, with no
+import between the two.
+
+The Map reads this from the Spring Boot server's index of the source, so the
+app does not have to run. It asks only a server that is already running for the
+project, as it is once a Java file of the project is open.
+
+## For agents: spring_beans, spring_mappings, spring_live
+
+Three read-only tools let an agent answer Spring questions without reading
+every file. They are both [MCP tools](/docs/mcp) and tools of the
+[Editora Agent](/docs/ai):
+
+- **spring_beans** lists the project's beans from the server's index: each
+  bean's stereotype, type and file, what it injects and which bean each
+  injection is wired to, the beans that inject it, and its request mappings.
+  An injection wired to no bean of the project is a `@Value`, a bean Spring
+  Boot configures itself, or a missing one, which answers "why is this bean
+  not injected?".
+- **spring_mappings** lists the request mappings: method, path, handler and
+  where it is. It answers "which endpoint handles `/orders`?".
+- **spring_live** reads the running app's request mappings, bean names or
+  environment, as the [Running app tab](#the-running-apps-live-data) does. Its
+  property values are masked as the actuator masks them.
+
+The first two work on the project of the active file, else the window's
+project, and start the Spring Boot server if it is not running. The first
+answer can take a minute while the server indexes the project.
 
 ## Converting between .properties and YAML
 

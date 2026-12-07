@@ -16,9 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yours. Before Claude Code changes a file Editora keeps a Local History copy and adds it to the turn's changes for
   Review and Revert. `claude` is found on the PATH and where its installers put it, and a missing or signed-out
   `claude` says what to do.
+- **Spring beans on the Project Map, and Spring tools for agents.** In a Spring Boot project the Project Map marks
+  the files that declare beans (a green dot; the tooltip names them, such as `@Controller OrderController (GET
+  /orders)`), a **Spring** chip highlights them, and the dependency overlay adds how beans are wired: Spring injects
+  by type, so a controller is shown using the implementation of the interface it injects, with no import. Three
+  read-only tools, both MCP tools and Editora Agent tools, answer from the Spring Boot server: **spring_beans** (each
+  bean's stereotype, what it injects and which bean each injection is wired to), **spring_mappings** (which handler
+  serves a URL) and **spring_live** (the running app's mappings, beans or environment).
 - **Move a chat to a worktree.** **Agent: Move Chat to Worktree…** takes an Editora Agent chat that is under way, and
   your uncommitted changes, to a new `agent/…` branch in a worktree of its own. The chat goes on there in its own
   window, with its history; this window starts a new chat.
+- **A stopped prompt comes back.** Stop an AI Agent turn (Esc, **Stop**, **AI: Stop**) and its prompt returns to the
+  composer with its attachments, ready to change and send again. Up and Down now walk this chat's own prompts,
+  including those of a reopened chat.
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
@@ -50,7 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
   class makes one; running one without the actuator says there will be no live data.
   While it runs, the Spring Boot tool window's new **Running app** tab shows the app's live request mappings (with
-  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone.
+  New HTTP Request), beans and environment, read over JMX by the Spring Boot server from that app alone Its Java files
+  show live notes after their lines: what a bean is wired to (click for the running app's hover) and a request
+  mapping's URL in the running app (click to open it).
 
 - **A Spring Boot tool window.** In a Spring Boot project, **Tool Window: Spring Boot** lists the project's request
   mappings, configuration classes, controllers, services and other Spring stereotypes, as Spring's language server

@@ -1,0 +1,325 @@
+[
+ {
+  "name": "greetingApplication",
+  "type": "com.example.greeting.GreetingApplication",
+  "location": {
+   "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+   "range": {
+    "start": {
+     "line": 11,
+     "character": 13
+    },
+    "end": {
+     "line": 11,
+     "character": 32
+    }
+   }
+  },
+  "annotations": [
+   {
+    "annotationName": "SpringBootApplication",
+    "annotationType": "org.springframework.boot.autoconfigure.SpringBootApplication",
+    "isMetaAnnotation": false,
+    "location": {
+     "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+     "range": {
+      "start": {
+       "line": 10,
+       "character": 0
+      },
+      "end": {
+       "line": 10,
+       "character": 22
+      }
+     }
+    },
+    "attributes": {}
+   },
+   {
+    "annotationName": "SpringBootConfiguration",
+    "annotationType": "org.springframework.boot.SpringBootConfiguration",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "EnableAutoConfiguration",
+    "annotationType": "org.springframework.boot.autoconfigure.EnableAutoConfiguration",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "ComponentScan",
+    "annotationType": "org.springframework.context.annotation.ComponentScan",
+    "isMetaAnnotation": true,
+    "attributes": {
+     "excludeFilters": [
+      {
+       "name": "@Filter(type = public static final [unresolved] org.springframework.context.annotation.FilterType CUSTOM, classes = {TypeExcludeFilter.class})"
+      },
+      {
+       "name": "@Filter(type = public static final [unresolved] org.springframework.context.annotation.FilterType CUSTOM, classes = {AutoConfigurationExcludeFilter.class})"
+      }
+     ]
+    }
+   },
+   {
+    "annotationName": "Configuration",
+    "annotationType": "org.springframework.context.annotation.Configuration",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "Indexed",
+    "annotationType": "org.springframework.stereotype.Indexed",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "AutoConfigurationPackage",
+    "annotationType": "org.springframework.boot.autoconfigure.AutoConfigurationPackage",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "Import",
+    "annotationType": "org.springframework.context.annotation.Import",
+    "isMetaAnnotation": true,
+    "attributes": {
+     "value": [
+      {
+       "name": "org.springframework.boot.autoconfigure.AutoConfigurationImportSelector"
+      }
+     ]
+    }
+   },
+   {
+    "annotationName": "Component",
+    "annotationType": "org.springframework.stereotype.Component",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   }
+  ],
+  "isConfiguration": true,
+  "symbolLabel": "@+ 'greetingApplication' (@SpringBootApplication <: @SpringBootConfiguration, @Configuration, @Component) GreetingApplication",
+  "isInterface": false,
+  "children": []
+ },
+ {
+  "name": "greetingService",
+  "type": "com.example.greeting.GreetingService",
+  "location": {
+   "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+   "range": {
+    "start": {
+     "line": 19,
+     "character": 6
+    },
+    "end": {
+     "line": 19,
+     "character": 21
+    }
+   }
+  },
+  "injectionPoints": [
+   {
+    "name": "template",
+    "type": "java.lang.String",
+    "location": {
+     "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+     "range": {
+      "start": {
+       "line": 22,
+       "character": 19
+      },
+      "end": {
+       "line": 22,
+       "character": 27
+      }
+     }
+    },
+    "annotations": [
+     {
+      "annotationName": "Value",
+      "annotationType": "org.springframework.beans.factory.annotation.Value",
+      "isMetaAnnotation": false,
+      "location": {
+       "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+       "range": {
+        "start": {
+         "line": 21,
+         "character": 4
+        },
+        "end": {
+         "line": 21,
+         "character": 45
+        }
+       }
+      },
+      "attributes": {
+       "value": [
+        {
+         "name": "${greeting.template:Hello, %s!}",
+         "location": {
+          "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+          "range": {
+           "start": {
+            "line": 21,
+            "character": 11
+           },
+           "end": {
+            "line": 21,
+            "character": 44
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "annotations": [
+   {
+    "annotationName": "Service",
+    "annotationType": "org.springframework.stereotype.Service",
+    "isMetaAnnotation": false,
+    "location": {
+     "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+     "range": {
+      "start": {
+       "line": 18,
+       "character": 0
+      },
+      "end": {
+       "line": 18,
+       "character": 8
+      }
+     }
+    },
+    "attributes": {}
+   },
+   {
+    "annotationName": "Component",
+    "annotationType": "org.springframework.stereotype.Component",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "Indexed",
+    "annotationType": "org.springframework.stereotype.Indexed",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   }
+  ],
+  "isConfiguration": false,
+  "symbolLabel": "@+ 'greetingService' GreetingService",
+  "isInterface": false,
+  "children": []
+ },
+ {
+  "name": "greetingController",
+  "type": "com.example.greeting.GreetingController",
+  "location": {
+   "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+   "range": {
+    "start": {
+     "line": 30,
+     "character": 6
+    },
+    "end": {
+     "line": 30,
+     "character": 24
+    }
+   }
+  },
+  "injectionPoints": [
+   {
+    "name": "service",
+    "type": "com.example.greeting.GreetingService",
+    "location": {
+     "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+     "range": {
+      "start": {
+       "line": 34,
+       "character": 39
+      },
+      "end": {
+       "line": 34,
+       "character": 46
+      }
+     }
+    }
+   }
+  ],
+  "annotations": [
+   {
+    "annotationName": "RestController",
+    "annotationType": "org.springframework.web.bind.annotation.RestController",
+    "isMetaAnnotation": false,
+    "location": {
+     "uri": "file:///work/greeting/src/main/java/com/example/greeting/GreetingApplication.java",
+     "range": {
+      "start": {
+       "line": 29,
+       "character": 0
+      },
+      "end": {
+       "line": 29,
+       "character": 15
+      }
+     }
+    },
+    "attributes": {}
+   },
+   {
+    "annotationName": "Controller",
+    "annotationType": "org.springframework.stereotype.Controller",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "ResponseBody",
+    "annotationType": "org.springframework.web.bind.annotation.ResponseBody",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "Component",
+    "annotationType": "org.springframework.stereotype.Component",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   },
+   {
+    "annotationName": "Indexed",
+    "annotationType": "org.springframework.stereotype.Indexed",
+    "isMetaAnnotation": true,
+    "attributes": {}
+   }
+  ],
+  "isConfiguration": false,
+  "symbolLabel": "@+ 'greetingController' (@RestController <: @Controller, @Component) GreetingController",
+  "isInterface": false,
+  "children": [
+   {
+    "methodSignature": "com.example.greeting.GreetingController.greeting(java.lang.String) : java.lang.String",
+    "path": "/greeting",
+    "httpMethods": [
+     "GET"
+    ],
+    "symbolLabel": "@/greeting -- GET",
+    "range": {
+     "start": {
+      "line": 38,
+      "character": 4
+     },
+     "end": {
+      "line": 38,
+      "character": 28
+     }
+    },
+    "children": []
+   }
+  ]
+ }
+]

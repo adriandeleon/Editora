@@ -83,6 +83,7 @@ final class DirectoryReviewPane implements TabContent {
     private final LinkedHashMap<Entry, DiffViewerPane> cache = new LinkedHashMap<>(16, 0.75f, true);
     private long loadGeneration;
     private @Nullable DiffViewerPane activePane;
+    private @Nullable ReviewScopeBar scopeBar;
 
     DirectoryReviewPane(String title, List<Entry> entries, String summary, Loader loader) {
         this.title = title;
@@ -131,6 +132,18 @@ final class DirectoryReviewPane implements TabContent {
             empty.getStyleClass().add("tool-window-placeholder");
             content.getChildren().setAll(empty);
         }
+    }
+
+    /** Puts the scope switch above the review. */
+    void setScopeBar(ReviewScopeBar bar) {
+        scopeBar = bar;
+        root.setTop(bar);
+    }
+
+    /** The scope switch above the review, or null. */
+    @Nullable
+    ReviewScopeBar scopeBar() {
+        return scopeBar;
     }
 
     /**

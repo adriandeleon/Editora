@@ -142,8 +142,10 @@ From a read of the codebase (file:line are on master 9f383affd):
   Spring Boot run's pid when it starts and ends; the server is pushed `boot-java.live-information.all-local-java-
   processes` (attach API, this user's JVMs only), finds the pid with `sts/livedata/listProcesses`, connects to it
   alone, and the tool window's Running app tab reads `mappings`, `beans` and `properties` (`lsp.SpringBootLive`).
-  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
-  `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
+  Environment values come masked unless the app sets `management.endpoint.env.show-values`. Then, after M2 merged, the
+  live notes in Java files: `sts/highlight` through `LanguageServerSession.stsHighlight` → `LspClientUi` →
+  `LspCoordinator.showSpringBootLenses`, drawn with the code lenses; a click opens the URL or shows the hover.
+  Inlay hints were not needed: the server sends its live data as these lenses.
 
 - **M5 built** (2026-12-06, branch `feat/spring-boot-initializr`): New Spring Boot Project
   (`ui.SpringInitializrCoordinator`, pure model `build.SpringInitializr`) on start.spring.io's
@@ -154,6 +156,14 @@ From a read of the codebase (file:line are on master 9f383affd):
   form says the choices go to start.spring.io. Left for later: a custom Initializr URL (a company's own), and *Add
   starters* to an existing build. The File menu was at the height a 1024-pixel screen allows, so the three project
   creators moved into a **File → New Project** submenu.
+- **M6 built** (2026-12-06, branch `feat/spring-boot-map-agent`): the Map's Spring layer and the `spring_beans`,
+  `spring_mappings` and `spring_live` tools (MCP and the Editora Agent). Both read `spring/index/beans`, not
+  `sts/spring-boot/structure`: the bean index has each bean's type, supertypes, stereotype annotations, injection
+  points and request mappings, which the structure tree lacks, so the injection edges come from it. The index is
+  asked by the server's own project name (`sts/spring-boot/bootProjectInfo`: the pom's artifactId, not its `<name>`
+  nor the folder). The Map asks only a server already running; the tools start one. Not done: a Spring-only Map
+  view grouped by stereotype (the layer marks the file tree instead), and refreshing on the server's
+  `spring/index/updated` push rather than on save.
 
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:

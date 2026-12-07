@@ -73,6 +73,7 @@ final class PatchReviewPane implements TabContent {
     private boolean generatedHidden;
     private int generatedCount;
     private @Nullable HBox applyBar;
+    private @Nullable ReviewScopeBar scopeBar;
 
     PatchReviewPane(String title, List<Entry> entries) {
         this.title = title;
@@ -196,7 +197,7 @@ final class PatchReviewPane implements TabContent {
         applyBar = UiZoom.padding(UiZoom.spacing(new HBox(worktree, index), 8), 6, 8, 6, 8);
         applyBar.setAlignment(Pos.CENTER_LEFT);
         applyBar.getStyleClass().addAll("diff-toolbar", "patch-apply-bar");
-        root.setTop(applyBar);
+        refreshTop();
     }
 
     /**
@@ -211,7 +212,23 @@ final class PatchReviewPane implements TabContent {
         applyBar = UiZoom.padding(UiZoom.spacing(new HBox(button), 8), 6, 8, 6, 8);
         applyBar.setAlignment(Pos.CENTER_LEFT);
         applyBar.getStyleClass().addAll("diff-toolbar", "patch-apply-bar");
-        root.setTop(applyBar);
+        refreshTop();
+    }
+
+    /** Puts the scope switch above the review (and above its action, when it has one). */
+    void setScopeBar(ReviewScopeBar bar) {
+        scopeBar = bar;
+        refreshTop();
+    }
+
+    /** The scope switch above the review, or null. */
+    @Nullable
+    ReviewScopeBar scopeBar() {
+        return scopeBar;
+    }
+
+    private void refreshTop() {
+        root.setTop(scopeBar == null ? applyBar : applyBar == null ? scopeBar : new VBox(scopeBar, applyBar));
     }
 
     /** The Apply bar's buttons (working tree, then index), or an empty list when there is none. */
