@@ -364,6 +364,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     selection and scroll until the new structure comes. A burst of index updates asks once, and an update of
     another project no longer re-asks the window's Project Map.
 
+- **Spring Boot: easier to start, run and read.**
+  - **New Spring Boot Project.**
+    - <kbd>Enter</kbd> in the starter search picks the first match instead of creating a project with no starters. <kbd>Down</kbd> goes into the list, and Create is on <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or its button.
+    - Starters are grouped by category with their descriptions, and picks are chips you can remove. A version change names the starters it dropped.
+    - The folder starts beside the window's project, not inside it.
+    - A failed download keeps the form open with the reason in it.
+  - **Run configurations.**
+    - A Spring Boot project that opens with no run configurations gets one for its `@SpringBootApplication` class.
+    - The Spring Boot app form puts Main class first and suggests the project's profiles.
+    - The form has a **Live data** checkbox, and its type shows the Spring leaf.
+  - **Running app tab.**
+    - Without the actuator, the tab says so at once and offers **Add Actuator**, instead of minutes of waiting and then an error.
+    - While no app runs, it offers **Run Spring Boot App**.
+    - A live mapping opens its source.
+  - **Tool window.**
+    - It opens wide enough to read, with icon buttons and one Refresh for the tab you're on.
+    - Request Mappings opens unfolded, with method badges, and a filter narrows the tree.
+    - New HTTP Request follows the tab you're on.
+  - **Upgrade offer.** The pom's "Upgrade Spring Boot" offer shows even without an XML language server installed.
+  - **The sample** in `samples/spring-boot` runs: its deliberate mistakes moved to an inactive `broken` profile.
+
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
   a second window, and closing that floated it straight back out. The button now docks it, and the redock from the

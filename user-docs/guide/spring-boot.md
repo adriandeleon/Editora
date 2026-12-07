@@ -28,18 +28,28 @@ in the project tree) makes a new project with
 project generator. The form asks for:
 
 - the project's name, the folder it goes in, its group and its package
-  (filled in from the group and the name until you change it);
+  (filled in from the group and the name until you change it). The folder
+  starts beside the window's project, not inside it; a folder inside a project
+  is allowed, and the form says so;
 - the build (Maven, or Gradle with the Groovy or Kotlin DSL), the language,
   the Spring Boot version, the Java version, the packaging (jar or war) and the
   configuration format (`.properties` or YAML), each starting on what
   start.spring.io suggests;
-- the starters: type to search them by name, id, group or description, and
-  tick a box (or press <kbd>Space</kbd> on a row) to add one. A starter that
-  does not work with the Spring Boot version chosen is not listed, and one you
-  picked is dropped when you change to a version it does not support.
+- the starters, grouped by category, each with its description: type to
+  search them by name, id, group or description. <kbd>Enter</kbd> in the
+  search picks the first match (it is highlighted), and <kbd>Down</kbd> moves
+  into the list, where <kbd>Space</kbd> or <kbd>Enter</kbd> picks the row.
+  What you picked shows as chips above the list: click a chip's ×, or press
+  <kbd>Enter</kbd> on it, to take it out. A starter that does not work with the
+  Spring Boot version chosen is not listed, and one you picked is dropped when
+  you change to a version it does not support: the form names what it
+  dropped.
 
-**Create** downloads the project from start.spring.io, unpacks it into the
-folder and opens it in its own window. A Java project opens on its application
+**Create** (or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, <kbd>Cmd</kbd>+<kbd>Enter</kbd>
+on macOS) downloads the project from start.spring.io, unpacks it into the
+folder and opens it in its own window. The form stays open while it downloads;
+if that fails, the reason shows in the form and everything you chose is still
+there to try again. A Java project opens on its application
 class, with a **Spring Boot** run configuration that builds the project with
 its own Maven or Gradle wrapper first. A Kotlin or Groovy project opens on its
 build file, with no run configuration, and the status bar says how to run it:
@@ -163,6 +173,10 @@ link to the release notes:
   yours.
 - **Reject**, or closing the tab, changes nothing.
 
+The offer comes from the Spring Boot server. With an XML language server
+(lemminx) installed it runs beside it on the pom; without one, the Spring Boot
+server serves the pom on its own, so the offer still shows.
+
 Nothing is applied without that review. The offer follows the pom's text: once
 it names the latest patch, the line says nothing. Only patch releases are
 offered (a new minor or major version needs more than a version change), and
@@ -175,26 +189,38 @@ A **Spring Boot app** run configuration runs a Spring Boot application's `main`
 the way a Java main class configuration does: Run, Debug, the toolbar's
 chooser, before-launch steps and deployments all work the same way. Live data
 (below) comes with Run and Rerun; an app started with Debug runs with the same
-options but is not connected. It adds:
+options but is not connected. It adds, below **Main class**:
 
 - **Profiles**: the profiles to activate, such as `dev, local`. They're passed
   as `--spring.profiles.active=dev,local`, ahead of the program arguments. A
   `--spring.profiles.active=…` of your own in the program arguments adds its
   profiles to these: Spring Boot joins the two. Blank runs the default
-  profile.
-- **Live data on**: the app starts with JMX enabled and its actuator endpoints
-  readable over JMX (not over HTTP), named for its project. That is what lets
-  the Spring Boot server read a running app's beans, mappings and environment.
-  Each of these options you set yourself in **VM arguments** is kept as you set
-  it.
+  profile. **Browse…** lists the profiles the project has files for
+  (`application-<profile>.properties`, `.yml` or `.yaml`): pick one to add it,
+  or pick it again to take it out.
+- **Live data** (on unless you clear it): the app starts with JMX enabled and
+  its actuator endpoints readable over JMX (not over HTTP), named for its
+  project. That is what lets the Spring Boot server read a running app's beans,
+  mappings and environment. Each of these options you set yourself in **VM
+  arguments** is kept as you set it. Cleared, the app runs with none of them
+  and is not connected.
+
+When a Spring Boot project opens with no run configurations at all, Editora
+makes one for its `@SpringBootApplication` class (in the project, or in a
+module one or two folders down) and says so in the status bar. It does this
+once per project: delete it, and it is not made again. A project that shares
+its configurations in `.editora/run-configurations.json` gets none.
 
 **Run: Save Run Configuration…** (`run.saveConfig`) on a class annotated
 `@SpringBootApplication` makes a Spring Boot app configuration. In the
-Run Configurations window, choose **Spring Boot app** as the type.
+Run Configurations window of a Spring Boot project, **Add** makes one too.
 
 Live data needs the actuator (`spring-boot-starter-actuator`) in the project's
-build. Without it the app runs as usual, and the Running app tab finds no live
-data for it.
+build. Without it the app runs as usual, and the Running app tab says so at
+once, with **Add Actuator**: it adds the starter to the project's `pom.xml`
+(or to the top-level `dependencies` block of its Gradle build) in the editor,
+as a change you can undo. Save the file and run the app again. A Gradle build
+with no such block gets the line to add instead.
 
 ### The running app's live data
 
@@ -203,8 +229,9 @@ window's **Running app** tab shows what the app says about itself:
 
 - **Request mappings**: each mapping with its methods and the method that
   handles it, the app's own first, then Spring's (such as `/error`), then the
-  actuator's. A mapping's row menu has **New HTTP Request**, as on the
-  Structure tab.
+  actuator's. **Enter** or a double click opens the handler's source (through
+  the Structure tab's row for the same mapping). A mapping's row menu has
+  **Open** and **New HTTP Request**, as on the Structure tab.
 - **Beans**: every bean the app made, its own first.
 - **Environment**: every property and where it comes from. Spring Boot masks
   the values (`******`) unless the app shows them. To see them while you work,
@@ -221,6 +248,10 @@ code lenses do, even with code lenses switched off:
   `http://127.0.0.1:8080/orders`. Click it to open it in the browser.
 
 The notes go when the app stops.
+
+While no app Editora started runs, the tab offers **Run Spring Boot App**: it
+runs the project's Spring Boot app configuration, or makes one first when the
+project has none.
 
 The tab connects when the app starts, and lets go of it when it ends. It takes
 a few seconds after startup, while the app starts up: the tab says so. To find
@@ -240,11 +271,15 @@ else.
 - The **project**, its **packages**, and in each the groups the server finds:
   **Request Mappings**, **Configuration classes**, **Controllers**,
   **Services**, **Repositories** and the other Spring stereotypes, each listing
-  its classes and methods.
+  its classes and methods, with an icon for each kind. Request Mappings opens
+  unfolded, each mapping with a badge for its HTTP method.
+- **Filter** (above the tree) narrows the rows to those whose text contains
+  what you type, with the rows that hold them. Clear it to get the tree back
+  as you had it folded.
 - **Double-click** a row, or press **Enter** on it, to open its source at that
   line.
 - On a request mapping (a row such as `@/orders -- GET`), **New HTTP Request**
-  (the toolbar button, or the row's context menu) adds a request for it to the
+  (the toolbar's request button, or the row's context menu) adds a request for it to the
   [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
   a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
   port is the project's `server.port` in `application.properties`,
@@ -252,8 +287,8 @@ else.
   profile's file and a `--server.port` argument are not read). A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
-- **Refresh**, or **Spring Boot: Refresh Structure** (`springBoot.refresh`),
-  asks the server again. You rarely need it: when you save a Java file the
+- **Refresh** (the toolbar's arrow), or **Spring Boot: Refresh Structure**
+  (`springBoot.refresh`), asks the server again for the tab you are on. You rarely need it: when you save a Java file the
   window asks again by itself, keeping the tree as you left it (folding,
   selection, scroll) until the new structure comes.
 
