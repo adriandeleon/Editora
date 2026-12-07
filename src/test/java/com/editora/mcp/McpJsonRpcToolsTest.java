@@ -89,6 +89,28 @@ class McpJsonRpcToolsTest {
             return List.of();
         }
 
+        List<SpringBean> springBeans = List.of();
+        List<SpringMapping> springMappings = List.of();
+        SpringLive springLive = new SpringLive("/work", 1, "beans", List.of());
+
+        @Override
+        public List<SpringBean> springBeans(String query) {
+            record("springBeans " + query);
+            return springBeans;
+        }
+
+        @Override
+        public List<SpringMapping> springMappings(String query) {
+            record("springMappings " + query);
+            return springMappings;
+        }
+
+        @Override
+        public SpringLive springLive(String endpoint, String query) {
+            record("springLive " + endpoint + " " + query);
+            return springLive;
+        }
+
         @Override
         public TestSummary testResults(boolean includePassed) {
             record("testResults " + includePassed);
@@ -393,6 +415,9 @@ class McpJsonRpcToolsTest {
                         "local_history",
                         "test_results",
                         "debug_state",
+                        "spring_beans",
+                        "spring_mappings",
+                        "spring_live",
                         "git_status",
                         "list_tabs",
                         "todo_scan",
@@ -440,6 +465,47 @@ class McpJsonRpcToolsTest {
                     "Unknown tool: " + unlisted, response.at("/error/message").asText());
         }
         assertEquals(before, bridge.calls.size(), "an unknown tool reaches nothing");
+    }
+
+    @Test
+    void theSpringToolsAnswerTheIndexAndTheRunningAppAsJson() throws Exception {
+        bridge.springBeans = List.of(new McpBridge.SpringBean(
+                "orderController",
+                "com.shop.OrderController",
+                "controller",
+                "/work/shop/OrderController.java",
+                10,
+                List.of(new McpBridge.SpringInjection("orders", "com.shop.OrderService", List.of("orderServiceImpl"))),
+                List.of(),
+                List.of("GET /orders/{id}")));
+        bridge.springMappings = List.of(new McpBridge.SpringMapping(
+                "", "/health", "com.shop.Health.ok() : String", "health", "/work/shop/Health.java", 7));
+        bridge.springLive = new McpBridge.SpringLive(
+                "/work/shop", 42, "mappings", List.of("GET /orders  →  OrderController#all()"));
+
+        JsonNode beans = payload(call("spring_beans", "{\"query\":\"order\"}"));
+        assertEquals("orderController", beans.at("/0/name").asText());
+        assertEquals("controller", beans.at("/0/stereotype").asText());
+        assertEquals(10, beans.at("/0/line").asInt());
+        assertEquals("orderServiceImpl", beans.at("/0/injects/0/beans/0").asText());
+        assertEquals(0, beans.at("/0/injectedInto").size());
+        assertEquals("GET /orders/{id}", beans.at("/0/mappings/0").asText());
+
+        JsonNode mappings = payload(call("spring_mappings", null));
+        assertEquals("*", mappings.at("/0/methods").asText(), "any method");
+        assertEquals("/health", mappings.at("/0/path").asText());
+        assertEquals(7, mappings.at("/0/line").asInt());
+
+        JsonNode live = payload(call("spring_live", "{\"endpoint\":\"mappings\",\"query\":\"orders\"}"));
+        assertEquals(42, live.get("pid").asLong());
+        assertEquals("GET /orders  →  OrderController#all()", live.at("/rows/0").asText());
+
+        assertEquals(
+                List.of("springBeans order", "springMappings null", "springLive mappings orders"),
+                bridge.calls.subList(bridge.calls.size() - 3, bridge.calls.size()));
+        JsonNode noEndpoint = call("spring_live", "{}").get("result");
+        assertTrue(noEndpoint.get("isError").asBoolean());
+        assertEquals("endpoint is required.", text(noEndpoint));
     }
 
     @Test

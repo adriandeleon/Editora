@@ -350,6 +350,11 @@ nothing to install, and talks to a model provider you choose on its card in
   session is the Debug window's own, so you can watch it or take it over, and
   the breakpoints it set stay in the gutter. Starting a debug run and
   evaluating (which can run code) ask first; Plan mode only reads the state.
+- **It knows a Spring Boot project:** **spring_mappings** finds the handler of
+  a URL, **spring_beans** shows how the beans are wired (and an injection no
+  bean answers), and **spring_live** reads the running app's mappings, beans or
+  environment. All three only read; see
+  [Spring Boot](/docs/spring-boot#for-agents-spring_beans-spring_mappings-spring_live).
 - **It answers in the editor, not only in the chat:** **add_review_comment**
   leaves a comment on lines, in the gutter and the Reviews window, for you to
   answer and resolve like any review comment (it can also list, reply to and

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spring beans on the Project Map, and Spring tools for agents.** In a Spring Boot project the Project Map marks
+  the files that declare beans (a green dot; the tooltip names them, such as `@Controller OrderController (GET
+  /orders)`), a **Spring** chip highlights them, and the dependency overlay adds how beans are wired: Spring injects
+  by type, so a controller is shown using the implementation of the interface it injects, with no import. Three
+  read-only tools, both MCP tools and Editora Agent tools, answer from the Spring Boot server: **spring_beans** (each
+  bean's stereotype, what it injects and which bean each injection is wired to), **spring_mappings** (which handler
+  serves a URL) and **spring_live** (the running app's mappings, beans or environment).
+
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.

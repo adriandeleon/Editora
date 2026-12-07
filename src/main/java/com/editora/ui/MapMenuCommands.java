@@ -83,6 +83,7 @@ final class MapMenuCommands {
             "projectMap.filterPersonalNotes",
             "projectMap.filterProblems",
             "projectMap.filterTodos",
+            "projectMap.filterSpring",
             "projectMap.filterType",
             "projectMap.toggleHideUnmatched",
             "projectMap.clearFilters",

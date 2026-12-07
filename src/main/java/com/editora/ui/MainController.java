@@ -651,6 +651,21 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public List<SpringBean> springBeans(@Nullable String query) {
+        return mcpBridge.springBeans(query);
+    }
+
+    @Override
+    public List<SpringMapping> springMappings(@Nullable String query) {
+        return mcpBridge.springMappings(query);
+    }
+
+    @Override
+    public SpringLive springLive(String endpoint, @Nullable String query) {
+        return mcpBridge.springLive(endpoint, query);
+    }
+
+    @Override
     public List<HistoryEntry> localHistory(String path) {
         return mcpBridge.localHistory(path);
     }

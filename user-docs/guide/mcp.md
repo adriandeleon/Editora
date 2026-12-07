@@ -18,7 +18,7 @@ these tools, in four groups:
 
 | Group | Tools |
 | --- | --- |
-| **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `local_history`, `test_results`, `debug_state`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
+| **Reads** | `list_open_files`, `list_tabs`, `read_buffer`, `get_selection`, `get_diagnostics`, `document_symbols`, `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `local_history`, `test_results`, `debug_state`, `spring_beans`, `spring_mappings`, `spring_live`, `git_status`, `todo_scan`, `find_in_files`, `list_commands` |
 | **Writes** | `edit_buffer` (undoable str-replace edits), `propose_edit` (the same edit, shown to you to accept or reject first), `save_buffer` |
 | **Actions** | `open_file`, `execute_command` |
 | **Review** | `list_review_comments`, `add_review_comment`, `reply_to_review_comment`, `resolve_review_comment` |
@@ -153,6 +153,10 @@ These read tools answer as the editor would, for a file open in the window:
   path.
 - `workspace_symbols` finds the project's symbols by part of their name,
   through the active file's language server.
+- `spring_beans`, `spring_mappings` and `spring_live` answer from the
+  [Spring Boot](/docs/spring-boot#for-agents-spring_beans-spring_mappings-spring_live)
+  language server: the project's beans and how they are wired, its request
+  mappings, and the running app's live data.
 - `local_history` lists an open file's Local History revisions, newest first
   (time, reason, label, size), or returns one revision's text with
   `revision` (0 is the newest).

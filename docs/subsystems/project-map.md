@@ -1186,6 +1186,23 @@ corner (the problem dot is on the lower one) and its tooltip says how many (`pro
 hold one. **Next TODO** and **Previous TODO** (`todo.next` / `todo.previous`, through the Map window's
 `HANDLED_COMMANDS`) step through them as Next Problem does, the status line giving which of how many and the line.
 
+**Spring beans on the Map** (Spring Boot plan, M6). The Map asks for its folder's bean index
+(`ProjectMapView.setOnWantSpring` → `WindowPanels` → `SpringBootCoordinator.index(folder, false, …)`) when it is
+asked for TODOs, `TODOS_QUIET` after a show, a new root, or `refresh` / `listingsChanged`. `index` names the project
+through the server (`sts/spring-boot/bootProjectInfo`: its `name` is the pom's artifactId for Maven) and asks
+`spring/index/beans` with it (`LspManager.projectRequest`, a raw request on the project's session); with `start`
+false it asks only a server already running (`LspManager.projectServerRunning`), so the Map never starts the Spring
+Boot server. The answer goes back through `ProjectPanel.setMapSpring` → `ProjectMapView.setSpring(folder, beans)`,
+dropped when the Map's folder changed meanwhile. `ProjectMapSpring` (pure) keeps the beans per file below the root,
+counts them into every folder above, and resolves the wiring (`SpringBootBeans.wires`: an injection's type matched
+against each bean's type and supertypes, generics ignored) into file → file edges. A row declaring beans has a green
+dot on its icon's lower-left corner (`MapRowMarks.springDot`); a file's tooltip names its beans by stereotype and
+mappings (`project.map.tooltip.spring`), a folder's counts them. The **Spring** chip (`springFilter`,
+`Filters.spring`, `projectMap.filterSpring`) is hidden until the folder has beans, and switched off when they go.
+The dependency overlay adds the wiring to the imports (`MapDependencyOverlay.of(…, ProjectMapSpring)`): Spring wires
+by type, so an injected interface's implementation and a same-package class are used with no import. A new index
+empties the overlay cache. Tests: `ProjectMapSpringTest`, `MapSpringFxTest`, `SpringBootIndexFxTest`.
+
 **The dependency overlay** (Map code browser round 2). With ⋯ **Show dependencies of the selection** on
 (`dependencyOverlayOption`, remembered per workspace as `projectMapShowDependencies`, workspace schema v34), the
 rows the selected file or folder uses are tinted violet, those that use it olive, and those on both sides amber (the

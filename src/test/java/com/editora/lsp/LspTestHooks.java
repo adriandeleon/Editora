@@ -76,9 +76,16 @@ public final class LspTestHooks {
      */
     public static List<FakeLanguageServer> useFakeSessionsWithRawRequests(
             LspManager manager, ServerCapabilities capabilities) {
+        return useFakeSessionsWithRawRequests(manager, capabilities, fake -> {});
+    }
+
+    /** As above, with {@code setup} given each fake before its session is attached (its canned answers). */
+    public static List<FakeLanguageServer> useFakeSessionsWithRawRequests(
+            LspManager manager, ServerCapabilities capabilities, Consumer<FakeLanguageServer> setup) {
         List<FakeLanguageServer> created = new CopyOnWriteArrayList<>();
         manager.setSessionStarterForTest(session -> {
             FakeLanguageServer fake = new FakeLanguageServer();
+            setup.accept(fake);
             created.add(fake);
             session.setRawSinkForTest(fake.rawSink());
             session.attachForTest(fake, capabilities);

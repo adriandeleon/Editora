@@ -577,6 +577,9 @@ final class McpTools {
             case "local_history" -> reviewTool(() -> localHistoryResult(args));
             case "test_results" -> reviewTool(() -> testResultsResult(bool(args, "include_passed")));
             case "debug_state" -> reviewTool(this::debugStateResult);
+            case "spring_beans" -> reviewTool(() -> springBeansResult(text(args, "query")));
+            case "spring_mappings" -> reviewTool(() -> springMappingsResult(text(args, "query")));
+            case "spring_live" -> reviewTool(() -> springLiveResult(req(args, "endpoint"), text(args, "query")));
             case "git_status" -> reviewTool(() -> gitStatusResult(text(args, "root")));
             case "list_tabs" -> tabsResult();
             case "todo_scan" -> reviewTool(() -> todoScanResult(text(args, "root")));
@@ -872,6 +875,51 @@ final class McpTools {
             arr.add(o);
         }
         return textResult(arr);
+    }
+
+    private ObjectNode springBeansResult(@Nullable String query) {
+        ArrayNode arr = m.createArrayNode();
+        for (McpBridge.SpringBean b : bridge.springBeans(query)) {
+            ObjectNode o =
+                    arr.addObject().put("name", b.name()).put("type", b.type()).put("stereotype", b.stereotype());
+            if (!b.path().isEmpty()) {
+                o.put("path", b.path()).put("line", b.line());
+            }
+            ArrayNode injects = o.putArray("injects");
+            for (McpBridge.SpringInjection i : b.injects()) {
+                ObjectNode n = injects.addObject().put("name", i.name()).put("type", i.type());
+                i.beans().forEach(n.putArray("beans")::add);
+            }
+            b.injectedInto().forEach(o.putArray("injectedInto")::add);
+            if (!b.mappings().isEmpty()) {
+                b.mappings().forEach(o.putArray("mappings")::add);
+            }
+        }
+        return textResult(arr);
+    }
+
+    private ObjectNode springMappingsResult(@Nullable String query) {
+        ArrayNode arr = m.createArrayNode();
+        for (McpBridge.SpringMapping s : bridge.springMappings(query)) {
+            arr.addObject()
+                    .put("methods", s.methods().isEmpty() ? "*" : s.methods())
+                    .put("path", s.path())
+                    .put("handler", s.handler())
+                    .put("bean", s.bean())
+                    .put("file", s.file())
+                    .put("line", s.line());
+        }
+        return textResult(arr);
+    }
+
+    private ObjectNode springLiveResult(String endpoint, @Nullable String query) {
+        McpBridge.SpringLive live = bridge.springLive(endpoint, query);
+        ObjectNode o = m.createObjectNode()
+                .put("project", live.project())
+                .put("pid", live.pid())
+                .put("endpoint", live.endpoint());
+        live.rows().forEach(o.putArray("rows")::add);
+        return textResult(o);
     }
 
     private ObjectNode testResultsResult(boolean includePassed) {

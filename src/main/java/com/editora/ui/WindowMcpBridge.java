@@ -43,6 +43,7 @@ import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.history.HistoryService;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SymbolNode;
 import com.editora.mcp.McpBridge;
 import com.editora.review.ReviewAnchors;
@@ -216,6 +217,11 @@ final class WindowMcpBridge implements McpBridge {
 
         /** The window's Local History; null for a host without one (a test's). */
         default @Nullable HistoryCoordinator historyCoordinator() {
+            return null;
+        }
+
+        /** The window's Spring Boot support; null for a host without one (a test's). */
+        default @Nullable SpringBootCoordinator springBoot() {
             return null;
         }
 
@@ -1017,6 +1023,78 @@ final class WindowMcpBridge implements McpBridge {
                     s.needsResolve() ? 0 : s.line() + 1)); // 0: the line is not known
         }
         return out;
+    }
+
+    /** How long a Spring Boot read waits: the first one starts the server and indexes the project. */
+    static final long SPRING_WAIT_SECONDS = 90;
+
+    @Override
+    public List<SpringBean> springBeans(@Nullable String query) {
+        return SpringBootMcp.beans(springIndex().beans(), query);
+    }
+
+    @Override
+    public List<SpringMapping> springMappings(@Nullable String query) {
+        return SpringBootMcp.mappings(springIndex().beans(), query);
+    }
+
+    /** The bean index of the active file's Spring Boot project (else the window's), the server started if need be. */
+    private SpringBootCoordinator.Index springIndex() {
+        SpringBootCoordinator spring = host.springBoot();
+        if (spring == null) {
+            throw new IllegalStateException("Spring Boot support is not available in this window.");
+        }
+        CompletableFuture<SpringBootCoordinator.Index> f = new CompletableFuture<>();
+        mcpOnFx(() -> {
+            EditorBuffer active = host.activeBuffer();
+            spring.index(active == null ? null : active.getPath(), true, f::complete);
+            return null;
+        });
+        SpringBootCoordinator.Index index = awaitSpring(f);
+        if (index.problem() != null) {
+            throw new IllegalStateException(index.problem());
+        }
+        return index;
+    }
+
+    @Override
+    public SpringLive springLive(String endpoint, @Nullable String query) {
+        SpringBootLive.Endpoint which = null;
+        for (SpringBootLive.Endpoint e : SpringBootLive.Endpoint.values()) {
+            if (e.id.equalsIgnoreCase(endpoint.strip())) {
+                which = e;
+            }
+        }
+        if (which == null) {
+            throw new IllegalStateException(
+                    "Unknown endpoint \"" + endpoint + "\": use mappings, beans or properties.");
+        }
+        SpringBootCoordinator spring = host.springBoot();
+        if (spring == null) {
+            throw new IllegalStateException("Spring Boot support is not available in this window.");
+        }
+        SpringBootLive.Endpoint asked = which;
+        CompletableFuture<SpringBootCoordinator.LiveRows> f = new CompletableFuture<>();
+        mcpOnFx(() -> {
+            spring.liveData(asked, f::complete, why -> f.completeExceptionally(new IllegalStateException(why)));
+            return null;
+        });
+        return SpringBootMcp.live(awaitSpring(f), asked.id, query);
+    }
+
+    private static <T> T awaitSpring(CompletableFuture<T> f) {
+        try {
+            return f.get(SPRING_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new IllegalStateException(
+                    "The Spring Boot language server did not answer in time; it may still be indexing the project.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException(String.valueOf(cause.getMessage()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted.");
+        }
     }
 
     /** At most this many workspace symbols a server sent without their lines are resolved for one MCP answer. */

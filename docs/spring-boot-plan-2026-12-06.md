@@ -145,6 +145,15 @@ From a read of the codebase (file:line are on master 9f383affd):
   Environment values come masked unless the app sets `management.endpoint.env.show-values`. Left: the live
   `sts/highlight` lenses and inlay hints in Java files, which need M2's companion (#2079).
 
+- **M6 built** (2026-12-06, branch `feat/spring-boot-map-agent`): the Map's Spring layer and the `spring_beans`,
+  `spring_mappings` and `spring_live` tools (MCP and the Editora Agent). Both read `spring/index/beans`, not
+  `sts/spring-boot/structure`: the bean index has each bean's type, supertypes, stereotype annotations, injection
+  points and request mappings, which the structure tree lacks, so the injection edges come from it. The index is
+  asked by the server's own project name (`sts/spring-boot/bootProjectInfo`: the pom's artifactId, not its `<name>`
+  nor the folder). The Map asks only a server already running; the tools start one. Not done: a Spring-only Map
+  view grouped by stereotype (the layer marks the file tree instead), and refreshing on the server's
+  `spring/index/updated` push rather than on save.
+
 - **M3 built** (2026-12-06, branch `feat/spring-boot-tool-window`): the Spring Boot tool window (structure tree,
   open, New HTTP Request on the project's `server.port`), and the .properties ⇄ YAML conversions. Found on the way:
   Spring's server installs its command handlers only for a client that declares `workspace/executeCommand`, which

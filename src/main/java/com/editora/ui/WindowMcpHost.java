@@ -164,6 +164,11 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public SpringBootCoordinator springBoot() {
+        return mc.springBoot;
+    }
+
+    @Override
     public HistoryService historyService() {
         return mc.config.shared().historyService();
     }
