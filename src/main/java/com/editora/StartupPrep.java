@@ -92,7 +92,7 @@ final class StartupPrep {
     static void step(String what, Runnable work) {
         try {
             work.run();
- com.editora.perf.Startup.mark("s-" + what.replace(' ', '-').toLowerCase()); //TMPMARK
+ com.editora.perf.Startup.mark("s-" + what.replace(' ', '-').toLowerCase(java.util.Locale.ROOT)); //TMPMARK
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Start-up step failed: " + what, e);
         }
