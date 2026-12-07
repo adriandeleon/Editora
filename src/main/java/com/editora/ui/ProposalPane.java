@@ -6,6 +6,7 @@ import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -72,6 +73,10 @@ final class ProposalPane implements TabContent {
     private final DiffViewerPane diff;
     private final CompletableFuture<Decision> decided;
     private final TextField reasonField = new TextField();
+
+    /** The banner's texts: who proposes, their reason, any link. */
+    private final VBox reasonText = new VBox();
+
     private final Button acceptButton = new Button(tr("mcp.proposal.accept"));
     private final Button rejectButton = new Button(tr("mcp.proposal.reject"));
     private final Button editButton = new Button(tr("mcp.proposal.edit"));
@@ -97,7 +102,8 @@ final class ProposalPane implements TabContent {
         Label lead = new Label(tr("mcp.proposal.lead", agent, fileName));
         lead.getStyleClass().add("proposal-banner-lead");
         lead.setWrapText(true);
-        VBox text = new VBox(lead);
+        VBox text = reasonText;
+        text.getChildren().add(lead);
         if (why != null && !why.isBlank()) {
             Label reason = new Label(why.strip());
             reason.getStyleClass().add("proposal-banner-text");
@@ -193,6 +199,19 @@ final class ProposalPane implements TabContent {
 
     TextArea editor() {
         return editor;
+    }
+
+    /** Adds a link under the reason, {@code label}, that runs {@code open}: the release notes of an upgrade. */
+    void addLink(String label, Runnable open) {
+        Hyperlink link = new Hyperlink(label);
+        link.setOnAction(e -> open.run());
+        reasonText.getChildren().add(link);
+    }
+
+    /** Hides the reason field: what is rejected was proposed by a language server, not an agent told why. */
+    void hideReason() {
+        reasonField.setVisible(false);
+        reasonField.setManaged(false);
     }
 
     /** Turns the edit down, with what the reason field says. */

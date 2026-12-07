@@ -1,0 +1,31 @@
+{
+ "changes": {},
+ "documentChanges": [
+  {
+   "textDocument": {
+    "version": 1,
+    "uri": "file:///work/greeting/pom.xml"
+   },
+   "edits": [
+    {
+     "range": {
+      "start": {
+       "line": 9,
+       "character": 0
+      },
+      "end": {
+       "line": 10,
+       "character": 0
+      }
+     },
+     "newText": "    <version>3.5.16</version>\n"
+    }
+   ]
+  }
+ ],
+ "changeAnnotations": {
+  "68801a1a-2fd7-479d-98fe-58b5b5921524": {
+   "label": "Light upgrade dependency version"
+  }
+ }
+}

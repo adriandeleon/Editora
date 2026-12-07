@@ -125,6 +125,30 @@ the Structure outline) stays jdtls's alone. The Spring Boot server's answer to a
 completion is waited for a moment at most: a slow answer never holds jdtls's
 items back.
 
+## Upgrading to the latest patch
+
+In a Maven project's `pom.xml`, when a newer patch release of the project's
+Spring Boot version is out (3.5.3 → 3.5.16, say), the Spring Boot server says
+so on the line of the parent's `<version>`: **Upgrade Spring Boot to 3.5.16…**.
+
+Click it, and the server works out the change: every
+`org.springframework.boot` version in the pom, the parent's and any you wrote
+yourself, moved to that release (it uses OpenRewrite, as Spring Tools in
+VS Code and Eclipse do). The change opens in a tab as a diff of the pom, with a
+link to the release notes:
+
+- **Accept** applies it to the open `pom.xml`, as one step you can undo. Save
+  the pom for the build to use it.
+- **Edit** lets you change the proposed text first; **Accept** then applies
+  yours.
+- **Reject**, or closing the tab, changes nothing.
+
+Nothing is applied without that review. The offer follows the pom's text: once
+it names the latest patch, the line says nothing. Only patch releases are
+offered (a new minor or major version needs more than a version change), and
+only for Maven projects; for other versions, **Maven: Update Dependency and
+Plugin Versions…** lists what is newer.
+
 ## Running a Spring Boot app
 
 A **Spring Boot app** run configuration runs a Spring Boot application's `main`

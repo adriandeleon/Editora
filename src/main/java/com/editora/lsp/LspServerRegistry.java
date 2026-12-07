@@ -349,7 +349,8 @@ public final class LspServerRegistry {
                 Set.of(
                         SpringBootServer.PROPERTIES_LANGUAGE_ID,
                         SpringBootServer.YAML_LANGUAGE_ID,
-                        SpringBootServer.JAVA_LANGUAGE_ID));
+                        SpringBootServer.JAVA_LANGUAGE_ID,
+                        SpringBootServer.POM_LANGUAGE_ID));
 
         final String id;
         final String defaultCommand;
@@ -417,8 +418,8 @@ public final class LspServerRegistry {
      * keyed on it saw an unknown language); every other id is passed through.
      */
     public static String protocolLanguageId(String routeLanguageId) {
-        if (MAVEN_POM_LANGUAGE_ID.equals(routeLanguageId)) {
-            return "xml";
+        if (MAVEN_POM_LANGUAGE_ID.equals(routeLanguageId) || SpringBootServer.POM_LANGUAGE_ID.equals(routeLanguageId)) {
+            return "xml"; // the Spring Boot server's companion pom too
         }
         if (HtmlElements.TEMPLATE_LANGUAGE.equals(routeLanguageId)) {
             return "html"; // masked: the server sees HTML (TemplateMask)
