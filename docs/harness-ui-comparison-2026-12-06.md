@@ -149,6 +149,12 @@ building:
    step group, tool card and thought, including ones still to come. Each item's own open or closed state is kept,
    so turning it off puts the transcript back as it was. The choice lasts while the window is open and is not saved.
 
+Item 6, built afterwards: **Agent: Move Chat to Worktree…** (`agent.moveChatToWorktree`, AI menu). The worktree is
+named for the chat's title and made from the checked-out commit. The uncommitted changes go there with a stash
+(untracked files too) that is dropped once applied, so they leave the main checkout. The chat's history entry
+points at the worktree, and its window reopens the same chat. Editora Agent chats only: an external agent keeps
+its sessions per folder. It runs between turns, with every file saved.
+
 Item 7, built afterwards: Up already walked the prompts sent (the composer had history since it was built), so
 the gap was smaller than written. What changed: a stopped turn's prompt comes back to an empty composer with its
 attachments (whether stopped by Esc, the Stop button or `agent.stop`), and history is the chat's own. It is

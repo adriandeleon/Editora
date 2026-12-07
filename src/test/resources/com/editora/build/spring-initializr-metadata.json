@@ -1,0 +1,242 @@
+{
+ "dependencies": {
+  "type": "hierarchical-multi-select",
+  "values": [
+   {
+    "name": "Developer Tools",
+    "values": [
+     {
+      "id": "devtools",
+      "name": "Spring Boot DevTools",
+      "description": "Provides fast application restarts, LiveReload, and configurations for enhanced development experience."
+     },
+     {
+      "id": "lombok",
+      "name": "Lombok",
+      "description": "Java annotation library which helps to reduce boilerplate code."
+     },
+     {
+      "id": "modulith",
+      "name": "Spring Modulith",
+      "description": "Support for building modular monolithic applications.",
+      "versionRange": "[4.0.0,4.3.0-M1)"
+     }
+    ]
+   },
+   {
+    "name": "Web",
+    "values": [
+     {
+      "id": "web",
+      "name": "Spring Web",
+      "description": "Build web, including RESTful, applications using Spring MVC. Uses Apache Tomcat as the default embedded container."
+     },
+     {
+      "id": "htmx",
+      "name": "htmx",
+      "description": "Build modern user interfaces with the simplicity and power of hypertext.",
+      "versionRange": "[4.0.0,4.1.0-M1)"
+     }
+    ]
+   },
+   {
+    "name": "SQL",
+    "values": [
+     {
+      "id": "data-jpa",
+      "name": "Spring Data JPA",
+      "description": "Persist data in SQL stores with Java Persistence API using Spring Data and Hibernate."
+     }
+    ]
+   },
+   {
+    "name": "Ops",
+    "values": [
+     {
+      "id": "actuator",
+      "name": "Spring Boot Actuator",
+      "description": "Supports built in (or custom) endpoints that let you monitor and manage your application - such as application health, metrics, sessions, etc."
+     }
+    ]
+   }
+  ]
+ },
+ "type": {
+  "type": "action",
+  "default": "gradle-project",
+  "values": [
+   {
+    "id": "gradle-project",
+    "name": "Gradle - Groovy",
+    "description": "Generate a Gradle based project archive using the Groovy DSL.",
+    "action": "/starter.zip",
+    "tags": {
+     "build": "gradle",
+     "dialect": "groovy",
+     "format": "project"
+    }
+   },
+   {
+    "id": "gradle-project-kotlin",
+    "name": "Gradle - Kotlin",
+    "description": "Generate a Gradle based project archive using the Kotlin DSL.",
+    "action": "/starter.zip",
+    "tags": {
+     "build": "gradle",
+     "dialect": "kotlin",
+     "format": "project"
+    }
+   },
+   {
+    "id": "gradle-build",
+    "name": "Gradle Config",
+    "description": "Generate a Gradle build file.",
+    "action": "/build.gradle",
+    "tags": {
+     "build": "gradle",
+     "format": "build"
+    }
+   },
+   {
+    "id": "maven-project",
+    "name": "Maven",
+    "description": "Generate a Maven based project archive.",
+    "action": "/starter.zip",
+    "tags": {
+     "build": "maven",
+     "format": "project"
+    }
+   },
+   {
+    "id": "maven-build",
+    "name": "Maven POM",
+    "description": "Generate a Maven pom.xml.",
+    "action": "/pom.xml",
+    "tags": {
+     "build": "maven",
+     "format": "build"
+    }
+   }
+  ]
+ },
+ "packaging": {
+  "type": "single-select",
+  "default": "jar",
+  "values": [
+   {
+    "id": "jar",
+    "name": "Jar"
+   },
+   {
+    "id": "war",
+    "name": "War"
+   }
+  ]
+ },
+ "javaVersion": {
+  "type": "single-select",
+  "default": "17",
+  "values": [
+   {
+    "id": "27",
+    "name": "27"
+   },
+   {
+    "id": "25",
+    "name": "25"
+   },
+   {
+    "id": "21",
+    "name": "21"
+   },
+   {
+    "id": "17",
+    "name": "17"
+   }
+  ]
+ },
+ "language": {
+  "type": "single-select",
+  "default": "java",
+  "values": [
+   {
+    "id": "java",
+    "name": "Java"
+   },
+   {
+    "id": "kotlin",
+    "name": "Kotlin"
+   },
+   {
+    "id": "groovy",
+    "name": "Groovy"
+   }
+  ]
+ },
+ "bootVersion": {
+  "type": "single-select",
+  "default": "4.2.0",
+  "values": [
+   {
+    "id": "4.2.1-SNAPSHOT",
+    "name": "4.2.1 (SNAPSHOT)"
+   },
+   {
+    "id": "4.2.0",
+    "name": "4.2.0"
+   },
+   {
+    "id": "4.1.4-SNAPSHOT",
+    "name": "4.1.4 (SNAPSHOT)"
+   },
+   {
+    "id": "4.1.3",
+    "name": "4.1.3"
+   },
+   {
+    "id": "4.0.11-SNAPSHOT",
+    "name": "4.0.11 (SNAPSHOT)"
+   },
+   {
+    "id": "4.0.10",
+    "name": "4.0.10"
+   }
+  ]
+ },
+ "groupId": {
+  "type": "text",
+  "default": "com.example"
+ },
+ "artifactId": {
+  "type": "text",
+  "default": "demo"
+ },
+ "version": {
+  "type": "text",
+  "default": "0.0.1-SNAPSHOT"
+ },
+ "name": {
+  "type": "text"
+ },
+ "description": {
+  "type": "text"
+ },
+ "packageName": {
+  "type": "text",
+  "default": "com.example.demo"
+ },
+ "configurationFileFormat": {
+  "type": "single-select",
+  "default": "properties",
+  "values": [
+   {
+    "id": "properties",
+    "name": "Properties"
+   },
+   {
+    "id": "yaml",
+    "name": "YAML"
+   }
+  ]
+ }
+}

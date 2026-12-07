@@ -136,6 +136,9 @@ class CommandSweepFxTest {
         m.put("terminal.moveToEditor", shell + " when none is open (TerminalEditorTabFxTest moves a stand-in)");
         m.put("terminal.find", shell + "; its find bar is TerminalPanelFxTest's");
         m.put("help.checkForUpdates", "asks the release server over the network");
+        m.put(
+                "springBoot.newProject",
+                "asks start.spring.io over the network (SpringInitializrCoordinatorFxTest drives it on a stand-in)");
         String installs = "downloads and installs tools on this machine (npm install -g …), without asking";
         m.put("install.javaSupport", installs);
         m.put("install.pythonSupport", installs);

@@ -236,6 +236,15 @@ class MenuBarModelTest {
                 .orElseThrow()
                 .entries();
         assertEquals(export.indexOf("editor.exportPdf") + 2, export.indexOf("preview.exportPdf"), export.toString());
+        // The ways to start a project share one submenu.
+        assertEquals(
+                List.of("project.newFromTemplate", "maven.newProject", "springBoot.newProject"),
+                MenuBarModel.menus(false).get(0).submenus().stream()
+                        .filter(m -> "menubar.file.newProject".equals(m.titleKey()))
+                        .findFirst()
+                        .orElseThrow()
+                        .entries());
+        assertTrue(full.contains(MenuBarModel.submenu("menubar.file.newProject")), full.toString());
         List<String> simpleFile = MenuBarModel.menus(true).get(0).entries();
         assertFalse(
                 simpleFile.contains("editor.printSelection"), "the Simple menu keeps to the two whole-file entries");

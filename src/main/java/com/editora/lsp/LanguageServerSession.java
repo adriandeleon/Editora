@@ -1209,7 +1209,7 @@ final class LanguageServerSession implements LanguageClient {
                         // Preserve the wire order across the initialization boundary. A didChange arriving
                         // while this queue flushes must wait until every earlier open/change/close has been
                         // emitted, or its shadow can advance ahead of the server.
-                        toRun.forEach(p -> p.action().run());
+                        runFlushed(toRun);
                         initialized = true;
                         initializedOnce = true;
                         moveTo(Phase.READY);
@@ -2048,6 +2048,26 @@ final class LanguageServerSession implements LanguageClient {
         };
     }
 
+    /**
+     * Runs what queued while the server started, in order. One that throws is logged and its caller told it cannot
+     * run; the rest still run. One throwing action skipped every later one and, inside {@code initialize}'s
+     * {@code thenAccept}, marked a healthy server dead (LSP/DAP review 2026-12-06, L12).
+     */
+    private static void runFlushed(List<Pending> toRun) {
+        for (Pending p : toRun) {
+            try {
+                p.action().run();
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "A queued language server call failed; the others still run", e);
+                try {
+                    p.onUnavailable().run(); // a request waiting on it hears now, not never
+                } catch (RuntimeException again) {
+                    LOG.log(Level.FINE, "Could not fail the queued call", again);
+                }
+            }
+        }
+    }
+
     void attachForTest(LanguageServer testServer, ServerCapabilities caps) {
         this.server = testServer;
         this.capabilities = caps;
@@ -2058,7 +2078,7 @@ final class LanguageServerSession implements LanguageClient {
             foldersAnnounced = true; // as initialize would have
             toRun = new ArrayList<>(pending);
             pending.clear();
-            toRun.forEach(p -> p.action().run());
+            runFlushed(toRun);
             initialized = true;
             initializedOnce = true;
             moveTo(Phase.READY);

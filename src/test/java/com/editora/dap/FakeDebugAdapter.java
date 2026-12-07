@@ -319,6 +319,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
     /** When set, {@code setVariable} is answered with no {@code value}, as some adapters do. */
     public volatile boolean setVariableWithoutValue;
 
+    /** When set, every {@code threads} request is answered only when this completes (an adapter gone silent). */
+    public volatile CompletableFuture<Void> threadsGate;
+
     /** When set, every {@code evaluate} is answered only when this completes (a slow expression). */
     public volatile CompletableFuture<EvaluateResponse> evaluateGate;
 
@@ -1051,6 +1054,14 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (failure != null) {
                 return refused(failure);
             }
+            CompletableFuture<Void> gate = threadsGate;
+            if (gate != null) {
+                return gate.thenApply(v -> threadsAnswer());
+            }
+            return CompletableFuture.completedFuture(threadsAnswer());
+        }
+
+        private ThreadsResponse threadsAnswer() {
             List<org.eclipse.lsp4j.debug.Thread> all = new ArrayList<>();
             all.add(thread(mainThread, "main"));
             for (int id : runningThreads) {
@@ -1061,7 +1072,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             }
             ThreadsResponse response = new ThreadsResponse();
             response.setThreads(all.toArray(new org.eclipse.lsp4j.debug.Thread[0]));
-            return CompletableFuture.completedFuture(response);
+            return response;
         }
 
         private static org.eclipse.lsp4j.debug.Thread thread(int id, String name) {
