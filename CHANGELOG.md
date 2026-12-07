@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Claude Code CLI**: pick it as the provider in Settings → AI Actions and every action runs through the `claude`
   program you already signed in with `claude auth login`, no API key needed. It uses the AI Agent's Claude Code
   CLI path, runs with all of Claude Code's tools switched off, and the Test button checks the sign-in for free.
+
+- **Upgrade Spring Boot to its latest patch, after a look at the diff.** In a Spring Boot project's `pom.xml` the
+  parent's version says **Upgrade Spring Boot to 3.5.16…** when a newer patch release is out. Click it: the Spring
+  Boot server rewrites every Spring Boot version in the pom (with OpenRewrite) and the change opens as a diff with a
+  link to the release notes, applied only if you accept it.
+
 - **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
   `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
   with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
@@ -316,6 +322,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Live Collab: a guest knows who is there as soon as they join.** The host's list of who is in the session
+  could reach a guest before their side was ready and be lost, so the Live Collab window showed nobody and **Follow**
+  stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the

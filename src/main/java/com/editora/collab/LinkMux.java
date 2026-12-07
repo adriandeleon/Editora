@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>A frame that cannot be routed closes the connection: the other side is not speaking the protocol.
  * </ul>
  *
- * <p>Single-threaded: driven from the thread the connection delivers on.
+ * <p>Single-threaded: driven from the thread the connection delivers on. Nothing is read until {@link #start}.
  */
 public final class LinkMux {
 
@@ -40,10 +40,20 @@ public final class LinkMux {
     private final List<Runnable> onClose = new ArrayList<>();
     private boolean closed;
 
+    /** Wraps {@code link}; nothing is read from it until {@link #start}. */
     public LinkMux(CollabLink link) {
         this.link = link;
-        link.onReceive(this::receive);
         link.onClose(this::closed);
+    }
+
+    /**
+     * Starts reading, once {@link #onSession}, {@link #onUnknown} and {@link #onPart} are set. A link hands over what
+     * arrived before anyone listened as soon as a receiver is set — the host says who is here the moment a guest
+     * joins, which can come before the guest's share is built — so reading from the constructor dropped those frames
+     * on handlers not yet set.
+     */
+    public void start() {
+        link.onReceive(this::receive);
     }
 
     /** The connection underneath. */

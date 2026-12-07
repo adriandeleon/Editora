@@ -11,13 +11,15 @@ import com.editora.lsp.SpringBootLenses;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The code lenses each open file shows, in two layers drawn together: the code-lens request's last answer, and the
- * Spring Boot server's live notes ({@code sts/highlight}), which arrive on their own and each replace the file's
- * notes. Keyed by the file's absolute, normalized path. FX thread.
+ * The code lenses each open file shows, in three layers drawn together: the code-lens request's last answer, the
+ * Spring Boot server's upgrade offer on a pom ({@link LspSpringBoot}), and its live notes ({@code sts/highlight}),
+ * which arrive on their own and each replace the file's notes. Keyed by the file's absolute, normalized path. FX
+ * thread.
  */
 final class CodeLensLayers {
 
     private final Map<Path, List<EditorBuffer.CodeLens>> requested = new HashMap<>();
+    private final Map<Path, List<EditorBuffer.CodeLens>> offers = new HashMap<>();
     private final Map<Path, List<EditorBuffer.CodeLens>> live = new HashMap<>();
 
     /** The key {@code file} is kept under. */
@@ -35,6 +37,15 @@ final class CodeLensLayers {
             live.remove(key(file));
         } else {
             live.put(key(file), List.copyOf(notes));
+        }
+    }
+
+    /** Replaces {@code file}'s offered lenses (none takes them away). */
+    void setOffers(Path file, List<EditorBuffer.CodeLens> lenses) {
+        if (lenses.isEmpty()) {
+            offers.remove(key(file));
+        } else {
+            offers.put(key(file), List.copyOf(lenses));
         }
     }
 
@@ -58,16 +69,16 @@ final class CodeLensLayers {
                 requested.put(k, lenses);
             }
         }
+        List<EditorBuffer.CodeLens> offered = k == null ? null : offers.get(k);
         List<EditorBuffer.CodeLens> notes = k == null ? null : live.get(k);
-        if (notes == null && lenses == null) {
+        if (notes == null && offered == null && lenses == null) {
             return null;
         }
         List<EditorBuffer.CodeLens> all = new ArrayList<>();
-        if (lenses != null) {
-            all.addAll(lenses);
-        }
-        if (notes != null) {
-            all.addAll(notes);
+        for (List<EditorBuffer.CodeLens> layer : java.util.Arrays.asList(lenses, offered, notes)) {
+            if (layer != null) {
+                all.addAll(layer);
+            }
         }
         return all;
     }
@@ -75,6 +86,7 @@ final class CodeLensLayers {
     /** {@code file} closed: its lenses and live notes go with it. */
     void forget(Path file) {
         requested.remove(key(file));
+        offers.remove(key(file));
         live.remove(key(file));
     }
 }
