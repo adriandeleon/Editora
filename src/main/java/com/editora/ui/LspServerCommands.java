@@ -181,6 +181,26 @@ final class LspServerCommands {
         return all;
     }
 
+    /**
+     * Whether {@code argv}'s program is there: an executable file for a path, or a bare name the augmented PATH
+     * resolves ({@code DoctorProbes.resolvedPath}'s rule, looked at now rather than remembered). Off the FX thread.
+     */
+    static boolean resolves(List<String> argv) {
+        if (argv.isEmpty() || argv.get(0).isBlank()) {
+            return false;
+        }
+        String exe = argv.get(0);
+        if (exe.indexOf('/') >= 0 || exe.indexOf('\\') >= 0) {
+            try {
+                Path file = Path.of(exe);
+                return java.nio.file.Files.isRegularFile(file) && java.nio.file.Files.isExecutable(file);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+        return !ProcessRunner.resolveExecutable(argv).get(0).equals(exe);
+    }
+
     /** Known server ids in Settings-page order (read by the Doctor screen's check catalog). */
     static List<String> serverIds() {
         return List.of(SERVER_IDS);
