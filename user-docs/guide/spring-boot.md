@@ -42,8 +42,8 @@ project generator. The form asks for:
 folder and opens it in its own window. A Java project opens on its application
 class, with a **Spring Boot** run configuration that builds the project with
 its own Maven or Gradle wrapper first. A Kotlin or Groovy project opens on its
-build file, with no run configuration: run it with **Debug via Build Tool**
-(`spring-boot:run` or `bootRun`). **Create** stays disabled while the folder
+build file, with no run configuration, and the status bar says how to run it:
+with **Debug via Build Tool** (`spring-boot:run` or `bootRun`). **Create** stays disabled while the folder
 holds something, and never replaces a file or folder that appears there in the
 meantime.
 
@@ -78,7 +78,9 @@ A file goes to the Spring Boot server when both of these hold:
   `build.gradle.kts` in its folder or a folder above it (up to the
   repository's root) uses Spring Boot as its parent, its BOM, a starter or its
   Gradle plugin. A module whose Spring Boot parent is declared by the build
-  above it counts.
+  above it counts, and so does a Gradle build that takes Spring Boot from a
+  version catalog (`alias(libs.plugins.spring.boot)` or
+  `libs.spring.boot.starter.web`, from `gradle/libs.versions.toml`).
 
 A file of the same name in a Quarkus, Micronaut or plain Java project stays
 where it was: `.properties` with highlighting only, `.yml` on the YAML server.
@@ -232,7 +234,8 @@ Terminal tab or on a deployment is not connected.
 **Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
 Boot server sees it. Its button is on the right-hand stripe when the window's
 project is a Spring Boot project (its own `pom.xml` or Gradle build uses Spring
-Boot), and nowhere else.
+Boot, or, for a multi-module build, one of its modules' does), and nowhere
+else.
 
 - The **project**, its **packages**, and in each the groups the server finds:
   **Request Mappings**, **Configuration classes**, **Controllers**,
@@ -250,11 +253,15 @@ Boot), and nowhere else.
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh**, or **Spring Boot: Refresh Structure** (`springBoot.refresh`),
-  asks the server again after you change the code.
+  asks the server again. You rarely need it: when you save a Java file the
+  window asks again by itself, keeping the tree as you left it (folding,
+  selection, scroll) until the new structure comes.
 
 The window shows the project of the file you have open (a module, in a
 multi-module build), else the window's project. It starts the Spring Boot
-server for the project when it is not running yet. When it cannot, it says
+server for the project when it is not running yet. In a multi-module build one
+server, on the build's root, serves every module: the tool window, the modules'
+configuration files and their Java files all talk to it. When it cannot, it says
 why: the project isn't a Spring Boot project, the server is switched off or not
 installed (with **Install**), or the folder isn't trusted.
 

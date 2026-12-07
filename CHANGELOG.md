@@ -349,6 +349,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **New Spring Boot Project** never deletes a file that appears at its target after the form checked it.
   - **Multi-root.** A second project in the window gets its own Spring Boot server.
 
+- **Spring Boot in multi-module and Gradle builds.**
+  - **One server per build.** A module's `application.properties`, its Java files and the tool window now share
+    one Spring Boot server on the build's root, which models every module. Before, a module's configuration file
+    started a second server, whose live data the Java files' notes never saw.
+  - **Aggregators.** A reactor or Gradle build whose own build file only lists its modules gets the Spring Boot
+    tool window when a module is a Spring Boot app.
+  - **Version catalogs.** A Gradle build that takes Spring Boot from `libs.versions.toml`
+    (`alias(libs.plugins.spring.boot)`, `libs.spring.boot.starter.web`) counts as Spring Boot, and its actuator
+    starter is seen.
+  - **Kotlin and Groovy projects** from New Spring Boot Project say in the status bar how to run them (Debug via
+    Build Tool), since only a Java project gets a run configuration.
+  - **Saving** no longer folds the Spring Boot tool window back to "Loading…": it keeps the tree, its folding,
+    selection and scroll until the new structure comes. A burst of index updates asks once, and an update of
+    another project no longer re-asks the window's Project Map.
+
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
   a second window, and closing that floated it straight back out. The button now docks it, and the redock from the
