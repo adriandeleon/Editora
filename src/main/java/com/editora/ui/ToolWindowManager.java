@@ -336,6 +336,14 @@ public class ToolWindowManager {
         this.stateListener = listener;
     }
 
+    /** Told when a tool window floats out into its own stage (true) or comes back to its side (false). */
+    private BiConsumer<ToolWindow, Boolean> floatingListener = (tw, floating) -> {};
+
+    /** Registers the observer of {@link #toggleFloating}: the AI Agent's own header button says which way it goes. */
+    public void setFloatingListener(@Nullable BiConsumer<ToolWindow, Boolean> listener) {
+        this.floatingListener = listener == null ? (tw, floating) -> {} : listener;
+    }
+
     /** Registers a tool window that defaults to hidden (no stripe button until the user enables it),
      *  unless a saved visibility preference says otherwise. */
     public void register(ToolWindow tw, boolean defaultVisible) {
@@ -995,6 +1003,19 @@ public class ToolWindowManager {
         }
     }
 
+    /**
+     * Opens {@code tw} on its side, also when it was last left floating: a floating one comes back to its side, and
+     * the next plain open docks it too. For a window that has a detached form of its own (the AI Agent's) and is
+     * redocking from it — reopening it "as it was last left" would float it straight out again.
+     */
+    public void openDocked(ToolWindow tw, boolean focus) {
+        if (isFloating(tw)) {
+            dockBack(tw);
+        }
+        rememberPresentation(tw, MODE_DOCKED);
+        openRemembered(tw, focus, true);
+    }
+
     /** Re-focuses an already-open window, including bringing its detached stage back to the front. */
     private void focus(ToolWindow tw) {
         Stage floating = floatingStages.get(tw);
@@ -1251,6 +1272,7 @@ public class ToolWindowManager {
         if (panels.get(tw) instanceof ToolWindowPanel p) {
             p.setFloating(floating);
         }
+        floatingListener.accept(tw, floating);
     }
 
     /** The tool windows open on a side, in stacking order (the live list — mutated by open/close). */
@@ -1730,6 +1752,7 @@ public class ToolWindowManager {
             detachPanelFrom(stage);
             stage.close();
             panels.remove(tw);
+            floatingListener.accept(tw, false);
             afterClosed(tw);
             return;
         }

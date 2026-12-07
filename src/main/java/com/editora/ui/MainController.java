@@ -1491,6 +1491,11 @@ public class MainController implements McpBridge {
                 agentToolWindow, false); // stripe off by default; shown via tool.agent / Settings → AI Agent
         toolWindows.setAvailable(agentToolWindow, agentCoordinator.isEnabled());
         updateBufferToolWindows(); // hide buffer-only windows until there's an actionable buffer (no Welcome flash)
+        toolWindows.setFloatingListener((tw, floating) -> {
+            if (tw == agentToolWindow) {
+                agentCoordinator.toolWindowFloatingChanged();
+            }
+        });
         toolWindows.setStateListener((tw, opened) -> {
             agentLayout.toolWindowChanged(tw, opened);
             if (tw == searchToolWindow) {

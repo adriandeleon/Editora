@@ -153,6 +153,25 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Closes (undocks) the AI Agent tool window — used when popping the panel out into its own window. */
         void closeToolWindow();
 
+        /**
+         * Whether the AI Agent tool window floats in the tool-window manager's own stage (View: Float Tool Window,
+         * or restored floating) rather than in this coordinator's detached window.
+         */
+        default boolean toolWindowFloating() {
+            return false;
+        }
+
+        /** Puts the AI Agent tool window back on its side from the tool-window manager's floating stage. */
+        default void dockToolWindow() {}
+
+        /**
+         * Opens the AI Agent tool window docked on its side, whatever presentation it was last left in: the redock
+         * from the detached window, which a remembered "floating" must not send straight back out.
+         */
+        default void openToolWindowDocked(boolean focus) {
+            openToolWindow(focus);
+        }
+
         /** Shows/hides the AI Agent stripe button (hidden while the panel is detached into its own window). */
         void setToolWindowAvailable(boolean available);
 
@@ -387,12 +406,30 @@ final class AgentCoordinator implements AcpClient.Host {
         return detachedStage != null;
     }
 
-    /** The detach button toggles: dock ⇢ pop out; floating ⇢ dock (closing the window redocks via onHidden). */
-    private void toggleDetach() {
+    /**
+     * The detach button toggles: dock ⇢ pop out; floating ⇢ dock (closing the window redocks via onHidden). Floating
+     * in the tool-window manager's own stage counts as floating too: the button docks it, rather than popping the
+     * panel out into a second kind of window that then reopened floating, with no way back to the dock.
+     */
+    void toggleDetach() {
         if (detachedStage != null) {
             detachedStage.hide(); // → setOnHidden → redock
+        } else if (ops.toolWindowFloating()) {
+            ops.dockToolWindow();
+            refreshDetached();
         } else {
             detach();
+        }
+    }
+
+    /** The tool window floated out or came back (the manager's own float): the detach button says which way it goes. */
+    void toolWindowFloatingChanged() {
+        refreshDetached();
+    }
+
+    private void refreshDetached() {
+        if (panel != null) {
+            panel.setDetached(detachedStage != null || ops.toolWindowFloating());
         }
     }
 
@@ -443,7 +480,8 @@ final class AgentCoordinator implements AcpClient.Host {
         boolean redock = isEnabled() && owner != null && owner.isShowing();
         ops.setToolWindowAvailable(redock);
         if (redock) {
-            ops.openToolWindow(true); // re-dock (ToolWindowPanel re-parents the panel) + focus
+            // Docked, whatever it was last left as: a remembered "floating" would float it straight back out.
+            ops.openToolWindowDocked(true); // re-dock (ToolWindowPanel re-parents the panel) + focus
         }
     }
 

@@ -1054,6 +1054,7 @@ class AgentCoordinatorSessionFxTest {
             assertNull(FxTestSupport.callOnFx(rig.panel::getScene));
             assertEquals(List.of(false, false), rig.ops.available);
             assertEquals(List.of(), rig.ops.opened);
+            assertEquals(List.of(), rig.ops.openedDocked);
         }
     }
 
@@ -1077,17 +1078,42 @@ class AgentCoordinatorSessionFxTest {
                 FxTestSupport.runOnFx(floating::hide); // the user closes the floating window
                 assertFalse(rig.coordinator.isDetached());
                 assertEquals(List.of(false, true), rig.ops.available);
-                assertEquals(List.of(true), rig.ops.opened, "re-docked, with the focus");
+                // Docked whatever it was last left as: a plain open would float it out again when the tool window
+                // was last left floating in the manager's own stage, with no way back to the dock.
+                assertEquals(List.of(true), rig.ops.openedDocked, "re-docked, with the focus");
+                assertEquals(List.of(), rig.ops.opened);
 
                 // Detached again, but the feature is switched off before it comes back: it stays out of the dock.
                 FxTestSupport.runOnFx(detach::fire);
                 rig.host.settings.setAgentSupport(false);
                 FxTestSupport.runOnFx(detach::fire);
                 assertEquals(List.of(false, true, false, false), rig.ops.available);
-                assertEquals(List.of(true), rig.ops.opened);
+                assertEquals(List.of(true), rig.ops.openedDocked);
             } finally {
                 FxTestSupport.runOnFx(main::hide);
             }
+        }
+    }
+
+    /**
+     * Floated by the tool-window manager (View: Float Tool Window, or restored floating), the panel's own detach
+     * button docks it. It used to pop the panel out into a second window, whose redock floated it straight back out.
+     */
+    @Test
+    void theDetachButtonDocksAToolWindowFloatingInTheManagersStage(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "ok")) {
+            Button detach = FxTestSupport.field(rig.panel, "detachButton");
+            rig.ops.floating = true;
+            FxTestSupport.runOnFx(rig.coordinator::toolWindowFloatingChanged);
+            assertTrue(FxTestSupport.<Boolean>field(rig.panel, "detached"), "the button offers to dock");
+
+            FxTestSupport.runOnFx(detach::fire);
+
+            assertEquals(1, rig.ops.docks.get());
+            assertFalse(rig.coordinator.isDetached(), "no second window of its own");
+            assertEquals(0, rig.ops.closed.get());
+            assertEquals(List.of(), rig.ops.available);
+            assertFalse(FxTestSupport.<Boolean>field(rig.panel, "detached"), "docked: the button offers to pop out");
         }
     }
 
@@ -1262,6 +1288,12 @@ class AgentCoordinatorSessionFxTest {
         final AtomicInteger treeRefreshes = new AtomicInteger();
         final List<Boolean> available = new CopyOnWriteArrayList<>();
         final List<Boolean> opened = new CopyOnWriteArrayList<>();
+        /** Opens that asked for the dock whatever the window was last left as (the redock from the own window). */
+        final List<Boolean> openedDocked = new CopyOnWriteArrayList<>();
+        /** Whether the tool window floats in the manager's own stage; how often it was docked from there. */
+        volatile boolean floating;
+
+        final AtomicInteger docks = new AtomicInteger();
         final List<Path> openedPaths = new CopyOnWriteArrayList<>();
         final List<Path> backgroundOpened = new CopyOnWriteArrayList<>();
         final List<Path> reloaded = new CopyOnWriteArrayList<>();
@@ -1303,6 +1335,22 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public void openToolWindow(boolean focus) {
             opened.add(focus);
+        }
+
+        @Override
+        public void openToolWindowDocked(boolean focus) {
+            openedDocked.add(focus);
+        }
+
+        @Override
+        public boolean toolWindowFloating() {
+            return floating;
+        }
+
+        @Override
+        public void dockToolWindow() {
+            floating = false;
+            docks.incrementAndGet();
         }
 
         @Override
