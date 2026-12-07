@@ -312,6 +312,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Editora starts about 60 ms sooner.** Since 0.23.0 each launch unpacked a small native library (JNA's, used for
   the system keychain and the terminal) into a temp folder and loaded it from there, while the window was being set
   up; macOS checks a library that new before it may load. The packages now carry it beside the app.
+- **macOS: the window builds about 45 ms sooner.** The menu bar no longer measures its rows for a shortcut column
+  that the macOS menu bar does not have, and no longer re-checks every menu item once per build tool while the
+  window is set up. The window appears about 20 ms sooner; the file's first frame is unchanged.
 - **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
   then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
   un-maximizing it still brings back the size it had before.
