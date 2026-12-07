@@ -79,7 +79,7 @@ class StyleColourGuardTest {
                         + "|literal|unused|mutual|preview-missing|needs-push|bell|lost|restart|untrusted|about-update"
                         + "|version-major|encoding-assumed|pr-review-notice|body-note|forced|encryption-pill-amber"
                         + "|doctor-remote-note|ink-probe-amber"
-                        // a feature still in Alpha (Settings → Plugins): early, not stable yet
+                        // a feature still in Alpha (Settings → GitLab, Vim mode): early, not stable yet
                         + "|alpha-pill"
                         // the AI Agent waits on the user (a permission request, a key to set up), or a prompt
                         // waits to be sent: blocked or not sent yet

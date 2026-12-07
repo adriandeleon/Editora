@@ -263,6 +263,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
+  the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
+  keep working across releases.
+
 - **Typing no longer lays out the whole window.** The status bar's Ln/Col segment asked every pane up to the
   window's root for a layout pass on each key, and its width changed with most of them, moving the segments to its
   right. It now keeps its width while the number of digits stays the same and lays out only itself
