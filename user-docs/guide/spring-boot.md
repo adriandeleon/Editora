@@ -39,10 +39,13 @@ project generator. The form asks for:
   picked is dropped when you change to a version it does not support.
 
 **Create** downloads the project from start.spring.io, unpacks it into the
-folder and opens it in its own window, on its application class, with a
-**Spring Boot** run configuration that builds the project with its own Maven or
-Gradle wrapper first. **Create** stays disabled while the folder holds
-something.
+folder and opens it in its own window. A Java project opens on its application
+class, with a **Spring Boot** run configuration that builds the project with
+its own Maven or Gradle wrapper first. A Kotlin or Groovy project opens on its
+build file, with no run configuration: run it with **Debug via Build Tool**
+(`spring-boot:run` or `bootRun`). **Create** stays disabled while the folder
+holds something, and never replaces a file or folder that appears there in the
+meantime.
 
 What you choose is sent to start.spring.io, which makes the project; the form
 says so. Without a connection to start.spring.io the command says it cannot
@@ -168,11 +171,14 @@ Plugin Versions…** lists what is newer.
 
 A **Spring Boot app** run configuration runs a Spring Boot application's `main`
 the way a Java main class configuration does: Run, Debug, the toolbar's
-chooser, before-launch steps and deployments all work the same way. It adds:
+chooser, before-launch steps and deployments all work the same way. Live data
+(below) comes with Run and Rerun; an app started with Debug runs with the same
+options but is not connected. It adds:
 
 - **Profiles**: the profiles to activate, such as `dev, local`. They're passed
-  as `--spring.profiles.active=dev,local`, ahead of the program arguments, so
-  an argument of your own can still override them. Blank runs the default
+  as `--spring.profiles.active=dev,local`, ahead of the program arguments. A
+  `--spring.profiles.active=…` of your own in the program arguments adds its
+  profiles to these: Spring Boot joins the two. Blank runs the default
   profile.
 - **Live data on**: the app starts with JMX enabled and its actuator endpoints
   readable over JMX (not over HTTP), named for its project. That is what lets
@@ -185,8 +191,8 @@ chooser, before-launch steps and deployments all work the same way. It adds:
 Run Configurations window, choose **Spring Boot app** as the type.
 
 Live data needs the actuator (`spring-boot-starter-actuator`) in the project's
-build. Without it the app runs as usual, and the status line says there will be
-no live data.
+build. Without it the app runs as usual, and the Running app tab finds no live
+data for it.
 
 ### The running app's live data
 
@@ -224,8 +230,9 @@ Terminal tab or on a deployment is not connected.
 ## The Spring Boot tool window
 
 **Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
-Boot server sees it. Its button is on the right-hand stripe in a Spring Boot
-project, and nowhere else.
+Boot server sees it. Its button is on the right-hand stripe when the window's
+project is a Spring Boot project (its own `pom.xml` or Gradle build uses Spring
+Boot), and nowhere else.
 
 - The **project**, its **packages**, and in each the groups the server finds:
   **Request Mappings**, **Configuration classes**, **Controllers**,
@@ -237,8 +244,9 @@ project, and nowhere else.
   (the toolbar button, or the row's context menu) adds a request for it to the
   [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
   a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
-  port is the project's `server.port` in `application.properties` or
-  `application.yml` (8080 when neither sets one). A `POST`, `PUT` or `PATCH`
+  port is the project's `server.port` in `application.properties`,
+  `application.yml` or `application.yaml` (8080 when none sets one; a
+  profile's file and a `--server.port` argument are not read). A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh**, or **Spring Boot: Refresh Structure** (`springBoot.refresh`),
