@@ -140,7 +140,7 @@ jobs:
         timeout-minutes: 8
         run: |
           java scripts/ci/ShardTests.java alone > target/alone-includes.txt
-          ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.includesFile=target/alone-includes.txt -Dperf.budget.jfr=target/surefire-reports/jfr test
+          ./mvnw -B --no-transfer-progress -Dspotless.check.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.includesFile=target/alone-includes.txt test
 
       - name: Thread dumps of a hung test run
         if: always()
