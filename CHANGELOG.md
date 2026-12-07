@@ -317,6 +317,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Live Collab: a guest knows who is there as soon as they join.** The host's list of who is in the session
+  could reach a guest before their side was ready and be lost, so the Live Collab window showed nobody and **Follow**
+  stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the

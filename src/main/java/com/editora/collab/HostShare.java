@@ -258,6 +258,7 @@ public final class HostShare {
         mux.onSession(m -> session(g, m));
         mux.onUnknown((doc, frame) -> comingBack(g, doc, frame));
         mux.onClose(() -> left(g));
+        mux.start();
         peopleChanged();
     }
 
