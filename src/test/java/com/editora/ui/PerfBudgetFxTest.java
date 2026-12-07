@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.lang.management.ManagementFactory;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -205,7 +207,10 @@ class PerfBudgetFxTest {
         OnFx.pulses(90); // ~1.5 s: the debounced work of the last keys lands inside the window
         double framesPerKey = frames.get() / (double) keys;
         double pulsesPerKey = pulses.get() / (double) keys;
-        double allocKbPerKey = (fxAllocated() - alloc0) / 1024.0 / keys;
+        long allocated = fxAllocated() - alloc0;
+        // Not the editor's work: the headless platform's copy of each rendered frame to its screen (pixelCopyKb).
+        double copyKbPerKey = rendered.get() * pixelCopyKbPerFrame() / keys;
+        double allocKbPerKey = allocated / 1024.0 / keys - copyKbPerKey;
         double rootLayoutsPerKey = rootLayouts.get() / (double) keys;
         stopJfr(jfr, label);
         FxTestSupport.runOnFx(b::markClean); // so closing it later asks nothing
@@ -215,6 +220,7 @@ class PerfBudgetFxTest {
         // Pulses are reported, not budgeted: the caret blink keeps a focused editor pulsing at the display rate.
         report(label + ".pulses_per_key", pulsesPerKey, Double.NaN);
         report(label + ".fx_alloc_kb_per_key", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
+        report(label + ".headless_pixel_copy_kb_per_key", copyKbPerKey, Double.NaN);
         report(label + ".root_layouts_per_key", rootLayoutsPerKey, TYPING_ROOT_LAYOUTS_PER_KEY);
         assertWithin("frames with a scene change per keystroke", framesPerKey, TYPING_FRAMES_PER_KEY);
         assertWithin(
@@ -239,7 +245,9 @@ class PerfBudgetFxTest {
         // Per 10 s of the clock, not of pulses: the caret blinks on the clock, and a slow runner's pulses run late.
         double per10s = 10e9 / (System.nanoTime() - t0);
         double framesPer10s = frames.get() * per10s;
-        report("idle.fx_alloc_mb_per_10s", (fxAllocated() - alloc0) / 1048576.0 * per10s, Double.NaN);
+        double allocatedMb = (fxAllocated() - alloc0) / 1048576.0; // before the copy is measured: it allocates
+        double copyMb = rendered.get() * pixelCopyKbPerFrame() / 1024.0;
+        report("idle.fx_alloc_mb_per_10s", (allocatedMb - copyMb) * per10s, Double.NaN);
         report("idle.frames_per_10s", framesPer10s, IDLE_FRAMES_PER_10S);
         report("idle.rendered_frames_per_10s", rendered.get() * per10s, Double.NaN);
         // Pulses are reported, not budgeted: RichTextFX's caret blink keeps a focused CodeArea pulsing at the
@@ -442,10 +450,15 @@ class PerfBudgetFxTest {
     }
 
     /** Live heap after a full GC, in MB. */
+    /**
+     * The live heap: read straight after a collection. Read after pulses instead, it counted the garbage of the
+     * frames they rendered, which on a JVM running the headless platform's pixel copy unoptimised is 37-40 MB a frame
+     * ({@code PerfBudgetFxTest.pixelCopyKbPerFrame}).
+     */
     private static double liveMb() throws Exception {
         for (int i = 0; i < 5; i++) {
-            System.gc();
             OnFx.pulses(10);
+            System.gc();
         }
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed() / 1048576.0;
     }
@@ -623,6 +636,63 @@ class PerfBudgetFxTest {
             }
         });
         return n;
+    }
+
+    /**
+     * KB that JavaFX's headless platform allocates on the FX thread to copy one rendered frame of this window to its
+     * screen, measured now, to take out of what the FX thread allocated. {@code HeadlessWindow.blit} calls
+     * {@code ByteBuffer.asIntBuffer()} once per pixel: C2 optimises that away and it costs nothing, but a JVM whose
+     * C2 has not compiled the method (or gave up on it) runs it allocating about 48 bytes a pixel, 37-40 MB a frame.
+     * PR #2109's CI shard 1 met such a JVM and measured 41 MB per keystroke for typing it did not change; running
+     * the method in the interpreter ({@code -XX:CompileCommand=exclude,com/sun/glass/ui/headless/HeadlessWindow.blit})
+     * reproduces it. The copy is the test platform's, not the editor's, so it is not part of the budget. Measured
+     * with the same method in the same JVM, after the window it corrects for: 0 elsewhere than the headless platform.
+     */
+    private double pixelCopyKbPerFrame() throws Exception {
+        Scene scene = FxTestSupport.callOnFx(() -> tabPane().getScene());
+        return FxTestSupport.callOnFx(() -> {
+            Window window = scene.getWindow();
+            int width = (int) Math.round(scene.getWidth() * window.getRenderScaleX());
+            int height = (int) Math.round(scene.getHeight() * window.getRenderScaleY());
+            // This window's own: the copy is of a whole frame, one call, as the platform's is. A smaller copy of
+            // its own can run in another compiled state than the platform's long loop (measured: interpreted at
+            // 48 bytes a pixel while the frames cost nothing).
+            Object headless = null;
+            for (Object w : (List<?>) Class.forName("com.sun.glass.ui.Window")
+                    .getMethod("getWindows")
+                    .invoke(null)) {
+                if (!w.getClass().getName().equals("com.sun.glass.ui.headless.HeadlessWindow")) {
+                    continue;
+                }
+                Object view = w.getClass().getMethod("getView").invoke(w);
+                if (view != null
+                        && (int) view.getClass().getMethod("getWidth").invoke(view) == width
+                        && (int) view.getClass().getMethod("getHeight").invoke(view) == height) {
+                    headless = w;
+                    break;
+                }
+            }
+            if (headless == null) {
+                return 0.0; // a real platform: the frame goes to the screen without a copy on this thread
+            }
+            Object app = Class.forName("com.sun.glass.ui.Application")
+                    .getMethod("GetApplication")
+                    .invoke(null);
+            Object pixels = app.getClass()
+                    .getMethod("createPixels", int.class, int.class, IntBuffer.class)
+                    .invoke(app, width, height, IntBuffer.allocate(width * height));
+            Method blit = headless.getClass().getDeclaredMethod("blit", Class.forName("com.sun.glass.ui.Pixels"));
+            blit.setAccessible(true);
+            blit.invoke(headless, pixels); // its next frame draws over it
+            ThreadMXBean mx = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+            long id = Thread.currentThread().threadId();
+            int calls = 3;
+            long a0 = mx.getThreadAllocatedBytes(id);
+            for (int i = 0; i < calls; i++) {
+                blit.invoke(headless, pixels);
+            }
+            return (mx.getThreadAllocatedBytes(id) - a0) / 1024.0 / calls;
+        });
     }
 
     private static long fxAllocated() throws Exception {
