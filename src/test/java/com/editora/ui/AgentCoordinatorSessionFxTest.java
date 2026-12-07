@@ -773,7 +773,7 @@ class AgentCoordinatorSessionFxTest {
                             .map(AcpAgentRegistry.AgentDef::displayName)
                             .toList(),
                     rig.pickerRows());
-            rig.choose(1); // Gemini CLI
+            rig.choose(2); // Gemini CLI
 
             assertEquals("gemini", rig.host.settings.getAgentClient());
             assertEquals(1, rig.host.saves.get());

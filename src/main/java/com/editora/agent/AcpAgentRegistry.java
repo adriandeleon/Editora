@@ -21,6 +21,11 @@ public final class AcpAgentRegistry {
     /** A known ACP agent: its stable id, display name, and default stdio launch command. */
     public enum AgentDef {
         CLAUDE("claude", "Claude Code", "claude-code-acp"),
+        /**
+         * The official {@code claude} program driven over stream-json ({@code com.editora.claudecli}): it runs inside the
+         * editor like the Editora Agent, and its command is the program's, which the CLI's own sign-in bills.
+         */
+        CLAUDE_CLI("claude-cli", "Claude Code CLI (your Claude plan)", "claude"),
         GEMINI("gemini", "Gemini CLI", "gemini --acp"),
         COPILOT("copilot", "GitHub Copilot CLI", "copilot --acp"),
         CODEX("codex", "Codex CLI", "codex-acp"),
@@ -52,9 +57,17 @@ public final class AcpAgentRegistry {
             return defaultCommand;
         }
 
-        /** Whether the agent runs inside the editor rather than as a command. */
+        /** Whether the agent is Editora's own, which runs inside the editor rather than as a command. */
         public boolean inProcess() {
             return this == EDITORA;
+        }
+
+        /**
+         * Whether the agent is the Claude Code CLI behind Editora's own ACP adapter: its command is the {@code claude}
+         * program, not an ACP server.
+         */
+        public boolean claudeCli() {
+            return this == CLAUDE_CLI;
         }
     }
 

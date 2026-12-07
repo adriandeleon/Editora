@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 205;
+    public static final int SCHEMA_VERSION = 206;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -834,6 +834,8 @@ public class Settings {
     private String qwenAgentCommand = "";
     private String opencodeAgentCommand = "";
     private String lmstudioAgentCommand = "";
+    /** The Claude Code CLI agent's program (and any arguments before Editora's): "" finds {@code claude}. */
+    private String claudeCliAgentCommand = "";
     /** The persisted active ACP agent client id (blank = "claude" via AcpAgentRegistry.from). Mirrors aiProvider. */
     private String agentClient = "";
     /** Prefix each agent prompt with a one-line "Context: &lt;path&gt;, cursor at line N[, selected:
@@ -2025,6 +2027,14 @@ public class Settings {
 
     public void setOpencodeAgentCommand(String v) {
         this.opencodeAgentCommand = v;
+    }
+
+    public String getClaudeCliAgentCommand() {
+        return claudeCliAgentCommand == null ? "" : claudeCliAgentCommand;
+    }
+
+    public void setClaudeCliAgentCommand(String value) {
+        claudeCliAgentCommand = value;
     }
 
     public String getLmstudioAgentCommand() {
