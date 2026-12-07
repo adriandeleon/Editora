@@ -153,10 +153,15 @@ class MapCardCostFxTest {
         }
     }
 
+    /**
+     * The live heap: read straight after a collection. Read after pulses instead, it counted the garbage of the
+     * frames they rendered, which on a JVM running the headless platform's pixel copy unoptimised is 37-40 MB a frame
+     * ({@code PerfBudgetFxTest.pixelCopyKbPerFrame}).
+     */
     private static double liveMb() throws Exception {
         for (int i = 0; i < 5; i++) {
-            System.gc();
             OnFx.pulses(10);
+            System.gc();
         }
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed() / 1048576.0;
     }

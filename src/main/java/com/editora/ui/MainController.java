@@ -1329,6 +1329,8 @@ public class MainController implements McpBridge {
         // Before an agent turn first changes an open file, File History keeps it as it was, named for the turn.
         diffCoordinator.setAgentReviewed(agentChanges::markReviewed); // a review opened: what you have seen
         diffCoordinator.setLaterTurns(agentChanges::laterTurnsTouching); // what a revert of an older turn takes too
+        diffCoordinator.setScopeSources( // the review scope switch's Last turn and Since review
+                () -> agentChanges.turns().stream().findFirst().orElse(null), agentChanges::sinceReview);
         agentReview(); // follows the agents' writes from the start, for the gutter's agent marks
         agentChanges.setOnFirstWrite((turn, file, text) -> {
             String label = tr("agent.changes.historyLabel", AgentChangeSets.name(turn));

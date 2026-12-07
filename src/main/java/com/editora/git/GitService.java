@@ -1135,6 +1135,42 @@ public final class GitService {
         return new ReviewRefs(branch, defaultBranch, refs);
     }
 
+    /**
+     * Where the current branch left the repository's default branch ({@link ReviewRefs#defaultBranch}): that
+     * branch's name and the commit {@code git merge-base HEAD <it>} names, which is what a pull request of this
+     * branch would be compared with.
+     */
+    public record ForkPoint(String base, String commit) {}
+
+    /** {@link ForkPoint} of the repository holding {@code folder}, on the FX thread; null when there is none. */
+    public void forkPoint(Path folder, Consumer<@Nullable ForkPoint> onResult) {
+        boolean queued = submit(exec, () -> {
+            ForkPoint result = forkPointNow(folder);
+            Platform.runLater(() -> onResult.accept(result));
+        });
+        if (!queued) {
+            Platform.runLater(() -> onResult.accept(null));
+        }
+    }
+
+    /**
+     * {@link #forkPoint} on the calling thread (a lane): null outside a repository, with no default branch, on the
+     * default branch itself, or when the two have no commit in common.
+     */
+    @Nullable
+    ForkPoint forkPointNow(@Nullable Path folder) {
+        ReviewRefs refs = reviewRefsNow(folder);
+        String base = refs.defaultBranch();
+        if (folder == null || base == null || base.equals(refs.branch()) || !GitSafety.isSafeRevision(base)) {
+            return null;
+        }
+        List<String> args = new ArrayList<>(List.of("merge-base"));
+        args.addAll(GitSafety.revisionArgs(endOfOptions(folder), new String[] {"HEAD", base}));
+        ProcessRunner.Result found = git(folder, QUICK, args.toArray(String[]::new));
+        String commit = found.ok() ? found.out().strip() : "";
+        return commit.isEmpty() || commit.contains("\n") ? null : new ForkPoint(base, commit);
+    }
+
     private static GitChanges.FileDiff readUntracked(Path folder, String rel) {
         Path file = folder.resolve(rel);
         try {
