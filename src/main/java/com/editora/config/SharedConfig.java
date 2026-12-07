@@ -409,9 +409,11 @@ public class SharedConfig {
             appliedSettings = null;
             appliedSettingsBytes = null;
         });
+ com.editora.perf.Startup.mark("l-writerrun"); //TMPMARK
         List<String> skipped = new ArrayList<>();
         int before = loadProblems.size();
         settings = loadSettings();
+ com.editora.perf.Startup.mark("l-settingsfile"); //TMPMARK
         ApiKeyVault vault = apiKeys;
         boolean keysMoved = false;
         if (vault != null) {
@@ -420,23 +422,38 @@ public class SharedConfig {
         }
         loadProblems.subList(before, loadProblems.size()).forEach(p -> skipped.addAll(p.skipped()));
         byte[] loadedBytes = settingsBytes();
+ com.editora.perf.Startup.mark("l-bytes"); //TMPMARK
         settingsFileIssues = checkSettingsFile(skipped, loadedBytes);
+ com.editora.perf.Startup.mark("l-check"); //TMPMARK
         sync.loaded(getSettingsFile(), loadedBytes);
+ com.editora.perf.Startup.mark("l-sync"); //TMPMARK
         if (keysMoved) {
             enqueueSettings(); // the file still holds the key the vault took: written again without it
         }
         loadBookmarks();
+ com.editora.perf.Startup.mark("l-loadbookmarks"); //TMPMARK
         loadBreakpoints();
+ com.editora.perf.Startup.mark("l-loadbreakpoints"); //TMPMARK
         loadHistory();
+ com.editora.perf.Startup.mark("l-loadhistory"); //TMPMARK
         loadNotes();
+ com.editora.perf.Startup.mark("l-loadnotes"); //TMPMARK
         loadReviews();
+ com.editora.perf.Startup.mark("l-loadreviews"); //TMPMARK
         loadConnections();
+ com.editora.perf.Startup.mark("l-loadconnections"); //TMPMARK
         loadPlugins();
+ com.editora.perf.Startup.mark("l-loadplugins"); //TMPMARK
         loadTrust();
+ com.editora.perf.Startup.mark("l-loadtrust"); //TMPMARK
         loadCollabKeys();
+ com.editora.perf.Startup.mark("l-loadcollabkeys"); //TMPMARK
         loadMacros();
+ com.editora.perf.Startup.mark("l-loadmacros"); //TMPMARK
         loadAbbreviations();
+ com.editora.perf.Startup.mark("l-loadabbreviations"); //TMPMARK
         loadUserDictionary();
+ com.editora.perf.Startup.mark("l-loaduserdictionary"); //TMPMARK
     }
 
     /** What {@code settings.json} says that the loaded settings do not use; see {@link SettingsFileCheck}. */

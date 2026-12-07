@@ -507,6 +507,7 @@ public class ConfigManager {
     public Settings load() {
         shared.load();
         workspaceState = readWorkspaceState(workspaceStateFile);
+ com.editora.perf.Startup.mark("l-workspace"); //TMPMARK
         return shared.getSettings();
     }
 
