@@ -443,11 +443,50 @@ class ShareTest {
         assertEquals(1, p.share.people().size());
     }
 
+    /**
+     * The host says who is here the moment a guest joins; over a socket that can reach the guest before its share is
+     * built, and the link holds it. It used to be handed over inside {@link LinkMux}'s constructor, before anyone
+     * listened, and dropped: the guest saw nobody (so Follow found no one to follow) until someone moved.
+     */
+    @Test
+    void whoIsHereReachesAGuestWhoseShareIsBuiltAfterItArrived() {
+        Project p = new Project().file("a.txt", "a");
+        Guest ana = new Guest("Ana", false);
+        p.guests.put("Ana", ana);
+        InMemoryLink.Pair pair = InMemoryLink.pair(p.q);
+        p.share.join("Ana", pair.a(), false);
+        p.drain(); // the host's Participants is at the guest's end, held there
+        ana.link = pair.b();
+        ana.share = new GuestShare("Ana", false, "proj", pair.b(), ana::opened, ana);
+        p.drain();
+        assertEquals(
+                List.of("Hana", "Ana"),
+                ana.share.people().stream().map(SessionMessage.Who::name).toList(),
+                "the guest knows who is here");
+        assertEquals(2, ana.people.size(), "and its listener heard");
+    }
+
+    /** A frame that arrived before the mux was started goes to the handlers set before {@link LinkMux#start}. */
+    @Test
+    void framesHeldBeforeTheMuxStartsGoToItsHandlers() {
+        Queue q = new Queue();
+        InMemoryLink.Pair pair = InMemoryLink.pair(q);
+        pair.b().send(CollabCodec.encode(new SessionMessage.Changed("src")));
+        while (q.step()) {}
+        LinkMux mux = new LinkMux(pair.a());
+        List<String> got = new ArrayList<>();
+        mux.onSession(m -> got.add("session " + m));
+        assertEquals(List.of(), got, "nothing is delivered before it starts");
+        mux.start();
+        assertEquals(List.of("session Changed[dir=src]"), got);
+    }
+
     @Test
     void framesAreRoutedByDocumentAndGarbageClosesTheConnection() {
         Queue q = new Queue();
         InMemoryLink.Pair pair = InMemoryLink.pair(q);
         LinkMux mux = new LinkMux(pair.a());
+        mux.start();
         List<String> got = new ArrayList<>();
         mux.channel("a.txt").onReceive(f -> got.add("a " + f.length()));
         mux.onUnknown((doc, f) -> got.add("unknown " + doc));
