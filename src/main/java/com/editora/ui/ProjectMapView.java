@@ -4190,6 +4190,18 @@ final class ProjectMapView extends VBox {
     }
 
     /**
+     * The Spring Boot server's bean index of the project at {@code project} changed (its first index was done, a Java
+     * file was saved, a file came or went): the Map asks again when its folder is that project, in it, or holds it.
+     */
+    void springIndexUpdated(Path project) {
+        Path current = root;
+        Path changed = ProjectMapModel.normalize(project);
+        if (current != null && changed != null && (current.startsWith(changed) || changed.startsWith(current))) {
+            wantSpring();
+        }
+    }
+
+    /**
      * The bean index of {@code folder}, the Map's folder when it was asked: the rows mark the files that declare
      * beans, the Spring chip filters by them (shown once there are some), and the dependency overlay adds how they
      * are wired. An answer for another folder is dropped.

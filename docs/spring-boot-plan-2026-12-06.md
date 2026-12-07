@@ -156,6 +156,10 @@ From a read of the codebase (file:line are on master 9f383affd):
   form says the choices go to start.spring.io. Left for later: a custom Initializr URL (a company's own), and *Add
   starters* to an existing build. The File menu was at the height a 1024-pixel screen allows, so the three project
   creators moved into a **File → New Project** submenu.
+- **Map refresh on `spring/index/updated` built** (2026-12-06, branch `feat/spring-boot-index-updated`). Probed on
+  the 2.4.0 jar: `{affectedProjects: [names]}`, sent once the first index is done (about 3 s), after a Java file is
+  saved (not on an unsaved change) and after a watched file is created. The names are `bootProjectInfo`'s; Editora
+  maps them back to the folders it asked about, re-asks the Map and refreshes an open tool window.
 - **M6 built** (2026-12-06, branch `feat/spring-boot-map-agent`): the Map's Spring layer and the `spring_beans`,
   `spring_mappings` and `spring_live` tools (MCP and the Editora Agent). Both read `spring/index/beans`, not
   `sts/spring-boot/structure`: the bean index has each bean's type, supertypes, stereotype annotations, injection

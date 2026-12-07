@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Project Map's Spring beans keep up with the code.** The Map asks the Spring Boot server again whenever it
+  says its index of the project changed: once it has read the project, and after each Java file you save. A new
+  `@Service` shows on the Map without reopening it, and an open Spring Boot tool window refreshes too.
+
 - **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
   `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
   with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions

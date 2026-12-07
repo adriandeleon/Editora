@@ -126,6 +126,18 @@ class MapSpringFxTest {
             });
             waitFor(() -> asked.size() > 1);
             assertEquals(project.resolve("docs"), asked.getLast(), "a new folder asks again");
+
+            // The server's index changed: the Map asks again when it shows that project (or a folder of it) only.
+            int before = asked.size();
+            FxTestSupport.runOnFx(() -> {
+                view.springIndexUpdated(temp.resolve("another"));
+                javafx.animation.PauseTransition ask = FxTestSupport.field(view, "springAsk");
+                assertFalse(ask.getStatus() == javafx.animation.Animation.Status.RUNNING, "not the Map's project");
+                view.springIndexUpdated(project);
+                assertTrue(ask.getStatus() == javafx.animation.Animation.Status.RUNNING, "its project");
+            });
+            waitFor(() -> asked.size() > before);
+            assertEquals(project.resolve("docs"), asked.getLast());
         } finally {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();

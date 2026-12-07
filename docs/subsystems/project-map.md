@@ -1188,7 +1188,13 @@ hold one. **Next TODO** and **Previous TODO** (`todo.next` / `todo.previous`, th
 
 **Spring beans on the Map** (Spring Boot plan, M6). The Map asks for its folder's bean index
 (`ProjectMapView.setOnWantSpring` → `WindowPanels` → `SpringBootCoordinator.index(folder, false, …)`) when it is
-asked for TODOs, `TODOS_QUIET` after a show, a new root, or `refresh` / `listingsChanged`. `index` names the project
+asked for TODOs, `TODOS_QUIET` after a show, a new root, or `refresh` / `listingsChanged`, and again when the server
+says its index changed: `spring/index/updated` (sent once its first index is done, after a Java file is saved, after a
+file is created or deleted, with the projects' names) reaches `LspManager.setOnSpringIndexUpdated` on the FX thread
+from every window sharing the server; `SpringBootCoordinator.indexUpdated` maps the names back to the folders `index`
+asked about (the window's project when it knows none of them yet, as when the server had just started), tells
+`ProjectPanel.mapSpringIndexUpdated` → `ProjectMapView.springIndexUpdated` (asks when the Map's folder is that
+project, in it or above it), and shows an open Spring Boot tool window's structure again. `index` names the project
 through the server (`sts/spring-boot/bootProjectInfo`: its `name` is the pom's artifactId for Maven) and asks
 `spring/index/beans` with it (`LspManager.projectRequest`, a raw request on the project's session); with `start`
 false it asks only a server already running (`LspManager.projectServerRunning`), so the Map never starts the Spring
@@ -1201,7 +1207,8 @@ mappings (`project.map.tooltip.spring`), a folder's counts them. The **Spring** 
 `Filters.spring`, `projectMap.filterSpring`) is hidden until the folder has beans, and switched off when they go.
 The dependency overlay adds the wiring to the imports (`MapDependencyOverlay.of(…, ProjectMapSpring)`): Spring wires
 by type, so an injected interface's implementation and a same-package class are used with no import. A new index
-empties the overlay cache. Tests: `ProjectMapSpringTest`, `MapSpringFxTest`, `SpringBootIndexFxTest`.
+empties the overlay cache. Tests: `ProjectMapSpringTest`, `MapSpringFxTest`, `SpringBootIndexFxTest`,
+`SpringIndexUpdatedWireFxTest`.
 
 **The dependency overlay** (Map code browser round 2). With ⋯ **Show dependencies of the selection** on
 (`dependencyOverlayOption`, remembered per workspace as `projectMapShowDependencies`, workspace schema v34), the

@@ -223,7 +223,9 @@ import between the two.
 
 The Map reads this from the Spring Boot server's index of the source, so the
 app does not have to run. It asks only a server that is already running for the
-project, as it is once a Java file of the project is open.
+project, as it is once a Java file of the project is open, and asks again each
+time the server's index of the project changes, as it does after you save a
+Java file. An open Spring Boot tool window shows the new structure then too.
 
 ## For agents: spring_beans, spring_mappings, spring_live
 

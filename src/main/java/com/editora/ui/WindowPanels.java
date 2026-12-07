@@ -257,6 +257,8 @@ final class WindowPanels {
         panel.setOnMapWantsSpring(folder -> mc.springBoot.index(folder, false, found -> {
             panel.setMapSpring(folder, found.beans()); // the Map's Spring layer: none when the server is not running
         }));
+        mc.springBoot.setOnIndexUpdated(panel::mapSpringIndexUpdated); // asked again when the server's index changed
+        mc.lspManager.setOnSpringIndexUpdated(mc.springBoot::indexUpdated); // spring/index/updated
         panel.setMapCardAids(
                 () -> { // the Map's code cards read as the editor does: its settings
                     Settings s = mc.config.getSettings();
