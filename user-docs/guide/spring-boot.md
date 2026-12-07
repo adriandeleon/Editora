@@ -49,6 +49,21 @@ says so. Without a connection to start.spring.io the command says it cannot
 reach it and opens nothing. For a project from a Maven archetype instead, use
 **File → New Project → New Maven Project…** (see [Maven](/docs/maven)).
 
+### Your company's own Initializr
+
+If your company runs its own Spring Initializr, with its own starters and
+defaults, set its address in **Settings → Build Tools → Maven → Spring
+Initializr URL** (or run **Spring Boot: Set Initializr URL…** in the command
+palette), for example `https://start.example.com`. The next New Spring Boot
+Project reads that Initializr instead, makes the project with it, and names it
+on the form and in the status bar. Clear the field to go back to
+start.spring.io.
+
+The address must use `https`, or `http` to this computer (`http://localhost:8080`,
+for an Initializr you run yourself), since the project it sends is opened and
+its build wrapper run. For the same reason a settings import leaves the
+address you have, and an AI agent connected over MCP cannot change it.
+
 ## Which files
 
 A file goes to the Spring Boot server when both of these hold:

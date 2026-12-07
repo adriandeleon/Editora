@@ -61,8 +61,9 @@ import static com.editora.i18n.Messages.tr;
  * The <b>New Spring Boot Project</b> wizard, on Spring Initializr (start.spring.io): it reads what Initializr
  * offers (once a run, shared by every window), asks for the project's build, versions, coordinates and starters,
  * downloads the project Initializr makes, unpacks it and opens it in its own window with a Spring Boot run
- * configuration. Online only: without start.spring.io it says so and stops. The choices are sent to
- * start.spring.io, and the form says that too.
+ * configuration. Online only: without the Initializr it says so and stops. The choices are sent to the
+ * Initializr, and the form says which one: start.spring.io, or the one set in Settings (a company's own,
+ * {@code springInitializrUrl}).
  */
 final class SpringInitializrCoordinator {
 
@@ -99,8 +100,11 @@ final class SpringInitializrCoordinator {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-    /** What Initializr offers, once read: shared by every window for the rest of the run. */
-    private static volatile SpringInitializr.@Nullable Metadata cached;
+    /** What an Initializr offers, read once a run from {@code url}: shared by every window. */
+    private record Read(String url, SpringInitializr.Metadata metadata) {}
+
+    /** The last Initializr read: set another in Settings and the next wizard reads that one. */
+    private static volatile @Nullable Read cached;
 
     private final CoordinatorHost host;
     private final Ops ops;
@@ -126,22 +130,23 @@ final class SpringInitializrCoordinator {
     void newProject(@Nullable Path parentDir) {
         Path base = parentDir != null ? parentDir : ops.defaultParentDir();
         Path start = base != null ? base : Path.of(System.getProperty("user.home", "."));
-        SpringInitializr.Metadata metadata = cached;
-        if (metadata != null) {
-            showForm(metadata, start);
+        String url = host.settings().getSpringInitializrUrl();
+        Read known = cached;
+        if (known != null && known.url().equals(url)) {
+            showForm(known.metadata(), url, start);
             return;
         }
         if (loading) {
             return;
         }
         loading = true;
-        host.setStatus(tr("status.springInitializr.loading"));
+        host.setStatus(tr("status.springInitializr.loading", hostOf(url)));
         background.execute(() -> {
             SpringInitializr.Metadata read = null;
             String problem = null;
             try {
                 Response r = fetcher.get(
-                        SpringInitializr.metadata(SpringInitializr.DEFAULT_URL),
+                        SpringInitializr.metadata(url),
                         SpringInitializr.METADATA_ACCEPT,
                         SpringInitializr.MAX_METADATA_BYTES);
                 if (r.status() / 100 != 2) {
@@ -160,14 +165,28 @@ final class SpringInitializrCoordinator {
             Platform.runLater(() -> {
                 loading = false;
                 if (answer == null) {
-                    host.setError(tr("status.springInitializr.offline", why));
+                    host.setError(tr("status.springInitializr.offline", why, hostOf(url)));
                     return;
                 }
-                cached = answer;
+                cached = new Read(url, answer);
                 host.setStatus(null);
-                showForm(answer, start);
+                showForm(answer, url, start);
             });
         });
+    }
+
+    /** How an Initializr is named to the user: its host ({@code start.spring.io}), with a port when it has one. */
+    static String hostOf(String url) {
+        try {
+            URI uri = URI.create(url);
+            String h = uri.getHost();
+            if (h != null && !h.isBlank()) {
+                return uri.getPort() < 0 ? h : h + ":" + uri.getPort();
+            }
+        } catch (IllegalArgumentException notAUri) {
+            // named as written
+        }
+        return url;
     }
 
     private static String reason(Exception e) {
@@ -199,11 +218,17 @@ final class SpringInitializrCoordinator {
         final Label chosenLabel = new Label();
         final Label target = new Label();
         final BooleanProperty valid = new SimpleBooleanProperty(false);
+        /** The Initializr the form was read from, which makes the project too. */
+        final String url;
+
+        final SpringInitializr.Metadata metadata;
 
         @Nullable
         Runnable accept;
 
-        Form(KeymapManager keymap, SpringInitializr.Metadata m) {
+        Form(KeymapManager keymap, SpringInitializr.Metadata m, String url) {
+            this.url = url;
+            this.metadata = m;
             name = field(keymap);
             location = field(keymap);
             group = field(keymap);
@@ -248,8 +273,8 @@ final class SpringInitializrCoordinator {
         return combo;
     }
 
-    private void showForm(SpringInitializr.Metadata m, Path parentDir) {
-        Form f = new Form(ops.keymap(), m);
+    private void showForm(SpringInitializr.Metadata m, String url, Path parentDir) {
+        Form f = new Form(ops.keymap(), m, url);
         form = f;
         f.name.setText(m.artifactId());
         f.group.setText(m.groupId());
@@ -335,7 +360,7 @@ final class SpringInitializrCoordinator {
         f.chosenLabel.getStyleClass().add("settings-hint");
         updateChosen(f);
 
-        Label privacy = new Label(tr("dialog.springInitializr.privacy"));
+        Label privacy = new Label(tr("dialog.springInitializr.privacy", hostOf(url)));
         privacy.getStyleClass().add("settings-hint");
         privacy.setWrapText(true);
         f.target.getStyleClass().add("settings-hint");
@@ -397,15 +422,12 @@ final class SpringInitializrCoordinator {
     }
 
     private void updateChosen(Form f) {
-        SpringInitializr.Metadata m = cached;
         List<String> names = new ArrayList<>();
         for (String id : f.chosen) {
             String name = id;
-            if (m != null) {
-                for (SpringInitializr.Starter s : m.starters()) {
-                    if (s.id().equals(id)) {
-                        name = s.name();
-                    }
+            for (SpringInitializr.Starter s : f.metadata.starters()) {
+                if (s.id().equals(id)) {
+                    name = s.name();
                 }
             }
             names.add(name);
@@ -507,12 +529,12 @@ final class SpringInitializrCoordinator {
         if (dir == null || request.firstProblem() != null || tool == null) {
             return;
         }
-        host.setStatus(tr("status.springInitializr.creating", request.artifactId()));
+        host.setStatus(tr("status.springInitializr.creating", request.artifactId(), hostOf(f.url)));
         background.execute(() -> {
             String problem = null;
             GeneratedProject.MainClass main = null;
             try {
-                problem = download(request, dir);
+                problem = download(f.url, request, dir);
                 main = problem == null ? GeneratedProject.findMain(dir) : null;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -540,11 +562,9 @@ final class SpringInitializrCoordinator {
      * Java does not keep.
      */
     @Nullable
-    String download(SpringInitializr.Request request, Path dir) throws IOException, InterruptedException {
+    String download(String url, SpringInitializr.Request request, Path dir) throws IOException, InterruptedException {
         Response r = fetcher.get(
-                SpringInitializr.starterZip(SpringInitializr.DEFAULT_URL, request),
-                "application/zip",
-                SpringInitializr.MAX_ZIP_BYTES);
+                SpringInitializr.starterZip(url, request), "application/zip", SpringInitializr.MAX_ZIP_BYTES);
         if (r.status() / 100 != 2) {
             String message = SpringInitializr.errorMessage(new String(r.body(), StandardCharsets.UTF_8));
             return message != null ? message : "HTTP " + r.status();
@@ -556,7 +576,7 @@ final class SpringInitializrCoordinator {
             }
             Path made = scratch.resolve(request.artifactId());
             if (!Files.isDirectory(made)) {
-                return tr("status.springInitializr.empty");
+                return tr("status.springInitializr.empty", hostOf(url));
             }
             Files.createDirectories(dir.getParent());
             if (Files.isDirectory(dir) && MavenProjectCoordinator.isOccupied(dir)) {

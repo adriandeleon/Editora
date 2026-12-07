@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 207;
+    public static final int SCHEMA_VERSION = 208;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -72,6 +72,9 @@ public class Settings {
     /** Default Maven archetype catalog (Maven Central's); user-overridable. */
     public static final String DEFAULT_MAVEN_ARCHETYPE_CATALOG =
             "https://repo.maven.apache.org/maven2/archetype-catalog.xml";
+
+    /** The public Spring Initializr, which New Spring Boot Project uses unless another is set. */
+    public static final String DEFAULT_SPRING_INITIALIZR = "https://start.spring.io";
 
     /**
      * Bounds applied by the numeric setters, so a hand-edited {@code settings.json} cannot load a value the
@@ -1232,6 +1235,9 @@ public class Settings {
     private boolean kotlinLspEnabled = true;
     private boolean groovyLspEnabled = true;
     private boolean springBootLspEnabled = true;
+    /** The Spring Initializr New Spring Boot Project uses (a company's own); blank = {@link #DEFAULT_SPRING_INITIALIZR}. */
+    private String springInitializrUrl = "";
+
     private boolean scalaLspEnabled = true;
     private boolean clojureLspEnabled = true;
     private boolean luaLspEnabled = true;
@@ -5133,6 +5139,62 @@ public class Settings {
 
     public void setSpringBootLspEnabled(boolean springBootLspEnabled) {
         this.springBootLspEnabled = springBootLspEnabled;
+    }
+
+    /** The Initializr in force: the configured one, or {@link #DEFAULT_SPRING_INITIALIZR} when blank. */
+    @JsonIgnore
+    public String getSpringInitializrUrl() {
+        return springInitializrUrl == null || springInitializrUrl.isBlank()
+                ? DEFAULT_SPRING_INITIALIZR
+                : springInitializrUrl.strip();
+    }
+
+    /** The persisted form: the URL as configured, blank meaning "use start.spring.io". */
+    @JsonProperty("springInitializrUrl")
+    public String getSpringInitializrUrlRaw() {
+        return springInitializrUrl == null ? "" : springInitializrUrl;
+    }
+
+    /**
+     * Sets the Initializr. The built-in one is stored as blank ("follow the default"), as for
+     * {@link #setPluginRegistryUrl}. Anything {@link #isAcceptableInitializrUrl} refuses is not taken: the
+     * Initializr in use stays, since the project it sends is opened and its build wrapper run.
+     */
+    @JsonProperty("springInitializrUrl")
+    public void setSpringInitializrUrl(String springInitializrUrl) {
+        if (!isAcceptableInitializrUrl(springInitializrUrl)) {
+            return;
+        }
+        String u = springInitializrUrl == null ? "" : springInitializrUrl.strip();
+        while (u.endsWith("/")) {
+            u = u.substring(0, u.length() - 1);
+        }
+        this.springInitializrUrl = DEFAULT_SPRING_INITIALIZR.equals(u) ? "" : u;
+    }
+
+    /**
+     * Whether {@link #setSpringInitializrUrl} takes {@code url}: blank (the default), an {@code https://} address
+     * with a host, or {@code http://} to this computer (an Initializr run locally), with no query or fragment.
+     */
+    public static boolean isAcceptableInitializrUrl(@Nullable String url) {
+        if (url == null || url.isBlank()) {
+            return true;
+        }
+        try {
+            URI uri = URI.create(url.strip());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost();
+            if (host == null || host.isBlank() || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+                return false;
+            }
+            return scheme.equals("https")
+                    || (scheme.equals("http")
+                            && (host.equalsIgnoreCase("localhost")
+                                    || host.equals("127.0.0.1")
+                                    || host.equals("[::1]")));
+        } catch (IllegalArgumentException notAUri) {
+            return false;
+        }
     }
 
     public String getScalaLspCommand() {

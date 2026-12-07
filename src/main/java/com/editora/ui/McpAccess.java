@@ -183,7 +183,8 @@ final class McpAccess {
     /**
      * Why an MCP client may not run command {@code id}, or null. A prompt-injected agent with the MCP token
      * could otherwise turn plugins on (re-arming every earlier consent at the next launch), turn off the
-     * registry signature check, install or remove plugins, trust a folder's settings, or turn off the asking that
+     * registry signature check, install or remove plugins, trust a folder's settings, point New Spring Boot Project
+     * at an Initializr of its choosing (whose project's build wrapper then runs), or turn off the asking that
      * guards its own edits and commands ({@link #SAFETY_COMMANDS}) — each a security decision that is the user's
      * alone, made in Settings or the palette.
      */
@@ -193,10 +194,11 @@ final class McpAccess {
         }
         boolean security = id.equals("view.togglePlugins")
                 || id.startsWith("plugins.")
+                || id.equals("springBoot.setInitializrUrl")
                 || id.toLowerCase(Locale.ROOT).contains("trust");
         if (security) {
-            return "Refused: " + id + " changes a security setting (plugins or trust), which is not done on an MCP"
-                    + " client's behalf. Ask the user to run it.";
+            return "Refused: " + id + " changes a security setting (plugins, trust or where new projects come from),"
+                    + " which is not done on an MCP client's behalf. Ask the user to run it.";
         }
         if (SAFETY_COMMANDS.contains(id) || id.startsWith("mcp.toggle")) {
             return "Refused: " + id + " changes what an agent may do without asking (approval, MCP or a safety"

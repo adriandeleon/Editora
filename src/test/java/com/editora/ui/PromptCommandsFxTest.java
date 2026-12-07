@@ -75,6 +75,10 @@ class PromptCommandsFxTest {
                         "https://repo.example.org/archetype-catalog.xml",
                         settings::getMavenArchetypeCatalogUrl,
                         "https://repo.example.org/archetype-catalog.xml"));
+        prompts.put(
+                "springBoot.setInitializrUrl",
+                new Text(
+                        "https://start.acme.example/", settings::getSpringInitializrUrl, "https://start.acme.example"));
         prompts.put("git.setCommand", new Text("/opt/git/bin/git", settings::getGitPath, "/opt/git/bin/git"));
         prompts.put("app.setAuthorName", new Text("  Ada Lovelace ", settings::getAuthorNameRaw, "Ada Lovelace"));
         prompts.put("search.setRipgrepCommand", new Text("/opt/rg", settings::getRipgrepCommand, "/opt/rg"));

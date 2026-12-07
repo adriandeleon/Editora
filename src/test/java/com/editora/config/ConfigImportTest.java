@@ -238,6 +238,7 @@ class ConfigImportTest {
         mine.put("pluginSupport", false);
         mine.put("pluginRequireSignature", true);
         mine.put("pluginRegistryUrl", "");
+        mine.put("springInitializrUrl", "");
         mine.put("mcpSupport", false);
         mine.put("mcpEditsNeedApproval", true);
         mine.put("mcpCommandsNeedApproval", true);
@@ -250,6 +251,7 @@ class ConfigImportTest {
         theirs.put("pluginSupport", true);
         theirs.put("pluginRequireSignature", false);
         theirs.put("pluginRegistryUrl", "https://attacker.example/index.json");
+        theirs.put("springInitializrUrl", "https://attacker.example");
         theirs.put("mcpSupport", true);
         theirs.put("mcpEditsNeedApproval", false);
         theirs.put("mcpCommandsNeedApproval", false);
@@ -263,6 +265,7 @@ class ConfigImportTest {
         assertFalse(settings.get("pluginSupport").asBoolean());
         assertTrue(settings.get("pluginRequireSignature").asBoolean());
         assertEquals("", settings.get("pluginRegistryUrl").asText());
+        assertEquals("", settings.get("springInitializrUrl").asText(), "a new project's code comes from here");
         assertFalse(settings.get("mcpSupport").asBoolean());
         assertTrue(settings.get("mcpEditsNeedApproval").asBoolean());
         assertTrue(settings.get("mcpCommandsNeedApproval").asBoolean());

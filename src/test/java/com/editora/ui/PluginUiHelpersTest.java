@@ -265,6 +265,7 @@ class PluginUiHelpersTest {
                 "view.togglePlugins",
                 "plugins.toggleRequireSignature",
                 "plugins.setRegistryUrl",
+                "springBoot.setInitializrUrl",
                 "plugins.browse",
                 "plugins.installFromDisk",
                 "lsp.trustProjectSettings",
@@ -272,7 +273,8 @@ class PluginUiHelpersTest {
                 "workspace.revokeTrust")) {
             assertNotNull(McpAccess.commandRefusal(id), id);
         }
-        for (String id : List.of("file.save", "view.toggleGit", "plugin.fmt.pretty", "edit.selectAll")) {
+        for (String id : List.of(
+                "file.save", "view.toggleGit", "plugin.fmt.pretty", "edit.selectAll", "springBoot.newProject")) {
             assertNull(McpAccess.commandRefusal(id), id);
         }
         assertNull(McpAccess.commandRefusal(null));
