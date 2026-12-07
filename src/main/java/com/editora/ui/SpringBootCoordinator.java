@@ -127,6 +127,29 @@ final class SpringBootCoordinator {
 
     private @Nullable Live live;
 
+    /**
+     * What the Running app tab says of the app now: kept, so a tab first shown later says it too (it said
+     * "connecting" forever when the connect had already failed, or was never tried).
+     */
+    private String liveStatus = "";
+
+    /**
+     * Which connect, and which read of live data, is the current one: a Refresh starts another and the older one's
+     * retries stop, rather than running beside it.
+     */
+    private int connectRun;
+
+    private int fetchRun;
+
+    /** Says {@code text} on the Running app tab, now and when it is first shown. */
+    private void liveStatus(String text) {
+        liveStatus = text;
+        SpringBootLivePane pane = livePane();
+        if (pane != null) {
+            pane.showStatus(text);
+        }
+    }
+
     /** How long, at most, the app is looked for among the local JVMs, and its live data waited for. */
     static final int LIVE_TRIES = 30;
 
@@ -139,20 +162,14 @@ final class SpringBootCoordinator {
      */
     void appStarted(Path project, long pid) {
         live = new Live(project, pid, false);
-        SpringBootLivePane pane = livePane();
         if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
-            if (pane != null) {
-                pane.showStatus(tr(
-                        !ops.serverEnabled()
-                                ? "springBoot.disabled"
-                                : ops.serverMissing() ? "springBoot.missing" : "springBoot.untrusted"));
-            }
+            liveStatus(tr(
+                    !ops.serverEnabled()
+                            ? "springBoot.disabled"
+                            : ops.serverMissing() ? "springBoot.missing" : "springBoot.untrusted"));
             return;
         }
-        if (pane != null) {
-            pane.showStatus(tr("springBoot.live.connecting", projectName(project), String.valueOf(pid)));
-        }
-        findAndConnect(pid, 0);
+        connect(pid);
     }
 
     /** The app that started as {@code pid} ended: the server lets it go, and the Running app tab says so. FX thread. */
@@ -172,19 +189,26 @@ final class SpringBootCoordinator {
                             Duration.ofSeconds(10),
                             (r, e) -> {});
         }
-        SpringBootLivePane pane = livePane();
-        if (pane != null) {
-            pane.showStatus(tr("springBoot.live.ended", projectName(was.project()), String.valueOf(pid)));
-        }
+        liveStatus(tr("springBoot.live.ended", projectName(was.project()), String.valueOf(pid)));
     }
 
     private boolean current(long pid) {
         return live != null && live.pid() == pid;
     }
 
-    private void findAndConnect(long pid, int attempt) {
+    /** Starts looking for the app that started as {@code pid}, and connecting to it; an earlier look stops. */
+    private void connect(long pid) {
         Live l = live;
         if (l == null || l.pid() != pid) {
+            return;
+        }
+        liveStatus(tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(pid)));
+        findAndConnect(pid, 0, ++connectRun);
+    }
+
+    private void findAndConnect(long pid, int attempt, int run) {
+        Live l = live;
+        if (l == null || l.pid() != pid || run != connectRun) {
             return;
         }
         LspManager lsp = ops.lspManager();
@@ -195,12 +219,12 @@ final class SpringBootCoordinator {
                 List.of(),
                 Duration.ofSeconds(30),
                 (found, error) -> {
-                    if (!current(pid)) {
+                    if (!current(pid) || run != connectRun) {
                         return;
                     }
                     if (error != null || !SpringBootLive.lists(found, pid)) {
                         if (attempt + 1 < LIVE_TRIES) {
-                            later.accept(LIVE_WAIT, () -> findAndConnect(pid, attempt + 1));
+                            later.accept(LIVE_WAIT, () -> findAndConnect(pid, attempt + 1, run));
                         } else {
                             liveFailed(pid, error == null ? tr("springBoot.live.notFound") : firstLine(error));
                         }
@@ -213,7 +237,7 @@ final class SpringBootCoordinator {
                             SpringBootLive.process(pid),
                             Duration.ofSeconds(30),
                             (r, failed) -> {
-                                if (!current(pid)) {
+                                if (!current(pid) || run != connectRun) {
                                     return;
                                 }
                                 if (failed != null) {
@@ -221,23 +245,25 @@ final class SpringBootCoordinator {
                                     return;
                                 }
                                 live = new Live(l.project(), pid, true);
-                                fetchLive(pid, 0);
+                                fetchLive(pid);
                             });
                 });
     }
 
     private void liveFailed(long pid, String why) {
-        SpringBootLivePane pane = livePane();
-        if (pane != null) {
-            pane.showStatus(tr("springBoot.live.failed", String.valueOf(pid), why));
-        }
+        liveStatus(tr("springBoot.live.failed", String.valueOf(pid), why));
+    }
+
+    /** Starts reading the endpoint the Running app tab shows; an earlier read's retries stop. */
+    private void fetchLive(long pid) {
+        fetchLive(pid, 0, ++fetchRun);
     }
 
     /** Reads the endpoint the Running app tab shows; the app's live data may take a few seconds to be there. */
-    private void fetchLive(long pid, int attempt) {
+    private void fetchLive(long pid, int attempt, int run) {
         Live l = live;
         SpringBootLivePane pane = livePane();
-        if (l == null || l.pid() != pid || !l.connected() || pane == null) {
+        if (l == null || l.pid() != pid || !l.connected() || pane == null || run != fetchRun) {
             return;
         }
         SpringBootLive.Endpoint endpoint = pane.endpoint();
@@ -249,14 +275,14 @@ final class SpringBootCoordinator {
                         SpringBootLive.get(pid, endpoint),
                         Duration.ofSeconds(30),
                         (answer, error) -> {
-                            if (!current(pid) || pane.endpoint() != endpoint) {
+                            if (!current(pid) || pane.endpoint() != endpoint || run != fetchRun) {
                                 return;
                             }
                             if (error != null) {
                                 if (attempt + 1 < LIVE_TRIES) {
-                                    pane.showStatus(tr(
+                                    liveStatus(tr(
                                             "springBoot.live.waiting", projectName(l.project()), String.valueOf(pid)));
-                                    later.accept(LIVE_WAIT, () -> fetchLive(pid, attempt + 1));
+                                    later.accept(LIVE_WAIT, () -> fetchLive(pid, attempt + 1, run));
                                 } else {
                                     liveFailed(pid, firstLine(error));
                                 }
@@ -264,6 +290,7 @@ final class SpringBootCoordinator {
                             }
                             String running =
                                     tr("springBoot.live.connected", projectName(l.project()), String.valueOf(pid));
+                            liveStatus = running;
                             switch (endpoint) {
                                 case MAPPINGS -> {
                                     List<SpringBootLive.Mapping> mappings = SpringBootLive.mappings(answer);
@@ -342,16 +369,16 @@ final class SpringBootCoordinator {
                     endpoint -> {
                         Live l = live;
                         if (l != null && l.connected()) {
-                            fetchLive(l.pid(), 0);
+                            fetchLive(l.pid());
                         }
                     },
                     () -> {
                         Live l = live;
-                        if (l != null) {
+                        if (l != null && ops.serverEnabled() && !ops.serverMissing() && ops.trusted(l.project())) {
                             if (l.connected()) {
-                                fetchLive(l.pid(), 0);
+                                fetchLive(l.pid());
                             } else {
-                                findAndConnect(l.pid(), 0);
+                                connect(l.pid()); // the look under way stops: one at a time
                             }
                         }
                     },
@@ -360,11 +387,10 @@ final class SpringBootCoordinator {
                     this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
             refresh();
             Live l = live;
-            if (l != null) { // the app started before the window was first shown
-                livePane.showStatus(
-                        tr("springBoot.live.connecting", projectName(l.project()), String.valueOf(l.pid())));
-                if (l.connected()) {
-                    fetchLive(l.pid(), 0);
+            if (l != null || !liveStatus.isEmpty()) { // an app started (or ended) before the window was first shown
+                livePane.showStatus(liveStatus);
+                if (l != null && l.connected()) {
+                    fetchLive(l.pid());
                 }
             }
         }

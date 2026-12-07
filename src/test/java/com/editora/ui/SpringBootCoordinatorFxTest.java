@@ -322,4 +322,54 @@ class SpringBootCoordinatorFxTest {
         FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
         assertEquals(tr("springBoot.disabled"), fx(() -> panel.live().statusForTest()));
     }
+
+    @Test
+    void aTabFirstShownAfterTheAppStartedSaysWhatBecameOfIt() throws Exception {
+        ops.enabled = false; // the connect is never tried
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        show();
+        assertEquals(tr("springBoot.disabled"), fx(() -> panel.live().statusForTest()), "not \"connecting\" forever");
+    }
+
+    @Test
+    void aTabFirstShownAfterTheConnectGaveUpSaysSo() throws Exception {
+        appPid = 1; // the server lists another JVM only
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        String failed = tr("springBoot.live.failed", "4242", tr("springBoot.live.notFound"));
+        Await.until(
+                () -> fakes.get(0).executedCommands.stream()
+                                .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
+                                .count()
+                        >= SpringBootCoordinator.LIVE_TRIES,
+                "every try made");
+        FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
+        show();
+        assertEquals(failed, fx(() -> panel.live().statusForTest()));
+    }
+
+    @Test
+    void refreshWhileConnectingStartsOverRatherThanBesideTheLookUnderWay() throws Exception {
+        appPid = 1; // never found: each look asks again later
+        var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        FxTestSupport.runOnFx(() ->
+                coordinator = new SpringBootCoordinator(host, ops, Runnable::run, (delay, task) -> queued.add(task)));
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> queued.size() == 1, "the first look asked, and will ask again");
+        FxTestSupport.runOnFx(() -> panel.live().refreshForTest());
+        Await.until(() -> queued.size() == 2, "Refresh's look asked, and will ask again");
+
+        long before = lists();
+        for (Runnable task : List.copyOf(queued)) {
+            FxTestSupport.runOnFx(task);
+        }
+        Await.until(() -> queued.size() == 3, "the current look asked again");
+        assertEquals(before + 1, lists(), "the earlier look stopped: one asks, not two");
+    }
+
+    private long lists() {
+        return fakes.get(0).executedCommands.stream()
+                .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
+                .count();
+    }
 }

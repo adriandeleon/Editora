@@ -176,13 +176,19 @@ class RunConfigLaunchFxTest {
     }
 
     /** Runs {@code cfg} through a coordinator wired to {@code ops}, with App.java open so routing resolves. */
-    private void launch(RecordingOps ops, RunConfiguration cfg) throws Exception {
+    private RunCoordinator launch(RecordingOps ops, RunConfiguration cfg) throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 FxTestSupport.field(fx.controller, "fileWorkflows"), "openPath", new Class[] {Path.class}, appFile));
         CoordinatorHost host = FxTestSupport.field(fx.controller, "coordinatorHost");
         host.settings().setBuildBeforeRun(false); // the resolution is what is under test, not the build before it
         RunCoordinator coordinator = new RunCoordinator(host, ops);
         coordinator.planner = (name, task) -> task.run();
+        launch(coordinator, cfg);
+        return coordinator;
+    }
+
+    /** Runs {@code cfg} through {@code coordinator}, as its next run. */
+    private static void launch(RunCoordinator coordinator, RunConfiguration cfg) throws Exception {
         FxTestSupport.runOnFx(
                 () -> FxTestSupport.call(coordinator, "runJavaConfig", new Class[] {RunConfiguration.class}, cfg));
     }
@@ -268,7 +274,13 @@ class RunConfigLaunchFxTest {
         RecordingOps ops = new RecordingOps();
         // A real JVM that starts and ends at once: the main class is on no classpath.
         ops.launchWith = new JavaLaunchInfo(null, List.of(), List.of(root.toString()), null, false);
-        var springBoot = new RunConfiguration(
+        launch(ops, springBootConfig());
+        com.editora.testkit.Await.until(() -> ops.springBoot.size() == 2, "started and stopped");
+        assertEquals(List.of("started " + root.getFileName() + " true", "stopped true"), ops.springBoot);
+    }
+
+    private static RunConfiguration springBootConfig() {
+        return new RunConfiguration(
                 "Shop",
                 "spring-boot",
                 "dev",
@@ -284,9 +296,45 @@ class RunConfigLaunchFxTest {
                 "",
                 false,
                 "");
-        launch(ops, springBoot);
+    }
+
+    @Test
+    void aSpringBootLaunchThatStopsShortLeavesTheNextRunAlone() throws Exception {
+        RecordingOps ops = new RecordingOps();
+        ops.launchWith = null; // the classpath is not resolved: the app never starts
+        RunCoordinator coordinator = launch(ops, springBootConfig());
+        assertNotNull(ops.resolvedWith.get(), "the launch got as far as the resolve");
+
+        // The next run is another program (a script, a test): it is not taken for the app that never started.
+        String java = ProcessHandle.current().info().command().orElse("java");
+        int before = ops.runStates.get();
+        FxTestSupport.runOnFx(() -> FxTestSupport.call(
+                coordinator,
+                "streamRun",
+                new Class[] {String.class, Path.class, List.class},
+                "script",
+                root,
+                List.of(java, "-version")));
+        com.editora.testkit.Await.until(() -> ops.runStates.get() >= before + 2, "the script started and ended");
+        assertEquals(List.of(), ops.springBoot);
+    }
+
+    @Test
+    void rerunningASpringBootAppConnectsLiveDataToTheNewOne() throws Exception {
+        RecordingOps ops = new RecordingOps();
+        ops.launchWith = new JavaLaunchInfo(null, List.of(), List.of(root.toString()), null, false);
+        RunCoordinator coordinator = launch(ops, springBootConfig());
         com.editora.testkit.Await.until(() -> ops.springBoot.size() == 2, "started and stopped");
-        assertEquals(List.of("started " + root.getFileName() + " true", "stopped true"), ops.springBoot);
+
+        FxTestSupport.runOnFx(() -> FxTestSupport.call(coordinator, "rerunLastSaved", new Class[] {}));
+        com.editora.testkit.Await.until(() -> ops.springBoot.size() == 4, "the rerun started and stopped too");
+        assertEquals(
+                List.of(
+                        "started " + root.getFileName() + " true",
+                        "stopped true",
+                        "started " + root.getFileName() + " true",
+                        "stopped true"),
+                ops.springBoot);
     }
 
     @Test

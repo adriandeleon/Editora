@@ -319,6 +319,21 @@ class SpringInitializrCoordinatorFxTest {
     }
 
     @Test
+    void aFileMadeAtTheTargetAfterTheFormLookedIsNeverDeleted() throws Exception {
+        SpringInitializrCoordinator.Form f = openForm();
+        FxTestSupport.runOnFx(() -> f.name.setText("shop")); // the name the fixture's zip is made under
+        Await.until(() -> fx(() -> f.valid.get()), "the form valid");
+        Path target = work.resolve("shop");
+        Files.writeString(target, "notes I keep\n"); // made after the form checked the folder
+        FxTestSupport.runOnFx(() -> f.accept.run());
+        Await.until(
+                () -> statuses.stream().anyMatch(st -> st.contains(target.toString())),
+                "it says the place is taken: " + statuses);
+        assertEquals("notes I keep\n", Files.readString(target), "the file is still there");
+        assertNull(ops.opened);
+    }
+
+    @Test
     void anErrorAnswerSaysWhyAndLeavesNothingBehind() throws Exception {
         SpringInitializrCoordinator.Form f = openForm();
         zipAnswer = new SpringInitializrCoordinator.Response(

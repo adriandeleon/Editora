@@ -579,14 +579,20 @@ final class SpringInitializrCoordinator {
                 return tr("status.springInitializr.empty", hostOf(url));
             }
             Files.createDirectories(dir.getParent());
-            if (Files.isDirectory(dir) && MavenProjectCoordinator.isOccupied(dir)) {
+            // A file there (made after the form looked) is occupied too: never deleted to make room.
+            if (MavenProjectCoordinator.isOccupied(dir)) {
                 return tr("dialog.mavenProject.exists", dir);
             }
             Files.deleteIfExists(dir); // an empty folder made ahead of time
             try {
                 Files.move(made, dir);
             } catch (FileSystemException crossDevice) {
-                copy(made, dir);
+                try {
+                    copy(made, dir);
+                } catch (IOException failed) {
+                    delete(dir); // a failure half-way leaves nothing at dir, as the move would
+                    throw failed;
+                }
             }
             executable(dir.resolve("mvnw"));
             executable(dir.resolve("gradlew"));
