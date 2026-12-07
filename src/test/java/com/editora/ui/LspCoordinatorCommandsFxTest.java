@@ -1124,10 +1124,16 @@ class LspCoordinatorCommandsFxTest {
         String last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
         assertTrue(last.endsWith("|null|false"), "ready: the name alone: " + last);
 
-        LspTestHooks.progress(fx.manager, file, "index", true);
-        fx.run(() -> fx.coordinator.onServerStatus("java", root, "Progress", "Indexing"));
+        LspTestHooks.progress(fx.manager, file, "Importing Maven project(s)");
+        fx.run(() -> fx.coordinator.onServerStatus("java", root, "Progress", "Importing"));
         last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
         assertTrue(last.endsWith("|" + tr("statusbar.lsp.working") + "|false"), last);
+
+        // index work says so: "working" read as stuck through the minutes a large repository's first index takes
+        LspTestHooks.progress(fx.manager, file, "index", true); // titled "Indexing"
+        fx.run(() -> fx.coordinator.onServerStatus("java", root, "Progress", "Indexing"));
+        last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);
+        assertTrue(last.endsWith("|" + tr("statusbar.lsp.indexing") + "|false"), last);
 
         fx.run(() -> fx.coordinator.onRequestError("java", root, "textDocument/hover", "NPE in hover", true, true));
         last = fx.ops.statusBarSegments.get(fx.ops.statusBarSegments.size() - 1);

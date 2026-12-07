@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -113,5 +114,18 @@ class JavaImportCheckTest {
                 "<project><modules><module>core</module><!-- <module>old</module> --><module>app</module></modules>"
                         + "<profiles><profile><modules><module>extra</module></modules></profile></profiles></project>");
         assertEquals(List.of(dir.resolve("core"), dir.resolve("app")), JavaImportCheck.mavenModules(dir));
+    }
+
+    /**
+     * A Gradle project that failed to configure restarts, its index kept: cleaning the workspace for a nested sample's
+     * "Failed to configure project" re-indexed all of Editora's sources on every Reload and every pull. A Maven
+     * import that threw still cleans (fourteenth check CJ7).
+     */
+    @Test
+    void onlyAnImportThatStoredNoJavaProjectCleansTheWorkspace() {
+        assertFalse(JavaImportCheck.cleanReimports("Failed to configure project shelf-spock-spock"));
+        assertFalse(JavaImportCheck.cleanReimports("Project spock: Failed to configure project shelf-spock-spock"));
+        assertTrue(JavaImportCheck.cleanReimports("Failed to read artifact descriptor for g:a:pom:1"));
+        assertFalse(JavaImportCheck.cleanReimports(null), "no startup error");
     }
 }

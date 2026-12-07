@@ -16,13 +16,13 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-sourceSets {
-    main {
-        groovy {
-            srcDirs = ['..']
-            include 'Item.groovy', 'Pricing.groovy', 'Restock.groovy'
-        }
-    }
+// The shelf's classes go to the compile task, not to the main source set: a source set reaching outside this
+// folder makes an IDE import (Eclipse Buildship, so jdtls) link the folder above, which holds this project, and
+// Eclipse refuses that overlap — the whole build then fails to import.
+tasks.named('compileGroovy') {
+    source(fileTree('..') {
+        include 'Item.groovy', 'Pricing.groovy', 'Restock.groovy'
+    })
 }
 
 tasks.named('test') {

@@ -69,6 +69,21 @@ final class JavaImportCheck {
                         && modelError(e.getKey(), e.getValue()) != null);
     }
 
+    /** Buildship's "Failed to configure project X": a Gradle project's configurator threw. */
+    private static final Pattern GRADLE_CONFIGURE_FAILED = Pattern.compile("\\bFailed to configure project\\b");
+
+    /**
+     * Whether a cleaned workspace is what imports {@code startupError}'s project again, rather than a plain restart.
+     * It is for a Maven import that threw: m2e stored the project without a Java nature, and a restart reused it
+     * (fourteenth check CJ7). Buildship's "Failed to configure project" is not that: a restart synchronizes a Gradle
+     * build whose files changed, and the error is often one nested build's (a sample's), so a clean only threw away
+     * the whole repository's index — minutes of re-indexing on every Reload and every build file a pull touched.
+     */
+    static boolean cleanReimports(@Nullable String startupError) {
+        return startupError != null
+                && !GRADLE_CONFIGURE_FAILED.matcher(startupError).find();
+    }
+
     /** As above for {@code diagnostics} of {@code file}, when it is a pom.xml: its folder and the error's line. */
     static @Nullable Reason modelError(Path file, List<LspDiagnostic> diagnostics) {
         Path at = file.toAbsolutePath().normalize();

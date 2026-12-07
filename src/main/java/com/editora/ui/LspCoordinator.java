@@ -4341,6 +4341,7 @@ final class LspCoordinator {
                     : switch (state) {
                         case STARTING -> tr("statusbar.lsp.starting");
                         case WORKING -> tr("statusbar.lsp.working");
+                        case INDEXING -> tr("statusbar.lsp.indexing");
                         case NOT_RESPONDING -> tr("statusbar.lsp.notResponding");
                         case READY -> null;
                     };
@@ -5941,12 +5942,13 @@ final class LspCoordinator {
     /**
      * Imports a failed project at {@code root} again: a pom whose model failed left a project without a Java nature in
      * jdtls's workspace, which a restart reuses, so the fixed pom still read "did not import" until Clean Java
-     * Workspace; that project's workspace is cleaned instead (fourteenth check CJ7).
+     * Workspace; that project's workspace is cleaned instead (CJ7; {@link JavaImportCheck#cleanReimports}).
      */
     private void reimport(Path path, @Nullable Path root) {
         boolean model = root != null
                 && (JavaImportCheck.modelErrorUnder(problems, root)
-                        || lspManager.startupError(LspServerRegistry.JAVA_SERVER_ID, root) != null);
+                        || JavaImportCheck.cleanReimports(
+                                lspManager.startupError(LspServerRegistry.JAVA_SERVER_ID, root)));
         forgetImport(root);
         if (model) {
             cleanJavaWorkspace(path);
@@ -6951,7 +6953,8 @@ final class LspCoordinator {
     /**
      * Build files changed outside Editora (a git pull, another editor): one whose project failed on its pom's model is
      * imported again with a cleaned workspace, as a save does; jdtls's own update of it in place left every file with
-     * false errors under "Loaded and ready" (fourteenth check CJ8).
+     * false errors under "Loaded and ready" (fourteenth check CJ8). A Gradle build that failed to configure is left
+     * to jdtls, which synchronizes a changed build itself: cleaning re-indexed the whole repository on every pull.
      */
     private void buildFilesChanged(List<LspManager.WatchedFile> changes) {
         html.filesChanged(changes); // and the pages' "File not found" marks (B106)
@@ -6964,7 +6967,8 @@ final class LspCoordinator {
                     && c.kind() != LspManager.WatchedKind.DELETED
                     && importFailedUnder(root)
                     && (JavaImportCheck.modelErrorUnder(problems, root)
-                            || lspManager.startupError(LspServerRegistry.JAVA_SERVER_ID, root) != null)) {
+                            || JavaImportCheck.cleanReimports(
+                                    lspManager.startupError(LspServerRegistry.JAVA_SERVER_ID, root)))) {
                 reimport(c.file(), root);
             }
         }

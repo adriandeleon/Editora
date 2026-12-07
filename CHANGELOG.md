@@ -317,6 +317,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
+  and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project
+  failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That
+  failure now restarts the server and keeps its index; a Maven model error still cleans. The status bar says
+  **· indexing** rather than **· working** while the server indexes, and the Groovy Spock sample now imports in jdtls.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the

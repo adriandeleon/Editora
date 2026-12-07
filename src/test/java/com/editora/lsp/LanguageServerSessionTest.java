@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -524,6 +525,38 @@ class LanguageServerSessionTest {
 
     private static ProgressParams progress(String token, WorkDoneProgressNotification value) {
         return new ProgressParams(Either.forLeft(token), Either.forLeft(value));
+    }
+
+    /**
+     * Open work titled as index work makes the session say it is indexing, from {@code $/progress} or jdtls's own
+     * channel ("Java indexing..."), and no longer once it ends: the status bar's "working" read as stuck through the
+     * minutes jdtls takes to index a large repository.
+     */
+    @Test
+    void indexWorkIsToldApartFromOtherWork() {
+        var spec = new LspServerRegistry.ServerSpec("java", List.of("jdtls"), List.of());
+        var s = new LanguageServerSession(spec, Path.of("/p"), d -> {}, (type, message) -> {});
+        var importing = new WorkDoneProgressBegin();
+        importing.setTitle("Importing Maven project(s)");
+        s.notifyProgress(progress("a", importing));
+        assertTrue(s.reportsWork());
+        assertFalse(s.indexing(), "importing is not indexing");
+
+        var indexing = new WorkDoneProgressBegin();
+        indexing.setTitle("Indexing");
+        s.notifyProgress(progress("b", indexing));
+        assertTrue(s.indexing());
+        s.notifyProgress(progress("b", new WorkDoneProgressEnd()));
+        assertFalse(s.indexing(), "its end");
+
+        var report = new LanguageServerSession.LanguageProgressReport();
+        report.id = "j";
+        report.task = "Java indexing...";
+        s.languageProgressReport(report);
+        assertTrue(s.indexing(), "jdtls's own progress channel");
+        report.complete = true;
+        s.languageProgressReport(report);
+        assertFalse(s.indexing());
     }
 
     @Test
