@@ -101,6 +101,37 @@ class LspJavaSettingsPushFxTest {
         manager.setJavaDefaultJdk(jdk);
     }
 
+    /**
+     * Regression (LSP/DAP review 2026-12-06, L13): two quick Default JDK changes scanned for JDKs side by side, and the
+     * older one finishing last told jdtls the JDK the user had already changed away from.
+     */
+    @Test
+    void anOlderDefaultJdkChangeFinishingLastDoesNotWin() throws Exception {
+        Path f = root.resolve("A.java");
+        Files.writeString(f, "class A {}\n");
+        manager.openDocument(f, root, "java", "class A {}\n");
+        var olderMayFinish = new CountDownLatch(1);
+        manager.setJavaRuntimesForTest(home -> {
+            if (home.equals("/jdk/old")) {
+                try {
+                    olderMayFinish.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return List.of(Map.of("name", "JavaSE-x", "path", home, "default", true));
+        });
+        LanguageServerSession session = manager.sessionForTest(f);
+
+        manager.setJavaDefaultJdk("/jdk/old");
+        manager.setJavaDefaultJdk("/jdk/new");
+        Await.until(() -> String.valueOf(session.javaRuntimes()).contains("/jdk/new"), "the newer one applied");
+        olderMayFinish.countDown();
+        Await.until(manager::startsIdleForTest, "the older one finished");
+
+        assertTrue(String.valueOf(session.javaRuntimes()).contains("/jdk/new"), String.valueOf(session.javaRuntimes()));
+    }
+
     @Test
     void aChangedEditorConfigPushesTheProjectsImportLayoutAgain() throws Exception {
         Path f = root.resolve("A.java");

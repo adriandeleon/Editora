@@ -160,3 +160,10 @@ Item 5, the review scope switch, is its own PR (decision 2). What changed from t
    compare with. A review of an older turn shows the switch with no scope selected. Two palette commands open the
    new scopes: **Agent: Review Uncommitted Changes** and **Agent: Review Branch Changes**. They have no keys and
    need a repository but no agent turn.
+
+Item 6, built afterwards: **Agent: Move Chat to Worktree…** (`agent.moveChatToWorktree`, AI menu). The worktree is
+named for the chat's title and made from the checked-out commit. The uncommitted changes go there with a stash
+(untracked files too) that is dropped once applied, so they leave the main checkout. The chat's history entry
+points at the worktree, and its window reopens the same chat. Editora Agent chats only: an external agent keeps
+its sessions per folder. It runs between turns, with every file saved.
+

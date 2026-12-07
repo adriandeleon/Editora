@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
@@ -94,7 +95,9 @@ class PythonSubprocessSessionsWindowFxTest {
                 "subProcessId", 4242,
                 "connect", Map.of("host", "127.0.0.1", "port", adapter.port()));
         DapManager.Listener events = FxTestSupport.field(parent.dap, "listener");
-        FxTestSupport.runOnFx(() -> events.onChildSession(configuration));
+        CompletableFuture<Void> started = new CompletableFuture<>();
+        FxTestSupport.runOnFx(() -> events.onChildSession(configuration, started));
+        started.get(10, TimeUnit.SECONDS); // debugpy is answered once the subprocess's session is made
 
         FakeDebugAdapter.Session child = adapter.awaitSession();
         child.awaitRequest("attach");

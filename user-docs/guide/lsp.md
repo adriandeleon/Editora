@@ -91,8 +91,9 @@ Log, rather than as a status line the next one replaces.
 
 A Java debug session runs inside the Java language server. *Restart Language
 Servers* asks before it ends one, and a restart Editora would make on its own
-(after installing Lombok, or when the debugger's bundle changes) waits until
-the debug session ends.
+(after installing Lombok, when the debugger's bundle changes, when you trust
+the folder or change the server's command) waits until the debug session ends.
+Revoking a folder's trust stops the server at once.
 
 ## Servers are auto-detected, never bundled
 

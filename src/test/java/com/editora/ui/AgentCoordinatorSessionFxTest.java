@@ -173,6 +173,63 @@ class AgentCoordinatorSessionFxTest {
     }
 
     /**
+     * Agent: Move Chat to Worktree (docs/harness-ui-comparison-2026-12-06.md, item 6): the open Editora Agent chat
+     * moves to a new worktree named for it, its history entry follows, and this window starts afresh. What cannot
+     * move is said, not tried.
+     */
+    @Test
+    void theOpenChatMovesToAWorktreeOfItsOwnAndThisWindowStartsAfresh(@TempDir Path dir) throws Exception {
+        Path root = Files.createDirectories(dir.resolve("shop"));
+        try (com.editora.harness.FakeModelServer model = new com.editora.harness.FakeModelServer();
+                Rig rig = new Rig(root, "ok")) {
+            FxTestSupport.runOnFx(rig.coordinator::moveChatToWorktree);
+            assertEquals(tr("status.agent.moveNoChat"), rig.host.lastStatus(), "nothing to move yet");
+
+            rig.prompt("Add a cache #echo"); // an external agent cannot reopen its chat elsewhere
+            FxTestSupport.runOnFx(rig.coordinator::moveChatToWorktree);
+            assertEquals(tr("status.agent.moveOnlyEditora", "Claude Code"), rig.host.lastStatus());
+        }
+        try (com.editora.harness.FakeModelServer model = new com.editora.harness.FakeModelServer();
+                Rig rig = new Rig(root, "ok")) {
+            model.reply(com.editora.harness.FakeModelServer.Reply.sse(
+                    com.editora.harness.FakeModelServer.answer("A cache it is.", 10, 2)));
+            rig.host.settings.setAgentClient("editora");
+            rig.host.settings.setAgentEndpoint(model.endpoint());
+            rig.host.settings.setAgentApiKey("sk-FAKE");
+            rig.prompt("Add a cache");
+            String sid = rig.ops.remembered.get(0).sessionId();
+
+            rig.ops.unsaved = 2;
+            FxTestSupport.runOnFx(rig.coordinator::moveChatToWorktree);
+            assertEquals(tr("status.agent.moveUnsaved", "2"), rig.host.lastStatus(), "only what is on disk moves");
+            rig.ops.unsaved = 0;
+            rig.ops.branch = "agent/other";
+            FxTestSupport.runOnFx(rig.coordinator::moveChatToWorktree);
+            assertEquals(tr("status.agent.moveAlready", "agent/other"), rig.host.lastStatus());
+            rig.ops.branch = "main";
+
+            FxTestSupport.runOnFx(() -> {
+                rig.coordinator.moveChatToWorktree();
+                assertEquals(List.of(), rig.ops.worktreeCalls, "asked first");
+                Button ok = (Button) rig.overlayRoot.lookupAll(".button").stream()
+                        .filter(n ->
+                                n instanceof Button b && tr("agent.move.ok").equals(b.getText()))
+                        .findFirst()
+                        .orElseThrow();
+                ok.fire();
+            });
+            assertEquals(List.of("move agent/add-a-cache shop-agent-add-a-cache"), rig.ops.worktreeCalls);
+            Remembered last = rig.ops.remembered.get(rig.ops.remembered.size() - 1);
+            assertEquals(sid, last.sessionId(), "the same chat");
+            assertEquals(dir.resolve("shop-agent-add-a-cache").toString(), last.cwd(), "now in the worktree");
+            assertEquals("editora", last.agentId());
+            assertEquals(tr("status.agent.moved", "Add a cache", "agent/add-a-cache"), rig.host.lastStatus());
+            assertEquals(List.of(), rig.transcript(), "this window starts a new chat");
+            assertEquals("", FxTestSupport.callOnFx(rig.panel::sessionTitle));
+        }
+    }
+
+    /**
      * Agent: Next Chat / Previous Chat (docs/harness-ui-comparison-2026-12-06.md, item 3) walk the Chats list. A
      * worktree chat opens in its own window, so this window's open chat stays: the next step goes on from the row it
      * opened, not back to the same one.
@@ -1241,6 +1298,20 @@ class AgentCoordinatorSessionFxTest {
             worktreeCalls.add("open " + folder.getFileName());
         }
 
+        volatile int unsaved;
+        volatile String branch = "main";
+
+        @Override
+        public void moveChatToWorktree(Path at, AgentWorktrees.Place place, Runnable moved) {
+            worktreeCalls.add("move " + place.branch() + " " + place.folder().getFileName());
+            moved.run(); // the worktree and the changes are there: the chat goes
+        }
+
+        @Override
+        public int unsavedFiles() {
+            return unsaved;
+        }
+
         @Override
         public void mergeWorktreeChat(Path at, com.editora.git.GitWorktrees.Worktree tree, String message) {
             worktreeCalls.add("merge " + tree.branch() + ": " + message);
@@ -1253,7 +1324,7 @@ class AgentCoordinatorSessionFxTest {
 
         @Override
         public String currentBranch() {
-            return "main";
+            return branch;
         }
     }
 
