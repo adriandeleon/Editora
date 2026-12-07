@@ -1,0 +1,1095 @@
+package com.editora.claudecli;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import com.editora.agent.InProcessAcpTransport;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The Claude Code CLI served to the AI Agent panel as an ACP agent that runs in the editor ({@link
+ * InProcessAcpTransport}). Each chat is one long-lived {@code claude -p} process speaking stream-json; the CLI runs
+ * its own tool loop with its own tools, signs in by itself and bills the user's Claude plan. This class translates:
+ *
+ * <ul>
+ *   <li>{@code session/new} and {@code session/resume} start the process ({@code --session-id} or {@code --resume}),
+ *       with Editora's tools as an MCP server ({@code --mcp-config}) and the before-write hook registered at
+ *       {@code initialize}; the CLI's model list becomes the model selector, its slash commands the panel's.
+ *   <li>{@code session/prompt} writes a user message; the CLI's events become {@code session/update}s
+ *       ({@link ClaudeUpdates}) and its {@code result} ends the turn.
+ *   <li>The CLI's {@code can_use_tool} becomes {@code session/request_permission} (the panel's permission card), and
+ *       "Allow for this chat" keeps the CLI's suggested rules for the session only.
+ *   <li>Before the CLI changes a file (the PreToolUse hook, which runs even where no permission is asked), the host's
+ *       {@link Config#beforeWrite} keeps a Local History copy of it, or refuses the change.
+ *   <li>{@code session/cancel} sends {@code interrupt}; a CLI that does not stop in time is killed, and the next prompt
+ *       starts it again with {@code --resume}.
+ * </ul>
+ *
+ * <p>Threading: {@link #serve} reads the panel's requests; process starts run on {@link #work}; each chat's CLI output
+ * is read on a thread of its own; permission requests and hooks wait on {@link #waits}. Writes to the panel are
+ * serialized on {@link #out}, writes to a CLI on its chat.
+ */
+public final class ClaudeCodeAgent {
+
+    private static final Logger LOG = Logger.getLogger(ClaudeCodeAgent.class.getName());
+
+    /** The id of the model selector in {@code configOptions}. */
+    static final String MODEL_OPTION = "model";
+
+    /** The id of the mode selector in {@code configOptions}. */
+    static final String MODE_OPTION = "mode";
+
+    /** How long the CLI may take to start and answer {@code initialize}. */
+    static final long START_SECONDS = 90;
+
+    /** How long a Stop waits for the CLI's own interrupt before the process is killed. */
+    static final long INTERRUPT_GRACE_MILLIS = 5_000;
+
+    /** How long {@code claude auth status} may take. */
+    static final long AUTH_CHECK_SECONDS = 20;
+
+    /** How much of a file is read for a diff or a history copy; larger files are copied without a diff. */
+    static final long MAX_DIFF_FILE_BYTES = 1_000_000;
+
+    /** Keeps a copy of a file before the CLI changes it; returns why the change is refused, or null to let it go on. */
+    @FunctionalInterface
+    public interface BeforeWrite {
+        @Nullable
+        String beforeWrite(Path file) throws InterruptedException;
+    }
+
+    /** Starts a process: the real one runs {@code argv} in {@code folder} with the scrubbed environment. */
+    @FunctionalInterface
+    public interface Starter {
+        Process start(List<String> argv, Path folder) throws IOException;
+    }
+
+    /**
+     * What the agent needs from the editor. {@code binary} finds {@code claude} (called off the FX thread, at each
+     * start); {@code extraArgs} are the rest of the user's command setting; {@code model} the model a new chat starts
+     * with (blank: the CLI's own default).
+     */
+    public record Config(
+            Supplier<@Nullable Path> binary,
+            List<String> extraArgs,
+            String model,
+            BeforeWrite beforeWrite,
+            Starter starter,
+            boolean windows) {}
+
+    /** The {@link Starter} that runs the real program: the user's environment, less what {@link ClaudeCli#scrub}s. */
+    public static Process startScrubbed(List<String> argv, Path folder) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
+        com.editora.process.ProcessRunner.applyUserEnv(pb);
+        ClaudeCli.scrub(pb.environment());
+        return pb.start();
+    }
+
+    /** The agent for an {@link InProcessAcpTransport}: a fresh agent per connection. */
+    public static InProcessAcpTransport.Server server(Config config) {
+        return (in, output, cwd) -> new ClaudeCodeAgent(config).serve(in, output, cwd);
+    }
+
+    private final Config config;
+    private final ObjectMapper m = new ObjectMapper();
+    private final Map<String, Chat> chats = new ConcurrentHashMap<>();
+    private final ExecutorService work = Executors.newSingleThreadExecutor(r -> daemon(r, "claude-cli-start"));
+    private final ExecutorService waits = Executors.newCachedThreadPool(r -> daemon(r, "claude-cli-wait"));
+    private final AtomicLong nextRequestId = new AtomicLong(1);
+    private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
+    private volatile @Nullable Writer out;
+    private Path connectionFolder = Path.of("").toAbsolutePath();
+
+    ClaudeCodeAgent(Config config) {
+        this.config = config;
+    }
+
+    private static Thread daemon(Runnable r, String name) {
+        Thread t = new Thread(r, name);
+        t.setDaemon(true);
+        return t;
+    }
+
+    /** One chat: its CLI process (null while none runs), selectors and the turn in flight. */
+    private final class Chat {
+        final String id;
+        final Path folder;
+        final @Nullable Path mcpConfig;
+        final ClaudeUpdates updates = new ClaudeUpdates(m);
+        volatile ClaudeCli.Mode mode = ClaudeCli.Mode.ASK;
+        volatile String model;
+        /** Whether the CLI has kept this chat (a turn ended), so a new process takes {@code --resume}. */
+        volatile boolean kept;
+
+        volatile @Nullable Process process;
+        volatile @Nullable Writer stdin;
+        final StringBuilder stderrTail = new StringBuilder();
+        final Map<String, CompletableFuture<JsonNode>> controls = new ConcurrentHashMap<>();
+        final AtomicLong nextControl = new AtomicLong(1);
+        volatile List<ModelChoice> models = List.of();
+        volatile List<ObjectNode> commands = List.of();
+
+        /** The {@code session/prompt} the turn in flight answers, or null. Set and cleared under {@link #turnLock}. */
+        volatile @Nullable JsonNode turn;
+
+        final Object turnLock = new Object();
+
+        volatile boolean cancelRequested;
+
+        Chat(String id, Path folder, @Nullable Path mcpConfig, String model, boolean kept) {
+            this.id = id;
+            this.folder = folder;
+            this.mcpConfig = mcpConfig;
+            this.model = model;
+            this.kept = kept;
+        }
+    }
+
+    /** One of the CLI's models, as {@code initialize} lists them. */
+    record ModelChoice(String value, String name, String description) {}
+
+    /** Serves one connection until its input ends; then stops every chat's process. */
+    void serve(InputStream in, OutputStream output, Path cwd) throws IOException {
+        out = new OutputStreamWriter(output, StandardCharsets.UTF_8);
+        connectionFolder = cwd.toAbsolutePath().normalize();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (!line.isBlank()) {
+                    handle(line);
+                }
+            }
+        } finally {
+            for (Chat c : chats.values()) {
+                stop(c);
+                deleteQuietly(c.mcpConfig);
+            }
+            pending.values().forEach(f -> f.cancel(true));
+            work.shutdownNow();
+            waits.shutdownNow();
+        }
+    }
+
+    // --- the panel's requests ------------------------------------------------------------------------------
+
+    private void handle(String line) {
+        JsonNode msg;
+        try {
+            msg = m.readTree(line);
+        } catch (IOException e) {
+            return;
+        }
+        if (msg == null || !msg.isObject()) {
+            return;
+        }
+        if (!msg.hasNonNull("method")) {
+            answerFromClient(msg);
+            return;
+        }
+        String method = msg.get("method").asText();
+        JsonNode params = msg.path("params");
+        JsonNode id = msg.get("id");
+        if (id == null) {
+            if (method.equals("session/cancel")) {
+                Chat c = chats.get(params.path("sessionId").asText());
+                if (c != null) {
+                    cancel(c);
+                }
+            }
+            return;
+        }
+        try {
+            switch (method) {
+                case "initialize" -> respond(id, initializeResult());
+                case "session/new" -> open(id, params, null);
+                case "session/resume", "session/load" ->
+                    open(id, params, params.path("sessionId").asText(""));
+                case "session/prompt" -> prompt(id, params);
+                case "session/set_config_option" ->
+                    respond(
+                            id,
+                            MODE_OPTION.equals(params.path("configId").asText())
+                                    ? setMode(chat(params), params.path("value").asText())
+                                    : setModel(
+                                            chat(params), params.path("value").asText()));
+                case "session/set_mode" -> {
+                    setMode(chat(params), params.path("modeId").asText());
+                    respond(id, m.createObjectNode());
+                }
+                case "session/set_model" -> {
+                    setModel(chat(params), params.path("modelId").asText());
+                    respond(id, m.createObjectNode());
+                }
+                default -> error(id, -32601, "Method not supported: " + method);
+            }
+        } catch (IllegalArgumentException e) {
+            error(id, -32602, String.valueOf(e.getMessage()));
+        }
+    }
+
+    private ObjectNode initializeResult() {
+        ObjectNode r = m.createObjectNode();
+        r.put("protocolVersion", 1);
+        r.putObject("agentCapabilities")
+                .put("loadSession", false)
+                .putObject("promptCapabilities")
+                .put("embeddedContext", true);
+        r.putObject("agentInfo").put("name", "claude-code-cli").put("title", "Claude Code");
+        r.putArray("authMethods");
+        return r;
+    }
+
+    /** Starts a chat's process off the reading thread: new ({@code resumeId} null) or resumed. */
+    private void open(JsonNode id, JsonNode params, @Nullable String resumeId) {
+        if (resumeId != null && resumeId.isBlank()) {
+            throw new IllegalArgumentException("No session id given.");
+        }
+        if (resumeId != null) {
+            Chat open = chats.get(resumeId);
+            if (open != null) {
+                respond(id, configResult(open));
+                return;
+            }
+        }
+        String cwd = params.path("cwd").asText("");
+        Path folder =
+                cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
+        JsonNode servers = params.path("mcpServers");
+        work.submit(() -> {
+            String sid = resumeId != null ? resumeId : UUID.randomUUID().toString();
+            Path mcp = null;
+            try {
+                mcp = writeMcpConfig(servers);
+                Chat c = new Chat(sid, folder, mcp, config.model(), resumeId != null);
+                start(c);
+                chats.put(sid, c);
+                respond(id, configResult(c));
+                advertiseCommands(c);
+            } catch (StartFailure e) {
+                deleteQuietly(mcp);
+                error(id, -32603, String.valueOf(e.getMessage()));
+            } catch (IOException | RuntimeException e) {
+                deleteQuietly(mcp);
+                LOG.log(Level.WARNING, "Claude Code CLI: the chat could not start", e);
+                error(id, -32603, tr("agent.claudeCli.startFailed", String.valueOf(e.getMessage())));
+            }
+        });
+    }
+
+    /** A chat could not start, with the message the panel shows. */
+    static final class StartFailure extends Exception {
+        StartFailure(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Starts {@code c}'s CLI process and waits for its {@code initialize} answer (the model list, the commands).
+     * Work thread.
+     */
+    private void start(Chat c) throws StartFailure, IOException {
+        Path binary = config.binary().get();
+        if (binary == null) {
+            throw new StartFailure(tr("agent.claudeCli.notFound"));
+        }
+        if (Boolean.FALSE.equals(signedIn(binary, c.folder))) {
+            throw new StartFailure(tr("agent.claudeCli.signedOut"));
+        }
+        List<String> argv = ClaudeCli.command(
+                binary,
+                config.extraArgs(),
+                new ClaudeCli.Launch(
+                        c.id, c.kept, c.mode, c.model, c.mcpConfig == null ? null : c.mcpConfig.toString()),
+                config.windows());
+        Process p = config.starter().start(argv, c.folder);
+        c.cancelRequested = false;
+        synchronized (c.stderrTail) {
+            c.stderrTail.setLength(0);
+        }
+        c.process = p;
+        c.stdin = new OutputStreamWriter(p.getOutputStream(), StandardCharsets.UTF_8);
+        daemon(() -> readOutput(c, p), "claude-cli-out-" + c.id).start();
+        daemon(() -> readErrors(c, p), "claude-cli-err-" + c.id).start();
+        CompletableFuture<JsonNode> init = control(c, ClaudeStream.initialize(m));
+        JsonNode answer;
+        try {
+            answer = init.get(START_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            stop(c);
+            throw new StartFailure(tr("agent.claudeCli.startFailed", "interrupted"));
+        } catch (ExecutionException | TimeoutException | java.util.concurrent.CancellationException e) {
+            String why = stderrOf(c);
+            stop(c);
+            if (ClaudeStream.looksSignedOut(why)) {
+                throw new StartFailure(tr("agent.claudeCli.signedOut"));
+            }
+            throw new StartFailure(tr(
+                    "agent.claudeCli.startFailed",
+                    why.isBlank()
+                            ? String.valueOf(e.getCause() != null ? e.getCause().getMessage() : e)
+                            : why));
+        }
+        List<ModelChoice> models = new ArrayList<>();
+        for (JsonNode mo : answer.path("models")) {
+            String value = mo.path("value").asText("");
+            if (!value.isBlank()) {
+                models.add(new ModelChoice(
+                        value,
+                        mo.path("displayName").asText(value),
+                        mo.path("description").asText("")));
+            }
+        }
+        c.models = List.copyOf(models);
+        List<ObjectNode> commands = new ArrayList<>();
+        for (JsonNode cmd : answer.path("commands")) {
+            String name = cmd.path("name").asText("");
+            if (!name.isBlank()) {
+                ObjectNode entry = m.createObjectNode()
+                        .put("name", name)
+                        .put("description", cmd.path("description").asText(""));
+                String hint = cmd.path("argumentHint").asText("");
+                if (!hint.isBlank()) {
+                    entry.putObject("input").put("hint", hint);
+                }
+                commands.add(entry);
+            }
+        }
+        c.commands = List.copyOf(commands);
+    }
+
+    /**
+     * Whether the CLI is signed in ({@code claude auth status}); null when it cannot tell (an older CLI, a failure),
+     * and the start goes on: the first turn then says so if it is not. Work thread.
+     */
+    private @Nullable Boolean signedIn(Path binary, Path folder) {
+        Process p;
+        try {
+            p = config.starter().start(ClaudeCli.authStatusCommand(binary, config.windows()), folder);
+        } catch (IOException e) {
+            return null;
+        }
+        try {
+            p.getOutputStream().close();
+            CompletableFuture<byte[]> text = CompletableFuture.supplyAsync(
+                    () -> {
+                        try (InputStream s = p.getInputStream()) {
+                            return s.readAllBytes();
+                        } catch (IOException e) {
+                            return new byte[0];
+                        }
+                    },
+                    waits);
+            waits.submit(() -> {
+                try (InputStream s = p.getErrorStream()) {
+                    s.transferTo(OutputStream.nullOutputStream());
+                } catch (IOException ignored) {
+                    // gone
+                }
+            });
+            if (!p.waitFor(AUTH_CHECK_SECONDS, TimeUnit.SECONDS)) {
+                return null;
+            }
+            return parseSignedIn(new String(text.get(5, TimeUnit.SECONDS), StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (IOException | ExecutionException | TimeoutException e) {
+            return null;
+        } finally {
+            p.destroy();
+        }
+    }
+
+    /** {@code loggedIn} from {@code claude auth status}'s JSON; null when it is not that JSON. */
+    @Nullable
+    Boolean parseSignedIn(String json) {
+        try {
+            JsonNode n = m.readTree(json.strip());
+            JsonNode v = n == null ? null : n.get("loggedIn");
+            return v != null && v.isBoolean() ? v.asBoolean() : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The {@code --mcp-config} file that offers the panel's MCP servers (Editora's tools) to the CLI, owner-only, or
+     * null for none. A file, not an argument: a JSON argument does not survive {@code cmd /c} quoting on Windows.
+     */
+    private @Nullable Path writeMcpConfig(JsonNode servers) throws IOException {
+        ObjectNode root = m.createObjectNode();
+        ObjectNode all = root.putObject("mcpServers");
+        for (JsonNode s : servers) {
+            String name = s.path("name").asText("");
+            String command = s.path("command").asText("");
+            if (name.isBlank() || command.isBlank()) {
+                continue; // an http server: the panel offers none to this agent
+            }
+            ObjectNode server = all.putObject(name).put("type", "stdio").put("command", command);
+            ArrayNode args = server.putArray("args");
+            s.path("args").forEach(args::add);
+            ObjectNode env = server.putObject("env");
+            for (JsonNode e : s.path("env")) {
+                env.put(e.path("name").asText(""), e.path("value").asText(""));
+            }
+        }
+        if (all.isEmpty()) {
+            return null;
+        }
+        Path file;
+        try {
+            file = Files.createTempFile(
+                    "editora-claude-mcp-",
+                    ".json",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException notPosix) {
+            file = Files.createTempFile("editora-claude-mcp-", ".json");
+        }
+        Files.writeString(file, root.toString(), StandardCharsets.UTF_8);
+        return file;
+    }
+
+    private static void deleteQuietly(@Nullable Path file) {
+        if (file != null) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException ignored) {
+                // a temp file: the system cleans it
+            }
+        }
+    }
+
+    private Chat chat(JsonNode params) {
+        Chat c = chats.get(params.path("sessionId").asText());
+        if (c == null) {
+            throw new IllegalArgumentException(
+                    "Unknown session: " + params.path("sessionId").asText());
+        }
+        return c;
+    }
+
+    private void prompt(JsonNode id, JsonNode params) {
+        Chat c = chat(params);
+        synchronized (c.turnLock) {
+            if (c.turn != null) {
+                error(id, -32602, "A turn is already running in this chat.");
+                return;
+            }
+            c.turn = id;
+        }
+        String text = promptText(params.path("prompt"));
+        c.cancelRequested = false;
+        work.submit(() -> {
+            try {
+                Process p = c.process;
+                if (p == null || !p.isAlive()) {
+                    start(c); // stopped, or ended: --resume when the CLI kept the chat
+                    advertiseCommands(c);
+                }
+                writeCli(c, ClaudeStream.userMessage(m, text));
+            } catch (StartFailure e) {
+                endTurn(c, c.cancelRequested ? null : String.valueOf(e.getMessage()), turnEnd(c));
+            } catch (IOException | RuntimeException e) {
+                endTurn(
+                        c,
+                        c.cancelRequested ? null : tr("agent.claudeCli.startFailed", String.valueOf(e.getMessage())),
+                        turnEnd(c));
+            }
+        });
+    }
+
+    /** The prompt's text blocks, joined; an embedded file is given with its text, a link by its URI. Pure. */
+    static String promptText(JsonNode blocks) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode b : blocks) {
+            String piece = switch (b.path("type").asText()) {
+                case "text" -> b.path("text").asText();
+                case "resource_link" -> "[attached: " + b.path("uri").asText() + "]";
+                case "resource" -> {
+                    JsonNode res = b.path("resource");
+                    yield "<attached uri=\"" + res.path("uri").asText() + "\">\n"
+                            + res.path("text").asText() + "\n</attached>";
+                }
+                default -> "";
+            };
+            if (!piece.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append("\n\n");
+                }
+                sb.append(piece);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** How a turn that could not run ends: cancelled when Stop came first. */
+    private static String turnEnd(Chat c) {
+        return c.cancelRequested ? "cancelled" : "end_turn";
+    }
+
+    /** Stop: the CLI's {@code interrupt}, then, if the turn has not ended in a while, the process is killed. */
+    private void cancel(Chat c) {
+        if (c.turn == null) {
+            return;
+        }
+        c.cancelRequested = true;
+        try {
+            control(c, m.createObjectNode().put("subtype", "interrupt"));
+        } catch (IOException e) {
+            stop(c);
+            return;
+        }
+        Process p = c.process;
+        CompletableFuture.runAsync(
+                () -> {
+                    if (c.turn != null && c.process == p) {
+                        LOG.fine("Claude Code CLI: no end after interrupt; stopping the process");
+                        stop(c); // the reader then ends the turn as cancelled
+                    }
+                },
+                CompletableFuture.delayedExecutor(INTERRUPT_GRACE_MILLIS, TimeUnit.MILLISECONDS, waits));
+    }
+
+    private ObjectNode setModel(Chat c, String model) {
+        if (model.isBlank()) {
+            throw new IllegalArgumentException("No model given.");
+        }
+        c.model = model;
+        sendQuietly(c, m.createObjectNode().put("subtype", "set_model").put("model", model));
+        return configResult(c);
+    }
+
+    private ObjectNode setMode(Chat c, String modeId) {
+        ClaudeCli.Mode mode = ClaudeCli.Mode.from(modeId);
+        if (mode == null) {
+            throw new IllegalArgumentException("Unknown mode: " + modeId);
+        }
+        c.mode = mode;
+        sendQuietly(
+                c, m.createObjectNode().put("subtype", "set_permission_mode").put("mode", mode.cliMode));
+        return configResult(c);
+    }
+
+    /** Sends a control request to a running CLI; one that is not running takes the setting at its next start. */
+    private void sendQuietly(Chat c, ObjectNode request) {
+        Process p = c.process;
+        if (p == null || !p.isAlive()) {
+            return;
+        }
+        try {
+            control(c, request);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Claude Code CLI: a control request failed", e);
+        }
+    }
+
+    // --- the selectors -------------------------------------------------------------------------------------
+
+    private ObjectNode configResult(Chat c) {
+        ObjectNode r = m.createObjectNode().put("sessionId", c.id);
+        addConfigOptions(r, c);
+        return r;
+    }
+
+    private void addConfigOptions(ObjectNode r, Chat c) {
+        ArrayNode options = r.putArray("configOptions");
+        List<ModelChoice> models = new ArrayList<>(c.models);
+        String current = c.model.isBlank() ? "default" : c.model;
+        if (models.stream().noneMatch(mo -> mo.value().equals(current))) {
+            models.add(0, new ModelChoice(current, current, ""));
+        }
+        ObjectNode select = options.addObject()
+                .put("type", "select")
+                .put("category", "model")
+                .put("id", MODEL_OPTION)
+                .put("name", "Model")
+                .put("currentValue", current);
+        ArrayNode values = select.putArray("options");
+        for (ModelChoice mo : models) {
+            ObjectNode o = values.addObject().put("value", mo.value()).put("name", mo.name());
+            if (!mo.description().isBlank()) {
+                o.put("description", mo.description());
+            }
+        }
+        ObjectNode modes = options.addObject()
+                .put("type", "select")
+                .put("category", "mode")
+                .put("id", MODE_OPTION)
+                .put("name", "Mode")
+                .put("currentValue", c.mode.id);
+        ArrayNode modeValues = modes.putArray("options");
+        for (ClaudeCli.Mode mode : ClaudeCli.Mode.values()) {
+            modeValues.addObject().put("value", mode.id).put("name", mode.title).put("description", mode.description);
+        }
+    }
+
+    private void advertiseCommands(Chat c) {
+        if (c.commands.isEmpty()) {
+            return;
+        }
+        update(c, "available_commands_update", u -> {
+            ArrayNode list = u.putArray("availableCommands");
+            c.commands.forEach(list::add);
+        });
+    }
+
+    // --- the CLI's output ----------------------------------------------------------------------------------
+
+    private void readOutput(Chat c, Process p) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                ClaudeStream.Event e = ClaudeStream.parse(m, line);
+                if (e != null) {
+                    try {
+                        onEvent(c, e);
+                    } catch (RuntimeException failure) {
+                        LOG.log(Level.WARNING, "Claude Code CLI: an event could not be shown", failure);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Claude Code CLI: its output ended", e);
+        } finally {
+            ended(c, p);
+        }
+    }
+
+    private void readErrors(Chat c, Process p) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                synchronized (c.stderrTail) {
+                    c.stderrTail.append(line).append('\n');
+                    if (c.stderrTail.length() > 4_000) {
+                        c.stderrTail.delete(0, c.stderrTail.length() - 4_000);
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // gone
+        }
+    }
+
+    private static String stderrOf(Chat c) {
+        synchronized (c.stderrTail) {
+            return c.stderrTail.toString().strip();
+        }
+    }
+
+    /** The process {@code p} ended: a turn still in flight ends with it (cancelled after a Stop). */
+    private void ended(Chat c, Process p) {
+        c.controls.values().forEach(f -> f.completeExceptionally(new IOException("The Claude Code CLI ended.")));
+        c.controls.clear();
+        if (c.process != p) {
+            return; // replaced by a new start
+        }
+        c.process = null;
+        c.stdin = null;
+        if (c.turn == null) {
+            return;
+        }
+        if (c.cancelRequested) {
+            endTurn(c, null, "cancelled");
+            return;
+        }
+        try {
+            p.waitFor(2, TimeUnit.SECONDS); // the exit status and the last of stderr
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        String why = stderrOf(c);
+        endTurn(
+                c,
+                ClaudeStream.looksSignedOut(why)
+                        ? tr("agent.claudeCli.signedOut")
+                        : tr("agent.claudeCli.exited", p.isAlive() ? "?" : String.valueOf(p.exitValue()), why),
+                "end_turn");
+    }
+
+    private void onEvent(Chat c, ClaudeStream.Event e) {
+        switch (e) {
+            case ClaudeStream.ControlResponse r -> {
+                CompletableFuture<JsonNode> f = c.controls.remove(r.requestId());
+                if (f != null) {
+                    if (r.ok()) {
+                        f.complete(r.response());
+                    } else {
+                        f.completeExceptionally(new IOException(r.error()));
+                    }
+                }
+            }
+            case ClaudeStream.ControlRequest r -> waits.submit(() -> answer(c, r));
+            case ClaudeStream.Result r -> finish(c, r);
+            case ClaudeStream.Assistant a
+            when a.model().equals("<synthetic>")
+                    && a.blocks().stream()
+                            .anyMatch(
+                                    b -> b instanceof ClaudeStream.Text t && ClaudeStream.looksSignedOut(t.text())) -> {
+                // the CLI's own "Not logged in" message: the result says it with what to do
+            }
+            case ClaudeStream.ToolResults r
+            when r.parentToolUseId() == null -> {
+                for (ClaudeStream.ToolResult result : r.results()) {
+                    ObjectNode u;
+                    synchronized (c.updates) {
+                        String path = c.updates.pathOf(result.toolUseId());
+                        u = c.updates.toolResult(result, path == null ? null : readText(Path.of(path)));
+                    }
+                    send(c, u);
+                }
+            }
+            default -> {
+                List<ObjectNode> updates;
+                synchronized (c.updates) {
+                    updates = c.updates.translate(e);
+                }
+                updates.forEach(u -> send(c, u));
+            }
+        }
+    }
+
+    /** The turn's {@code result}: says why it failed, if it did, and answers the prompt. */
+    private void finish(Chat c, ClaudeStream.Result r) {
+        if (!r.sessionId().isBlank() && !r.signedOut()) {
+            c.kept = true;
+        }
+        if (c.cancelRequested || r.interrupted()) {
+            endTurn(c, null, "cancelled");
+            return;
+        }
+        String message = null;
+        if (r.signedOut()) {
+            message = tr("agent.claudeCli.signedOut");
+        } else if (r.isError()) {
+            String detail = !r.text().isBlank() ? r.text() : String.join("\n", r.errors());
+            message = tr("agent.claudeCli.turnFailed", detail.isBlank() ? r.subtype() : detail);
+        }
+        String stop = r.subtype().equals("error_max_turns") ? "max_turn_requests" : "end_turn";
+        endTurn(c, message, stop);
+    }
+
+    private void endTurn(Chat c, @Nullable String message, String stopReason) {
+        JsonNode id;
+        synchronized (c.turnLock) { // the result, the process's end and a failed start may all try
+            id = c.turn;
+            c.turn = null;
+        }
+        if (id == null) {
+            return;
+        }
+        if (message != null) {
+            send(c, c.updates.chunk("agent_message_chunk", message));
+        }
+        respond(id, m.createObjectNode().put("stopReason", stopReason));
+    }
+
+    // --- the CLI's requests --------------------------------------------------------------------------------
+
+    /** Answers one of the CLI's control requests: a permission, the before-write hook. A wait thread. */
+    private void answer(Chat c, ClaudeStream.ControlRequest r) {
+        String reply;
+        try {
+            reply = switch (r.subtype()) {
+                case "can_use_tool" -> ClaudeStream.controlSuccess(m, r.requestId(), permission(c, r.request()));
+                case "hook_callback" ->
+                    ClaudeStream.BEFORE_WRITE_HOOK.equals(
+                                    r.request().path("callback_id").asText())
+                            ? ClaudeStream.controlSuccess(m, r.requestId(), beforeWrite(c, r.request()))
+                            : ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.hookAnswer(m, null));
+                default -> ClaudeStream.controlError(m, r.requestId(), "Not supported by Editora: " + r.subtype());
+            };
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            reply = ClaudeStream.controlSuccess(m, r.requestId(), ClaudeStream.deny(m, "Stopped by the user.", true));
+        }
+        try {
+            writeCli(c, reply);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Claude Code CLI: an answer could not be sent", e);
+        }
+    }
+
+    /**
+     * The before-write hook: the file's text is kept for the tool card's diff and the host keeps its Local History
+     * copy (and may refuse the change).
+     */
+    private ObjectNode beforeWrite(Chat c, JsonNode request) throws InterruptedException {
+        JsonNode input = request.path("input");
+        JsonNode toolInput = input.path("tool_input");
+        String given = toolInput
+                .path("file_path")
+                .asText(toolInput.path("notebook_path").asText(""));
+        if (given.isBlank()) {
+            return ClaudeStream.hookAnswer(m, null);
+        }
+        Path file = c.folder.resolve(given).toAbsolutePath().normalize();
+        String text = readText(file);
+        String toolUseId =
+                request.path("tool_use_id").asText(input.path("tool_use_id").asText(""));
+        if (text != null && !toolUseId.isBlank()) {
+            synchronized (c.updates) {
+                c.updates.rememberBefore(toolUseId, text);
+            }
+        }
+        String refusal;
+        try {
+            refusal = config.beforeWrite().beforeWrite(file);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Claude Code CLI: keeping a copy before a write failed", e);
+            refusal = tr("agent.claudeCli.noHistoryCopy", file.toString());
+        }
+        return ClaudeStream.hookAnswer(m, refusal);
+    }
+
+    /** {@code can_use_tool}: the panel's permission card, its answer in the CLI's terms. */
+    private ObjectNode permission(Chat c, JsonNode request) throws InterruptedException {
+        String tool = request.path("tool_name").asText("");
+        JsonNode input = request.path("input");
+        String toolUseId = request.path("tool_use_id").asText("ask-" + nextRequestId.get());
+        ClaudeUpdates.ToolInfo info = ClaudeUpdates.describe(tool, input);
+        ObjectNode params = m.createObjectNode().put("sessionId", c.id);
+        ObjectNode call = params.putObject("toolCall")
+                .put("toolCallId", toolUseId)
+                .put("title", tool.equals("ExitPlanMode") ? tr("agent.claudeCli.exitPlan") : info.title())
+                .put("kind", info.kind());
+        call.set("rawInput", input);
+        ArrayNode content = call.putArray("content");
+        if (tool.equals("ExitPlanMode") && input.path("plan").isTextual()) {
+            content.addObject()
+                    .put("type", "content")
+                    .putObject("content")
+                    .put("type", "text")
+                    .put("text", input.path("plan").asText());
+        } else if (info.path() != null) {
+            call.putArray("locations").addObject().put("path", info.path());
+            Path file = c.folder.resolve(info.path()).toAbsolutePath().normalize();
+            String before = readText(file);
+            String after = ClaudeEdits.after(tool, input, before);
+            if (after != null) {
+                ClaudeUpdates.diff(content, file.toString(), before, after);
+            }
+        } else {
+            String detail = request.path("description")
+                    .asText(request.path("decision_reason").asText(""));
+            if (!detail.isBlank()) {
+                content.addObject()
+                        .put("type", "content")
+                        .putObject("content")
+                        .put("type", "text")
+                        .put("text", detail);
+            }
+        }
+        ArrayNode options = params.putArray("options");
+        options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", "allow_always")
+                .put("name", "Allow for this chat")
+                .put("kind", "allow_always");
+        options.addObject().put("optionId", "reject_once").put("name", "Reject").put("kind", "reject_once");
+        CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
+        JsonNode result;
+        try {
+            while (true) { // no time limit while the user decides; Stop ends the wait
+                try {
+                    result = f.get(1, TimeUnit.SECONDS);
+                    break;
+                } catch (TimeoutException e) {
+                    if (c.cancelRequested || c.turn == null) {
+                        f.cancel(true);
+                        return ClaudeStream.deny(m, "Stopped by the user.", true);
+                    }
+                }
+            }
+        } catch (ExecutionException | java.util.concurrent.CancellationException e) {
+            return ClaudeStream.deny(m, "The permission request failed.", false);
+        }
+        JsonNode outcome = result.path("outcome");
+        String chosen = "selected".equals(outcome.path("outcome").asText())
+                ? outcome.path("optionId").asText()
+                : "";
+        if (!chosen.startsWith("allow")) {
+            return ClaudeStream.deny(
+                    m,
+                    "The user rejected this. Ask them what to do instead.",
+                    "cancelled".equals(outcome.path("outcome").asText()));
+        }
+        if (tool.equals("ExitPlanMode")) {
+            planApproved(c);
+        }
+        return ClaudeStream.allow(
+                m,
+                input,
+                chosen.equals("allow_always")
+                        ? ClaudeStream.sessionRules(m, request.path("permission_suggestions"))
+                        : null);
+    }
+
+    /** The user approved the plan: the chat leaves Plan mode for Ask, and the panel's selector follows. */
+    private void planApproved(Chat c) {
+        c.mode = ClaudeCli.Mode.ASK;
+        sendQuietly(
+                c, m.createObjectNode().put("subtype", "set_permission_mode").put("mode", c.mode.cliMode));
+        update(c, "config_option_update", u -> addConfigOptions(u, c));
+    }
+
+    /** A file's text for a diff or a copy; null when it is missing, not a regular file, too large or unreadable. */
+    static @Nullable String readText(Path file) {
+        try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > MAX_DIFF_FILE_BYTES) {
+                return null;
+            }
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            return null; // not UTF-8, unreadable: no diff
+        }
+    }
+
+    // --- writing -------------------------------------------------------------------------------------------
+
+    /** Sends a control request to {@code c}'s CLI; the future completes with its answer. */
+    private CompletableFuture<JsonNode> control(Chat c, ObjectNode request) throws IOException {
+        String rid = "editora-" + c.nextControl.getAndIncrement();
+        CompletableFuture<JsonNode> f = new CompletableFuture<>();
+        c.controls.put(rid, f);
+        try {
+            writeCli(c, ClaudeStream.controlRequest(m, rid, request));
+        } catch (IOException e) {
+            c.controls.remove(rid);
+            throw e;
+        }
+        return f;
+    }
+
+    private void writeCli(Chat c, String line) throws IOException {
+        Writer w = c.stdin;
+        if (w == null) {
+            throw new IOException("The Claude Code CLI is not running.");
+        }
+        synchronized (c) {
+            w.write(line);
+            w.write('\n');
+            w.flush();
+        }
+    }
+
+    /** Stops {@code c}'s process and the programs it started. */
+    private static void stop(Chat c) {
+        Process p = c.process;
+        if (p != null) {
+            p.descendants().forEach(ProcessHandle::destroy);
+            p.destroy();
+            try {
+                if (!p.waitFor(2, TimeUnit.SECONDS)) {
+                    p.descendants().forEach(ProcessHandle::destroyForcibly);
+                    p.destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                p.destroyForcibly();
+            }
+        }
+    }
+
+    private CompletableFuture<JsonNode> requestClient(String method, ObjectNode params) {
+        long rid = nextRequestId.getAndIncrement();
+        CompletableFuture<JsonNode> f = new CompletableFuture<>();
+        pending.put(rid, f);
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("id", rid).put("method", method);
+        n.set("params", params);
+        write(n);
+        return f;
+    }
+
+    private void answerFromClient(JsonNode msg) {
+        JsonNode rid = msg.get("id");
+        if (rid == null || !rid.canConvertToLong()) {
+            return;
+        }
+        CompletableFuture<JsonNode> f = pending.remove(rid.asLong());
+        if (f == null) {
+            return;
+        }
+        if (msg.hasNonNull("error")) {
+            f.completeExceptionally(
+                    new IOException(msg.get("error").path("message").asText("refused")));
+        } else {
+            f.complete(msg.path("result"));
+        }
+    }
+
+    private void send(Chat c, ObjectNode update) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
+        ObjectNode params = n.putObject("params").put("sessionId", c.id);
+        params.set("update", update);
+        write(n);
+    }
+
+    private void update(Chat c, String kind, java.util.function.Consumer<ObjectNode> fill) {
+        ObjectNode u = m.createObjectNode().put("sessionUpdate", kind);
+        fill.accept(u);
+        send(c, u);
+    }
+
+    private void respond(JsonNode id, ObjectNode result) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0");
+        n.set("id", id);
+        n.set("result", result);
+        write(n);
+    }
+
+    private void error(JsonNode id, int code, String message) {
+        ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0");
+        n.set("id", id);
+        n.putObject("error").put("code", code).put("message", message);
+        write(n);
+    }
+
+    private void write(ObjectNode message) {
+        Writer w = out;
+        if (w == null) {
+            return;
+        }
+        synchronized (this) {
+            try {
+                w.write(message.toString());
+                w.write('\n');
+                w.flush();
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Claude Code CLI: the panel is gone", e);
+            }
+        }
+    }
+}
