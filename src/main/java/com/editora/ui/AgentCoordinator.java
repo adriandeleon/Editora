@@ -1026,9 +1026,20 @@ final class AgentCoordinator implements AcpClient.Host {
                 this::beforeClaudeWrite,
                 this::afterClaudeWrite,
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
-                com.editora.Os.isWindows());
+                com.editora.Os.isWindows(),
+                claudeTranscripts());
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
+    }
+
+    /** Where the Claude Code CLI's chats are kept to be shown again ({@code claude-cli-chats}); null with no config. */
+    private com.editora.claudecli.@Nullable ClaudeTranscript claudeTranscripts() {
+        Path configDir = host.configDir();
+        return configDir == null
+                ? null
+                : new com.editora.claudecli.ClaudeTranscript(
+                        configDir.resolve(com.editora.claudecli.ClaudeTranscript.FOLDER),
+                        new com.fasterxml.jackson.databind.ObjectMapper());
     }
 
     /** Where the {@code claude} program of {@code command} is (the setting's first word; "claude" when blank). */
@@ -1641,6 +1652,17 @@ final class AgentCoordinator implements AcpClient.Host {
                         panel().clearTranscript();
                     }
                     ops.forgetSession(entry.sessionId());
+                    com.editora.claudecli.ClaudeTranscript transcripts =
+                            AcpAgentRegistry.from(entry.agentId()).claudeCli() ? claudeTranscripts() : null;
+                    if (transcripts != null) {
+                        OffFx.run(
+                                "AgentCoordinator.deleteChat", () -> transcripts.delete(entry.sessionId()), failed -> {
+                                    if (failed != null) {
+                                        host.setStatus(tr(
+                                                "status.agent.chatDeleteFailed", String.valueOf(failed.getMessage())));
+                                    }
+                                });
+                    }
                     if (AcpAgentRegistry.from(entry.agentId()).inProcess()) {
                         java.nio.file.Path configDir = host.configDir();
                         if (configDir != null) {

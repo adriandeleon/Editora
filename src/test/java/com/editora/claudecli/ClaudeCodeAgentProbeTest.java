@@ -57,7 +57,8 @@ class ClaudeCodeAgentProbeTest {
                 },
                 file -> {},
                 ClaudeCodeAgent::startScrubbed,
-                Os.isWindows());
+                Os.isWindows(),
+                null);
         ClaudeCodeAgentTest.Host host = new ClaudeCodeAgentTest.Host();
         AcpClient client =
                 new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);

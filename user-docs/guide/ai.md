@@ -338,8 +338,11 @@ in a terminal.
   shows the new text right away.
 - **Stop** interrupts Claude Code; one that does not stop within a few seconds is
   ended, and the next message picks the chat up again. Reopening a chat from
-  **Chats** resumes Claude Code's own session: Claude Code remembers it, though
-  the transcript starts empty.
+  **Chats** resumes Claude Code's own session and shows the chat as it was.
+  Editora keeps what each chat showed (your prompts, with attachments named
+  but not copied, the answers and the tool cards) in your configuration
+  folder, readable only by you; the newest 40 chats are kept, and **Delete…**
+  removes a chat's copy.
 
 ### Editora Agent
 

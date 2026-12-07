@@ -118,7 +118,8 @@ public final class ClaudeCodeAgent {
             BeforeWrite beforeWrite,
             AfterWrite afterWrite,
             Starter starter,
-            boolean windows) {}
+            boolean windows,
+            @Nullable ClaudeTranscript transcripts) {}
 
     /** The {@link Starter} that runs the real program: the user's environment, less what {@link ClaudeCli#scrub}s. */
     public static Process startScrubbed(List<String> argv, Path folder) throws IOException {
@@ -157,6 +158,8 @@ public final class ClaudeCodeAgent {
     private final class Chat {
         final String id;
         final Path folder;
+        /** Where what the panel is shown of this chat is kept, to be shown again when it is reopened; or null. */
+        final ClaudeTranscript.@Nullable Recorder transcript;
         /** {@link #folder} with its links resolved, as the CLI names the files in it (/private/var for /var on macOS). */
         final Path realFolder;
 
@@ -184,6 +187,8 @@ public final class ClaudeCodeAgent {
 
         Chat(String id, Path folder, @Nullable Path mcpConfig, String model, boolean kept) {
             this.id = id;
+            ClaudeTranscript t = config.transcripts();
+            this.transcript = t == null ? null : t.recorder(id);
             this.folder = folder;
             this.realFolder = realPath(folder);
             this.mcpConfig = mcpConfig;
@@ -331,6 +336,9 @@ public final class ClaudeCodeAgent {
                 Chat c = new Chat(sid, folder, mcp, config.model(), resumeId != null);
                 start(c);
                 chats.put(sid, c);
+                if (resumeId != null) {
+                    replay(c);
+                }
                 respond(id, configResult(c));
                 advertiseCommands(c);
             } catch (StartFailure e) {
@@ -555,6 +563,9 @@ public final class ClaudeCodeAgent {
             c.turn = id;
         }
         ArrayNode content = promptContent(m, params.path("prompt"));
+        if (c.transcript != null) {
+            c.transcript.record(c.updates.chunk("user_message_chunk", shownPrompt(params.path("prompt"))));
+        }
         c.cancelRequested = false;
         work.submit(() -> {
             try {
@@ -615,6 +626,70 @@ public final class ClaudeCodeAgent {
             content.addObject().put("type", "text").put("text", "");
         }
         return content;
+    }
+
+    /**
+     * A reopened chat's transcript, as it was shown, before {@code session/resume} is answered: the panel shows what
+     * comes then as the chat's past. A tool call that never ended is shown ended. The work thread.
+     */
+    private void replay(Chat c) {
+        ClaudeTranscript t = config.transcripts();
+        if (t == null) {
+            return;
+        }
+        java.util.Set<String> open = new java.util.LinkedHashSet<>();
+        for (ObjectNode u : t.read(c.id)) {
+            String kind = u.path("sessionUpdate").asText();
+            String call = u.path("toolCallId").asText("");
+            if (kind.equals("tool_call")) {
+                open.add(call);
+            } else if (kind.equals("tool_call_update")
+                    && !u.path("status").asText().equals("in_progress")
+                    && !u.path("status").asText().equals("pending")) {
+                open.remove(call);
+            }
+            show(c, u);
+        }
+        for (String call : open) {
+            show(
+                    c,
+                    m.createObjectNode()
+                            .put("sessionUpdate", "tool_call_update")
+                            .put("toolCallId", call)
+                            .put("status", "failed"));
+        }
+    }
+
+    /**
+     * The prompt as the transcript shows it again: what was typed, and each attachment by its name (an embedded file's
+     * text is not kept). Pure.
+     */
+    static String shownPrompt(JsonNode blocks) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode b : blocks) {
+            String piece = switch (b.path("type").asText()) {
+                case "text" -> b.path("text").asText();
+                case "image" -> "[image: " + attachmentName(b.path("uri").asText()) + "]";
+                case "resource_link" ->
+                    "[attached: " + attachmentName(b.path("uri").asText()) + "]";
+                case "resource" ->
+                    "[attached: "
+                            + attachmentName(b.path("resource").path("uri").asText()) + "]";
+                default -> "";
+            };
+            if (!piece.isEmpty()) {
+                if (sb.length() > 0) {
+                    sb.append("\n\n");
+                }
+                sb.append(piece);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String attachmentName(String uri) {
+        int slash = uri.lastIndexOf('/');
+        return slash >= 0 && slash < uri.length() - 1 ? uri.substring(slash + 1) : uri;
     }
 
     private static void flushText(ArrayNode content, StringBuilder sb) {
@@ -888,6 +963,9 @@ public final class ClaudeCodeAgent {
         if (message != null) {
             send(c, c.updates.chunk("agent_message_chunk", message));
         }
+        if (c.transcript != null) {
+            c.transcript.flush();
+        }
         respond(id, m.createObjectNode().put("stopReason", stopReason));
     }
 
@@ -1134,6 +1212,14 @@ public final class ClaudeCodeAgent {
     }
 
     private void send(Chat c, ObjectNode update) {
+        if (c.transcript != null) {
+            c.transcript.record(update);
+        }
+        show(c, update);
+    }
+
+    /** Sends {@code update} to the panel without keeping it (a replayed one is kept already). */
+    private void show(Chat c, ObjectNode update) {
         ObjectNode n = m.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
         ObjectNode params = n.putObject("params").put("sessionId", c.id);
         params.set("update", update);
