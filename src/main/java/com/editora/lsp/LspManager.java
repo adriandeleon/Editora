@@ -853,6 +853,13 @@ public final class LspManager {
         onSourceInvalidated = handler == null ? roots -> {} : handler;
     }
 
+    /** Told (on the FX thread) of the projects, by name, whose Spring bean index changed ({@code spring/index/updated}). */
+    private volatile Consumer<Set<String>> onSpringIndexUpdated = projects -> {};
+
+    public void setOnSpringIndexUpdated(Consumer<Set<String>> handler) {
+        onSpringIndexUpdated = handler == null ? projects -> {} : handler;
+    }
+
     /**
      * Tells jdtls whether to download every dependency's sources at import ({@code java.maven.downloadSources},
      * {@code java.eclipse.downloadSources}): sent at {@code initialize} and pushed to running Java sessions, which
@@ -2869,6 +2876,7 @@ public final class LspManager {
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
         client.focused = () -> windowFocused.getAsBoolean();
         client.onSourceInvalidated = roots -> Platform.runLater(() -> onSourceInvalidated.accept(roots));
+        client.onSpringIndexUpdated = projects -> Platform.runLater(() -> onSpringIndexUpdated.accept(projects));
     }
 
     /**

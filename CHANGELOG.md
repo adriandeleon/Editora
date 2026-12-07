@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Project Map's Spring beans keep up with the code.** The Map asks the Spring Boot server again whenever it
+  says its index of the project changed: once it has read the project, and after each Java file you save. A new
+  `@Service` shows on the Map without reopening it, and an open Spring Boot tool window refreshes too.
+
 - **Upgrade Spring Boot to its latest patch, after a look at the diff.** In a Spring Boot project's `pom.xml` the
   parent's version says **Upgrade Spring Boot to 3.5.16…** when a newer patch release is out. Click it: the Spring
   Boot server rewrites every Spring Boot version in the pom (with OpenRewrite) and the change opens as a diff with a

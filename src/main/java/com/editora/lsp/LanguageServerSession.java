@@ -783,6 +783,8 @@ final class LanguageServerSession implements LanguageClient {
         volatile BooleanSupplier awaitsApplyEdit = () -> false;
         /** Told (on the reader's thread) of the libraries whose sources jdtls attached: every window's tabs reload. */
         volatile Consumer<Set<String>> onSourceInvalidated = roots -> {};
+        /** Told (on the reader's thread) of the projects whose Spring bean index changed: every window asks again. */
+        volatile Consumer<Set<String>> onSpringIndexUpdated = projects -> {};
 
         Client(
                 @Nullable Consumer<PublishDiagnosticsParams> diagnostics,
@@ -4626,6 +4628,21 @@ final class LanguageServerSession implements LanguageClient {
         Path file = DocumentUris.toPath(named.toKey(highlight.uri()));
         if (file != null) {
             ui.springBootLenses(file, highlight.lenses());
+        }
+    }
+
+    /**
+     * {@code spring/index/updated}: the Spring Boot server's bean index of some projects changed (its first index,
+     * a saved Java file, a file created or deleted). Every window sharing the server hears the projects' names.
+     */
+    @org.eclipse.lsp4j.jsonrpc.services.JsonNotification(SpringBootBeans.UPDATED)
+    public void springIndexUpdated(com.google.gson.JsonObject params) {
+        Set<String> projects = SpringBootBeans.affectedProjects(params);
+        if (isDisposed() || projects.isEmpty()) {
+            return;
+        }
+        for (Client c : clients) {
+            c.onSpringIndexUpdated.accept(projects);
         }
     }
 
