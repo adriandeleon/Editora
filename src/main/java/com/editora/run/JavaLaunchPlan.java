@@ -172,16 +172,18 @@ public record JavaLaunchPlan(
         }
         if (cfg.isSpringBoot()) {
             // A Spring Boot app: its profiles first among its arguments (the user's own may still override them),
-            // and the options the Spring Boot server's live data reads it by.
+            // and, unless turned off, the options the Spring Boot server's live data reads it by.
             String profiles = SpringBootRun.profilesArgument(cfg.target());
             if (profiles != null) {
                 List<String> withProfiles = new ArrayList<>(List.of(profiles));
                 withProfiles.addAll(args);
                 args = List.copyOf(withProfiles);
             }
-            List<String> withLive = new ArrayList<>(vm);
-            withLive.addAll(SpringBootRun.liveDataOptions(projectName(cfg, in.root()), vm));
-            vm = List.copyOf(withLive);
+            if (cfg.liveData()) {
+                List<String> withLive = new ArrayList<>(vm);
+                withLive.addAll(SpringBootRun.liveDataOptions(projectName(cfg, in.root()), vm));
+                vm = List.copyOf(withLive);
+            }
         }
         Map<String, String> env = new LinkedHashMap<>(jdkEnv);
         env.putAll(configuredEnv);

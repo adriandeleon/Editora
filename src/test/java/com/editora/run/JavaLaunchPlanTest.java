@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** One launch plan for Run and Debug. */
 class JavaLaunchPlanTest {
@@ -135,6 +136,19 @@ class JavaLaunchPlanTest {
                         "-Dspring.boot.project.name=" + root.getFileName()),
                 plan.vmArgs(),
                 "named for live data by its project folder when it names no project");
+
+        // Live data turned off: the profiles still, the JMX options not.
+        JavaLaunchPlan quiet = JavaLaunchPlan.forConfiguration(springBoot.withLiveData(false), local(true))
+                .plan();
+        assertEquals(List.of("--spring.profiles.active=dev,local", "--debug"), quiet.args());
+        assertEquals(List.of("-Xmx256m"), quiet.vmArgs(), "no live data: no JMX");
+        assertTrue(
+                springBoot
+                        .withLiveData(false)
+                        .withName("Copy")
+                        .withDeployment("lab")
+                        .noLiveData(),
+                "kept on copy");
 
         var plain = new com.editora.config.RunConfiguration(
                 "Shop", "java", "dev", "shop.App", "", "", "", "", "", "", "", "", "", false, "");
