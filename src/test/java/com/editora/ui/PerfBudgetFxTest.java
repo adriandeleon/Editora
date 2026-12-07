@@ -449,7 +449,6 @@ class PerfBudgetFxTest {
         System.out.println("PERF-BUDGET JFR recording: " + out.toAbsolutePath());
     }
 
-    /** Live heap after a full GC, in MB. */
     /**
      * The live heap: read straight after a collection. Read after pulses instead, it counted the garbage of the
      * frames they rendered, which on a JVM running the headless platform's pixel copy unoptimised is 37-40 MB a frame
