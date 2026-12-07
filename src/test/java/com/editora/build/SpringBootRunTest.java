@@ -77,5 +77,9 @@ class SpringBootRunTest {
         assertTrue(SpringBootRun.hasActuator(project), "the reactor's build declares it for its modules");
         assertFalse(SpringBootRun.hasActuator(null));
         assertTrue(SpringBootRun.mentionsActuator("<artifactId>spring-boot-actuator</artifactId>"));
+        assertTrue(
+                SpringBootRun.mentionsActuator("implementation(libs.spring.boot.starter.actuator)"),
+                "a version catalog's accessor");
+        assertFalse(SpringBootRun.mentionsActuator("implementation(libs.spring.boot.starter.web)"));
     }
 }

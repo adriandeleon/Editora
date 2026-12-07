@@ -18,6 +18,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.RootResolver;
 import com.editora.lsp.SpringBootBeans;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
@@ -122,8 +123,12 @@ final class SpringBootCoordinator {
 
     // --- The running app (live data) ------------------------------------------------------------------------------
 
-    /** The Spring Boot app Editora started, while it runs: its project, its pid, and whether it is connected. */
-    private record Live(Path project, long pid, boolean connected) {}
+    /**
+     * The Spring Boot app Editora started, while it runs: its project, the root of the Spring Boot server that serves
+     * it (its build's: a reactor's, so the same server whose live notes its Java files show), its pid, and whether it
+     * is connected.
+     */
+    private record Live(Path project, Path server, long pid, boolean connected) {}
 
     private @Nullable Live live;
 
@@ -161,7 +166,7 @@ final class SpringBootCoordinator {
      * the Running app tab. Only that app: the server connects to no other process. FX thread.
      */
     void appStarted(Path project, long pid) {
-        live = new Live(project, pid, false);
+        live = new Live(project, project, pid, false);
         if (!ops.serverEnabled() || ops.serverMissing() || !ops.trusted(project)) {
             liveStatus(tr(
                     !ops.serverEnabled()
@@ -169,7 +174,18 @@ final class SpringBootCoordinator {
                             : ops.serverMissing() ? "springBoot.missing" : "springBoot.untrusted"));
             return;
         }
-        connect(pid);
+        Path window = ops.projectRoot();
+        background.execute(
+                () -> { // the build's root is read off the FX thread (PERF-01, Pauta 6.2.0)
+                    Path server = serverRoot(project, window);
+                    Platform.runLater(() -> {
+                        Live l = live;
+                        if (l != null && l.pid() == pid && !l.connected()) {
+                            live = new Live(project, server, pid, false);
+                            connect(pid);
+                        }
+                    });
+                });
     }
 
     /** The app that started as {@code pid} ended: the server lets it go, and the Running app tab says so. FX thread. */
@@ -182,7 +198,7 @@ final class SpringBootCoordinator {
         if (was.connected()) {
             ops.lspManager()
                     .projectCommand(
-                            was.project(),
+                            was.server(),
                             SpringBootServer.PROPERTIES_LANGUAGE_ID,
                             SpringBootLive.DISCONNECT,
                             SpringBootLive.process(pid),
@@ -213,7 +229,7 @@ final class SpringBootCoordinator {
         }
         LspManager lsp = ops.lspManager();
         lsp.projectCommand(
-                l.project(),
+                l.server(),
                 SpringBootServer.PROPERTIES_LANGUAGE_ID,
                 SpringBootLive.LIST,
                 List.of(),
@@ -231,7 +247,7 @@ final class SpringBootCoordinator {
                         return;
                     }
                     lsp.projectCommand(
-                            l.project(),
+                            l.server(),
                             SpringBootServer.PROPERTIES_LANGUAGE_ID,
                             SpringBootLive.CONNECT,
                             SpringBootLive.process(pid),
@@ -244,7 +260,7 @@ final class SpringBootCoordinator {
                                     liveFailed(pid, firstLine(failed));
                                     return;
                                 }
-                                live = new Live(l.project(), pid, true);
+                                live = new Live(l.project(), l.server(), pid, true);
                                 fetchLive(pid);
                             });
                 });
@@ -269,7 +285,7 @@ final class SpringBootCoordinator {
         SpringBootLive.Endpoint endpoint = pane.endpoint();
         ops.lspManager()
                 .projectCommand(
-                        l.project(),
+                        l.server(),
                         SpringBootServer.PROPERTIES_LANGUAGE_ID,
                         SpringBootLive.GET,
                         SpringBootLive.get(pid, endpoint),
@@ -408,7 +424,9 @@ final class SpringBootCoordinator {
             return;
         }
         background.execute(() -> {
-            boolean boot = SpringBoot.inSpringBootProject(root.resolve("pom.xml"));
+            // An aggregator (its own build only lists the modules) is one when a module is.
+            boolean boot =
+                    SpringBoot.inSpringBootProject(root.resolve("pom.xml")) || SpringBoot.modulesUseSpringBoot(root);
             Platform.runLater(() -> ops.setToolWindowAvailable(boot));
         });
     }
@@ -428,22 +446,39 @@ final class SpringBootCoordinator {
         Path fallback = ops.projectRoot();
         p.showMessage(tr("springBoot.loading"), false);
         background.execute(() -> {
-            Path root = from == null ? null : SpringBoot.projectRoot(from);
-            if (root == null || !SpringBoot.inSpringBootProject(root.resolve("pom.xml"))) {
-                root = fallback != null && SpringBoot.inSpringBootProject(fallback.resolve("pom.xml"))
-                        ? fallback
-                        : null;
-            }
-            Path found = root;
+            Path found = bootProject(from, fallback);
+            Path server = found == null ? null : serverRoot(found, fallback);
             Platform.runLater(() -> {
                 if (asked == generation) {
-                    ask(p, found, asked);
+                    ask(p, found, server, asked);
                 }
             });
         });
     }
 
-    private void ask(SpringBootPanel p, @Nullable Path root, long asked) {
+    /**
+     * The Spring Boot project of {@code from} (a file or folder in it: a module of a reactor), else {@code fallback}
+     * (the window's project) when that is one; null when neither is. Reads build files: off the FX thread.
+     */
+    private static @Nullable Path bootProject(@Nullable Path from, @Nullable Path fallback) {
+        Path root = from == null ? null : SpringBoot.projectRoot(from);
+        if (root != null && SpringBoot.inSpringBootProject(root.resolve("pom.xml"))) {
+            return root;
+        }
+        return fallback != null && SpringBoot.inSpringBootProject(fallback.resolve("pom.xml")) ? fallback : null;
+    }
+
+    /**
+     * The root of the Spring Boot server that serves {@code project}: its build's (the reactor or Gradle build it is
+     * a module of), as {@link LspCoordinator} roots the server for the project's files. One server on that root
+     * models every module; a module's own root started a second one, whose live data the Java files' notes never
+     * saw. Reads build files: off the FX thread.
+     */
+    static Path serverRoot(Path project, @Nullable Path window) {
+        return RootResolver.javaBuildRoot(project, window);
+    }
+
+    private void ask(SpringBootPanel p, @Nullable Path root, @Nullable Path server, long asked) {
         if (root == null) {
             p.showMessage(tr("springBoot.noProject"), false);
             return;
@@ -463,7 +498,7 @@ final class SpringBootCoordinator {
         project = root;
         ops.lspManager()
                 .projectCommand(
-                        root,
+                        server != null ? server : root,
                         SpringBootServer.PROPERTIES_LANGUAGE_ID,
                         SpringBootStructure.COMMAND,
                         SpringBootStructure.arguments(),
@@ -516,31 +551,27 @@ final class SpringBootCoordinator {
     void index(@Nullable Path from, boolean start, Consumer<Index> answer) {
         Path fallback = ops.projectRoot();
         background.execute(() -> {
-            Path root = from == null ? null : SpringBoot.projectRoot(from);
-            if (root == null || !SpringBoot.inSpringBootProject(root.resolve("pom.xml"))) {
-                root = fallback != null && SpringBoot.inSpringBootProject(fallback.resolve("pom.xml"))
-                        ? fallback
-                        : null;
-            }
-            Path found = root;
-            Platform.runLater(() -> askIndex(found, start, answer));
+            Path found = bootProject(from, fallback);
+            Path server = found == null ? null : serverRoot(found, fallback);
+            Platform.runLater(() -> askIndex(found, server, start, answer));
         });
     }
 
-    private void askIndex(@Nullable Path root, boolean start, Consumer<Index> answer) {
+    private void askIndex(@Nullable Path root, @Nullable Path server, boolean start, Consumer<Index> answer) {
         LspManager lsp = ops.lspManager();
         if (root == null) {
             answer.accept(
                     Index.failed(null, "Not a Spring Boot project (no Spring Boot in its pom.xml or Gradle build)."));
             return;
         }
+        Path serverOf = server != null ? server : root;
         String problem = !ops.serverEnabled()
                 ? "The Spring Boot language server is switched off in Settings."
                 : ops.serverMissing()
                         ? "The Spring Boot language server is not installed."
                         : !ops.trusted(root)
                                 ? "The project folder is not trusted, so no language server runs for it."
-                                : !start && !lsp.projectServerRunning(root, SpringBootServer.PROPERTIES_LANGUAGE_ID)
+                                : !start && !lsp.projectServerRunning(serverOf, SpringBootServer.PROPERTIES_LANGUAGE_ID)
                                         ? "The Spring Boot language server is not running for this project."
                                         : null;
         if (problem != null) {
@@ -548,7 +579,7 @@ final class SpringBootCoordinator {
             return;
         }
         lsp.projectCommand(
-                root,
+                serverOf,
                 SpringBootServer.PROPERTIES_LANGUAGE_ID,
                 SpringBootBeans.PROJECT_INFO,
                 SpringBootBeans.projectInfoArguments(LspManager.documentUri(root)),
@@ -567,7 +598,7 @@ final class SpringBootCoordinator {
                         return;
                     }
                     lsp.projectRequest(
-                            root,
+                            serverOf,
                             SpringBootServer.PROPERTIES_LANGUAGE_ID,
                             SpringBootBeans.REQUEST,
                             SpringBootBeans.params(name),
@@ -640,7 +671,7 @@ final class SpringBootCoordinator {
         }
         ops.lspManager()
                 .projectCommand(
-                        l.project(),
+                        l.server(),
                         SpringBootServer.PROPERTIES_LANGUAGE_ID,
                         SpringBootLive.GET,
                         SpringBootLive.get(l.pid(), endpoint),

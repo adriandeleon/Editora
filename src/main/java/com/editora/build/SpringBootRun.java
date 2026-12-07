@@ -139,8 +139,16 @@ public final class SpringBootRun {
     /** Whether a build file's text depends on the actuator. Pure. */
     static boolean mentionsActuator(String buildText) {
         return buildText.toLowerCase(Locale.ROOT).contains("spring-boot-actuator")
-                || buildText.contains("spring-boot-starter-actuator");
+                || buildText.contains("spring-boot-starter-actuator")
+                || CATALOG_ACTUATOR.matcher(buildText).find();
     }
+
+    /**
+     * A Gradle version catalog's accessor for the actuator: {@code libs.spring.boot.starter.actuator}, or the
+     * {@code springBootStarterActuator} spelling of a camel-case alias.
+     */
+    private static final java.util.regex.Pattern CATALOG_ACTUATOR = java.util.regex.Pattern.compile(
+            "\\b\\w+\\.(?:[\\w.]*\\.)?(?:starter\\.actuator|starterActuator|actuator)\\b");
 
     private static String read(Path file) {
         try {

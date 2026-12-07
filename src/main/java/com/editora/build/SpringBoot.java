@@ -57,9 +57,18 @@ public final class SpringBoot {
     private static final int MAX_LEVELS = 12;
 
     /**
+     * A Gradle version catalog's accessor for Spring Boot: {@code libs.plugins.spring.boot} (the plugin under the
+     * alias {@code spring-boot}, {@code springboot} or {@code springBoot}), {@code libs.spring.boot.starter.web} (a
+     * starter). The coordinates are in {@code gradle/libs.versions.toml}; the build script names only these.
+     */
+    private static final java.util.regex.Pattern CATALOG_ACCESSOR =
+            java.util.regex.Pattern.compile("\\b\\w+\\.(?:plugins\\.)?spring(?:\\.boot|boot|Boot)\\b");
+
+    /**
      * Whether a Maven or Gradle build file's text uses Spring Boot: a {@code spring-boot-starter-parent} parent,
      * a Spring Boot BOM or starter dependency, or the Spring Boot Gradle plugin. Every one of those names the
-     * {@code org.springframework.boot} group or a {@code spring-boot-} artifact. Pure.
+     * {@code org.springframework.boot} group or a {@code spring-boot-} artifact, or (a Gradle build with a version
+     * catalog) a {@linkplain #CATALOG_ACCESSOR catalog accessor} for one. Pure.
      */
     public static boolean usesSpringBoot(@Nullable String buildFileText) {
         if (buildFileText == null || buildFileText.isEmpty()) {
@@ -68,8 +77,66 @@ public final class SpringBoot {
         return buildFileText.contains("org.springframework.boot")
                 || buildFileText.contains("spring-boot-starter")
                 || buildFileText.contains("spring-boot-dependencies")
-                || buildFileText.contains("spring-boot-gradle-plugin");
+                || buildFileText.contains("spring-boot-gradle-plugin")
+                || CATALOG_ACCESSOR.matcher(buildFileText).find();
     }
+
+    /** How deep below a project's root {@link #modulesUseSpringBoot} looks for a module's build file. */
+    private static final int MODULE_DEPTH = 2;
+
+    /** How many folders {@link #modulesUseSpringBoot} looks in at most: a big tree is not walked whole. */
+    private static final int MAX_MODULE_FOLDERS = 400;
+
+    /**
+     * Whether a module of the project at {@code root} uses Spring Boot: a build file in a folder at most
+     * {@value #MODULE_DEPTH} below it does. An aggregator {@code pom.xml} (only {@code <modules>}) or a Gradle root
+     * build with Spring Boot in its subprojects alone says nothing of it itself. Hidden folders and build output are
+     * skipped. Reads files: call it off the FX thread.
+     */
+    public static boolean modulesUseSpringBoot(@Nullable Path root) {
+        if (root == null || !Files.isDirectory(root)) {
+            return false;
+        }
+        java.util.ArrayDeque<Path> folders = new java.util.ArrayDeque<>(List.of(root));
+        java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>(List.of(0));
+        int looked = 0;
+        while (!folders.isEmpty() && looked < MAX_MODULE_FOLDERS) {
+            Path dir = folders.removeFirst();
+            int depth = depths.removeFirst();
+            looked++;
+            if (depth > 0) {
+                for (String name : BUILD_FILES) {
+                    Path f = dir.resolve(name);
+                    if (Files.isRegularFile(f) && usesSpringBoot(readQuietly(f))) {
+                        return true;
+                    }
+                }
+            }
+            if (depth == MODULE_DEPTH) {
+                continue;
+            }
+            try (java.util.stream.Stream<Path> children = Files.list(dir)) {
+                for (Path child : children.sorted().toList()) {
+                    String name = child.getFileName() == null
+                            ? ""
+                            : child.getFileName().toString();
+                    if (Files.isDirectory(child, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                            && !name.startsWith(".")
+                            && !SKIPPED_FOLDERS.contains(name)) {
+                        folders.addLast(child);
+                        depths.addLast(depth + 1);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                // unreadable: not evidence either way
+            }
+        }
+        return false;
+    }
+
+    /** Folders that hold no module: build output, dependencies, sources. */
+    private static final java.util.Set<String> SKIPPED_FOLDERS =
+            java.util.Set.of("target", "build", "out", "bin", "node_modules", "src", "gradle");
 
     /**
      * Whether {@code file} belongs to a Spring Boot project: a {@code pom.xml}, {@code build.gradle} or
@@ -200,6 +267,11 @@ public final class SpringBoot {
             return false;
         }
         return buildFileText.contains("org.springframework.boot")
-                || buildFileText.contains("spring-boot-gradle-plugin");
+                || buildFileText.contains("spring-boot-gradle-plugin")
+                || CATALOG_PLUGIN.matcher(buildFileText).find();
     }
+
+    /** A version catalog's accessor for the Spring Boot Gradle plugin: {@code libs.plugins.spring.boot}. */
+    private static final java.util.regex.Pattern CATALOG_PLUGIN =
+            java.util.regex.Pattern.compile("\\b\\w+\\.plugins\\.spring(?:\\.boot|boot|Boot)\\b");
 }

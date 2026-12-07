@@ -113,8 +113,12 @@ class SpringBootCoordinatorFxTest {
             return false;
         }
 
+        volatile @Nullable Boolean available;
+
         @Override
-        public void setToolWindowAvailable(boolean available) {}
+        public void setToolWindowAvailable(boolean available) {
+            this.available = available;
+        }
 
         @Override
         public boolean isToolWindowOpen() {
@@ -336,12 +340,7 @@ class SpringBootCoordinatorFxTest {
         appPid = 1; // the server lists another JVM only
         FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
         String failed = tr("springBoot.live.failed", "4242", tr("springBoot.live.notFound"));
-        Await.until(
-                () -> fakes.get(0).executedCommands.stream()
-                                .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
-                                .count()
-                        >= SpringBootCoordinator.LIVE_TRIES,
-                "every try made");
+        Await.until(() -> !fakes.isEmpty() && lists() >= SpringBootCoordinator.LIVE_TRIES, "every try made");
         FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
         show();
         assertEquals(failed, fx(() -> panel.live().statusForTest()));
@@ -371,5 +370,17 @@ class SpringBootCoordinatorFxTest {
         return fakes.get(0).executedCommands.stream()
                 .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
                 .count();
+    }
+
+    @Test
+    void anAggregatorWhoseModuleIsASpringBootAppGetsTheToolWindow() throws Exception {
+        Path aggregator = Files.createDirectories(work.resolve("platform"));
+        Files.writeString(aggregator.resolve("pom.xml"), "<packaging>pom</packaging><modules><module>api</module>");
+        Path api = Files.createDirectories(aggregator.resolve("api"));
+        Files.writeString(api.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>");
+        ops.root = aggregator;
+        FxTestSupport.runOnFx(() -> coordinator.refreshAvailability());
+        Await.until(() -> ops.available != null, "looked at");
+        assertTrue(ops.available, "its module is a Spring Boot app");
     }
 }

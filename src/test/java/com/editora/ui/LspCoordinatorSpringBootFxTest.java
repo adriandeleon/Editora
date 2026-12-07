@@ -277,6 +277,43 @@ class LspCoordinatorSpringBootFxTest {
     }
 
     @Test
+    void aModulesConfigurationAndJavaFilesShareOneSpringBootServerOnTheBuildsRoot() throws Exception {
+        Path reactor = Files.createDirectories(root.resolve("shop"));
+        Files.writeString(
+                reactor.resolve("pom.xml"),
+                BOOT_POM + "<packaging>pom</packaging><modules><module>app</module></modules>");
+        Path app = Files.createDirectories(reactor.resolve("app"));
+        Files.writeString(app.resolve("pom.xml"), "<parent><artifactId>shop</artifactId></parent>");
+        Path yml = Files.createDirectories(app.resolve("src/main/resources")).resolve("application.yml");
+        Files.writeString(yml, "server:\n  port: 8080\n");
+        Path java = Files.createDirectories(app.resolve("src/main/java/shop")).resolve("Shop.java");
+        Files.writeString(java, "package shop;\nclass Shop {}\n");
+        EditorBuffer ymlBuffer = FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(yml);
+            return b;
+        });
+        EditorBuffer javaBuffer = FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(java);
+            return b;
+        });
+
+        Path expected = reactor.toAbsolutePath().normalize();
+        // The root is looked for off the FX thread; asked again once it is known.
+        Await.until(
+                () -> fx(() -> coordinator.lspRootFor(ymlBuffer, SpringBootServer.SERVER_ID)) != null
+                        && fx(() -> coordinator.lspRootFor(javaBuffer, "java")) != null,
+                "both roots known");
+        assertEquals(expected, fx(() -> coordinator.lspRootFor(ymlBuffer, SpringBootServer.SERVER_ID)));
+        assertEquals(
+                expected,
+                fx(() -> coordinator.lspRootFor(javaBuffer, "java")),
+                "the Java file's companion, rooted as jdtls is: the same Spring Boot server");
+        assertEquals(expected, SpringBootCoordinator.serverRoot(app, null), "the tool window, Map and live data too");
+    }
+
+    @Test
     void anotherProjectsOrAnUntrustedFoldersJavaFileGetsNone() throws Exception {
         EditorBuffer quarkus = javaFile("quarkus", "<artifactId>quarkus-bom</artifactId>");
         EditorBuffer untrusted = javaFile("shop", BOOT_POM);
