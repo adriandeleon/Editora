@@ -25,6 +25,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,6 +94,8 @@ class ClaudeCodeAgentTest {
 
     private final Host host = new Host();
     private final List<Path> beforeWrites = new CopyOnWriteArrayList<>();
+    private final List<Path> afterWrites = new CopyOnWriteArrayList<>();
+    private ClaudeTranscript transcripts;
 
     /** An agent whose {@code claude} replays {@code fixture}; the auth check says {@code loggedIn}. */
     private AcpClient start(String fixture, boolean found, boolean loggedIn, ClaudeCodeAgent.BeforeWrite before)
@@ -105,7 +108,14 @@ class ClaudeCodeAgentTest {
             return new ProcessBuilder(cmd).directory(folder.toFile()).start();
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
-                () -> found ? Path.of("claude") : null, List.of(), "", before, starter, false);
+                () -> found ? Path.of("claude") : null,
+                List.of(),
+                "",
+                before,
+                afterWrites::add,
+                starter,
+                false,
+                transcripts);
         AcpClient client =
                 new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
         assertTrue(client.start());
@@ -140,6 +150,7 @@ class ClaudeCodeAgentTest {
     void aChatStartsTheCliAndStreamsItsAnswer() throws Exception {
         AcpClient client = start("text.jsonl");
         try {
+            assertTrue(client.acceptsImages(), "the composer may attach images");
             AcpJson.SessionInfo session = client.newSession(dir).get(60, TimeUnit.SECONDS);
             String sid = session.sessionId();
             assertNotNull(sid);
@@ -248,6 +259,59 @@ class ClaudeCodeAgentTest {
     }
 
     @Test
+    void aPromptsImagesGoToTheCliAsImageBlocks() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        JsonNode prompt = m.readTree("""
+                [{"type":"text","text":"What is this?"},
+                 {"type":"image","mimeType":"image/png","data":"iVBORw0=","uri":"file:///p/shot.png"},
+                 {"type":"resource","resource":{"uri":"file:///p/a.txt","text":"hello"}},
+                 {"type":"image","mimeType":"image/tiff","data":"AAAA","uri":"file:///p/scan.tiff"}]""");
+        JsonNode content = ClaudeCodeAgent.promptContent(m, prompt);
+        assertEquals(3, content.size(), content.toString());
+        assertEquals("What is this?", content.get(0).path("text").asText());
+        JsonNode image = content.get(1);
+        assertEquals("image", image.path("type").asText());
+        assertEquals("base64", image.path("source").path("type").asText());
+        assertEquals("image/png", image.path("source").path("media_type").asText());
+        assertEquals("iVBORw0=", image.path("source").path("data").asText());
+        String rest = content.get(2).path("text").asText();
+        assertTrue(rest.startsWith("<attached uri=\"file:///p/a.txt\">"), rest);
+        assertTrue(rest.endsWith("[attached: file:///p/scan.tiff]"), "a TIFF is named, not sent: " + rest);
+
+        JsonNode message =
+                m.readTree(ClaudeStream.userMessage(m, (com.fasterxml.jackson.databind.node.ArrayNode) content));
+        assertEquals(content, message.path("message").path("content"));
+        assertEquals(
+                "text",
+                ClaudeCodeAgent.promptContent(m, m.createArrayNode())
+                        .get(0)
+                        .path("type")
+                        .asText());
+    }
+
+    @Test
+    void theSignInCheckReadsClaudeAuthStatus() {
+        for (boolean in : new boolean[] {true, false}) {
+            ClaudeCodeAgent.Starter starter = (argv, folder) -> {
+                assertEquals(List.of("claude", "auth", "status"), argv);
+                return new ProcessBuilder(FakeClaudeCli.command("text.jsonl", "auth", String.valueOf(in)))
+                        .directory(folder.toFile())
+                        .start();
+            };
+            try (var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                assertEquals(in, ClaudeCodeAgent.signedIn(starter, Path.of("claude"), dir, false, readers));
+            }
+        }
+        ClaudeCodeAgent.Starter broken = (argv, folder) -> {
+            throw new java.io.IOException("no such program");
+        };
+        try (var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            assertNull(ClaudeCodeAgent.signedIn(broken, Path.of("claude"), dir, false, readers));
+        }
+        assertNull(ClaudeCodeAgent.parseSignedIn("Not JSON"));
+    }
+
+    @Test
     void aFileTheCliNamesUnderTheFoldersRealPathIsNamedUnderTheFolder() {
         Path folder = Path.of(java.io.File.separator + "var", "proj").toAbsolutePath();
         Path real = Path.of(java.io.File.separator + "private", "var", "proj").toAbsolutePath();
@@ -269,6 +333,7 @@ class ClaudeCodeAgentTest {
             assertEquals("end_turn", client.prompt(sid, "Edit it").get(60, TimeUnit.SECONDS));
 
             assertEquals(List.of(dir.resolve("note.txt").toAbsolutePath().normalize()), beforeWrites);
+            assertEquals(beforeWrites, afterWrites, "the editor is told once the edit is done");
             assertEquals(1, host.requests.size());
             AcpJson.PermissionRequest asked = host.requests.get(0);
             assertTrue(asked.title().startsWith("Edit "), asked.title());
@@ -394,6 +459,57 @@ class ClaudeCodeAgentTest {
         } finally {
             client.dispose();
         }
+    }
+
+    @Test
+    void aReopenedChatShowsWhatItShowedBefore() throws Exception {
+        transcripts =
+                new ClaudeTranscript(dir.resolve("transcripts"), new com.fasterxml.jackson.databind.ObjectMapper());
+        AcpClient first = start("text.jsonl");
+        String sid;
+        try {
+            sid = first.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
+            assertEquals("end_turn", first.prompt(sid, "Say hello").get(60, TimeUnit.SECONDS));
+        } finally {
+            first.dispose();
+        }
+        List<JsonNode> kept =
+                transcripts.read(sid).stream().map(JsonNode.class::cast).toList();
+        assertEquals("user_message_chunk", kept.get(0).path("sessionUpdate").asText());
+        assertEquals(
+                1,
+                kept.stream()
+                        .filter(n -> n.path("sessionUpdate").asText().equals("agent_message_chunk"))
+                        .count(),
+                "the streamed answer is kept as one message: " + kept);
+        if (!com.editora.Os.isWindows()) {
+            assertEquals(
+                    "rw-------",
+                    java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(
+                            dir.resolve("transcripts").resolve(sid + ".jsonl"))));
+        }
+
+        host.updates.clear();
+        AcpClient again = start("text.jsonl");
+        try {
+            again.resumeSession(sid, dir).get(60, TimeUnit.SECONDS);
+            assertEquals("Say hello", host.text(AcpJson.UpdateKind.USER_MESSAGE));
+            assertEquals("Hello from Claude", host.text(AcpJson.UpdateKind.AGENT_MESSAGE));
+        } finally {
+            again.dispose();
+        }
+
+        transcripts.delete(sid);
+        assertTrue(transcripts.read(sid).isEmpty(), "a deleted chat is not shown again");
+    }
+
+    @Test
+    void aReopenedPromptShowsItsAttachmentsByName() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+        assertEquals("Look\n\n[image: shot.png]\n\n[attached: a.txt]", ClaudeCodeAgent.shownPrompt(om.readTree("""
+                        [{"type":"text","text":"Look"},
+                         {"type":"image","mimeType":"image/png","data":"AAAA","uri":"file:///p/shot.png"},
+                         {"type":"resource","resource":{"uri":"file:///p/a.txt","text":"secret text"}}]""")));
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.Locale;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 
@@ -296,10 +297,31 @@ public final class ClaudeStream {
 
     /** A user message: the prompt of a turn. */
     public static String userMessage(ObjectMapper m, String text) {
+        ArrayNode content = m.createArrayNode();
+        content.addObject().put("type", "text").put("text", text);
+        return userMessage(m, content);
+    }
+
+    /** A user message of content blocks ({@code text} and {@code image}, as the Messages API takes them). */
+    public static String userMessage(ObjectMapper m, ArrayNode content) {
         ObjectNode n = m.createObjectNode().put("type", "user");
-        ObjectNode msg = n.putObject("message").put("role", "user");
-        msg.putArray("content").addObject().put("type", "text").put("text", text);
+        n.putObject("message").put("role", "user").set("content", content);
         return n.toString();
+    }
+
+    /** The image types the CLI takes as {@code image} blocks. */
+    public static boolean imageType(String mimeType) {
+        return switch (mimeType) {
+            case "image/png", "image/jpeg", "image/gif", "image/webp" -> true;
+            default -> false;
+        };
+    }
+
+    /** An {@code image} block of base64 {@code data}. */
+    public static ObjectNode image(ObjectMapper m, String mimeType, String data) {
+        ObjectNode n = m.createObjectNode().put("type", "image");
+        n.putObject("source").put("type", "base64").put("media_type", mimeType).put("data", data);
+        return n;
     }
 
     /** A control request of ours; {@code request} carries its {@code subtype} and fields. */

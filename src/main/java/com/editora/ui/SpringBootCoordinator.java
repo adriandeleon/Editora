@@ -2,7 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
@@ -525,6 +529,9 @@ final class SpringBootCoordinator {
                 STRUCTURE_TIMEOUT,
                 (info, error) -> {
                     String name = SpringBootBeans.projectName(info);
+                    if (name != null) {
+                        projectNames.put(root, name); // what spring/index/updated will call it
+                    }
                     if (error != null || name == null) {
                         answer.accept(Index.failed(
                                 root,
@@ -546,6 +553,40 @@ final class SpringBootCoordinator {
                                                     "The Spring Boot language server failed: " + firstLine(failed))
                                             : new Index(root, SpringBootBeans.parse(beans), null)));
                 });
+    }
+
+    /** Each project whose bean index was asked for, by folder: the name the server gave it. FX thread. */
+    private final Map<Path, String> projectNames = new HashMap<>();
+
+    /** Told of a project folder whose bean index changed (the window's Project Map asks again). */
+    private Consumer<Path> onIndexUpdated = project -> {};
+
+    void setOnIndexUpdated(Consumer<Path> handler) {
+        onIndexUpdated = handler;
+    }
+
+    /**
+     * The server says its index of {@code projects} (by name) changed ({@code spring/index/updated}): its first index
+     * is done, a Java file was saved, a file came or went. The Map is told of each such project it asked about, and
+     * of the window's project when none of them is one it knows by name yet (the server had not started when the Map
+     * asked); an open Spring Boot tool window shows the structure again. FX thread.
+     */
+    void indexUpdated(Set<String> projects) {
+        List<Path> changed = new ArrayList<>();
+        projectNames.forEach((root, name) -> {
+            if (projects.contains(name)) {
+                changed.add(root);
+            }
+        });
+        Path window = ops.projectRoot();
+        if (changed.isEmpty() && window != null) {
+            changed.add(window);
+        }
+        changed.forEach(onIndexUpdated);
+        Path shown = project;
+        if (panel != null && ops.isToolWindowOpen() && (shown == null || changed.contains(shown))) {
+            refresh();
+        }
     }
 
     /** The running app's live data, read now: the app, and the rows the Running app tab would list. */

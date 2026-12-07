@@ -75,6 +75,7 @@ public final class GuestShare implements Resumable {
         this.factory = factory;
         this.listener = listener;
         this.mux = attach(link);
+        mux.start(); // after mux is set: frames already here are delivered now, and only to the current mux
     }
 
     /** This guest's name in the session. */
@@ -205,6 +206,7 @@ public final class GuestShare implements Resumable {
                 e.resume(mux.channel(d.getKey()));
             }
         }
+        mux.start(); // once the documents' channels are back: what already arrived for them goes to them
         if (focus != null) {
             mux.send(new SessionMessage.Focus(focus));
         }

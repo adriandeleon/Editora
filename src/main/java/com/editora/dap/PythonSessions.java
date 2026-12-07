@@ -96,7 +96,7 @@ final class PythonSessions {
                 // `debugpy --listen` runs debugpy's own adapter on that port: the client talks DAP to it directly.
                 c.connect(host, port, spec.adapterId()).whenComplete((caps, e) -> {
                     if (e != null) {
-                        dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)));
+                        dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)), e);
                         return;
                     }
                     if (!dap.isCurrent(epoch)) {
@@ -105,7 +105,7 @@ final class PythonSessions {
                     }
                     c.attach(LaunchConfig.pythonAttach(host, port, configured)).whenComplete((v, ae) -> {
                         if (ae != null) {
-                            dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
+                            dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)), ae);
                         }
                     });
                     dap.fx(() -> {
@@ -115,7 +115,7 @@ final class PythonSessions {
                     });
                 });
             } catch (Exception e) {
-                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+                dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
             }
         });
     }
@@ -226,7 +226,7 @@ final class PythonSessions {
             started.complete(null); // its session is made: debugpy may go on, and the subprocess is attached to
             c.connect(port, spec.adapterId()).whenComplete((caps, e) -> {
                 if (e != null) {
-                    dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)));
+                    dap.fail(epoch, tr("debug.error.debugpyConnect", DapManager.msg(e)), e);
                     return;
                 }
                 if (!dap.isCurrent(epoch)) {
@@ -235,7 +235,7 @@ final class PythonSessions {
                 }
                 c.attach(attach).whenComplete((v, ae) -> {
                     if (ae != null) {
-                        dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
+                        dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)), ae);
                     }
                 });
                 dap.fx(() -> {
@@ -246,7 +246,7 @@ final class PythonSessions {
             });
         } catch (Exception e) {
             started.completeExceptionally(e); // nothing if it was already answered
-            dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)));
+            dap.fail(epoch, tr("debug.error.startFailed", DapManager.msg(e)), e);
         }
     }
 
@@ -471,7 +471,7 @@ final class PythonSessions {
             }
             dap.sessionEvents.trackLaunch(epoch, false, () -> c.launch(launch)).whenComplete((v, le) -> {
                 if (le != null) {
-                    dap.fail(epoch, launchFailure(le, launch) + AdapterStderr.suffix(stderr));
+                    dap.fail(epoch, launchFailure(le, launch) + AdapterStderr.suffix(stderr), le);
                 }
             });
             dap.fx(() -> {

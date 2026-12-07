@@ -178,9 +178,26 @@ per chat and translates between ACP and the CLI's stream-json.
 - Before-write hook: `ClaudeCodeAgent.BeforeWrite` is `AgentCoordinator.beforeClaudeWrite`, which refuses an
   encrypted file, the config folder, VCS metadata, a project's `.editora`, or a buffer with unsaved text, then runs
   `recordBeforeWrite` (Local History, refused if not durable) and `AgentChangeSets.beforeAgentWrite`.
+- After-write: an edit tool's successful result calls `ClaudeCodeAgent.AfterWrite`
+  (`AgentCoordinator.afterClaudeWrite` → `Ops.reloadUnmodified`, `AgentOpsHost`): the file's open buffer, in any
+  window, is reloaded at once unless it holds unsaved text (`reloadFromDisk`, `REASON_AGENT`). Only edit tools'
+  cards (`ClaudeUpdates.editedPath`) carry a diff.
+- Prompt: `promptContent` joins text, embedded files (`<attached uri=…>`) and links into text blocks; an `image`
+  of a type the CLI takes (`ClaudeStream.imageType`: PNG, JPEG, GIF, WebP) becomes an `image` block with a base64
+  `source`, another is named like a link. `promptCapabilities` advertises `image` and `embeddedContext`.
+- Doctor's agent row (`DoctorCoordinator.claudeCliCheck`, pure) locates with `AgentCoordinator.locateClaude` and
+  runs `ClaudeCodeAgent.signedIn` (the same `claude auth status`, scrubbed environment): signed out or unknown is
+  a warning.
 - Stop sends `interrupt`; with no `result` after `INTERRUPT_GRACE_MILLIS` (5 s) the process tree is killed and the
   turn ends `cancelled`. A prompt to a chat whose process is gone starts it again with `--resume` once the CLI kept
   the chat (a `result` arrived).
+- Transcript: the CLI offers no way to read a session back, so `ClaudeTranscript` keeps what the panel was shown,
+  per chat, in the config folder's `claude-cli-chats/<id>.jsonl` (owner-only; the newest 40; 8 MB each). `send`
+  records the transcript's updates (`KEPT`: message, thought and prompt chunks, tool calls, plans; a message's
+  streamed chunks are written as one at the next other update or `endTurn`); the prompt is recorded by
+  `shownPrompt` (typed text, attachments by name). `session/resume` replays the file before it answers, so the
+  panel shows it as the chat's past (`AgentCoordinator.replaying`); a tool call that never ended is shown
+  `failed`. Delete… removes the file.
 - Tests: `FakeClaudeCli` replays sessions recorded from the real CLI (`src/test/resources/com/editora/claudecli`;
   `scripts/claude-cli-fixtures/record.py` and `sanitize.py` make them; `signed-out.jsonl` is hand-written) for
   `ClaudeStreamTest`, `ClaudeUpdatesTest` and `ClaudeCodeAgentTest` (through `AcpClient`); `ClaudeCliTest` covers

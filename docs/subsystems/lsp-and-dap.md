@@ -106,7 +106,13 @@ root: this **window's** project folder (only when the file actually lives under 
 path, so a project opened through a symlink and a location reported under its resolved path are one
 workspace), else the nearest ancestor containing a root marker, else the file's directory. A marker found in
 the user's home directory or at a filesystem root is ignored: a dotfiles `~/.git` must not hand a server the
-whole home directory. One root → one server process, shared by every file beneath it. A session with no open
+whole home directory. One root → one server process, shared by every file beneath it. A Rust file's root is the
+folder of the outermost `Cargo.toml` with a `[workspace]` table between the file and the project root (the home
+folder, without a project), else of the nearest `Cargo.toml`, else the root above (`RootResolver.rustWorkspaceRoot`,
+read off the FX thread in `LspCoordinator.diskRoot` and cached): rust-analyzer looks for a `Cargo.toml` only in its
+root and one folder down, so a crate at `services/api` in a project window was never loaded (LSP/DAP review
+2026-12-06, M7). clangd (`compile_commands.json` per file) and gopls (a workspace per `go.mod`) find nested projects
+themselves. A session with no open
 document is evicted after a grace period unless something holds a lease on it (`LspManager.retain`): a Java
 debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
 lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
@@ -119,7 +125,9 @@ for the Project Map's linked reference cards): a `didOpen` under an opener of it
 (references, call hierarchy, …) reach that server, and a `didClose` when the handle is run and nothing else holds
 the document. Overlapping loans of one file (a closed-file outline and a links question) share the first loan's
 opener and count: `didClose` goes only when the last of them ends (Map review 4, C13). It starts no server and opens
-no editor; `runsFor(file)` says whether one runs. `prepareCallHierarchy` and `callHierarchyChildren` take an optional
+no editor; `runsFor(file)` says whether one runs. A loan is not a lease: taking one cancels an idle eviction that is
+pending, but it does not keep the session, so once the last editor document under the root closes the session is
+evicted after the grace period with its loans (their handles then close nothing). `prepareCallHierarchy` and `callHierarchyChildren` take an optional
 `onError`, as `references` does, so a failed or timed-out request is not read as "no callers" (the session's
 futures no longer turn a failure into an empty list).
 
@@ -154,8 +162,10 @@ inlay hints), `SemanticTokenRequests`, `LspRename` (symbol and file renames), `L
 `initializationOptions`), `NodeServerPaths` (tsserver, TypeScript SDK, Node.js) and `JdtlsWorkspaces` (the
 process-wide `-data` claims); `FxClientUi` posts a server's questions to the FX thread.
 
-`LspManager` warms the augmented PATH off-thread in its constructor (`ProcessRunner::augmentedPath`),
-since both detection and the FX-thread session start read it. A remote (SFTP) file is served by a server on
+`LspManager.configure` warms the augmented PATH off-thread (`ProcessRunner.warmAugmentedPathAsync`): at once when
+language servers are on, since both detection and the FX-thread session start read it, and after the first painted
+frame when they are off (Run, Build and Debug read it too), so a launch with them off starts no login shell while the
+file is still loading. The constructor does not. A remote (SFTP) file is served by a server on
 its host, and debugged there; how documents are named across the connection (`WireUris`, `DapPaths`), where
 jdtls keeps its workspace and how the debuggers are reached is in [remote](remote.md).
 
@@ -402,7 +412,9 @@ Windows of one process share a project's Java server (Java review C12) instead o
 workspace of its own (`-2`), which cost another ~1.5 GB and a cold import. `LspManager.SHARED_SERVERS` (static;
 tests get a private registry from `setSessionStarterForTest`, and `shareServersForTest` joins two) maps a local
 root's Java session key to its session, and `sessionForRoot` joins one that is running before it creates
-another (`join`). A remote or container root is never shared.
+another (`join`). A remote or container root is never shared. Only Java's server is shared: every other server runs
+once per window, so two windows on one Rust project run two rust-analyzers, which then wait on each other for Cargo's
+build-directory lock.
 
 A `LanguageServerSession` serves its windows through `LanguageServerSession.Client`s: the window that started it
 holds `primaryClient()` (what the older setters configure), others `attach` their own. Diagnostics, status,
@@ -828,7 +840,14 @@ reports changes from its expanded folders alone, so every local server root gets
 project or not. A watcher is closed once no session serves its root (`releaseUnused`, when a server is stopped or
 evicted), so the cap counts roots in use, not every root opened since the window did; the tree walk runs outside the
 lock that closing takes (review 2026-12-06, M5). Watched-file events, renames and deletes heard while a server is in
-its handshake are held and sent once it is ready (S12). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
+its handshake are held and sent once it is ready (S12). A server that registers watchers
+(`workspace/didChangeWatchedFiles` through `client/registerCapability`) is sent only the events one of them takes:
+its glob (a string, matched against the whole path, or a `RelativePattern` below its `baseUri`) and its `kind` mask
+(`WatchedFileFilter`). One that registers none is sent every event under its root. Editora declares no dynamic
+registration for watched files, so most servers register none. A server two windows share (jdtls) is watched by
+each window: an event another window sent for the same file and kind in the last two seconds is not sent again
+(`LanguageServerSession.firstHearing`), and neither is the `java/projectConfigurationsUpdate` that follows a build
+file's change (review 2026-12-06, S11). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
 files leave out (nested ones too). A watcher registers at most 2,000 folders (300 when polling), level by level so build files near the top come
 first, and it reports a file only when its own folder is registered (`RootWatcher.watches`), not anything under its root; the panel's own event for a
 file that a watcher reports is not sent again (`LspManager.reportsChangesTo`). A build file saved here that no watcher
@@ -1051,7 +1070,10 @@ before recording the same per-folder trust the build-wrapper prompt writes. `rel
 settings apply, and a save of the project file) re-runs `applySupport` when the resolved overrides changed;
 `syncBuffer` does the same when the window's project changed since the manager was configured, because a
 window learns its project after `init` has already run. The `lsp.setServerCommand` prompt is prefilled from
-the global value, never the project's, since it writes the global setting.
+the global value, never the project's, since it writes the global setting. Its picker and `lsp.toggleServer`'s
+(`LspServerPickers`) name each server (`serverLabel`) and list the user's own servers last, which they send to
+`language-servers.json`; a command set there is looked at off the FX thread (`LspServerCommands.resolves`) and a
+warning said when it is neither on PATH nor an executable file — not refused, since a remote host may have it.
 
 **Loading a project's build is under the same gate** (`lsp/UntrustedBuilds`, since 0.27.1, when language
 servers became on by default). Some servers run the folder's own code just to load it: jdtls imports Gradle by
@@ -3058,6 +3080,12 @@ gutter. `debugEffectiveFor(language)` gates start (java = the jdtls server enabl
 found, via `lspCoordinator.isServerAvailable("java")`; python/js = their enable + detected adapter).
 `DapManager` stays a `MainController` field (built on `lspManager`) and is passed in, mirroring the
 `lspManager`/`LspCoordinator` split.
+
+An adapter's refusal reaches the sink with its `DapErrors.Detail` (`Listener.onError(message, detail)`, from
+`DapManager.fail(epoch, message, cause)` and the request failures): the protocol's `body.error.showUser`, `url` and
+`urlLabel`. `adapterError` keeps an error whose `showUser` is `false` out of the status bar (the Debug console has
+it), and offers an http or https `url` as a link (the front file's banner, labelled `urlLabel` or the address, opened
+through `openExternalUrl`, and a line in the Debug console); any other scheme is dropped (`DapErrors.webUrl`).
 
 The coordinator keeps the state and the event sink; the flows hang off it as package-private helpers that each hold it
 (`d`) and are fields of it, one per concern (2026-11-25 split, 9,998 → about 4,600 lines; `SourceFileSizeTest` fails a

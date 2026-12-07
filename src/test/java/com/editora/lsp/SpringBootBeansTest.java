@@ -136,4 +136,21 @@ class SpringBootBeansTest {
         assertEquals("Repo", SpringBootBeans.simpleName("com.x.Repo<com.x.Order>"));
         assertEquals("Inner", SpringBootBeans.simpleName("com.x.Outer$Inner"));
     }
+
+    @Test
+    void theIndexUpdateNamesTheProjectsThatChanged() {
+        // as the real server sends it after a saved Java file
+        assertEquals(
+                java.util.Set.of("greeting"),
+                SpringBootBeans.affectedProjects(JsonParser.parseString("{\"affectedProjects\":[\"greeting\"]}")));
+        assertEquals(
+                java.util.Set.of("a", "b"),
+                SpringBootBeans.affectedProjects(
+                        JsonParser.parseString("{\"affectedProjects\":[\"a\",\"\",\"b\",3,null]}")));
+        assertTrue(
+                SpringBootBeans.affectedProjects(JsonParser.parseString("{}")).isEmpty());
+        assertTrue(SpringBootBeans.affectedProjects(null).isEmpty());
+        assertTrue(SpringBootBeans.affectedProjects(JsonParser.parseString("[\"greeting\"]"))
+                .isEmpty());
+    }
 }

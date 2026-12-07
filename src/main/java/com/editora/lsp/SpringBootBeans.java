@@ -26,6 +26,13 @@ public final class SpringBootBeans {
     /** The command that answers with what the server knows of a project folder, its {@code name} among it. */
     public static final String PROJECT_INFO = "sts/spring-boot/bootProjectInfo";
 
+    /**
+     * The server's notification that its index of some projects changed: once its first index is done, after a Java
+     * file is saved, after a file is created or deleted. Its {@code affectedProjects} are the projects' names as
+     * {@link #PROJECT_INFO} gives them.
+     */
+    public static final String UPDATED = "spring/index/updated";
+
     /** What kind of bean it is, from its stereotype annotation: the first that applies, in this order. */
     public enum Stereotype {
         /** {@code @Controller}, {@code @RestController}: it answers web requests. */
@@ -108,6 +115,26 @@ public final class SpringBootBeans {
     /** {@link #PROJECT_INFO}'s arguments for the project folder at {@code uri}. */
     public static List<Object> projectInfoArguments(String uri) {
         return List.of(uri);
+    }
+
+    /** The names of the projects {@link #UPDATED}'s {@code params} says changed; none when it names none. */
+    public static Set<String> affectedProjects(@Nullable Object params) {
+        JsonElement json = json(params);
+        JsonElement names =
+                json != null && json.isJsonObject() ? json.getAsJsonObject().get("affectedProjects") : null;
+        if (names == null || !names.isJsonArray()) {
+            return Set.of();
+        }
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (JsonElement name : names.getAsJsonArray()) {
+            if (name != null
+                    && name.isJsonPrimitive()
+                    && name.getAsJsonPrimitive().isString()
+                    && !name.getAsString().isBlank()) {
+                out.add(name.getAsString());
+            }
+        }
+        return Set.copyOf(out);
     }
 
     /** The server's name for the project in {@link #PROJECT_INFO}'s answer, or null when it knows none. */
