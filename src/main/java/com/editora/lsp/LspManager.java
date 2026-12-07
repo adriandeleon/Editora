@@ -1857,14 +1857,27 @@ public final class LspManager {
         }
     }
 
-    /** Whether {@code origin} (a session, as refreshes name it) is {@code file}'s companion server. */
+    /**
+     * Whether {@code origin} (a session, as refreshes name it) is {@code file}'s companion server, or, when it has
+     * none, the server it is open on.
+     */
     public boolean companionServedBy(@Nullable Path file, @Nullable Object origin) {
-        return file != null && origin != null && companions.of(uri(file)) == origin;
+        return file != null && origin != null && companionOrOwn(uri(file)) == origin;
+    }
+
+    /**
+     * {@code uri}'s companion server, else the server it is open on: a pom no XML server serves is open on the
+     * Spring Boot server alone, which is then asked what it would have been asked as the companion.
+     */
+    private @Nullable LanguageServerSession companionOrOwn(String uri) {
+        LanguageServerSession companion = companions.of(uri);
+        return companion != null ? companion : sessionByDocUri.get(uri);
     }
 
     /**
      * Sends the request {@code method} to {@code file}'s companion server only (the Spring Boot server's inlay hints
-     * on a pom, which lemminx serves). The decoded JSON answer, or the error, arrives on the FX thread. FX thread.
+     * on a pom, which lemminx serves), or to its own server when it has no companion. The decoded JSON answer, or
+     * the error, arrives on the FX thread. FX thread.
      */
     public void companionRequest(
             Path file,
@@ -1872,7 +1885,7 @@ public final class LspManager {
             Object params,
             Duration timeout,
             BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
-        LanguageServerSession s = companions.of(uri(file));
+        LanguageServerSession s = companionOrOwn(uri(file));
         if (closed || s == null || s.isDisposed()) {
             Platform.runLater(() -> cb.accept(null, new IllegalStateException("no companion server for " + file)));
             return;
@@ -1892,9 +1905,9 @@ public final class LspManager {
     }
 
     /**
-     * Runs {@code command} on {@code file}'s companion server, the edit it sends back held for {@code review}: the
-     * Spring Boot upgrade, which rewrites the pom. A second while one is held is refused. The result, or the error,
-     * arrives on the FX thread. FX thread.
+     * Runs {@code command} on {@code file}'s companion server (else its own), the edit it sends back held for {@code
+     * review}: the Spring Boot upgrade, which rewrites the pom. A second while one is held is refused. The result, or
+     * the error, arrives on the FX thread. FX thread.
      */
     public void companionCommand(
             Path file,
@@ -1903,7 +1916,7 @@ public final class LspManager {
             Duration timeout,
             EditReview review,
             BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
-        LanguageServerSession s = companions.of(uri(file));
+        LanguageServerSession s = companionOrOwn(uri(file));
         if (closed || s == null || s.isDisposed()) {
             Platform.runLater(() -> cb.accept(null, new IllegalStateException("no companion server for " + file)));
             return;

@@ -334,4 +334,72 @@ class SpringBootUpgradeFxTest {
         assertTrue(applied.get(10, TimeUnit.SECONDS));
         assertEquals(mine, fx(pom::text));
     }
+
+    /**
+     * With no XML server installed the pom has no server of its own to be the Spring Boot server's companion of: the
+     * Spring Boot server serves it alone, so the offer is still drawn, and an accepted upgrade still applied.
+     */
+    @Test
+    void withNoXmlServerTheSpringBootServerServesThePomAloneAndStillOffersTheUpgrade() throws Exception {
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest("xml", false));
+        Path project = Files.createDirectories(root.resolve("greeting"));
+        Path file = Files.writeString(project.resolve("pom.xml"), POM);
+        EditorBuffer pom = FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(file);
+            b.setContent(POM);
+            host.buffers.add(b);
+            host.active = b;
+            return b;
+        });
+        Await.until(
+                () -> {
+                    fx(() -> {
+                        coordinator.syncBuffer(pom);
+                        return null;
+                    });
+                    return fx(() -> manager.isManaged(file));
+                },
+                "the pom opened on the Spring Boot server");
+        assertEquals(SpringBootServer.SERVER_ID, fx(() -> manager.managedServerId(file)));
+        assertFalse(fx(() -> manager.hasCompanion(file)), "alone: no companion");
+        Await.until(() -> !fx(() -> pom.codeLensesOn(9)).isEmpty(), "the offer drawn");
+        assertEquals("xml", spring().opened.get(0).getTextDocument().getLanguageId(), "the server is sent a pom");
+
+        FxTestSupport.runOnFx(() -> pom.activateCodeLens(9));
+        Await.until(() -> !spring().executedCommands.isEmpty(), "the upgrade asked for");
+        CompletableFuture<Boolean> applied = LspTestHooks.ownServerAppliesEdit(manager, file, serverEdit(file));
+        ops.review.get(10, TimeUnit.SECONDS).decided().complete(ProposalPane.Decision.accept());
+        assertTrue(applied.get(10, TimeUnit.SECONDS));
+        assertEquals(POM.replace("3.5.3", "3.5.16"), fx(pom::text));
+    }
+
+    /** An XML server found later takes the pom back, and the Spring Boot server goes beside it as before. */
+    @Test
+    void anXmlServerFoundLaterTakesThePomBack() throws Exception {
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest("xml", false));
+        Path project = Files.createDirectories(root.resolve("greeting"));
+        Path file = Files.writeString(project.resolve("pom.xml"), POM);
+        EditorBuffer pom = FxTestSupport.callOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(file);
+            b.setContent(POM);
+            host.buffers.add(b);
+            host.active = b;
+            return b;
+        });
+        Await.until(
+                () -> {
+                    fx(() -> {
+                        coordinator.syncBuffer(pom);
+                        return null;
+                    });
+                    return SpringBootServer.SERVER_ID.equals(fx(() -> manager.managedServerId(file)));
+                },
+                "the pom opened on the Spring Boot server alone");
+
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest("xml", true));
+        pomWithOffer(pom);
+        assertEquals("xml", fx(() -> manager.managedServerId(file)));
+    }
 }

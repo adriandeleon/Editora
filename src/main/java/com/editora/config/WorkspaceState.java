@@ -139,8 +139,12 @@ public class WorkspaceState {
      * no group, and a colour the Map picks.
      *
      * <p>v43 → v44 added {@code agentLayout} (View: Agent Layout is on in this window). Additive; absent means off.
+     *
+     * <p>v44 → v45 added a run configuration's {@code noLiveData} (a Spring Boot app started without live data) and
+     * {@code springBootRunConfigMade} (this project was given its Spring Boot app configuration once). Additive;
+     * absent means live data on, and not made yet.
      */
-    public static final int SCHEMA_VERSION = 44;
+    public static final int SCHEMA_VERSION = 45;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -253,6 +257,12 @@ public class WorkspaceState {
 
     /** Name of the configuration selected in the toolbar, so the choice survives a restart. */
     private String selectedRunConfig = "";
+
+    /**
+     * Whether this Spring Boot project was given a run configuration for its application class when it opened with
+     * none (v45): made once, so one the user removed is not made again.
+     */
+    private boolean springBootRunConfigMade;
     /** Last Project Map flow direction; blank/unknown values fall back to left-to-right. Additive in v11. */
     private String projectMapFlow = DEFAULT_PROJECT_MAP_FLOW;
     /**
@@ -784,6 +794,14 @@ public class WorkspaceState {
 
     public void setSelectedRunConfig(String selectedRunConfig) {
         this.selectedRunConfig = selectedRunConfig == null ? "" : selectedRunConfig;
+    }
+
+    public boolean isSpringBootRunConfigMade() {
+        return springBootRunConfigMade;
+    }
+
+    public void setSpringBootRunConfigMade(boolean made) {
+        this.springBootRunConfigMade = made;
     }
 
     public String getProjectMapFlow() {

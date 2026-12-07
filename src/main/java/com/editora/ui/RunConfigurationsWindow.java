@@ -24,6 +24,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -46,6 +47,8 @@ import javafx.util.StringConverter;
 
 import com.editora.build.NpmActionsProvider;
 import com.editora.build.NpmProject;
+import com.editora.build.SpringBoot;
+import com.editora.build.SpringBootRun;
 import com.editora.config.ConfigManager;
 import com.editora.config.Deployment;
 import com.editora.config.RunConfiguration;
@@ -88,6 +91,12 @@ public final class RunConfigurationsWindow {
     private final @Nullable Supplier<RunConfiguration> typeSuggestion;
     /** The window's project root (or null): where Browse starts, and what a chosen script is relative to. */
     private final @Nullable Supplier<Path> projectRoot;
+
+    /**
+     * The application class of the window's project when it is a Spring Boot project, else null: Add makes a Spring
+     * Boot app configuration for it. Looked for off the FX thread each time the window is shown.
+     */
+    private @Nullable String springApp;
 
     private final Runnable onChanged;
     private boolean built;
@@ -182,6 +191,7 @@ public final class RunConfigurationsWindow {
             built = true;
         }
         reload(selectName);
+        lookForSpringApp();
         if (stage.isShowing()) {
             stage.toFront();
         } else {
@@ -270,6 +280,9 @@ public final class RunConfigurationsWindow {
         HBox.setHgrow(runOn, Priority.ALWAYS);
         runOn.setMaxWidth(Double.MAX_VALUE);
         ControlNames.tip(runOn, tr("settings.runConfig.runOn.hint"));
+        CheckBox liveData = new CheckBox(tr("settings.runConfig.liveData.check"));
+        liveData.setId("run-config-live-data");
+        ControlNames.tip(liveData, tr("settings.runConfig.liveData.hint"));
         CheckBox inTerminal = new CheckBox(tr("settings.runConfig.runInTerminal"));
         inTerminal.setId("run-config-in-terminal");
         ControlNames.tip(inTerminal, tr("settings.runConfig.runInTerminal.hint"));
@@ -298,15 +311,16 @@ public final class RunConfigurationsWindow {
         HBox.setHgrow(mainClass, Priority.ALWAYS);
         mainClass.setMaxWidth(Double.MAX_VALUE);
         formRow(form, 5, "settings.runConfig.mainClass", mainClassRow);
-        formRow(form, 6, "settings.runConfig.projectName", projectName);
-        formRow(form, 7, "settings.runConfig.args", args);
-        formRow(form, 8, "settings.runConfig.vmArgs", vmArgs);
-        formRow(form, 9, "settings.runConfig.workingDir", workingDir);
-        formRow(form, 10, "settings.runConfig.env", env);
-        formRow(form, 11, "settings.runConfig.beforeLaunch", beforeLaunch);
-        formRow(form, 12, "settings.runConfig.jdk", jdk);
-        formRow(form, 13, "settings.runConfig.console", inTerminal);
-        formRow(form, 14, "settings.runConfig.runOn", runOnRow);
+        formRow(form, 6, "settings.runConfig.liveData", liveData);
+        formRow(form, 7, "settings.runConfig.projectName", projectName);
+        formRow(form, 8, "settings.runConfig.args", args);
+        formRow(form, 9, "settings.runConfig.vmArgs", vmArgs);
+        formRow(form, 10, "settings.runConfig.workingDir", workingDir);
+        formRow(form, 11, "settings.runConfig.env", env);
+        formRow(form, 12, "settings.runConfig.beforeLaunch", beforeLaunch);
+        formRow(form, 13, "settings.runConfig.jdk", jdk);
+        formRow(form, 14, "settings.runConfig.console", inTerminal);
+        formRow(form, 15, "settings.runConfig.runOn", runOnRow);
         form.setDisable(true);
 
         name.setId("run-config-name");
@@ -332,6 +346,14 @@ public final class RunConfigurationsWindow {
             setRowDisabled(form, !RunConfigFields.usesInterpreter(value), interpreter, interpreterOptions);
             setRowDisabled(form, !RunConfigFields.usesJavaFields(value), mainClassRow, projectName);
             setRowDisabled(form, !RunConfigFields.usesJvmFields(value), vmArgs, jdk);
+            // A Spring Boot app is chosen by its class first, then its profiles; its live data can be turned off.
+            boolean springBoot = ScriptRunCommand.SPRING_BOOT.equals(value);
+            setRowDisabled(form, !springBoot, liveData);
+            if (springBoot) {
+                rowAbove(form, mainClassRow, targetRow);
+            } else {
+                rowAbove(form, targetRow, mainClassRow);
+            }
             // The prompts say what a blank field means for this type (a Python script runs in its own folder).
             interpreter.setPromptText(tr(RunConfigPrompts.interpreter(value)));
             interpreterOptions.setPromptText(tr(RunConfigPrompts.interpreterOptions(value)));
@@ -358,7 +380,8 @@ public final class RunConfigurationsWindow {
                 interpreter.getText(),
                 interpreterOptions.getText(),
                 inTerminal.isSelected(),
-                runOn.getValue() == null ? "" : runOn.getValue());
+                runOn.getValue() == null ? "" : runOn.getValue(),
+                !liveData.isSelected());
         Runnable commit = () -> {
             int index = list.getSelectionModel().getSelectedIndex();
             if (index < 0 || loading) {
@@ -378,6 +401,7 @@ public final class RunConfigurationsWindow {
             }
         });
         inTerminal.selectedProperty().addListener((o, was, now) -> commit.run());
+        liveData.selectedProperty().addListener((o, was, now) -> commit.run());
         runOn.valueProperty().addListener((o, was, now) -> commit.run());
         stage.focusedProperty().addListener((o, was, now) -> {
             if (now) {
@@ -437,6 +461,7 @@ public final class RunConfigurationsWindow {
                 beforeLaunch.setText(now == null ? "" : now.beforeLaunch());
                 JdkChoice.select(jdk, now == null ? "" : now.jdkHome());
                 inTerminal.setSelected(now != null && now.runInTerminal());
+                liveData.setSelected(now == null || now.liveData());
                 refreshDeployments();
                 runOn.setValue(now == null ? "" : now.deployment());
                 applyType.run(); // the type listener is silent when two rows share a type
@@ -446,6 +471,16 @@ public final class RunConfigurationsWindow {
         });
 
         browse.setOnAction(e -> {
+            if (ScriptRunCommand.SPRING_BOOT.equals(type.getValue())) {
+                // A Spring Boot app's profiles: the ones its application-<profile> files name, read off the FX thread.
+                Path root = projectRoot == null ? null : projectRoot.get();
+                String dir = workingDir.getText();
+                OffFx.then(
+                        "run-config-browse",
+                        () -> springProfiles(root, dir),
+                        profiles -> showProfiles(browse, profiles.or(List.of()), target, commit));
+                return;
+            }
             if (ScriptRunCommand.NPM.equals(type.getValue())) {
                 // An npm configuration names a script: offer the package.json's own, not a file picker.
                 Path root = projectRoot == null ? null : projectRoot.get();
@@ -501,18 +536,30 @@ public final class RunConfigurationsWindow {
             // be typed, not a Java one.
             RunConfiguration blank =
                     script != null || suggested != null || typeSuggestion == null ? null : typeSuggestion.get();
+            // In a Spring Boot project a Java configuration is the app's: a Spring Boot one, for its application
+            // class unless another main is open.
+            String app = springApp;
+            boolean javaLike = blank == null || ScriptRunCommand.JAVA.equals(blank.type());
             RunConfiguration value = script != null
                     ? RunConfigDefaults.uniquelyNamed(script, taken)
-                    : blank != null
-                            ? RunConfigDefaults.uniquelyNamed(blank.withName(tr("settings.runConfig.newName")), taken)
-                            : RunConfigDefaults.newConfiguration(suggested, taken, tr("settings.runConfig.newName"));
+                    : app != null && javaLike && (suggested == null || suggested.equals(app))
+                            ? RunConfigDefaults.springBootApp(app, taken)
+                            : blank != null
+                                    ? RunConfigDefaults.uniquelyNamed(
+                                            blank.withName(tr("settings.runConfig.newName")), taken)
+                                    : RunConfigDefaults.newConfiguration(
+                                            suggested, taken, tr("settings.runConfig.newName"));
             items.add(value);
             persist();
             list.getSelectionModel().select(value);
             // The first field still to fill in: nothing of a script's, else what the type launches.
             TextField first = script != null
                     ? args
-                    : suggested != null ? name : RunConfigFields.usesTarget(value.type()) ? target : mainClass;
+                    : suggested != null
+                            ? name
+                            : value.isSpringBoot()
+                                    ? target // its class is filled in: its profiles next
+                                    : RunConfigFields.usesTarget(value.type()) ? target : mainClass;
             Platform.runLater(first::requestFocus);
         });
         Button remove = new Button(tr("settings.runConfig.remove"));
@@ -646,6 +693,16 @@ public final class RunConfigurationsWindow {
         };
     }
 
+    /**
+     * The glyph a configuration type is shown with: its {@link #iconKeyFor} file glyph, but a Spring Boot app's is the
+     * leaf the Spring Boot tool window carries, not Java's cup.
+     */
+    static Node typeIcon(String type) {
+        return ScriptRunCommand.SPRING_BOOT.equals(type)
+                ? FileIcons.boxed(Icons.springBoot())
+                : FileIcons.forIconKey(iconKeyFor(type));
+    }
+
     /** A row of the Type box, and the box's own face: the type's glyph, then its name. */
     private static final class TypeCell extends ListCell<String> {
         private @Nullable String shown;
@@ -659,7 +716,7 @@ public final class RunConfigurationsWindow {
             }
             shown = type;
             setText(type == null ? null : tr("settings.runConfig.type." + type));
-            setGraphic(type == null ? null : FileIcons.forIconKey(iconKeyFor(type)));
+            setGraphic(type == null ? null : typeIcon(type));
         }
     }
 
@@ -704,6 +761,82 @@ public final class RunConfigurationsWindow {
                     .toList();
         } catch (IOException | RuntimeException ex) {
             return List.of();
+        }
+    }
+
+    /**
+     * The profiles of the Spring Boot project a configuration runs in: its working directory (relative to the
+     * project root), else the project root. Empty for a remote folder. Reads the folder: off the FX thread.
+     */
+    static List<String> springProfiles(java.nio.file.@Nullable Path root, String workingDir) {
+        if (root == null || root.getFileSystem() != FileSystems.getDefault()) {
+            return List.of();
+        }
+        Path dir = workingDir == null || workingDir.isBlank() ? root : root.resolve(workingDir.strip());
+        return SpringBootRun.profiles(dir);
+    }
+
+    /**
+     * The profiles menu under {@code browse}: each one checked when {@code target} names it, and picking one adds it
+     * to the Profiles field or takes it out.
+     */
+    private static void showProfiles(Button browse, List<String> profiles, TextField target, Runnable commit) {
+        ContextMenu menu = new ContextMenu();
+        List<String> active = SpringBootRun.profileNames(target.getText());
+        for (String profile : profiles) {
+            CheckMenuItem item = new CheckMenuItem(profile);
+            item.setMnemonicParsing(false);
+            item.setSelected(active.contains(profile));
+            item.setOnAction(ev -> {
+                target.setText(SpringBootRun.toggleProfile(target.getText(), profile));
+                commit.run();
+            });
+            menu.getItems().add(item);
+        }
+        if (menu.getItems().isEmpty()) {
+            menu.getItems().add(RowReasons.placeholder(new MenuItem(tr("settings.runConfig.springNoProfiles"))));
+        }
+        menu.setId("run-config-profiles");
+        menu.show(browse, Side.BOTTOM, 0, 0);
+    }
+
+    /** Looks for the project's Spring Boot application class, off the FX thread (see {@link #springApp}). */
+    private void lookForSpringApp() {
+        Path root = projectRoot == null ? null : projectRoot.get();
+        if (root == null || root.getFileSystem() != FileSystems.getDefault()) {
+            springApp = null;
+            return;
+        }
+        OffFx.then("run-config-spring-app", () -> springAppOf(root), found -> springApp = found.value());
+    }
+
+    /** The application class of {@code root} when it is a Spring Boot project, else null. Reads files. */
+    static @Nullable String springAppOf(Path root) {
+        boolean boot = SpringBoot.inSpringBootProject(root.resolve("pom.xml")) || SpringBoot.modulesUseSpringBoot(root);
+        SpringBootRun.Application app = boot ? SpringBootRun.application(root) : null;
+        return app == null ? null : app.fqn();
+    }
+
+    /** TEST SEAM — the application class Add makes a Spring Boot configuration for, once looked for. */
+    @Nullable
+    String springAppForTest() {
+        return springApp;
+    }
+
+    /** Puts {@code upper}'s row above {@code lower}'s, swapping the two rows (labels with them) when it is below. */
+    private static void rowAbove(GridPane form, Node upper, Node lower) {
+        Integer a = GridPane.getRowIndex(upper);
+        Integer b = GridPane.getRowIndex(lower);
+        if (a == null || b == null || a < b) {
+            return;
+        }
+        for (Node node : List.copyOf(form.getChildren())) {
+            Integer row = GridPane.getRowIndex(node);
+            if (Objects.equals(row, a)) {
+                GridPane.setRowIndex(node, b);
+            } else if (Objects.equals(row, b)) {
+                GridPane.setRowIndex(node, a);
+            }
         }
     }
 

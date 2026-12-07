@@ -646,7 +646,10 @@ public enum ConfigSchema {
                     // v42→43: + card groups (a card's group, the groups' colours, a working set's colour; additive)
                     Map.entry(42, ConfigMigrations::identity),
                     // v43→44: + agentLayout (additive; absent means the agent layout is off)
-                    Map.entry(43, ConfigMigrations::identity))),
+                    Map.entry(43, ConfigMigrations::identity),
+                    // v44→45: + a run configuration's noLiveData and springBootRunConfigMade (additive; absent
+                    // means live data on, and no Spring Boot configuration made yet)
+                    Map.entry(44, ConfigMigrations::identity))),
     // v1 → v2: Bookmark gained `mnemonic` (additive; absent ⇒ none). The bump is what makes an older build
     // set the file aside rather than rewrite it without the field.
     BOOKMARKS(BookmarkStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),

@@ -88,13 +88,20 @@ class SpringBootServerProbeTest {
             String yml = resources.resolve("application-dev.yml").toUri().toString();
             String propsText = Files.readString(resources.resolve("application.properties"));
             s.didOpen(props, SpringBootServer.PROPERTIES_LANGUAGE_ID, propsText);
+            // The mistakes are in a profile that is never active, so the sample app still starts.
+            String broken =
+                    resources.resolve("application-broken.properties").toUri().toString();
+            s.didOpen(
+                    broken,
+                    SpringBootServer.PROPERTIES_LANGUAGE_ID,
+                    Files.readString(resources.resolve("application-broken.properties")));
             s.didOpen(
                     yml, SpringBootServer.YAML_LANGUAGE_ID, Files.readString(resources.resolve("application-dev.yml")));
 
             // The checks: an unknown key and a value of the wrong type in .properties, an unknown key in .yml.
             Await.until(
-                    () -> messages(diagnostics, props).stream().anyMatch(m -> m.contains("server.greeting-banner"))
-                            && messages(diagnostics, props).stream().anyMatch(m -> m.contains("'int'"))
+                    () -> messages(diagnostics, broken).stream().anyMatch(m -> m.contains("server.greeting-banner"))
+                            && messages(diagnostics, broken).stream().anyMatch(m -> m.contains("'int'"))
                             && messages(diagnostics, yml).stream()
                                     .anyMatch(m -> m.contains("spring.application.title")),
                     "the sample's three mistakes reported",

@@ -922,4 +922,110 @@ class RunConfigurationCommandsFxTest {
                         .toList());
         assertEquals(List.of(tr("status.run.configsExported", 1, SHARED_FILE_SHOWN)), statuses);
     }
+
+    // --- a Spring Boot project's configuration (U9) -----------------------------------------------------------
+
+    /** Makes {@code projectRoot} a Spring Boot project whose application class is {@code shop.ShopApplication}. */
+    private void springBootProject() throws Exception {
+        Files.writeString(
+                projectRoot.resolve("pom.xml"),
+                "<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent></project>");
+        Path src = Files.createDirectories(projectRoot.resolve("src/main/java/shop"));
+        Files.writeString(src.resolve("Helper.java"), "package shop;\nclass Helper {}\n");
+        Files.writeString(src.resolve("ShopApplication.java"), """
+                package shop;
+
+                import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+                @SpringBootApplication
+                public class ShopApplication {
+                    public static void main(String[] args) {}
+                }
+                """);
+    }
+
+    /**
+     * A Spring Boot project that opens with no run configurations is given one for its application class, selected,
+     * as IntelliJ does: the toolbar said "No configurations" and Add made a Java one. Once only: removed, it is not
+     * made again.
+     */
+    @Test
+    void aSpringBootProjectWithNoConfigurationsIsGivenOneForItsApplicationClass() throws Exception {
+        springBootProject();
+        FxTestSupport.runOnFx(() -> {
+            coordinator.springBootLooks = Runnable::run;
+            coordinator.makeSpringBootConfigIfNone();
+        });
+        com.editora.testkit.Await.until(
+                () -> !config.getWorkspaceState().getRunConfigurations().isEmpty(), "the configuration made");
+        RunConfiguration made = FxTestSupport.callOnFx(
+                () -> config.getWorkspaceState().getRunConfigurations().get(0));
+        assertEquals("ShopApplication", made.name());
+        assertEquals("spring-boot", made.type());
+        assertEquals("shop.ShopApplication", made.mainClass());
+        assertTrue(made.liveData());
+        assertEquals(
+                "ShopApplication",
+                FxTestSupport.callOnFx(() -> config.getWorkspaceState().getSelectedRunConfig()));
+        assertTrue(FxTestSupport.callOnFx(() -> config.getWorkspaceState().isSpringBootRunConfigMade()));
+        assertTrue(FxTestSupport.callOnFx(() -> registry.get(RunConfiguration.commandIdFor("ShopApplication")))
+                .isPresent());
+        assertEquals(List.of(tr("status.run.springBootConfigMade", "ShopApplication")), statuses);
+
+        // Removed by the user: the next open does not make it again.
+        configurations();
+        FxTestSupport.runOnFx(() -> coordinator.makeSpringBootConfigIfNone());
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+        assertEquals(List.of(), names());
+    }
+
+    /** Not for a project that is not a Spring Boot one, nor for one that shares configurations of its own. */
+    @Test
+    void anotherProjectOrOneWithSharedConfigurationsIsGivenNone() throws Exception {
+        Path src = Files.createDirectories(projectRoot.resolve("src/main/java/shop"));
+        Files.writeString(projectRoot.resolve("pom.xml"), "<project><artifactId>plain</artifactId></project>");
+        Files.writeString(
+                src.resolve("App.java"),
+                "package shop;\n@SpringBootApplication\npublic class App { public static void main(String[] a) {} }\n");
+        FxTestSupport.runOnFx(() -> {
+            coordinator.springBootLooks = Runnable::run;
+            coordinator.makeSpringBootConfigIfNone();
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+        assertEquals(List.of(), names(), "not a Spring Boot project");
+
+        springBootProject();
+        Files.createDirectories(projectRoot.resolve(SharedRunConfigs.DIR));
+        Files.writeString(SharedRunConfigs.fileFor(projectRoot), "{\"configurations\":[]}");
+        FxTestSupport.runOnFx(() -> coordinator.makeSpringBootConfigIfNone());
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+        assertEquals(List.of(), names(), "its shared configurations are imported, not made");
+        assertFalse(FxTestSupport.callOnFx(() -> config.getWorkspaceState().isSpringBootRunConfigMade()));
+    }
+
+    /** The hook a "Create & Run" offer calls: the configuration is added beside the others and handed back. */
+    @Test
+    void createSpringBootConfigAddsOneBesideTheOthersAndHandsItBack() throws Exception {
+        springBootProject();
+        configurations(make("Build"));
+        List<RunConfiguration> handed = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            coordinator.springBootLooks = Runnable::run;
+            coordinator.createSpringBootConfig(handed::add);
+        });
+        com.editora.testkit.Await.until(() -> !handed.isEmpty(), "the configuration handed back");
+        assertEquals("shop.ShopApplication", handed.get(0).mainClass());
+        assertEquals(List.of("Build", "ShopApplication"), names());
+
+        // No application class: says so, and hands back nothing.
+        Files.delete(projectRoot.resolve("src/main/java/shop/ShopApplication.java"));
+        List<Boolean> none = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.createSpringBootConfig(c -> none.add(c == null)));
+        com.editora.testkit.Await.until(() -> !none.isEmpty(), "answered");
+        assertEquals(List.of(true), none);
+        assertTrue(statuses.contains(tr("status.run.springBootNoApplication")));
+    }
 }

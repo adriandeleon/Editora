@@ -81,6 +81,6 @@ class RunConfigFieldsTest {
         assertEquals(
                 "settings.runConfig.targetProfiles",
                 RunConfigPrompts.labels(ScriptRunCommand.SPRING_BOOT).get(0));
-        assertFalse(RunConfigPrompts.browses(ScriptRunCommand.SPRING_BOOT));
+        assertTrue(RunConfigPrompts.browses(ScriptRunCommand.SPRING_BOOT), "its profiles, from the project's files");
     }
 }

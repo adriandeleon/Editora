@@ -1119,6 +1119,7 @@ public class MainController implements McpBridge {
         // selector, its per-configuration commands) and half of what gates the toolbar group; the other half
         // (marker detection) re-runs on the tab-selection and focus-regain paths.
         runConfigurations.refreshRunConfigs();
+        runConfigurations.makeSpringBootConfigIfNone(); // a Spring Boot project opened with none is given one
         mcpSupport.refreshClaudeIde(); // the lock file Claude Code finds this window by names its folder
     }
 

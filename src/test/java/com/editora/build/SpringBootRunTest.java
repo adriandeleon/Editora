@@ -114,4 +114,32 @@ class SpringBootRunTest {
         Files.writeString(project.resolve("pom.xml"), "");
         assertEquals(project.resolve("pom.xml"), SpringBootRun.buildFile(project));
     }
+
+    @Test
+    void theApplicationClassIsTheAnnotatedMainInTheProjectOrAModule(@TempDir Path dir) throws Exception {
+        Path project = Files.createDirectories(dir.resolve("shop"));
+        assertNull(SpringBootRun.application(project));
+        Path src = Files.createDirectories(project.resolve("app/src/main/java/shop"));
+        Files.writeString(
+                src.resolve("Tool.java"),
+                "package shop;\npublic class Tool {\n    public static void main(String[] a) {}\n}\n");
+        Files.writeString(src.resolve("Annotated.java"), "package shop;\n@SpringBootApplication\nclass Annotated {}\n");
+        assertNull(SpringBootRun.application(project), "a main, or the annotation, alone is not one");
+        Files.writeString(
+                src.resolve("ShopApplication.java"),
+                "package shop;\n@org.springframework.boot.autoconfigure.SpringBootApplication\n"
+                        + "public class ShopApplication {\n    public static void main(String[] a) {}\n}\n");
+        SpringBootRun.Application app = SpringBootRun.application(project);
+        assertEquals("shop.ShopApplication", app == null ? null : app.fqn(), "found in a module");
+        assertNull(SpringBootRun.application(null));
+        assertFalse(SpringBootRun.isApplication("@SpringBootApplicationLike class A {}"));
+    }
+
+    @Test
+    void aPickedProfileIsAddedOrTakenOut() {
+        assertEquals("dev", SpringBootRun.toggleProfile("", "dev"));
+        assertEquals("dev,local", SpringBootRun.toggleProfile("dev", "local"));
+        assertEquals("local", SpringBootRun.toggleProfile("dev, local", "dev"));
+        assertEquals("prod", SpringBootRun.toggleProfile(null, "prod"));
+    }
 }

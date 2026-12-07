@@ -121,6 +121,26 @@ public final class RunConfigDefaults {
     }
 
     /**
+     * A Spring Boot app configuration for the application class {@code mainClass}, named after it (and not as one of
+     * {@code existingNames}): what a Spring Boot project that has none is given, and what Add makes in one. Profiles,
+     * working directory and build step blank: the project's defaults.
+     */
+    public static RunConfiguration springBootApp(String mainClass, Collection<String> existingNames) {
+        String fqn = mainClass.strip();
+        return new RunConfiguration(
+                uniqueName(nameFor(fqn, fqn), existingNames),
+                ScriptRunCommand.SPRING_BOOT,
+                "",
+                fqn,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "");
+    }
+
+    /**
      * The run configuration type that launches a file named {@code fileName} written in {@code language}, or
      * null when no type does (a Markdown note, a C# file). {@code package.json} is npm's, a makefile is make's,
      * and a script goes by its language — so a script with no extension, or one not saved yet, still counts —

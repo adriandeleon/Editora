@@ -123,6 +123,14 @@ public final class LspTestHooks {
                 .thenApply(org.eclipse.lsp4j.ApplyWorkspaceEditResponse::isApplied);
     }
 
+    /** As {@link #companionAppliesEdit}, played by the server {@code file} is open on (it has no companion). */
+    public static CompletableFuture<Boolean> ownServerAppliesEdit(
+            LspManager manager, Path file, org.eclipse.lsp4j.WorkspaceEdit edit) {
+        return manager.sessionForTest(file)
+                .applyEdit(new org.eclipse.lsp4j.ApplyWorkspaceEditParams(edit))
+                .thenApply(org.eclipse.lsp4j.ApplyWorkspaceEditResponse::isApplied);
+    }
+
     /** Plays the server serving {@code serving} publishing {@code params} (for any file of its project). */
     public static void publishDiagnostics(LspManager manager, Path serving, PublishDiagnosticsParams params) {
         manager.sessionForTest(serving).publishDiagnostics(params);

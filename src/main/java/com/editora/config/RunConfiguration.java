@@ -36,6 +36,10 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * the project is first copied to that host's folder and the program — and its before-launch step — runs there,
  * in the copy.
  *
+ * <p>{@code noLiveData} turns a Spring Boot configuration's live data off: the app is started without the JMX options
+ * the Spring Boot server reads it by. False, the default, is live data on, so every configuration saved before the
+ * choice existed keeps it.
+ *
  * <p>Persisted per window in {@code WorkspaceState.runConfigurations}. Jackson
  * round-trips this record; the compact constructor defaults every field so an older/partial entry loads.
  */
@@ -55,7 +59,8 @@ public record RunConfiguration(
         String interpreter,
         String interpreterOptions,
         boolean runInTerminal,
-        String deployment) {
+        String deployment,
+        boolean noLiveData) {
 
     /** Prefix of the synthetic per-configuration run commands, so stale ones can be found and dropped. */
     public static final String COMMAND_PREFIX = "run.config.";
@@ -84,6 +89,42 @@ public record RunConfiguration(
         interpreter = interpreter == null ? "" : interpreter;
         interpreterOptions = interpreterOptions == null ? "" : interpreterOptions;
         deployment = deployment == null ? "" : deployment.strip();
+    }
+
+    /** A configuration with live data on — every shape saved before the choice existed. */
+    public RunConfiguration(
+            String name,
+            String type,
+            String target,
+            String mainClass,
+            String projectName,
+            String args,
+            String vmArgs,
+            String workingDir,
+            String env,
+            String beforeLaunch,
+            String jdkHome,
+            String interpreter,
+            String interpreterOptions,
+            boolean runInTerminal,
+            String deployment) {
+        this(
+                name,
+                type,
+                target,
+                mainClass,
+                projectName,
+                args,
+                vmArgs,
+                workingDir,
+                env,
+                beforeLaunch,
+                jdkHome,
+                interpreter,
+                interpreterOptions,
+                runInTerminal,
+                deployment,
+                false);
     }
 
     /** A configuration that runs on this machine — every shape saved before deployments existed. */
@@ -213,7 +254,8 @@ public record RunConfiguration(
                 interpreter,
                 interpreterOptions,
                 runInTerminal,
-                deployment);
+                deployment,
+                noLiveData);
     }
 
     /** This configuration, run on the deployment named {@code name} (blank: on this machine). */
@@ -233,7 +275,35 @@ public record RunConfiguration(
                 interpreter,
                 interpreterOptions,
                 runInTerminal,
-                name);
+                name,
+                noLiveData);
+    }
+
+    /** This configuration with a Spring Boot app's live data on or off. */
+    public RunConfiguration withLiveData(boolean on) {
+        return new RunConfiguration(
+                name,
+                type,
+                target,
+                mainClass,
+                projectName,
+                args,
+                vmArgs,
+                workingDir,
+                env,
+                beforeLaunch,
+                jdkHome,
+                interpreter,
+                interpreterOptions,
+                runInTerminal,
+                deployment,
+                !on);
+    }
+
+    /** Whether a Spring Boot app is started with the JMX options its live data is read by (see {@code noLiveData}). */
+    @JsonIgnore
+    public boolean liveData() {
+        return !noLiveData;
     }
 
     /** Whether this configuration runs on a deployment rather than on this machine. */
