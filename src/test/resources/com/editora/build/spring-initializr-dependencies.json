@@ -1,0 +1,66 @@
+{
+  "bootVersion": "4.2.0",
+  "dependencies": {
+    "web": {
+      "groupId": "org.springframework.boot",
+      "artifactId": "spring-boot-starter-webmvc",
+      "scope": "compile"
+    },
+    "lombok": {
+      "groupId": "org.projectlombok",
+      "artifactId": "lombok",
+      "scope": "annotationProcessor"
+    },
+    "configuration-processor": {
+      "groupId": "org.springframework.boot",
+      "artifactId": "spring-boot-configuration-processor",
+      "scope": "annotationProcessor"
+    },
+    "postgresql": {
+      "groupId": "org.postgresql",
+      "artifactId": "postgresql",
+      "scope": "runtime"
+    },
+    "testcontainers": {
+      "groupId": "org.testcontainers",
+      "artifactId": "testcontainers-junit-jupiter",
+      "scope": "test"
+    },
+    "spring-ai-transformers": {
+      "groupId": "org.springframework.ai",
+      "artifactId": "spring-ai-starter-model-transformers",
+      "scope": "compile",
+      "bom": "spring-ai"
+    },
+    "springdoc-openapi": {
+      "groupId": "org.springdoc",
+      "artifactId": "springdoc-openapi-starter-webmvc-ui",
+      "scope": "compile",
+      "version": "3.2.1"
+    },
+    "actuator": {
+      "groupId": "org.springframework.boot",
+      "artifactId": "spring-boot-starter-actuator",
+      "scope": "compile"
+    },
+    "data-jpa": {
+      "groupId": "org.springframework.boot",
+      "artifactId": "spring-boot-starter-data-jpa",
+      "scope": "compile"
+    }
+  },
+  "repositories": {
+    "shibboleth-releases": {
+      "name": "Shibboleth Releases Repository",
+      "url": "https://build.shibboleth.net/maven/releases",
+      "snapshotEnabled": false
+    }
+  },
+  "boms": {
+    "spring-ai": {
+      "groupId": "org.springframework.ai",
+      "artifactId": "spring-ai-bom",
+      "version": "2.1.0"
+    }
+  }
+}

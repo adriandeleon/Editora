@@ -529,6 +529,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public SpringStartersCoordinator springStarters() {
+        return mc.springStarters;
+    }
+
+    @Override
     public TodoCoordinator todoCoordinator() {
         return mc.todoCoordinator;
     }

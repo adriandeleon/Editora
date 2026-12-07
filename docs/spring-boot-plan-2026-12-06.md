@@ -159,7 +159,15 @@ From a read of the codebase (file:line are on master 9f383affd):
   https only or http to loopback, edited in Settings → Build Tools → Maven and by *Spring Boot: Set Initializr
   URL…*; the metadata is kept per URL, the form keeps the URL it was read from for its zip, and the privacy line,
   status and errors name the Initializr's host. A security key: not imported from a settings zip, and the command
-  is refused to MCP clients (the project's wrapper runs). The File menu was at the height a 1024-pixel screen allows, so the three project
+  is refused to MCP clients (the project's wrapper runs). **Add Starters built** (2026-12-07, branch `feat/spring-boot-add-starters`):
+  *Spring Boot: Add Starters…* and a tool-window button (`ui.SpringStartersCoordinator`, pure `build.SpringStarters`).
+  Initializr's `/dependencies?bootVersion=` gives each starter's coordinates, scope, BOM and repository for the
+  build's own Boot version (read from the parent / `spring-boot-dependencies` import / Gradle plugin; Initializr's
+  default when the build does not say); start.spring.io answers only for versions it offers (4.0+ today) and its
+  error is shown. The build's text gets the starters, BOM imports (`mavenBom`, or `platform` without the
+  dependency-management plugin) and repositories, plus `annotationProcessorPaths` entries for processors; the change
+  is a diff review (`ProposalTabs`) and goes into the buffer as one undoable edit. Not done: removing starters, and
+  the companion test starters Initializr adds to new projects (`spring-boot-starter-webmvc-test` for Spring Web). The File menu was at the height a 1024-pixel screen allows, so the three project
   creators moved into a **File → New Project** submenu.
 - **Boot upgrade lens built** (2026-12-06, branch `feat/spring-boot-upgrade`). Probed on the 2.4.0 jar: the offer
   is an inlay hint on a pom's parent `<version>` (*Upgrade to the Latest Patch*, `sts/upgrade/spring-boot-patch` with

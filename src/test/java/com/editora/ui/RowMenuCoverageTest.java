@@ -64,6 +64,9 @@ class RowMenuCoverageTest {
             Map.entry("MavenUpgradeList.list", "the check-box list of an overlay dialog; a row's action is its box"),
             Map.entry(
                     "SpringInitializrCoordinator.starters",
+                    "the check-box list of an overlay dialog; a row's action is its box (Space picks it)"),
+            Map.entry(
+                    "SpringStartersCoordinator.starters",
                     "the check-box list of an overlay dialog; a row's action is its box (Space picks it)"));
 
     private static final Pattern DECLARATION = Pattern.compile(
