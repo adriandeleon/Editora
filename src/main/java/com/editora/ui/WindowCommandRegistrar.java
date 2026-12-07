@@ -349,6 +349,8 @@ final class WindowCommandRegistrar {
 
         SpringBootCoordinator springBoot();
 
+        SpringInitializrCoordinator springInitializr();
+
         TerminalCoordinator terminalCoordinator();
 
         CsvCoordinator csvCoordinator();
@@ -2431,6 +2433,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("search.inFilesPopup", host.searchCoordinator()::showFindInFilesPopup));
         host.todoCoordinator().registerCommands(host.registry()); // tool.todo + todo.refresh + todo.addPattern
         host.springBoot().registerCommands(host.registry()); // tool.springBoot, springBoot.refresh, the conversions
+        host.springInitializr().registerCommands(host.registry()); // springBoot.newProject
         host.terminalCoordinator().registerCommands(host.registry()); // tool.terminal + terminal.new/close
         host.csvCoordinator().registerCommands(host.registry()); // csv.exportPdf/print/exportExcel/exportOds
         for (BuildCoordinator c : host.buildCoordinators()) {

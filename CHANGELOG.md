@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Install progress and Cancel.** A download shows how much has arrived, **Install: Cancel** stops the install that
   is running, and a download that stops sending for a minute is given up instead of hanging every later install.
 
+- **New Spring Boot Project.** **File → New Project → New Spring Boot Project…** (also on a folder's **New** menu in the
+  project tree) makes a project with Spring Initializr (start.spring.io): the build (Maven or Gradle), language,
+  Spring Boot and Java versions, packaging, configuration format, coordinates and searchable starters, each starter
+  offered only for the Boot versions it supports. The project opens in its own window on its application class, with a
+  Spring Boot run configuration. The form says the choices are sent to start.spring.io. **File → New Project** now
+  also holds **New Project From Template…** and **New Maven Project…**.
+
 - **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
   `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
   options the Spring Boot language server's live data needs. Run: Save Run Configuration on a `@SpringBootApplication`
