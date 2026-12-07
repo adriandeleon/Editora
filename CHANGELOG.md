@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The AI Agent on your Claude plan.** A new client, **Claude Code CLI (your Claude plan)**, drives the official
+  `claude` program directly, signed in with `claude auth login`, so chats use your Pro, Max, Team or Enterprise plan
+  with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
+  are the usual permission cards, with the edit's diff; Ask, Edit and Plan are its modes and its model list is
+  yours. Before Claude Code changes a file Editora keeps a Local History copy and adds it to the turn's changes for
+  Review and Revert. `claude` is found on the PATH and where its installers put it, and a missing or signed-out
+  `claude` says what to do.
 - **Spring beans on the Project Map, and Spring tools for agents.** In a Spring Boot project the Project Map marks
   the files that declare beans (a green dot; the tooltip names them, such as `@Controller OrderController (GET
   /orders)`), a **Spring** chip highlights them, and the dependency overlay adds how beans are wired: Spring injects
@@ -16,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-only tools, both MCP tools and Editora Agent tools, answer from the Spring Boot server: **spring_beans** (each
   bean's stereotype, what it injects and which bean each injection is wired to), **spring_mappings** (which handler
   serves a URL) and **spring_live** (the running app's mappings, beans or environment).
-
 - **Move a chat to a worktree.** **Agent: Move Chat to Worktree…** takes an Editora Agent chat that is under way, and
   your uncommitted changes, to a new `agent/…` branch in a worktree of its own. The chat goes on there in its own
   window, with its history; this window starts a new chat.

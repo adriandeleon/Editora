@@ -1,0 +1,381 @@
+package com.editora.claudecli;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The Claude Code CLI's stream-json, both ways ({@code claude -p --input-format stream-json --output-format
+ * stream-json --verbose}): {@link #parse} reads one line the CLI wrote into an {@link Event}; the builders write the
+ * lines Editora sends it (a user message, a control request, the answer to one of the CLI's control requests).
+ *
+ * <p>Only what the agent uses is read; every other line (status, rate limits, summaries, hook events) is
+ * {@link Ignored}. Pure: no I/O, so the tests drive it with lines recorded from a real {@code claude -p} run.
+ */
+public final class ClaudeStream {
+
+    private ClaudeStream() {}
+
+    /** One line the CLI wrote. */
+    public sealed interface Event {}
+
+    /** {@code system/init}: the CLI is ready, with the session's id, model and permission mode. */
+    public record Init(String sessionId, String model, String permissionMode) implements Event {}
+
+    /**
+     * A piece of streamed text ({@code thinking} false) or thinking, of the API message {@code messageId}.
+     * {@code parentToolUseId} is set for a subagent's message.
+     */
+    public record Delta(
+            String messageId,
+            String text,
+            boolean thinking,
+            @Nullable String parentToolUseId) implements Event {}
+
+    /** A whole assistant message: its blocks, in order. {@code model} is {@code <synthetic>} for the CLI's own. */
+    public record Assistant(
+            String messageId,
+            String model,
+            List<Block> blocks,
+            @Nullable String parentToolUseId) implements Event {}
+
+    /** A block of an assistant message. */
+    public sealed interface Block {}
+
+    public record Text(String text) implements Block {}
+
+    public record Thinking(String text) implements Block {}
+
+    /** A tool call: its id, tool name and input. */
+    public record ToolUse(String id, String name, JsonNode input) implements Block {}
+
+    /** The results of tool calls, which the CLI reports as a user message. */
+    public record ToolResults(
+            List<ToolResult> results, @Nullable String parentToolUseId) implements Event {}
+
+    public record ToolResult(String toolUseId, String text, boolean error) {}
+
+    /**
+     * The end of a turn ({@code result}). {@code subtype} is {@code success} or an {@code error_*} kind;
+     * {@code apiErrorStatus} is the HTTP status of a failed model request, else 0.
+     */
+    public record Result(
+            String subtype,
+            boolean isError,
+            String text,
+            String sessionId,
+            String terminalReason,
+            int apiErrorStatus,
+            Usage usage,
+            List<String> errors)
+            implements Event {
+
+        /** Whether the turn ended because it was interrupted (Stop). */
+        public boolean interrupted() {
+            return terminalReason.startsWith("aborted");
+        }
+
+        /** Whether the CLI could not reach the model because it is not signed in (or its sign-in expired). */
+        public boolean signedOut() {
+            if (apiErrorStatus == 401) {
+                return true;
+            }
+            if (!isError) {
+                return false;
+            }
+            if (looksSignedOut(text)) {
+                return true;
+            }
+            for (String e : errors) {
+                if (looksSignedOut(e)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Token counts of a model request or a turn. */
+    public record Usage(long inputTokens, long outputTokens, long cacheReadTokens, long cacheCreationTokens) {
+        public static final Usage NONE = new Usage(0, 0, 0, 0);
+
+        /** The prompt's whole size: what the context window holds. */
+        public long promptTokens() {
+            return inputTokens + cacheReadTokens + cacheCreationTokens;
+        }
+    }
+
+    /** The token counts of a finished API message ({@code message_delta}): how full the context is now. */
+    public record MessageUsage(Usage usage) implements Event {}
+
+    /** The CLI asks the host something: {@code can_use_tool}, {@code hook_callback}, … */
+    public record ControlRequest(String requestId, String subtype, JsonNode request) implements Event {}
+
+    /** The CLI's answer to a control request of ours. */
+    public record ControlResponse(String requestId, boolean ok, JsonNode response, String error) implements Event {}
+
+    /** A line the agent has no use for. */
+    public record Ignored(String type) implements Event {}
+
+    /** The id of the PreToolUse hook callback that runs before the CLI changes a file. */
+    public static final String BEFORE_WRITE_HOOK = "editora_before_write";
+
+    /** The tools that change files, which the {@link #BEFORE_WRITE_HOOK} matches. */
+    public static final List<String> WRITE_TOOLS = List.of("Edit", "MultiEdit", "Write", "NotebookEdit");
+
+    /**
+     * The event on {@code line}, or null when it is not a JSON object (a stray line on standard output). Never
+     * throws for well-formed JSON of an unknown shape: that is {@link Ignored}.
+     */
+    public static @Nullable Event parse(ObjectMapper m, String line) {
+        JsonNode n;
+        try {
+            n = m.readTree(line);
+        } catch (IOException e) {
+            return null;
+        }
+        if (n == null || !n.isObject()) {
+            return null;
+        }
+        String type = n.path("type").asText("");
+        @Nullable String parent = text(n, "parent_tool_use_id");
+        return switch (type) {
+            case "system" ->
+                "init".equals(n.path("subtype").asText())
+                        ? new Init(
+                                n.path("session_id").asText(""),
+                                n.path("model").asText(""),
+                                n.path("permissionMode").asText(""))
+                        : new Ignored("system/" + n.path("subtype").asText(""));
+            case "stream_event" ->
+                streamEvent(n.path("event"), n.path("api_message_id").asText(""), parent);
+            case "assistant" -> assistant(n.path("message"), parent);
+            case "user" -> toolResults(n.path("message"), parent);
+            case "result" -> result(n);
+            case "control_request" ->
+                new ControlRequest(
+                        n.path("request_id").asText(""),
+                        n.path("request").path("subtype").asText(""),
+                        n.path("request"));
+            case "control_response" -> {
+                JsonNode r = n.path("response");
+                yield new ControlResponse(
+                        r.path("request_id").asText(""),
+                        "success".equals(r.path("subtype").asText()),
+                        r.path("response"),
+                        r.path("error").asText(""));
+            }
+            default -> new Ignored(type);
+        };
+    }
+
+    private static Event streamEvent(JsonNode e, String apiMessageId, @Nullable String parent) {
+        String kind = e.path("type").asText("");
+        if (kind.equals("content_block_delta")) {
+            JsonNode d = e.path("delta");
+            return switch (d.path("type").asText("")) {
+                case "text_delta" -> new Delta(apiMessageId, d.path("text").asText(""), false, parent);
+                case "thinking_delta" ->
+                    new Delta(apiMessageId, d.path("thinking").asText(""), true, parent);
+                default -> new Ignored("stream_event/" + kind);
+            };
+        }
+        if (kind.equals("message_delta") && parent == null) {
+            return new MessageUsage(usage(e.path("usage")));
+        }
+        return new Ignored("stream_event/" + kind);
+    }
+
+    private static Event assistant(JsonNode msg, @Nullable String parent) {
+        List<Block> blocks = new ArrayList<>();
+        for (JsonNode b : msg.path("content")) {
+            switch (b.path("type").asText("")) {
+                case "text" -> blocks.add(new Text(b.path("text").asText("")));
+                case "thinking" -> blocks.add(new Thinking(b.path("thinking").asText("")));
+                case "tool_use" ->
+                    blocks.add(
+                            new ToolUse(b.path("id").asText(""), b.path("name").asText(""), b.path("input")));
+                default -> {} // redacted thinking, server tools: nothing to show
+            }
+        }
+        return new Assistant(msg.path("id").asText(""), msg.path("model").asText(""), List.copyOf(blocks), parent);
+    }
+
+    private static Event toolResults(JsonNode msg, @Nullable String parent) {
+        JsonNode content = msg.path("content");
+        if (!content.isArray()) {
+            return new Ignored("user"); // a replayed prompt
+        }
+        List<ToolResult> results = new ArrayList<>();
+        for (JsonNode b : content) {
+            if ("tool_result".equals(b.path("type").asText())) {
+                results.add(new ToolResult(
+                        b.path("tool_use_id").asText(""),
+                        contentText(b.path("content")),
+                        b.path("is_error").asBoolean(false)));
+            }
+        }
+        return results.isEmpty() ? new Ignored("user") : new ToolResults(List.copyOf(results), parent);
+    }
+
+    /** A tool result's text: a string, or the text blocks of a block list joined (images are left out). */
+    static String contentText(JsonNode content) {
+        if (content.isTextual()) {
+            return content.asText();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode b : content) {
+            if ("text".equals(b.path("type").asText())) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(b.path("text").asText(""));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static Event result(JsonNode n) {
+        List<String> errors = new ArrayList<>();
+        for (JsonNode e : n.path("errors")) {
+            errors.add(e.isTextual() ? e.asText() : e.toString());
+        }
+        return new Result(
+                n.path("subtype").asText(""),
+                n.path("is_error").asBoolean(false),
+                n.path("result").asText(""),
+                n.path("session_id").asText(""),
+                n.path("terminal_reason").asText(""),
+                n.path("api_error_status").asInt(0),
+                usage(n.path("usage")),
+                List.copyOf(errors));
+    }
+
+    private static Usage usage(JsonNode u) {
+        if (!u.isObject()) {
+            return Usage.NONE;
+        }
+        return new Usage(
+                u.path("input_tokens").asLong(0),
+                u.path("output_tokens").asLong(0),
+                u.path("cache_read_input_tokens").asLong(0),
+                u.path("cache_creation_input_tokens").asLong(0));
+    }
+
+    private static @Nullable String text(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || v.isNull() || v.asText("").isEmpty() ? null : v.asText();
+    }
+
+    /**
+     * Whether {@code text} is the CLI saying it has no valid sign-in ("Not logged in · Please run /login", "Invalid API
+     * key", an expired OAuth token). Pure.
+     */
+    public static boolean looksSignedOut(String text) {
+        String t = text.toLowerCase(Locale.ROOT);
+        return t.contains("please run /login")
+                || t.contains("not logged in")
+                || t.contains("invalid api key")
+                || t.contains("oauth token has expired")
+                || t.contains("authentication_error");
+    }
+
+    // --- what Editora writes ------------------------------------------------------------------------------
+
+    /** A user message: the prompt of a turn. */
+    public static String userMessage(ObjectMapper m, String text) {
+        ObjectNode n = m.createObjectNode().put("type", "user");
+        ObjectNode msg = n.putObject("message").put("role", "user");
+        msg.putArray("content").addObject().put("type", "text").put("text", text);
+        return n.toString();
+    }
+
+    /** A control request of ours; {@code request} carries its {@code subtype} and fields. */
+    public static String controlRequest(ObjectMapper m, String requestId, ObjectNode request) {
+        ObjectNode n = m.createObjectNode().put("type", "control_request").put("request_id", requestId);
+        n.set("request", request);
+        return n.toString();
+    }
+
+    /** {@code initialize}, registering {@link #BEFORE_WRITE_HOOK} before every {@link #WRITE_TOOLS} call. */
+    public static ObjectNode initialize(ObjectMapper m) {
+        ObjectNode r = m.createObjectNode().put("subtype", "initialize");
+        ObjectNode hook = r.putObject("hooks").putArray("PreToolUse").addObject();
+        hook.put("matcher", String.join("|", WRITE_TOOLS));
+        hook.putArray("hookCallbackIds").add(BEFORE_WRITE_HOOK);
+        return r;
+    }
+
+    /** The answer to the CLI's control request {@code requestId}. */
+    public static String controlSuccess(ObjectMapper m, String requestId, ObjectNode response) {
+        ObjectNode n = m.createObjectNode().put("type", "control_response");
+        ObjectNode r = n.putObject("response").put("subtype", "success").put("request_id", requestId);
+        r.set("response", response);
+        return n.toString();
+    }
+
+    /** A refusal of the CLI's control request {@code requestId}, saying why. */
+    public static String controlError(ObjectMapper m, String requestId, String error) {
+        ObjectNode n = m.createObjectNode().put("type", "control_response");
+        n.putObject("response")
+                .put("subtype", "error")
+                .put("request_id", requestId)
+                .put("error", error);
+        return n.toString();
+    }
+
+    /** {@code can_use_tool} allowed, the input unchanged; {@code rules} (may be null) are kept for the session. */
+    public static ObjectNode allow(ObjectMapper m, JsonNode input, @Nullable JsonNode rules) {
+        ObjectNode r = m.createObjectNode().put("behavior", "allow");
+        r.set("updatedInput", input);
+        if (rules != null && rules.isArray() && !rules.isEmpty()) {
+            r.set("updatedPermissions", rules);
+        }
+        return r;
+    }
+
+    /** {@code can_use_tool} refused, with what the model is told. {@code interrupt} also ends the turn. */
+    public static ObjectNode deny(ObjectMapper m, String message, boolean interrupt) {
+        return m.createObjectNode()
+                .put("behavior", "deny")
+                .put("message", message)
+                .put("interrupt", interrupt);
+    }
+
+    /** The {@link #BEFORE_WRITE_HOOK}'s answer: go on ({@code refusal} null) or refuse the tool call, saying why. */
+    public static ObjectNode hookAnswer(ObjectMapper m, @Nullable String refusal) {
+        ObjectNode r = m.createObjectNode().put("continue", true);
+        if (refusal != null) {
+            r.putObject("hookSpecificOutput")
+                    .put("hookEventName", "PreToolUse")
+                    .put("permissionDecision", "deny")
+                    .put("permissionDecisionReason", refusal);
+        }
+        return r;
+    }
+
+    /**
+     * The permission rules the CLI suggested for "always allow", kept for this session only: a suggestion would
+     * otherwise be written into the project's or the user's Claude settings. Null when there are none.
+     */
+    public static @Nullable JsonNode sessionRules(ObjectMapper m, JsonNode suggestions) {
+        if (!suggestions.isArray() || suggestions.isEmpty()) {
+            return null;
+        }
+        var out = m.createArrayNode();
+        for (JsonNode s : suggestions) {
+            if (s.isObject()) {
+                ObjectNode copy = ((ObjectNode) s).deepCopy();
+                copy.put("destination", "session");
+                out.add(copy);
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+}

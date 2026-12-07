@@ -582,7 +582,11 @@ final class SettingCommands {
                 text(
                         key("settings.agent.command.opencode"),
                         Settings::getOpencodeAgentCommand,
-                        Settings::setOpencodeAgentCommand));
+                        Settings::setOpencodeAgentCommand),
+                text(
+                        key("settings.agent.command.claude-cli"),
+                        Settings::getClaudeCliAgentCommand,
+                        Settings::setClaudeCliAgentCommand));
     }
 
     private static List<Item> previews() {

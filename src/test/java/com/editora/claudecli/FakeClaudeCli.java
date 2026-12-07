@@ -1,0 +1,127 @@
+package com.editora.claudecli;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.editora.Os;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+/**
+ * A stand-in for the {@code claude} program that replays a recorded session (a fixture of this package: the lines the
+ * real CLI wrote, {@code "dir":"out"}, and the lines it read, {@code "dir":"in"}, in order). Each {@code in} line waits
+ * for a line from standard input; each {@code out} line is written with {@code ${CWD}} put back as the folder it runs
+ * in, and the answer to a control request of the agent's carries the id the agent used. Every line it reads is
+ * appended to {@link #RECEIVED} in that folder, and its arguments to {@link #ARGV}, for the tests to check.
+ *
+ * <p>{@code auth} as the first argument after the fixture answers {@code claude auth status} with the second
+ * argument's {@code loggedIn} instead.
+ */
+public final class FakeClaudeCli {
+
+    static final String RECEIVED = "fake-claude-received.jsonl";
+    static final String ARGV = "fake-claude-argv.txt";
+
+    private FakeClaudeCli() {}
+
+    /** The command that runs the fake with {@code fixture} (a file name of this package), then {@code args}. */
+    static List<String> command(String fixture, String... args) {
+        List<String> argv = new ArrayList<>(List.of(
+                Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
+                        .toString(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                FakeClaudeCli.class.getName(),
+                fixturePath(fixture).toString()));
+        argv.addAll(List.of(args));
+        return argv;
+    }
+
+    static Path fixturePath(String fixture) {
+        URL url = FakeClaudeCli.class.getResource(fixture);
+        if (url == null) {
+            throw new IllegalArgumentException("No fixture " + fixture);
+        }
+        try {
+            return Path.of(url.toURI());
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+        PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        Path cwd = Path.of("").toAbsolutePath();
+        Files.writeString(
+                cwd.resolve(ARGV),
+                String.join("\n", args) + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND);
+        if (args.length >= 3 && args[1].equals("auth")) {
+            out.println("{\"loggedIn\":" + args[2] + ",\"authMethod\":\"oauth_token\"}");
+            return;
+        }
+        ObjectMapper m = new ObjectMapper();
+        List<String> fixture = Files.readAllLines(Path.of(args[0]), StandardCharsets.UTF_8);
+        Map<String, String> ids = new HashMap<>(); // recorded request id -> the agent's
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        for (String raw : fixture) {
+            if (raw.isBlank()) {
+                continue;
+            }
+            JsonNode rec = m.readTree(raw);
+            JsonNode line = rec.path("line");
+            if (rec.path("dir").asText().equals("in")) {
+                String got = in.readLine();
+                if (got == null) {
+                    return; // the agent closed our input: the session is over
+                }
+                Files.writeString(
+                        cwd.resolve(RECEIVED),
+                        got + "\n",
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
+                JsonNode received = m.readTree(got);
+                if (line.path("type").asText().equals("control_request")) {
+                    ids.put(
+                            line.path("request_id").asText(),
+                            received.path("request_id").asText());
+                }
+                continue;
+            }
+            JsonNode write = line;
+            if (line.path("type").asText().equals("control_response")) {
+                String recorded = line.path("response").path("request_id").asText();
+                String actual = ids.get(recorded);
+                if (actual != null) {
+                    ObjectNode copy = line.deepCopy();
+                    ((ObjectNode) copy.path("response")).put("request_id", actual);
+                    write = copy;
+                }
+            }
+            out.println(write.toString().replace("${CWD}", jsonEscaped(cwd.toString())));
+        }
+        while (in.readLine() != null) {
+            // the session stays open until the agent closes it, as the real CLI does between turns
+        }
+    }
+
+    private static String jsonEscaped(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+}

@@ -931,8 +931,9 @@ final class AgentCoordinator implements AcpClient.Host {
         List<String> command = commandTokens();
         Map<String, String> environment;
         // The Editora Agent runs in-process: its settings are read here, on the FX thread, like the commands are.
-        com.editora.agent.@Nullable AcpTransport inProcess =
-                activeAgent().inProcess() ? editoraAgentTransport(cwd) : null;
+        com.editora.agent.@Nullable AcpTransport inProcess = activeAgent().inProcess()
+                ? editoraAgentTransport(cwd)
+                : activeAgent().claudeCli() ? claudeCliTransport(command) : null;
         try {
             var settings = host.settings();
             environment = activeAgent() == AcpAgentRegistry.AgentDef.LMSTUDIO
@@ -1003,6 +1004,83 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         config = config.withSecrets(keys);
         return new com.editora.agent.InProcessAcpTransport("editora", com.editora.harness.EditoraAgent.server(config));
+    }
+
+    /**
+     * The Claude Code CLI agent for a new chat: the {@code claude} program from the command setting ({@code command},
+     * its first word, found by {@link com.editora.claudecli.ClaudeCli#locate} at each start, off the FX thread), the
+     * model the CLI picks, and {@link #beforeClaudeWrite} before each file it changes. FX thread.
+     */
+    private com.editora.agent.AcpTransport claudeCliTransport(List<String> command) {
+        List<String> extra = command.size() > 1 ? List.copyOf(command.subList(1, command.size())) : List.of();
+        com.editora.claudecli.ClaudeCodeAgent.Config config = new com.editora.claudecli.ClaudeCodeAgent.Config(
+                () -> locateClaude(command),
+                extra,
+                "",
+                this::beforeClaudeWrite,
+                com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
+                com.editora.Os.isWindows());
+        return new com.editora.agent.InProcessAcpTransport(
+                "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
+    }
+
+    /** Where the {@code claude} program of {@code command} is (the setting's first word; "claude" when blank). */
+    static @Nullable Path locateClaude(List<String> command) {
+        String home = System.getProperty("user.home");
+        return com.editora.claudecli.ClaudeCli.locate(
+                command,
+                com.editora.process.ProcessRunner.augmentedPath(),
+                System.getenv(),
+                home == null || home.isBlank() ? null : Path.of(home),
+                com.editora.Os.isWindows(),
+                p -> Files.isRegularFile(p));
+    }
+
+    /**
+     * Before the Claude Code CLI changes {@code file} with one of its own tools (they write the disk, not a buffer):
+     * the change is refused for an encrypted file, the editor's configuration, version-control metadata, a project's
+     * {@code .editora} folder, and a file whose buffer holds unsaved text; otherwise the file's text goes to Local
+     * History first (refused if that fails) and joins the turn's change set, so Review and Revert see it. Returns why
+     * it is refused, or null. The CLI's reader side, never the FX thread.
+     */
+    private @Nullable String beforeClaudeWrite(Path file) {
+        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+            return ENCRYPTED;
+        }
+        Path protectedDir = writeProtectedDir;
+        if (protectedDir != null && com.editora.io.PathContainment.isWithin(protectedDir, file)) {
+            return "Refused: " + file + " is inside the editor's configuration directory.";
+        }
+        if (com.editora.agent.AcpFsGuard.isVcsMetadata(file) || com.editora.agent.AcpFsGuard.isProjectConfig(file)) {
+            return "Refused: " + file + " is version-control metadata or a project's .editora folder, which the editor"
+                    + " does not let an agent change.";
+        }
+        try {
+            Boolean dirty = fxCall(() -> {
+                EditorBuffer open = openBuffer(file);
+                return open != null && open.isDirty();
+            });
+            if (Boolean.TRUE.equals(dirty)) {
+                return tr("agent.claudeCli.unsavedBuffer", file.toString());
+            }
+            String previous = null;
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                AgentFileWrites.Plan plan = AgentFileWrites.plan(file, "", ops.editorConfigCharset(file));
+                previous = plan.existing() != null ? plan.previousText() : null;
+                recordBeforeWrite(file, previous);
+            }
+            AgentChangeSets changes = ops.agentChanges();
+            if (changes != null) {
+                changes.beforeAgentWrite(file, previous, false);
+            }
+            return null;
+        } catch (IOException e) {
+            return e.getMessage() != null ? e.getMessage() : tr("agent.claudeCli.noHistoryCopy", file.toString());
+        } catch (Exception e) {
+            java.util.logging.Logger.getLogger(AgentCoordinator.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Claude Code CLI: the copy before a write failed", e);
+            return tr("agent.claudeCli.noHistoryCopy", file.toString());
+        }
     }
 
     /** Adopts a freshly-initialized session: validates the id, promotes {@code fresh} to the live
@@ -1607,7 +1685,8 @@ final class AgentCoordinator implements AcpClient.Host {
                 "codex", s.getCodexAgentCommand(),
                 "qwen", s.getQwenAgentCommand(),
                 "opencode", s.getOpencodeAgentCommand(),
-                "lmstudio", s.getLmstudioAgentCommand());
+                "lmstudio", s.getLmstudioAgentCommand(),
+                "claude-cli", s.getClaudeCliAgentCommand());
     }
 
     /** Probes whether {@code agentId}'s resolved command is on PATH; cached, off-thread, result on the FX
@@ -1624,8 +1703,9 @@ final class AgentCoordinator implements AcpClient.Host {
             return;
         }
         List<String> command = AcpAgentRegistry.commandFor(agentId, agentCommandOverrides());
+        boolean claudeCli = AcpAgentRegistry.from(agentId).claudeCli();
         lifecycleExec.submit(() -> {
-            boolean ok = agentAvailable(command);
+            boolean ok = claudeCli ? locateClaude(command) != null : agentAvailable(command);
             agentAvailableCache.put(agentId, ok);
             Platform.runLater(() -> onResult.accept(ok));
         });
