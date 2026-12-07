@@ -730,6 +730,25 @@ final class RunConfigurationCoordinator {
         });
     }
 
+    /**
+     * Runs this project's Spring Boot app with {@code run}: its first Spring Boot configuration, else one made for its
+     * application class (none, after saying why, when it has no application class). The Running app tab's Run Spring
+     * Boot App: it never adds a second configuration for an app that has one.
+     */
+    void runSpringBootApp(Consumer<RunConfiguration> run) {
+        for (RunConfiguration c : savedConfigs()) {
+            if (com.editora.run.ScriptRunCommand.SPRING_BOOT.equals(c.type())) {
+                run.accept(c);
+                return;
+            }
+        }
+        createSpringBootConfig(cfg -> {
+            if (cfg != null) {
+                run.accept(cfg);
+            }
+        });
+    }
+
     /** Where a project's application class is looked for: a thread of its own (a seam: a test may look in place). */
     Executor springBootLooks = BlockingTasks.named("spring-boot-run-config");
 

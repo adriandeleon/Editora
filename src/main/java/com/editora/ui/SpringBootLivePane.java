@@ -33,6 +33,9 @@ final class SpringBootLivePane extends VBox {
 
     private final Label status = new Label();
     private final Button addActuator = new Button(tr("springBoot.live.addActuator"));
+    /** Runs the project's Spring Boot app (made first when it has no configuration): offered while none runs. */
+    private final Button runApp = new Button(tr("springBoot.live.runApp"));
+
     private final ComboBox<SpringBootLive.Endpoint> view = new ComboBox<>();
     private final ListView<String> list = new ListView<>();
     private final Consumer<SpringBootLive.Mapping> onHttpRequest;
@@ -45,7 +48,8 @@ final class SpringBootLivePane extends VBox {
             Runnable onRefresh,
             Consumer<SpringBootLive.Mapping> onHttpRequest,
             Consumer<SpringBootLive.Mapping> onOpen,
-            Runnable onAddActuator) {
+            Runnable onAddActuator,
+            Runnable onRunApp) {
         super(6);
         this.onHttpRequest = onHttpRequest;
         this.onOpen = onOpen;
@@ -66,6 +70,8 @@ final class SpringBootLivePane extends VBox {
         Icons.name(view, tr("springBoot.live.view"));
         addActuator.setOnAction(e -> onAddActuator.run());
         addActuator.setTooltip(ControlNames.tooltip(tr("springBoot.live.addActuator.tooltip")));
+        runApp.setOnAction(e -> onRunApp.run());
+        runApp.setTooltip(ControlNames.tooltip(tr("springBoot.live.runApp.tooltip")));
         list.setAccessibleText(tr("springBoot.tab.live"));
         list.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
@@ -84,7 +90,7 @@ final class SpringBootLivePane extends VBox {
                 RowMenus.row("springBoot.openSelected", Icons.openInTab(), this::openSelected),
                 RowMenus.row("springBoot.httpRequest", null, this::httpRequestSelected));
         VBox.setVgrow(list, Priority.ALWAYS);
-        getChildren().addAll(status, addActuator, view, list);
+        getChildren().addAll(status, addActuator, runApp, view, list);
         showStatus(tr("springBoot.live.none"));
     }
 
@@ -107,6 +113,12 @@ final class SpringBootLivePane extends VBox {
         list.getItems().clear();
     }
 
+    /** Offers Run Spring Boot App: while no app Editora started runs. */
+    void offerRun(boolean offered) {
+        runApp.setVisible(offered);
+        runApp.setManaged(offered);
+    }
+
     private void offer(boolean actuator) {
         addActuator.setVisible(actuator);
         addActuator.setManaged(actuator);
@@ -116,6 +128,7 @@ final class SpringBootLivePane extends VBox {
     void showRows(String text, List<String> rows, List<SpringBootLive.Mapping> mappings) {
         status.setText(text);
         offer(false);
+        offerRun(false);
         this.mappings = List.copyOf(mappings);
         list.getItems().setAll(rows);
     }
@@ -175,6 +188,16 @@ final class SpringBootLivePane extends VBox {
     /** Whether the button that adds the actuator is offered; for a test. */
     boolean actuatorOfferedForTest() {
         return addActuator.isVisible();
+    }
+
+    /** Whether Run Spring Boot App is offered; for a test. */
+    boolean runOfferedForTest() {
+        return runApp.isVisible();
+    }
+
+    /** Presses Run Spring Boot App; for a test. */
+    void runAppForTest() {
+        runApp.fire();
     }
 
     /** Presses the button that adds the actuator; for a test. */

@@ -128,6 +128,13 @@ class SpringBootCoordinatorFxTest {
         @Override
         public void toggleToolWindow() {}
 
+        final java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
+
+        @Override
+        public void runSpringBootApp() {
+            runs.incrementAndGet();
+        }
+
         /** The build files edited "in the editor": written here, as a save would. */
         final List<Path> edited = new CopyOnWriteArrayList<>();
 
@@ -329,6 +336,22 @@ class SpringBootCoordinatorFxTest {
         assertEquals("application.properties", SpringBootCoordinator.convertedName("application.yaml", false));
         List<String> none = new ArrayList<>();
         assertEquals(none, ops.requests);
+    }
+
+    @Test
+    void theRunningAppTabOffersToRunTheAppWhileNoneRuns() throws Exception {
+        show();
+        assertTrue(fx(() -> panel.live().runOfferedForTest()), "nothing runs yet: Run Spring Boot App");
+        FxTestSupport.runOnFx(() -> panel.live().runAppForTest());
+        assertEquals(1, ops.runs.get());
+
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> !fx(() -> panel.live().runOfferedForTest()), "not offered while it runs");
+        Await.until(() -> !fx(() -> panel.live().rowsForTest()).isEmpty(), "connected");
+        assertTrue(!fx(() -> panel.live().runOfferedForTest()));
+
+        FxTestSupport.runOnFx(() -> coordinator.appStopped(4242));
+        assertTrue(fx(() -> panel.live().runOfferedForTest()), "offered again once it ended");
     }
 
     @Test

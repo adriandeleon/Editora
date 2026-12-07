@@ -43,6 +43,12 @@ final class SpringBootCoordinator {
 
     /** What the coordinator needs from its window. */
     interface Ops {
+        /**
+         * Runs the project's Spring Boot app: its first Spring Boot configuration, else one made for its application
+         * class (the Running app tab's Run Spring Boot App).
+         */
+        default void runSpringBootApp() {}
+
         LspManager lspManager();
 
         /** Whether the Spring Boot server is switched on in Settings. */
@@ -169,6 +175,7 @@ final class SpringBootCoordinator {
         SpringBootLivePane pane = livePane();
         if (pane != null) {
             pane.showStatus(text, offer);
+            pane.offerRun(live == null);
         }
     }
 
@@ -504,13 +511,15 @@ final class SpringBootCoordinator {
                     },
                     this::createLiveHttpRequest,
                     this::openLive,
-                    this::addActuator);
+                    this::addActuator,
+                    ops::runSpringBootApp);
             panel = new SpringBootPanel(
                     this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
             refresh();
             Live l = live;
             if (l != null || !liveStatus.isEmpty()) { // an app started (or ended) before the window was first shown
                 livePane.showStatus(liveStatus, offerActuator);
+                livePane.offerRun(l == null);
                 if (l != null && l.connected()) {
                     fetchLive(l.pid());
                 }

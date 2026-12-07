@@ -1028,4 +1028,25 @@ class RunConfigurationCommandsFxTest {
         assertEquals(List.of(true), none);
         assertTrue(statuses.contains(tr("status.run.springBootNoApplication")));
     }
+
+    /** Run Spring Boot App: an app that has a configuration runs it; one that has none gets one made, then run. */
+    @Test
+    void runSpringBootAppRunsTheConfigurationItHasOrMakesOne() throws Exception {
+        springBootProject();
+        configurations(make("Build"));
+        List<RunConfiguration> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            coordinator.springBootLooks = Runnable::run;
+            coordinator.runSpringBootApp(ran::add);
+        });
+        com.editora.testkit.Await.until(() -> !ran.isEmpty(), "the app run");
+        assertEquals("shop.ShopApplication", ran.get(0).mainClass());
+        assertEquals(List.of("Build", "ShopApplication"), names(), "made, beside the others");
+
+        ran.clear();
+        FxTestSupport.runOnFx(() -> coordinator.runSpringBootApp(ran::add));
+        com.editora.testkit.Await.until(() -> !ran.isEmpty(), "the app run again");
+        assertEquals("ShopApplication", ran.get(0).name());
+        assertEquals(List.of("Build", "ShopApplication"), names(), "never a second one for the same app");
+    }
 }

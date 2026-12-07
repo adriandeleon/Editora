@@ -113,4 +113,9 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
             mc.toolWindows.toggle(mc.springBootToolWindow);
         }
     }
+
+    @Override
+    public void runSpringBootApp() {
+        mc.runConfigurations.runSpringBootApp(mc.runCoordinator::runConfig);
+    }
 }
