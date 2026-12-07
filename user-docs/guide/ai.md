@@ -333,7 +333,9 @@ in a terminal.
   change is refused if that copy cannot be made, if the file's buffer has
   unsaved changes (save or revert them first), or if the file is Editora's
   configuration, version-control metadata or a project's `.editora` folder.
-  A command Claude Code runs can still change files without a copy.
+  A command Claude Code runs can still change files without a copy. When
+  Claude Code has changed a file that is open with no unsaved changes, its tab
+  shows the new text right away.
 - **Stop** interrupts Claude Code; one that does not stop within a few seconds is
   ended, and the next message picks the chat up again. Reopening a chat from
   **Chats** resumes Claude Code's own session: Claude Code remembers it, though

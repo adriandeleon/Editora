@@ -85,6 +85,7 @@ class ClaudeCodeAgentTest {
 
     private final Host host = new Host();
     private final List<Path> beforeWrites = new CopyOnWriteArrayList<>();
+    private final List<Path> afterWrites = new CopyOnWriteArrayList<>();
 
     /** An agent whose {@code claude} replays {@code fixture}; the auth check says {@code loggedIn}. */
     private AcpClient start(String fixture, boolean found, boolean loggedIn, ClaudeCodeAgent.BeforeWrite before)
@@ -97,7 +98,7 @@ class ClaudeCodeAgentTest {
             return new ProcessBuilder(cmd).directory(folder.toFile()).start();
         };
         ClaudeCodeAgent.Config config = new ClaudeCodeAgent.Config(
-                () -> found ? Path.of("claude") : null, List.of(), "", before, starter, false);
+                () -> found ? Path.of("claude") : null, List.of(), "", before, afterWrites::add, starter, false);
         AcpClient client =
                 new AcpClient(new InProcessAcpTransport("claude-cli", ClaudeCodeAgent.server(config)), dir, host);
         assertTrue(client.start());
@@ -248,6 +249,7 @@ class ClaudeCodeAgentTest {
             assertEquals("end_turn", client.prompt(sid, "Edit it").get(60, TimeUnit.SECONDS));
 
             assertEquals(List.of(dir.resolve("note.txt").toAbsolutePath().normalize()), beforeWrites);
+            assertEquals(beforeWrites, afterWrites, "the editor is told once the edit is done");
             assertEquals(1, host.requests.size());
             AcpJson.PermissionRequest asked = host.requests.get(0);
             assertTrue(asked.title().startsWith("Edit "), asked.title());

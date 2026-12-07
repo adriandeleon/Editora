@@ -173,6 +173,12 @@ final class AgentCoordinator implements AcpClient.Host {
          *  tab appears once the read lands. */
         void openBackgroundBuffer(Path target);
 
+        /**
+         * Reloads the open buffer of {@code file} (in any window) from disk when it has no unsaved text, after an
+         * agent that writes the disk itself changed it, instead of leaving it to the external-change check. FX thread.
+         */
+        default void reloadUnmodified(Path file) {}
+
         /** Opens (and focuses) {@code file} as a normal tab — already-open switches to it. FX-thread only. */
         void openPath(Path file);
 
@@ -1018,6 +1024,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 extra,
                 "",
                 this::beforeClaudeWrite,
+                this::afterClaudeWrite,
                 com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
                 com.editora.Os.isWindows());
         return new com.editora.agent.InProcessAcpTransport(
@@ -1081,6 +1088,14 @@ final class AgentCoordinator implements AcpClient.Host {
                     .log(java.util.logging.Level.WARNING, "Claude Code CLI: the copy before a write failed", e);
             return tr("agent.claudeCli.noHistoryCopy", file.toString());
         }
+    }
+
+    /**
+     * After the Claude Code CLI changed {@code file} with one of its edit tools: its open buffer, if unmodified, is
+     * reloaded now. The CLI's reader side, never the FX thread.
+     */
+    private void afterClaudeWrite(Path file) {
+        Platform.runLater(() -> ops.reloadUnmodified(file));
     }
 
     /** Adopts a freshly-initialized session: validates the id, promotes {@code fresh} to the live

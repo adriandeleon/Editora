@@ -178,6 +178,10 @@ per chat and translates between ACP and the CLI's stream-json.
 - Before-write hook: `ClaudeCodeAgent.BeforeWrite` is `AgentCoordinator.beforeClaudeWrite`, which refuses an
   encrypted file, the config folder, VCS metadata, a project's `.editora`, or a buffer with unsaved text, then runs
   `recordBeforeWrite` (Local History, refused if not durable) and `AgentChangeSets.beforeAgentWrite`.
+- After-write: an edit tool's successful result calls `ClaudeCodeAgent.AfterWrite`
+  (`AgentCoordinator.afterClaudeWrite` → `Ops.reloadUnmodified`, `AgentOpsHost`): the file's open buffer, in any
+  window, is reloaded at once unless it holds unsaved text (`reloadFromDisk`, `REASON_AGENT`). Only edit tools'
+  cards (`ClaudeUpdates.editedPath`) carry a diff.
 - Prompt: `promptContent` joins text, embedded files (`<attached uri=…>`) and links into text blocks; an `image`
   of a type the CLI takes (`ClaudeStream.imageType`: PNG, JPEG, GIF, WebP) becomes an `image` block with a base64
   `source`, another is named like a link. `promptCapabilities` advertises `image` and `embeddedContext`.

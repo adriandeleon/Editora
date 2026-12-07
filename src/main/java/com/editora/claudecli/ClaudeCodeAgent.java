@@ -91,6 +91,15 @@ public final class ClaudeCodeAgent {
         String beforeWrite(Path file) throws InterruptedException;
     }
 
+    /**
+     * Told after one of the CLI's edit tools changed {@code file} (it reported success): the host reloads a buffer
+     * of the file that has no unsaved text. The reading thread: hand the work off, do not block.
+     */
+    @FunctionalInterface
+    public interface AfterWrite {
+        void afterWrite(Path file);
+    }
+
     /** Starts a process: the real one runs {@code argv} in {@code folder} with the scrubbed environment. */
     @FunctionalInterface
     public interface Starter {
@@ -107,6 +116,7 @@ public final class ClaudeCodeAgent {
             List<String> extraArgs,
             String model,
             BeforeWrite beforeWrite,
+            AfterWrite afterWrite,
             Starter starter,
             boolean windows) {}
 
@@ -824,11 +834,16 @@ public final class ClaudeCodeAgent {
             when r.parentToolUseId() == null -> {
                 for (ClaudeStream.ToolResult result : r.results()) {
                     ObjectNode u;
+                    Path edited;
                     synchronized (c.updates) {
-                        String path = c.updates.pathOf(result.toolUseId());
-                        u = c.updates.toolResult(result, path == null ? null : readText(Path.of(path)));
+                        String path = c.updates.editedPath(result.toolUseId());
+                        edited = path == null ? null : local(c.folder, c.realFolder, path);
+                        u = c.updates.toolResult(result, edited == null ? null : readText(edited));
                     }
                     send(c, u);
+                    if (edited != null && !result.error()) {
+                        afterWrite(edited);
+                    }
                 }
             }
             default -> {
@@ -932,6 +947,14 @@ public final class ClaudeCodeAgent {
             refusal = tr("agent.claudeCli.noHistoryCopy", file.toString());
         }
         return ClaudeStream.hookAnswer(m, refusal);
+    }
+
+    private void afterWrite(Path file) {
+        try {
+            config.afterWrite().afterWrite(file);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Claude Code CLI: telling the editor about a changed file failed", e);
+        }
     }
 
     /** {@code can_use_tool}: the panel's permission card, its answer in the CLI's terms. */

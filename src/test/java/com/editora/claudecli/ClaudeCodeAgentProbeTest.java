@@ -55,6 +55,7 @@ class ClaudeCodeAgentProbeTest {
                     copied.add(file);
                     return null;
                 },
+                file -> {},
                 ClaudeCodeAgent::startScrubbed,
                 Os.isWindows());
         ClaudeCodeAgentTest.Host host = new ClaudeCodeAgentTest.Host();

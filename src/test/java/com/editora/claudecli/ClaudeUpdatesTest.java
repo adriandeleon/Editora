@@ -92,6 +92,18 @@ class ClaudeUpdatesTest {
     }
 
     @Test
+    void onlyAnEditsResultShowsADiff() {
+        ClaudeUpdates u = new ClaudeUpdates(m);
+        ObjectNode input = m.createObjectNode().put("file_path", "/p/a.txt");
+        u.translate(new ClaudeStream.Assistant(
+                "msg", "claude", List.of(new ClaudeStream.ToolUse("r1", "Read", input)), null));
+        assertEquals("/p/a.txt", u.pathOf("r1"));
+        assertNull(u.editedPath("r1"), "a read changes nothing");
+        ObjectNode done = u.toolResult(new ClaudeStream.ToolResult("r1", "1\thello", false), "hello\n");
+        assertEquals(1, done.path("content").size(), "the read's text, no diff: " + done);
+    }
+
+    @Test
     void aMessageThatWasNotStreamedIsShownWholeAndASubagentsIsNot() {
         ClaudeUpdates u = new ClaudeUpdates(m);
         List<ObjectNode> own = u.translate(
