@@ -100,7 +100,13 @@ root: this **window's** project folder (only when the file actually lives under 
 path, so a project opened through a symlink and a location reported under its resolved path are one
 workspace), else the nearest ancestor containing a root marker, else the file's directory. A marker found in
 the user's home directory or at a filesystem root is ignored: a dotfiles `~/.git` must not hand a server the
-whole home directory. One root → one server process, shared by every file beneath it. A session with no open
+whole home directory. One root → one server process, shared by every file beneath it. A Rust file's root is the
+folder of the outermost `Cargo.toml` with a `[workspace]` table between the file and the project root (the home
+folder, without a project), else of the nearest `Cargo.toml`, else the root above (`RootResolver.rustWorkspaceRoot`,
+read off the FX thread in `LspCoordinator.diskRoot` and cached): rust-analyzer looks for a `Cargo.toml` only in its
+root and one folder down, so a crate at `services/api` in a project window was never loaded (LSP/DAP review
+2026-12-06, M7). clangd (`compile_commands.json` per file) and gopls (a workspace per `go.mod`) find nested projects
+themselves. A session with no open
 document is evicted after a grace period unless something holds a lease on it (`LspManager.retain`): a Java
 debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
 lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
@@ -822,7 +828,14 @@ reports changes from its expanded folders alone, so every local server root gets
 project or not. A watcher is closed once no session serves its root (`releaseUnused`, when a server is stopped or
 evicted), so the cap counts roots in use, not every root opened since the window did; the tree walk runs outside the
 lock that closing takes (review 2026-12-06, M5). Watched-file events, renames and deletes heard while a server is in
-its handshake are held and sent once it is ready (S12). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
+its handshake are held and sent once it is ready (S12). A server that registers watchers
+(`workspace/didChangeWatchedFiles` through `client/registerCapability`) is sent only the events one of them takes:
+its glob (a string, matched against the whole path, or a `RelativePattern` below its `baseUri`) and its `kind` mask
+(`WatchedFileFilter`). One that registers none is sent every event under its root. Editora declares no dynamic
+registration for watched files, so most servers register none. A server two windows share (jdtls) is watched by
+each window: an event another window sent for the same file and kind in the last two seconds is not sent again
+(`LanguageServerSession.firstHearing`), and neither is the `java/projectConfigurationsUpdate` that follows a build
+file's change (review 2026-12-06, S11). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
 files leave out (nested ones too). A watcher registers at most 2,000 folders (300 when polling), level by level so build files near the top come
 first, and it reports a file only when its own folder is registered (`RootWatcher.watches`), not anything under its root; the panel's own event for a
 file that a watcher reports is not sent again (`LspManager.reportsChangesTo`). A build file saved here that no watcher

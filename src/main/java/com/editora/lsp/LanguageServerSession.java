@@ -3238,11 +3238,27 @@ final class LanguageServerSession implements LanguageClient {
         if (server == null || isDisposed()) {
             return;
         }
+        List<FileEvent> wanted = watchedFileFilter.wanted(events, dynamicRegistrations.values());
+        if (wanted.isEmpty()) {
+            return; // none its registered watchers ask for
+        }
         try {
-            server().getWorkspaceService().didChangeWatchedFiles(new DidChangeWatchedFilesParams(events));
+            server().getWorkspaceService().didChangeWatchedFiles(new DidChangeWatchedFilesParams(wanted));
         } catch (RuntimeException ignored) {
             // best effort — an advisory notification
         }
+    }
+
+    /** The globs and kinds the server registered for watched files, and the changes already sent (S11). */
+    private final WatchedFileFilter watchedFileFilter = new WatchedFileFilter();
+
+    /**
+     * The {@code events} a window's watching ({@code source}) heard that another window sharing this server has not
+     * just sent: each window watches the shared server's root itself, and the server was told of every change once
+     * per window (LSP/DAP review 2026-12-06, S11). FX thread or any.
+     */
+    List<FileEvent> firstHearing(List<FileEvent> events, Object source) {
+        return watchedFileFilter.firstHearing(events, source, System.nanoTime());
     }
 
     /** Inlay hints ({@code textDocument/inlayHint}) over {@code range} — parameter names / inferred
@@ -4169,6 +4185,9 @@ final class LanguageServerSession implements LanguageClient {
             for (var registration : params.getRegistrations()) {
                 if (registration != null && registration.getId() != null && registration.getMethod() != null) {
                     dynamicRegistrations.put(registration.getId(), registration);
+                    if (WatchedFileFilter.METHOD.equals(registration.getMethod())) {
+                        watchedFileFilter.registrationsChanged(); // the globs to filter watched files on (S11)
+                    }
                     if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(registration.getMethod())) {
                         rememberMultiRoot(); // Pyright and the other vscode-languageserver servers register it
                     }
@@ -4193,6 +4212,9 @@ final class LanguageServerSession implements LanguageClient {
                 }
                 var removed = dynamicRegistrations.remove(removal.getId());
                 String method = removed != null ? removed.getMethod() : removal.getMethod();
+                if (WatchedFileFilter.METHOD.equals(method)) {
+                    watchedFileFilter.registrationsChanged();
+                }
                 if (method == null) {
                     continue; // names neither a registration we hold nor a method: nothing to undo
                 }

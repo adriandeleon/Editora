@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -252,17 +253,37 @@ final class LspFileWatching {
             List<FileEvent> events = s.folderCount() == 1
                     ? eventsUnderRoot(changes, s.root(), s.uris())
                     : eventsUnderFolders(changes, s.folderRoots(), s.uris()); // multi-root: every folder's
-            if (!events.isEmpty()) {
-                s.didChangeWatchedFiles(events);
-                buildFilesChanged(s, changes);
-                m.bashReanalysis.changed(s, changes); // the Bash server ignores the notification
-                openGrammarsChanged(s, changes);
+            // A server two windows share hears each change from both windows' watchers: once is enough (S11).
+            List<FileEvent> fresh = events.isEmpty() ? events : s.firstHearing(events, hearing);
+            if (!fresh.isEmpty()) {
+                List<WatchedFile> heard = fresh.size() == events.size() ? changes : heardOnly(changes, fresh, s.uris());
+                s.didChangeWatchedFiles(fresh);
+                buildFilesChanged(s, heard);
+                m.bashReanalysis.changed(s, heard); // the Bash server ignores the notification
+                openGrammarsChanged(s, heard);
             }
         }
         changes.stream().map(WatchedFile::file).filter(f -> f != null).forEach(this::projectStyleChanged);
         if (PythonLibraryWatchers.touchesEnvironment(changes)) {
             m.pythonEnvironmentChanged(); // python -m venv .venv after the server started
         }
+    }
+
+    /** This window's watching, as {@link LanguageServerSession#firstHearing} tells windows apart. */
+    private final Object hearing = new Object();
+
+    /** Pure: the {@code changes} that {@code events} (made of them by {@code uris}) still hold. */
+    static List<WatchedFile> heardOnly(List<WatchedFile> changes, List<FileEvent> events, WireUris uris) {
+        Set<String> kept = new HashSet<>();
+        for (FileEvent e : events) {
+            kept.add(e.getUri());
+        }
+        return changes.stream()
+                .filter(c -> c != null
+                        && c.file() != null
+                        && kept.contains(uris.toWire(
+                                DocumentUris.of(c.file().toAbsolutePath().normalize()))))
+                .toList();
     }
 
     /** How long a Java project's build files stay unchanged before jdtls is made to update their projects. */

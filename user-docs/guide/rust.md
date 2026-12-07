@@ -13,6 +13,13 @@ and debugs with CodeLLDB.
 Rust's language server is `rust-analyzer`. Editora finds it on the PATH or
 installs it for you; see [language servers](/docs/lsp#servers-are-auto-detected-never-bundled).
 
+In a project, a Rust file's server starts in its Cargo workspace: the
+outermost folder above the file, inside the project, whose `Cargo.toml` has a
+`[workspace]` table. Without one, it starts in the file's own crate, the
+nearest `Cargo.toml` above it. So a crate nested deep in a project, such as
+`services/api`, gets code intelligence too, and all the files of one crate or
+workspace share one server.
+
 ## Running
 
 **Run File** (`file.run`: `C-c r` in the Emacs keymap, Ctrl+Shift+B (⌘⇧B on macOS) in VS Code) runs a Rust file that

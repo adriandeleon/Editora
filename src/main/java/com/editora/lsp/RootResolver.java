@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import com.editora.config.PathKeys;
@@ -207,6 +208,73 @@ public final class RootResolver {
         }
         WIDENED.put(key, new Widened(root, now));
         return root;
+    }
+
+    /**
+     * The Rust server's root for {@code file}, whose markers chose {@code resolved}: the folder of the outermost
+     * {@code Cargo.toml} with a {@code [workspace]} table between the file and the project root (the home folder,
+     * without a project), else the folder of the nearest {@code Cargo.toml}, else {@code resolved}. rust-analyzer
+     * looks for a {@code Cargo.toml} only in its root and one folder down, so a crate at {@code services/api} in a
+     * project window was never loaded (LSP/DAP review 2026-12-06, M7). Every file of a crate or a workspace gets the
+     * same root, so one server serves it. File reads, cached like {@link #typeScriptWorkspaceRoot(Path, Path)}.
+     */
+    public static Path rustWorkspaceRoot(Path resolved, Path file, @Nullable Path projectRoot) {
+        if (Vfs.isRemote(file)) {
+            return resolved;
+        }
+        String key = "rs\u0000" + file.getParent() + "\u0000" + resolved + "\u0000" + projectRoot;
+        long now = System.nanoTime();
+        Widened known = WIDENED.get(key);
+        if (known != null && now - known.at() < WIDEN_TTL_NANOS) {
+            return known.root();
+        }
+        String home = System.getProperty("user.home");
+        Path root =
+                rustWorkspaceRoot(resolved, file, projectRoot, home == null || home.isBlank() ? null : Path.of(home));
+        if (WIDENED.size() > 512) {
+            WIDENED.clear();
+        }
+        WIDENED.put(key, new Widened(root, now));
+        return root;
+    }
+
+    /** {@link #rustWorkspaceRoot(Path, Path, Path)} uncached, with the home directory supplied (tests). */
+    static Path rustWorkspaceRoot(Path resolved, Path file, @Nullable Path projectRoot, @Nullable Path home) {
+        Path abs = file.toAbsolutePath().normalize();
+        Path top = projectRoot == null ? null : projectRoot.toAbsolutePath().normalize();
+        if (top != null && !abs.startsWith(top)) {
+            return resolved; // the project under another spelling (a symlink): its root, as resolve() said
+        }
+        Path nearest = null;
+        Path workspace = null;
+        for (Path dir = abs.getParent(); dir != null; dir = dir.getParent()) {
+            if (top != null ? !dir.startsWith(top) : tooBroad(dir, home)) {
+                break;
+            }
+            Path manifest = dir.resolve("Cargo.toml");
+            if (Files.isRegularFile(manifest)) {
+                if (nearest == null) {
+                    nearest = dir;
+                }
+                if (cargoWorkspace(manifest)) {
+                    workspace = dir; // keep going: the outermost workspace wins
+                }
+            }
+        }
+        return workspace != null ? workspace : nearest != null ? nearest : resolved;
+    }
+
+    /** A {@code [workspace]} (or {@code [workspace.…]}) table header at the start of a line. */
+    private static final Pattern CARGO_WORKSPACE = Pattern.compile("(?m)^\\s*\\[workspace[\\].]");
+
+    /** Whether the {@code Cargo.toml} at {@code manifest} declares a workspace. */
+    private static boolean cargoWorkspace(Path manifest) {
+        try {
+            return Files.size(manifest) < 512 * 1024
+                    && CARGO_WORKSPACE.matcher(Files.readString(manifest)).find();
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     static Path pythonProjectRootUncached(Path resolved, Path file, Path projectRoot) {

@@ -2833,6 +2833,8 @@ final class LspCoordinator {
 
     private static final String ASTRO_SERVER_ID = "astro";
 
+    private static final String RUST_SERVER_ID = "rust";
+
     /**
      * What trusting {@code root} hands the TypeScript / JavaScript server and the Astro server besides the project
      * file's commands: the folder's own TypeScript, whose {@code tsserver.js} the one runs and whose JavaScript the
@@ -3721,6 +3723,9 @@ final class LspCoordinator {
         }
         if (resolved != null && "python".equals(serverId)) { // a sub-project's own Pyright
             return RootResolver.pythonProjectRoot(resolved, file, projectRoot);
+        }
+        if (resolved != null && RUST_SERVER_ID.equals(serverId)) { // a crate nested below the root's first level (M7)
+            return RootResolver.rustWorkspaceRoot(resolved, file, projectRoot);
         }
         if (resolved != null && TypeScriptServer.SERVER_ID.equals(serverId)) {
             return RootResolver.typeScriptWorkspaceRoot(resolved, projectRoot); // JS B106

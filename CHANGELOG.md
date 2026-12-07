@@ -306,6 +306,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
+  from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
+  never found it.
+- **A language server that shares a project between two windows is told of each file change once.** It was told once
+  per window, and the Java server reloaded a changed `pom.xml` twice. A server that asks to watch only some files is
+  now told only of those.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
