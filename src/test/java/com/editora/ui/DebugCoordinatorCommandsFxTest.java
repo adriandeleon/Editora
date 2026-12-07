@@ -116,6 +116,9 @@ class DebugCoordinatorCommandsFxTest {
     /** The project's method breakpoints and field watchpoints, as the Ops keeps them. */
     private final List<MemberBreakpoint> members = new CopyOnWriteArrayList<>();
 
+    /** The web addresses the window was asked to open in the browser. */
+    private final List<String> opened = new CopyOnWriteArrayList<>();
+
     private final List<String> edited = new ArrayList<>();
     private final List<String> stored = new ArrayList<>();
     private volatile boolean saveOk = true;
@@ -153,6 +156,11 @@ class DebugCoordinatorCommandsFxTest {
         @Override
         public void setStatus(String message) {
             record("status:" + message);
+        }
+
+        @Override
+        public void openExternalUrl(String url) {
+            opened.add(url);
         }
 
         @Override
@@ -1902,6 +1910,77 @@ class DebugCoordinatorCommandsFxTest {
         assertTrue(text.contains("Error: no main method in class demo.Args"), text);
         assertFalse(
                 statuses().stream().anyMatch(s -> s.contains("no main method")), "the detail stays off the status bar");
+    }
+
+    /**
+     * DAP's error {@code showUser: false} keeps a refusal off the status bar (it goes to the Debug console), and its
+     * {@code url} is offered as a link labelled {@code urlLabel} that opens in the browser; both were ignored (LSP/DAP
+     * review 2026-12-06, U19).
+     */
+    @Test
+    void anAdapterErrorsShowUserAndLinkAreHonoured() throws Exception {
+        open("src/main/java/demo/Args.java");
+        mainClasses("demo.Args");
+        CodeArea console = FxTestSupport.field(debug.panel(), "console");
+        adapter.launchFailure = "The adapter is still warming up";
+        adapter.launchFailureBody = Map.of("error", Map.of("id", 1, "format", "warming up", "showUser", false));
+
+        FxTestSupport.runOnFx(() -> debug.debugStart());
+
+        Await.until(
+                () -> fxTrue(() -> console.getText().contains("The adapter is still warming up")),
+                "the quiet error in the console",
+                Duration.ofSeconds(30));
+        awaitState(null);
+        assertFalse(
+                statuses().stream().anyMatch(s -> s.contains("warming up")),
+                "showUser false stays off the status bar: " + statuses());
+
+        adapter.launchFailure = "No JDK found";
+        adapter.launchFailureBody = Map.of(
+                "error",
+                Map.of(
+                        "id", 2,
+                        "format", "No JDK found",
+                        "url", "https://example.org/jdk",
+                        "urlLabel", "Install a JDK"));
+        FxTestSupport.runOnFx(() -> debug.debugStart());
+
+        awaitStatus(tr("status.debug.error", "launch failed: No JDK found"));
+        Await.until(() -> fxTrue(active::isInstallBarShown), "the link banner", Duration.ofSeconds(30));
+        assertTrue(
+                FxTestSupport.callOnFx(console::getText)
+                        .contains(tr("debug.error.link", "Install a JDK", "https://example.org/jdk")),
+                "the console names the link");
+        FxTestSupport.runOnFx(() -> {
+            Button link = null;
+            for (Node n : active.getNode().lookup(".lsp-install-bar").lookupAll(".button")) {
+                if (n instanceof Button b && "Install a JDK".equals(b.getText())) {
+                    link = b;
+                }
+            }
+            assertTrue(link != null, "a button labelled as the adapter labelled the link");
+            link.fire();
+        });
+        assertEquals(List.of("https://example.org/jdk"), opened);
+        assertFalse(FxTestSupport.callOnFx(active::isInstallBarShown), "the banner goes once used");
+
+        // Only a web address is offered.
+        awaitState(null);
+        adapter.launchFailure = "Bad link";
+        adapter.launchFailureBody = Map.of("error", Map.of("id", 3, "format", "Bad link", "url", "file:///etc/passwd"));
+        FxTestSupport.runOnFx(() -> debug.debugStart());
+        awaitStatus(tr("status.debug.error", "launch failed: Bad link"));
+        FxTestSupport.drainFx();
+        assertFalse(FxTestSupport.callOnFx(active::isInstallBarShown), "no banner for a file: address");
+    }
+
+    private static boolean fxTrue(java.util.concurrent.Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     // --- pickers ----------------------------------------------------------------------------------------

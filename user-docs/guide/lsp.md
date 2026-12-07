@@ -344,6 +344,18 @@ picker (`install.languageServer`). After installing, the server is auto-detected
 and activates without a restart. Editora never installs the underlying runtimes
 (Node, Python, Go, …); if one is missing it tells you which to install first.
 
+A server Editora cannot install (Dart's, PowerShell's, or one of your own in
+`language-servers.json`) gets a banner too when it is switched on but not
+found: it names the program Editora looked for, and its button opens where that
+command is set (the server's card in Settings → LSP, or `language-servers.json`
+for one of yours). **Not now** works as it does for Install.
+
+**LSP: Toggle Server…** and **LSP: Set Server Command…** list every server by
+name, yours last; picking one of yours opens `language-servers.json`, where its
+switch and command live. A command you set there that is neither on your
+`PATH` nor an executable file is still saved (it may be meant for a remote
+host), and the status bar warns that the server may not start.
+
 The Bash server lints with ShellCheck and formats with shfmt, which it does not
 install itself. Editora installs those two separately; see
 [ShellCheck and shfmt](/docs/shell#shellcheck-and-shfmt).

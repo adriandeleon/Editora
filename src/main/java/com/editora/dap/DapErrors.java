@@ -1,6 +1,10 @@
 package com.editora.dap;
 
+import java.net.URI;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -8,6 +12,7 @@ import com.editora.i18n.Messages;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -137,6 +142,77 @@ public final class DapErrors {
             return "";
         }
         return String.valueOf(value);
+    }
+
+    /**
+     * What an adapter's refusal asks of the window beyond its text — the protocol's {@code body.error} {@code
+     * showUser}, {@code url} and {@code urlLabel}: {@code showUser} false keeps the error out of the user's way (it
+     * goes to the Debug console), and {@code url} — an http or https address only, null otherwise — is offered as a
+     * link labelled {@code urlLabel}. They were ignored (LSP/DAP review 2026-12-06, U19).
+     */
+    public record Detail(
+            boolean showUser,
+            @Nullable String url,
+            @Nullable String urlLabel) {
+
+        /** An error that says nothing beyond its text: shown, no link. */
+        public static final Detail PLAIN = new Detail(true, null, null);
+
+        /** The link's text: {@code urlLabel}, or the address itself when the adapter gave no label. */
+        public String linkLabel() {
+            return urlLabel != null && !urlLabel.isBlank() ? urlLabel.strip() : url == null ? "" : url;
+        }
+    }
+
+    /**
+     * The {@link Detail} of the adapter refusal behind {@code error} (unwrapped from the futures' wrappers); {@link
+     * Detail#PLAIN} when {@code error} is not a refusal or its body says nothing more.
+     */
+    public static Detail detail(@Nullable Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof ResponseErrorException refused) {
+                return refused.getResponseError() == null
+                        ? Detail.PLAIN
+                        : detailOf(refused.getResponseError().getData());
+            }
+            if (!(t instanceof CompletionException || t instanceof ExecutionException)) {
+                break;
+            }
+        }
+        return Detail.PLAIN;
+    }
+
+    /** {@link #detail} read from a response body (a gson {@code JsonObject} or a {@code Map}). */
+    static Detail detailOf(@Nullable Object body) {
+        Object error = member(body, "error");
+        if (error == null) {
+            return Detail.PLAIN;
+        }
+        Object show = member(error, "showUser");
+        boolean showUser =
+                show == null || !"false".equalsIgnoreCase(string(show).strip());
+        Object url = member(error, "url");
+        Object label = member(error, "urlLabel");
+        String web = url == null ? null : webUrl(string(url));
+        String text = label == null ? null : firstLine(string(label));
+        return new Detail(showUser, web, web == null || text == null || text.isEmpty() ? null : text);
+    }
+
+    /** {@code url} when it is an absolute http or https address with a host; null for anything else. */
+    static @Nullable String webUrl(@Nullable String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = new URI(url.strip());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if ((scheme.equals("http") || scheme.equals("https")) && uri.getHost() != null) {
+                return uri.toString();
+            }
+        } catch (java.net.URISyntaxException e) {
+            return null;
+        }
+        return null;
     }
 
     /** The first non-blank line of {@code text}, stripped ("" for none). */
