@@ -155,3 +155,8 @@ named for the chat's title and made from the checked-out commit. The uncommitted
 points at the worktree, and its window reopens the same chat. Editora Agent chats only: an external agent keeps
 its sessions per folder. It runs between turns, with every file saved.
 
+Item 7, built afterwards: Up already walked the prompts sent (the composer had history since it was built), so
+the gap was smaller than written. What changed: a stopped turn's prompt comes back to an empty composer with its
+attachments (whether stopped by Esc, the Stop button or `agent.stop`), and history is the chat's own. It is
+cleared with the transcript and rebuilt from a reopened chat's replayed prompts.
+

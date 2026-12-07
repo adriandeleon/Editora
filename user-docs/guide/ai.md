@@ -250,8 +250,12 @@ the eighth, the [Editora Agent](#editora-agent), is built in.
 - Typing `/` at the start of the prompt lists commands: `/new`, `/model`,
   `/mode`, `/agent`, `/history`, `/review`, `/undo`, `/copy`, and the commands
   the agent offers (an agent's own command is typed out for you to send).
-- Up at the start of the prompt brings back the prompts you sent; Down at its
-  end goes forward again, back to what you were writing.
+- Up at the start of the prompt brings back the prompts you sent in this chat
+  (a reopened chat's too); Down at its end goes forward again, back to what you
+  were writing.
+- Stop a turn (Esc, **Stop** or **AI: Stop**) and its prompt comes back to the
+  composer, with what was attached, so you can change it and send it again. It
+  does not replace something you have started writing.
 - The prompt follows your keymap's editing keys, as other prompts do: with the
   Emacs keymap, C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y and the rest.
   C-n and C-p move in the @ and / list and walk the prompts you sent, as Down
