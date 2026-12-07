@@ -117,6 +117,36 @@ class AgentCoordinatorSessionFxTest {
     }
 
     @Test
+    void deletingAClaudeCodeCliChatDeletesTheCopyOfItsTranscript(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "ok")) {
+            Path config = Files.createDirectories(root.resolve("config"));
+            Path kept = Files.createDirectories(config.resolve(com.editora.claudecli.ClaudeTranscript.FOLDER));
+            Files.writeString(kept.resolve("cli-1.jsonl"), "{}\n");
+            Files.writeString(kept.resolve("cli-2.jsonl"), "{}\n");
+            rig.host.configDir = config;
+            FxTestSupport.runOnFx(() -> rig.ops.history.setAll(
+                    new AgentSessionHistory.Entry("cli-1", root.toString(), "Tidy the build", 100, "claude-cli"),
+                    new AgentSessionHistory.Entry("cli-2", root.toString(), "Keep this one", 50, "claude-cli")));
+            FxTestSupport.runOnFx(() -> {
+                AgentSessionsSidebar chats = rig.panel.chats();
+                assertEquals(List.of("cli-1", "cli-2"), ids(chats.shown()));
+                chats.list().getSelectionModel().select(0);
+                chats.list().fireEvent(key(javafx.scene.input.KeyCode.DELETE));
+                Button ok = (Button) rig.overlayRoot.lookupAll(".button").stream()
+                        .filter(n -> n instanceof Button b
+                                && tr("agent.chats.deleteOk").equals(b.getText()))
+                        .findFirst()
+                        .orElseThrow();
+                ok.fire();
+                assertEquals(List.of("cli-2"), ids(chats.shown()));
+            });
+            com.editora.testkit.Await.until(
+                    () -> !Files.exists(kept.resolve("cli-1.jsonl")), "the deleted chat's transcript copy deleted");
+            assertTrue(Files.exists(kept.resolve("cli-2.jsonl")), "the other chat's is kept");
+        }
+    }
+
+    @Test
     void aWorktreeChatIsListedWithItsBranchAndStateAndIsOpenedMergedAndRemovedThere(@TempDir Path dir)
             throws Exception {
         Path root = Files.createDirectories(dir.resolve("shop"));

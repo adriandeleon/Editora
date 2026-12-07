@@ -1155,24 +1155,7 @@ final class DoctorCoordinator {
                                 "agent", "ai", agentName.isBlank() ? agentId : agentName, String.join(" ", agentCmd))
                         .withSettings("ai");
                 if (AcpAgentRegistry.from(agentId).claudeCli()) {
-                    specs.add(probe(agent, base -> {
-                        Path claude = AgentCoordinator.locateClaude(agentCmd);
-                        if (claude == null) {
-                            return claudeCliCheck(base, null, null);
-                        }
-                        String home = System.getProperty("user.home", "");
-                        try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
-                            return claudeCliCheck(
-                                    base,
-                                    claude,
-                                    com.editora.claudecli.ClaudeCodeAgent.signedIn(
-                                            com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
-                                            claude,
-                                            Path.of(home.isBlank() ? "." : home),
-                                            isWindows(),
-                                            readers));
-                        }
-                    }));
+                    specs.add(probe(agent, base -> claudeCliRow(base, agentCmd)));
                 } else {
                     specs.add(probe(agent, base -> {
                         String path = DoctorProbes.resolvedPath(agentCmd);
@@ -2067,6 +2050,29 @@ final class DoctorCoordinator {
                         ? base.ok(a.version())
                         : base.warn(a.version(), "doctor.tip.ghOld", GhVersion.MINIMUM);
         };
+    }
+
+    /**
+     * Probes the Claude Code CLI agent's program, {@code command} (the setting; blank finds {@code claude}): found as
+     * the agent finds it, then {@code claude auth status}. Blocks: Doctor's probe thread.
+     */
+    static DoctorCheck claudeCliRow(DoctorCheck base, List<String> command) {
+        Path claude = AgentCoordinator.locateClaude(command);
+        if (claude == null) {
+            return claudeCliCheck(base, null, null);
+        }
+        String home = System.getProperty("user.home", "");
+        try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
+            return claudeCliCheck(
+                    base,
+                    claude,
+                    com.editora.claudecli.ClaudeCodeAgent.signedIn(
+                            com.editora.claudecli.ClaudeCodeAgent::startScrubbed,
+                            claude,
+                            Path.of(home.isBlank() ? "." : home),
+                            isWindows(),
+                            readers));
+        }
     }
 
     /**
