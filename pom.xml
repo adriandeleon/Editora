@@ -724,6 +724,8 @@
                         <editora.trash>off</editora.trash>
                         <!-- No window opened by a test asks GitHub for the latest release. -->
                         <editora.updateCheck>off</editora.updateCheck>
+                        <!-- No test puts a notification on the developer's desktop (DesktopNotifier.PROPERTY). -->
+                        <editora.desktopNotifications>off</editora.desktopNotifications>
                         <!-- No test reaches the developer's real keychain: AI keys stay in the test's settings.json
                              (SecretStores.PROPERTY). The keychain tests use a fake store. -->
                         <editora.secretStore>none</editora.secretStore>
@@ -2314,6 +2316,13 @@
                                     </modulePaths>
                                     <javaOptions>
                                         <javaOption>--enable-native-access=javafx.graphics,com.sun.jna</javaOption>
+                                        <!-- JNA loads its native library from the copy scripts/aot_build.java
+                                             stages in $APPDIR/native, instead of unpacking it from its module
+                                             into a temp folder at every launch. On macOS that fresh file is
+                                             checked before it may load, while JavaFX starts: ~70 ms before
+                                             start() and ~45 ms of first paint on an M5 (0.30.1, measured). A
+                                             missing copy only means JNA unpacks it, as before. -->
+                                        <javaOption>-Djna.boot.library.path=$APPDIR/native</javaOption>
                                         <!-- Let App.MacEventHandler reach the internal com.sun.glass.ui
                                              open-files hook (macOS Finder "Open With"). Harmless elsewhere. -->
                                         <javaOption>--add-exports=javafx.graphics/com.sun.glass.ui=com.editora</javaOption>

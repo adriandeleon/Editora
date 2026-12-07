@@ -264,6 +264,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private @Nullable BiConsumer<Path, NewFileType> onNewFile;
 
     private @Nullable Consumer<Path> onNewMavenProject;
+    private @Nullable Consumer<Path> onNewSpringBootProject;
 
     /** Supplies the Maven submenu for a folder, or null when that folder holds no Maven project. */
     private java.util.function.@Nullable Function<Path, javafx.scene.control.@Nullable Menu> mavenMenu;
@@ -3174,6 +3175,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         this.onNewMavenProject = onNewMavenProject;
     }
 
+    /** The folder menu's New Spring Boot Project…: the wizard, generating into the folder. */
+    public void setOnNewSpringBootProject(Consumer<Path> onNewSpringBootProject) {
+        this.onNewSpringBootProject = onNewSpringBootProject;
+    }
+
     /** Hears each folder New Folder created, FX thread (the language servers are told). */
     public void setOnFolderCreated(Consumer<Path> onFolderCreated) {
         this.onFolderCreated = onFolderCreated == null ? p -> {} : onFolderCreated;
@@ -3875,6 +3881,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         BiConsumer<Path, NewFileType> newFile = onNewFile;
         Consumer<Path> newFromTemplate = onNewFromTemplate;
         Consumer<Path> newMavenProject = onNewMavenProject;
+        Consumer<Path> newSpringBootProject = onNewSpringBootProject;
 
         if (newFile != null) {
             newMenu.getItems().add(typeItem(NewFileCatalog.PLAIN, dirItem, newFile));
@@ -3902,7 +3909,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 newMenu.getItems().add(submenu);
             }
         }
-        if (newFromTemplate != null || newMavenProject != null) {
+        if (newFromTemplate != null || newMavenProject != null || newSpringBootProject != null) {
             newMenu.getItems().add(new SeparatorMenuItem());
         }
         if (newFromTemplate != null) {
@@ -3920,6 +3927,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                             ProjectRowCommands.Row.NEW_MAVEN_PROJECT,
                             "project.menu.newMavenProject",
                             Icons.newFolder(),
+                            dirItem,
+                            true));
+        }
+        if (newSpringBootProject != null) {
+            newMenu.getItems()
+                    .add(fileRow(
+                            ProjectRowCommands.Row.NEW_SPRING_BOOT_PROJECT,
+                            "project.menu.newSpringBootProject",
+                            Icons.springBoot(),
                             dirItem,
                             true));
         }
@@ -5459,6 +5475,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     onNewMavenProject.accept(path);
                 }
             }
+            case NEW_SPRING_BOOT_PROJECT -> {
+                if (onNewSpringBootProject != null) {
+                    onNewSpringBootProject.accept(path);
+                }
+            }
             case RENAME -> renameItem(treeItem);
             case UNDO_MOVE -> undoLastMove();
             case DELETE -> deleteSelected(treeItem);
@@ -5628,6 +5649,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             case NEW_FILE -> onNewFile == null ? unavailable : null;
             case NEW_FROM_TEMPLATE -> simple || onNewFromTemplate == null ? unavailable : null;
             case NEW_MAVEN_PROJECT -> simple || onNewMavenProject == null ? unavailable : null;
+            case NEW_SPRING_BOOT_PROJECT -> simple || onNewSpringBootProject == null ? unavailable : null;
             case RENAME -> target.root() ? tr("status.project.rootCannotBeRenamed") : null;
             case ENCRYPT -> fileOps == null || encrypted(path) ? unavailable : null;
             case BOOKMARK -> markerOps == null || simple ? unavailable : null;

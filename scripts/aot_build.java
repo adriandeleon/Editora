@@ -61,6 +61,11 @@ public class aot_build {
                 && p.getParent().getFileName().toString().equals("bin"));
         Path cfg = find(imageDir, appName + ".cfg", p -> true);
 
+        // --- 0) JNA's native library beside the app, where the launcher's jna.boot.library.path finds it ---
+        if (imageJava != null && cfg != null) {
+            stageJnaDispatchFromImage(imageJava.getParent().getParent(), cfg.getParent());
+        }
+
         // --- 1) train the AOT cache (best-effort) ---
         if (imageJava != null && cfg != null) {
             Path appDir = cfg.getParent();
@@ -297,6 +302,84 @@ public class aot_build {
     }
 
     /** Run the GUI app against the image runtime with -XX:AOTCacheOutput; render one frame then exit. */
+    /** The folder under $APPDIR that holds JNA's native library; the launcher's jna.boot.library.path names it. */
+    static final String JNA_NATIVE_DIR = "native";
+
+    /**
+     * Copies JNA's native library ({@code jnidispatch}) for this build's platform out of the image's own runtime
+     * into {@code $APPDIR/native}, where the launcher's {@code -Djna.boot.library.path=$APPDIR/native} finds it.
+     *
+     * <p>Without it JNA unpacks the library from its module into a temp folder at every launch and loads that new
+     * file. On macOS a library written a moment ago is checked before it may load, and the keychain client (JNA) is
+     * built while JavaFX starts: measured on an M5 Mac, about 70 ms before {@code start()} and 45 ms of first paint
+     * (Editora 0.30.1, interleaved). Best-effort: a library not staged leaves JNA unpacking it, as before. Run before
+     * training and signing, so the cache and the signature cover it (signMacApp signs every Mach-O file).
+     */
+    private static void stageJnaDispatchFromImage(Path runtimeHome, Path appDir) {
+        try (FileSystem jrt = FileSystems.newFileSystem(
+                java.net.URI.create("jrt:/"), Map.of("java.home", runtimeHome.toString()))) {
+            Path staged = stageJnaDispatch(
+                    jrt.getPath("/modules"),
+                    appDir,
+                    System.getProperty("os.name", ""),
+                    System.getProperty("os.arch", ""));
+            System.out.println(staged != null
+                    ? "[jna] native library staged: " + staged
+                    : "[jna] no native library for this platform in the image; JNA will unpack it at launch");
+        } catch (IOException | RuntimeException e) {
+            System.out.println("[jna] could not stage the native library (" + e + "); JNA will unpack it at launch");
+        }
+    }
+
+    /**
+     * {@link #stageJnaDispatchFromImage}'s copy, from {@code modules} (a runtime's {@code /modules} tree, or a
+     * folder laid out like one): returns the staged file, or null when the image has none for this platform.
+     */
+    static Path stageJnaDispatch(Path modules, Path appDir, String osName, String osArch) throws IOException {
+        String resource = jnaDispatchResource(osName, osArch);
+        if (resource == null) {
+            return null;
+        }
+        Path source = modules.resolve("com.sun.jna");
+        for (String part : resource.split("/")) {
+            source = source.resolve(part);
+        }
+        if (!Files.isRegularFile(source)) {
+            return null;
+        }
+        Path dir = appDir.resolve(JNA_NATIVE_DIR);
+        Files.createDirectories(dir);
+        Path target = dir.resolve(source.getFileName().toString());
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        return target;
+    }
+
+    /**
+     * Where JNA keeps {@code jnidispatch} for a platform, inside its module ({@code com/sun/jna/<prefix>/<file>}, as
+     * JNA's own {@code Platform.RESOURCE_PREFIX} names it), or null for a platform Editora does not ship.
+     */
+    static String jnaDispatchResource(String osName, String osArch) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        String arch = switch (osArch.toLowerCase(Locale.ROOT)) {
+            case "aarch64", "arm64" -> "aarch64";
+            case "amd64", "x86_64", "x86-64" -> "x86-64";
+            default -> null;
+        };
+        if (arch == null) {
+            return null;
+        }
+        if (os.contains("mac") || os.contains("darwin")) {
+            return "com/sun/jna/darwin-" + arch + "/libjnidispatch.jnilib";
+        }
+        if (os.contains("win")) {
+            return "com/sun/jna/win32-" + arch + "/jnidispatch.dll";
+        }
+        if (os.contains("linux")) {
+            return "com/sun/jna/linux-" + arch + "/libjnidispatch.so";
+        }
+        return null;
+    }
+
     private static void trainBestEffort(Path imageJava, Path aot, String module) {
         Path tmpCfg = null;
         try {
@@ -342,6 +425,8 @@ public class aot_build {
                     // machine built the release. AotTrainerOptionsTest fails the build if this drifts.
                     "-Xmx2g", "-Xms64m", "-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=30000",
                     "--enable-native-access=javafx.graphics,com.sun.jna",
+                    // Mirrors the launcher's: JNA loads the library staged beside the app (stageJnaDispatch).
+                    "-Djna.boot.library.path=" + aot.getParent().resolve(JNA_NATIVE_DIR),
                     // Mirror the packaged launcher's javaOptions (see pom.xml dist profile): lets the macOS
                     // "Open With" handler reach the internal com.sun.glass.ui API. Harmless on other OSes.
                     // (com.editora.MacOpenFiles degrades gracefully without it, but include it so the cache

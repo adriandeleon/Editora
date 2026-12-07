@@ -372,6 +372,18 @@ nothing to install, and talks to a model provider you choose on its card in
   times, or when it makes the very same call five times (from the third it is
   told it already has that answer), and says so; your next message lets it go
   on.
+- **Secrets stay on your machine.** Before anything goes to the model, every
+  tool result (a file it read, a command's output, search hits), the editor
+  context and attached files are scanned, and secrets in them are replaced by
+  `[REDACTED:<kind>]`: well-known keys and tokens (cloud, GitHub, GitLab, AI
+  providers, Slack, Stripe, Google, JWTs), private-key blocks, passwords in
+  URLs, values assigned to names like `password`, `token` or `api_key` in
+  config and `.env` files (not placeholders such as `${API_KEY}` or
+  `changeme`), Editora's own API keys, and the values of your environment
+  variables whose names say secret. The agent is told values were hidden, and a
+  write that would put a placeholder back into a file is refused, so a real
+  secret is never overwritten with it. What you type yourself is sent as you
+  typed it. Tool rows in the panel show what the model saw.
 - **It rides out a bad moment at the provider.** A rate limit, an overloaded
   or failing server or a dropped connection is tried again up to three more
   times, waiting 1, 2 then 4 seconds (or what the provider asks for, at most
@@ -424,6 +436,12 @@ The column shows by itself when the panel is wide, as in the
 **Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
 The newest 40 chats are kept.
 
+**Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
+`Ctrl+Shift+[`, `Cmd` on a Mac; `Ctrl+Alt+Shift+]` and `[` in the Sublime keymap
+on Linux and Windows, where the shorter keys fold) open the chat below or above
+in the list, whether the column shows or not. A worktree chat brings its window
+forward, and the next step goes on from it.
+
 ### Chats in worktrees of their own
 
 **Agent: New Chat in Worktree…** (also **New chat in worktree…** in the Chats
@@ -434,6 +452,13 @@ on), opens it in a window of its own in the [agent layout](#agent-layout), and
 sends the task there as the first prompt. Start as many as you like; each runs
 on its own while you go on working, and none touches the others' files or
 yours. A project you trust has its worktrees trusted with it.
+
+**Agent: Move Chat to Worktree…** does the same for a chat already under way,
+when it turns out to be bigger than you thought. It makes the worktree from the
+branch you are on, named for the chat's title, moves your uncommitted changes
+there (new files too; they leave this folder), and the same chat goes on in the
+worktree's window, with its whole history. This window starts a new chat. It
+works for Editora Agent chats, between turns, with every open file saved.
 
 The main window's Chats column lists these chats too, each with its branch and
 whether its agent is **working** or **waiting for you** (a question it asked).
@@ -448,6 +473,11 @@ worktree chat's menu adds:
   removes the worktree, asking first, as **Git: Worktrees** does. The branch
   stays.
 
+When the agent of a window you are not using asks you something or finishes
+its turn, Editora posts a desktop notification naming the window's folder, so
+you can leave chats running and come back when one needs you. Turn it off with
+**Settings → AI → Notify me when a chat in another window needs me**.
+
 ### Agent layout
 
 **View: Agent Layout** (in the AI menu, `Ctrl+Shift+H`, `Cmd+Shift+H` on a Mac)
@@ -461,7 +491,9 @@ The chat is one centred column: its title on top, the conversation, and the
 prompt with the mode and the model under it. Steps that only look (reading a
 file, a search) fold into one quiet line you can open. A change the agent makes
 shows open, with its first changed lines and **Open diff beside the chat**; it
-closes again when your next prompt starts.
+closes again when your next prompt starts. **Agent: Show Every Step** opens
+every quiet line, tool output and thought of the chat, for when you want to see
+exactly what the agent did; run it again to put each back as it was.
 
 Beside the Chats list, **Workspace** links open the Project, Commit, Terminal,
 Test Results, Problems and Debug windows next to the chat, each with what it

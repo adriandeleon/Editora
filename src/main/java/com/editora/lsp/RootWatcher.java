@@ -196,6 +196,24 @@ final class RootWatcher implements AutoCloseable {
     }
 
     /**
+     * The {@code .gitignore} rules for {@code dir} at or below the root: the root's, plus each one from the root down
+     * to {@code dir}, its own included. A folder created after the start was registered with the root's rules alone,
+     * so a nested {@code .gitignore} above it no longer counted (LSP/DAP review 2026-12-06, L11).
+     */
+    private GitignoreFilter rulesFor(Path dir) {
+        GitignoreFilter rules = ignore;
+        if (dir.equals(root) || !dir.startsWith(root)) {
+            return rules;
+        }
+        Path at = root;
+        for (Path part : root.relativize(dir)) {
+            at = at.resolve(part);
+            rules = rules.nested(at, relative(at));
+        }
+        return rules;
+    }
+
+    /**
      * Registers {@code start}'s folders level by level: build files and sources sit near the top, so past
      * {@link #MAX_DIRS} folders a module's pom.xml is watched before a deep asset tree is (fourteenth check CJ6).
      * Skips hidden, dependency and (for a build-file watcher) build-output folders, and every folder a
@@ -204,6 +222,10 @@ final class RootWatcher implements AutoCloseable {
     private void registerTree(Path start) {
         // each folder's rules: its parent's, plus a .gitignore of its own (a monorepo keeps them per package)
         Map<Path, GitignoreFilter> rules = new HashMap<>();
+        Path above = start.getParent();
+        if (!start.equals(root) && above != null) {
+            rules.put(above, rulesFor(above)); // a folder made later: its ancestors' own .gitignore files too (L11)
+        }
         ArrayDeque<Path> queue = new ArrayDeque<>(List.of(start));
         while (!queue.isEmpty()) {
             Path dir = queue.poll();
@@ -253,6 +275,7 @@ final class RootWatcher implements AutoCloseable {
         try {
             while (!closed) {
                 WatchKey first = ws.take();
+                overflowSeen = false;
                 Map<Path, LspManager.WatchedKind> batch = new LinkedHashMap<>();
                 drain(first, batch);
                 long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(COALESCE_MS);
@@ -283,14 +306,25 @@ final class RootWatcher implements AutoCloseable {
         }
     }
 
-    private void drain(WatchKey key, Map<Path, LspManager.WatchedKind> batch) {
+    /** Whether this batch has already answered an OVERFLOW (one is signalled on every key at once). */
+    private boolean overflowSeen;
+
+    /** Reads the events of {@code key} into {@code batch}. On the watcher's thread; package-private for tests. */
+    void drain(WatchKey key, Map<Path, LspManager.WatchedKind> batch) {
         Path dir;
         synchronized (dirs) {
             dir = dirs.get(key);
         }
         for (WatchEvent<?> ev : key.pollEvents()) {
+            if (ev.kind() == StandardWatchEventKinds.OVERFLOW) {
+                if (!overflowSeen) {
+                    overflowSeen = true;
+                    overflowed(batch);
+                }
+                continue;
+            }
             if (dir == null || !(ev.context() instanceof Path child)) {
-                continue; // OVERFLOW: nothing to name
+                continue;
             }
             Path path = dir.resolve(child);
             LspManager.WatchedKind kind = ev.kind() == StandardWatchEventKinds.ENTRY_CREATE
@@ -323,6 +357,24 @@ final class RootWatcher implements AutoCloseable {
             synchronized (dirs) {
                 dirs.remove(key);
             }
+        }
+    }
+
+    /**
+     * Events were lost: what changed cannot be named. Reports the root's files as changed (a build file among them
+     * makes the server look again) and watches the folders made meanwhile. Dropped silently, a module added during
+     * the burst stayed unknown to the server until a restart (LSP/DAP review 2026-12-06, L11).
+     */
+    private void overflowed(Map<Path, LspManager.WatchedKind> batch) {
+        LOG.info(() -> "Events were lost watching " + root + ": reporting its files as changed and looking again");
+        try (var children = Files.list(root)) {
+            children.filter(Files::isRegularFile)
+                    .forEach(c -> batch.merge(c, LspManager.WatchedKind.CHANGED, LspManager::mergeWatched));
+        } catch (IOException | RuntimeException e) {
+            // unreadable now: nothing to report
+        }
+        if (!shallow) {
+            registerTree(root); // a folder already watched keeps its key; one made during the burst is added
         }
     }
 

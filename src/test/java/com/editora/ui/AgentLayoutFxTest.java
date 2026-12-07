@@ -151,6 +151,43 @@ class AgentLayoutFxTest {
         }
     }
 
+    /**
+     * Item 2 of docs/harness-ui-comparison-2026-12-06.md: a window's agent that asks you something, or ends its turn,
+     * while you are in another window posts a desktop notification named after the window's folder; the setting
+     * turns it off, and a focused window posts none.
+     */
+    @Test
+    void anAgentThatNeedsYouInAWindowYouAreNotUsingPostsANotification() throws Exception {
+        var posted = new java.util.ArrayList<String>();
+        var before = AgentOpsHost.poster;
+        AgentOpsHost.poster = (title, body) -> posted.add(title + " | " + body);
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            FxTestSupport.runOnFx(() -> {
+                AgentOpsHost host = new AgentOpsHost(fx.controller);
+                host.notifyIfAway(AgentActivity.State.WORKING, false);
+                host.notifyIfAway(AgentActivity.State.NEEDS_YOU, false);
+                host.notifyIfAway(AgentActivity.State.WORKING, false);
+                host.notifyIfAway(null, false);
+                assertEquals(
+                        java.util.List.of(
+                                tr("agent.notify.titleNoProject") + " | " + tr("agent.notify.needsYou"),
+                                tr("agent.notify.titleNoProject") + " | " + tr("agent.notify.done")),
+                        posted);
+
+                host.notifyIfAway(AgentActivity.State.NEEDS_YOU, true);
+                host.notifyIfAway(null, true);
+                assertEquals(2, posted.size(), "the window has the focus: nothing posted");
+
+                fx.controller.config.getSettings().setAgentNotify(false);
+                host.notifyIfAway(AgentActivity.State.NEEDS_YOU, false);
+                assertEquals(2, posted.size(), "the setting is off");
+            });
+        } finally {
+            AgentOpsHost.poster = before;
+        }
+    }
+
     @Test
     void closingTheChatLeavesTheLayout() throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
@@ -229,9 +266,9 @@ class AgentLayoutFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             agentOn(fx);
             FxTestSupport.runOnFx(() -> fx.controller.toggleAgentLayout());
-            for (int i = 0; i < 4; i++) {
-                FxTestSupport.drainFx(); // the open's deferred divider settings run on the pulses after it
-            }
+            // The open's deferred divider settings run on the pulses after it: wait for pulses, not for the queue
+            // (four empty runLater round trips can all finish before a pulse on a loaded machine, as in a full run).
+            PulseChecks.pulses(4);
             FxTestSupport.runOnFx(() -> {
                 MainController mc = fx.controller;
                 mc.stage.getScene().getRoot().applyCss();
@@ -245,9 +282,7 @@ class AgentLayoutFxTest {
             FxTestSupport.runOnFx(() -> {
                 fx.controller.stage.setWidth(fx.controller.stage.getWidth() + 440);
             });
-            for (int i = 0; i < 4; i++) {
-                FxTestSupport.drainFx();
-            }
+            PulseChecks.pulses(4);
             FxTestSupport.runOnFx(() -> {
                 MainController mc = fx.controller;
                 mc.stage.getScene().getRoot().applyCss();

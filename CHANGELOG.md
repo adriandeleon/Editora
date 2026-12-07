@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Move a chat to a worktree.** **Agent: Move Chat to Worktree…** takes an Editora Agent chat that is under way, and
+  your uncommitted changes, to a new `agent/…` branch in a worktree of its own. The chat goes on there in its own
+  window, with its history; this window starts a new chat.
 - **Restart one language server.** **LSP: Restart Server…** restarts the active file's server (or one you pick) and
   leaves the others running; Doctor's **Restart Server** button on a server's row does the same. **Restart Language
   Servers** still restarts every one. Either asks first when a Java debug session runs inside the Java server.
@@ -27,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Install progress and Cancel.** A download shows how much has arrived, **Install: Cancel** stops the install that
   is running, and a download that stops sending for a minute is given up instead of hanging every later install.
+
+- **New Spring Boot Project.** **File → New Project → New Spring Boot Project…** (also on a folder's **New** menu in the
+  project tree) makes a project with Spring Initializr (start.spring.io): the build (Maven or Gradle), language,
+  Spring Boot and Java versions, packaging, configuration format, coordinates and searchable starters, each starter
+  offered only for the Boot versions it supports. The project opens in its own window on its application class, with a
+  Spring Boot run configuration. The form says the choices are sent to start.spring.io. **File → New Project** now
+  also holds **New Project From Template…** and **New Maven Project…**.
 
 - **Spring Boot app run configurations.** A new run configuration type runs and debugs a Spring Boot application's
   `main` as a Java main class does, with its active **profiles** (passed as `--spring.profiles.active`) and the JMX
@@ -263,6 +273,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
+  the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
+  keep working across releases.
+
 - **Typing no longer lays out the whole window.** The status bar's Ln/Col segment asked every pane up to the
   window's root for a layout pass on each key, and its width changed with most of them, moving the segments to its
   right. It now keeps its width while the number of digits stays the same and lays out only itself
@@ -279,6 +293,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
+  restarts when the session ends, and the status line says so; revoking trust still stops it at once.
+- **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
+  server stays up.
+- **Two quick Default JDK changes no longer leave the Java server on the older one.**
+- **A changed language server command is no longer reported as found from a probe of the old command.**
+- **Trusting a folder while its Java server is still starting now restarts it with the build loaded.**
+- **A language server's folder watcher no longer loses changes when the system drops events, or a nested `.gitignore`
+  for a folder made later.**
+- **Debugging: a remote attach whose network drops now ends instead of showing as live forever.** A connection to
+  another machine turns on TCP keepalive, and a session whose adapter answers none of three requests in a row ends
+  as the debugger lost.
+- **Debugging: an adapter that writes a huge line without a break no longer holds it all in memory.** Its standard
+  error and output are cut to 64 KiB a line as they are read.
+- **Debugging Python subprocesses: debugpy is told when a subprocess's session cannot start.** It was answered
+  success at once, even when the parent session had ended or the subprocess named no port to attach to.
+- **Editora starts about 60 ms sooner.** Since 0.23.0 each launch unpacked a small native library (JNA's, used for
+  the system keychain and the terminal) into a temp folder and loaded it from there, while the window was being set
+  up; macOS checks a library that new before it may load. The packages now carry it beside the app.
 - **macOS: a window saved maximized opens about half a second sooner.** It used to appear at its normal size and
   then play macOS's zoom animation before its first frame; it now opens at the screen's size straight away, and
   un-maximizing it still brings back the size it had before.

@@ -573,6 +573,47 @@ class ReviewCoordinatorFxTest {
         assertTrue(events.contains("status: " + tr("status.review.agentOff")));
     }
 
+    /**
+     * Send Review Comments to Agent (docs/harness-ui-comparison-2026-12-06.md, item 1): every open thread whose last
+     * word is yours goes in one message, file by file and line by line, once; the panel's button counts them.
+     */
+    @Test
+    void sendingWaitingCommentsSendsEveryOpenOneOnceInOneMessage() throws Exception {
+        EditorBuffer b = open(TEXT);
+        fx(() -> b.getArea().moveTo(3, 0));
+        fx(coordinator::addComment);
+        answer("Name c better.", tr("review.dialog.save"));
+        fx(() -> b.getArea().moveTo(1, 0));
+        fx(coordinator::addComment);
+        answer("Why a?", tr("review.dialog.save"));
+        assertEquals(
+                tr("review.panel.sendWaitingCount", 2),
+                FxTestSupport.callOnFx(
+                        () -> coordinator.panel().sendWaitingButton().getText()));
+
+        fx(() -> coordinator.panel().sendWaitingButton().fire());
+        assertEquals(1, sent.size(), events.toString());
+        String prompt = sent.get(0);
+        assertTrue(prompt.startsWith("Address these 2 code review comments"), prompt);
+        assertTrue(prompt.indexOf("Why a?") < prompt.indexOf("Name c better."), "by line: " + prompt);
+        assertTrue(prompt.contains("## Comment 2 of 2"), prompt);
+        assertTrue(events.contains("status: " + tr("status.review.sentAllToAgent", 2)), events.toString());
+        assertTrue(FxTestSupport.callOnFx(
+                () -> coordinator.panel().sendWaitingButton().isDisabled()));
+
+        fx(coordinator::sendWaitingToAgent);
+        assertEquals(1, sent.size(), "each is sent once");
+        assertTrue(events.contains("status: " + tr("status.review.noneWaiting")));
+
+        agentOn = false;
+        fx(() -> b.getArea().moveTo(2, 0));
+        fx(coordinator::addComment);
+        answer("And b?", tr("review.dialog.save"));
+        fx(coordinator::sendWaitingToAgent);
+        assertEquals(1, sent.size(), "the agent is off: nothing sent");
+        assertTrue(events.contains("status: " + tr("status.review.agentOff")));
+    }
+
     @Test
     void theFindingsListPutsTheMostSevereFirstAndADismissedOneIsNotRaisedAgain() throws Exception {
         EditorBuffer b = open(TEXT);

@@ -179,4 +179,27 @@ public final class ReviewText {
                 .append("\" and a note saying what you changed.");
         return p.toString();
     }
+
+    /**
+     * Several fix prompts ({@link #fixPrompt}) sent as one message: what the agent is asked when you send it every
+     * review comment that waits for it. One prompt alone is sent as it is. English: read by a model.
+     */
+    public static String fixAllPrompt(List<String> fixPrompts) {
+        if (fixPrompts.size() == 1) {
+            return fixPrompts.get(0);
+        }
+        StringBuilder p = new StringBuilder("Address these ")
+                .append(fixPrompts.size())
+                .append(" code review comments, one at a time, in the order given.\n");
+        for (int i = 0; i < fixPrompts.size(); i++) {
+            p.append("\n## Comment ")
+                    .append(i + 1)
+                    .append(" of ")
+                    .append(fixPrompts.size())
+                    .append("\n\n")
+                    .append(fixPrompts.get(i).strip())
+                    .append('\n');
+        }
+        return p.toString();
+    }
 }

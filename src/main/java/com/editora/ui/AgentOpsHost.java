@@ -155,13 +155,21 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         mc.settingsWindow.showAgent(mc.stage);
     }
 
+    /** When this window's agent is worth a desktop notification. */
+    private final AgentAttention attention = new AgentAttention();
+
+    /** Posts a desktop notification (title, body); a test swaps it to see what would be posted. */
+    static java.util.function.BiConsumer<String, String> poster = com.editora.terminal.DesktopNotifier::post;
+
     @Override
     public void agentActivity(@Nullable String text, boolean needsYou) {
-        Runnable publish = () -> AgentActivity.set(
-                mc.windowProjectRoot(),
-                text == null || text.isBlank()
-                        ? null
-                        : needsYou ? AgentActivity.State.NEEDS_YOU : AgentActivity.State.WORKING);
+        AgentActivity.@Nullable State state = text == null || text.isBlank()
+                ? null
+                : needsYou ? AgentActivity.State.NEEDS_YOU : AgentActivity.State.WORKING;
+        Runnable publish = () -> {
+            AgentActivity.set(mc.windowProjectRoot(), state);
+            notifyIfAway(state);
+        };
         if (javafx.application.Platform.isFxApplicationThread()) {
             publish.run();
         } else {
@@ -172,6 +180,28 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         } else {
             javafx.application.Platform.runLater(() -> mc.statusBar.setAgentActivity(text, needsYou));
         }
+    }
+
+    /**
+     * A desktop notification when this window's agent asks you something or ends its turn while you are in another
+     * window (the {@code agentNotify} setting).
+     */
+    private void notifyIfAway(AgentActivity.@Nullable State state) {
+        notifyIfAway(state, mc.stage == null || mc.stage.isFocused() || mc.agentCoordinator.detachedFocused());
+    }
+
+    /** {@link #notifyIfAway(AgentActivity.State)} with the window's focus given (tests). */
+    void notifyIfAway(AgentActivity.@Nullable State state, boolean focused) {
+        AgentAttention.Notice notice = attention.next(state, focused);
+        if (notice == null || !mc.config.getSettings().isAgentNotify()) {
+            return;
+        }
+        Path root = mc.windowProjectRoot();
+        String where = root == null || root.getFileName() == null
+                ? tr("agent.notify.titleNoProject")
+                : tr("agent.notify.title", root.getFileName().toString());
+        poster.accept(
+                where, tr(notice == AgentAttention.Notice.NEEDS_YOU ? "agent.notify.needsYou" : "agent.notify.done"));
     }
 
     @Override
@@ -267,6 +297,36 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         if (windows != null) {
             windows.applyAgentLaunch(folder, true, null, true);
         }
+    }
+
+    @Override
+    public void moveChatToWorktree(Path root, AgentWorktrees.Place place, Runnable moved) {
+        GitBranchCoordinator branches = mc.gitWindows.branches;
+        branches.moveChangesToNewWorktree(root, place.folder(), place.branch(), () -> {
+            // A checkout of a trusted project's own repository is trusted with it: no second question.
+            if (mc.config.getTrustStore().isTrusted(root)) {
+                mc.config.getTrustStore().trust(place.folder());
+                mc.saveTrustDecision();
+            }
+            moved.run();
+            branches.openWorktree(place.folder().toString());
+            WindowManager windows = mc.windowManager;
+            if (windows != null) {
+                windows.applyAgentLaunch(place.folder(), true, null, true);
+            }
+        });
+    }
+
+    @Override
+    public int unsavedFiles() {
+        int n = 0;
+        for (javafx.scene.control.Tab tab : mc.editorArea.tabs()) {
+            com.editora.editor.EditorBuffer buffer = MainController.bufferOf(tab);
+            if (buffer != null && buffer.isDirty() && buffer.getPath() != null) {
+                n++;
+            }
+        }
+        return n;
     }
 
     @Override

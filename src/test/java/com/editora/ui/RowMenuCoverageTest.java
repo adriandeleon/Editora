@@ -61,7 +61,10 @@ class RowMenuCoverageTest {
             Map.entry("CrontabPreview.list", "the preview holder's menu (Export PDF, Print); a read-out, no rows"),
             Map.entry("PreviewList.list", "the preview holder's menu (Export PDF, Print); a read-out, no rows"),
             Map.entry("HttpEmptyState.rows", "a row's one action is to run its request (click or Enter)"),
-            Map.entry("MavenUpgradeList.list", "the check-box list of an overlay dialog; a row's action is its box"));
+            Map.entry("MavenUpgradeList.list", "the check-box list of an overlay dialog; a row's action is its box"),
+            Map.entry(
+                    "SpringInitializrCoordinator.starters",
+                    "the check-box list of an overlay dialog; a row's action is its box (Space picks it)"));
 
     private static final Pattern DECLARATION = Pattern.compile(
             "(?:(?:ListView|TreeView|TableView|TreeTableView)<[^=;]*?>\\s+|^\\s+(?:this\\.)?)"

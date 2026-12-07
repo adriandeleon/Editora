@@ -183,6 +183,7 @@ final class WindowPanels {
         mc.lspCoordinator.setOnTreeMoveUndone(panel::forgetLastMove);
         panel.setMavenMenu(mc.mavenProjectCoordinator::mavenMenu);
         panel.setOnNewMavenProject(mc.mavenProjectCoordinator::newProject); // folder "New Maven Project…"
+        panel.setOnNewSpringBootProject(mc.springInitializr::newProject); // folder "New Spring Boot Project…"
         panel.setOnStatus(mc::setStatus); // drag-move / multi-delete feedback in the status bar
         panel.setMapOutputActions(mc.exports::printProjectMap, mc.exports::exportProjectMapPdf);
         panel.setMapRootPinned( // the No Project window: its tree follows the active tab, an open Map does not

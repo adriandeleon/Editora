@@ -162,7 +162,11 @@ final class MenuBarModel {
                         "agent.newSession",
                         "agent.resumeSession",
                         "agent.toggleChats",
+                        "agent.nextChat",
+                        "agent.previousChat",
+                        "agent.toggleStepDetail",
                         "agent.newChatInWorktree",
+                        "agent.moveChatToWorktree",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
                         "agent.copyLastAnswer",
@@ -183,6 +187,7 @@ final class MenuBarModel {
                         SEPARATOR,
                         "agent.reviewChanges",
                         "agent.reviewSinceLastReview",
+                        "review.sendWaitingToAgent",
                         submenu("menubar.ai.changes"),
                         "agent.revertTurn",
                         SEPARATOR,
@@ -223,6 +228,7 @@ final class MenuBarModel {
                                         "agent.selectModel",
                                         "agent.selectMode",
                                         "agent.toggleEditoraTools",
+                                        "agent.toggleNotify",
                                         "view.toggleAgentContext",
                                         "agent.toggleDetached",
                                         SEPARATOR,
@@ -268,8 +274,10 @@ final class MenuBarModel {
                                 "file.new",
                                 "file.newFileOfType",
                                 "template.new",
-                                "project.newFromTemplate",
-                                "maven.newProject",
+                                // The ways to start a project, together: the File menu is as tall as a 1024-pixel
+                                // screen
+                                // allows (MenuPopupBoundsFxTest).
+                                submenu("menubar.file.newProject"),
                                 "file.open",
                                 "project.open",
                                 "buffer.reopenClosed",
@@ -296,15 +304,22 @@ final class MenuBarModel {
                                 "config.export",
                                 SEPARATOR,
                                 "app.quit"),
-                        List.of(new MenuSpec(
-                                "menubar.file.export",
-                                List.of(
-                                        "editor.exportPdf",
-                                        SEPARATOR,
-                                        "preview.exportPdf",
-                                        "preview.exportDocx",
-                                        "preview.exportOdt",
-                                        "preview.exportHtml")))),
+                        List.of(
+                                new MenuSpec(
+                                        "menubar.file.newProject",
+                                        List.of(
+                                                "project.newFromTemplate",
+                                                "maven.newProject",
+                                                "springBoot.newProject")),
+                                new MenuSpec(
+                                        "menubar.file.export",
+                                        List.of(
+                                                "editor.exportPdf",
+                                                SEPARATOR,
+                                                "preview.exportPdf",
+                                                "preview.exportDocx",
+                                                "preview.exportOdt",
+                                                "preview.exportHtml")))),
                 new MenuSpec(
                         "menubar.edit",
                         List.of(

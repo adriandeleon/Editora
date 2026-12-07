@@ -105,8 +105,9 @@ document is evicted after a grace period unless something holds a lease on it (`
 debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
 lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
 Restart Language Servers ask first, and `afterDebugSessions` holds a restart nobody asked for (a Lombok install,
-a changed debugger bundle) until the last lease is released. Trust and server-command changes still restart at
-once (LSP/DAP review 2026-12-06, M1).
+a changed debugger bundle) until the last lease is released. A trust grant and a server-command change wait the same
+way (`stopUnlessDebugged`; the window hears `DeferredRestartListener.restarted` and opens the files again), while a
+trust revocation still stops the server at once (LSP/DAP review 2026-12-06, M1).
 A file no editor tab has open can be *lent* to the session that already runs for it (`LspManager.lendDocument`,
 for the Project Map's linked reference cards): a `didOpen` under an opener of its own, so the file-keyed requests
 (references, call hierarchy, …) reach that server, and a `didClose` when the handle is run and nothing else holds

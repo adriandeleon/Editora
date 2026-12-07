@@ -111,6 +111,18 @@ on all three platforms; see [dependencies.md](dependencies.md#the-integrated-ter
 - jpackage `<javaOptions>` (mirrored into `javafx:run` so dev == prod) set the heap/GC caps,
   the texture-pool safety net, and the per-OS Prism pipeline.
 
+### JNA's native library (`$APPDIR/native`)
+
+Before training, `aot_build.java` copies JNA's `jnidispatch` for the build's platform out of the image's own runtime
+into `$APPDIR/native` (`Contents/app/native` on macOS, `lib/app/native` on Linux, `app\native` on Windows), and the
+launcher passes `-Djna.boot.library.path=$APPDIR/native`. Without it JNA unpacks the library from its module into a
+temp folder and loads that fresh file at every launch, and the keychain client (JNA, since 0.23.0) is built while
+JavaFX starts: on macOS a newly written library is checked before it may load, which cost 78 ms before `start()` and
+62 ms of first paint (packaged builds, M5 Mac, 12 interleaved runs, 2026-12-06). The Developer ID step signs it with
+every other Mach-O file. `jna.nounpack` is deliberately not set, so a missing copy only means JNA unpacks one, as
+before. `JnaDispatchStagingTest` pins the option and the copy; `AotTrainerOptionsTest` keeps the trainer's option the
+same as the launcher's.
+
 ### AOT cache (JDK 25 Leyden)
 
 The training launch uses a seeded config directory (a `settings.json` and a session naming three generated

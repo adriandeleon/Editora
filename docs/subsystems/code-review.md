@@ -108,6 +108,11 @@ Four MCP tools and a resource reach the window's review threads through `McpBrid
 - **Fix with Agent** opens the AI Agent panel and sends it as a turn (`AgentCoordinator.sendPrompt`). The panel's
   ACP agent gets no MCP servers (`session/new` sends an empty `mcpServers`), so it cannot resolve the thread: the
   user does. **Copy Fix Prompt** is for an agent in a terminal, which has Editora's MCP tools if set up.
+- **Send Review Comments to Agent** (`review.sendWaitingToAgent`, the Review Comments window's Send to Agent):
+  `ReviewCoordinator.sendWaitingToAgent` takes the threads of `currentPlace()` (the active file's repository, else
+  the active diff's) that `waitsForAgent` (open, last comment by the user), not already sent at their current
+  `updatedAt` (`sentToAgent`, in memory), builds each `fixPrompt` from its text now, and sends
+  `ReviewText.fixAllPrompt` (numbered, by path then line) as one turn. The panel's button shows `waitingCount()`.
 - Dismissed stays dismissed: `ReviewCoordinator.dismissedOn` finds a `DISMISSED` finding on the same path with the
   same anchored text, and `WindowMcpBridge.addReview` refuses a new finding there with the user's reason. A plain
   comment (no severity) is never refused; a resolved finding may be raised again.

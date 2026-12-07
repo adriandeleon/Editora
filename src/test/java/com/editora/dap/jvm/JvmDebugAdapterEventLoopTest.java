@@ -179,32 +179,49 @@ class JvmDebugAdapterEventLoopTest {
         s.server().continue_(cont).get(WAIT, TimeUnit.SECONDS);
     }
 
+    /**
+     * Four threads, started once, hit {@code hit()} together in each of 12 rounds; none ends until every hit is in.
+     * With a thread per hit, the debugged JVM itself once crashed on a loaded machine: SIGSEGV in
+     * {@code JvmtiEnvThreadState::set_agent_thread_local_storage_data}, exit 134. Most likely a thread that ends while
+     * another thread's breakpoint suspends the whole VM: the JDWP agent meets it in the suspend-all after it left the
+     * agent's list of running threads, and sets its thread-local storage while HotSpot tears its JVMTI state down.
+     * Nothing the adapter does can prevent that, and thread ends are not what this program is for.
+     */
     private static final String RACE = """
             package p;
-            import java.util.concurrent.CountDownLatch;
+            import java.util.concurrent.CyclicBarrier;
             public class Race {
                 static final java.util.concurrent.atomic.AtomicInteger hits =
                         new java.util.concurrent.atomic.AtomicInteger();
+                static volatile int go = -1;
                 public static void main(String[] args) throws Exception {
-                    for (int round = 0; round < 12; round++) {
-                        CountDownLatch ready = new CountDownLatch(4);
-                        java.util.concurrent.atomic.AtomicBoolean go = new java.util.concurrent.atomic.AtomicBoolean();
-                        Thread[] ts = new Thread[4];
-                        for (int i = 0; i < ts.length; i++) {
-                            ts[i] = new Thread(() -> {
-                                ready.countDown();
-                                while (!go.get()) {
-                                    Thread.onSpinWait(); // all on a core at once: they reach hit() together
+                    CyclicBarrier ready = new CyclicBarrier(5);
+                    CyclicBarrier hit = new CyclicBarrier(5);
+                    Thread[] ts = new Thread[4];
+                    for (int i = 0; i < ts.length; i++) {
+                        ts[i] = new Thread(() -> {
+                            try {
+                                for (int round = 0; round < 12; round++) {
+                                    ready.await();
+                                    while (go != round) {
+                                        Thread.onSpinWait(); // all on a core at once: they reach hit() together
+                                    }
+                                    hit();
+                                    hit.await(); // the last round's included: no thread ends before every hit
                                 }
-                                hit();
-                            });
-                            ts[i].start();
-                        }
+                            } catch (Exception e) {
+                                throw new IllegalStateException(e);
+                            }
+                        });
+                        ts[i].start();
+                    }
+                    for (int round = 0; round < 12; round++) {
                         ready.await();
-                        go.set(true);
-                        for (Thread t : ts) {
-                            t.join();
-                        }
+                        go = round;
+                        hit.await();
+                    }
+                    for (Thread t : ts) {
+                        t.join();
                     }
                     System.out.println("done " + hits);
                 }
@@ -213,6 +230,17 @@ class JvmDebugAdapterEventLoopTest {
                 }
             }
             """;
+
+    /** The 1-based line of {@code program} that holds {@code text}. */
+    private static int lineOf(String program, String text) {
+        List<String> lines = program.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains(text)) {
+                return i + 1;
+            }
+        }
+        throw new AssertionError("no line holds " + text);
+    }
 
     /**
      * Threads released at once hit one breakpoint together: their stops' event sets each suspend the whole VM. A
@@ -224,7 +252,7 @@ class JvmDebugAdapterEventLoopTest {
         Path source = compile(dir, "Race", RACE);
         Session s = open();
         try {
-            launch(s, dir, source, "Race", 30);
+            launch(s, dir, source, "Race", lineOf(RACE, "hits.incrementAndGet()"));
             int continues = 0;
             long quietSince = System.nanoTime();
             while (!s.client().exited.isDone()) {

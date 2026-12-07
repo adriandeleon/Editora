@@ -239,6 +239,27 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return chats;
     }
 
+    /** Agent: Show Every Step: every step group, tool call and thought of the transcript open, now and to come. */
+    private boolean stepDetail;
+
+    boolean stepDetail() {
+        return stepDetail;
+    }
+
+    /** Shows every step of the transcript open (on), or each as it was (off). */
+    void setStepDetail(boolean on) {
+        stepDetail = on;
+        for (Node n : transcriptBox.getChildren()) {
+            if (n instanceof AgentStepGroup g) {
+                g.setDetail(on);
+            } else if (n instanceof AgentToolCard c) {
+                c.setDetail(on);
+            } else if (n instanceof AgentThoughtBlock t) {
+                t.setDetail(on);
+            }
+        }
+    }
+
     /** Whether the Chats column shows. */
     boolean chatsShown() {
         return chats.isVisible();
@@ -1883,6 +1904,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         if (thought == null) {
             finalizeCurrentMessage();
             thought = new AgentThoughtBlock(nanoClock);
+            thought.setDetail(stepDetail);
             currentThought = thought;
             transcriptBox.getChildren().add(thought);
         }
@@ -1911,6 +1933,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             endThought();
             card = new AgentToolCard(call.id(), nanoClock, onOpenLocation);
             card.setOnReviewDiff(onReviewDiff);
+            card.setDetail(stepDetail);
             toolCards.put(call.id(), card);
             card.apply(call);
             // A call that only looks joins the quiet line before it, or starts one; any other keeps its card.
@@ -1920,6 +1943,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 AgentStepGroup group = last instanceof AgentStepGroup g && g.takesMore() ? g : null;
                 if (group == null) {
                     group = new AgentStepGroup();
+                    group.setDetail(stepDetail);
                     entries.add(group);
                 }
                 group.add(card);

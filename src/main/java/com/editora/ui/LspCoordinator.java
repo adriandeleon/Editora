@@ -796,6 +796,17 @@ final class LspCoordinator {
                 root.getFileName() == null ? root : root.getFileName())));
         lspManager.setOnStartFailed(this::onStartFailed);
         lspManager.setOnStartRefused(this::onStartRefused);
+        lspManager.setOnDeferredRestart(new LspManager.DeferredRestartListener() {
+            @Override
+            public void deferred(String serverId) {
+                host.setStatus(tr("status.lsp.javaRestartAfterDebug"));
+            }
+
+            @Override
+            public void restarted(String serverId) {
+                restartedAfterDebug(serverId);
+            }
+        });
         lspManager.setOnFolderTypeScriptIgnored(nodeTypes::folderTypeScriptIgnored); // said at ready
         lspManager.setOnRequestError(this::onRequestError);
         pomCompletionNotice = new PomServerSupport(
@@ -2241,6 +2252,19 @@ final class LspCoordinator {
         Path p = lspPath(b);
         Path folder = p == null ? null : p.toAbsolutePath().normalize().getParent();
         return folder == null ? null : springBootFolders.get(folder);
+    }
+
+    /**
+     * A restart that waited for a debug session (a trust grant, a command change) has run: the files its server
+     * served open again at once, as the immediate restart's callers do; a tab never shown still waits to be (M1).
+     */
+    void restartedAfterDebug(String serverId) {
+        host.forEachBuffer(b -> {
+            if (serverId.equals(serverIdForBuffer(b)) && !deferredLsp.contains(b)) {
+                syncBuffer(b);
+            }
+        });
+        updateStatusBar();
     }
 
     /** Applies the detection-dependent gate to every open buffer (per the file's own server). */

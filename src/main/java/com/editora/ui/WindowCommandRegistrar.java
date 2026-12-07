@@ -349,6 +349,8 @@ final class WindowCommandRegistrar {
 
         SpringBootCoordinator springBoot();
 
+        SpringInitializrCoordinator springInitializr();
+
         TerminalCoordinator terminalCoordinator();
 
         CsvCoordinator csvCoordinator();
@@ -1619,6 +1621,16 @@ final class WindowCommandRegistrar {
                                         () -> host.config().getSettings().isAgentEditoraTools(),
                                         v -> host.config().getSettings().setAgentEditoraTools(v),
                                         () -> {})));
+        // A desktop notification when another window's AI Agent waits for you or finishes its turn.
+        host.registry()
+                .register(Command.of(
+                        "agent.toggleNotify",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "agent.toggleNotify",
+                                        () -> host.config().getSettings().isAgentNotify(),
+                                        v -> host.config().getSettings().setAgentNotify(v),
+                                        () -> {})));
         host.registry().register(Command.of("agent.addSelection", host.agentCoordinator()::addSelectionToPrompt));
         host.registry().register(Command.of("agent.copyLastAnswer", host.agentCoordinator()::copyLastAnswer));
         host.registry().register(Command.of("agent.fixProblemAtCaret", host.agentCoordinator()::fixProblemAtCaret));
@@ -1638,7 +1650,15 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("agent.selectClient", host.agentCoordinator()::pickAgentClient));
         host.registry().register(Command.of("agent.resumeSession", host.agentCoordinator()::resumeSessionPicker));
         host.registry().register(Command.of("agent.toggleChats", host.agentCoordinator()::toggleChats));
+        host.registry()
+                .register(Command.of(
+                        "agent.nextChat", () -> host.agentCoordinator().stepChat(1)));
+        host.registry()
+                .register(Command.of(
+                        "agent.previousChat", () -> host.agentCoordinator().stepChat(-1)));
+        host.registry().register(Command.of("agent.toggleStepDetail", host.agentCoordinator()::toggleStepDetail));
         host.registry().register(Command.of("agent.newChatInWorktree", host.agentCoordinator()::newChatInWorktree));
+        host.registry().register(Command.of("agent.moveChatToWorktree", host.agentCoordinator()::moveChatToWorktree));
         host.registry()
                 .register(Command.of(
                         "view.toggleAgent",
@@ -2393,6 +2413,10 @@ final class WindowCommandRegistrar {
                         () -> host.reviewCoordinator().addAtCaretToAgentPrompt()));
         host.registry()
                 .register(Command.of(
+                        "review.sendWaitingToAgent",
+                        () -> host.reviewCoordinator().sendWaitingToAgent()));
+        host.registry()
+                .register(Command.of(
                         "tool.notes",
                         () -> host.notesCoordinator()
                                 .ifEnabled(() -> host.toolWindows().toggle(host.notesToolWindow()))));
@@ -2409,6 +2433,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("search.inFilesPopup", host.searchCoordinator()::showFindInFilesPopup));
         host.todoCoordinator().registerCommands(host.registry()); // tool.todo + todo.refresh + todo.addPattern
         host.springBoot().registerCommands(host.registry()); // tool.springBoot, springBoot.refresh, the conversions
+        host.springInitializr().registerCommands(host.registry()); // springBoot.newProject
         host.terminalCoordinator().registerCommands(host.registry()); // tool.terminal + terminal.new/close
         host.csvCoordinator().registerCommands(host.registry()); // csv.exportPdf/print/exportExcel/exportOds
         for (BuildCoordinator c : host.buildCoordinators()) {
