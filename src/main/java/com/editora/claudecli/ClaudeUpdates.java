@@ -122,16 +122,22 @@ public final class ClaudeUpdates {
                 .put("text", preview(r.text()));
         ToolInfo info = tools.remove(r.toolUseId());
         String old = before.remove(r.toolUseId());
-        if (!r.error() && info != null && info.path() != null && after != null) {
+        if (!r.error() && info != null && info.kind().equals("edit") && info.path() != null && after != null) {
             diff(content, info.path(), old, after);
         }
         return n;
     }
 
-    /** The path the call {@code toolUseId} changes, when it is a file tool's ({@link #describe}). */
+    /** The path the call {@code toolUseId} names, when it is a file tool's ({@link #describe}). */
     public @Nullable String pathOf(String toolUseId) {
         ToolInfo info = tools.get(toolUseId);
         return info == null ? null : info.path();
+    }
+
+    /** The file the call {@code toolUseId} changes, when it is one of the edit tools; null for any other call. */
+    public @Nullable String editedPath(String toolUseId) {
+        ToolInfo info = tools.get(toolUseId);
+        return info == null || !info.kind().equals("edit") ? null : info.path();
     }
 
     /** Adds a diff block of {@code path} (no {@code oldText}: a new file), unless either side is too large. */

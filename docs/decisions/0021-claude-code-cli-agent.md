@@ -37,8 +37,9 @@ reading Claude Code's OAuth token from `~/.claude` or the keychain, is not somet
 - The CLI's file tools write the disk, not a buffer: no undoable buffer edit and no stale-write refusal, which the
   ACP `fs/write_text_file` path has. The Local History copy and the change set make each change reviewable and
   revertible; a command the CLI runs (Bash) can still change files without a copy.
-- A resumed chat (`--resume`) starts with an empty transcript: the CLI keeps the conversation, but Editora does not
-  read Claude Code's transcript files to replay it.
+- A resumed chat (`--resume`) is shown again from Editora's own copy of what the panel showed (`ClaudeTranscript`,
+  owner-only, in the configuration folder), not from Claude Code's transcript files: those are the CLI's private,
+  undocumented format, beside its sign-in. A chat started outside Editora is resumed with an empty transcript.
 - The stream-json schema is the CLI's, not a published protocol. `ClaudeStream` reads only what the agent needs,
   ignores everything else, and is tested against sessions recorded from a real `claude -p`
   (`scripts/claude-cli-fixtures` records and sanitizes them); a new CLI version is checked with

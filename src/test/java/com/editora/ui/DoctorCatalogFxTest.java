@@ -765,6 +765,14 @@ class DoctorCatalogFxTest {
         assertEquals(DoctorStatus.MISSING, missing.status());
         assertEquals(List.of(missingGemini), missing.tipArgs());
 
+        // The Claude Code CLI is found as its agent finds it, and asked whether it is signed in.
+        host.settings.setAgentClient("claude-cli");
+        Path claudeCli = executable(dir.resolve("claude"), "#!/bin/sh\necho '{\"loggedIn\": true}'\n");
+        host.settings.setClaudeCliAgentCommand(claudeCli.toString());
+        DoctorService.CheckSpec cli = spec(specs(host, ops), "agent");
+        assertEquals(DoctorStatus.OK, cli.probe().get().status());
+        assertEquals(claudeCli.toString(), cli.probe().get().detail());
+
         // Simple mode hides AI and the build tools altogether.
         host.simple = true;
         List<DoctorService.CheckSpec> simple = specs(host, ops);

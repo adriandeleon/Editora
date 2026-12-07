@@ -23,8 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no adapter to install. Claude Code's own tools and Editora's run in the usual chat; its permission questions
   are the usual permission cards, with the edit's diff; Ask, Edit and Plan are its modes and its model list is
   yours. Before Claude Code changes a file Editora keeps a Local History copy and adds it to the turn's changes for
-  Review and Revert. `claude` is found on the PATH and where its installers put it, and a missing or signed-out
-  `claude` says what to do.
+  Review and Revert, and an open file without unsaved changes shows Claude Code's edit at once. Images you attach
+  are sent to Claude Code, and a chat reopened from **Chats** shows what it showed before. `claude` is found on the
+  PATH and where its installers put it, a missing or signed-out `claude` says what to do, and Doctor's agent row
+  says whether it is signed in.
 - **Spring beans on the Project Map, and Spring tools for agents.** In a Spring Boot project the Project Map marks
   the files that declare beans (a green dot; the tooltip names them, such as `@Controller OrderController (GET
   /orders)`), a **Spring** chip highlights them, and the dependency overlay adds how beans are wired: Spring injects
