@@ -450,8 +450,60 @@ final class LspCodeActions {
         });
     }
 
+    /**
+     * The sessions whose next {@code workspace/applyEdit} the user reviews before it is applied (the Spring Boot
+     * upgrade's): each is taken by the first edit that comes, or dropped when its command ends without one.
+     */
+    final Map<LanguageServerSession, LspManager.EditReview> reviews = new ConcurrentHashMap<>();
+
+    /**
+     * {@code mapped} with each file's version guard replaced by its text guard, or null when a file names a version
+     * whose text is not known (the server computed it for a text the document no longer has). A companion server's
+     * versions count its own copy of the document, not the primary's the applier checks; the text it computed the
+     * edit for is the guard that holds for both.
+     */
+    static WorkspaceEditMapper.@Nullable Mapped guardedByText(WorkspaceEditMapper.Mapped mapped) {
+        List<WorkspaceEditMapper.FileEdit> edits =
+                new ArrayList<>(mapped.edits().size());
+        for (WorkspaceEditMapper.FileEdit fe : mapped.edits()) {
+            if (fe.version() == null) {
+                edits.add(fe);
+            } else if (fe.expectedText() == null) {
+                return null;
+            } else {
+                edits.add(new WorkspaceEditMapper.FileEdit(
+                        fe.file(), fe.edits(), null, fe.expectedText(), fe.diskPreimageAt()));
+            }
+        }
+        return new WorkspaceEditMapper.Mapped(edits, mapped.renames(), mapped.creates(), mapped.deletes());
+    }
+
     /** A server-initiated {@code workspace/applyEdit} (from any session): apply on FX, answer the server. */
     void onServerApplyEdit(LanguageServerSession session, WorkspaceEdit edit, Consumer<Boolean> respond) {
+        LspManager.EditReview review = reviews.remove(session);
+        if (review != null) {
+            // Shown first, never applied unseen: Accept applies it as any server edit is (its stale-edit guard
+            // included), Reject answers the server that nothing was applied.
+            java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean();
+            Consumer<Boolean> once = applied -> {
+                if (answered.compareAndSet(false, true)) {
+                    respond.accept(applied);
+                }
+            };
+            Platform.runLater(() -> applyWorkspaceEdit(
+                    edit,
+                    WorkspaceEditDrafts.versionedBasis(session, edit),
+                    (planned, apply) -> {
+                        WorkspaceEditMapper.Mapped guarded = guardedByText(planned);
+                        if (guarded == null) {
+                            once.accept(false); // computed for a text the document no longer has
+                        } else {
+                            review.review(guarded, apply, () -> once.accept(false));
+                        }
+                    },
+                    once));
+            return;
+        }
         PendingApply pending = pendingApplyExpected.get(session);
         EditBasis expected = pending == null ? WorkspaceEditDrafts.versionedBasis(session, edit) : pending.expected();
         if (pending != null) {

@@ -1844,6 +1844,69 @@ public final class LspManager {
         }
     }
 
+    /** Whether {@code origin} (a session, as refreshes name it) is {@code file}'s companion server. */
+    public boolean companionServedBy(@Nullable Path file, @Nullable Object origin) {
+        return file != null && origin != null && companions.of(uri(file)) == origin;
+    }
+
+    /**
+     * Sends the request {@code method} to {@code file}'s companion server only (the Spring Boot server's inlay hints
+     * on a pom, which lemminx serves). The decoded JSON answer, or the error, arrives on the FX thread. FX thread.
+     */
+    public void companionRequest(
+            Path file,
+            String method,
+            Object params,
+            Duration timeout,
+            BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
+        LanguageServerSession s = companions.of(uri(file));
+        if (closed || s == null || s.isDisposed()) {
+            Platform.runLater(() -> cb.accept(null, new IllegalStateException("no companion server for " + file)));
+            return;
+        }
+        s.rawRequest(method, params, timeout).whenComplete((r, e) -> Platform.runLater(() -> cb.accept(r, e)));
+    }
+
+    /**
+     * What the user is shown of an edit a server sends while one of Editora's commands runs, before it is applied.
+     */
+    public interface EditReview {
+        /**
+         * Shows {@code planned}, the edit as it would be applied, and calls {@code apply} with it (or with what of it
+         * the user kept) or {@code refuse}, once. FX thread.
+         */
+        void review(WorkspaceEditMapper.Mapped planned, Consumer<WorkspaceEditMapper.Mapped> apply, Runnable refuse);
+    }
+
+    /**
+     * Runs {@code command} on {@code file}'s companion server, the edit it sends back held for {@code review}: the
+     * Spring Boot upgrade, which rewrites the pom. A second while one is held is refused. The result, or the error,
+     * arrives on the FX thread. FX thread.
+     */
+    public void companionCommand(
+            Path file,
+            String command,
+            List<Object> args,
+            Duration timeout,
+            EditReview review,
+            BiConsumer<@Nullable Object, @Nullable Throwable> cb) {
+        LanguageServerSession s = companions.of(uri(file));
+        if (closed || s == null || s.isDisposed()) {
+            Platform.runLater(() -> cb.accept(null, new IllegalStateException("no companion server for " + file)));
+            return;
+        }
+        if (codeActions.reviews.putIfAbsent(s, review) != null) {
+            Platform.runLater(() -> cb.accept(null, new IllegalStateException("an edit of this server is in review")));
+            return;
+        }
+        s.executeCommand(command, args, timeout)
+                .whenComplete((r, e) -> Platform.runLater(() -> {
+                    codeActions.reviews.remove(
+                            s, review); // the command ended without an edit: nothing is held any more
+                    cb.accept(r, e);
+                }));
+    }
+
     /** Closes {@code uri}'s companion document, if it has one, and lets its server go idle. */
     private void closeCompanion(String uri) {
         String folderKey = companions.folderKey(uri);
@@ -2808,7 +2871,8 @@ public final class LspManager {
         };
         client.onApplyEdit =
                 (edit, respond) -> codeActions.onServerApplyEdit(session, edit, respond); // server-side fix (#670)
-        client.awaitsApplyEdit = () -> codeActions.pendingApplyExpected.containsKey(session); // M9
+        client.awaitsApplyEdit = () -> codeActions.pendingApplyExpected.containsKey(session) // M9
+                || codeActions.reviews.containsKey(session); // the window that asks for the review gets the edit
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
         client.focused = () -> windowFocused.getAsBoolean();
         client.onSourceInvalidated = roots -> Platform.runLater(() -> onSourceInvalidated.accept(roots));
@@ -4852,7 +4916,7 @@ public final class LspManager {
     }
 
     /** Why a request failed, as {@code onError} callbacks hear it: {@code "timeout"}, or the server's message. */
-    static String failureReason(Throwable error) {
+    public static String failureReason(Throwable error) {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
         return cause instanceof TimeoutException ? "timeout" : String.valueOf(cause.getMessage());
     }

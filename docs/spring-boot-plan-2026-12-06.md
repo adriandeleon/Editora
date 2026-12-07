@@ -156,6 +156,15 @@ From a read of the codebase (file:line are on master 9f383affd):
   form says the choices go to start.spring.io. Left for later: a custom Initializr URL (a company's own), and *Add
   starters* to an existing build. The File menu was at the height a 1024-pixel screen allows, so the three project
   creators moved into a **File → New Project** submenu.
+- **Boot upgrade lens built** (2026-12-06, branch `feat/spring-boot-upgrade`). Probed on the 2.4.0 jar: the offer
+  is an inlay hint on a pom's parent `<version>` (*Upgrade to the Latest Patch*, `sts/upgrade/spring-boot-patch` with
+  the project URI, the version and `false` for the server's own preview), answered right after the pom opens and
+  following the document's text (gone once the text names the latest patch). The command sends one versioned
+  `workspace/applyEdit` of the pom and answers only after the client did. Editora opens the pom on the Spring Boot
+  server as a companion of lemminx (route `spring-boot-pom`), draws the offer as a lens, and holds the command's edit
+  for a review tab (a diff, Accept / Edit / Reject, a release-notes link). Only Maven and only patch upgrades: the
+  server's limits. The Spring Boot buffer code moved out of `LspCoordinator` into `ui/LspSpringBoot` to keep it under
+  7000 lines.
 - **Map refresh on `spring/index/updated` built** (2026-12-06, branch `feat/spring-boot-index-updated`). Probed on
   the 2.4.0 jar: `{affectedProjects: [names]}`, sent once the first index is done (about 3 s), after a Java file is
   saved (not on an unsaved change) and after a watched file is created. The names are `bootProjectInfo`'s; Editora
