@@ -56,14 +56,33 @@ public final class OverlayInput {
      * opposite of what the focus ring said. The explicit submit chord (Ctrl/Cmd+Enter) always accepts. Pure.
      */
     static Enter onEnter(boolean buttonFocused, boolean ctrlEnterToSubmit, boolean submitChord) {
+        return onEnter(buttonFocused, false, ctrlEnterToSubmit, submitChord);
+    }
+
+    /**
+     * As {@link #onEnter(boolean, boolean, boolean)}, for a control that may {@linkplain #OWNS_ENTER own} plain
+     * Enter: then the key is left to it (a search field whose Enter picks the first match). Pure.
+     */
+    static Enter onEnter(
+            boolean buttonFocused, boolean controlOwnsEnter, boolean ctrlEnterToSubmit, boolean submitChord) {
         if (submitChord) {
             return Enter.ACCEPT;
+        }
+        if (controlOwnsEnter) {
+            return Enter.PASS;
         }
         if (buttonFocused) {
             return Enter.FIRE_FOCUSED_BUTTON;
         }
         return ctrlEnterToSubmit ? Enter.PASS : Enter.ACCEPT;
     }
+
+    /**
+     * A control's property key: set it to {@link Boolean#TRUE} on a control in a form card and plain Enter is
+     * left to that control instead of accepting the form ({@code Ctrl/Cmd+Enter} still accepts). For a field
+     * whose Enter means something of its own, as a search over a list whose Enter picks the first match.
+     */
+    public static final String OWNS_ENTER = "editora.overlayInput.ownsEnter";
 
     /** A secondary, left-aligned action button (e.g. <em>Delete</em> when editing an existing note). */
     public record Extra(String label, Runnable action) {}
@@ -300,13 +319,15 @@ public final class OverlayInput {
                 return;
             }
             boolean submitChord = e.isShortcutDown() || e.isControlDown();
-            switch (onEnter(e.getTarget() instanceof Button, ctrlEnterToSubmit, submitChord)) {
+            boolean ownsEnter = e.getTarget() instanceof Node n
+                    && Boolean.TRUE.equals(n.getProperties().get(OWNS_ENTER));
+            switch (onEnter(e.getTarget() instanceof Button, ownsEnter, ctrlEnterToSubmit, submitChord)) {
                 // Fired explicitly rather than left to the button: JavaFX only maps Enter to a focused
                 // button outside macOS, and the choice the user tabbed to must win on every platform.
                 case FIRE_FOCUSED_BUTTON -> ((Button) e.getTarget()).fire();
                 case ACCEPT -> accept.run();
                 case PASS -> {
-                    return; // a multi-line field's own newline
+                    return; // a multi-line field's own newline, or a control that owns Enter
                 }
             }
             e.consume();

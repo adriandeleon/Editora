@@ -31,4 +31,11 @@ class OverlayInputTest {
         assertEquals(Enter.ACCEPT, OverlayInput.onEnter(true, true, true));
         assertEquals(Enter.ACCEPT, OverlayInput.onEnter(true, false, true));
     }
+
+    @Test
+    void enterInAControlThatOwnsItIsLeftToTheControlButTheChordStillAccepts() {
+        // A starter search: Enter picks the first match; it used to create the project with nothing picked.
+        assertEquals(Enter.PASS, OverlayInput.onEnter(false, true, false, false));
+        assertEquals(Enter.ACCEPT, OverlayInput.onEnter(false, true, false, true));
+    }
 }
