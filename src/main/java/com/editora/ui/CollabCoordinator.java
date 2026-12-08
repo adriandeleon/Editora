@@ -426,7 +426,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
     /** The window is closing: every session it shares stops, every session it joined is left. */
     void closeAll() {
         for (CollabHosting h : List.copyOf(hostings)) {
-            h.stop();
+            h.stop(false); // the window's tabs are being saved for next time: leave them be
         }
         for (CollabJoined j : List.copyOf(joins)) {
             j.leave();
@@ -437,8 +437,20 @@ final class CollabCoordinator implements CollabPanel.Actions {
         followPeer = null;
     }
 
+    /** The question before {@code peer} is removed: it cannot be undone, they need a new invitation to come back. */
+    static Confirm.Question removeQuestion(String peer) {
+        return new Confirm.Question(
+                Messages.tr("collab.remove.title"),
+                null,
+                Messages.tr("collab.remove.body", peer),
+                Messages.tr("confirm.action.remove"));
+    }
+
     @Override
     public void remove(CollabHosting h, String peer) {
+        if (!Confirm.ask(mc.stage, removeQuestion(peer))) {
+            return;
+        }
         h.session().remove(peer);
         mc.setStatus(Messages.tr("collab.removed", peer));
         changed();
@@ -630,7 +642,16 @@ final class CollabCoordinator implements CollabPanel.Actions {
                     ? Messages.tr("collab.admit.newKey")
                     : Messages.tr("collab.admit.knownKey", known.name, known.admitted);
             alert.getDialogPane().setContent(new VBox(8, keyLine(request.fingerprint()), new Label(seen), remember));
+            // Withdrawn (the guest gave up waiting, or sharing stopped): the prompt goes, and nothing is recorded.
+            answer.whenComplete((a, failure) -> {
+                if (answer.isCancelled()) {
+                    alert.close();
+                }
+            });
             Dialogs.show(alert, chosen -> {
+                if (answer.isDone()) {
+                    return; // answered too late: the guest was told it timed out
+                }
                 HostSession.Answer a = chosen == admit
                         ? HostSession.Answer.EDITOR
                         : chosen == viewer ? HostSession.Answer.VIEWER : HostSession.Answer.REFUSE;
@@ -943,7 +964,10 @@ final class CollabCoordinator implements CollabPanel.Actions {
         return mc.config.getSettings().getCollabPort();
     }
 
-    /** How guests reach this machine: the override, else the first site-local IPv4 address, else loopback. */
+    /**
+     * How guests reach this machine: the override, else the address of the interface with the default route, else the
+     * first site-local IPv4 address of an interface that is not a container or VM bridge, else loopback.
+     */
     String inviteAddress() {
         String forced = System.getProperty("editora.collab.address");
         if (forced == null || forced.isBlank()) {
@@ -952,20 +976,73 @@ final class CollabCoordinator implements CollabPanel.Actions {
         if (forced != null && !forced.isBlank()) {
             return forced.strip();
         }
+        List<Map.Entry<String, InetAddress>> candidates = new ArrayList<>();
         try {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
                     continue;
                 }
                 for (InetAddress a : Collections.list(ni.getInetAddresses())) {
-                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
-                        return a.getHostAddress();
-                    }
+                    candidates.add(Map.entry(ni.getName(), a));
                 }
             }
         } catch (SocketException e) {
             LOG.log(Level.FINE, "No network interfaces: " + e.getMessage());
         }
-        return "127.0.0.1";
+        return chooseInviteAddress(routedAddress(), candidates);
+    }
+
+    /**
+     * The local address the system would send from to reach the internet: the interface with the default route.
+     * Connecting a UDP socket only picks the route; nothing is sent. Null when there is no such route.
+     */
+    private static @Nullable InetAddress routedAddress() {
+        try (java.net.DatagramSocket probe = new java.net.DatagramSocket()) {
+            probe.connect(InetAddress.getByAddress(new byte[] {(byte) 192, 0, 2, 1}), 9); // TEST-NET-1: nobody's
+            return probe.getLocalAddress();
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Interfaces of container engines and virtual machines: their addresses reach only this machine's guests. */
+    private static final List<String> BRIDGE_PREFIXES = List.of(
+            "docker",
+            "br-",
+            "virbr",
+            "vboxnet",
+            "vmnet",
+            "veth",
+            "lxcbr",
+            "lxdbr",
+            "cni",
+            "flannel",
+            "podman",
+            "vEthernet",
+            "bridge");
+
+    /**
+     * Which address an invitation names: {@code routed} (the default route's) if it is a site-local IPv4 address,
+     * else the first site-local IPv4 address among {@code candidates} (interface name, address) whose interface is no
+     * container or VM bridge, else the first such address on any interface, else loopback.
+     */
+    static String chooseInviteAddress(@Nullable InetAddress routed, List<Map.Entry<String, InetAddress>> candidates) {
+        if (routed instanceof Inet4Address && routed.isSiteLocalAddress()) {
+            return routed.getHostAddress();
+        }
+        String bridged = null;
+        for (Map.Entry<String, InetAddress> c : candidates) {
+            if (!(c.getValue() instanceof Inet4Address) || !c.getValue().isSiteLocalAddress()) {
+                continue;
+            }
+            String name = c.getKey();
+            if (BRIDGE_PREFIXES.stream().noneMatch(name::startsWith)) {
+                return c.getValue().getHostAddress();
+            }
+            if (bridged == null) {
+                bridged = c.getValue().getHostAddress();
+            }
+        }
+        return bridged != null ? bridged : "127.0.0.1";
     }
 }

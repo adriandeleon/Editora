@@ -134,4 +134,18 @@ class CollabShareRulesTest {
         assertTrue(CollabShareRules.pathShared("a.b/c.d", true));
         assertTrue(CollabShareRules.pathShared("notes.", false), "a legal name elsewhere");
     }
+
+    /**
+     * COLLAB-11: an id Windows cannot have as a path made {@code root.resolve} throw in the open thread, so the guest
+     * never heard back and its copy waited in "opening" for good. It is refused by name now, and a resolve that throws
+     * is a refusal.
+     */
+    @Test
+    void namesWindowsCannotHaveAreRefusedThere() {
+        for (String no : List.of("a:b", "src/x?.java", "what*", "q\"uote", "pipe|d", "<tag>")) {
+            assertFalse(CollabShareRules.pathShared(no, true), no);
+        }
+        assertTrue(CollabShareRules.pathShared("a:b", false), "a legal name elsewhere");
+        assertTrue(CollabShareRules.pathShared("src/Main.java", true));
+    }
 }

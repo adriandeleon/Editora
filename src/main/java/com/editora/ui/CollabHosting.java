@@ -56,6 +56,12 @@ final class CollabHosting {
     private final HostSession session;
     /** The shared buffers, by document id. */
     private final Map<String, EditorBuffer> buffers = new LinkedHashMap<>();
+    /**
+     * Background tabs opened here only because a guest asked for the file, and not looked at by the host since: they
+     * close again, unless changed, when no guest has the file open any more.
+     */
+    private final Set<EditorBuffer> openedForGuests =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private final Map<EditorBuffer, ChangeListener<Boolean>> dirtyWatch = new LinkedHashMap<>();
     private final Runnable changed;
@@ -192,6 +198,9 @@ final class CollabHosting {
 
     /** The host is looking at {@code buffer} now (null: none of this window's files). */
     void focus(@Nullable EditorBuffer buffer) {
+        if (buffer != null) {
+            openedForGuests.remove(buffer); // the host has looked at it: theirs now
+        }
         share.hostFocus(idOf(buffer));
     }
 
@@ -245,8 +254,18 @@ final class CollabHosting {
         }
     }
 
-    /** Stops sharing: every guest is told and disconnected, every shared buffer is the host's alone again. */
+    /**
+     * Stops sharing: every guest is told and disconnected, every shared buffer is the host's alone again, and the tabs
+     * opened only for guests close (unless changed or looked at).
+     */
     void stop() {
+        stop(true);
+    }
+
+    /** As {@link #stop()}; with {@code closeGuestTabs} false (the window is closing) every tab stays. */
+    void stop(boolean closeGuestTabs) {
+        List<EditorBuffer> forGuests = closeGuestTabs ? List.copyOf(openedForGuests) : List.of();
+        openedForGuests.clear();
         session.stop();
         closeRelay();
         closeWatcher();
@@ -257,7 +276,30 @@ final class CollabHosting {
             }
         }
         buffers.clear();
+        for (EditorBuffer b : forGuests) {
+            closeUntouched(b);
+        }
         changed.run();
+    }
+
+    /**
+     * Closes {@code b}'s tab if it was opened only for guests and is as it was read: unchanged, not pinned, not the tab
+     * the host is looking at.
+     */
+    private void closeIfUntouched(EditorBuffer b) {
+        if (openedForGuests.remove(b)) {
+            closeUntouched(b);
+        }
+    }
+
+    private void closeUntouched(EditorBuffer b) {
+        if (b.isDirty() || b == mc.activeBuffer()) {
+            return;
+        }
+        var tab = mc.tabFor(b);
+        if (tab != null && !mc.pinned.contains(tab)) {
+            mc.closeTab(tab);
+        }
     }
 
     // ---- sharing a buffer -----------------------------------------------------------------------------------------
@@ -280,6 +322,7 @@ final class CollabHosting {
         dirtyWatch.put(b, dirty);
         side.onEnded(() -> {
             buffers.remove(doc, b);
+            openedForGuests.remove(b);
             ChangeListener<Boolean> l = dirtyWatch.remove(b);
             if (l != null) {
                 b.dirtyProperty().removeListener(l);
@@ -345,18 +388,30 @@ final class CollabHosting {
                 return;
             }
             Thread.ofVirtual().name("collab-open").start(() -> {
-                Path file = r.resolve(doc, false);
+                @Nullable Path file;
+                try {
+                    file = r.resolve(doc, false);
+                } catch (RuntimeException e) { // whatever goes wrong, the guest hears an answer, or waits for ever
+                    LOG.log(Level.FINE, "Cannot open " + doc + " for a guest: " + e.getMessage());
+                    file = null;
+                }
+                Path found = file;
                 Platform.runLater(() -> {
                     if (session.isStopped()) {
                         answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_CLOSED));
-                    } else if (file == null) {
+                    } else if (found == null) {
                         answer.accept(HostShare.Opened.refused(SessionMessage.REFUSED_NOT_SHARED));
                     } else {
-                        EditorBuffer open = mc.openBufferFor(file);
+                        EditorBuffer open = mc.openBufferFor(found);
                         if (open != null) {
                             openedOnceLoaded(doc, open, answer, true);
                         } else {
-                            mc.openBackgroundBufferAsync(file, b -> openedOnceLoaded(doc, b, answer, true));
+                            mc.openBackgroundBufferAsync(found, b -> {
+                                if (b != null && !session.isStopped()) {
+                                    openedForGuests.add(b);
+                                }
+                                openedOnceLoaded(doc, b, answer, true);
+                            });
                         }
                     }
                 });
@@ -391,6 +446,14 @@ final class CollabHosting {
                 return;
             }
             mc.fileWorkflows.saveThen(b, done::accept);
+        }
+
+        @Override
+        public void unused(String doc) {
+            EditorBuffer b = buffers.get(doc);
+            if (b != null) {
+                closeIfUntouched(b);
+            }
         }
 
         @Override

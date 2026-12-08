@@ -12,6 +12,7 @@ import javafx.beans.value.ChangeListener;
 
 import com.editora.collab.CollabLink;
 import com.editora.collab.DocumentPort;
+import com.editora.collab.Frames;
 import com.editora.collab.GuestEndpoint;
 import com.editora.collab.HostEndpoint;
 import com.editora.collab.Selection;
@@ -61,7 +62,7 @@ public final class BufferCollab implements DocumentPort {
         if (buffer.encryption().isEncrypted()) {
             return "collab.cannot.encrypted";
         }
-        if (buffer.isLargeFile()) {
+        if (buffer.isLargeFile() || tooLargeToSend(buffer.getArea().getLength(), buffer.getArea()::getText)) {
             return "collab.cannot.large";
         }
         if (buffer.isNarrowed() || buffer.isLogFiltered()) {
@@ -71,6 +72,15 @@ public final class BufferCollab implements DocumentPort {
             return "collab.cannot.readOnly";
         }
         return null;
+    }
+
+    /**
+     * Whether a document of {@code length} characters, {@code text}, is too large to share: its snapshot would take
+     * more than {@link Frames#MAX_SHARED_BYTES} (12 million CJK characters are 36 MB of UTF-8, past a frame, though
+     * not a large file by its character count). Measured only when its length says it might be.
+     */
+    static boolean tooLargeToSend(int length, java.util.function.Supplier<String> text) {
+        return (long) length * 6 > Frames.MAX_SHARED_BYTES && Frames.jsonLength(text.get()) > Frames.MAX_SHARED_BYTES;
     }
 
     /** The session {@code buffer} is in, or null. */

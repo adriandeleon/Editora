@@ -25,7 +25,9 @@ import org.jspecify.annotations.Nullable;
  * for yet), and is taken back into that document's endpoint if the host still shares it, or told it is closed.
  *
  * <p>A guest that sends what only a host sends is disconnected; a viewer asking to save is refused, and so is anyone
- * asking to save a file that runs code on the host ({@link #runsWhenSaved}).
+ * asking to save a file that runs code on the host ({@link #runsWhenSaved}). A guest may have at most
+ * {@link #MAX_DOCS_PER_GUEST} documents open and {@link #MAX_PENDING_PER_GUEST} requests in the host's hands; more are
+ * refused ({@link SessionMessage#REFUSED_LIMIT}).
  *
  * <p>Single-threaded: driven from the owner thread (the FX thread), which the connections deliver on.
  */
@@ -61,7 +63,22 @@ public final class HostShare {
          * was refused: the host may check the edits and save it themselves.
          */
         default void saveRefused(String peer, String doc) {}
+
+        /**
+         * No guest has {@code doc} open any more (the last one closed its copy, or sharing stopped): a background tab
+         * opened only for guests may close.
+         */
+        default void unused(String doc) {}
     }
+
+    /**
+     * The most documents one guest may have open, or be waiting for, at once: a person reads a handful; a script
+     * asking for every file would otherwise open a tab for each on the host.
+     */
+    public static final int MAX_DOCS_PER_GUEST = 64;
+
+    /** The most folder listings and file opens one guest may have the host working on at once. */
+    public static final int MAX_PENDING_PER_GUEST = 8;
 
     /** Folders whose files configure what runs on the host: Editora's own, VS Code's tasks and launches, Maven's. */
     private static final Set<String> RUNS_FOLDERS = Set.of(".editora", ".vscode", ".mvn");
@@ -126,6 +143,9 @@ public final class HostShare {
 
         @Nullable
         String focus;
+
+        /** Its listings and opens the host is still working on. */
+        int pending;
 
         Guest(String peer, LinkMux mux, boolean viewer) {
             this.peer = peer;
@@ -299,6 +319,30 @@ public final class HostShare {
         changed();
     }
 
+    /** {@code doc} may be released on the host if no guest has it open or is waiting for it now. */
+    private void maybeUnused(String doc) {
+        if (stopped || opening.containsKey(doc) || !docs.containsKey(doc)) {
+            return;
+        }
+        for (Guest g : guests.values()) {
+            if (g.mux.has(doc)) {
+                return;
+            }
+        }
+        files.unused(doc);
+    }
+
+    /** How many documents {@code g} has open or is waiting for. */
+    private int documentsOf(Guest g) {
+        int n = g.mux.documents().size();
+        for (List<String> waiting : opening.values()) {
+            if (waiting.contains(g.peer)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     // ---- guests ---------------------------------------------------------------------------------------------------
 
     /**
@@ -320,6 +364,11 @@ public final class HostShare {
         mux.onSession(m -> session(g, m));
         mux.onUnknown((doc, frame) -> comingBack(g, doc, frame));
         mux.onClose(() -> left(g));
+        mux.onPart(doc -> {
+            if (guests.get(g.peer) == g) {
+                maybeUnused(doc);
+            }
+        });
         mux.start();
         peopleChanged();
     }
@@ -350,8 +399,16 @@ public final class HostShare {
         }
         switch (m) {
             case SessionMessage.ListDir l -> {
-                listed.add(l.dir());
+                if (g.pending >= MAX_PENDING_PER_GUEST) {
+                    g.mux.send(new SessionMessage.Listing(l.dir(), List.of(), SessionMessage.REFUSED_LIMIT));
+                    return;
+                }
+                g.pending++;
                 files.list(l.dir(), listing -> {
+                    g.pending--;
+                    if (listing.refused() == null && !stopped) {
+                        listed.add(l.dir()); // only a folder that is shared is worth watching
+                    }
                     if (guests.get(g.peer) == g) {
                         g.mux.send(listing);
                     }
@@ -393,21 +450,29 @@ public final class HostShare {
         if (g.mux.has(doc)) {
             return; // asked twice: the first answer is on its way
         }
+        List<String> waiting = opening.get(doc);
+        if (waiting != null && waiting.contains(g.peer)) {
+            return;
+        }
         HostEndpoint e = docs.get(doc);
+        boolean hostWork = e == null && waiting == null; // a file the host has to open for it
+        if (documentsOf(g) >= MAX_DOCS_PER_GUEST || (hostWork && g.pending >= MAX_PENDING_PER_GUEST)) {
+            g.mux.send(new SessionMessage.Refused(doc, SessionMessage.REFUSED_LIMIT));
+            return;
+        }
         if (e != null) {
             attach(g, doc, e);
             return;
         }
-        List<String> waiting = opening.get(doc);
         if (waiting != null) {
-            if (!waiting.contains(g.peer)) {
-                waiting.add(g.peer);
-            }
+            waiting.add(g.peer);
             return;
         }
         List<String> first = new ArrayList<>(List.of(g.peer));
         opening.put(doc, first);
+        g.pending++;
         files.open(doc, opened -> {
+            g.pending--;
             List<String> asked = opening.remove(doc);
             HostEndpoint endpoint = opened.endpoint();
             if (stopped) {
@@ -428,6 +493,9 @@ public final class HostShare {
                 } else {
                     attach(waiter, doc, now);
                 }
+            }
+            if (now != null) {
+                maybeUnused(doc); // everyone who asked has gone meanwhile
             }
         });
     }

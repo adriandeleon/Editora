@@ -259,6 +259,27 @@ class CollabDialogsFxTest {
     }
 
     @Test
+    void anAdmitPromptWithdrawnBeforeItIsAnsweredRecordsNothing() throws Exception {
+        // COLLAB-8: when the guest's wait ran out, the prompt stayed, and Let In afterwards remembered the key.
+        Dialogs.answerWith(a -> {
+            nth(a.dialog().getDialogPane().getContent(), CheckBox.class, 0).setSelected(true); // remember
+            return a.answer(tr("collab.admit.editor"));
+        });
+        java.util.concurrent.CompletableFuture<?> answer = FxTestSupport.callOnFx(() -> {
+            com.editora.collab.net.HostSession.Admitter admitter = (com.editora.collab.net.HostSession.Admitter)
+                    FxTestSupport.call(fx.controller.collab, "admitter", new Class<?>[0]);
+            var f = admitter.ask(new com.editora.collab.net.HostSession.Request("Ana", "SHA256:late", "key"));
+            f.cancel(false); // the server gave up waiting, before the host's click lands
+            return f;
+        });
+        FxTestSupport.runOnFx(() -> {}); // the click lands on a later pulse
+        FxTestSupport.runOnFx(() -> {});
+        assertTrue(answer.isCancelled());
+        CollabKeyStore store = FxTestSupport.callOnFx(() -> fx.controller.config.getCollabKeyStore());
+        assertTrue(store.keys.isEmpty(), "a late Let In records no key: " + store.keys.keySet());
+    }
+
+    @Test
     void aRefusedGuestIsToldAndNotLetIn() throws Exception {
         Dialogs.answerWith(a -> a.answer(tr("collab.admit.refuse")));
         Invite invite = share();

@@ -575,6 +575,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The server pickers name each server and list your own.** **LSP: Toggle Server…** and **LSP: Set Server
   Command…** showed raw ids and left out the servers in `language-servers.json`. They now show names, list yours
   (picking one opens that file), and warn when a command you set is neither on `PATH` nor an executable file.
+- **Live Collab guests can no longer flood the host.** A guest may have 64 files open and 8 requests waiting on the
+  host at a time; more are refused with a message. A background tab opened only because a guest asked for its file
+  closes again once no guest has it open, or when sharing stops, unless the host looked at it or changed it.
+- **A Live Collab handshake has 30 seconds.** A connection that sent its sign-in one byte at a time could hold one of
+  the eight sign-in slots for ever; eight of them kept everyone out.
+- **A Live Collab guest's name is cleaned.** Line breaks, control and bidi characters are dropped, the `·` of an AI
+  agent's name is taken out, and the name is cut to 64 characters, in the Admit prompt and everywhere else.
+- **A late answer to the Admit prompt lets nobody in.** After three minutes the guest is told it timed out; the
+  prompt now closes then, and a Let In clicked after it neither admits anyone nor remembers the key.
+- **A Live Collab guest whose connection dropped can be removed.** The host's tool window lists them as reconnecting,
+  with Remove, and Remove asks first.
+- **A Live Collab file too large to send no longer loops.** A file over 16 MB of text is not shared; a shared file
+  grown past one message (a huge paste) ends the guests' copies instead of dropping and redialling their connection
+  for two minutes. The outbox counts a large message by its bytes, not three bytes a character.
+- **A file name Windows cannot have no longer leaves a Live Collab guest waiting.** Asking for `a:b` on a Windows host
+  left the file "opening" for good; it is refused now.
+- **Live Collab invitations name the right address.** They named the first local address, often a Docker or VM
+  bridge; they now name the address of the network the computer reaches the internet through, and pass over bridges.
 - **A debug adapter's error link and quiet errors are honoured.** When an adapter asks for an error not to be shown,
   it goes to the Debug console instead of the status bar. When an error comes with a web link, the Debug console
   names it and a banner offers it, labelled as the adapter labels it; only http and https links open.

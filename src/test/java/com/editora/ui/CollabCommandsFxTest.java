@@ -52,6 +52,7 @@ class CollabCommandsFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        Confirm.answerWith(null);
         CollabCoordinator.admitForTest = null;
         System.clearProperty("editora.collab.bind");
         System.clearProperty("editora.collab.address");
@@ -107,6 +108,18 @@ class CollabCommandsFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.collab.joinWith(invite, "Ana", key));
         OnFx.until(() -> h.share().people().size() == 2, "Ana is in");
         FxTestSupport.runOnFx(() -> fx.controller.collab.panel().refresh());
+        // COLLAB-9: Remove cannot be undone, so it asks first; Cancel keeps her.
+        java.util.List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+        FxTestSupport.runOnFx(() -> fx.controller.collab.remove(h, "Ana"));
+        assertEquals(java.util.List.of(CollabCoordinator.removeQuestion("Ana")), asked, "asked before removing");
+        assertEquals(2, (int) FxTestSupport.callOnFx(() -> h.share().people().size()), "Cancel: Ana stays");
+        assertEquals(
+                1, (int) FxTestSupport.callOnFx(() -> h.session().participants().size()));
+        Confirm.answerWith(q -> true);
         FxTestSupport.runOnFx(() -> fx.controller.collab.remove(h, "Ana"));
         OnFx.until(() -> h.share().people().size() == 1, "Ana is out");
 

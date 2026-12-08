@@ -108,11 +108,13 @@ class CollabPanelLayoutFxTest {
             Node row = (Node) FxTestSupport.call(
                     panel,
                     "person",
-                    new Class<?>[] {Object.class, SessionMessage.Who.class, boolean.class, Runnable.class},
+                    new Class<?>[] {Object.class, SessionMessage.Who.class, boolean.class, Runnable.class, String.class
+                    },
                     new Object(),
                     ada,
                     false,
-                    (Runnable) () -> {});
+                    (Runnable) () -> {},
+                    null);
             VBox box = new VBox(row);
             layOut(box, 220);
             Label name = all(row, Label.class).stream()
@@ -142,5 +144,24 @@ class CollabPanelLayoutFxTest {
                 assertTrue(whole(b), "\"" + b.getText() + "\" is cut: " + b.getWidth() + " < " + b.prefWidth(-1));
             }
         });
+    }
+
+    /**
+     * COLLAB-9: a guest whose connection dropped was not listed, so it could not be Removed, while its resume secret
+     * still let it back in. The host's section lists it as reconnecting.
+     */
+    @Test
+    void aGuestWhoseConnectionDroppedIsStillListed() {
+        var people = List.of(
+                new SessionMessage.Who("Hana", true, false, null), new SessionMessage.Who("Ana", false, false, null));
+        var participants = List.of(
+                new com.editora.collab.net.HostSession.Participant("Ana", "SHA256:a", false, "r1", true),
+                new com.editora.collab.net.HostSession.Participant("Ben", "SHA256:b", true, "r2", false));
+        var away = CollabPanel.away(people, participants);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of("Ben"),
+                away.stream()
+                        .map(com.editora.collab.net.HostSession.Participant::peer)
+                        .toList());
     }
 }

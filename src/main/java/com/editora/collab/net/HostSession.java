@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
 
+import com.editora.collab.AgentNames;
 import com.editora.collab.Handshake;
 import com.editora.collab.HostShare;
 import com.editora.collab.Invite;
@@ -69,6 +70,7 @@ public final class HostSession {
     private final List<Runnable> onChange = new ArrayList<>();
     private @Nullable CollabServer server;
     private @Nullable TlsIdentity identity;
+    private CollabServer.Timeouts timeouts = CollabServer.Timeouts.DEFAULT;
     private boolean stopped;
 
     /**
@@ -99,7 +101,12 @@ public final class HostSession {
         }
         identity = TlsIdentity.generate();
         server = new CollabServer(
-                identity, bind, port, hostName, what, share.project() != null, owner, new Gate(), verifier);
+                identity, bind, port, hostName, what, share.project() != null, owner, new Gate(), verifier, timeouts);
+    }
+
+    /** Shorter waits, for tests; before {@link #listen}. */
+    void timeouts(CollabServer.Timeouts t) {
+        timeouts = t;
     }
 
     /** The port listened on. */
@@ -171,8 +178,18 @@ public final class HostSession {
         }
     }
 
+    /**
+     * A guest's name as it asked for it, made safe to show: no control or format characters (a newline, a bidi
+     * override), no {@code " · "} (which would make it look like someone's AI agent, {@link AgentNames}), and at most
+     * {@link AgentNames#MAX} characters; "Guest" if nothing is left.
+     */
+    static String cleanName(String wanted) {
+        String clean = AgentNames.clean(wanted);
+        return clean == null ? "Guest" : clean;
+    }
+
     private String uniqueName(String wanted) {
-        String base = wanted.strip().isEmpty() ? "Guest" : wanted.strip();
+        String base = wanted;
         if (base.equals(hostName)) {
             base = base + " (guest)";
         }
@@ -209,23 +226,32 @@ public final class HostSession {
             if (a.token() == null || !invites.redeem(a.token())) {
                 return CompletableFuture.completedFuture(CollabServer.Decision.refuse(Handshake.REFUSED_TOKEN));
             }
-            return admitter.ask(new Request(a.name(), a.fingerprint(), a.publicKey()))
-                    .thenApplyAsync(
-                            answer -> {
-                                if (stopped || answer == Answer.REFUSE) {
-                                    return CollabServer.Decision.refuse(
-                                            stopped ? Handshake.REFUSED_ENDED : Handshake.REFUSED_BY_HOST);
-                                }
-                                String peer = uniqueName(a.name());
-                                boolean viewer = answer == Answer.VIEWER;
-                                participants.put(peer, new Participant(peer, a.fingerprint(), viewer, secret(), false));
-                                return CollabServer.Decision.admit(
-                                        peer,
-                                        viewer ? Handshake.VIEWER : Handshake.EDITOR,
-                                        participants.get(peer).resume(),
-                                        false);
-                            },
-                            owner);
+            String wanted = cleanName(a.name());
+            CompletableFuture<Answer> asked = admitter.ask(new Request(wanted, a.fingerprint(), a.publicKey()));
+            CompletableFuture<CollabServer.Decision> decided = asked.thenApplyAsync(
+                    answer -> {
+                        if (stopped || answer == Answer.REFUSE) {
+                            return CollabServer.Decision.refuse(
+                                    stopped ? Handshake.REFUSED_ENDED : Handshake.REFUSED_BY_HOST);
+                        }
+                        String peer = uniqueName(wanted);
+                        boolean viewer = answer == Answer.VIEWER;
+                        participants.put(peer, new Participant(peer, a.fingerprint(), viewer, secret(), false));
+                        return CollabServer.Decision.admit(
+                                peer,
+                                viewer ? Handshake.VIEWER : Handshake.EDITOR,
+                                participants.get(peer).resume(),
+                                false);
+                    },
+                    owner);
+            // The server gave up waiting (the guest was told "timeout"): the question is withdrawn, so the prompt
+            // closes and a late answer neither lets anyone in nor records the key.
+            decided.whenComplete((d, failure) -> {
+                if (decided.isCancelled()) {
+                    asked.cancel(false);
+                }
+            });
+            return decided;
         }
 
         @Override

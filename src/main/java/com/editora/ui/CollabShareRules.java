@@ -89,6 +89,20 @@ final class CollabShareRules {
             if (windows && (name.endsWith(".") || name.endsWith(" "))) {
                 return false; // Windows opens "id_rsa." as id_rsa, ".git." as .git: past every name rule
             }
+            if (windows && !windowsName(name)) {
+                return false; // "a:b" is no Windows path: resolving it throws
+            }
+        }
+        return true;
+    }
+
+    /** Whether Windows can name a file {@code name}: none of {@code <>:"|?*} and no control characters. */
+    private static boolean windowsName(String name) {
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 0x20 || "<>:\"|?*".indexOf(c) >= 0) {
+                return false;
+            }
         }
         return true;
     }
@@ -128,7 +142,12 @@ final class CollabShareRules {
         if (!pathShared(rel)) {
             return null;
         }
-        Path p = rel.isEmpty() ? root : root.resolve(rel).normalize();
+        Path p;
+        try {
+            p = rel.isEmpty() ? root : root.resolve(rel).normalize();
+        } catch (RuntimeException notAPath) { // InvalidPathException: a name this file system cannot have
+            return null;
+        }
         if (!p.startsWith(root)) {
             return null;
         }
