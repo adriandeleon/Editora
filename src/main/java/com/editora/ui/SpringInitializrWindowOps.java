@@ -1,14 +1,17 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+
+import javafx.scene.control.Tab;
 
 import com.editora.build.BuildTool;
 import com.editora.command.KeymapManager;
 import com.editora.maven.GeneratedProject;
 import org.jspecify.annotations.Nullable;
 
-/** The window hooks New Spring Boot Project needs, over one {@link MainController}. */
-final class SpringInitializrWindowOps implements SpringInitializrCoordinator.Ops {
+/** The window hooks New Spring Boot Project and Add Starters need, over one {@link MainController}. */
+final class SpringInitializrWindowOps implements SpringInitializrCoordinator.Ops, SpringStartersCoordinator.Ops {
 
     private final MainController c;
 
@@ -41,6 +44,29 @@ final class SpringInitializrWindowOps implements SpringInitializrCoordinator.Ops
     @Override
     public void openPath(Path file) {
         c.fileWorkflows.openPath(file);
+    }
+
+    @Override
+    public void whenLoaded(Path file, Runnable action) {
+        c.fileWorkflows.whenLoaded(file, action);
+    }
+
+    @Override
+    public void reviewEdit(
+            Path file, String before, String after, String why, CompletableFuture<ProposalPane.Decision> decided) {
+        ProposalPane pane = ProposalTabs.build(
+                String.valueOf(file.getFileName()),
+                file,
+                before,
+                after,
+                com.editora.diff.DiffEngine.compute(before, after, com.editora.diff.DiffEngine.DiffOptions.DEFAULT),
+                why,
+                SpringStartersCoordinator.PROPOSER,
+                decided,
+                c.config.getSettings());
+        pane.hideReason(); // no one to tell why
+        Tab tab = c.addContentTab(pane, true);
+        ProposalTabs.closeWhenDecided(tab, pane, c.editorArea::contains, c::closeTab);
     }
 
     @Override

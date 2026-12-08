@@ -351,6 +351,8 @@ final class WindowCommandRegistrar {
 
         SpringInitializrCoordinator springInitializr();
 
+        SpringStartersCoordinator springStarters();
+
         TerminalCoordinator terminalCoordinator();
 
         CsvCoordinator csvCoordinator();
@@ -2434,6 +2436,7 @@ final class WindowCommandRegistrar {
         host.todoCoordinator().registerCommands(host.registry()); // tool.todo + todo.refresh + todo.addPattern
         host.springBoot().registerCommands(host.registry()); // tool.springBoot, springBoot.refresh, the conversions
         host.springInitializr().registerCommands(host.registry()); // springBoot.newProject
+        host.springStarters().registerCommands(host.registry()); // springBoot.addStarters
         host.registry()
                 .register(Command.of(
                         "springBoot.setInitializrUrl",
