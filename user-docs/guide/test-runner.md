@@ -235,16 +235,20 @@ the common tools write them by default:
 | Go cover profile | `go test -coverprofile=…` | `coverage.out`, `cover.out`, `coverage.txt`, `c.out` |
 
 Several reports are put together: a line counts as run if any report says it
-ran. A Go profile names files by import path, and Editora maps those paths to
-files using the module in `go.mod`.
+ran. A report's relative paths belong to the folder it was written for (the
+module or package whose `coverage/` or `target/` holds it): an LCOV path is that
+folder's file, and a JaCoCo, Cobertura or Go path matches only files under that
+folder. So two packages' `src/index.ts` keep their own coverage. A Go profile
+names files by import path, and Editora maps those paths to files using the
+module in `go.mod`.
 
 The reports are looked for again when a test run ends, when the window comes
 back to the front, when you switch tabs (at most every few seconds), and on
 **Coverage: Reload** (`coverage.reload`), which also says what it found. A
 report that hasn't changed isn't read again. The stripes move with lines you
-insert or delete. A line you typed after the report has no stripe. After you
-save a file that is newer than the report, its stripes fade until the tests
-run again.
+insert or delete, and stay on those lines when you save. A line you typed after
+the report has no stripe. Once you save a file the report is older than, its
+stripes fade until the tests run again.
 
 ### Run Tests with Coverage
 
@@ -255,11 +259,14 @@ shows the coverage when the run ends.
 
 | Build tool | How | Report |
 |---|---|---|
-| Maven | JaCoCo named in full around `test` (`org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test …:report`) | `target/site/jacoco/jacoco.xml` |
+| Maven | JaCoCo named in full around `test` (`-Dmaven.test.failure.ignore=true org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test …:report`) | `target/site/jacoco/jacoco.xml` |
 | Gradle (7 or newer) | JaCoCo applied by an init script Editora writes to its config folder, for every project with the Java plugin | `build/reports/jacoco/test/jacocoTestReport.xml` |
 | Go | `go test ./... -coverprofile=coverage.out` | `coverage.out` |
 | npm | `npm run test -- --coverage`, which Jest takes | `coverage/lcov.info` |
 
+- **Maven with failing tests** still writes the report: the run goes on to
+  `jacoco:report` after a failing test. Test Results shows the failures, read
+  from Surefire's reports, though Maven itself ends with BUILD SUCCESS.
 - **Vitest** writes LCOV only when its configuration asks for it:
   `coverage: { reporter: ['text', 'lcov'] }`.
 - **Other tools** can't do it without project changes, and the command says so.

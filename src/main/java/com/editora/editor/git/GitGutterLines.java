@@ -1,6 +1,7 @@
 package com.editora.editor.git;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,8 @@ public final class GitGutterLines implements LineMarks.Carrier {
     private boolean swapping;
     /** Another gutter column looked up through {@link #diskLineAt} is shown: an edit repaints it too. */
     private java.util.function.BooleanSupplier alsoFollowed = () -> false;
+    /** Run just before the map goes back to the identity, while it still says where each disk line went. */
+    private Runnable beforeReset = () -> {};
 
     private final ReadOnlyBooleanProperty dirty;
     private final Runnable repaintGutter;
@@ -305,6 +308,31 @@ public final class GitGutterLines implements LineMarks.Carrier {
     }
 
     /**
+     * Runs {@code action} just before buffer and disk lines are made to agree again (a save, a reload, an edit back
+     * to the saved text), while {@link #toBufferLines} still knows where each disk line went: another column keyed by
+     * the old disk lines (coverage) re-keys its marks there, since after the reset the disk is the buffer.
+     */
+    public void setBeforeReset(Runnable action) {
+        beforeReset = action;
+    }
+
+    /**
+     * {@code byDisk} (0-based on-disk line → value) keyed by the buffer line each disk line now shows; a disk line
+     * the edits removed or rewrote is left out. Linear in the area's lines: for a reset, not per keystroke.
+     */
+    public <V> Map<Integer, V> toBufferLines(Map<Integer, V> byDisk) {
+        Map<Integer, V> out = new HashMap<>();
+        for (int line = 0, n = area.getParagraphs().size(); line < n; line++) {
+            int disk = map.diskLine(line + hiddenAbove);
+            V v = disk < 0 ? null : byDisk.get(disk);
+            if (v != null) {
+                out.put(line + hiddenAbove, v);
+            }
+        }
+        return out;
+    }
+
+    /**
      * The on-disk line (the index into the blame list) that area line {@code line} shows, or -1 when it has
      * none (a line typed since the blame ran, or the mapping was lost) — what {@link #blameAt} reads.
      */
@@ -364,6 +392,7 @@ public final class GitGutterLines implements LineMarks.Carrier {
     /** The buffer matches the disk again (loaded, saved, or edited back to the saved text). */
     public void reset() {
         if (!map.identity() || !reverted.isEmpty()) {
+            beforeReset.run();
             map.reset();
             reverted.clear();
             marksChanged();
@@ -401,6 +430,7 @@ public final class GitGutterLines implements LineMarks.Carrier {
         }
         if (cleanPending) {
             cleanPending = false;
+            beforeReset.run();
             map.reset(); // saved, then edited within the same event: this edit starts from the disk's lines
             reverted.clear();
             marksChanged();

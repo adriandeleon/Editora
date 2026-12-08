@@ -489,6 +489,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card no longer wraps over the cards above and below; it is cut at the card's edge (the full command is in the
   tooltip and the opened card).
 
+- **Coverage keeps each package's files apart.** In a monorepo, two packages' `src/index.ts` (or any same-named files)
+  were merged into one file's coverage, and a root `index.js` in a report marked every `index.js`. A report's relative
+  paths now belong to the folder it was written for.
+- **Coverage stripes stay on their lines after a save.** Saving a file with inserted or deleted lines moved every
+  stripe below them back onto the report's old line numbers. They now stay where the lines went, faded at once.
+- **Maven's Run Tests with Coverage writes a report when a test fails.** A failing test stopped Maven before
+  `jacoco:report`, so the run you most wanted coverage for had none. Test Results still shows the failures.
+
 - **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
   and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project
   failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That

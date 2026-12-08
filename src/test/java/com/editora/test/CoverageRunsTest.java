@@ -31,11 +31,13 @@ class CoverageRunsTest {
         List<String> maven = CoverageRuns.taskArgs(BuildTool.MAVEN, null);
         assertEquals(
                 List.of(
+                        "-Dmaven.test.failure.ignore=true",
                         "org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent",
                         "test",
                         "org.jacoco:jacoco-maven-plugin:0.8.16:report"),
                 maven,
-                "the agent before test, the report after: Maven runs goals in the order given");
+                "the agent before test, the report after: Maven runs goals in the order given; a failing test does"
+                        + " not stop it before the report (release review RUN-5)");
         assertTrue(TestRunRecognizer.isTestRun(BuildTool.MAVEN, maven));
 
         Path script = Path.of("/cfg/coverage", CoverageRuns.GRADLE_INIT_NAME);

@@ -201,10 +201,15 @@ final class CoverageCoordinator {
             sink(read); // a new report: the Map reads it
             sources = l.found();
             readFor = l.root();
+            FileTime was = newest;
             newest = l.found().stream()
                     .map(CoverageFiles.Found::modified)
                     .max(FileTime::compareTo)
                     .orElse(null);
+            if (!java.util.Objects.equals(was, newest)) {
+                // A report written since: the marks a save carried belonged to the old one (RUN-4).
+                host.forEachBuffer(EditorBuffer::coverageReportChanged);
+            }
         }
         host.forEachBuffer(this::apply);
         updateStatus(host.activeBuffer());

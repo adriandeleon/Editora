@@ -246,4 +246,62 @@ class CoverageFxTest {
             assertEquals(tr("status.coverage.noneForFile"), echoes.getLast());
         });
     }
+
+    private static boolean onFx(java.util.concurrent.Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Release review RUN-4: lines inserted, then saved. The map goes back to the identity, but the report still
+     * describes the file before the save: the marks stay on the lines theirs went to and fade at once, through a
+     * look that reads the same report again, until a newer report is written.
+     */
+    @Test
+    void aSaveKeepsTheMarksOnTheirLinesFaded() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            c().reload();
+            b().getArea().insertText(0, "import os\nimport sys\n");
+        });
+        Await.until(
+                () -> onFx(() -> "coverage-missed".equals(b().coverageAt(5))),
+                "the marks to follow the inserted lines");
+        Path src = source;
+        assertTrue(src != null && report != null);
+        Files.writeString(src, FxTestSupport.callOnFx(() -> b().getArea().getText()));
+        Files.setLastModifiedTime(
+                src, FileTime.fromMillis(Files.getLastModifiedTime(report).toMillis() + 60_000));
+        FxTestSupport.runOnFx(() -> b().markClean()); // saved
+        Await.until(
+                () -> onFx(() -> {
+                    List<String> mark = gutterMark(5);
+                    return mark != null && mark.contains("coverage-stale");
+                }),
+                "the marks faded at once after the save");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("coverage-missed", b().coverageAt(5), "line 4 of the report is buffer line 6 now");
+            assertEquals("coverage-covered", b().coverageAt(2));
+            assertNull(b().coverageAt(0), "the inserted lines have none");
+            assertNull(b().coverageAt(1));
+
+            c().refresh(); // the same report, looked at again (a tab switch, a refocus)
+            assertEquals("coverage-missed", b().coverageAt(5), "still where the lines went");
+            assertNull(b().coverageAt(0));
+        });
+
+        // The tests ran again: the new report's lines are the saved file's, taken as they are.
+        Files.writeString(report, "SF:src/a.py\nDA:1,0\nDA:3,1\nDA:6,1\nend_of_record\n");
+        Files.setLastModifiedTime(
+                report, FileTime.fromMillis(Files.getLastModifiedTime(src).toMillis() + 60_000));
+        FxTestSupport.runOnFx(() -> {
+            c().refresh();
+            assertEquals("coverage-missed", b().coverageAt(0));
+            assertEquals("coverage-covered", b().coverageAt(5));
+            List<String> mark = gutterMark(5);
+            assertTrue(mark != null && !mark.contains("coverage-stale"), "" + mark);
+        });
+    }
 }

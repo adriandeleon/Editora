@@ -9,7 +9,8 @@ import org.jspecify.annotations.Nullable;
  * One buffer's coverage marks, by line of the file on disk: the window gives each counted line a CSS class
  * ({@code coverage-covered}, {@code coverage-partial}, {@code coverage-missed}). They are looked up through the same
  * disk-line map that carries the Git change bars through unsaved edits, so an inserted line shifts the marks below
- * it, and a line typed since has none. FX thread only.
+ * it, and a line typed since has none. When the edits are saved the map goes back to the identity, so the marks are
+ * re-keyed by where their lines went first and fade: the report describes the file as it was before. FX thread only.
  */
 final class BufferCoverage {
 
@@ -22,6 +23,10 @@ final class BufferCoverage {
     private Map<String, String> tips = Map.of();
 
     private boolean stale;
+    /** The marks as the window last gave them, by the report's lines; {@link #marks} may have been carried since. */
+    private @Nullable Map<Integer, String> given;
+    /** The marks were re-keyed by a save: the report is older than the file, whatever the window says. */
+    private boolean carried;
 
     BufferCoverage(EditorBuffer b) {
         this.b = b;
@@ -30,6 +35,19 @@ final class BufferCoverage {
     void attach(FoldManager folds) {
         folds.setCoverageHook(this::shown, this::classAt, this::tooltipAt, () -> stale);
         b.gitLines.setAlsoFollowed(this::shown);
+        b.gitLines.setBeforeReset(this::carry);
+    }
+
+    /** Buffer and disk lines are about to agree again: the marks move to the lines theirs went to, faded. */
+    private void carry() {
+        Map<Integer, String> m = marks;
+        if (m == null) {
+            return;
+        }
+        marks = Map.copyOf(b.gitLines.toBufferLines(m));
+        carried = true;
+        stale = true;
+        b.refreshGutter();
     }
 
     boolean shown() {
@@ -52,12 +70,27 @@ final class BufferCoverage {
         return cls == null ? null : tips.get(cls);
     }
 
+    /** A newer report was written: the next marks given are its own, not the old report's carried by a save. */
+    void newReport() {
+        carried = false;
+    }
+
     /** Sets the marks ({@code null}: none, and no slot); rebuilds the gutter when anything changed. */
     void set(@Nullable Map<Integer, String> marks, Map<String, String> tips, boolean stale) {
+        if (carried && marks != null && marks.equals(given)) {
+            // The same report again: its lines are the file's before the save, so the carried marks stay.
+            if (!this.tips.equals(tips)) {
+                this.tips = Map.copyOf(tips);
+                b.refreshGutter();
+            }
+            return;
+        }
         if (java.util.Objects.equals(this.marks, marks) && this.stale == stale && this.tips.equals(tips)) {
             return;
         }
         this.marks = marks == null ? null : Map.copyOf(marks);
+        given = this.marks;
+        carried = false;
         this.tips = Map.copyOf(tips);
         this.stale = stale;
         b.refreshGutter();
