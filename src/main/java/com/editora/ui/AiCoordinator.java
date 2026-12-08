@@ -4,7 +4,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -27,6 +29,7 @@ import com.editora.ai.AiStop;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.github.Forge;
+import com.editora.harness.SecretRedactor;
 import com.editora.text.LspDiagnostic;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
@@ -89,6 +92,9 @@ final class AiCoordinator {
 
         /** Opens the editor's Find bar on {@code pattern} with regular expressions on. */
         default void findWithRegex(String pattern) {}
+
+        /** Closes {@code buffer}'s tab, which holds nothing to save, if it is still open. */
+        default void closeTab(EditorBuffer buffer) {}
 
         /**
          * Types {@code command} at the terminal's prompt without running it; false (after opening a terminal) when
@@ -322,7 +328,7 @@ final class AiCoordinator {
                 start(tr("status.ai.generatingCommit"));
                 generate(
                         AiRequests.commitMessageSystem(),
-                        AiRequests.commitMessageUser(diff),
+                        withoutSecrets(AiRequests.commitMessageUser(diff)),
                         new AiService.Callbacks() {
                             @Override
                             public void onText(String delta) {
@@ -400,7 +406,7 @@ final class AiCoordinator {
             StringBuilder out = new StringBuilder();
             AiProvider actionProvider = provider();
             String[] usedModel = {model()};
-            generate(system, user, new AiService.Callbacks() {
+            generate(system, withoutSecrets(user), new AiService.Callbacks() {
                 @Override
                 public void onModel(String model) {
                     if (model != null && !model.isBlank()) {
@@ -471,7 +477,7 @@ final class AiCoordinator {
         start(startStatus);
         AiProvider actionProvider = provider();
         String[] usedModel = {model()};
-        generate(system, user, new AiService.Callbacks() {
+        generate(system, withoutSecrets(user), new AiService.Callbacks() {
             @Override
             public void onModel(String model) {
                 if (model != null && !model.isBlank()) {
@@ -488,6 +494,9 @@ final class AiCoordinator {
             public void onDone(String stopReason) {
                 setBusy(false);
                 target.setPreviewLoading(false, null);
+                if (AiStop.classify(stopReason) != AiStop.Outcome.COMPLETE) {
+                    closeIfEmpty(target);
+                }
                 // The text streamed into its own buffer and stays there; only say what it is.
                 switch (AiStop.classify(stopReason)) {
                     case COMPLETE -> {
@@ -503,9 +512,20 @@ final class AiCoordinator {
             @Override
             public void onError(String message) {
                 target.setPreviewLoading(false, null);
+                closeIfEmpty(target);
                 fail(message);
             }
         });
+    }
+
+    /**
+     * Closes an action's result tab when nothing came into it (the request failed, was declined or cancelled before
+     * the first words): an empty untitled tab would be all that is left, with the reason only on the status line.
+     */
+    private void closeIfEmpty(EditorBuffer target) {
+        if (target.getArea().getLength() == 0) {
+            ops.closeTab(target);
+        }
     }
 
     static String explanationProvenance(AiProvider provider, String model) {
@@ -896,6 +916,9 @@ final class AiCoordinator {
                         @Override
                         public void onDone(String stopReason) {
                             setBusy(false);
+                            if (AiStop.classify(stopReason) != AiStop.Outcome.COMPLETE) {
+                                closeIfEmpty(target);
+                            }
                             switch (AiStop.classify(stopReason)) {
                                 case COMPLETE -> {
                                     // the model fenced it after all: the tab holds code, so drop the fence
@@ -913,6 +936,7 @@ final class AiCoordinator {
 
                         @Override
                         public void onError(String message) {
+                            closeIfEmpty(target);
                             fail(message);
                         }
                     });
@@ -1223,7 +1247,7 @@ final class AiCoordinator {
             start(tr("status.ai.writingPr"));
             generate(
                     AiRequests.prDescriptionSystem(),
-                    AiRequests.prDescriptionUser(baseRef, log, diff),
+                    withoutSecrets(AiRequests.prDescriptionUser(baseRef, log, diff)),
                     new AiService.Callbacks() {
                         @Override
                         public void onText(String delta) {
@@ -1249,6 +1273,26 @@ final class AiCoordinator {
                         }
                     });
         });
+    }
+
+    /**
+     * {@code user} as a read-only action sends it (AI-7): secrets hidden as the Editora Agent hides them (its API key,
+     * secret-named environment variables, well-known token formats, {@code password=…}), with a line telling the
+     * model so. Rewrites do not use it: their answer replaces the text, and a placeholder must never be written back.
+     */
+    private String withoutSecrets(String user) {
+        String key = apiKey();
+        return withoutSecrets(user, key.isEmpty() ? List.of() : List.of(key), System.getenv());
+    }
+
+    /** {@link #withoutSecrets(String)} with the known keys and environment given. Pure. */
+    static String withoutSecrets(String user, List<String> keys, Map<String, String> env) {
+        SecretRedactor.Result r = SecretRedactor.of(keys, env).redact(user);
+        if (r.hidden() == 0) {
+            return user;
+        }
+        return r.text() + "\n\n(" + r.hidden() + (r.hidden() == 1 ? " secret value was" : " secret values were")
+                + " hidden as [REDACTED:…] before sending. Do not guess them; refer to them by their placeholder.)";
     }
 
     private void generate(String system, String user, AiService.Callbacks action) {
@@ -1317,9 +1361,29 @@ final class AiCoordinator {
     private String connectionSignature() {
         return switch (provider()) {
             case CODEX -> "codex|" + codexCommand() + "|" + model();
-            case CLAUDE_CLI -> "claude_cli|" + claudeCliCommand();
+            case CLAUDE_CLI -> "claude_cli|" + claudeCliCommand() + "|" + model();
             default -> provider() + "|" + endpoint() + "|" + apiKey() + "|" + model();
         };
+    }
+
+    /** The model aliases the Claude Code CLI takes ({@code --model sonnet}); {@code [1m]} may follow one. */
+    private static final Set<String> CLAUDE_CLI_ALIASES =
+            Set.of("default", "best", "sonnet", "opus", "haiku", "opusplan", "fable");
+
+    /**
+     * Whether the Claude Code CLI can take {@code model}: blank (its default), one of its aliases, a model name
+     * ({@code claude-…}), or a provider's own id (a Bedrock ARN or a {@code vendor/model} name, which hold {@code :},
+     * {@code /} or {@code .}). A misspelt alias ({@code sonet}) is not. Pure.
+     */
+    static boolean claudeCliModelKnown(String model) {
+        String m = model.strip().toLowerCase(Locale.ROOT);
+        if (m.isEmpty() || m.contains("claude") || m.contains(":") || m.contains("/") || m.contains(".")) {
+            return true;
+        }
+        if (m.endsWith("[1m]")) {
+            m = m.substring(0, m.length() - "[1m]".length());
+        }
+        return CLAUDE_CLI_ALIASES.contains(m);
     }
 
     // --- helpers --------------------------------------------------------------------------------------
@@ -1461,6 +1525,12 @@ final class AiCoordinator {
         }
         if (provider().requiresApiKey() && apiKey().isEmpty()) {
             onResult.accept(false, tr("status.ai.noApiKey"));
+            return;
+        }
+        // The CLI's check is `claude auth status`, which never sees the model: a typo would pass it and fail every
+        // action (AI-9).
+        if (provider() == AiProvider.CLAUDE_CLI && !claudeCliModelKnown(model())) {
+            onResult.accept(false, tr("settings.ai.claudeCli.unknownModel", model()));
             return;
         }
         String signature = connectionSignature();

@@ -4013,15 +4013,43 @@ final class ProjectMapView extends VBox {
                 if (entries.size() < EXPLAIN_MAX_ENTRIES) {
                     entries.add(directory ? name + "/" : name);
                 }
-                if (!directory
-                        && readme == null
-                        && name.toLowerCase(Locale.ROOT).startsWith("readme")) {
-                    byte[] head = Files.readAllBytes(child);
-                    readme = new String(head, 0, Math.min(head.length, EXPLAIN_MAX_README), StandardCharsets.UTF_8);
+                if (!directory && readme == null && readmeName(name)) {
+                    readme = readmeHead(child);
                 }
             }
         }
         return new FolderListing(List.copyOf(entries), readme);
+    }
+
+    /** The README extensions that are text: a {@code README.pdf} or {@code readme.png} is not sent as text. */
+    private static final Set<String> README_TEXT_EXTENSIONS =
+            Set.of("", "md", "markdown", "txt", "text", "rst", "adoc", "asciidoc", "org");
+
+    /** Whether {@code fileName} is a text README ({@code README}, {@code README.md}, {@code readme.rst}…). Pure. */
+    static boolean readmeName(String fileName) {
+        String lower = fileName.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("readme")) {
+            return false;
+        }
+        String rest = lower.substring("readme".length());
+        return rest.isEmpty() || rest.startsWith(".") && README_TEXT_EXTENSIONS.contains(rest.substring(1));
+    }
+
+    /**
+     * The first {@link #EXPLAIN_MAX_README} bytes of {@code file} as text, never reading more of it; null when they
+     * hold a NUL byte (a binary file named like a README).
+     */
+    private static @Nullable String readmeHead(Path file) throws java.io.IOException {
+        byte[] head;
+        try (var in = Files.newInputStream(file)) {
+            head = in.readNBytes(EXPLAIN_MAX_README);
+        }
+        for (byte b : head) {
+            if (b == 0) {
+                return null;
+            }
+        }
+        return new String(head, StandardCharsets.UTF_8);
     }
 
     /**

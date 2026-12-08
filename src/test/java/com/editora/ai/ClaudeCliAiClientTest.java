@@ -217,6 +217,39 @@ class ClaudeCliAiClientTest {
     }
 
     @Test
+    void anOutputWithNothingOnStderrSaysSoInTheUsersLanguage() {
+        // AI-12: the "no answer" filler was English in every locale
+        Heard heard = run(new Starts(new FakeProcess("", "")), "", "p");
+
+        assertEquals(tr("agent.claudeCli.startFailed", tr("ai.claudeCli.noAnswer")), heard.error);
+    }
+
+    private static String messageDelta(String stopReason) {
+        return "{\"type\":\"stream_event\",\"event\":{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\""
+                + stopReason + "\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":2,\"output_tokens\":4096}},"
+                + "\"parent_tool_use_id\":null}";
+    }
+
+    @Test
+    void anAnswerCutOffAtTheOutputLimitIsReportedAsTruncated() {
+        // AI-5: every non-error result used to read as end_turn, so a Rewrite applied a cut-off answer
+        Heard heard = run(
+                new Starts(new FakeProcess(lines(INIT, delta("Hello"), messageDelta("max_tokens"), OK), "")), "", "p");
+
+        assertEquals("max_tokens", heard.done);
+        assertEquals(AiStop.Outcome.TRUNCATED, AiStop.classify(heard.done));
+        assertFalse(AiStop.usable(heard.done, heard.text.toString()), "a Rewrite does not apply it");
+    }
+
+    @Test
+    void aWholeAnswerStillEndsTheTurn() {
+        Heard heard = run(
+                new Starts(new FakeProcess(lines(INIT, delta("Hello"), messageDelta("end_turn"), OK), "")), "", "p");
+
+        assertEquals("end_turn", heard.done);
+    }
+
+    @Test
     void aMissingProgramIsReportedWithoutStartingAnything() {
         Starts starts = new Starts();
         Heard heard = new Heard();

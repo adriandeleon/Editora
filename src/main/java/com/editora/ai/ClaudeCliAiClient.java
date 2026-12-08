@@ -96,7 +96,8 @@ final class ClaudeCliAiClient {
             try (Writer in = new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8)) {
                 in.write(prompt);
             }
-            ClaudeStream.Result result = read(proc, deadline, cancelled, listener);
+            String[] stop = {""};
+            ClaudeStream.Result result = read(proc, deadline, cancelled, listener, stop);
             if (result == null) {
                 proc.waitFor(1, TimeUnit.SECONDS);
                 errors.join(1000);
@@ -107,14 +108,14 @@ final class ClaudeCliAiClient {
                 throw new IOException(
                         ClaudeStream.looksSignedOut(why)
                                 ? tr("ai.claudeCli.signedOut")
-                                : tr("agent.claudeCli.startFailed", why.isBlank() ? "no answer" : why));
+                                : tr("agent.claudeCli.startFailed", why.isBlank() ? tr("ai.claudeCli.noAnswer") : why));
             }
             if (result.signedOut()) {
                 listener.onError(tr("ai.claudeCli.signedOut"));
             } else if (result.isError()) {
                 listener.onError(errorText(result));
             } else {
-                listener.onDone("end_turn");
+                listener.onDone(stopReason(stop[0]));
             }
         } catch (CancellationException e) {
             listener.onDone("cancelled");
@@ -135,11 +136,25 @@ final class ClaudeCliAiClient {
     }
 
     /**
+     * What a successful turn reports as its stop reason: the model's own when it says the answer is not whole (cut
+     * off at the output limit, or declined), so the caller does not apply it as one; else {@link AiStop#END_TURN}.
+     * {@code lastStop} is the stop reason of the turn's last API message, empty when the CLI sent none.
+     */
+    static String stopReason(String lastStop) {
+        return switch (AiStop.classify(lastStop)) {
+            case TRUNCATED, REFUSED -> lastStop;
+            default -> AiStop.END_TURN;
+        };
+    }
+
+    /**
      * Reads the CLI's stream-json until its {@code result}: the model it uses, then the answer's text as it streams.
-     * Null when the output ends without a result (the program failed to start or died).
+     * Null when the output ends without a result (the program failed to start or died). {@code stop[0]} receives
+     * the stop reason of the last top-level API message.
      */
     private ClaudeStream.@Nullable Result read(
-            Process p, long deadline, BooleanSupplier cancelled, AiClient.Listener listener) throws Exception {
+            Process p, long deadline, BooleanSupplier cancelled, AiClient.Listener listener, String[] stop)
+            throws Exception {
         ClaudeStream.Result[] result = new ClaudeStream.Result[1];
         Exception[] failure = new Exception[1];
         Thread reader = new Thread(
@@ -160,6 +175,9 @@ final class ClaudeCliAiClient {
                                     && d.parentToolUseId() == null
                                     && !d.text().isEmpty()) {
                                 listener.onText(d.text());
+                            } else if (e instanceof ClaudeStream.MessageUsage u
+                                    && !u.stopReason().isEmpty()) {
+                                stop[0] = u.stopReason();
                             } else if (e instanceof ClaudeStream.Result r) {
                                 result[0] = r;
                                 return;

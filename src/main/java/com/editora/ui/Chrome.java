@@ -809,7 +809,48 @@ final class Chrome {
             boolean agentSinceReview,
             boolean agentPending,
             boolean agentFileChanges,
-            boolean agentChangeAtCaret) {}
+            boolean agentChangeAtCaret,
+            boolean providerOwnsLogin) {
+
+        /** A context whose AI Actions provider takes an endpoint and an API key (every one but Codex and the CLI). */
+        AiContext(
+                boolean sendable,
+                boolean editable,
+                boolean caretProblem,
+                boolean caretDiagnostic,
+                boolean symbolAtCaret,
+                boolean aiBusy,
+                boolean agentBusy,
+                boolean agentAnswer,
+                boolean agentTurns,
+                boolean agentSinceReview,
+                boolean agentPending,
+                boolean agentFileChanges,
+                boolean agentChangeAtCaret) {
+            this(
+                    sendable,
+                    editable,
+                    caretProblem,
+                    caretDiagnostic,
+                    symbolAtCaret,
+                    aiBusy,
+                    agentBusy,
+                    agentAnswer,
+                    agentTurns,
+                    agentSinceReview,
+                    agentPending,
+                    agentFileChanges,
+                    agentChangeAtCaret,
+                    false);
+        }
+    }
+
+    /**
+     * The AI Actions settings rows for an HTTP provider: a provider that signs in on its own (Codex, the Claude Code
+     * CLI) has no endpoint, no API key and no inline completion.
+     */
+    private static final Set<String> AI_HTTP_PROVIDER_SETTINGS =
+            Set.of("ai.setEndpoint", "ai.setApiKey", "ai.setCompletionModel");
 
     /** The AI Actions that read the selection and answer elsewhere. */
     private static final Set<String> AI_READS_SELECTION =
@@ -838,6 +879,9 @@ final class Chrome {
         if (AI_REWRITES_SELECTION.contains(id)) {
             DisabledReason reason = editableReason(c, ai);
             return reason != null ? reason : sendableReason(c, ai, c.selection(), "palette.disabled.needsSelection");
+        }
+        if (AI_HTTP_PROVIDER_SETTINGS.contains(id)) {
+            return ai.providerOwnsLogin() ? new DisabledReason("palette.disabled.aiProviderOwnsLogin", null) : null;
         }
         switch (id) {
             case "ai.fixSelection" -> {

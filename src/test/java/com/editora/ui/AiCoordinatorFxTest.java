@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import com.editora.ai.AiProvider;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
@@ -114,6 +115,49 @@ class AiCoordinatorFxTest {
             FxTestSupport.runOnFx(() -> coordinator.checkConnection(true, (ok, message) -> fresh.countDown()));
             scope.await(fresh, "fresh check");
             assertEquals(2, requests.get(), "Test connection asks again");
+        }
+    }
+
+    @Test
+    void aMisspeltClaudeCliModelIsNotConnected() throws Exception {
+        // AI-9: the CLI's check (`claude auth status`) never sees the model, so "sonet" got a green pill
+        Settings settings = enabled();
+        settings.setAiProvider("claude_cli");
+        settings.setAiModelFor(AiProvider.CLAUDE_CLI, "sonet");
+        AiCoordinator coordinator = coordinator(settings, new Ops());
+        try {
+            Boolean[] ok = new Boolean[1];
+            String[] said = new String[1];
+            FxTestSupport.runOnFx(() -> coordinator.checkConnection((good, message) -> {
+                ok[0] = good;
+                said[0] = message;
+            }));
+            assertEquals(Boolean.FALSE, ok[0], "answered at once, without starting the CLI");
+            assertEquals(Messages.tr("settings.ai.claudeCli.unknownModel", "sonet"), said[0]);
+        } finally {
+            FxTestSupport.runOnFx(coordinator::shutdown);
+        }
+    }
+
+    @Test
+    void theClaudeCliTakesItsAliasesAndModelNames() {
+        for (String m : new String[] {
+            "",
+            "  ",
+            "sonnet",
+            "Opus",
+            "haiku",
+            "default",
+            "opusplan",
+            "sonnet[1m]",
+            "claude-sonnet-4-5",
+            "us.anthropic.claude-opus-4-1-v1:0",
+            "arn:aws:bedrock:us-east-1:1:inference-profile/x"
+        }) {
+            assertTrue(AiCoordinator.claudeCliModelKnown(m), m);
+        }
+        for (String m : new String[] {"sonet", "gpt4", "opus5"}) {
+            assertFalse(AiCoordinator.claudeCliModelKnown(m), m);
         }
     }
 

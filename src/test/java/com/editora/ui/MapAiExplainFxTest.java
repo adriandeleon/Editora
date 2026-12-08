@@ -84,6 +84,31 @@ class MapAiExplainFxTest {
     }
 
     @Test
+    void aBinaryOrHugeReadmeIsNotSentAsText() throws Exception {
+        // AI-8: any readme* file was read whole and sent as UTF-8, a README.pdf or readme.png included
+        Path folder = Files.createDirectories(temp.resolve("docs"));
+        Files.write(folder.resolve("README.pdf"), new byte[] {'%', 'P', 'D', 'F', 0, 1, 2});
+        Files.write(folder.resolve("readme.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G', 0});
+        assertNull(ProjectMapView.folderListing(folder).readme(), "neither is a text README");
+
+        Files.write(folder.resolve("README"), new byte[] {'a', 0, 'b'});
+        assertNull(ProjectMapView.folderListing(folder).readme(), "a NUL byte says binary");
+
+        Files.writeString(folder.resolve("README"), "x".repeat(ProjectMapView.EXPLAIN_MAX_README * 4));
+        assertEquals(
+                ProjectMapView.EXPLAIN_MAX_README,
+                ProjectMapView.folderListing(folder).readme().length(),
+                "only the head is read");
+
+        assertTrue(ProjectMapView.readmeName("README.md"));
+        assertTrue(ProjectMapView.readmeName("readme.rst"));
+        assertTrue(ProjectMapView.readmeName("README"));
+        assertFalse(ProjectMapView.readmeName("README.pdf"));
+        assertFalse(ProjectMapView.readmeName("readme.png"));
+        assertFalse(ProjectMapView.readmeName("readmeGenerator.java"));
+    }
+
+    @Test
     void aCardsCodeAndAFolderAreExplainedInTheDocumentationCard() throws Exception {
         Path project = Files.createDirectories(temp.resolve("project")).toRealPath();
         Path app = Files.writeString(

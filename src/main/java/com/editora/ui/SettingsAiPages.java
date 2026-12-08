@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -19,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
@@ -789,9 +791,49 @@ final class SettingsAiPages {
     }
 
     /** Shown while AI Actions use the Editora Agent's provider: where those settings are. */
-    private @Nullable Label aiAgentNote;
+    private @Nullable Node aiAgentNote;
     /** Shown only when the provider is the Claude Code CLI: how it signs in and what it costs. */
-    private @Nullable Label aiClaudeCliNote;
+    private @Nullable Node aiClaudeCliNote;
+    /** Shown only when the provider is Codex: how it signs in. */
+    private @Nullable Node aiCodexNote;
+    /** Shown only for the OpenAI-compatible providers: how to point them at LM Studio, Bionic or another server. */
+    private @Nullable Node aiLocalServerNote;
+
+    /** The rows only an HTTP provider uses, hidden for a provider that signs in on its own (Codex, the CLI). */
+    private @Nullable Node aiEndpointRow;
+
+    private @Nullable Node aiApiKeyRow;
+    private @Nullable Node aiCompletionModelRow;
+    private @Nullable Node aiInlineNote;
+
+    /** Adds {@code node} as a row of {@code card} that {@link #showProviderRow} can hide. */
+    private Node providerRow(Card card, Node node, String keywords) {
+        w.cardRow(card, Category.AI, node, keywords);
+        return node;
+    }
+
+    /** A wrapped note row of {@code card} that {@link #showProviderRow} can hide. */
+    private Node providerNote(Card card, String key, String keywords) {
+        Label note = SettingsWindow.note(tr(key));
+        note.setWrapText(true);
+        UiZoom.maxWidth(note, 440);
+        return providerRow(card, note, keywords);
+    }
+
+    /**
+     * Shows or hides a provider row added by {@link #providerRow}. The row's own node goes, and the padded wrapper the
+     * card put around it (which the Settings search shows and hides) loses its padding, so no empty gap is left.
+     */
+    static void showProviderRow(@Nullable Node row, boolean shown) {
+        if (row == null) {
+            return;
+        }
+        row.setVisible(shown);
+        row.setManaged(shown);
+        if (row.getParent() instanceof Region wrapper && wrapper.getStyleClass().contains("settings-row")) {
+            wrapper.setStyle(shown ? "" : "-fx-padding: 0;");
+        }
+    }
 
     /** Says where the API keys are stored: the system keychain, the encrypted file, or this session only. */
     private @Nullable Label aiKeyNote;
@@ -830,12 +872,15 @@ final class SettingsAiPages {
         aiModelField.setDisable(agent);
         aiInlineCheck.setDisable(codex);
         aiCompletionModelField.setDisable(codex || agent);
-        if (aiAgentNote != null) {
-            aiAgentNote.setVisible(agent);
-        }
-        if (aiClaudeCliNote != null) {
-            aiClaudeCliNote.setVisible(provider == AiProvider.CLAUDE_CLI);
-        }
+        showProviderRow(aiAgentNote, agent);
+        showProviderRow(aiClaudeCliNote, provider == AiProvider.CLAUDE_CLI);
+        showProviderRow(aiCodexNote, provider == AiProvider.CODEX);
+        showProviderRow(aiLocalServerNote, provider == AiProvider.LMSTUDIO || provider == AiProvider.OPENAI);
+        showProviderRow(aiEndpointRow, !codex);
+        showProviderRow(aiApiKeyRow, !codex);
+        showProviderRow(aiKeyNote, !codex);
+        showProviderRow(aiCompletionModelRow, !codex);
+        showProviderRow(aiInlineNote, !codex);
         aiModelField.setPromptText(
                 anthropic
                         ? AiCoordinator.DEFAULT_MODEL
@@ -883,68 +928,45 @@ final class SettingsAiPages {
                 Category.AI,
                 w.labeledRow(tr("settings.ai.provider"), aiProviderCombo),
                 "ai provider anthropic openai local lm studio bionic ollama vllm");
-        w.cardRow(
+        // The selected provider's own hint right under its row; the rows it does not use are hidden (AI-13).
+        aiAgentNote = providerNote(
+                mainCard, "settings.ai.agentHint", "ai editora agent deepseek openrouter shared provider key model");
+        aiClaudeCliNote = providerNote(
                 mainCard,
-                Category.AI,
+                "settings.ai.claudeCliHint",
+                "ai claude code cli login subscription plan pro max sign in setup");
+        aiCodexNote = providerNote(mainCard, "settings.ai.codexHint", "ai codex login acp agent subscription setup");
+        aiEndpointRow = providerRow(
+                mainCard,
                 w.labeledRow(tr("settings.ai.endpoint"), aiEndpointField),
                 "ai endpoint url local server lm studio ollama port");
-        Label providerNote = SettingsWindow.note(tr("settings.ai.providerNote"));
-        providerNote.setWrapText(true);
-        UiZoom.maxWidth(providerNote, 440);
-        w.cardRow(mainCard, Category.AI, providerNote, "ai provider local lm studio no api key endpoint");
+        aiLocalServerNote =
+                providerNote(mainCard, "settings.ai.providerNote", "ai provider local lm studio no api key endpoint");
         w.cardRow(
                 mainCard,
                 Category.AI,
                 w.labeledRow(tr("settings.ai.model"), aiModelField),
                 "ai model anthropic claude opus id");
-        w.cardRow(
+        aiApiKeyRow = providerRow(
                 mainCard,
-                Category.AI,
                 w.labeledRow(tr("settings.ai.apiKey"), aiApiKeyField),
                 "ai api key anthropic token credential");
         aiKeyNote = SettingsWindow.note(apiKeyNote(config.getSettings()));
         aiKeyNote.setWrapText(true);
         UiZoom.maxWidth(aiKeyNote, 440);
-        w.cardRow(
-                mainCard,
-                Category.AI,
-                aiKeyNote,
-                "ai api key keychain credential manager environment variable plain text");
+        providerRow(mainCard, aiKeyNote, "ai api key keychain credential manager environment variable plain text");
         w.checkRow(
                 mainCard,
                 Category.AI,
                 aiInlineCheck,
                 null,
                 "ai inline ghost completion suggestion copilot autocomplete");
-        w.cardRow(
+        aiCompletionModelRow = providerRow(
                 mainCard,
-                Category.AI,
                 w.labeledRow(tr("settings.ai.completionModel"), aiCompletionModelField),
                 "ai inline completion model haiku fast latency");
-        Label inlineNote = SettingsWindow.note(tr("settings.ai.inlineHint"));
-        inlineNote.setWrapText(true);
-        UiZoom.maxWidth(inlineNote, 440);
-        w.cardRow(mainCard, Category.AI, inlineNote, "ai inline ghost completion tab accept cost");
-        aiAgentNote = SettingsWindow.note(tr("settings.ai.agentHint"));
-        aiAgentNote.setWrapText(true);
-        UiZoom.maxWidth(aiAgentNote, 440);
-        aiAgentNote.managedProperty().bind(aiAgentNote.visibleProperty());
-        aiAgentNote.setVisible(selectedAiProvider() == AiProvider.AGENT);
-        w.cardRow(mainCard, Category.AI, aiAgentNote, "ai editora agent deepseek openrouter shared provider key model");
-        aiClaudeCliNote = SettingsWindow.note(tr("settings.ai.claudeCliHint"));
-        aiClaudeCliNote.setWrapText(true);
-        UiZoom.maxWidth(aiClaudeCliNote, 440);
-        aiClaudeCliNote.managedProperty().bind(aiClaudeCliNote.visibleProperty());
-        aiClaudeCliNote.setVisible(selectedAiProvider() == AiProvider.CLAUDE_CLI);
-        w.cardRow(
-                mainCard,
-                Category.AI,
-                aiClaudeCliNote,
-                "ai claude code cli login subscription plan pro max sign in setup");
-        Label codexHint = SettingsWindow.note(tr("settings.ai.codexHint"));
-        codexHint.setWrapText(true);
-        UiZoom.maxWidth(codexHint, 440);
-        w.cardRow(mainCard, Category.AI, codexHint, "ai codex login acp agent subscription setup");
+        aiInlineNote = providerNote(mainCard, "settings.ai.inlineHint", "ai inline ghost completion tab accept cost");
+        updateAiProviderControls();
         Label hint = SettingsWindow.note(tr("settings.ai.hint"));
         hint.setWrapText(true);
         UiZoom.maxWidth(hint, 440);

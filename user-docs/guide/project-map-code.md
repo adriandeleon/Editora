@@ -322,8 +322,10 @@ menu (`projectMap.explainWithAi`) sends the code the card shows — a whole file
 or one declaration's lines — and the explanation streams into the
 Documentation card beside it, titled *Explanation*, with the provider and model
 at the end. **Explain Folder with AI** in a folder row's menu
-(`projectMap.explainFolderWithAi`) sends the folder's listing and its README
-and explains what the folder is for. Without a provider both rows are greyed
+(`projectMap.explainFolderWithAi`) sends the folder's listing and the first
+16 KB of its text README (a `README.pdf` or an image is left out) and explains
+what the folder is for. Secrets in what is sent are hidden first, as
+[AI Actions](/docs/ai#what-leaves-your-machine) do. Without a provider both rows are greyed
 out and say why. An encrypted file is never sent.
 
 ## Test coverage on the map
