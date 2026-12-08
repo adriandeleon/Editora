@@ -61,7 +61,7 @@ chmod +x Editora-<version>-linux-x64.AppImage
 ./Editora-<version>-linux-x64.AppImage
 
 # Tarball (x64 or arm64): adds an `editora` command and a menu entry
-tar xzf Editora-<version>-linux-x64.tar.gz && cd editora-x64
+tar xzf Editora-<version>-linux-x64.tar.gz && cd editora-x86_64
 ./install.sh          # per-user  -> ~/.local/editora  (+ ~/.local/bin/editora)
 sudo ./install.sh     # system    -> /opt/editora       (+ /usr/local/bin/editora)
 ./install.sh --uninstall   # remove it again
@@ -69,7 +69,7 @@ sudo ./install.sh     # system    -> /opt/editora       (+ /usr/local/bin/editor
 
 The tarball also runs in place without installing: `./Editora/bin/Editora`
 from the extracted folder. For arm64, use `linux-arm64` in the file name and
-`cd editora-arm64`.
+`cd editora-aarch64`.
 
 The `.deb` also adds a second menu entry, *Editora Expert Mode*, which opens a
 file in one window with minimal chrome (see
@@ -121,7 +121,7 @@ Then:
 
 ```bash
 sudo apt install editora      # install
-sudo apt upgrade              # update it along with everything else
+sudo apt update && sudo apt install --only-upgrade editora   # update it
 sudo apt remove editora       # remove it
 ```
 
@@ -229,7 +229,7 @@ replaces files a package manager owns.
 | Homebrew cask | `brew upgrade --cask editora` | `brew uninstall --cask editora` (`~/.editora/` stays) |
 | Windows `.msi` | Run the new `.msi`; it replaces the installed version | In Windows Settings, **Apps → Installed apps**, then Editora's **Uninstall** |
 | `.deb` | `sudo apt install ./Editora-<version>-linux-x64.deb` | `sudo apt remove editora` |
-| apt repository | `sudo apt upgrade` | `sudo apt remove editora` |
+| apt repository | `sudo apt update && sudo apt install --only-upgrade editora` | `sudo apt remove editora` |
 | `.rpm` | `sudo dnf install ./Editora-<version>-linux-x64.rpm` | `sudo dnf remove editora` |
 | `.AppImage` | Replace the file with the new one | Delete the file |
 | `.tar.gz` | Extract the new tarball and run its `./install.sh` (with `sudo` for a system install) | `./install.sh --uninstall` (with `sudo` for a system install) |
