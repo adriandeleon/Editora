@@ -255,6 +255,18 @@ public final class SpringInitializr {
         return URI.create(url.toString());
     }
 
+    /**
+     * The address of what each starter is for Boot {@code bootVersion} (its coordinates, scope, BOM and repository),
+     * or for Initializr's default version when null.
+     */
+    public static URI dependencies(String base, @Nullable String bootVersion) {
+        return URI.create(strip(base)
+                + "/dependencies"
+                + (bootVersion == null || bootVersion.isBlank()
+                        ? ""
+                        : "?bootVersion=" + URLEncoder.encode(bootVersion.strip(), StandardCharsets.UTF_8)));
+    }
+
     /** The address of the metadata. */
     public static URI metadata(String base) {
         return URI.create(strip(base) + "/metadata/client");

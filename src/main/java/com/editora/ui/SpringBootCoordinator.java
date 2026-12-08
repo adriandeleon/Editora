@@ -384,7 +384,12 @@ final class SpringBootCoordinator {
                     },
                     this::createLiveHttpRequest);
             panel = new SpringBootPanel(
-                    this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
+                    this::refresh,
+                    this::open,
+                    this::createHttpRequest,
+                    ops::installServer,
+                    () -> onAddStarters.run(),
+                    livePane);
             refresh();
             Live l = live;
             if (l != null || !liveStatus.isEmpty()) { // an app started (or ended) before the window was first shown
@@ -589,6 +594,13 @@ final class SpringBootCoordinator {
 
     void setOnIndexUpdated(Consumer<Path> handler) {
         onIndexUpdated = handler;
+    }
+
+    /** What the tool window's Add Starters runs: Spring Boot: Add Starters… */
+    private Runnable onAddStarters = () -> {};
+
+    void setOnAddStarters(Runnable handler) {
+        onAddStarters = handler;
     }
 
     /**

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import javafx.application.Platform;
@@ -131,9 +132,17 @@ final class SpringInitializrCoordinator {
         Path base = parentDir != null ? parentDir : ops.defaultParentDir();
         Path start = base != null ? base : Path.of(System.getProperty("user.home", "."));
         String url = host.settings().getSpringInitializrUrl();
+        withMetadata(url, m -> showForm(m, url, start));
+    }
+
+    /**
+     * Runs {@code then} on the FX thread with what the Initializr at {@code url} offers: at once when it was read
+     * this run, else once it is (the status bar says so); never when it cannot be read (the status bar says why).
+     */
+    void withMetadata(String url, Consumer<SpringInitializr.Metadata> then) {
         Read known = cached;
         if (known != null && known.url().equals(url)) {
-            showForm(known.metadata(), url, start);
+            then.accept(known.metadata());
             return;
         }
         if (loading) {
@@ -170,7 +179,7 @@ final class SpringInitializrCoordinator {
                 }
                 cached = new Read(url, answer);
                 host.setStatus(null);
-                showForm(answer, url, start);
+                then.accept(answer);
             });
         });
     }
@@ -189,7 +198,12 @@ final class SpringInitializrCoordinator {
         return url;
     }
 
-    private static String reason(Exception e) {
+    /** Fetches {@code uri} from the Initializr; blocking (off the FX thread). */
+    Response fetch(URI uri, String accept, long maxBytes) throws IOException, InterruptedException {
+        return fetcher.get(uri, accept, maxBytes);
+    }
+
+    static String reason(Exception e) {
         String message = e.getMessage();
         return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
     }
@@ -337,7 +351,7 @@ final class SpringInitializrCoordinator {
         // The starters: a search over name, id, group and description; Space (or the box) picks one.
         f.search.setPromptText(tr("dialog.springInitializr.search"));
         f.starters.setPrefHeight(UiZoom.px(220));
-        f.starters.setCellFactory(v -> new StarterCell(f, () -> updateChosen(f)));
+        f.starters.setCellFactory(v -> new StarterCell(f.chosen, Set.of(), () -> updateChosen(f)));
         f.starters.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             SpringInitializr.Starter s = f.starters.getSelectionModel().getSelectedItem();
             if (e.getCode() == KeyCode.SPACE && s != null) {
@@ -438,14 +452,19 @@ final class SpringInitializrCoordinator {
                         : tr("dialog.springInitializr.chosen", String.join(", ", names)));
     }
 
-    /** A starter's row: a box that picks it, its name and group, its description as the tooltip. */
-    private static final class StarterCell extends ListCell<SpringInitializr.Starter> {
-        private final Form form;
+    /**
+     * A starter's row: a box that picks it into {@code chosen}, its name and group, its description as the tooltip.
+     * One in {@code present} (a build has it already) is shown ticked, and cannot be unticked.
+     */
+    static final class StarterCell extends ListCell<SpringInitializr.Starter> {
+        private final Set<String> chosen;
+        private final Set<String> present;
         private final Runnable changed;
         private final CheckBox box = new CheckBox();
 
-        StarterCell(Form form, Runnable changed) {
-            this.form = form;
+        StarterCell(Set<String> chosen, Set<String> present, Runnable changed) {
+            this.chosen = chosen;
+            this.present = present;
             this.changed = changed;
             box.setFocusTraversable(false);
         }
@@ -460,17 +479,22 @@ final class SpringInitializrCoordinator {
                 return;
             }
             box.setOnAction(null);
-            box.setSelected(form.chosen.contains(item.id()));
+            boolean there = present.contains(item.id());
+            box.setSelected(there || chosen.contains(item.id()));
+            box.setDisable(there);
             box.setOnAction(e -> {
                 if (box.isSelected()) {
-                    form.chosen.add(item.id());
+                    chosen.add(item.id());
                 } else {
-                    form.chosen.remove(item.id());
+                    chosen.remove(item.id());
                 }
                 changed.run();
             });
             setGraphic(box);
-            setText(item.name() + "   ·   " + item.group());
+            setText(item.name()
+                    + "   ·   "
+                    + item.group()
+                    + (there ? "   ·   " + tr("dialog.springStarters.present") : ""));
             setTooltip(item.description().isEmpty() ? null : ControlNames.tooltip(item.description()));
         }
     }
