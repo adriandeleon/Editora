@@ -389,6 +389,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - It opens wide enough to read, with icon buttons and one Refresh for the tab you're on.
     - Request Mappings opens unfolded, with method badges, and a filter narrows the tree.
     - New HTTP Request follows the tab you're on.
+  - **One Spring Boot server per project, across windows.** A second window on the project joins the server the first runs, as it does for jdtls, instead of starting another one; live notes show in each window that has the file open.
   - **Upgrade offer.** The pom's "Upgrade Spring Boot" offer shows even without an XML language server installed.
   - **The sample** in `samples/spring-boot` runs: its deliberate mistakes moved to an inactive `broken` profile.
   - **The Project Map's Spring chip works with the real server.** Editora read every bean-index answer as empty: the request was missing from its protocol interface, so LSP4J dropped the result. The fix restores the Map's Spring chip and the `spring_beans` agent and MCP tool. While the server is still indexing, the chip shows dimmed and says it is waiting.

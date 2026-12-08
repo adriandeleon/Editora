@@ -325,9 +325,9 @@ public final class LspManager {
     }
 
     /**
-     * The Java servers of every window in this process, by session key. A second window on a
-     * project joins the server already running for it instead of starting another jdtls on a second workspace,
-     * which cost another 1.5 GB and a cold import. Tests get a registry of their own ({@link
+     * The Java and Spring Boot servers of every window in this process, by session key ({@link
+     * #sharedAcrossWindows}). A second window on a project joins the server already running for it instead of
+     * starting another jdtls on a second workspace, which cost another 1.5 GB and a cold import. Tests get a registry of their own ({@link
      * #setSessionStarterForTest}), so no test joins another's server unless it asks to.
      */
     private static final Map<String, LanguageServerSession> SHARED_SERVERS = new ConcurrentHashMap<>();
@@ -2767,8 +2767,7 @@ public final class LspManager {
      */
     public boolean hasSession(String serverId, Path root) {
         String key = sessionKey(serverId, root);
-        return sessionAt(key) != null
-                || (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && sharedServers.containsKey(key));
+        return sessionAt(key) != null || (sharedAcrossWindows(serverId) && sharedServers.containsKey(key));
     }
 
     /** Whether this window has a live session of {@code serverId} at {@code root}, started or still starting. */
@@ -2784,7 +2783,7 @@ public final class LspManager {
     public boolean isRunning(String serverId, Path root) {
         String key = sessionKey(serverId, root);
         LanguageServerSession s = sessionAt(key);
-        if (s == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
+        if (s == null && sharedAcrossWindows(serverId)) {
             s = sharedServers.get(key); // another window's, which opening a document here joins (C12)
         }
         if (s == null) {
@@ -2942,6 +2941,7 @@ public final class LspManager {
         client.focused = () -> windowFocused.getAsBoolean();
         client.onSourceInvalidated = roots -> Platform.runLater(() -> onSourceInvalidated.accept(roots));
         client.onSpringIndexUpdated = projects -> Platform.runLater(() -> onSpringIndexUpdated.accept(projects));
+        client.opener = this; // a note for one open file goes to the windows that have it open
     }
 
     /**
@@ -3012,6 +3012,16 @@ public final class LspManager {
         return true; // its workspace claim stays with the session, for the window that stops it to release
     }
 
+    /**
+     * Whether a second window on a project joins the server the first runs for it instead of starting its own: jdtls
+     * (another 1.5 GB and a cold import otherwise), and the Spring Boot server, which indexes the whole project and,
+     * connected to a running app, holds its live data (review L8: one project in two windows ran two). Both start
+     * per project root and keep no per-window state a joining window would miss.
+     */
+    static boolean sharedAcrossWindows(String serverId) {
+        return LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || SpringBootServer.SERVER_ID.equals(serverId);
+    }
+
     /** Disposes {@code session} as this window's own doing. */
     private void endHere(LanguageServerSession session) {
         table.markEndedHere(session);
@@ -3048,7 +3058,7 @@ public final class LspManager {
             joinFolder(key, host, root); // one server, one more workspace folder: no second process
             return host;
         }
-        boolean shareable = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ExecTargets.runsHere(root);
+        boolean shareable = sharedAcrossWindows(serverId) && ExecTargets.runsHere(root);
         if (shareable) {
             LanguageServerSession running = sharedServers.get(key);
             LanguageServerSession joined = running == null ? null : join(key, running);

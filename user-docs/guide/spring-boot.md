@@ -346,7 +346,9 @@ The window shows the project of the file you have open (a module, in a
 multi-module build), else the window's project. It starts the Spring Boot
 server for the project when it is not running yet. In a multi-module build one
 server, on the build's root, serves every module: the tool window, the modules'
-configuration files and their Java files all talk to it. When it cannot, it says
+configuration files and their Java files all talk to it. A second window on the
+same project joins that server, as it joins jdtls, rather than starting another;
+the running app's live notes show in every window that has the file open. When it cannot, it says
 why: the project isn't a Spring Boot project, the server is switched off or not
 installed (with **Install**), or the folder isn't trusted.
 
