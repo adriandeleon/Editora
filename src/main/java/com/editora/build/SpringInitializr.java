@@ -62,6 +62,65 @@ public final class SpringInitializr {
     }
 
     /**
+     * The starters that match {@code query} (case ignored), best first: the name itself, a name that starts with it,
+     * a word of the name that does, then the id, a match inside a name or id, and last the group or description.
+     * Within a rank, Initializr's order. So {@code h2} puts H2 Database before OAuth2 Client. A blank query keeps all.
+     */
+    public static List<Starter> search(List<Starter> starters, @Nullable String query) {
+        String q = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) {
+            return List.copyOf(starters);
+        }
+        List<List<Starter>> ranks = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            ranks.add(new ArrayList<>());
+        }
+        for (Starter s : starters) {
+            int rank = rank(s, q);
+            if (rank >= 0) {
+                ranks.get(rank).add(s);
+            }
+        }
+        List<Starter> out = new ArrayList<>();
+        ranks.forEach(out::addAll);
+        return out;
+    }
+
+    private static int rank(Starter s, String q) {
+        String name = s.name().toLowerCase(Locale.ROOT);
+        String id = s.id().toLowerCase(Locale.ROOT);
+        if (name.equals(q)) {
+            return 0;
+        }
+        if (name.startsWith(q)) {
+            return 1;
+        }
+        if (startsAWord(name, q)) {
+            return 2;
+        }
+        if (id.equals(q) || id.startsWith(q) || startsAWord(id, q)) {
+            return 3;
+        }
+        if (name.contains(q)) {
+            return 4;
+        }
+        if (id.contains(q)) {
+            return 5;
+        }
+        return (s.group() + " " + s.description()).toLowerCase(Locale.ROOT).contains(q) ? 6 : -1;
+    }
+
+    /** Whether {@code q} is found in {@code text} just after a character that is not a letter or digit. */
+    private static boolean startsAWord(String text, String q) {
+        for (int i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {
+            if (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * A starter: its id, name, description, the group it is listed in, and the Boot versions it works with
      * ({@code [4.0.0,4.3.0-M1)}; blank: all).
      */

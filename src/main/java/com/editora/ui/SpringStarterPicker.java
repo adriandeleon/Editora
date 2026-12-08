@@ -1,9 +1,10 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import javafx.geometry.Pos;
@@ -150,23 +151,23 @@ final class SpringStarterPicker {
 
     /** Lists the starters for the Boot version that match the search, under their categories. */
     void filter() {
-        String q = search.getText() == null ? "" : search.getText().strip().toLowerCase(Locale.ROOT);
-        List<Row> rows = new ArrayList<>();
-        String group = null;
+        List<SpringInitializr.Starter> works = new ArrayList<>();
         for (SpringInitializr.Starter s : all) {
-            if (!anyVersion && !s.worksWith(boot)) {
-                continue;
+            if (anyVersion || s.worksWith(boot)) {
+                works.add(s);
             }
-            String key = (s.name() + " " + s.id() + " " + s.group() + " " + s.description()).toLowerCase(Locale.ROOT);
-            if (!q.isEmpty() && !key.contains(q)) {
-                continue;
-            }
-            if (!s.group().equals(group)) {
-                group = s.group();
-                rows.add(new Row(group, null));
-            }
-            rows.add(new Row(s.group(), s));
         }
+        // Best match first (so Enter takes H2 Database for "h2", not OAuth2 Client), each category once: the
+        // categories in the order of their best match, the starters in each in rank order.
+        Map<String, List<SpringInitializr.Starter>> byGroup = new LinkedHashMap<>();
+        for (SpringInitializr.Starter s : SpringInitializr.search(works, search.getText())) {
+            byGroup.computeIfAbsent(s.group(), g -> new ArrayList<>()).add(s);
+        }
+        List<Row> rows = new ArrayList<>();
+        byGroup.forEach((group, starters) -> {
+            rows.add(new Row(group, null));
+            starters.forEach(s -> rows.add(new Row(group, s)));
+        });
         list.getItems().setAll(rows);
         int first = starterFrom(0, 1);
         if (first >= 0) {

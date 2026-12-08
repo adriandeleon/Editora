@@ -115,6 +115,31 @@ class SpringStarterPickerFxTest {
     }
 
     @Test
+    void theBestMatchLeadsWithItsCategorySoEnterTakesIt() throws Exception {
+        // start.spring.io's order: Security before SQL. "h2" is inside OAuth2, but H2 Database is named for it.
+        List<String> rows = FxTestSupport.callOnFx(() -> {
+            SpringStarterPicker p = new SpringStarterPicker(
+                    new KeymapManager(),
+                    List.of(
+                            new SpringInitializr.Starter("oauth2-client", "OAuth2 Client", "OAuth2", "Security", ""),
+                            new SpringInitializr.Starter("okta", "Okta", "Okta OAuth2", "Security", ""),
+                            new SpringInitializr.Starter("h2", "H2 Database", "In-memory", "SQL", ""),
+                            new SpringInitializr.Starter("jpa", "Spring Data JPA", "Persist data", "SQL", "")));
+            p.bootChanged("4.0.0", "4.0.0");
+            p.search.setText("h2");
+            p.filter();
+            List<String> out = new java.util.ArrayList<>();
+            for (SpringStarterPicker.Row r : p.list.getItems()) {
+                out.add(r.header() ? "[" + r.group() + "]" : r.starter().id());
+            }
+            out.add("selected "
+                    + p.list.getSelectionModel().getSelectedItem().starter().id());
+            return out;
+        });
+        assertEquals(List.of("[SQL]", "h2", "[Security]", "oauth2-client", "okta", "selected h2"), rows);
+    }
+
+    @Test
     void aChordInTheSearchIsLeftToTheForm() throws Exception {
         FxTestSupport.runOnFx(() -> picker.search.setText("web"));
         KeyEvent chord = key(KeyCode.ENTER, true);
