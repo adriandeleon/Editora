@@ -389,6 +389,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - New HTTP Request follows the tab you're on.
   - **Upgrade offer.** The pom's "Upgrade Spring Boot" offer shows even without an XML language server installed.
   - **The sample** in `samples/spring-boot` runs: its deliberate mistakes moved to an inactive `broken` profile.
+  - **Gutter marks in Java files.** A leaf marks each bean, and a click lists where it is injected and what it injects. A globe marks each request mapping, and a click adds an HTTP Client request for it.
+  - **No "0 references" on Spring's entry points.** jdtls's lens is hidden on `main`, request-mapping, `@Bean`, `@EventListener` and `@Scheduled` methods, and on stereotype classes.
+  - **Menus and palette.**
+    - The tool window is in the Window menu, and a Tools → Spring Boot submenu holds Add Starters, the conversions, Refresh Structure and Set Initializr URL.
+    - Each conversion is offered only for the file type it converts from.
+    - The palette's New Spring Boot Project reads "Spring Boot: New Project…".
+    - The status bar says "Spring Boot", not the server's jar name.
+  - **Settings → LSP** names Spring Boot, and its card says what the server does and that it needs Java 21 or later.
 
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into

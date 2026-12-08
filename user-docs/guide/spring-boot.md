@@ -183,6 +183,18 @@ A Spring Boot project's `.java` files keep jdtls as their language server (see
   jdtls's in the editor and Problems.
 - **Hover**: what the Spring Boot server says of a symbol follows what jdtls
   says, under a line.
+- **Gutter marks**: a green leaf beside each bean's declaration (a
+  `@Service`, `@Component`, `@Configuration`… class, or a `@Bean` method), and
+  a blue globe beside each request mapping. Hover one for what it is. Click a
+  leaf to pick where the bean is injected or what it injects, and go there;
+  click a globe to add a request for the mapping to the
+  [HTTP Client](/docs/http-client). The marks come from the Spring Boot
+  server's index, so they show once it is running for the project, and follow
+  it as you save. A plugin's mark on the same line shows instead.
+- **No "0 references" on Spring's entry points**: Spring calls the
+  application's `main`, request-mapping, `@Bean`, `@EventListener` and
+  `@Scheduled` methods and its stereotype classes itself, so jdtls's
+  "0 references" over them is hidden. A count above zero still shows.
 
 Everything else (go to definition, references, rename, quick fixes, formatting,
 the Structure outline) stays jdtls's alone. The Spring Boot server's answer to a
@@ -296,7 +308,8 @@ Terminal tab or on a deployment is not connected.
 
 ## The Spring Boot tool window
 
-**Tool Window: Spring Boot** (`tool.springBoot`) shows the project as the Spring
+**Tool Window: Spring Boot** (`tool.springBoot`, also in the **Window** menu)
+shows the project as the Spring
 Boot server sees it. Its button is on the right-hand stripe when the window's
 project is a Spring Boot project (its own `pom.xml` or Gradle build uses Spring
 Boot, or, for a multi-module build, one of its modules' does), and nowhere
@@ -374,11 +387,13 @@ answer can take a minute while the server indexes the project.
 
 ## Converting between .properties and YAML
 
-With an `application.properties` open, **Spring Boot: Convert .properties to
+With an `application.properties` open, **Tools → Spring Boot → Convert
+.properties to YAML**, or **Spring Boot: Convert .properties to
 YAML** (`springBoot.propertiesToYaml`) turns it into `application.yml`, with the
 same settings: the file's text becomes the YAML and the file is renamed. **Spring
 Boot: Convert YAML to .properties** (`springBoot.yamlToProperties`) does the
-reverse. The conversion is the Spring Boot server's, as in VS Code and Eclipse,
+reverse. Each is offered only while a file of the kind it converts from is
+active. The conversion is the Spring Boot server's, as in VS Code and Eclipse,
 and it is one edit: **Undo** takes it back.
 
 - Comments don't survive the conversion. The new file starts with a comment that
