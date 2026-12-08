@@ -308,6 +308,68 @@ class AgentReviewFxTest {
         });
     }
 
+    /**
+     * Closes {@code b}'s tab: out of the open buffers and disposed. (The window also reports it to
+     * {@link AgentReviewCoordinator#onBufferClosed}; the coordinator must not depend on that.)
+     */
+    private void close(EditorBuffer b) throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            host.buffers.remove(b);
+            if (host.active == b) {
+                host.active = null;
+            }
+            overlayRoot.getChildren().clear();
+            b.dispose();
+        });
+        FxTestSupport.drainFx();
+    }
+
+    /** Keep All of the turn summary on {@code file}, then the refresh it triggers. */
+    private void keepAll(Path file) throws Exception {
+        FxTestSupport.runOnFx(() -> review.keepFiles(List.of(file)));
+        FxTestSupport.drainFx();
+        FxTestSupport.drainFx();
+    }
+
+    @Test
+    void aClosedBufferIsNoLongerCountedAfterKeepAll() throws Exception {
+        // AGENTUI-1: save, close the tab, Keep All: the status bar kept saying "1 file with agent changes to review".
+        EditorBuffer b = agentEdited("Pricing.java", "a\n", "A\n");
+        Path file = b.getPath();
+        FxTestSupport.runOnFx(() -> assertEquals(java.util.Set.of(file), review.pendingFiles()));
+        close(b);
+        keepAll(file);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(java.util.Set.of(), review.pendingFiles(), "nothing left to review");
+            assertEquals(java.util.Set.of(), published.get(published.size() - 1), "the status bar clears");
+            assertFalse(review.tracks(b), "the closed buffer is not followed any more");
+        });
+    }
+
+    @Test
+    void aClosedBufferIsNotKeptAlive() throws Exception {
+        // AGENTUI-1: the settle action held the buffer, the WeakHashMap's key, so no closed buffer was ever freed.
+        java.lang.ref.ReferenceQueue<EditorBuffer> queue = new java.lang.ref.ReferenceQueue<>();
+        java.lang.ref.WeakReference<EditorBuffer> ref = closedAgentBuffer(queue);
+        // GC pressure until the reference is enqueued, waking as soon as it is (as BufferReleasedOnCloseFxTest).
+        for (int attempt = 0; attempt < 40 && ref.get() != null; attempt++) {
+            FxTestSupport.drainFx(); // a pending event can hold the last edge
+            System.gc();
+            queue.remove(150);
+        }
+        assertNull(ref.get(), "the closed buffer is garbage");
+    }
+
+    private java.lang.ref.WeakReference<EditorBuffer> closedAgentBuffer(
+            java.lang.ref.ReferenceQueue<EditorBuffer> queue) throws Exception {
+        EditorBuffer b = agentEdited("Leak.java", "a\n", "A\n");
+        close(b);
+        overlayRoot = null;
+        keepAll(b.getPath());
+        FxTestSupport.runOnFx(flips::clear); // the test's own record of redrawn tabs
+        return new java.lang.ref.WeakReference<>(b, queue);
+    }
+
     @Test
     void theTabHeaderAndTheStatusBarShowThem() throws Exception {
         EditorBuffer b = agentEdited("H.java", "a\n", "A\n");

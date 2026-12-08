@@ -339,6 +339,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Agent changes to review clear after you close the file.** A file the agent changed, saved and closed, then
+  kept with **Keep All**, no longer stays in the status bar's "1 file with agent changes to review", and a closed
+  tab's editor is no longer held in memory for the rest of the session.
+
+- **The turn summary fits a docked AI Agent panel.** In a narrow panel, **Keep All**, **Save All**, **Review** and
+  **Undo** move to a row of their own under the file count instead of shrinking to "Kee… Sav… Re… U…".
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).
