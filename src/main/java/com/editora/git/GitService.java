@@ -1322,6 +1322,57 @@ public final class GitService {
     }
 
     /**
+     * The commits an interactive rebase can start from: up to {@code max} of the branch's, newest first, following
+     * first parents only and stopping at the newest merge (which, with every commit behind it, interactive rebase here
+     * does not rewrite: {@link #rebaseRange} refuses a range holding one). Parsed by the pure {@link #linearTip}. Posts
+     * on the FX thread.
+     */
+    public void rebaseCandidates(Path root, int max, Consumer<List<Commit>> onResult) {
+        submit(exec, () -> {
+            List<Commit> commits = List.of();
+            if (gitAvailable(root) && root != null) {
+                ProcessRunner.Result r = git(
+                        root,
+                        QUICK,
+                        "log",
+                        "--first-parent",
+                        "--no-color",
+                        "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%P%x1f%s",
+                        "--date=short",
+                        "-n",
+                        String.valueOf(max));
+                if (r.ok()) {
+                    commits = linearTip(r.out());
+                }
+            }
+            List<Commit> posted = commits;
+            Platform.runLater(() -> onResult.accept(posted));
+        });
+    }
+
+    /**
+     * The commits of {@code git log --first-parent --pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%P%x1f%s}, newest first,
+     * up to the first merge (more than one parent), which is left out. Pure.
+     */
+    static List<Commit> linearTip(String out) {
+        List<Commit> commits = new ArrayList<>();
+        for (String line : out.split("\n")) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String[] f = line.split(String.valueOf(GitLog.SEPARATOR), 6);
+            if (f.length < 6) {
+                continue;
+            }
+            if (f[4].strip().contains(" ")) {
+                break; // a merge: neither it nor anything behind it can be rewritten here
+            }
+            commits.add(new Commit(f[0].strip(), f[1].strip(), f[5], f[2], f[3].strip()));
+        }
+        return commits;
+    }
+
+    /**
      * How often each file and folder below {@code root} changed in the last {@link GitRecentChanges#DAYS} days (the
      * Project Map's "Show recent changes"): one streamed {@code git log -M --name-status}, capped as
      * {@link GitRecentChanges} says, on a lane of its own so a long read never delays status or the Git Log. Kept per
@@ -1987,12 +2038,19 @@ public final class GitService {
      * What an interactive rebase from {@code fromHash} (it included) would rewrite: the commits from it to {@code
      * HEAD}, oldest first, and the base to rebase onto ({@code fromHash}'s parent; null when it is the root commit).
      * {@code problem} is a {@code status.git.rebasePlan.*} key when it cannot run: not a commit of the current
-     * branch, a merge in the range, nothing to rebase. Posts on the FX thread.
+     * branch, a merge in the range, nothing to rebase. {@code pushed} is how many of the commits, oldest first, the
+     * branch's upstream already has: rewriting them rewrites history others may have. Posts on the FX thread.
      */
     public record RebaseRange(
             @Nullable String base,
             List<RebasePlan.Commit> commits,
-            @Nullable String problem) {}
+            @Nullable String problem,
+            int pushed) {
+
+        public RebaseRange(@Nullable String base, List<RebasePlan.Commit> commits, @Nullable String problem) {
+            this(base, commits, problem, 0);
+        }
+    }
 
     public void rebaseRange(Path root, String fromHash, Consumer<RebaseRange> onResult) {
         submit(historyExec, () -> {
@@ -2023,7 +2081,26 @@ public final class GitService {
         ProcessRunner.Result log =
                 git(root, HISTORY_SEARCH, RebasePlan.logArgs(base).toArray(String[]::new));
         List<RebasePlan.Commit> commits = log.ok() ? RebasePlan.parseLog(log.out()) : List.of();
-        return new RebaseRange(base, commits, commits.isEmpty() ? "nothingToRebase" : null);
+        if (commits.isEmpty()) {
+            return new RebaseRange(base, commits, "nothingToRebase");
+        }
+        // The commits not on the upstream; none (no upstream) or a failure: say nothing of pushed commits.
+        List<String> notPushed = new ArrayList<>(List.of("rev-list", "--count", "--end-of-options", "HEAD"));
+        if (base != null) {
+            notPushed.add("^" + base);
+        }
+        notPushed.add("^@{upstream}");
+        ProcessRunner.Result unpushed = git(root, QUICK, notPushed.toArray(String[]::new));
+        int pushed = 0;
+        if (unpushed.ok()) {
+            try {
+                pushed = Math.max(
+                        0, commits.size() - Integer.parseInt(unpushed.out().strip()));
+            } catch (NumberFormatException e) {
+                pushed = 0;
+            }
+        }
+        return new RebaseRange(base, commits, null, pushed);
     }
 
     /**

@@ -984,6 +984,11 @@ public final class GitHubService {
         return cli.jobLogOnlyOnceRunEnds();
     }
 
+    /** Whether an artifact is saved where the client runs ({@link ForgeCli#artifactSavedWhereClientRuns}). */
+    public boolean artifactSavedWhereClientRuns() {
+        return cli.artifactSavedWhereClientRuns();
+    }
+
     /** Lists run {@code id}'s jobs ({@code gh run view <id> --json jobs}). */
     public ProcessRunner.Cancellation runJobs(Path dir, long id, Consumer<JobsResult> onResult) {
         return read(null, cancel -> cli.runJobs(calls(dir, cancel), id), onResult);

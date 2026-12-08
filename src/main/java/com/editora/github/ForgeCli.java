@@ -152,6 +152,15 @@ public interface ForgeCli {
         return false;
     }
 
+    /**
+     * Whether {@link #downloadArtifact} has the client write the files itself ({@code gh run download -D}): they land
+     * where the client runs, which in a remote project is the remote host, not this machine. GitLab's archive is
+     * streamed back and unpacked here.
+     */
+    default boolean artifactSavedWhereClientRuns() {
+        return false;
+    }
+
     /** The jobs of run {@code id}. */
     default GitHubService.JobsResult runJobs(Calls c, long id) {
         return new GitHubService.JobsResult(false, List.of(), UNSUPPORTED);

@@ -63,10 +63,21 @@ final class InteractiveRebaseDialog {
     final ComboBox<Action> action = new ComboBox<>(FXCollections.observableArrayList(Action.values()));
     final TextArea message = new TextArea();
     private final Label problem = new Label();
+    /** Above the list when some of the commits are already pushed (empty, and not shown, otherwise). */
+    final Label pushedWarning = new Label();
+
     private final BooleanProperty runnable = new SimpleBooleanProperty(true);
     private final VBox body;
 
     InteractiveRebaseDialog(List<Commit> commits) {
+        this(commits, 0);
+    }
+
+    /**
+     * The form for {@code commits}, of which the first {@code pushed} are already on the branch's upstream: the form
+     * says so above the list, as rewriting them needs a force-push and rewrites what others may have.
+     */
+    InteractiveRebaseDialog(List<Commit> commits, int pushed) {
         this.original = List.copyOf(commits);
         commits.forEach(c -> rows.add(new Row(c)));
         list.setCellFactory(v -> new ListCell<>() {
@@ -164,6 +175,12 @@ final class InteractiveRebaseDialog {
         VBox.setVgrow(list, Priority.ALWAYS);
         body = UiZoom.spacing(
                 new VBox(hint, list, controls, new Label(tr("dialog.rebase.message")), message, problem), 6);
+        if (pushed > 0) {
+            pushedWarning.setText(tr("dialog.rebase.pushed", pushed));
+            pushedWarning.getStyleClass().add("rebase-pushed-warning");
+            pushedWarning.setWrapText(true);
+            body.getChildren().add(1, pushedWarning);
+        }
         UiZoom.prefWidth(body, 640);
         body.getStyleClass().add("rebase-dialog");
         list.getSelectionModel().select(0);

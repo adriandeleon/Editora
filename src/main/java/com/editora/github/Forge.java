@@ -109,6 +109,11 @@ public enum Forge {
         return this == GITLAB ? GlDiscussions.INSTANCE : PrThreads.REVIEW;
     }
 
+    /** How the forge writes a pull request's number: {@code #12} on GitHub, {@code !12} (a merge request) on GitLab. */
+    public String numberMark() {
+        return this == GITLAB ? "!" : "#";
+    }
+
     /** Whether the forge keeps a per-user "viewed" mark on each file of a pull request (GitHub does, GitLab not). */
     public boolean supportsViewedFiles() {
         return this == GITHUB;

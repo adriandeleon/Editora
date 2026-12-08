@@ -947,7 +947,8 @@ public final class StatusBar extends HBox {
     private void showChecks(int prNumber, ChecksParser.@Nullable ChecksSummary summary, Forge forge) {
         githubChecksSummary = summary == null || summary.overall() == ChecksParser.Overall.NONE ? null : summary;
         if (summary != null && githubChecksSummary != null) {
-            githubChecks.setText(checksText(prNumber, githubChecksSummary, tr("statusbar.checks")));
+            githubChecks.setText(checksText(prNumber, githubChecksSummary, tr("statusbar.checks"), forge));
+            githubChecks.setAccessibleHelp(forge.tr("statusbar.tip.githubChecks")); // GitLab's words for GitLab
             ControlNames.tip(
                     githubChecks,
                     forge.tr(
@@ -965,6 +966,11 @@ public final class StatusBar extends HBox {
      * {@code ○ #12 Checks 5/9} (how many of the checks that will run have finished). Pure.
      */
     static String checksText(int prNumber, ChecksParser.ChecksSummary summary, String word) {
+        return checksText(prNumber, summary, word, Forge.GITHUB);
+    }
+
+    /** {@link #checksText(int, ChecksParser.ChecksSummary, String)}, the number written as {@code forge} writes it. */
+    static String checksText(int prNumber, ChecksParser.ChecksSummary summary, String word, Forge forge) {
         String glyph = switch (summary.overall()) {
             case PASS -> "✓"; // ✓
             case FAIL -> "✗"; // ✗
@@ -973,7 +979,7 @@ public final class StatusBar extends HBox {
         };
         StringBuilder text = new StringBuilder(glyph);
         if (prNumber > 0) {
-            text.append(" #").append(prNumber);
+            text.append(' ').append(forge.numberMark()).append(prNumber);
         }
         text.append(' ').append(word);
         if (summary.fail() > 0) {

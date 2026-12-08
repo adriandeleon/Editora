@@ -670,12 +670,13 @@ final class GlabCli implements ForgeCli {
 
     /**
      * GitLab refuses a token without the {@code api} (or, to read, {@code read_api}) scope with 403 and
-     * {@code insufficient_scope}.
+     * {@code insufficient_scope}. Any other 403 (a project the user cannot see, a blocked account) is not a missing
+     * scope: signing in again would not help.
      */
     @Override
     public boolean notificationScopeMissing(@Nullable String error) {
         String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
-        return e.contains("insufficient_scope") || e.contains("insufficient scope") || e.contains("403");
+        return e.contains("insufficient_scope") || e.contains("insufficient scope");
     }
 
     /** A glab token is given its scopes when it is made: signing in again is how to change them. */

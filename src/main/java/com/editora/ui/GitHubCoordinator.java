@@ -733,7 +733,7 @@ final class GitHubCoordinator {
         GitLeaveDetachedHead.thenMove(
                 git,
                 root,
-                "#" + number,
+                forge.numberMark() + number,
                 () -> git.aroundWorkingTreeMutation(
                         root,
                         done -> {
@@ -1567,6 +1567,11 @@ final class GitHubCoordinator {
             host.setStatus(tr("status.runJobs.artifactExpired", artifact.name()));
             return;
         }
+        if (service.artifactSavedWhereClientRuns() && isRemote.test(dir)) {
+            // gh would write the files on the remote host, at a path chosen on this machine (GIT-6)
+            host.setStatus(tr("status.runJobs.artifactRemote", artifact.name()));
+            return;
+        }
         javafx.stage.DirectoryChooser chooser = new javafx.stage.DirectoryChooser();
         chooser.setTitle(tr("runJobs.artifact.chooseFolder", artifact.name()));
         ChooserStart.set(chooser, dir);
@@ -1591,6 +1596,9 @@ final class GitHubCoordinator {
      * the dialog.
      */
     java.util.function.@Nullable Function<javafx.stage.DirectoryChooser, java.io.@Nullable File> chooseArtifactFolder;
+
+    /** Whether a folder is on a remote host (SSH, WSL, a container). TEST SEAM: a test makes a local one remote. */
+    java.util.function.Predicate<Path> isRemote = Vfs::isRemote;
 
     /** The folder an artifact is unpacked into: its name, with what no file system takes in a name replaced. Pure. */
     static String artifactFolder(String name) {
@@ -2630,9 +2638,11 @@ final class GitHubCoordinator {
                     title,
                     tr("github.picker.prPrompt"),
                     page::items,
-                    pr -> "#" + pr.number() + "  " + pr.title() + (pr.draft() ? "  " + tr("github.draft") : ""),
+                    pr -> forge.numberMark() + pr.number() + "  " + pr.title()
+                            + (pr.draft() ? "  " + tr("github.draft") : ""),
                     pr -> pr.authorLogin() + " · " + pr.headRefName(),
-                    pr -> "#" + pr.number() + " " + pr.title() + " " + pr.authorLogin() + " " + pr.headRefName(),
+                    pr -> forge.numberMark() + pr.number() + " " + pr.title() + " " + pr.authorLogin() + " "
+                            + pr.headRefName(),
                     onPick);
             picker.setOverlayHost(host.overlayHost());
             picker.show(host.window());

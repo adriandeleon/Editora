@@ -664,6 +664,11 @@
     -fx-text-fill: -state-red-emphasis;
 }
 
+/* Interactive Rebase: the commits to rewrite are already pushed. */
+.rebase-dialog .rebase-pushed-warning {
+    -fx-text-fill: -state-amber;
+}
+
 .rebase-dialog .rebase-hash {
     -fx-font-family: "JetBrains Mono", "monospace";
 }

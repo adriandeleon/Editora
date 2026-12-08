@@ -563,6 +563,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Live Collab: a guest knows who is there as soon as they join.** The host's list of who is in the session
   could reach a guest before their side was ready and be lost, so the Live Collab window showed nobody and **Follow**
   stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.
+- **Interactive rebase is refused up front when its plan is too long for one command line.** The size was measured
+  before the shell quoting and against Linux's limit only, so a large plan failed to start (on Windows, with
+  error 206) instead of saying it was too long.
+- **GitHub Download Artifacts no longer "succeeds" in a remote project.** `gh` ran on the remote host and saved the
+  files there, at a path chosen on this computer, then said they were downloaded here. It now says it isn't
+  available in a remote project yet.
+- **GitLab merge requests are written `!12`, and the checks segment's screen-reader help says "Merge request
+  pipeline".** They were written `#12` and the help said "Pull request checks".
+- **A GitLab To-Do List refusal other than a missing token scope is shown as GitLab gives it.** Any 403 (a project
+  you can't see, a blocked account) said to sign in again with an `api`-scoped token.
+- **The Interactive Rebase form says when commits are already pushed.** It lists how many of them the upstream has,
+  since rewriting them needs a force-push.
+- **Git: Interactive Rebase… offers only commits it can rewrite.** Merges and the commits behind them were listed,
+  then refused once picked.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **Project Map: the selected row keeps its TODO dot and coverage stripe.** On the focused selection both were drawn

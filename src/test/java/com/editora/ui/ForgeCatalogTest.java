@@ -77,4 +77,31 @@ class ForgeCatalogTest {
         }
         assertEquals(List.of(), wrong);
     }
+
+    /**
+     * Regression (GIT-7): GitLab writes a merge request's number {@code !12} ({@code #12} is an issue). Every GitLab
+     * text, in every catalog, names a merge request that way. A {@code #} after a digit is a choice format's, not a
+     * number's.
+     */
+    @Test
+    void gitlabTextsWriteAMergeRequestsNumberWithABang() throws IOException {
+        Pattern hashNumber = Pattern.compile("(?<![0-9<])#\\{");
+        List<String> wrong = new ArrayList<>();
+        try (var catalogs = Files.list(Path.of("src/main/resources/com/editora/i18n"))) {
+            for (Path catalog : catalogs.sorted().toList()) {
+                if (!catalog.getFileName().toString().startsWith("messages")) {
+                    continue;
+                }
+                for (String line : Files.readAllLines(catalog)) {
+                    int eq = line.indexOf('=');
+                    if (eq > 0
+                            && (line.startsWith("gitlab.") || line.startsWith("status.gitlab."))
+                            && hashNumber.matcher(line.substring(eq + 1)).find()) {
+                        wrong.add(catalog.getFileName() + ": " + line);
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), wrong);
+    }
 }
