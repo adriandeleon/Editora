@@ -304,7 +304,7 @@ class MenuBarModelTest {
 
     /**
      * The Help menu's rows run in Pauta's order: Command Palette, Documentation, the keyboard reference, Welcome
-     * Page, Check for Updates, Message Log, Debug Log, Report a Problem, Pauta Conformance, About. Simple mode
+     * Page, Check for Updates, Update Editora, Message Log, Debug Log, Report a Problem, Pauta Conformance, About. Simple mode
      * keeps the palette, the documentation, the Welcome page and About. The Welcome page is a row of Help, so
      * it is not one of View any more.
      */
@@ -318,6 +318,7 @@ class MenuBarModelTest {
                         "help.keyboardShortcuts",
                         "view.welcome",
                         "help.checkForUpdates",
+                        "help.updateEditora", // PLAT-4: the update panel is a row of Help, not only the palette's
                         "view.messageLog",
                         "view.debugLog",
                         "help.reportProblem",

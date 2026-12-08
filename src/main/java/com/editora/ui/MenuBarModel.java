@@ -930,6 +930,7 @@ final class MenuBarModel {
                                 "help.keyboardShortcuts",
                                 "view.welcome",
                                 "help.checkForUpdates",
+                                "help.updateEditora",
                                 "view.messageLog",
                                 "view.debugLog",
                                 "help.reportProblem",

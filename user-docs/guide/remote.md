@@ -474,6 +474,7 @@ project's tools run on this machine, as for any local folder.
 | [Run, builds and tests](/docs/run-debug#running-in-a-container-or-wsl) | Run on a file, a main class, run configurations, with output, input and Stop as locally; and Maven, Gradle, npm, Cargo and Go builds and test runs, with output and Stop (the Output console takes no input). Java is the container's own. |
 | [Language servers](/docs/lsp#language-servers-in-a-container-or-wsl) | Each server runs in the container, the one its `PATH` finds. Java's jdtls keeps its index in the container. In a folder you have not trusted, servers that load the project's build wait, as locally ([details](/docs/lsp#servers-that-load-a-projects-build)). |
 | [Debugging](/docs/debugging-adapters#debugging-in-a-container-or-wsl) | Python (debugpy), JavaScript (vscode-js-debug) and Java (java-debug in the container's jdtls), as on an SSH host. |
+| [External tools](/docs/external-tools#running) | Each tool, with the container's paths in its macros. |
 
 The tools are the ones the container's `PATH` finds; the per-host tool commands
 under **Settings → Remote → This Host** belong to saved SSH sites. Settings that

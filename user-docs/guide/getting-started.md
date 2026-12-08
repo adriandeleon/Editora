@@ -211,8 +211,9 @@ Use the name of the file you downloaded; the command is the same for the
 
 Editora checks for a newer release at most once a day, and the status bar then
 shows **Update: X.Y.Z**. Click it, or **Update available** in About, or run
-**Update Editora** (`help.updateEditora`) from the palette, to see the release notes and how to
-update this copy of Editora. Editora tells how it was installed (Homebrew, the
+**Help → Update Editora** (`help.updateEditora`), to see the release notes and how to
+update this copy of Editora. **Help → Check for Updates** asks at once, and opens
+the same panel when it finds a newer release. Editora tells how it was installed (Homebrew, the
 `.dmg`, the `.msi`, the apt repository, a `.deb`, an `.rpm`, the AppImage, a
 tarball or a jar) and shows the matching row of the table below:
 

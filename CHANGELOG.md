@@ -540,6 +540,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
   server stays up.
+- **A Rust file in a nested workspace gets that workspace's server.** The nearest `Cargo.toml` with a
+  `[workspace]` table is the root, as Cargo picks it, so cargo-fuzz's `fuzz/` crate is no longer served from the
+  outer workspace.
+- **Help → Check for Updates opens the update panel when it finds a newer release**, and **Update Editora** is a
+  row of the Help menu.
+- **Update Editora opens at once for a release an earlier launch found.** Its notes fill in when they arrive;
+  offline, the panel used to appear only when the check timed out.
+- **A focused default button is readable in the dark themes.** Its label was dark on a dark fill (2.6:1 in Editora
+  Dark); it is light now, in Editora Dark and the eight bundled themes that did the same.
 - **Two quick Default JDK changes no longer leave the Java server on the older one.**
 - **A changed language server command is no longer reported as found from a probe of the old command.**
 - **Trusting a folder while its Java server is still starting now restarts it with the build loaded.**

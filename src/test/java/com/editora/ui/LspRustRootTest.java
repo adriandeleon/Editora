@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * A Rust file's server root in a project window (LSP/DAP review 2026-12-06, M7): rust-analyzer looks for a
  * {@code Cargo.toml} only in its root and one folder down, so a crate nested deeper is served from its own folder,
- * or from the outermost workspace that holds it.
+ * or from the nearest workspace that holds it, as Cargo picks it.
  */
 class LspRustRootTest {
 
@@ -38,7 +38,7 @@ class LspRustRootTest {
     }
 
     @Test
-    void theOutermostWorkspaceHoldsItsMembers() throws Exception {
+    void theWorkspaceHoldsItsMembers() throws Exception {
         write(project.resolve("rust/Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n");
         write(project.resolve("rust/crates/core/Cargo.toml"), "[package]\nname = \"core\"\n");
         write(project.resolve("rust/crates/cli/Cargo.toml"), "[package]\nname = \"cli\"\n");
@@ -81,6 +81,25 @@ class LspRustRootTest {
 
         assertEquals(project.resolve("ws"), LspCoordinator.diskRoot(new LspRootMemo.Key(null, a, "rust", null), ""));
         assertEquals(project.resolve("ws"), LspCoordinator.diskRoot(new LspRootMemo.Key(null, b, "rust", null), ""));
+    }
+
+    /** PLAT-2: cargo-fuzz's {@code fuzz/} declares its own {@code [workspace]}; Cargo takes the nearest one. */
+    @Test
+    void aNestedWorkspaceIsItsOwnRootNotTheOuterOne() throws Exception {
+        write(project.resolve("repo/Cargo.toml"), "[workspace]\nmembers = [\"core\"]\nexclude = [\"fuzz\"]\n");
+        write(project.resolve("repo/core/Cargo.toml"), "[package]\nname = \"core\"\n");
+        write(
+                project.resolve("repo/fuzz/Cargo.toml"),
+                "[package]\nname = \"core-fuzz\"\n\n[workspace]\nmembers = [\".\"]\n");
+        Path target = write(project.resolve("repo/fuzz/fuzz_targets/x.rs"), "\n");
+        Path core = write(project.resolve("repo/core/src/lib.rs"), "\n");
+
+        assertEquals(
+                project.resolve("repo/fuzz"),
+                LspCoordinator.diskRoot(new LspRootMemo.Key(null, target, "rust", null), ""),
+                "a loose fuzz target: its own workspace");
+        assertEquals(project.resolve("repo/fuzz"), root(target), "in a project window too");
+        assertEquals(project.resolve("repo"), root(core), "the outer workspace still holds its members");
     }
 
     @Test
