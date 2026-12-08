@@ -339,6 +339,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Emmet on Tab expands the whole abbreviation.** `ul>li`, `ul.nav>li.item*3>a` and `.card>h2+p` expanded only
+  their last element's HTML snippet (`ul><li></li>`); the whole abbreviation now expands, and a snippet trigger typed
+  on its own (`a`) is still the snippet. Tab no longer turns a hyphenated word (`self-contained`) into an element, and
+  in an HTML template (`.njk`, `.ejs`, `.hbs`) it no longer expands HTML in a `<script>`, a `<style>`, inside a tag or
+  inside a template tag.
+
+- **Saving your languages keeps a picked language.** Saving `languages.json` or `language-servers.json`, or turning a
+  plugin with languages on or off, put every tab whose language you picked in the status bar, or that a shebang
+  chose, back to plain text.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).

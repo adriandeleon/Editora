@@ -11,6 +11,7 @@ import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.Modeline;
 import com.editora.text.Shebang;
+import com.editora.text.UserLanguages;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.jspecify.annotations.Nullable;
 
@@ -31,6 +32,8 @@ final class BufferLanguage {
 
     /** True once the user explicitly picked a language (status bar), so shebang detection won't fight it. */
     private boolean languageUserOverride;
+    /** True while the language came from the text (a shebang, a modeline, an XML sniff), not the file name. */
+    private boolean languageFromContent;
     /** Bumped on every language/grammar change (FX thread only); drops a stale deferred grammar load. */
     long languageGen;
     /** Grammars {@link #applyLanguageDeferred} is still loading (FX thread only); see {@link #settlingForTest}. */
@@ -40,6 +43,7 @@ final class BufferLanguage {
     /** Associates this buffer with a file and selects the grammar and fold language from its extension. */
     void setPath(@Nullable Path path) {
         b.path = path;
+        languageFromContent = false;
         b.banners.writableOnDisk =
                 path == null || path.getFileSystem() != FileSystems.getDefault() ? b.banners.writableOnDisk : null;
         // The full path (not just the basename) so location-based rules resolve — e.g. ~/.ssh/config,
@@ -112,6 +116,7 @@ final class BufferLanguage {
     void setLanguageOverride(String name) {
         String resolved = name == null ? LanguageRegistry.plaintext() : name;
         languageUserOverride = true; // the user's pick wins; don't re-detect a shebang over it
+        languageFromContent = false;
         GrammarRegistry reg = GrammarRegistry.shared();
         IGrammar cached = reg.cachedForLanguageName(resolved);
         applyLanguage(resolved, cached); // bumps languageGen
@@ -127,6 +132,35 @@ final class BufferLanguage {
             });
         }
         b.runGutter.recomputeRun(); // a script picked as Shell (or Python) gets its Run glyph now, not on the next edit
+    }
+    /**
+     * The user's or plugins' languages were read again: a buffer whose file now maps to another language, or that
+     * is in one of the user's (its grammar may have changed), takes its file-name language again. A language the user
+     * picked in the status bar is kept (its grammar read again when it is one of theirs), and so is one the file's
+     * own text chose (a shebang or modeline, an XML sniff) while the file name still maps to plain text (release
+     * review EDIT-2): both used to drop back to plain text whenever {@code languages.json} was saved.
+     */
+    void languagesReloaded() {
+        Path path = b.path;
+        if (path == null) {
+            return;
+        }
+        String lang = b.language;
+        if (languageUserOverride) {
+            if (UserLanguages.byId(lang) != null) {
+                setLanguageOverride(lang); // the same language, its grammar loaded again
+            }
+            return;
+        }
+        String want = LanguageRegistry.forFileName(path.toString());
+        if (want.equals(lang) && UserLanguages.byId(want) == null) {
+            return;
+        }
+        if (languageFromContent && LanguageRegistry.plaintext().equals(want) && UserLanguages.byId(lang) == null) {
+            return; // the shebang still decides; the file name names nothing
+        }
+        setPath(path);
+        maybeApplyShebang(); // a file name that no longer maps to a language falls back to its text
     }
     /** Runs {@code listener} on the FX thread each time the language changes after it is added (a picked
      *  language, a typed or loaded shebang, a Save As to another type): the status bar and LSP follow it. */
@@ -145,6 +179,7 @@ final class BufferLanguage {
                 : LanguageRegistry.sniffedXmlLanguage(b.path, b.language, () -> b.area.getText(0, Math.min(len, 1024)));
         if (sniffed != null && b.path != null) {
             applyLanguageFor(sniffed, "xml".equals(sniffed) ? b.path.toString() : null);
+            languageFromContent = true;
         }
         if (languageUserOverride || !LanguageRegistry.plaintext().equals(b.language)) {
             return; // a real extension or the user's pick already decided the language
@@ -160,6 +195,7 @@ final class BufferLanguage {
         if (lang.equals(b.language)) {
             return;
         }
+        languageFromContent = !LanguageRegistry.plaintext().equals(lang);
         IGrammar cached = GrammarRegistry.shared().cachedForFileName(synthetic);
         if (cached != null) {
             applyLanguage(lang, cached); // grammar already compiled this session — apply instantly

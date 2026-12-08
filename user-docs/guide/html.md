@@ -225,7 +225,7 @@ Type…** (`file.newFileOfType`) → **HTML** starts the same kind of page.
 ## Emmet
 
 Tab after an [Emmet](https://emmet.io) abbreviation expands it, in HTML files
-and HTML templates, wherever no snippet's trigger matches:
+and HTML templates:
 
 | You type | You get |
 | --- | --- |
@@ -243,8 +243,11 @@ implies: `li` in a list, `td` in a row), `#id`, `.class`, `[attr=value]` and
 through them, as in a snippet. Text in braces may hold spaces.
 
 Tab expands only what is clearly an abbreviation: one that uses an operator, or
-names a single HTML element. A plain word such as `hello`, or `file.txt`,
-stays as typed. **Emmet: Expand Abbreviation** (`emmet.expandAbbreviation`)
+names a single HTML element. A plain word such as `hello`, `file.txt` or
+`self-contained` stays as typed, and so does anything in a `<script>`, a
+`<style>`, inside a tag or inside a template tag (`{{ … }}`, `{% … %}`). When a
+snippet's trigger ends an abbreviation (`ul>li`), the whole abbreviation
+expands; a trigger typed on its own (`a`) is still the snippet. **Emmet: Expand Abbreviation** (`emmet.expandAbbreviation`)
 expands any abbreviation, a custom element such as `my-card` included. **Expand
 Emmet abbreviations with Tab in HTML** in Settings → Snippets turns the Tab
 expansion off.

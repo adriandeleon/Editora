@@ -49,9 +49,10 @@ public final class Emmet {
 
     /**
      * Whether Tab should expand {@code abbreviation} by itself, in the middle of writing: it is {@code !}, or it parses,
-     * every element it names is an HTML element (or a custom one, with a {@code -}), and it uses an operator or names a
-     * single known element. Prose such as {@code hello} or {@code file.txt} is left alone; the command expands any
-     * abbreviation.
+     * every element it names is an HTML element (or a custom one, with a {@code -}, when the abbreviation uses an
+     * operator), and it uses an operator or names a single known element. Prose such as {@code hello}, {@code
+     * file.txt} or a hyphenated word ({@code self-contained}, a lone custom element such as {@code my-card}: release
+     * review EDIT-3) is left alone; the command expands any abbreviation.
      */
     public static boolean expandsOnTab(String abbreviation) {
         if (abbreviation.equals("!")) {
@@ -63,23 +64,24 @@ public final class Emmet {
         } catch (IllegalArgumentException e) {
             return false;
         }
-        if (!allKnown(root)) {
+        boolean operator = false;
+        for (int i = 0; i < abbreviation.length() && !operator; i++) {
+            operator = ">+^*.#[{(".indexOf(abbreviation.charAt(i)) >= 0;
+        }
+        if (!allKnown(root, operator)) {
             return false;
         }
-        for (int i = 0; i < abbreviation.length(); i++) {
-            if (">+^*.#[{(".indexOf(abbreviation.charAt(i)) >= 0) {
-                return true;
-            }
-        }
-        return root.children.size() == 1 && !root.children.get(0).name.isEmpty();
+        return operator
+                || root.children.size() == 1 && !root.children.get(0).name.isEmpty();
     }
 
-    private static boolean allKnown(Node node) {
+    /** Whether every element under {@code node} is an HTML element, or a custom one when {@code custom}. */
+    private static boolean allKnown(Node node, boolean custom) {
         for (Node child : node.children) {
-            if (!child.name.isEmpty() && !KNOWN.contains(child.name) && child.name.indexOf('-') < 0) {
+            if (!child.name.isEmpty() && !KNOWN.contains(child.name) && !(custom && child.name.indexOf('-') >= 0)) {
                 return false;
             }
-            if (!allKnown(child)) {
+            if (!allKnown(child, custom)) {
                 return false;
             }
         }

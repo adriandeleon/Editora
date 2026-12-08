@@ -174,7 +174,7 @@ public final class HtmlCaretRegion {
      * Whether the end of {@code before} is inside a template tag opened at or after {@code from}: {@code {% … %}},
      * {@code {{ … }}} or {@code <% … %>} (Jinja, Django, Twig, Liquid, Handlebars, ERB, EJS) not yet closed.
      */
-    static boolean inTemplateTag(String before, int from) {
+    public static boolean inTemplateTag(String before, int from) {
         return unclosed(before, from, "{%", "%}")
                 || unclosed(before, from, "{{", "}}")
                 || unclosed(before, from, "<%", "%>");
@@ -198,10 +198,12 @@ public final class HtmlCaretRegion {
     /**
      * The language whose local snippets suit the caret of a {@code language} buffer whose text before the caret is
      * {@code before}: {@code css} in a {@code <style>}, {@code javascript} in a {@code <script>}, none (null) inside
-     * a tag, and {@code language} itself everywhere else — and for every buffer that is not HTML.
+     * a tag, and {@code language} itself everywhere else — and for every buffer that is not HTML or an HTML template.
      */
     public static @Nullable String snippetLanguage(String language, String before) {
-        if (!"html".equals(language)) {
+        if (!"html".equals(language)
+                && !HtmlElements.TEMPLATE_LANGUAGE.equals(language)
+                && !HtmlElements.HANDLEBARS_LANGUAGE.equals(language)) {
             return language;
         }
         return switch (at(before)) {
