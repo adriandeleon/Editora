@@ -68,6 +68,23 @@ class RunMenuLanguageGatesTest {
         return Chrome.disabledReason(id, ALL_ON, c) == null;
     }
 
+    /**
+     * Each Spring Boot conversion is lit only with the file it converts from in front: the palette offered "Convert
+     * YAML to .properties" over an application.properties.
+     */
+    @Test
+    void eachSpringBootConversionNeedsTheFileItConvertsFrom() {
+        assertTrue(lit("springBoot.propertiesToYaml", file("properties", null)));
+        assertFalse(lit("springBoot.yamlToProperties", file("properties", null)));
+        assertTrue(lit("springBoot.yamlToProperties", file("yaml", null)));
+        assertFalse(lit("springBoot.propertiesToYaml", file("yaml", null)));
+        assertFalse(lit("springBoot.propertiesToYaml", file(null, null)), "no file in front: nothing to convert");
+        assertEquals(
+                "palette.disabled.needsLanguageFile",
+                Chrome.disabledReason("springBoot.yamlToProperties", ALL_ON, file("properties", null))
+                        .messageKey());
+    }
+
     @Test
     void debugMainClassNeedsAJavaFile() {
         assertTrue(lit("debug.mainClass", file("java", "java")));

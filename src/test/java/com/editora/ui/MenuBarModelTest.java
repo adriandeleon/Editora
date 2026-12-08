@@ -120,6 +120,35 @@ class MenuBarModelTest {
         }
     }
 
+    /**
+     * The Spring Boot tool window is in Window with the other tool windows, and Add Starters and the two conversions
+     * are in Tools ▸ Spring Boot: they were reachable from the palette only.
+     */
+    @Test
+    void theSpringBootCommandsAreOnTheMenuBar() {
+        List<MenuBarModel.MenuSpec> menus = MenuBarModel.menus(false);
+        List<String> window = menus.stream()
+                .filter(m -> "menubar.window".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow()
+                .entries();
+        assertEquals(window.indexOf("tool.collaboration") + 1, window.indexOf("tool.springBoot"), window.toString());
+        MenuBarModel.MenuSpec tools = menus.stream()
+                .filter(m -> "menubar.tools".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(tools.entries().contains(MenuBarModel.submenu("menubar.tools.springBoot")), tools.toString());
+        List<String> spring = tools.submenus().stream()
+                .filter(m -> "menubar.tools.springBoot".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow()
+                .entries();
+        for (String id :
+                List.of("springBoot.addStarters", "springBoot.propertiesToYaml", "springBoot.yamlToProperties")) {
+            assertTrue(spring.contains(id), id + " is missing from Tools ▸ Spring Boot: " + spring);
+        }
+    }
+
     /** An inline-submenu entry names a submenu of the same menu; one that names none would show nothing. */
     @Test
     void everyInlineSubmenuEntryNamesASubmenu() {

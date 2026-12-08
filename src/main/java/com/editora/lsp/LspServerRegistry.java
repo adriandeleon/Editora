@@ -498,6 +498,16 @@ public final class LspServerRegistry {
     }
 
     /**
+     * As {@link #displayNameFor(String, List)}, for the status bar's LSP segment and the status lines that name a
+     * server by its program: the Spring Boot server is named for what it serves. Its jar's name read "LSP:
+     * spring-boot-language-server" over an {@code application.properties}; Settings and Doctor still show the jar's
+     * name beside its version. Null for a server named by its program's basename. Pure.
+     */
+    public static @Nullable String statusBarNameFor(@Nullable String serverId, @Nullable List<String> argv) {
+        return SpringBootServer.SERVER_ID.equals(serverId) ? "Spring Boot" : displayNameFor(serverId, argv);
+    }
+
+    /**
      * As {@link #displayNameFor(String)} for a server started with {@code argv}: the HTML, CSS and JSON servers are
      * named by their program ({@code vscode-html-language-server}) when the command starts with a generic launcher —
      * {@code node …/htmlServerNodeMain.js}, a wrapper script — whose name would say "node" in the status bar and

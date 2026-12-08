@@ -992,6 +992,17 @@ final class Chrome {
     /** The commands that need a Java, JavaScript or TypeScript file: they set a breakpoint on one of its lambdas. */
     private static final Set<String> NEEDS_LAMBDA_FILE = Set.of("debug.toggleLambdaBreakpoint");
 
+    /** A file language a row needs in front, and how its reason names that file. */
+    private record FileLanguage(String language, String name) {}
+
+    /**
+     * The Spring Boot conversions, by the file each converts from: lit for any file, the palette offered "Convert
+     * YAML to .properties" with a .properties file in front.
+     */
+    private static final Map<String, FileLanguage> NEEDS_FILE_LANGUAGE = Map.of(
+            "springBoot.propertiesToYaml", new FileLanguage("properties", ".properties"),
+            "springBoot.yamlToProperties", new FileLanguage("yaml", "YAML"));
+
     /** The breakpoint rows that act on the caret line of a file a debugger can stop in. */
     private static final Set<String> NEEDS_DEBUGGABLE_FILE = Set.of(
             "debug.toggleBreakpoint",
@@ -1055,6 +1066,12 @@ final class Chrome {
             return LineFunctions.supports(l.bufferLanguage())
                     ? null
                     : DisabledReason.saying("palette.disabled.needsLanguageFile", "Java, JavaScript, TypeScript");
+        }
+        FileLanguage file = NEEDS_FILE_LANGUAGE.get(id);
+        if (file != null) {
+            return file.language().equals(l.bufferLanguage())
+                    ? null
+                    : DisabledReason.saying("palette.disabled.needsLanguageFile", file.name());
         }
         LanguageRow row = LANGUAGE_ROWS.get(id);
         if (row != null && l.known() && !l.uses(row.adapters())) {

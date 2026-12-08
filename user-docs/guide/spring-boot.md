@@ -21,7 +21,7 @@ for its language server, running and debugging (*Debug via Build Tool* runs
 
 ## Creating a Spring Boot project
 
-**File → New Project → New Spring Boot Project…** (or **Spring Boot: New Spring Boot
+**File → New Project → New Spring Boot Project…** (or **Spring Boot: New
 Project…** in the command palette, or **New → Spring Boot Project…** on a folder
 in the project tree) makes a new project with
 [Spring Initializr](https://start.spring.io), the service behind Spring's own

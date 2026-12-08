@@ -107,6 +107,9 @@ class MenuBarFxTest {
         Map<String, String> titles =
                 FxTestSupport.callOnFx(() -> new HashMap<String, String>(FxTestSupport.field(menuBar, "menuTitles")));
         assertEquals("New Maven Project…", titles.get("maven.newProject"));
+        // The palette's "Spring Boot: New Project…" drops its prefix, so the row has a title of its own.
+        assertEquals("New Spring Boot Project…", titles.get("springBoot.newProject"));
+        assertEquals("Spring Boot: New Project…", Messages.tr("command.springBoot.newProject"));
     }
 
     /** The version-control menu is named for the one system it serves. */

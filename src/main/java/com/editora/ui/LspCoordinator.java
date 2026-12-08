@@ -4410,7 +4410,7 @@ final class LspCoordinator {
                 configured == null || configured.isBlank() ? LspServerRegistry.defaultCommandFor(serverId) : configured;
         List<String> toks = ProgramArgs.commandLine(cmd);
         // A program name that says the wrong thing (`java`, lemminx-linux-x86_64, `node`): its own name (C14, A15)
-        String named = LspServerRegistry.displayNameFor(serverId, toks);
+        String named = LspServerRegistry.statusBarNameFor(serverId, toks);
         if (named != null) {
             return named;
         }
