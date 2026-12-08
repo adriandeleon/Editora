@@ -172,6 +172,68 @@ class AgentPermissionFxTest {
         }
     }
 
+    @Test
+    void theStatusLineStopsAskingOnceTheRequestIsAnswered() throws Exception {
+        // AGENTUI-11: "answer in the AI Agent panel" stayed on the status line after Allow and after the turn ended.
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        Host host = new Host();
+        AgentCoordinator coordinator = new AgentCoordinator(host, new Ops());
+        coordinator.permissionClock = clock::get;
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", ALLOW_FIRST);
+            awaitCard(panel);
+            assertEquals(tr("status.agent.permissionWaiting"), FxTestSupport.callOnFx(() -> host.status));
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+            FxTestSupport.runOnFx(() -> coordinator.answerPermission("allow_once"));
+            assertEquals("allow", answer.get(10, TimeUnit.SECONDS));
+            assertNull(FxTestSupport.callOnFx(() -> host.status), "answered: the line is cleared");
+
+            CompletableFuture<String> second = coordinator.requestPermission("Edit another", ALLOW_FIRST);
+            awaitCard(panel);
+            FxTestSupport.runOnFx(() -> panel.setBusy(false)); // the turn ends with it unanswered
+            assertNull(second.get(10, TimeUnit.SECONDS));
+            assertNull(FxTestSupport.callOnFx(() -> host.status));
+        } finally {
+            coordinator.shutdown();
+        }
+    }
+
+    @Test
+    void aRequestsChangeIsReadableInADockAndNotShownTwice() throws Exception {
+        // AGENTUI-9: rows kept the file's indentation and ended in "…", so the change itself was cut off; the pending
+        // edit's card opened the same diff right above the request.
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AgentCoordinator coordinator = coordinator(clock);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            DiffPreview diff = DiffPreview.of(
+                    "/p/Pricing.java",
+                    "class P {\n        double subtotal = price * qty;\n}\n",
+                    "class P {\n        double subtotal = Math.round(price * qty);\n}\n");
+            AcpJson.ToolCall call = new AcpJson.ToolCall(
+                    "edit-1", "Edit Pricing.java", "edit", "pending", List.of(), "", null, List.of(diff), null);
+            FxTestSupport.runOnFx(() -> panel.toolCall(call));
+            assertTrue(FxTestSupport.callOnFx(() -> panel.toolCard("edit-1").expanded()), "a change opens its card");
+            coordinator.requestPermission(new AcpJson.PermissionRequest("Edit Pricing.java", ALLOW_FIRST, call));
+            AgentPermissionCard card = awaitCard(panel);
+            assertFalse(
+                    FxTestSupport.callOnFx(() -> panel.toolCard("edit-1").expanded()),
+                    "the request shows the change: the card above it closes");
+            List<javafx.scene.control.Label> rows =
+                    FxTestSupport.callOnFx(() -> card.lookupAll(".agent-diff-line").stream()
+                            .map(n -> (javafx.scene.control.Label) n)
+                            .filter(l -> l.getStyleClass().contains("added"))
+                            .toList());
+            assertEquals(1, rows.size());
+            assertEquals(
+                    "+ double subtotal = Math.round(price * qty);", rows.get(0).getText(), "no indentation");
+            assertTrue(rows.get(0).isWrapText(), "wrapped, not cut");
+        } finally {
+            coordinator.shutdown();
+        }
+    }
+
     private static VBox transcript(AgentPanel panel) {
         return FxTestSupport.field(panel, "transcriptBox");
     }
@@ -194,10 +256,16 @@ class AgentPermissionFxTest {
 
     private static final class Host extends CoordinatorHostStub {
         final com.editora.config.Settings settings = new com.editora.config.Settings();
+        String status;
 
         @Override
         public com.editora.config.Settings settings() {
             return settings;
+        }
+
+        @Override
+        public void setStatus(String message) {
+            status = message;
         }
     }
 

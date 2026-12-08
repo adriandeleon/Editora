@@ -524,6 +524,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A language server that shares a project between two windows is told of each file change once.** It was told once
   per window, and the Java server reloaded a changed `pom.xml` twice. A server that asks to watch only some files is
   now told only of those.
+- **A second prompt sent during an AI Agent turn no longer replaces the first.** Each waits as a **Next:** chip of its
+  own and they are sent one turn at a time, in order; the first one's attachments used to be lost.
+- **A prompt the AI Agent could not send comes back to the composer.** One sent in a folder you did not trust, or with
+  the agent off, was cleared and lost, with what was attached.
+- **Keep and Undo of an agent change no longer touch the wrong lines.** Pressed just after typing, before the marks
+  caught up, they acted on where the change had been; in a narrowed file, Undo of a change starting above the region
+  replaced the region's first lines. They now check the lines first and ask you to try again, or to widen the file.
+- **The AI Agent panel's buttons are reachable from the keyboard.** Tab reaches **📎 Attach files**, a chip's ×, a
+  reply's **Copy** and a code block's **Insert** and **New Tab**; Backspace in an empty prompt takes the last chip off.
+- **The composer keeps the model and usage readable in a narrow dock.** They move to a row of their own instead of
+  shrinking to nothing, and the placeholder's second line is shown whole.
+- **A change in an AI Agent permission request is readable in a dock.** Its rows leave out the file's common
+  indentation and wrap rather than end in "…", and the same diff is no longer shown open twice above it.
+- **An earlier turn's plan no longer stays pinned over later AI Agent turns,** and the status line stops saying "answer
+  in the AI Agent panel" once the request is answered.
+- **The AI Agent panel streams a reasoning model's thinking with less work,** one update per batch rather than per
+  chunk, and old turn summaries no longer keep every changed file's earlier text in memory: their buttons say when the
+  turn is too old.
 - **A language server Editora can't install now says when it is missing.** Dart's, PowerShell's, or one of your
   own in `language-servers.json`, switched on but not found, showed nothing. Its files now show a banner naming the
   program Editora looked for, with a button to where the command is set; **Not now** works as for Install.

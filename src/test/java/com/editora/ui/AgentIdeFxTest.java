@@ -61,6 +61,11 @@ class AgentIdeFxTest {
             assertEquals(
                     List.of(tr("agent.code.insert"), tr("agent.code.newTab")),
                     actions.stream().map(Button::getText).toList());
+            // AGENTUI-7: Tab reaches them (faded out until then, not invisible, which Tab skips).
+            assertTrue(actions.get(0).isFocusTraversable() && actions.get(0).isVisible());
+            assertEquals(0.0, actions.get(0).getOpacity(), "hidden until the pointer or the keyboard is there");
+            Node copy = transcript(panel).lookup(".agent-copy-button");
+            assertTrue(copy.isFocusTraversable() && copy.isVisible(), "a reply's Copy too");
             actions.get(0).fire();
             actions.get(1).fire();
             assertEquals(

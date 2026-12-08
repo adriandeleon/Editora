@@ -82,4 +82,16 @@ class AgentHunksTest {
         assertEquals(List.of(), AgentHunks.diff("a\r\nb\r\n", "a\nb\n"));
         assertEquals("a\nb\nc", AgentHunks.normalized("a\r\nb\rc"));
     }
+
+    @Test
+    void aHunkHoldsOnlyWhereItsNewLinesStillAre() {
+        // AGENTUI-5, AGENTUI-6: Undo replaced lines without checking they were still the change's.
+        AgentHunks.Hunk h = new AgentHunks.Hunk(1, List.of("b"), 1, List.of("B1", "B2"));
+        org.junit.jupiter.api.Assertions.assertTrue(AgentHunks.holds("a\nB1\nB2\nc\n", 0, h));
+        org.junit.jupiter.api.Assertions.assertFalse(AgentHunks.holds("new\na\nB1\nB2\nc\n", 0, h), "moved");
+        org.junit.jupiter.api.Assertions.assertFalse(AgentHunks.holds("a\nB1\nchanged\nc\n", 0, h), "changed");
+        org.junit.jupiter.api.Assertions.assertTrue(AgentHunks.holds("B1\nB2\nc\n", 1, h), "a region from line 1");
+        org.junit.jupiter.api.Assertions.assertFalse(AgentHunks.holds("B2\nc\n", 2, h), "starts above the region");
+        org.junit.jupiter.api.Assertions.assertFalse(AgentHunks.holds("a\nB1", 0, h), "runs past its end");
+    }
 }

@@ -26,6 +26,34 @@ class AgentChangeSetsTest {
     private final Path b = Path.of("/r/B.java");
 
     @Test
+    void aTurnSummarysButtonLooksTheTurnUpAndSaysWhenItIsGone() {
+        // AGENTUI-13: each summary's buttons held its turn, so every file's text before it stayed alive after the
+        // change sets dropped the turn, outside their budget.
+        AgentChangeSets small = new AgentChangeSets(now::get, 10);
+        small.beginTurn("Editora Agent");
+        small.beforeAgentWrite(a, "0123456789", false);
+        AgentChangeSets.Turn first = small.endTurn();
+        List<AgentChangeSets.Turn> done = new ArrayList<>();
+        int[] gone = new int[1];
+        Runnable undo = AgentCoordinator.turnAction(small, first, done::add, () -> gone[0]++);
+        undo.run();
+        assertEquals(1, done.size(), "kept: the button works on it");
+        assertEquals(first.number(), done.get(0).number());
+
+        small.beginTurn("Editora Agent");
+        small.beforeAgentWrite(b, "abcdefghij", false); // past the budget: the first turn is dropped
+        small.endTurn();
+        assertNull(small.turn(first.number()));
+        undo.run();
+        assertEquals(1, done.size(), "a dropped turn is not acted on");
+        assertEquals(1, gone[0], "it says so");
+
+        List<AgentChangeSets.Turn> plain = new ArrayList<>();
+        AgentCoordinator.turnAction(null, first, plain::add, () -> {}).run();
+        assertEquals(List.of(first), plain, "without change sets, the turn itself");
+    }
+
+    @Test
     void aTurnKeepsEachFileAsItWasBeforeItsFirstWrite() {
         sets.beginTurn("Claude Code");
         sets.beforeAgentWrite(a, "one", false);

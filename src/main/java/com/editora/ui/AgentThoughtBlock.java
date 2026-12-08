@@ -27,6 +27,7 @@ final class AgentThoughtBlock extends VBox {
     private final Label body = new Label();
     private long elapsedNanos = -1;
     private long cut;
+    private int appends;
     private boolean expanded;
     /** Every step is shown (Agent: Show Every Step): the thought shows, whatever its own open state. */
     private boolean detail;
@@ -58,6 +59,7 @@ final class AgentThoughtBlock extends VBox {
             chunk = chunk.substring(0, Math.max(0, room));
         }
         text.append(chunk);
+        appends++;
         if (expanded || detail) {
             body.setText(shownText());
         }
@@ -73,6 +75,11 @@ final class AgentThoughtBlock extends VBox {
 
     boolean finished() {
         return elapsedNanos >= 0;
+    }
+
+    /** How many times text was added (tests: a burst of chunks is added once). */
+    int appends() {
+        return appends;
     }
 
     int chars() {
