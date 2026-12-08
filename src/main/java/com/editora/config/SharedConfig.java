@@ -1519,6 +1519,33 @@ public class SharedConfig {
         writeStore(getMacrosFile(), macroStore, ConfigSchema.MACROS);
     }
 
+    // --- the ADE window (docs/ade-launch.md) ---
+
+    /** {@code ade-state.json}: the ADE window's size, place and layout. */
+    public Path getAdeStateFile() {
+        return configDir.resolve("ade-state.json");
+    }
+
+    /**
+     * Reads the ADE window's state on a thread of its own (PERF-01, Pauta 6.2.0): what was saved, clamped
+     * ({@link AdeWindowState#sanitize}), or the defaults when nothing was. Only the ADE window asks, so an IDE-only
+     * launch never reads the file.
+     */
+    public CompletableFuture<AdeWindowState> readAdeStateAsync() {
+        return CompletableFuture.supplyAsync(this::readAdeState, BlockingTasks.named("ade-state-read"));
+    }
+
+    /** As {@link #readAdeStateAsync}, on the calling thread: never the FX thread. */
+    public AdeWindowState readAdeState() {
+        AdeWindowState state = read(getAdeStateFile(), new AdeWindowState(), ConfigSchema.ADE_STATE);
+        return (state == null ? new AdeWindowState() : state).sanitize();
+    }
+
+    /** Queues {@code state} for {@code ade-state.json}, written atomically by the config writer (SET-22). */
+    public void saveAdeState(AdeWindowState state) {
+        writeStore(getAdeStateFile(), state.sanitize(), ConfigSchema.ADE_STATE);
+    }
+
     // --- abbreviations (app-global) ---
 
     public List<Abbreviation> getAbbreviations() {

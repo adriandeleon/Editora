@@ -1,4 +1,5 @@
 {
+  "C-M-a": "window.openAde",
   "C-n": "file.new",
   "C-o": "file.open",
   "C-s": "file.save",

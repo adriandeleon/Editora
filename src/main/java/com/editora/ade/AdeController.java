@@ -1,0 +1,432 @@
+package com.editora.ade;
+
+import java.nio.file.Path;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
+import com.editora.config.AdeWindowState;
+import com.editora.config.SharedConfig;
+import com.editora.editor.MenuChords;
+import com.editora.editor.MenuTitles;
+import com.editora.editor.UiZoom;
+import com.editora.ui.Themes;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * One ADE window (docs/ade-plan.md, M3): the three-column skeleton of docs/ade-ui-design.md — the sessions sidebar,
+ * the transcript and one side pane — under a header bar with the menu, the window's title, an Alpha pill and Show
+ * IDE window, over a status bar whose left side is the echo area. The columns hold placeholders until the agent
+ * session service (M1b) and the panes (M4) land.
+ *
+ * <p>The window has its own command registry and key dispatcher over the app's one keymap, so the IDE's chords
+ * mean the same here. Its size, place and column widths are kept in {@code ade-state.json}
+ * ({@link AdeWindowState}), read off the FX thread before the window is built and written when it closes or the
+ * app quits. The window does not decide when the app quits: {@link Host#closed} tells the window manager, which
+ * quits when no window of either kind is left (docs/ade-launch.md).
+ */
+public final class AdeController {
+
+    private static final Logger LOG = Logger.getLogger(AdeController.class.getName());
+
+    /** What the ADE window asks of the app around it: the IDE, the quit, and its own lifecycle. */
+    public interface Host {
+        /** Shows an IDE window: the one on {@code project} when given, else the one used last (or a new one). */
+        void showIde(@Nullable Path project);
+
+        /** Quits the app, asking about every IDE window's unsaved files as the IDE's own Quit does. */
+        void quit();
+
+        /** The window is on screen (its first frame is queued). */
+        void shown(AdeController window);
+
+        /** The window was closed by the user; it has saved its state already. */
+        void closed(AdeController window);
+    }
+
+    /** Command ids of the window's own commands; their titles are {@code command.<id>} in the catalogs. */
+    public static final String SHOW_IDE = "ade.showIde";
+
+    public static final String CLOSE_WINDOW = "ade.closeWindow";
+    /** The IDE's Open ADE; its chord flips between the two windows, so here it shows the IDE. */
+    public static final String OPEN_ADE = "window.openAde";
+
+    public static final String QUIT = "app.quit";
+
+    private final Host host;
+    private final SharedConfig shared;
+    private final KeymapManager keymap;
+    private final Stage stage;
+    private final Consumer<Stage> decorate;
+    private @Nullable Path project;
+
+    private final CommandRegistry registry = new CommandRegistry();
+    private final Label echo = new Label();
+    private final Label projectLabel = new Label();
+    private @Nullable SplitPane columns;
+    private @Nullable Region sidebar;
+    private @Nullable Region sidePane;
+    /** The state the window was built from; what is not measured from the window is written back as read. */
+    private AdeWindowState state = new AdeWindowState();
+
+    private boolean built;
+    private boolean closed;
+
+    private AdeController(
+            Host host,
+            SharedConfig shared,
+            KeymapManager keymap,
+            Stage stage,
+            @Nullable Path project,
+            Consumer<Stage> decorate) {
+        this.host = host;
+        this.shared = shared;
+        this.keymap = keymap;
+        this.stage = stage;
+        this.project = project;
+        this.decorate = decorate;
+    }
+
+    /**
+     * Opens an ADE window on {@code stage}: its saved state is read on a thread of its own and the window is built
+     * and shown on the FX thread when it lands. {@code project} (may be {@code null}) is the folder it opens on;
+     * {@code decorate} gives the stage the app's icons.
+     */
+    public static AdeController open(
+            Host host,
+            SharedConfig shared,
+            KeymapManager keymap,
+            Stage stage,
+            @Nullable Path project,
+            Consumer<Stage> decorate) {
+        AdeController window = new AdeController(host, shared, keymap, stage, project, decorate);
+        shared.readAdeStateAsync()
+                .whenComplete((read, failure) -> Platform.runLater(() -> {
+                    if (failure != null) {
+                        LOG.log(Level.WARNING, "Could not read the ADE window's state; using the defaults", failure);
+                    }
+                    window.build(read != null ? read : new AdeWindowState());
+                }));
+        return window;
+    }
+
+    /** The window's stage. */
+    public Stage stage() {
+        return stage;
+    }
+
+    /** The folder the window was opened on, or {@code null}. */
+    public @Nullable Path project() {
+        return project;
+    }
+
+    /** Whether the window has been built and shown (its state was read). */
+    public boolean isBuilt() {
+        return built;
+    }
+
+    /** Whether the window was closed (by the user, its Close command, or a quit). */
+    public boolean isClosed() {
+        return closed;
+    }
+
+    /** The window's command registry: its menu rows and chords run through it. */
+    public CommandRegistry registry() {
+        return registry;
+    }
+
+    /**
+     * Brings the window to the front, on {@code project} when one is given (an IDE's Open ADE, a second {@code
+     * editora --ade --project X}). Before it is built, the project is kept for the build.
+     */
+    public void focus(@Nullable Path project) {
+        if (project != null) {
+            this.project = project;
+            showProject();
+        }
+        if (built && !closed) {
+            if (stage.isIconified()) {
+                stage.setIconified(false);
+            }
+            stage.toFront();
+            stage.requestFocus();
+        }
+    }
+
+    private void build(AdeWindowState read) {
+        if (closed || built) {
+            return;
+        }
+        state = read;
+        registerCommands();
+        MenuChords.setChords(keymap::displayChords); // an ADE-only launch has no IDE window to set it
+
+        Region sessions = column("ade-sidebar", tr("ade.sessions"), tr("ade.sessions.empty"), Pos.TOP_LEFT);
+        Region transcript =
+                column("ade-transcript", tr("ade.transcript.title"), tr("ade.transcript.empty"), Pos.CENTER);
+        Region pane = column("ade-side-pane", tr("ade.pane." + read.pane), tr("ade.pane.empty"), Pos.TOP_LEFT);
+        SplitPane split = new SplitPane(sessions, transcript, pane);
+        split.getStyleClass().add("ade-columns");
+        SplitPane.setResizableWithParent(sessions, false);
+        SplitPane.setResizableWithParent(pane, false);
+        sessions.setMinWidth(UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH));
+        pane.setMinWidth(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH));
+        sessions.setVisible(read.sidebarVisible);
+        sessions.setManaged(read.sidebarVisible);
+        pane.setVisible(read.paneVisible);
+        pane.setManaged(read.paneVisible);
+        this.columns = split;
+        this.sidebar = sessions;
+        this.sidePane = pane;
+
+        echo.getStyleClass().add("ade-echo");
+        echo.setText(tr("ade.echo.ready"));
+        HBox status = UiZoom.padding(new HBox(echo), 2, 10, 2, 10);
+        status.getStyleClass().add("ade-status-bar");
+        status.setAccessibleRole(AccessibleRole.TEXT);
+        status.setAccessibleText(tr("ade.statusBar"));
+
+        BorderPane root = new BorderPane(split);
+        root.setTop(new VBox(menuBar(), header()));
+        root.setBottom(status);
+        root.getStyleClass().add("ade-window");
+
+        Scene scene = new Scene(root, UiZoom.px(read.width), UiZoom.px(read.height));
+        scene.setFill(Themes.backgroundFor(shared.getSettings().getTheme()));
+        scene.getStylesheets()
+                .add(UiZoom.sheet(AdeController.class
+                        .getResource("/com/editora/styles/app.css")
+                        .toExternalForm()));
+        new KeyDispatcher(registry, keymap, echo::setText).install(scene);
+
+        stage.setScene(scene);
+        decorate.accept(stage);
+        showProject();
+        place(read);
+        stage.setOnCloseRequest(e -> closedByUser());
+        stage.show();
+        built = true;
+        // The divider positions are fractions of the width the split has once it is laid out.
+        split.setDividerPositions(dividers(split.getWidth() > 0 ? split.getWidth() : stage.getWidth(), read));
+        host.shown(this);
+    }
+
+    /** The two divider positions that give the sidebar and the pane their saved widths in {@code width}. Pure. */
+    static double[] dividers(double width, AdeWindowState s) {
+        double w = Math.max(1, width);
+        double left = Math.min(0.45, UiZoom.px(s.sidebarWidth) / w);
+        double right = Math.max(left + 0.1, 1 - UiZoom.px(s.paneWidth) / w);
+        return new double[] {left, Math.min(0.95, right)};
+    }
+
+    /** One column: a title over a placeholder, named for a screen reader (ACC-01). */
+    private static Region column(String styleClass, String title, String placeholder, Pos alignment) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("ade-column-title");
+        Label body = new Label(placeholder);
+        body.getStyleClass().add("ade-placeholder");
+        body.setWrapText(true);
+        VBox box = UiZoom.spacing(new VBox(heading, body), 8);
+        UiZoom.padding(box, 12);
+        box.setAlignment(alignment);
+        box.getStyleClass().add(styleClass);
+        box.setAccessibleRole(AccessibleRole.PARENT);
+        box.setAccessibleText(title);
+        return box;
+    }
+
+    /** The header bar: the window's title and project, the Alpha pill, and Show IDE window (WIN-03). */
+    private HBox header() {
+        Label title = new Label(tr("ade.title"));
+        title.getStyleClass().add("ade-title");
+        Label alpha = new Label(tr("settings.alpha"));
+        alpha.getStyleClass().addAll("settings-stage-pill", "settings-alpha-pill", "ade-alpha-pill");
+        alpha.setAccessibleText(tr("ade.alpha.accessible"));
+        projectLabel.getStyleClass().add("ade-project");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Button showIde = new Button(tr("ade.showIde.button"));
+        showIde.getStyleClass().add("ade-show-ide");
+        showIde.setOnAction(e -> registry.run(SHOW_IDE));
+        String chord = keymap.displayChord(OPEN_ADE);
+        String tip = chord == null ? tr("command." + SHOW_IDE) : tr("ade.showIde.tooltip", chord);
+        showIde.setTooltip(new Tooltip(tip));
+        showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
+        showIde.setFocusTraversable(false);
+        HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, spacer, showIde), 8);
+        UiZoom.padding(header, 4, 10, 4, 10);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.getStyleClass().add("ade-header");
+        return header;
+    }
+
+    /** The menu bar: File (Close Window, Quit) and Window (Show IDE Window). Every row is a command. */
+    private MenuBar menuBar() {
+        Menu file = new Menu(tr("menubar.file"));
+        file.getItems().addAll(row(CLOSE_WINDOW, CLOSE_WINDOW), new SeparatorMenuItem(), row(QUIT, QUIT));
+        Menu window = new Menu(tr("menubar.window"));
+        // The row shows the shared chord: in this window it is the IDE's Open ADE that shows the IDE.
+        window.getItems().add(row(SHOW_IDE, OPEN_ADE));
+        MenuBar bar = new MenuBar(file, window);
+        bar.getStyleClass().add("ade-menu-bar");
+        return bar;
+    }
+
+    /** A menu row titled as command {@code id}'s menu title, running and showing the chord of {@code chordOf}. */
+    private MenuItem row(String id, String chordOf) {
+        String title =
+                registry.get(id).map(c -> MenuTitles.forCommand(id, c.title())).orElse(id);
+        MenuItem item = MenuChords.tag(new MenuItem(title), chordOf);
+        item.setOnAction(e -> registry.run(id));
+        return item;
+    }
+
+    private void registerCommands() {
+        registry.register(Command.of(SHOW_IDE, () -> host.showIde(project)));
+        registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
+        registry.register(Command.of(CLOSE_WINDOW, this::close));
+        registry.register(Command.of(QUIT, host::quit));
+    }
+
+    /** The window's title and header name the project it is on. */
+    private void showProject() {
+        Path p = project;
+        String name =
+                p == null || p.getFileName() == null ? null : p.getFileName().toString();
+        projectLabel.setText(name == null ? "" : name);
+        stage.setTitle(name == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", name));
+    }
+
+    /**
+     * Puts the window where it was: the saved place when it is still on a screen, else centred on the primary
+     * screen. Maximized when it was.
+     */
+    private void place(AdeWindowState s) {
+        stage.setWidth(UiZoom.px(s.width));
+        stage.setHeight(UiZoom.px(s.height));
+        Double x = s.x;
+        Double y = s.y;
+        if (x != null && y != null && onSomeScreen(x, y)) {
+            stage.setX(x);
+            stage.setY(y);
+        } else {
+            stage.centerOnScreen();
+        }
+        stage.setMaximized(s.maximized);
+    }
+
+    private static boolean onSomeScreen(double x, double y) {
+        for (Screen screen : Screen.getScreens()) {
+            Rectangle2D b = screen.getVisualBounds();
+            if (b.contains(x + 40, y + 20)) { // its title bar can be grabbed there
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** What the window looks like now, as {@code ade-state.json} keeps it. */
+    AdeWindowState currentState() {
+        AdeWindowState s = new AdeWindowState();
+        s.pane = state.pane;
+        s.sidebarVisible = state.sidebarVisible;
+        s.paneVisible = state.paneVisible;
+        s.maximized = stage.isMaximized();
+        double zoom = UiZoom.px(1);
+        if (s.maximized || !Double.isFinite(stage.getWidth()) || stage.getWidth() <= 0) {
+            // A maximized window's size is the screen's: keep the size it goes back to.
+            s.x = state.x;
+            s.y = state.y;
+            s.width = state.width;
+            s.height = state.height;
+        } else {
+            s.x = stage.getX();
+            s.y = stage.getY();
+            s.width = stage.getWidth() / zoom;
+            s.height = stage.getHeight() / zoom;
+        }
+        Region left = sidebar;
+        Region right = sidePane;
+        s.sidebarWidth =
+                left != null && left.isVisible() && left.getWidth() > 0 ? left.getWidth() / zoom : state.sidebarWidth;
+        s.paneWidth =
+                right != null && right.isVisible() && right.getWidth() > 0 ? right.getWidth() / zoom : state.paneWidth;
+        return s.sanitize();
+    }
+
+    /** Queues the window's state for {@code ade-state.json}. Nothing when it was never built. */
+    private void saveState() {
+        if (built) {
+            state = currentState();
+            shared.saveAdeState(state);
+        }
+    }
+
+    /** The window's Close command: saves its state and closes it. */
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closedByUser();
+        stage.close();
+    }
+
+    /** The user closed the window (its close button, or its Close command). */
+    private void closedByUser() {
+        if (closed) {
+            return;
+        }
+        saveState();
+        closed = true;
+        host.closed(this);
+    }
+
+    /**
+     * The app is quitting with this window open ({@code app.quit} in any window, the system's Quit): saves the
+     * window's state, which the config writer makes durable before the app exits. The window is left to the exit.
+     */
+    public void saveForQuit() {
+        if (!closed) {
+            saveState();
+            closed = true;
+        }
+    }
+
+    /** The echo area's text: what the last command said. */
+    public String echoText() {
+        return echo.getText();
+    }
+
+    /** The split holding the three columns; {@code null} until the window is built. For tests. */
+    @Nullable
+    SplitPane columns() {
+        return columns;
+    }
+}

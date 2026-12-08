@@ -127,7 +127,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window in a test | Next |
 | M1c Session catalog | `SessionRecord`, `sessions/index.json`, migration from `agent-sessions.json` | Migration test; Chats list reads the catalog | — |
 | M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md) | Designing |
-| M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows | — |
+| M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md) | Launch: PR open |
 | M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE | A fix-a-bug loop done from the ADE, reviewed in the IDE | — |
 | M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Measuring |
 | M6 Ship | PR pane, user guide, `docs/subsystems/ade.md`, ADR superseding "no second shell", translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | — |
@@ -169,6 +169,7 @@ level, gated on `apiVersion`).
 
 - [ade-ui-design.md](ade-ui-design.md) — visual design of the ADE window (UI Kit tokens, all states).
 - [ade-m2-project-services.md](ade-m2-project-services.md) — M2 design: per-folder services, windowless bridge.
+- [ade-launch.md](ade-launch.md) — M3 launch half: `--ade`, Start with, `ade-state.json`, the quit rule.
 - [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md) — language-server memory for parallel worktrees.
 - [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) — Claude Code Desktop, Codex, VS Code Copilot,
   JetBrains Air compared with this plan.

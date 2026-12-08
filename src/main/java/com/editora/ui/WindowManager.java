@@ -48,6 +48,7 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import com.editora.Os;
+import com.editora.ade.AdeController;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
@@ -1928,14 +1929,144 @@ public class WindowManager {
         controller.disposePlugins(); // stop() the window's plugins
         windows.remove(holder);
         transientWindows.remove(holder.key);
-        if (windows.isEmpty()) {
+        if (windows.isEmpty() && !adeOpen()) {
             pluginManager.closeAll(); // last window gone — close every plugin class loader, freeing jar handles (#442)
             // Closed before the rest of the restore set was built: that is a quit, not a request to see the
             // other windows. They stay in the saved open set (reconcileOpenSet never writes an empty one)
             // with their sessions untouched, and come back next launch.
             pendingRestore.clear();
         }
+        // With an ADE window open, closing the last IDE window is not a quit: the app runs on in the ADE, which
+        // can show an IDE window again. The saved open set keeps the windows open before (reconcileOpenSet does
+        // not write an empty set), so a later launch that starts with the IDE restores them.
         openSetReconcile.playFromStart();
+    }
+
+    // --- the ADE window (docs/ade-launch.md) ---
+
+    /**
+     * The ADE window's side of this manager, made when the first ADE window is asked for. Everything that names a
+     * {@code com.editora.ade} type lives in that class, so a launch that opens only the IDE never loads one (the
+     * verifier loads an interface a method here hands a class to, which is why not even the host is here).
+     */
+    private @Nullable AdeWindows adeWindows;
+
+    /**
+     * Run when the last window of either kind has closed: the app quits (docs/ade-launch.md). JavaFX's implicit
+     * exit does the same for the last IDE window; this makes the ADE's side of the rule explicit. A test seam.
+     */
+    Runnable lastWindowClosed = Platform::exit;
+
+    private AdeWindows adeWindows() {
+        AdeWindows a = adeWindows;
+        if (a == null) {
+            a = new AdeWindows(this, shared, keymap);
+            adeWindows = a;
+        }
+        return a;
+    }
+
+    /**
+     * Opens the ADE window, or brings the open one to the front (on {@code project}, when given): {@code window.openAde}
+     * in an IDE window, a forwarded {@code editora --ade}, and "Start with" ADE or Both.
+     */
+    public void openAde(@Nullable Path project) {
+        openAde(null, project);
+    }
+
+    /**
+     * As {@link #openAde(Path)}, on {@code stage} when one is given: a launch that opens only the ADE builds it on the
+     * primary stage, as an IDE launch builds its first window there.
+     */
+    public void openAde(@Nullable Stage stage, @Nullable Path project) {
+        adeWindows().open(stage, project);
+    }
+
+    /** The open ADE window, or {@code null}. */
+    public @Nullable AdeController ade() {
+        AdeWindows a = adeWindows;
+        return a == null ? null : a.window();
+    }
+
+    /** Whether an ADE window is open. */
+    private boolean adeOpen() {
+        AdeWindows a = adeWindows;
+        return a != null && a.isOpen();
+    }
+
+    /** Sets what runs once the ADE window is on screen: a launch that opens only the ADE offers its recovery there. */
+    public void onAdeShown(Consumer<Stage> then) {
+        adeWindows().onShown(then);
+    }
+
+    /**
+     * The ADE's Show IDE window: the window on {@code project} (opened when Projects are on and none is), else the
+     * IDE window used last, else the no-project window.
+     */
+    void showIde(@Nullable Path project) {
+        if (project != null && shared.getSettings().isProjectSupport()) {
+            Path root = project.toAbsolutePath().normalize();
+            String name = root.getFileName() == null
+                    ? root.toString()
+                    : root.getFileName().toString();
+            Project p = projects().createOrGet(name, root);
+            shared.saveProjectsQueued();
+            openOrFocus(p);
+            return;
+        }
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last != null) {
+            focus(last.stage());
+        } else {
+            openOrFocusGlobal();
+        }
+    }
+
+    private @Nullable Holder findHolderOf(MainController controller) {
+        for (Holder h : windows) {
+            if (h.controller() == controller) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The ADE's Quit: an IDE window's own {@code app.quit} when one is open (one question, then each window's
+     * unsaved files, the ADE's state saved with them), else the ADE's state saved and the app ended.
+     */
+    void quitFromAde() {
+        Holder target = focusedHolder();
+        if (target != null) {
+            target.controller().registry.run("app.quit");
+            return;
+        }
+        saveAdeForQuit();
+        Platform.exit();
+    }
+
+    /** At a quit: the ADE window, if open, queues its state for the config writer, which the exit waits for. */
+    private void saveAdeForQuit() {
+        AdeWindows a = adeWindows;
+        if (a != null) {
+            a.saveForQuit();
+        }
+    }
+
+    /** The ADE window was closed. With no IDE window open (or coming), that was the last window: quit. */
+    void adeClosed() {
+        if (quitsWhenWindowCloses(windows.size(), adeOpen(), restorePending())) {
+            pluginManager.closeAll();
+            lastWindowClosed.run();
+        }
+    }
+
+    /**
+     * Whether the app quits now that a window has closed: when no IDE window and no ADE window is left, and no
+     * IDE window is still waiting to be built. The rule for both kinds of window (docs/ade-launch.md). Pure.
+     */
+    static boolean quitsWhenWindowCloses(int ideWindows, boolean adeOpen, boolean idePending) {
+        return ideWindows == 0 && !adeOpen && !idePending;
     }
 
     /** Every window's terminals that are running something, for the quit question. */
@@ -1958,6 +2089,7 @@ public class WindowManager {
         if (target != null) {
             target.controller().registry.run(commandId);
         } else if ("app.quit".equals(commandId)) {
+            saveAdeForQuit();
             Platform.exit();
         }
     }
@@ -2042,6 +2174,7 @@ public class WindowManager {
                         .log(Level.WARNING, "disposeWindow failed during quit", t);
             }
         }
+        saveAdeForQuit(); // Platform.exit fires no close request: the ADE window keeps its state here
         pluginManager.closeAll();
         return true;
     }
@@ -2967,7 +3100,7 @@ public class WindowManager {
     }
 
     /** Adds the app icon (multiple sizes) so it shows in the title bar, dock, and taskbar. */
-    private static void loadAppIcons(Stage stage) {
+    static void loadAppIcons(Stage stage) {
         for (int size : AppIcons.WINDOW_SIZES) {
             Image icon = AppIcons.icon(size); // read for the first window, kept for the rest
             if (icon != null) {

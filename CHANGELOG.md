@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ADE window (alpha, empty for now).** `editora --ade [--project DIR]` opens the ADE, Editora's coming agent
+  sessions window, instead of the IDE; **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in Emacs) opens
+  it from the IDE, and the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks
+  what a launch opens: the IDE (default), the ADE or both. The app quits when the last window of either kind
+  closes, and the ADE keeps its size and layout in `ade-state.json`. Its columns are placeholders until agent
+  sessions arrive ([docs/ade-launch.md](docs/ade-launch.md)).
+
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
   writes those you pick into your `pom.xml`, `build.gradle` or `build.gradle.kts` as Initializr would, with the BOMs
