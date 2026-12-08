@@ -334,6 +334,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Spring Boot: what a crash, a slow server or a second run left behind.**
+  - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
+    server starts after the file was checked (trust given late, the server installed or restarted).
+  - **Crashes.** After the Spring Boot server crashes, its problems and live notes go at once. Its Java files and
+    poms reopen on the restarted server, and the crash limit stops it from being started again from every tab.
+  - **Completion.** A busy Spring Boot server (indexing) no longer slows Java completion. A request it can't
+    answer in time is cancelled on the server, and the server is then waited for only briefly.
+  - **Live notes** drawn for an older version of the text are dropped.
+  - **Live data.** Rerun connects live data to the new app. A Spring Boot launch that failed before starting no
+    longer makes the next run of anything count as the app. The Running app tab opened late says what happened
+    (switched off, given up, connected) rather than "connecting" forever, and Refresh while connecting starts
+    over instead of adding a second search.
+  - **New Spring Boot Project** never deletes a file that appears at its target after the form checked it.
+  - **Multi-root.** A second project in the window gets its own Spring Boot server.
+
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
   a second window, and closing that floated it straight back out. The button now docks it, and the redock from the

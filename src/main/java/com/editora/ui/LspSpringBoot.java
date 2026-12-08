@@ -54,6 +54,13 @@ final class LspSpringBoot {
 
         /** {@code file}'s lenses changed: drawn again. */
         void redrawLenses(Path file);
+
+        /** Whether the Spring Boot server may be started on {@code root}: false once its crashes were given up on. */
+        boolean startAllowed(Path root);
+
+        /** The id of the server that owns {@code buffer}, or null. */
+        @Nullable
+        String serverIdForBuffer(EditorBuffer buffer);
     }
 
     /** How long the server has to answer for the pom's inlay hints. */
@@ -155,7 +162,10 @@ final class LspSpringBoot {
             return; // a properties file, a plain XML file, …: never one
         }
         Path folder = path.toAbsolutePath().getParent();
+        Path root = lsp.javaRoot(buffer);
         boolean wanted = folder != null
+                && root != null
+                && lsp.startAllowed(root) // given up after crashes: another tab must not fork it again
                 && lsp.serverUsable()
                 && ExecTargets.runsHere(path)
                 && Boolean.TRUE.equals(project(buffer, path))
@@ -163,7 +173,7 @@ final class LspSpringBoot {
         if (wanted && !lspManager.hasCompanion(path)) {
             // The Java file's own root: Spring Boot's markers are jdtls's, so the project's configuration files are
             // served by the same Spring Boot server.
-            lspManager.openCompanion(path, lsp.javaRoot(buffer), route, buffer.text());
+            lspManager.openCompanion(path, root, route, buffer.text());
             if (SpringBootServer.POM_LANGUAGE_ID.equals(route) && lspManager.hasCompanion(path)) {
                 askOffer(buffer, path);
             }
@@ -171,6 +181,27 @@ final class LspSpringBoot {
             lspManager.closeCompanion(path);
             showOffer(path, null);
         }
+    }
+
+    /**
+     * The Spring Boot server on {@code root} crashed and is to be restarted: the files it served as a companion (Java
+     * files and poms, which keep their own server) open on a fresh one. Without this they waited for their next sync.
+     */
+    void companionCrashed(Path root) {
+        Path crashed = root.toAbsolutePath().normalize();
+        host.forEachBuffer(b -> {
+            Path p = lsp.lspPath(b);
+            Path r = lsp.javaRoot(b);
+            String serverId = lsp.serverIdForBuffer(b);
+            if (p != null
+                    && r != null
+                    && serverId != null
+                    && crashed.equals(r.toAbsolutePath().normalize())
+                    && lspManager.isManaged(p)
+                    && !lspManager.hasCompanion(p)) {
+                syncCompanion(b, p, serverId);
+            }
+        });
     }
 
     private static boolean isPom(Path path) {

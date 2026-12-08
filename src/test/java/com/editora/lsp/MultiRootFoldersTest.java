@@ -42,7 +42,7 @@ class MultiRootFoldersTest {
 
     @Test
     void serversWhoseStartDependsOnTheRootStayOnePerRoot() {
-        for (String id : List.of("java", "maven-pom", "xml", "html", "bash", "typescript", "astro")) {
+        for (String id : List.of("java", "maven-pom", "xml", "html", "bash", "typescript", "astro", "spring-boot")) {
             assertFalse(MultiRootFolders.eligible(id), id);
         }
         for (String id : List.of("python", "go", "rust", "yaml", "clangd")) {

@@ -31,6 +31,7 @@ final class SpringBootLivePane extends VBox {
     private final ComboBox<SpringBootLive.Endpoint> view = new ComboBox<>();
     private final ListView<String> list = new ListView<>();
     private final Consumer<SpringBootLive.Mapping> onHttpRequest;
+    private final Runnable onRefresh;
     private List<SpringBootLive.Mapping> mappings = List.of();
 
     SpringBootLivePane(
@@ -39,6 +40,7 @@ final class SpringBootLivePane extends VBox {
             Consumer<SpringBootLive.Mapping> onHttpRequest) {
         super(6);
         this.onHttpRequest = onHttpRequest;
+        this.onRefresh = onRefresh;
         getStyleClass().add("spring-boot-live");
         setPadding(new Insets(6));
         status.setWrapText(true);
@@ -105,6 +107,11 @@ final class SpringBootLivePane extends VBox {
 
     List<String> rowsForTest() {
         return new ArrayList<>(list.getItems());
+    }
+
+    /** Presses Refresh, for a test. */
+    void refreshForTest() {
+        onRefresh.run();
     }
 
     void selectForTest(SpringBootLive.Endpoint endpoint, int row) {

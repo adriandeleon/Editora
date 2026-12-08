@@ -367,6 +367,8 @@ final class RunCoordinator {
     private Map<String, String> lastRunEnv = Map.of();
     private @Nullable String lastRunLabel;
     private @Nullable List<String> lastRunCommand;
+    /** The Spring Boot project the last run's app belongs to, for live data; null when it was not one. */
+    private @Nullable Path lastRunSpringBoot;
     /** The script the last run ran (a file, or a script configuration's target); null for a Java launch. */
     private @Nullable Path lastRunScript;
     /** Stop was pressed for the running program, so its exit is reported as stopped, not as an exit code. */
@@ -544,10 +546,12 @@ final class RunCoordinator {
         List<String> command = Objects.requireNonNull(lastRunCommand);
         Map<String, String> env = lastRunEnv;
         @Nullable Path script = lastRunScript;
+        @Nullable Path springBoot = lastRunSpringBoot;
         whenTrusted(
                 gate,
                 () -> { // trust revoked since: the gate asks again, and "no" runs nothing
                     pendingTrustGate = gate;
+                    pendingSpringBoot = springBoot;
                     streamRun(label, dir, command, env, script);
                 });
     }
@@ -2799,8 +2803,10 @@ final class RunCoordinator {
         String jdkHome = plan.jdkHome();
         Map<String, String> launchEnv = plan.environment();
         boolean onHost = !ExecTargets.runsHere(root);
-        // A Spring Boot app run here, in the console: its pid goes to live data when it starts (see streamRun).
-        pendingSpringBoot = cfg.isSpringBoot() && !onHost && deployed == null ? root : null;
+        // A Spring Boot app run here, in the console: its pid goes to live data when it starts (see streamRun). Set
+        // just before the launch, never ahead of the steps that may stop short of it: a failed resolve or build
+        // left it for whatever ran next, which was then taken for the app.
+        Path springBoot = cfg.isSpringBoot() && !onHost && deployed == null ? root : null;
         String javaOverride = plan.javaExecutable();
         String label = shortName(cfg.mainClass());
         if (ops.javaLaunchAvailable()) {
@@ -2832,6 +2838,7 @@ final class RunCoordinator {
                         if (!built) {
                             pendingOutputWatcher = missingClassHint(cfg.mainClass());
                         }
+                        pendingSpringBoot = springBoot;
                         streamRun(
                                 label,
                                 cwd,
@@ -2853,16 +2860,14 @@ final class RunCoordinator {
             // of the JAVA_HOME Maven compiled with.
             Path module = ready.module();
             String java = !javaOverride.isBlank() ? javaOverride : onHost ? "java" : ready.inheritedJava();
-            resolveMavenClasspath(
-                    module,
-                    module.equals(root) ? routing : module,
-                    jdkHome,
-                    label,
-                    cp -> streamRun(
-                            label,
-                            module.equals(root) || !cfg.workingDir().isBlank() ? cwd : module,
-                            JavaRunCommand.build(java, List.of(), cp, cfg.mainClass(), vm, args),
-                            launchEnv));
+            resolveMavenClasspath(module, module.equals(root) ? routing : module, jdkHome, label, cp -> {
+                pendingSpringBoot = springBoot;
+                streamRun(
+                        label,
+                        module.equals(root) || !cfg.workingDir().isBlank() ? cwd : module,
+                        JavaRunCommand.build(java, List.of(), cp, cfg.mainClass(), vm, args),
+                        launchEnv);
+            });
         } else {
             host.setStatus(tr("status.run.javaUnavailable"));
         }
@@ -4183,6 +4188,7 @@ final class RunCoordinator {
         lastRunLabel = label;
         lastRunCommand = command;
         lastRunEnv = env;
+        lastRunSpringBoot = springBoot; // Rerun replays the command: the app it starts is connected again
         consoleUsed = true;
         ops.openToolWindow();
         panel().starting(label);

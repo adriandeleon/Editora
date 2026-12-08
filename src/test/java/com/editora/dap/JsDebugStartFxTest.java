@@ -166,6 +166,16 @@ class JsDebugStartFxTest {
     }
 
     @Test
+    void stderrThatArrivesAfterTheExitIsStillShown() throws Exception {
+        // The exit is seen before the stderr reader has the line: as on macOS, where the race lost it every time.
+        Path node = node("(sleep 0.3; echo 'cannot find module' >&2) >/dev/null &\nexit 1");
+        enableJs(node);
+        onFx(() -> dap.startJsAttach(9229, "Debug request", dir, List.of()));
+        awaitError();
+        assertTrue(errors.get(0).contains("cannot find module"), "what it wrote to stderr is shown: " + errors);
+    }
+
+    @Test
     void debuggingOffOrJavaScriptUnavailableIsSaidAtOnce() throws Exception {
         onFx(() -> {
             dap.configure(false, "");

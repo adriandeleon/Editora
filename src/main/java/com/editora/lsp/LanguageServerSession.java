@@ -4654,7 +4654,8 @@ final class LanguageServerSession implements LanguageClient {
 
     /**
      * {@code sts/highlight}: the Spring Boot server's live notes on an open Java file, from the running app it is
-     * connected to ({@link SpringBootLenses}). Passed to the window to draw with the file's code lenses.
+     * connected to ({@link SpringBootLenses}). Passed to the window to draw with the file's code lenses, when they are
+     * for the text the file has now.
      */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification(SpringBootLenses.NOTIFICATION)
     public void stsHighlight(com.google.gson.JsonObject params) {
@@ -4663,7 +4664,12 @@ final class LanguageServerSession implements LanguageClient {
         if (ui == null || isDisposed() || highlight == null) {
             return;
         }
-        Path file = DocumentUris.toPath(named.toKey(highlight.uri()));
+        String key = named.toKey(highlight.uri());
+        Integer open = documentVersion(key);
+        if (open == null || highlight.version() != null && !highlight.version().equals(open)) {
+            return; // a file no longer open, or notes for an older text: their lines may have moved
+        }
+        Path file = DocumentUris.toPath(key);
         if (file != null) {
             ui.springBootLenses(file, highlight.lenses());
         }

@@ -795,6 +795,16 @@ final class LspCoordinator {
                     public void redrawLenses(Path file) {
                         LspCoordinator.this.redrawLenses(file);
                     }
+
+                    @Override
+                    public boolean startAllowed(Path root) {
+                        return LspCoordinator.this.startAllowed(SpringBootServer.SERVER_ID, root);
+                    }
+
+                    @Override
+                    public @Nullable String serverIdForBuffer(EditorBuffer buffer) {
+                        return LspCoordinator.this.serverIdForBuffer(buffer);
+                    }
                 },
                 lensLayers,
                 this.workspaceExecutor);
@@ -825,6 +835,7 @@ final class LspCoordinator {
             }
         };
         lspManager.setOnSessionCrashed(this::onSessionCrashed);
+        lspManager.setOnCompanionGone(file -> showSpringBootLenses(file, List.of())); // a crashed app's notes go
         lspManager.setOnSharedServerEnded(this::sharedServerEnded);
         lspManager.setOnWatchedFiles(this::rootWatcherChanged);
         lspManager.setOnInstallHold(this::installHold);
@@ -1295,6 +1306,9 @@ final class LspCoordinator {
                 syncBufferWhenShown(b); // active → re-open (forks a fresh server) now; background → on show
             }
         });
+        if (restart && SpringBootServer.SERVER_ID.equals(serverId)) {
+            springBoot.companionCrashed(root); // its Java files and poms keep their own server: not "crashed" above
+        }
         updateStatusBar();
     }
 

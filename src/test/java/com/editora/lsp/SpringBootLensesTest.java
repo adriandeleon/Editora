@@ -37,6 +37,7 @@ class SpringBootLensesTest {
         SpringBootLenses.Highlight h =
                 SpringBootLenses.parse(JsonParser.parseString(PUSH).getAsJsonObject());
         assertEquals("file:///work/demo/src/main/java/com/example/demo/DemoApplication.java", h.uri());
+        assertEquals(2, h.version(), "the version of the text the notes are for");
         assertEquals(
                 List.of(
                         new SpringBootLenses.Lens(16, 0, "→ HelloController", SpringBootLenses.Action.HOVER, null),
