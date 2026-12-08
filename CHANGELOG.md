@@ -339,6 +339,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
+  word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
+  another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
+  now allowed for that exact text only. Before, allowing `git --no-pager log` also allowed `git --no-pager push`, and
+  allowing one `python` script allowed any.
+- **AI Agent: a private key is hidden even when a result shows only part of it** (a line range of a `.pem` file, a long
+  command's cut output, a search hit), and secrets are hidden before a long result is cut, never after.
+- **AI Agent: the Editora Agent keeps one API key per provider.** Switching from DeepSeek to OpenRouter, LM Studio or a
+  Custom endpoint no longer sends the DeepSeek key there. The key you had is kept for the provider it was entered for
+  (by its shape, or the LM Studio or Custom provider you had selected; DeepSeek otherwise).
+- **AI Agent: one long turn that fills the model's context window is compacted** (its older tool results are dropped)
+  and goes on, and a turn that fails after its tools ran is kept in the chat, so the next prompt knows what changed.
+- **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
+  free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
+  unsaved files.
+
+- **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
+  really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
+  getting-started guide had the same wrong name. For the apt repository it now updates Editora only
+  (`sudo apt update && sudo apt install --only-upgrade editora`) instead of upgrading every package on the system.
+
 - **Interactive rebase: skipping a conflicted Reword or Squash no longer rewrites another commit.** Skipping such a
   commit (**Skip** in the Commit window) used to put its new message on the commit before it, which could be outside
   the range or already pushed. Each message now goes only to the commit it was written for.
@@ -352,11 +373,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **GitHub Show Jobs explains a log that isn't there yet.** `gh` gives a job's log only once the whole run has
   completed; picking a running job, or a job of a run still going, now says so instead of failing.
-
-- **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
-  really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
-  getting-started guide had the same wrong name. For the apt repository it now updates Editora only
-  (`sudo apt update && sudo apt install --only-upgrade editora`) instead of upgrading every package on the system.
 
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot

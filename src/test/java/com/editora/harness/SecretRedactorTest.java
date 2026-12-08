@@ -49,6 +49,39 @@ class SecretRedactorTest {
         assertEquals("before\n[REDACTED:private-key]\nafter", out);
     }
 
+    private static final String BODY_1 = ReadToolsTest.KEY_BODY_1;
+    private static final String BODY_2 = ReadToolsTest.KEY_BODY_2;
+
+    @Test
+    void aKeyCutOffAfterItsBeginMarkerIsHiddenToTheCut() {
+        // what a size cap or a command's head leaves: the BEGIN marker and some of the body
+        String head = "$ cat id_rsa\n-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n" + BODY_1 + "\n"
+                + BODY_2.substring(0, 30) + "\n…(cut at 20000 of 40000 characters)";
+        String out = hide(head);
+        assertFalse(out.contains(BODY_1) || out.contains(BODY_2.substring(0, 30)), out);
+        assertTrue(out.startsWith("$ cat id_rsa\n[REDACTED:private-key]"), out);
+        assertTrue(out.endsWith("\n…(cut at 20000 of 40000 characters)"), "the cut note stays: " + out);
+    }
+
+    @Test
+    void aKeyCutOffBeforeItsEndMarkerIsHiddenFromTheStart() {
+        // what a command's tail or a line range leaves: the end of the body and the END marker
+        String tail = BODY_1.substring(20) + "\n" + BODY_2 + "\nAbC0=\n-----END PRIVATE KEY-----\nexit 0";
+        String out = hide(tail);
+        assertFalse(out.contains(BODY_1.substring(20)) || out.contains(BODY_2) || out.contains("AbC0="), out);
+        assertTrue(out.endsWith("\nexit 0"), "the text after it stays: " + out);
+    }
+
+    @Test
+    void numberedLinesAndSearchHitsKeepTheirPrefix() {
+        String read = "1| -----BEGIN PRIVATE KEY-----\n2| " + BODY_1 + "\n3| " + BODY_2;
+        assertEquals("1| [REDACTED:private-key]\n2| [REDACTED:private-key]\n3| [REDACTED:private-key]", hide(read));
+        String hits = "a/key.pem:1: -----BEGIN PRIVATE KEY-----\nsrc/Foo.java:4: int count;";
+        assertEquals("a/key.pem:1: [REDACTED:private-key]\nsrc/Foo.java:4: int count;", hide(hits));
+        String env = "PRIVATE_KEY=\"-----BEGIN RSA PRIVATE KEY-----\\n" + BODY_1 + "\\n" + BODY_2;
+        assertEquals("PRIVATE_KEY=\"[REDACTED:private-key]", hide(env));
+    }
+
     @Test
     void assignmentsOfSecretsInConfigFilesAreHiddenNotTheirNames() {
         String env = """
