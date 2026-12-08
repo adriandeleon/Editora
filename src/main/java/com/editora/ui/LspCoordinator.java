@@ -3290,7 +3290,7 @@ final class LspCoordinator {
                 return;
             }
             List<EditorBuffer.CodeLens> lenses = new ArrayList<>(spans.size());
-            for (LspManager.CodeLensSpan span : spans) {
+            for (LspManager.CodeLensSpan span : com.editora.lsp.SpringEntryLenses.shown(spans, buffer::lineText)) {
                 lenses.add(new EditorBuffer.CodeLens(span.line(), span.title(), span));
             }
             setLenses(buffer, path, lenses);
