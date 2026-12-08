@@ -495,7 +495,16 @@ public final class HostEndpoint {
         });
     }
 
-    private static void send(CollabLink link, CollabMessage m) {
-        link.send(CollabCodec.encode(m));
+    private void send(CollabLink link, CollabMessage m) {
+        String frame = CollabCodec.encode(m);
+        if (!Frames.fits(frame)) {
+            // Too large for a frame (a document grown past what can be sent, or one huge paste): sending it would close
+            // the connection, and the guest, reconnecting, would be sent it again, for ever. Its copy ends instead (it
+            // closes its channel when told; closing it here would change the guests while they are being walked).
+            LOG.log(Level.WARNING, doc + " is too large to send: a guest's copy of it ends");
+            link.send(CollabCodec.encode(new CollabMessage.Ended(doc)));
+            return;
+        }
+        link.send(frame);
     }
 }

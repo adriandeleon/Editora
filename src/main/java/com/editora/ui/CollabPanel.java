@@ -24,6 +24,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 
 import com.editora.collab.SessionMessage;
+import com.editora.collab.net.HostSession;
 import com.editora.editor.collab.PresenceOverlay;
 import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
@@ -135,13 +136,33 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         Button stop = new Button(Messages.tr("collab.panel.stop"));
         stop.setOnAction(e -> actions.stop(h));
         VBox box = new VBox(6, title, buttons(invite, stop));
-        for (SessionMessage.Who w : h.share().people()) {
+        List<SessionMessage.Who> people = h.share().people();
+        for (SessionMessage.Who w : people) {
             // An agent leaves with its owner: Remove is for people.
             boolean removable = !w.host() && w.agentOf() == null;
-            box.getChildren().add(person(h, w, w.host(), removable ? () -> actions.remove(h, w.name()) : null));
+            box.getChildren().add(person(h, w, w.host(), removable ? () -> actions.remove(h, w.name()) : null, null));
+        }
+        for (HostSession.Participant p : away(people, h.session().participants())) {
+            // Its connection dropped; it may come back at any moment with its resume secret, so it can be Removed.
+            SessionMessage.Who w = new SessionMessage.Who(p.peer(), false, p.viewer(), null);
+            box.getChildren()
+                    .add(person(
+                            h, w, true, () -> actions.remove(h, p.peer()), Messages.tr("collab.panel.reconnecting")));
         }
         box.getStyleClass().add("collab-section");
         return box;
+    }
+
+    /** The guests let in whose connection is down now: not among {@code people}, who are here. */
+    static List<HostSession.Participant> away(
+            List<SessionMessage.Who> people, List<HostSession.Participant> participants) {
+        java.util.Set<String> here = new java.util.HashSet<>();
+        for (SessionMessage.Who w : people) {
+            here.add(w.name());
+        }
+        return participants.stream()
+                .filter(p -> !p.connected() && !here.contains(p.peer()))
+                .toList();
     }
 
     private Node joinedSection(CollabJoined j) {
@@ -161,7 +182,7 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         box.getChildren().add(buttons(leave));
         String self = j.share().self();
         for (SessionMessage.Who w : j.share().people()) {
-            box.getChildren().add(person(j, w, w.name().equals(self), null));
+            box.getChildren().add(person(j, w, w.name().equals(self), null, null));
         }
         if (j.isProject()) {
             TreeView<String> tree = trees.computeIfAbsent(j, this::tree);
@@ -176,26 +197,34 @@ final class CollabPanel extends VBox implements ToolWindowContent {
     /**
      * One participant: their colour and name on the first line, with Follow for the others and Remove for the host's
      * guests as icon buttons (named by tooltip and for screen readers); their role and file on a second line. The
-     * name keeps its room, and the file, which can be long, is what is cut.
+     * name keeps its room, and the file, which can be long, is what is cut. {@code noFollow}: no Follow (yourself, or
+     * someone not connected); {@code roleOverride}: what the second line says instead of the role.
      */
-    private Node person(Object session, SessionMessage.Who w, boolean me, @Nullable Runnable remove) {
+    private Node person(
+            Object session,
+            SessionMessage.Who w,
+            boolean noFollow,
+            @Nullable Runnable remove,
+            @Nullable String roleOverride) {
         Label name = new Label(w.name());
         name.getStyleClass().add("collab-person-name");
         name.setMinWidth(NAME_MIN_WIDTH); // it fills the line anyway (grows): only a very long name is cut
         name.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(name, Priority.ALWAYS);
-        String role = w.agentOf() != null
-                ? Messages.tr("collab.panel.agent", w.agentOf())
-                : w.host()
-                        ? Messages.tr("collab.panel.host")
-                        : w.viewer() ? Messages.tr("collab.panel.viewer") : Messages.tr("collab.panel.editor");
+        String role = roleOverride != null
+                ? roleOverride
+                : w.agentOf() != null
+                        ? Messages.tr("collab.panel.agent", w.agentOf())
+                        : w.host()
+                                ? Messages.tr("collab.panel.host")
+                                : w.viewer() ? Messages.tr("collab.panel.viewer") : Messages.tr("collab.panel.editor");
         Label where = new Label(role + (w.doc() != null ? " · " + w.doc() : ""));
         where.getStyleClass().add("collab-person-where");
         where.setMinWidth(0);
         where.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS); // the role and the file's name stay
         HBox top = new HBox(6, dot(w.name()), name);
         top.setAlignment(Pos.CENTER_LEFT);
-        if (!me) {
+        if (!noFollow) {
             ToggleButton follow = new ToggleButton();
             follow.setGraphic(Icons.locateFile());
             follow.getStyleClass().addAll("flat", "collab-follow");

@@ -18,7 +18,55 @@ public final class Frames {
     /** The largest frame accepted: the largest document a session shares, with room for its JSON. */
     public static final int MAX_FRAME = 32 * 1024 * 1024;
 
+    /**
+     * The largest document shared, in bytes of its JSON-escaped UTF-8 text: half a frame, so a shared document has room
+     * to grow before its snapshot no longer fits.
+     */
+    public static final long MAX_SHARED_BYTES = MAX_FRAME / 2;
+
     private Frames() {}
+
+    /** How many bytes {@code s} takes in UTF-8, without encoding it. */
+    public static long utf8Length(CharSequence s) {
+        long n = 0;
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c < 0x80) {
+                n++;
+            } else if (c < 0x800) {
+                n += 2;
+            } else if (Character.isHighSurrogate(c) && i + 1 < len && Character.isLowSurrogate(s.charAt(i + 1))) {
+                n += 4;
+                i++;
+            } else {
+                n += 3;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * How many bytes {@code text} takes as the body of a JSON string in UTF-8: quotes, backslashes and control
+     * characters escaped, the rest as it is.
+     */
+    public static long jsonLength(CharSequence text) {
+        long n = utf8Length(text);
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '"' || c == '\\' || c == '\n' || c == '\t' || c == '\r' || c == '\b' || c == '\f') {
+                n++; // a backslash before it
+            } else if (c < 0x20) {
+                n += 5; // six bytes (backslash, u, four hex digits) for one
+            }
+        }
+        return n;
+    }
+
+    /** Whether {@code message} fits in one frame. Cheap for a short message: it is only measured when it might not. */
+    public static boolean fits(String message) {
+        return (long) message.length() * 3 <= MAX_FRAME || utf8Length(message) <= MAX_FRAME;
+    }
 
     /** Writes {@code message} as one frame; does not flush. */
     public static void write(OutputStream out, String message) throws IOException {

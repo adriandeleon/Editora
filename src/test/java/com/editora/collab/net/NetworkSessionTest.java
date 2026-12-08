@@ -181,6 +181,10 @@ class NetworkSessionTest {
     private record Host(StringPort port, HostEndpoint endpoint, HostSession session) {}
 
     private Host host(String text, HostSession.Admitter admitter) throws Exception {
+        return host(text, admitter, CollabServer.Timeouts.DEFAULT);
+    }
+
+    private Host host(String text, HostSession.Admitter admitter, CollabServer.Timeouts timeouts) throws Exception {
         StringPort port = new StringPort(text);
         HostEndpoint endpoint = new HostEndpoint("notes.txt", "Hana", port, 10_000);
         HostSession session = on(() -> {
@@ -188,6 +192,7 @@ class NetworkSessionTest {
             share.shared("notes.txt", endpoint);
             HostSession s =
                     new HostSession(share, "notes.txt", "Hana", owner, VERIFIER, admitter, System::currentTimeMillis);
+            s.timeouts(timeouts);
             s.listen(InetAddress.getLoopbackAddress(), 0);
             return s;
         });
@@ -428,5 +433,102 @@ class NetworkSessionTest {
             assertEquals(-1, s.getInputStream().read(), "closed without a word");
         }
         assertEquals(List.of(), on(h.endpoint()::guests));
+    }
+
+    @Test
+    void aHandshakeTrickledOneByteAtATimeIsCutOff() throws Exception {
+        // COLLAB-6: each read had 15 s, the handshake no limit at all, so a byte every 14 s held a slot for days.
+        Host h = host("abc", answer(HostSession.Answer.EDITOR), new CollabServer.Timeouts(15_000, 1_000, 180_000));
+        Invite invite = on(() -> h.session().invite("127.0.0.1"));
+        var ctx = TlsIdentity.pinned(invite.certFingerprint());
+        try (var s = (javax.net.ssl.SSLSocket) ctx.getSocketFactory().createSocket("127.0.0.1", invite.port())) {
+            s.startHandshake();
+            var out = s.getOutputStream();
+            out.write(new byte[] {0, 0, 0x10, 0}); // a 4 KiB frame, which never comes whole
+            out.flush();
+            // A byte every 100 ms, each well inside the 15 s a read may take.
+            var trickle = Executors.newSingleThreadScheduledExecutor();
+            trickle.scheduleAtFixedRate(
+                    () -> {
+                        try {
+                            out.write('x');
+                            out.flush();
+                        } catch (IOException closed) {
+                            trickle.shutdown(); // the host hung up: what is wanted
+                        }
+                    },
+                    100,
+                    100,
+                    TimeUnit.MILLISECONDS);
+            closing.add(trickle::shutdownNow);
+            s.setSoTimeout(10_000);
+            long start = System.nanoTime();
+            int got;
+            try {
+                got = s.getInputStream().read();
+            } catch (java.net.SocketTimeoutException stillOpen) {
+                throw new AssertionError("still talking after 10 s, though the handshake may take 1 s", stillOpen);
+            } catch (IOException reset) {
+                got = -1; // hung up on without a close_notify: as good
+            }
+            assertEquals(-1, got, "hung up on, though every byte came in time");
+            long took = (System.nanoTime() - start) / 1_000_000;
+            assertTrue(took < 9_000, "cut off after " + took + " ms");
+        }
+    }
+
+    @Test
+    void aGuestsNameCannotPassForAnAgentOrCarryControlCharacters() throws Exception {
+        // COLLAB-7: the name was shown as given, in the Admit prompt and to everyone.
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Host h = host("x", r -> {
+            asked.add(r.name());
+            return CompletableFuture.completedFuture(HostSession.Answer.EDITOR);
+        });
+        Guest g = guest(
+                on(() -> h.session().invite("127.0.0.1")), "Claude Code \u00b7 Hana\u202e\n\tlive", new TestKey());
+        String peer = g.welcome().peer();
+        assertEquals(List.of(peer), asked, "the prompt shows the name the guest gets");
+        assertFalse(peer.contains("\u00b7"), peer);
+        assertTrue(
+                peer.chars().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT),
+                peer);
+        assertTrue(peer.startsWith("Claude Code") && peer.endsWith("live"), peer);
+
+        Guest longName = guest(on(() -> h.session().invite("127.0.0.1")), "A".repeat(1_000), new TestKey());
+        assertEquals(
+                com.editora.collab.AgentNames.MAX, longName.welcome().peer().length());
+        assertEquals("Guest", HostSession.cleanName("\u202e \n"));
+    }
+
+    @Test
+    void anAdmitPromptLeftTooLongIsWithdrawnAndALateYesLetsNobodyIn() throws Exception {
+        // COLLAB-8: the guest was told "timeout", but the prompt stayed, and Let In afterwards admitted a participant.
+        var question = new java.util.concurrent.atomic.AtomicReference<CompletableFuture<HostSession.Answer>>();
+        Host h = host(
+                "x",
+                r -> {
+                    CompletableFuture<HostSession.Answer> f = new CompletableFuture<>();
+                    question.set(f);
+                    return f;
+                },
+                new CollabServer.Timeouts(15_000, 30_000, 500));
+        Invite invite = on(() -> h.session().invite("127.0.0.1"));
+        CollabConnector.Refused r = assertThrows(
+                CollabConnector.Refused.class, () -> new GuestSession(invite, "Ana", new TestKey(), owner).join());
+        assertEquals(Handshake.REFUSED_TIMEOUT, r.reason());
+        Await.until(() -> question.get() != null && question.get().isCancelled(), "the question is withdrawn");
+        on(() -> question.get().complete(HostSession.Answer.EDITOR)); // the host clicks Let In, too late
+        on(() -> null); // whatever that set off on the owner thread has run
+        assertEquals(List.of(), on(h.session()::participants), "nobody let in");
+    }
+
+    @Test
+    void theOutboxCountsALargeFrameByItsBytes() {
+        // COLLAB-10: three bytes a character made two snapshots of 11 million ASCII characters 66 MB, past the 64 MiB
+        // outbox, and the connection was closed as "not reading".
+        assertEquals(11_000_000L, StreamLink.cost("a".repeat(11_000_000)));
+        assertEquals(33_000_000L, StreamLink.cost("\u4e2d".repeat(11_000_000)));
+        assertTrue(2 * StreamLink.cost("a".repeat(11_000_000)) < StreamLink.MAX_QUEUED);
     }
 }

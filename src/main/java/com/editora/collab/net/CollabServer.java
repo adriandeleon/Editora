@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.net.ssl.SSLServerSocket;
@@ -31,7 +32,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Limits: at most {@link #MAX_HANDSHAKES} connections in their handshake at once (more are closed at once), a
  * handshake frame of at most {@link #MAX_HANDSHAKE_FRAME} bytes, {@link #HANDSHAKE_TIMEOUT_MILLIS} for the guest to
- * say each thing, and {@link #ADMIT_TIMEOUT_MILLIS} for the host to decide.
+ * say each thing and {@link #HANDSHAKE_DEADLINE_MILLIS} for all of it up to its proof (one slow byte at a time must
+ * not hold a slot for ever), and {@link #ADMIT_TIMEOUT_MILLIS} for the host to decide. When the host takes too long,
+ * the question is withdrawn ({@link Gate#arrived}'s future is cancelled), so a late yes lets nobody in.
  */
 public final class CollabServer implements AutoCloseable {
 
@@ -41,6 +44,13 @@ public final class CollabServer implements AutoCloseable {
     static final int MAX_HANDSHAKE_FRAME = 16 * 1024;
     static final int HANDSHAKE_TIMEOUT_MILLIS = 15_000;
     static final long ADMIT_TIMEOUT_MILLIS = 180_000;
+    static final long HANDSHAKE_DEADLINE_MILLIS = 30_000;
+
+    /** How long each step may take: each read of the guest's, its whole handshake up to its proof, the host's yes. */
+    record Timeouts(int readMillis, long handshakeMillis, long admitMillis) {
+        static final Timeouts DEFAULT =
+                new Timeouts(HANDSHAKE_TIMEOUT_MILLIS, HANDSHAKE_DEADLINE_MILLIS, ADMIT_TIMEOUT_MILLIS);
+    }
 
     /** A guest that has proved it holds {@code publicKey}, asking to come in. */
     public record Arrival(
@@ -81,6 +91,7 @@ public final class CollabServer implements AutoCloseable {
     private final KeyVerifier verifier;
     private final Semaphore handshakes = new Semaphore(MAX_HANDSHAKES);
     private final SecureRandom random = new SecureRandom();
+    private final Timeouts timeouts;
     private volatile boolean closed;
 
     public CollabServer(
@@ -94,6 +105,22 @@ public final class CollabServer implements AutoCloseable {
             Gate gate,
             KeyVerifier verifier)
             throws IOException, GeneralSecurityException {
+        this(identity, bind, port, hostName, doc, project, owner, gate, verifier, Timeouts.DEFAULT);
+    }
+
+    CollabServer(
+            TlsIdentity identity,
+            InetAddress bind,
+            int port,
+            String hostName,
+            String doc,
+            boolean project,
+            Executor owner,
+            Gate gate,
+            KeyVerifier verifier,
+            Timeouts timeouts)
+            throws IOException, GeneralSecurityException {
+        this.timeouts = timeouts;
         this.identity = identity;
         this.hostName = hostName;
         this.doc = doc;
@@ -159,8 +186,18 @@ public final class CollabServer implements AutoCloseable {
 
     private void handshake(SSLSocket s) {
         boolean handedOver = false;
+        // From the accept to the proof, all of it: closing the socket ends whatever read is waiting.
+        Thread deadline = Thread.ofVirtual().name("collab-handshake-deadline").start(() -> {
+            try {
+                TimeUnit.MILLISECONDS.sleep(timeouts.handshakeMillis());
+                LOG.log(Level.FINE, "A live-collaboration handshake took too long");
+                quietly(s);
+            } catch (InterruptedException proved) {
+                // in time
+            }
+        });
         try {
-            s.setSoTimeout(HANDSHAKE_TIMEOUT_MILLIS);
+            s.setSoTimeout(timeouts.readMillis());
             s.startHandshake();
             InputStream in = s.getInputStream();
             OutputStream out = s.getOutputStream();
@@ -187,14 +224,18 @@ public final class CollabServer implements AutoCloseable {
                 refuse(out, Handshake.REFUSED_PROOF);
                 return;
             }
+            deadline.interrupt(); // proved: the host's own time to decide starts now
             Arrival arrival = new Arrival(hello.name(), hello.publicKey(), fingerprint, hello.token(), hello.resume());
             CompletableFuture<Decision> asked = new CompletableFuture<>();
+            AtomicReference<@Nullable CompletableFuture<Decision>> question = new AtomicReference<>();
             owner.execute(() -> {
                 if (closed) {
                     asked.complete(Decision.refuse(Handshake.REFUSED_ENDED));
                     return;
                 }
-                gate.arrived(arrival).whenComplete((d, failure) -> {
+                CompletableFuture<Decision> q = gate.arrived(arrival);
+                question.set(q);
+                q.whenComplete((d, failure) -> {
                     if (failure != null) {
                         asked.complete(Decision.refuse(Handshake.REFUSED_BY_HOST));
                     } else {
@@ -204,9 +245,9 @@ public final class CollabServer implements AutoCloseable {
             });
             Decision decision;
             try {
-                decision = asked.get(ADMIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+                decision = asked.get(timeouts.admitMillis(), TimeUnit.MILLISECONDS);
             } catch (TimeoutException e) {
-                decision = Decision.refuse(Handshake.REFUSED_TIMEOUT);
+                decision = withdraw(question, asked);
             }
             if (!decision.admitted() || closed) {
                 refuse(out, closed ? Handshake.REFUSED_ENDED : decision.refusal());
@@ -227,10 +268,35 @@ public final class CollabServer implements AutoCloseable {
         } catch (java.util.concurrent.ExecutionException e) {
             LOG.log(Level.FINE, "Admission failed: " + e.getMessage());
         } finally {
+            deadline.interrupt();
             if (!handedOver) {
                 quietly(s);
             }
         }
+    }
+
+    /**
+     * The host took too long: withdraws the question (on the owner thread, where it was asked), so an answer given
+     * later lets nobody in and the prompt can close. An answer that came in the meantime still counts.
+     */
+    private Decision withdraw(
+            AtomicReference<@Nullable CompletableFuture<Decision>> question, CompletableFuture<Decision> asked)
+            throws InterruptedException {
+        CompletableFuture<Boolean> withdrawn = new CompletableFuture<>();
+        owner.execute(() -> {
+            CompletableFuture<Decision> q = question.get();
+            withdrawn.complete(q == null || q.cancel(false) || q.isCancelled());
+        });
+        try {
+            if (!withdrawn.get(timeouts.readMillis(), TimeUnit.MILLISECONDS)) {
+                if (asked.isDone()) {
+                    return asked.join(); // decided just in time
+                }
+            }
+        } catch (TimeoutException | java.util.concurrent.ExecutionException e) {
+            LOG.log(Level.FINE, "Withdrawing an admission question: " + e.getMessage());
+        }
+        return Decision.refuse(Handshake.REFUSED_TIMEOUT);
     }
 
     private static @Nullable Handshake read(InputStream in) throws IOException, CollabCodec.MalformedMessageException {

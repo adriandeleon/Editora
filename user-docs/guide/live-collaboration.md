@@ -37,12 +37,16 @@ makes another.
 When a guest arrives, Editora asks you whether to let them in: as an
 **editor**, as a **viewer** who only watches, or not at all. It shows the name
 they gave and their SSH key's fingerprint, and can remember the key so the same
-person gets in next time without asking.
+person gets in next time without asking. A guest waits three minutes for your
+answer; after that the question closes, and answering it late lets nobody in. A
+name with line breaks or other control characters is cleaned, and one with the
+`·` of an AI agent's name loses it, so no guest can pass for someone's agent.
 
 The guests reach your computer at the address in the invitation: on the same
 network, over a VPN or Tailscale, or through an SSH host (below). Editora picks
-your first local network address; Settings → Live Collab sets another, and the
-port.
+the local address of the network your computer reaches the internet through,
+passing over container and virtual-machine bridges (`docker0`, `virbr0`,
+`vboxnet0`…); Settings → Live Collab sets another, and the port.
 
 ### What guests can see
 
@@ -57,7 +61,10 @@ files from there. They never see:
   case on macOS and Windows reaches the same file, and is checked as the file
   on disk).
 
-A file a guest opens opens on your side as a background tab. Saving is yours:
+A file a guest opens opens on your side as a background tab, which closes again
+when no guest has the file open any more (or you stop sharing), unless you have
+looked at it or it has unsaved changes. A guest can have up to 64 files open at
+once. Saving is yours:
 **Save** on a guest's tab asks you to save, with your settings (encoding, line
 endings, format on save), and the guest's tab shows when your copy has unsaved
 changes. Closing a file's tab on your side ends the guests' copies of that file.
@@ -113,7 +120,8 @@ a dot in the colour of each person there.
 - **Follow** opens the file someone is in and keeps their caret in view. Typing
   or clicking in the editor stops following.
 - **Remove** (host only) disconnects a guest, who cannot reconnect without a
-  new invitation.
+  new invitation; Editora asks first. A guest whose connection has dropped is
+  listed as **reconnecting**, and can be removed too.
 - **Stop Sharing** ends the session for everyone; **Leave** ends it for you.
 
 ## AI agents
@@ -148,6 +156,9 @@ Settings → Live Collab:
 - The session ends when the host leaves; there is no handing the host role over.
 - Only a project on the host's own computer can be shared, not one opened over
   SFTP.
+- A file whose text takes more than 16 MB is not shared. A shared file that
+  grows past what one message can carry (32 MB, say from a huge paste on the
+  host's side) ends the guests' copies of it.
 - Guests cannot start the host's builds, tests, debug sessions or terminals.
 - Admitting an **editor** means trusting them with code that runs on your
   machine, as you would someone who can push to your repository: they can

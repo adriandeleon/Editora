@@ -192,6 +192,36 @@ class EndpointsTest {
     }
 
     @Test
+    void aDocumentTooLargeForAFrameEndsTheGuestsCopyRatherThanItsConnection() {
+        // COLLAB-10: a snapshot over the frame limit closed the connection, and the guest, reconnecting, was sent it
+        // again, for two minutes. 11 million CJK characters are 33 MB of UTF-8, past the 32 MiB frame.
+        Session s = new Session("\u4e2d".repeat(Frames.MAX_FRAME / 3 + 1), 100);
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        assertTrue(ana.isEnded(), "her copy ends: the host sends no frame it cannot send");
+        assertEquals("", s.ports.get("ana").text);
+        assertEquals(List.of(), s.host.guests());
+    }
+
+    @Test
+    void aPasteTooLargeForAFrameEndsTheGuestsCopyRatherThanItsConnection() {
+        // COLLAB-10: the same for one huge paste on the host.
+        Session s = new Session("small", 100);
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        assertEquals("small", s.ports.get("ana").text);
+        TextOp paste = TextOp.builder()
+                .retain(5)
+                .insert("\u4e2d".repeat(Frames.MAX_FRAME / 3 + 1))
+                .build();
+        s.hostPort.text = paste.apply(s.hostPort.text);
+        s.host.localEdit(paste, null);
+        s.drain();
+        assertTrue(ana.isEnded());
+        assertEquals("small", s.ports.get("ana").text, "nothing half-applied");
+    }
+
+    @Test
     void aGuestStartsFromTheHostsTextAndEditsGoBothWays() {
         Session s = new Session("hello world", 100);
         GuestEndpoint ana = s.join("ana");

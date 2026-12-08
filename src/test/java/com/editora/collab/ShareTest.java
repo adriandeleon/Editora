@@ -32,10 +32,16 @@ class ShareTest {
         final Map<String, StringPort> hostDocs = new LinkedHashMap<>();
         final List<String> saved = new ArrayList<>();
         final List<String> saveRefused = new ArrayList<>();
+        final List<String> unused = new ArrayList<>();
         int opens;
         final HostShare share = new HostShare("Hana", "proj", new HostShare.Files() {
             @Override
             public void list(String dir, Consumer<SessionMessage.Listing> answer) {
+                if (!dir.isEmpty() && disk.keySet().stream().noneMatch(path -> path.startsWith(dir + "/"))) {
+                    q.execute(() -> answer.accept(
+                            new SessionMessage.Listing(dir, List.of(), SessionMessage.REFUSED_NOT_SHARED)));
+                    return;
+                }
                 List<SessionMessage.Entry> entries = new ArrayList<>();
                 for (String path : disk.keySet()) {
                     String prefix = dir.isEmpty() ? "" : dir + "/";
@@ -72,6 +78,11 @@ class ShareTest {
             @Override
             public void saveRefused(String peer, String doc) {
                 saveRefused.add(peer + " " + doc);
+            }
+
+            @Override
+            public void unused(String doc) {
+                unused.add(doc);
             }
 
             @Override
@@ -277,6 +288,83 @@ class ShareTest {
         assertTrue(ana.heard.contains("changed src"));
         assertFalse(ana.heard.contains("changed src/util"));
         assertEquals(java.util.Set.of("", "src"), p.share.listedFolders());
+    }
+
+    @Test
+    void onlyAFolderThatIsSharedIsWatched() {
+        // COLLAB-5: a folder was taken for watching before the host had checked it.
+        Project p = project();
+        Guest ana = p.join("Ana", false);
+        ana.share.list("src");
+        ana.share.list("no/such/folder");
+        p.drain();
+        assertTrue(ana.heard.contains("listing no/such/folder []"), ana.heard.toString());
+        assertEquals(java.util.Set.of("src"), p.share.listedFolders());
+    }
+
+    @Test
+    void aGuestHasOnlySoManyRequestsInTheHostsHands() {
+        // COLLAB-5: every request started work on the host (a thread, a background tab), without limit.
+        Project p = new Project();
+        int asked = HostShare.MAX_PENDING_PER_GUEST + 4;
+        for (int i = 0; i < asked; i++) {
+            p.file("f" + i + ".txt", "text " + i);
+        }
+        Guest ana = p.join("Ana", false);
+        for (int i = 0; i < asked; i++) {
+            ana.share.open("f" + i + ".txt");
+        }
+        p.drain();
+        assertEquals(HostShare.MAX_PENDING_PER_GUEST, p.opens, "the rest are refused, not queued");
+        assertTrue(
+                ana.heard.contains("refused f" + (asked - 1) + ".txt " + SessionMessage.REFUSED_LIMIT),
+                ana.heard.toString());
+        assertEquals("text 0", ana.copies.get("f0.txt").text);
+        // Answered, they are out of the host's hands: she may ask again.
+        ana.share.open("f" + (asked - 1) + ".txt");
+        p.drain();
+        assertEquals("text " + (asked - 1), ana.copies.get("f" + (asked - 1) + ".txt").text);
+    }
+
+    @Test
+    void aGuestHasOnlySoManyFilesOpen() {
+        // COLLAB-5: a script asking for every file opened a host tab for each.
+        Project p = new Project();
+        int files = HostShare.MAX_DOCS_PER_GUEST + 1;
+        for (int i = 0; i < files; i++) {
+            p.file("f" + i + ".txt", "text " + i);
+        }
+        Guest ana = p.join("Ana", false);
+        for (int i = 0; i < files; i++) {
+            ana.share.open("f" + i + ".txt");
+            p.drain(); // one at a time: the limit on requests in flight is not what is tested here
+        }
+        assertEquals(HostShare.MAX_DOCS_PER_GUEST, p.opens);
+        assertTrue(
+                ana.heard.contains("refused f" + (files - 1) + ".txt " + SessionMessage.REFUSED_LIMIT),
+                ana.heard.toString());
+        ana.share.close("f0.txt"); // closing one makes room
+        p.drain();
+        ana.share.open("f" + (files - 1) + ".txt");
+        p.drain();
+        assertEquals("text " + (files - 1), ana.copies.get("f" + (files - 1) + ".txt").text);
+    }
+
+    @Test
+    void aFileNoGuestHasOpenAnyMoreIsReleasedOnTheHost() {
+        // COLLAB-5: the host's background tabs for guests' files were never closed.
+        Project p = project();
+        Guest ana = p.join("Ana", false);
+        Guest ben = p.join("Ben", false);
+        ana.share.open("README.md");
+        ben.share.open("README.md");
+        p.drain();
+        ana.share.close("README.md");
+        p.drain();
+        assertEquals(List.of(), p.unused, "Ben still has it");
+        ben.share.close("README.md");
+        p.drain();
+        assertEquals(List.of("README.md"), p.unused, "nobody has it now");
     }
 
     @Test

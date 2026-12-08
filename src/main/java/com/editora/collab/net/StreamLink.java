@@ -89,13 +89,22 @@ public final class StreamLink implements CollabLink {
         if (!open.get()) {
             return;
         }
-        long now = queued.addAndGet(frame.length() * 3L); // at most 3 UTF-8 bytes a char
+        long now = queued.addAndGet(cost(frame));
         if (now > MAX_QUEUED) {
             LOG.warning("The other side is not reading: closing the connection");
             close();
             return;
         }
         outbox.offer(frame);
+    }
+
+    /**
+     * What {@code frame} counts against {@link #MAX_QUEUED}: its UTF-8 size, measured for a large frame (two snapshots
+     * of 11 million ASCII characters are 22 MB, not the 66 MB that three bytes a character made them) and taken as
+     * the most it can be, three bytes a character, for a small one.
+     */
+    static long cost(String frame) {
+        return frame.length() < 4096 ? frame.length() * 3L : Frames.utf8Length(frame);
     }
 
     @Override
@@ -200,7 +209,7 @@ public final class StreamLink implements CollabLink {
                     return;
                 }
                 Frames.write(out, frame);
-                queued.addAndGet(-frame.length() * 3L);
+                queued.addAndGet(-cost(frame));
                 if (outbox.isEmpty()) {
                     out.flush();
                 }

@@ -24,12 +24,20 @@ From the bottom up; each one is tested without the ones above it.
 3. **A project over one connection** — `LinkMux` splits a guest's connection into a channel per open document
    (routed by `CollabCodec.route`, a streaming read of two fields); `HostShare` / `GuestShare` speak
    `SessionMessage`s: list a folder, open, refused, save, the host's unsaved state, focus, who is where, bye. A guest
-   that breaks the protocol in one document loses its whole connection (`HostEndpoint.onMisbehaving`).
+   that breaks the protocol in one document loses its whole connection (`HostEndpoint.onMisbehaving`). Per guest,
+   `HostShare` allows `MAX_DOCS_PER_GUEST` documents open and `MAX_PENDING_PER_GUEST` listings and opens in the
+   host's hands; more are refused (`REFUSED_LIMIT`). A folder is watched only once its listing succeeded. When the last
+   guest parts from a document, `Files.unused` lets the host close a background tab it opened only for guests.
+   A message too large for a frame (`Frames.fits`) is never sent: `HostEndpoint` sends that guest `Ended` for the
+   document instead, which would otherwise close the connection and be sent again on every reconnect.
 4. **The network** — [`collab/net/`](../../src/main/java/com/editora/collab/net): framed JSON (`Frames`, 4-byte
    length) over TLS 1.3 (`TlsIdentity`: a certificate made for the session, held in memory, pinned by the
    invitation's SHA-256). `CollabServer` runs the `Handshake` (hello, a 32-byte challenge, the guest's SSH-key
    signature over it and the certificate's fingerprint, then the host's Admit) and hands an admitted guest a
-   `StreamLink`; `HostSession` is the host's door and its `InviteBook` (single-use tokens, ten minutes);
+   `StreamLink`. Up to the proof the whole handshake has `HANDSHAKE_DEADLINE_MILLIS` (30 s; a timer closes the
+   socket), besides 15 s a read; past `ADMIT_TIMEOUT_MILLIS` the Admit question's future is cancelled on the owner
+   thread, which closes the prompt and lets no late answer in. `HostSession.cleanName` cleans a guest's name as
+   `AgentNames.clean` does an agent's; `HostSession` is the host's door and its `InviteBook` (single-use tokens, ten minutes);
    `CollabConnector` / `GuestSession` are the guest's way in and back (1, 2, 4, 8, then every 15 s, for two
    minutes, with the resume secret). SSH keys reach this layer only as `KeySigner` / `KeyVerifier`
    (`vfs/SshIdentities` provides them, agent or key file).
@@ -50,7 +58,8 @@ nested ones too, and `node_modules`), `.git` / `.hg` / `.svn` / `.ssh` / `.gnupg
 credential and encrypted files by name (`LivePreviewServer.isSecretName`), and links. Every open is checked again
 on disk: the real path under the real root, and the real path relative to it passes the same name and ignore checks
 (another letter case on APFS/NTFS, a Windows trailing dot, a link inside the project). On Windows a name ending in a
-dot or a space is refused outright.
+dot or a space is refused outright, and so is one Windows cannot have (`<>:"|?*`, control characters); a resolve that
+throws is a refusal, so an open is always answered.
 
 A guest's Save of a file that runs code on the host when saved (`HostShare.runsWhenSaved`: build scripts and
 wrappers, `.editora/`, `.vscode/`, `.mvn/`) is refused (`REFUSED_RUNS`) and the host is told; the edits stay in the
@@ -104,7 +113,9 @@ connection drops; a guest's `GuestSession.Route` is dialled again on every attem
 ## Settings
 
 Settings → Live Collab: your name in sessions, the SSH key to join with, the port and address the host listens on,
-the address invitations point to, and how long name flags and the wash stay up. `-Deditora.collab.bind` and
+the address invitations point to, and how long name flags and the wash stay up. With no address set, invitations name
+the local address of the default route (a UDP socket connected to TEST-NET-1, which sends nothing), else the first
+site-local IPv4 address of an interface that is no container or VM bridge (`CollabCoordinator.chooseInviteAddress`). `-Deditora.collab.bind` and
 `-Deditora.collab.address` still override the two addresses (tests use them).
 
 ## Testing
