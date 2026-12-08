@@ -125,5 +125,16 @@ commands.
   - a write to a closed file kept in Local History first, with no IDE window;
   - archive and Undo;
   - resume in a new ADE window;
-  - an IDE window's live chat shown from that window's session.
+  - an IDE window's live chat shown from that window's session;
+  - the session commands (pin, unread, rename, next/previous, delete of a live chat);
+  - New session through its dialog;
+  - closing with a turn running, and Stop;
+  - the windowless place's host and ops;
+  - an IDE chat added to the catalog once, and the sidebar's menu on it;
+  - an untrusted folder's question, and a failed turn.
 - `AdeSessionListFxTest`: grouping, pinned first, the filter, the archived view, glyphs, the second line.
+- `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
+- `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
+  Local History off.
+
+Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.

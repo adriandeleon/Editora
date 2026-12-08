@@ -822,7 +822,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
     }
 
-    /** Deletes an archived chat for good, after asking. */
+    /** Deletes a chat for good, after asking; a live one's agent ends first. */
     void delete(SessionRecord record) {
         SessionCatalog open = catalog;
         if (open == null) {
@@ -835,7 +835,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 tr("ade.session.delete.action"))) {
             return;
         }
-        chats.remove(record.id());
+        Chat chat = chats.remove(record.id());
+        if (chat != null && chat.session != null) {
+            chat.session.dispose(); // a live chat's agent ends with it
+        }
+        if (record.id().equals(shownId)) {
+            showEmpty();
+        }
         catalogWrites.execute(() -> open.delete(record.id()));
     }
 

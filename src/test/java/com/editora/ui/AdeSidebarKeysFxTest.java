@@ -1,0 +1,268 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.event.Event;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.stage.WindowEvent;
+
+import com.editora.editor.MenuChords;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE sidebar and composer from the keyboard and the mouse (docs/ade-sessions.md): Enter opens, F2 renames,
+ * Delete archives (or deletes an archived chat), Up/Down skip the headings, a letter goes to the filter, a double-click
+ * opens, every right-click row names its command; in the composer Enter sends, Shift+Enter adds a line, Esc stops.
+ */
+@Tag("fx")
+class AdeSidebarKeysFxTest {
+
+    private static final long NOW = 1_800_000_000_000L;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    /** Every action the list asks for, as "verb title". */
+    private static final class Recorded implements AdeSessionList.Actions {
+        final List<String> calls = new ArrayList<>();
+
+        @Nullable
+        SessionRecord selected;
+
+        @Override
+        public void selected(@Nullable SessionRecord record) {
+            selected = record;
+        }
+
+        @Override
+        public void open(SessionRecord record) {
+            calls.add("open " + record.title());
+        }
+
+        @Override
+        public void rename(SessionRecord record) {
+            calls.add("rename " + record.title());
+        }
+
+        @Override
+        public void archive(SessionRecord record, boolean archived) {
+            calls.add((archived ? "archive " : "unarchive ") + record.title());
+        }
+
+        @Override
+        public void delete(SessionRecord record) {
+            calls.add("delete " + record.title());
+        }
+
+        @Override
+        public void togglePin(SessionRecord record) {
+            calls.add("pin " + record.title());
+        }
+
+        @Override
+        public void toggleUnread(SessionRecord record) {
+            calls.add("unread " + record.title());
+        }
+
+        @Override
+        public void newSession() {
+            calls.add("new");
+        }
+    }
+
+    private static SessionRecord chat(String folder, String title, long minutesAgo) {
+        return SessionRecord.create("claude", folder, title, NOW - minutesAgo * 60_000L);
+    }
+
+    private static KeyEvent key(KeyCode code, String text, boolean shift) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, text, text, code, shift, false, false, false);
+    }
+
+    private static KeyEvent key(KeyCode code) {
+        return key(code, "", false);
+    }
+
+    @Test
+    void theListIsWorkedFromTheKeyboard() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Recorded actions = new Recorded();
+            AdeSessionList sidebar = new AdeSessionList(actions, "Ctrl+Shift+U");
+            ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
+            sidebar.setRecords(List.of(
+                    chat("/src/alpha", "first", 1), chat("/src/beta", "second", 2), chat("/src/beta", "third", 3)));
+            // alpha (first) · beta (second, third): Down from nothing lands on the first chat, not its heading.
+            Event.fireEvent(list, key(KeyCode.DOWN));
+            assertEquals("first", sidebar.selected().title());
+            assertEquals("first", actions.selected.title(), "the column shows the chat selected");
+            Event.fireEvent(list, key(KeyCode.DOWN));
+            assertEquals("second", sidebar.selected().title(), "over the beta heading");
+            Event.fireEvent(list, key(KeyCode.UP));
+            assertEquals("first", sidebar.selected().title());
+            Event.fireEvent(list, key(KeyCode.UP));
+            assertEquals("third", sidebar.selected().title(), "it wraps round");
+
+            Event.fireEvent(list, key(KeyCode.ENTER));
+            Event.fireEvent(list, key(KeyCode.F2));
+            Event.fireEvent(list, key(KeyCode.DELETE));
+            assertEquals(List.of("open third", "rename third", "archive third"), actions.calls);
+
+            Event.fireEvent(
+                    list,
+                    new MouseEvent(
+                            MouseEvent.MOUSE_CLICKED,
+                            5,
+                            5,
+                            5,
+                            5,
+                            MouseButton.PRIMARY,
+                            2,
+                            false,
+                            false,
+                            false,
+                            false,
+                            true,
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            null));
+            assertEquals("open third", actions.calls.get(3), "a double-click opens");
+
+            TextField filter = FxTestSupport.field(sidebar, "filter");
+            Event.fireEvent(list, key(KeyCode.S, "s", false));
+            assertEquals("s", filter.getText(), "a letter goes to the filter");
+            filter.setText("second");
+            assertEquals(2, sidebar.rows().size(), "beta's heading and the one chat that matches");
+            assertNull(sidebar.selected(), "the chat selected is filtered out");
+            assertNull(actions.selected, "and the column clears");
+            filter.setText("");
+
+            // An archived chat: Delete deletes it for good.
+            CheckBox archived = FxTestSupport.field(sidebar, "archived");
+            sidebar.setRecords(List.of(
+                    chat("/src/alpha", "kept", 1), chat("/src/alpha", "old", 2).withArchived(true)));
+            archived.setSelected(true);
+            assertTrue(sidebar.showsArchived());
+            assertTrue(sidebar.select(sidebar.rows().stream()
+                    .filter(r -> r instanceof AdeSessionList.Item)
+                    .map(r -> ((AdeSessionList.Item) r).record().id())
+                    .findFirst()
+                    .orElseThrow()));
+            Event.fireEvent(list, key(KeyCode.BACK_SPACE));
+            assertEquals("delete old", actions.calls.getLast());
+        });
+    }
+
+    @Test
+    void everyRightClickRowNamesTheCommandThatDoesTheSame() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Recorded actions = new Recorded();
+            AdeSessionList sidebar = new AdeSessionList(actions, null);
+            ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
+            ContextMenu menu = list.getContextMenu();
+
+            sidebar.setRecords(List.of(chat("/src/alpha", "a", 1)));
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            assertEquals(1, menu.getItems().size(), "nothing selected: only New session");
+            menu.getItems().getFirst().fire();
+            assertEquals("new", actions.calls.getLast());
+
+            sidebar.move(1);
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            List<String> commands = new ArrayList<>();
+            for (MenuItem item : menu.getItems()) {
+                Object command = MenuChords.commandOf(item);
+                if (command != null) {
+                    commands.add(String.valueOf(command));
+                    item.fire();
+                }
+            }
+            assertEquals(
+                    List.of(
+                            AdeSessions.OPEN_SESSION,
+                            AdeSessions.RENAME_SESSION,
+                            AdeSessions.TOGGLE_PIN,
+                            AdeSessions.TOGGLE_UNREAD,
+                            AdeSessions.ARCHIVE_SESSION),
+                    commands);
+            assertEquals(List.of("new", "open a", "rename a", "pin a", "unread a", "archive a"), actions.calls);
+
+            CheckBox archived = FxTestSupport.field(sidebar, "archived");
+            sidebar.setRecords(List.of(chat("/src/alpha", "gone", 1).withArchived(true)));
+            archived.setSelected(true);
+            sidebar.move(1);
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            MenuItem last = menu.getItems().getLast();
+            assertEquals(AdeSessions.DELETE_SESSION, MenuChords.commandOf(last));
+            last.fire();
+            menu.getItems().stream()
+                    .filter(i -> AdeSessions.ARCHIVE_SESSION.equals(MenuChords.commandOf(i)))
+                    .findFirst()
+                    .orElseThrow()
+                    .fire();
+            assertEquals(List.of("delete gone", "unarchive gone"), actions.calls.subList(6, 8));
+        });
+    }
+
+    @Test
+    void theComposerSendsOnEnterAddsALineOnShiftEnterAndStopsOnEscape() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            List<String> sent = new ArrayList<>();
+            int[] stops = {0};
+            AdeComposer composer = new AdeComposer(sent::add, () -> stops[0]++);
+            TextArea input = FxTestSupport.field(composer, "input");
+            composer.setAgent("Claude Code");
+
+            composer.setText("  ");
+            Event.fireEvent(input, key(KeyCode.ENTER));
+            assertTrue(sent.isEmpty(), "nothing blank is sent");
+
+            composer.setText("one");
+            input.positionCaret(3);
+            Event.fireEvent(input, key(KeyCode.ENTER, "", true));
+            assertEquals("one\n", composer.text(), "Shift+Enter adds a line");
+            input.appendText("two ");
+            Event.fireEvent(input, key(KeyCode.ENTER));
+            assertEquals(List.of("one\ntwo"), sent);
+            assertEquals("", composer.text(), "the box empties once sent");
+
+            Event.fireEvent(input, key(KeyCode.ESCAPE));
+            assertEquals(0, stops[0], "Esc stops only a running turn");
+            composer.setBusy(true);
+            assertTrue(composer.busy());
+            composer.setText("while busy");
+            composer.submit();
+            assertEquals(1, sent.size(), "nothing is sent while a turn runs");
+            Event.fireEvent(input, key(KeyCode.ESCAPE));
+            assertEquals(1, stops[0]);
+            composer.setBusy(false);
+            assertFalse(composer.busy());
+
+            KeyEvent ctrlEnter = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false);
+            Event.fireEvent(input, ctrlEnter);
+            assertEquals(1, sent.size(), "Ctrl+Enter is left to the keymap");
+        });
+    }
+}
