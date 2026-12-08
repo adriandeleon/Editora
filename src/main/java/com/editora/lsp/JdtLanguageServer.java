@@ -7,7 +7,7 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 /**
- * The standard language-server surface plus the JDT LS requests Editora invokes directly.
+ * The standard language-server surface plus the JDT LS (and Spring Boot server) requests Editora invokes directly.
  *
  * <p>Registering these methods on the LSP4J launcher is required even though calls are issued through its
  * raw endpoint. LSP4J uses the method registry to deserialize responses; an unknown method's non-null JSON
@@ -91,4 +91,11 @@ interface JdtLanguageServer extends LanguageServer {
      */
     @JsonRequest("java/findLinks")
     CompletableFuture<JsonElement> findLinks(Object params);
+
+    /**
+     * The Spring Boot server's beans of a project ({@link SpringBootBeans#REQUEST}), for the Map's Spring layer and
+     * the {@code spring_*} tools. Undeclared, every answer reached the session as null: the Map never had beans.
+     */
+    @JsonRequest(SpringBootBeans.REQUEST)
+    CompletableFuture<JsonElement> springIndexBeans(Object params);
 }

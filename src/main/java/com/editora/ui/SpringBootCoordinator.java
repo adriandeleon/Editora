@@ -659,17 +659,25 @@ final class SpringBootCoordinator {
 
     // --- The bean index (the Map's Spring layer, the spring_* agent and MCP tools) ---------------------------------
 
-    /** A project's bean index as asked: the project, its beans, or why there are none (English, for an agent). */
+    /**
+     * A project's bean index as asked: the project, its beans, or why there are none (English, for an agent).
+     * {@code waiting}: none yet, as the server running for the project has not read it yet (it tells when it has).
+     */
     record Index(
             @Nullable Path project,
             List<SpringBootBeans.Bean> beans,
-            @Nullable String problem) {
+            @Nullable String problem,
+            boolean waiting) {
         Index {
             beans = List.copyOf(beans);
         }
 
+        Index(@Nullable Path project, List<SpringBootBeans.Bean> beans) {
+            this(project, beans, null, false);
+        }
+
         static Index failed(@Nullable Path project, String problem) {
-            return new Index(project, List.of(), problem);
+            return new Index(project, List.of(), problem, false);
         }
     }
 
@@ -719,12 +727,17 @@ final class SpringBootCoordinator {
                     if (name != null) {
                         projectNames.put(root, name); // what spring/index/updated will call it
                     }
-                    if (error != null || name == null) {
-                        answer.accept(Index.failed(
+                    if (error != null) {
+                        answer.accept(
+                                Index.failed(root, "The Spring Boot language server failed: " + firstLine(error)));
+                        return;
+                    }
+                    if (name == null) { // still reading the build: spring/index/updated says when it is done
+                        answer.accept(new Index(
                                 root,
-                                error != null
-                                        ? "The Spring Boot language server failed: " + firstLine(error)
-                                        : "The Spring Boot language server does not know this project yet."));
+                                List.of(),
+                                "The Spring Boot language server does not know this project yet.",
+                                true));
                         return;
                     }
                     lsp.projectRequest(
@@ -738,7 +751,7 @@ final class SpringBootCoordinator {
                                             ? Index.failed(
                                                     root,
                                                     "The Spring Boot language server failed: " + firstLine(failed))
-                                            : new Index(root, SpringBootBeans.parse(beans), null)));
+                                            : new Index(root, SpringBootBeans.parse(beans))));
                 });
     }
 

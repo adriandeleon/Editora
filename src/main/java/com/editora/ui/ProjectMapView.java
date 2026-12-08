@@ -1558,6 +1558,14 @@ final class ProjectMapView extends VBox {
                 springFilter)) {
             button.setOnAction(event -> updateFilters());
         }
+        springFilter.setOnAction(event -> {
+            if (springWaiting) { // no beans yet: the chip says so rather than filtering by nothing
+                springFilter.setSelected(false);
+                onStatus.accept(tr("project.map.filter.spring.waiting"));
+            } else {
+                updateFilters();
+            }
+        });
         typeFilter.setOnAction(event -> updateFilters());
         // Each filter is a command too (MapMenuCommands), which does what a press of the control does.
         MapButtonCommands.bind(this, "projectMap.filterOpen", openFilter::fire);
@@ -1567,7 +1575,16 @@ final class ProjectMapView extends VBox {
         MapButtonCommands.bind(this, "projectMap.filterPersonalNotes", personalNotesFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterProblems", problemsFilter::fire);
         MapButtonCommands.bind(this, "projectMap.filterTodos", todosFilter::fire);
-        MapButtonCommands.bind(this, "projectMap.filterSpring", springFilter::fire);
+        MapButtonCommands.bindIf(
+                this,
+                "projectMap.filterSpring",
+                () -> { // refused while the chip is hidden
+                    if (!springFilter.isVisible()) {
+                        return false;
+                    }
+                    springFilter.fire();
+                    return true;
+                });
         springFilter.setVisible(false);
         springFilter.setManaged(false);
         MapButtonCommands.bind(this, "projectMap.toggleHideUnmatched", hideUnmatched::fire);
@@ -4197,9 +4214,15 @@ final class ProjectMapView extends VBox {
         Path current = root;
         Path changed = ProjectMapModel.normalize(project);
         if (current != null && changed != null && (current.startsWith(changed) || changed.startsWith(current))) {
-            wantSpring();
+            if (active && !disposed) {
+                springAsk.stop(); // the coordinator gathered the burst already: the new index is asked for now
+                onWantSpring.accept(current);
+            }
         }
     }
+
+    /** Whether the Spring chip shows that the server has not read the project yet (no beans to filter by). */
+    private boolean springWaiting;
 
     /**
      * The bean index of {@code folder}, the Map's folder when it was asked: the rows mark the files that declare
@@ -4207,17 +4230,38 @@ final class ProjectMapView extends VBox {
      * are wired. An answer for another folder is dropped.
      */
     void setSpring(Path folder, List<SpringBootBeans.Bean> beans) {
+        setSpring(folder, beans, false);
+    }
+
+    /**
+     * As {@link #setSpring(Path, List)}; {@code waiting}: no beans yet, as the server running for the project has
+     * not read it yet. The chip shows dimmed meanwhile and says so, and the index update asks again.
+     */
+    void setSpring(Path folder, List<SpringBootBeans.Bean> beans, boolean waiting) {
         Path current = root;
         if (current == null || !current.equals(ProjectMapModel.normalize(folder))) {
             return;
         }
-        showSpring(beans.isEmpty() ? ProjectMapSpring.NONE : new ProjectMapSpring(beans, current));
+        showSpring(
+                beans.isEmpty() ? ProjectMapSpring.NONE : new ProjectMapSpring(beans, current),
+                waiting && beans.isEmpty());
     }
 
     private void showSpring(ProjectMapSpring found) {
+        showSpring(found, false);
+    }
+
+    private void showSpring(ProjectMapSpring found, boolean waiting) {
         boolean any = !found.isEmpty();
-        springFilter.setVisible(any);
-        springFilter.setManaged(any);
+        if (springWaiting != waiting) {
+            springWaiting = waiting;
+            springFilter.pseudoClassStateChanged(WAITING, waiting);
+            String help = tr(waiting ? "project.map.filter.spring.waiting" : "project.map.filter.spring.help");
+            springFilter.setAccessibleHelp(help);
+            ControlNames.tip(springFilter, help);
+        }
+        springFilter.setVisible(any || waiting);
+        springFilter.setManaged(any || waiting);
         if (!any && springFilter.isSelected()) {
             springFilter.setSelected(false);
             updateFilters();
@@ -4231,6 +4275,9 @@ final class ProjectMapView extends VBox {
     ProjectMapSpring spring() {
         return surface.spring();
     }
+
+    /** The Spring chip while the server has not read the project yet: dimmed, its tooltip says so. */
+    private static final javafx.css.PseudoClass WAITING = javafx.css.PseudoClass.getPseudoClass("waiting");
 
     // --- TODOs on the Map (Map gaps round 3, item 5) ---------------------------------------------------
 

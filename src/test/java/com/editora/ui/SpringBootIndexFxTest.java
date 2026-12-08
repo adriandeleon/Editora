@@ -188,10 +188,22 @@ class SpringBootIndexFxTest {
         assertEquals(1, fakes.size(), "the one server");
     }
 
+    /** A server that has not read the project yet names none: the answer is "waiting", which the Map's chip shows. */
+    @Test
+    void aServerThatDoesNotKnowTheProjectYetIsWaitedFor() throws Exception {
+        assertFalse(index(project, true).waiting(), "the server knew it");
+        fakes.get(0).executeCommandHandler = p -> null; // still reading the build
+        SpringBootCoordinator.Index waiting = index(project, false);
+        assertTrue(waiting.waiting());
+        assertTrue(waiting.beans().isEmpty());
+        assertEquals("The Spring Boot language server does not know this project yet.", waiting.problem());
+    }
+
     @Test
     void theMapsQuestionStartsNoServer() throws Exception {
         SpringBootCoordinator.Index index = index(project, false);
         assertEquals("The Spring Boot language server is not running for this project.", index.problem());
+        assertFalse(index.waiting(), "no server running: nothing to wait for");
         assertTrue(fakes.isEmpty());
     }
 
