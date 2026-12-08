@@ -382,24 +382,21 @@ Every PR targets `feat/ade`. Each fix PR adds a regression test that fails befor
 Steps 1–3 are independent and can run in parallel sessions. They touch different files: Git, LSP, tests. Step 4
 waits for M1. Step 5 needs steps 1–4. Step 6 needs step 5 and M1.
 
-## Open questions for adl
+## Decisions (adl, 2026-12-08)
 
-1. **Sharing non-Java servers across IDE windows (step 2).** Today two windows on the same root run two pyright or
-   gopls processes. After step 2 they share one, the way Java already works. This saves memory and is needed for
-   adoption, but it changes behaviour, including whose `configure()` settings apply. Settings are app-wide, so
-   they should match. Recommended: yes.
-2. **A session folder inside a window's project.** The worktree case, `.claude/worktrees/...`, gets its own set,
-   and the deepest folder wins routing (§2a). The alternative is that the window's set serves it, which is wrong for
-   worktrees (another checkout). Recommended: own set.
-3. **Proposals and approval with no window.** `mcpEditsNeedApproval` defaults to true (`config/Settings.java:810`).
-   In M2, external MCP `propose_edit` is refused windowless, and the in-process agent's approvals go through ACP
-   permission requests that M1 owns. Is "refuse until M3's transcript review" acceptable for external clients?
-4. **Windowless debugging.** It is out of M2: the debug tools are hidden. A headless `DapManager` needs four hooks
-   cut and breakpoints from the store rather than buffers. Defer to after M3?
-5. **`workspace_symbols` with no server running.** Either refuse ("read a file first"), or start the folder's
-   primary language server from the build file. Recommended: refuse in M2, because it keeps "LSP starts only when a
-   tool asks" literal.
-6. **Spring tools windowless.** `SpringBootCoordinator` is per window. Cutting its index out is a medium change.
-   Hide `spring_beans` and `spring_mappings` in M2 and do it in M4?
-7. **Idle close of a set.** Proposed: 10 minutes after the last lease, with servers evicting on their own after 3.
-   Should this be a setting, or a constant?
+adl accepted every recommendation below on 2026-12-08.
+
+1. **Sharing non-Java servers across IDE windows (step 2): yes.** Two windows on the same root share one pyright or
+   gopls process, the way Java already works. Settings are app-wide, so `configure()` gives the same answer to both.
+2. **A session folder inside a window's project gets its own set.** This is the worktree case,
+   `.claude/worktrees/...`, which is another checkout. The deepest folder wins routing (§2a).
+3. **Proposals with no window are refused until M3.** External MCP `propose_edit` is refused when no window is
+   open, until the ADE's transcript review exists. The in-process agent's approvals go through ACP permission
+   requests, which M1 owns.
+4. **Windowless debugging is deferred until after M3.** The debug tools are hidden when no window is open.
+5. **`workspace_symbols` with no server running is refused** ("read a file first"). This keeps "LSP starts only when
+   a tool asks" literal.
+6. **Spring tools are hidden with no window in M2.** `spring_beans` and `spring_mappings` get a windowless index in
+   M4.
+7. **Idle close of a set is a constant**, not a setting: 10 minutes after the last lease. Servers still evict on
+   their own after 3.
