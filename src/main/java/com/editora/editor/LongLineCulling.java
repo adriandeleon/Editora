@@ -22,14 +22,20 @@ import org.jspecify.annotations.Nullable;
  * measure the whole line again, while opacity changes only what is drawn. The pieces stay managed, so the line's
  * layout, the caret, selection and hit testing are unchanged.
  *
- * <p>After each layout pass of its scene, a piece is drawn when it overlaps the area's width (with a viewport's
- * width to spare on each side), hidden otherwise. Lines no longer than one piece are never looked at. FX thread.
+ * <p>After a layout pass of its scene that laid the area out again, a piece is drawn when it overlaps the area's
+ * width (with a viewport's width to spare on each side), hidden otherwise. Lines no longer than one piece are never
+ * looked at. A pulse that laid nothing of the area out (an idle editor, a caret blink) does nothing: asking the area
+ * which paragraphs are on screen on every pulse cost about 1 ms of FX time a second while idle. FX thread.
  */
 final class LongLineCulling {
 
     private final CodeArea area;
     private final Runnable pass = this::cull;
     private @Nullable Scene scene;
+    /** Whether the area was laid out (or shown, or put in a scene) since the last pass. */
+    private boolean dirty = true;
+    /** Passes that looked at the area: for tests. */
+    private int looks;
 
     private LongLineCulling(CodeArea area) {
         this.area = area;
@@ -40,7 +46,25 @@ final class LongLineCulling {
         LongLineCulling culling = new LongLineCulling(area);
         ChangeListener<Scene> onScene = (o, was, now) -> culling.attach(now);
         area.sceneProperty().addListener(onScene);
+        // Any layout below the area (a scroll, an edit, a resize) asks the area for a layout first.
+        area.needsLayoutProperty().addListener((o, was, now) -> {
+            if (now) {
+                culling.dirty = true;
+            }
+        });
+        area.visibleProperty().addListener((o, was, now) -> culling.dirty = true);
+        area.getProperties().put(LongLineCulling.class, culling);
         culling.attach(area.getScene());
+    }
+
+    /** {@code area}'s culling, if {@link #install} was called on it: for tests. */
+    static @Nullable LongLineCulling of(CodeArea area) {
+        return area.getProperties().get(LongLineCulling.class) instanceof LongLineCulling c ? c : null;
+    }
+
+    /** How many passes have looked at the area: for tests. */
+    int looks() {
+        return looks;
     }
 
     private void attach(@Nullable Scene now) {
@@ -48,6 +72,7 @@ final class LongLineCulling {
             scene.removePostLayoutPulseListener(pass);
         }
         scene = now;
+        dirty = true;
         if (now != null) {
             now.addPostLayoutPulseListener(pass);
         }
@@ -73,6 +98,11 @@ final class LongLineCulling {
     }
 
     void cull() {
+        if (!dirty) {
+            return;
+        }
+        dirty = false;
+        looks++;
         if (!area.isVisible() || !longLineVisible()) {
             return;
         }
