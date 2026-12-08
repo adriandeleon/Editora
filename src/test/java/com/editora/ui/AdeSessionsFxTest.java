@@ -8,6 +8,10 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputDialog;
+
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
@@ -27,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -52,6 +57,7 @@ class AdeSessionsFxTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        Dialogs.answerWith(null);
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
                 AdeController ade = fx.windowManager.ade();
@@ -282,5 +288,280 @@ class AdeSessionsFxTest {
         Await.until(
                 () -> onFx(() -> replies(ide.transcript()).contains("PROMPT[[from the ade #echo]]")),
                 "a prompt from the ADE runs in the IDE window's agent, and both windows show it");
+    }
+
+    /** Answers a question with its action (the first answer that is not Cancel). */
+    private static Dialogs.Answer yes(Dialogs.Asked asked) {
+        return asked.answers().stream()
+                .filter(a -> a.role() != ButtonBar.ButtonData.CANCEL_CLOSE)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** Runs {@code command} in the ADE window, as its keys or menu would. FX thread. */
+    private void run(String command) {
+        fx.windowManager.ade().registry().run(command);
+    }
+
+    private String echo() throws Exception {
+        return FxTestSupport.callOnFx(() -> fx.windowManager.ade().echoText());
+    }
+
+    @Test
+    void theSessionCommandsWorkOnTheChatSelected() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            run(AdeSessions.TOGGLE_PIN); // nothing selected yet
+            run(AdeSessions.ALLOW); // nothing to answer
+        });
+        assertFalse(echo().isBlank(), "a command with nothing to act on says so");
+
+        String id = startChat(sessions, "commands #echo");
+        awaitStatus(sessions, id, SessionRecord.Status.DONE);
+        String other = startChat(sessions, "another #echo");
+        awaitStatus(sessions, other, SessionRecord.Status.DONE);
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(id));
+            run(AdeSessions.TOGGLE_PIN);
+            run(AdeSessions.TOGGLE_UNREAD);
+        });
+        Await.until(
+                () -> recordOf(sessions, id).pinned() && recordOf(sessions, id).unread(), "pinned and unread");
+
+        Dialogs.answerWith(asked -> {
+            ((TextInputDialog) asked.dialog()).getEditor().setText("  Renamed chat ");
+            return asked.answer(ButtonBar.ButtonData.OK_DONE);
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(id);
+            run(AdeSessions.RENAME_SESSION);
+        });
+        Await.until(() -> recordOf(sessions, id).title().equals("Renamed chat"), "renamed, trimmed");
+
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(id);
+            run(AdeSessions.NEXT_CHAT);
+            assertEquals(other, sessions.shownId(), "the next chat");
+            run(AdeSessions.PREVIOUS_CHAT);
+            assertEquals(id, sessions.shownId());
+            run(AdeSessions.FOCUS_CHAT);
+            run(AdeSessions.STOP); // nothing running: nothing to stop
+            run(AdeSessions.REJECT);
+            run(AdeSessions.OPEN_SESSION); // already live: shown as it is
+            assertEquals(id, sessions.shownId());
+        });
+
+        // Delete a live chat: its agent ends with it (it used to keep running, out of every list).
+        AgentSession live = FxTestSupport.callOnFx(() -> sessions.chat(id).session);
+        Dialogs.answerWith(AdeSessionsFxTest::yes);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(id);
+            run(AdeSessions.DELETE_SESSION);
+            assertFalse(live.isLive(), "deleting a live chat ends its agent");
+            assertNull(sessions.chat(id));
+            assertNull(sessions.shownId(), "the deleted chat is no longer shown");
+        });
+        Await.until(() -> sessions.catalog().find(id).isEmpty(), "the chat gone from the catalog");
+
+        // A question answered No deletes nothing.
+        Dialogs.answerWith(asked -> null);
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(other);
+            run(AdeSessions.DELETE_SESSION);
+        });
+        FxTestSupport.runOnFx(() -> sessions.afterWrites(() -> {}));
+        assertTrue(sessions.catalog().find(other).isPresent());
+    }
+
+    @Test
+    void newSessionAsksForTheFolderAgentAndFirstPrompt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Dialogs.answerWith(asked -> null); // Cancel: no chat
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> assertNull(sessions.shownId()));
+
+        String[] offered = new String[1];
+        Dialogs.answerWith(asked -> {
+            offered[0] = asked.content();
+            TextArea prompt = (TextArea) asked.dialog().getDialogPane().lookup(".text-area");
+            prompt.setText("from the dialog #echo");
+            return asked.answer(ButtonBar.ButtonData.OK_DONE);
+        });
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        assertNotNull(id, "Start makes the chat and shows it");
+        Await.until(
+                () -> onFx(() -> replies(sessions.chat(id).transcript()).contains("PROMPT[[from the dialog #echo]]")),
+                "the first prompt sent");
+        assertEquals(project.toString(), recordOf(sessions, id).projectFolder(), "the window's project, preselected");
+        assertNull(AdeNewSessionDialog.folderOf("  "));
+        assertNull(AdeNewSessionDialog.folderOf(dir.resolve("missing").toString()));
+        assertEquals(project, AdeNewSessionDialog.folderOf(project.toString()));
+    }
+
+    @Test
+    void closingWithATurnRunningAsksFirstAndStopEndsTheTurn() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "#hang");
+        // The agent has started and is in its turn: a cancel needs the agent's session (as in the IDE).
+        Await.until(
+                () -> onFx(() -> sessions.working() == 1
+                        && replies(sessions.chat(id).transcript()).contains("working")),
+                "the turn running");
+        Dialogs.answerWith(asked -> null);
+        FxTestSupport.runOnFx(() -> assertFalse(sessions.mayClose(), "No keeps the window open"));
+        Dialogs.answerWith(AdeSessionsFxTest::yes);
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.mayClose(), "Close closes it"));
+        FxTestSupport.runOnFx(() -> run(AdeSessions.STOP));
+        Await.until(() -> onFx(() -> sessions.working() == 0), "Stop ends the turn");
+        awaitStatus(sessions, id, SessionRecord.Status.IDLE);
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.mayClose(), "nothing running: no question"));
+    }
+
+    @Test
+    void aWindowlessChatsPlaceLendsTheAdeWindowAndReachesFilesThroughIdeWindows() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Path open = Files.writeString(project.resolve("open.txt"), "in a tab\n");
+        Path closed = Files.writeString(project.resolve("closed.txt"), "on disk\n");
+        Files.writeString(project.resolve(".editorconfig"), "root = true\n[*.txt]\ncharset = latin1\n");
+        FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(open, 0));
+        Await.until(() -> onFx(() -> fx.windowManager.bufferAnywhere(open) != null), "the file open in the IDE");
+        FxTestSupport.runOnFx(() -> {
+            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            assertEquals(project, place.folder());
+            assertEquals(fx.shared.getConfigDir(), place.writeProtectedDir());
+            CoordinatorHost host = place.host();
+            assertSame(fx.shared.getSettings(), host.settings());
+            assertEquals(project, host.projectRoot());
+            assertSame(fx.windowManager.ade().stage(), host.window());
+            assertNull(host.activeBuffer());
+            assertFalse(host.simpleModeActive());
+            assertEquals(Files.exists(closed) ? 8L : -1L, host.fileSize(closed));
+            assertEquals(-1L, host.fileSize(project.resolve("missing")));
+            host.setStatus("from the agent");
+            assertEquals("from the agent", fx.windowManager.ade().echoText(), "the agent's status is the ADE's");
+            host.setError("went wrong");
+            assertEquals("went wrong", fx.windowManager.ade().echoText());
+            assertNotNull(host.removalUndo());
+            try {
+                host.overlayHost();
+                throw new AssertionError("the ADE has no editor overlays");
+            } catch (UnsupportedOperationException expected) {
+                // as documented
+            }
+            host.appThemeDark();
+            host.forEachBuffer(b -> {
+                throw new AssertionError("the ADE holds no buffers");
+            });
+            try (AutoCloseable task = host.startBackgroundTask("x")) {
+                assertNotNull(task);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+
+            AgentCoordinator.Ops ops = place.ops();
+            assertEquals(project, ops.projectRoot());
+            assertNull(ops.bufferForPath(closed.toString()), "the ADE holds no buffers of its own");
+            assertSame(
+                    fx.windowManager.bufferAnywhere(open),
+                    ops.bufferInAnotherWindow(open),
+                    "a file open in an IDE window is that window's buffer");
+            assertNull(ops.bufferInAnotherWindow(closed), "a closed file is read from disk");
+            assertEquals("latin1", ops.editorConfigCharset(closed), ".editorconfig applies, as the IDE reads it");
+            assertTrue(ops.trustForAgent(project), "the project is trusted");
+            assertTrue(ops.sessionHistory().isEmpty(), "the ADE lists its chats from the catalog");
+            ops.reloadUnmodified(open);
+            ops.toggleToolWindow();
+            ops.openToolWindow(true);
+            ops.closeToolWindow();
+            ops.setToolWindowAvailable(true);
+            ops.refreshProjectTree();
+            ops.openBackgroundBuffer(closed);
+        });
+    }
+
+    @Test
+    void anIdeChatIsAddedToTheCatalogOnceAndTheSidebarMenuActsOnIt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        AgentOpsHost.rememberInCatalog(fx.shared, "acp-from-ide", project.toString(), "from the IDE", "claude");
+        Await.until(() -> sessions.catalog().findByAcpSessionId("acp-from-ide").isPresent(), "the IDE's chat recorded");
+        AgentOpsHost.rememberInCatalog(fx.shared, "acp-from-ide", project.toString(), "from the IDE", "claude");
+        String id = sessions.catalog()
+                .findByAcpSessionId("acp-from-ide")
+                .orElseThrow()
+                .id();
+        Await.until(() -> onFx(() -> sessions.list().select(id)), "listed in the sidebar");
+        FxTestSupport.runOnFx(() -> sessions.afterWrites(() -> {}));
+        assertEquals(
+                1,
+                sessions.catalog().list().stream()
+                        .filter(r -> "acp-from-ide".equals(r.acpSessionId()))
+                        .count(),
+                "a second start of the same chat touches it, adds none");
+
+        // The sidebar's right-click rows act on the chat through the window's own actions.
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(id);
+            javafx.scene.control.ListView<?> list = FxTestSupport.field(sessions.list(), "list");
+            javafx.scene.control.ContextMenu menu = list.getContextMenu();
+            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            for (javafx.scene.control.MenuItem item : menu.getItems()) {
+                String command = com.editora.editor.MenuChords.commandOf(item);
+                if (AdeSessions.TOGGLE_PIN.equals(command) || AdeSessions.TOGGLE_UNREAD.equals(command)) {
+                    item.fire();
+                }
+            }
+        });
+        Await.until(
+                () -> recordOf(sessions, id).pinned() && recordOf(sessions, id).unread(), "pinned and unread");
+        Dialogs.answerWith(asked -> null); // the rename is cancelled: nothing changes
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.control.ListView<?> list = FxTestSupport.field(sessions.list(), "list");
+            javafx.scene.control.ContextMenu menu = list.getContextMenu();
+            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            for (javafx.scene.control.MenuItem item : menu.getItems()) {
+                String command = com.editora.editor.MenuChords.commandOf(item);
+                if (AdeSessions.RENAME_SESSION.equals(command) || AdeSessions.ARCHIVE_SESSION.equals(command)) {
+                    item.fire();
+                }
+            }
+        });
+        Await.until(() -> recordOf(sessions, id).archived(), "archived from the menu");
+        assertEquals("from the IDE", recordOf(sessions, id).title());
+    }
+
+    @Test
+    void anUntrustedFolderAsksFirstAndAFailedTurnIsMarkedFailed() throws Exception {
+        start();
+        Path other = Files.createDirectories(dir.resolve("untrusted"));
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(other, AcpAgentRegistry.AgentDef.CLAUDE, ""));
+            run(AdeSessions.NEW_SESSION);
+        });
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        assertNotNull(id, "a chat with no first prompt is made and shown");
+
+        Dialogs.answerWith(asked -> null); // the trust question, answered Cancel: nothing is sent
+        FxTestSupport.runOnFx(() -> sessions.send("first #echo"));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("first #echo", sessions.composer().text(), "the prompt is kept to send again");
+            assertFalse(fx.shared.getTrustStore().isTrusted(other));
+            assertTrue(sessions.chat(id).transcript().entries().isEmpty());
+        });
+
+        Dialogs.answerWith(asked -> asked.answer(ButtonBar.ButtonData.OK_DONE)); // Trust
+        FxTestSupport.runOnFx(() -> sessions.send("now #fail"));
+        assertTrue(FxTestSupport.callOnFx(() -> fx.shared.getTrustStore().isTrusted(other)), "trusted from here on");
+        awaitStatus(sessions, id, SessionRecord.Status.FAILED);
+        FxTestSupport.runOnFx(() -> assertTrue(
+                sessions.chat(id).transcript().entries().stream().anyMatch(e -> e instanceof TranscriptEvent.Failure),
+                "the failure is in the transcript, with Retry"));
     }
 }

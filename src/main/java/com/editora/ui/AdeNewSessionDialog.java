@@ -60,6 +60,7 @@ final class AdeNewSessionDialog {
         }
         if (!folders.isEmpty()) {
             folder.setValue(folders.get(0).toString());
+            folder.getEditor().setText(folder.getValue()); // what Start reads, before the box is ever drawn
         }
         folder.setMaxWidth(Double.MAX_VALUE);
         folder.setAccessibleText(tr("ade.newSession.project"));
