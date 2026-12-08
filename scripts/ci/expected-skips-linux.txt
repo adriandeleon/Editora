@@ -202,3 +202,4 @@ com.editora.secrets.SystemKeychainProbeTest
 
 # Opt-in: drives the real window with the screenshot harness only with -Deditora.test.shots=<dir> (docs/screenshots.md).
 com.editora.ui.ShotsFxTest#theSampleScriptWritesATwiceSizedPngOfTheWindow
+com.editora.ui.AdeTranscriptShotsFxTest#writesTheTranscriptInLightAndDark
