@@ -219,6 +219,34 @@ wins (`settlePermission`), and the other views show it answered (`AgentPermissio
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
 
+## The agent session
+
+One chat is an `AgentSession` (`com.editora.ui`), which implements `AcpClient.Host`. It owns:
+
+- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or `session/resume`, adopt, dispose;
+- its `TranscriptModel`;
+- the inbox `PacedDrain` that applies what the agent sends at most once a frame;
+- the file rules for `fs/read_text_file` and `fs/write_text_file` (`ServedText`, the open-buffer write, the
+  closed-file write after a Local History copy), plus the Claude Code CLI's before/after-write hooks;
+- its permission requests.
+
+A session knows no panel. What it needs from where it runs comes through `AgentSession.Place`:
+
+- the window's host and `Ops`, the lifecycle thread, the protected config directory, and attachment reading;
+- `show` / `shown`: build the view that shows it;
+- `busyChanged`, `started`, `activity`: the menu, the Chats list and the status bar.
+
+`AgentCoordinator` keeps one session for its window's AI Agent panel (`session()`). It still implements
+`AcpClient.Host` by handing each call to that session, so tests and callers are unchanged. It answers `Place` so
+that only its own session drives the panel, the menu and the status bar.
+
+`startSession()` starts another chat in the same window, which no panel shows. The ADE window (M3) uses this. Each
+such chat runs its own agent and keeps its own record of what that agent read. All of them end with the window
+(`shutdown`).
+
+For now, every chat in a window shares that window's buffers and turn change sets (`Ops.agentChanges`). Project
+services (ADE M2) take over the window's part. Test: `AgentTwoSessionsFxTest`.
+
 ## The session catalog
 
 `com.editora.session.SessionCatalog` (pure, ADE milestone M1c) keeps every chat in
@@ -240,7 +268,7 @@ imported chat's id is derived from its agent session id, and one whose agent ses
 skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
 old file is never changed, for a downgrade. The Chats column below still reads `AgentSessionHistory`; moving it to the
-catalog waits for `AgentSession` (M1b). Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+catalog, on top of `AgentSession` (M1b), is the next step. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
 ## The Chats column
 
