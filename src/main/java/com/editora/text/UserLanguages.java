@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -170,7 +171,13 @@ public final class UserLanguages {
             l.extensions().forEach(e -> byExtension.put(e, l.id()));
             l.fileNames().forEach(n -> byFileName.put(n, l.id()));
         }
-        return new Snapshot(List.copyOf(languages), Map.copyOf(byId), Map.copyOf(byExtension), Map.copyOf(byFileName));
+        // byId keeps the list's order: of two grammars with one scope, the first is the one (Map.copyOf's order is
+        // unspecified, so which one highlighted changed from run to run: EDIT-5).
+        return new Snapshot(
+                List.copyOf(languages),
+                Collections.unmodifiableMap(byId),
+                Map.copyOf(byExtension),
+                Map.copyOf(byFileName));
     }
 
     /** Every installed entry, associations included, in file order. */

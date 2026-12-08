@@ -76,6 +76,34 @@ class UserLanguagesTest {
         assertEquals("ODIN lang", LanguageNames.display("odin"));
     }
 
+    /**
+     * The grammars are kept in the order installed: of two with one scope the first is the one the highlighter loads,
+     * the same on every run (release review 2026-12-07, EDIT-5).
+     */
+    @Test
+    void theGrammarsKeepTheirOrder() {
+        List<UserLanguages.Language> languages = new java.util.ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            languages.add(new UserLanguages.Language(
+                    "lang" + i,
+                    "Lang " + i,
+                    Path.of("/cfg/grammars/lang" + i + ".json"),
+                    "source.lang" + (i % 2),
+                    List.of(),
+                    List.of(),
+                    null,
+                    null,
+                    null,
+                    UserLanguages.Indentation.NONE));
+        }
+        UserLanguages.install(languages);
+        assertEquals(
+                languages.stream().map(UserLanguages.Language::id).toList(),
+                UserLanguages.withGrammars().stream()
+                        .map(UserLanguages.Language::id)
+                        .toList());
+    }
+
     @Test
     void entriesThatCannotBeUsedAreRefusedWithTheReason() {
         UserLanguages.Parsed parsed = parse("""

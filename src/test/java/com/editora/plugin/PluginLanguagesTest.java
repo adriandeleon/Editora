@@ -343,6 +343,48 @@ class PluginLanguagesTest {
         assertEquals(Set.of("baz"), m.servers().get(2).languages());
     }
 
+    private static UserLanguages.Language scoped(String id, String scope, String extension) {
+        return new UserLanguages.Language(
+                id,
+                id,
+                Path.of(id + ".json"),
+                scope,
+                List.of(extension),
+                List.of(),
+                null,
+                null,
+                null,
+                UserLanguages.Indentation.BRACES);
+    }
+
+    /**
+     * A grammar is found by its scope, so one scope is one language's: a plugin's language with the scope of yours, or
+     * of an earlier plugin's, is left out and told (release review 2026-12-07, EDIT-5).
+     */
+    @Test
+    void aSecondGrammarForOneScopeIsLeftOutAndTold() {
+        PluginLanguages.Merged m = PluginLanguages.merge(
+                List.of(scoped("zig", "source.zig", "zig")),
+                List.of(),
+                List.of(
+                        plugin(
+                                "p",
+                                List.of(scoped("ziglang", "source.zig", "zg").fromPlugin("P")),
+                                List.of()),
+                        plugin("q", List.of(scoped("zag", "source.zag", "zag").fromPlugin("Q")), List.of()),
+                        plugin("r", List.of(scoped("zag2", "source.zag", "zag2").fromPlugin("R")), List.of())));
+        assertEquals(
+                List.of("zag", "zig"),
+                m.languages().stream().map(UserLanguages.Language::id).toList());
+        assertEquals(
+                List.of("\"ziglang\": your language \"zig\" has the grammar source.zig"),
+                m.problems().get("p"));
+        assertEquals(
+                List.of("\"zag2\": the plugin Q brings the grammar source.zag"),
+                m.problems().get("r"));
+        assertFalse(m.problems().containsKey("q"));
+    }
+
     // --- the consent ------------------------------------------------------------------------------------------------
 
     @Test

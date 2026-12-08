@@ -11,9 +11,14 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,7 +48,7 @@ import static com.editora.i18n.Messages.tr;
  * narrowed buffers and untitled ones are not asked.
  *
  * <p><b>Where.</b> {@link Decorator#decorate} runs on a small shared pool, never the FX thread, one pass per decorator
- * and file at a time: a newer pass cancels the older. The answer is drawn only if the text is still the one it was
+ * and file at a time: a newer pass cancels the older and waits for it to return before it starts. The answer is drawn only if the text is still the one it was
  * asked about; until then what was drawn follows the text ({@link PluginMarkup#edited}, the token lane's staleness).
  *
  * <p><b>What.</b> Each answer is checked and capped on the pool ({@link #convert}) and joined with the other
@@ -52,7 +57,9 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p><b>Failures.</b> A decorator that throws is named in the status line once per window and in the Message Log; after
  * {@link #MAX_FAILURES} failures in a row on a file it is not asked about that file again until the file is edited.
- * A pass slower than {@link #SLOW_PASS_MS} is named in the Message Log once.
+ * A pass slower than {@link #SLOW_PASS_MS} is named in the Message Log once. A pass still running after {@link
+ * #HUNG_PASS_MS} is named in the status line, the decorator is not asked again (in any window) until it returns, and
+ * the pool takes another thread meanwhile, so one that never returns does not hold up the others.
  *
  * <p>With no decorator registered none of this runs: the per-buffer hooks return at their first check.
  */
@@ -69,15 +76,52 @@ final class PluginDecorations {
     /** Failures in a row on one file after which a decorator is not asked about it until it is edited. */
     static final int MAX_FAILURES = 3;
 
+    /** A pass running this long is named, and its decorator rests until it returns. */
+    static final long HUNG_PASS_MS = 10_000;
+
+    private static volatile long hungAfterMs = HUNG_PASS_MS;
+
+    /** TEST SEAM: the time after which a pass counts as hung ({@code <= 0}: {@link #HUNG_PASS_MS}). */
+    static void hungAfterForTest(long ms) {
+        hungAfterMs = ms > 0 ? ms : HUNG_PASS_MS;
+    }
+
+    /** Decorator ids with a pass past {@link #HUNG_PASS_MS}, and how many: not asked again until those return. */
+    private static final Map<String, Integer> HUNG = new ConcurrentHashMap<>();
+
+    /** Watches the running passes for {@link #HUNG_PASS_MS}; its thread starts with the first pass. */
+    private static final ScheduledExecutorService WATCH = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "plugin-decorator-watch");
+        t.setDaemon(true);
+        return t;
+    });
+
     /** Every plugin that registered a decorator this session, in any window: Settings offers its switch. */
     private static final Set<String> DECORATING_PLUGINS = ConcurrentHashMap.newKeySet();
 
     /** Two passes at a time across all windows: plugin code is CPU work, not waiting. */
-    private static final ExecutorService POOL = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "plugin-decorator");
-        t.setDaemon(true);
-        return t;
-    });
+    private static final ThreadPoolExecutor POOL =
+            new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "plugin-decorator");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** A hung pass holds its thread: the pool gets one more while it does ({@code by} = 1), and gives it back (-1). */
+    private static synchronized void widenPool(int by) {
+        if (by > 0) {
+            POOL.setMaximumPoolSize(POOL.getMaximumPoolSize() + by);
+            POOL.setCorePoolSize(POOL.getCorePoolSize() + by);
+        } else {
+            POOL.setCorePoolSize(POOL.getCorePoolSize() + by);
+            POOL.setMaximumPoolSize(POOL.getMaximumPoolSize() + by);
+        }
+    }
+
+    /** Whether a pass of decorator {@code id} is past {@link #HUNG_PASS_MS} (tests). */
+    static boolean hung(String id) {
+        return HUNG.containsKey(id);
+    }
 
     private static @Nullable Executor executorForTest;
 
@@ -140,6 +184,8 @@ final class PluginDecorations {
         final Map<String, Answer> answers = new LinkedHashMap<>();
         /** The pass in flight per decorator: set to cancel it. */
         final Map<String, AtomicBoolean> running = new HashMap<>();
+        /** Decorators to ask again once their pass in flight returns: one pass per file at a time. */
+        final Set<String> pending = new java.util.HashSet<>();
         /** Failures in a row per decorator. */
         final Map<String, Integer> failures = new HashMap<>();
         /** The text version each decorator last answered for. */
@@ -256,6 +302,7 @@ final class PluginDecorations {
             if (running != null) {
                 running.set(true);
             }
+            st.pending.remove(id);
             st.failures.remove(id);
             st.answeredAt.remove(id);
             st.owed.remove(id);
@@ -373,6 +420,10 @@ final class PluginDecorations {
         if (st.failures.getOrDefault(entry.id(), 0) >= MAX_FAILURES) {
             return;
         }
+        if (HUNG.containsKey(entry.id())) {
+            st.owed.add(entry.id()); // asked when the file is shown or edited after the hung pass returns
+            return;
+        }
         String language = b.getLanguage();
         Info info = new Info(path, language);
         boolean applies;
@@ -392,7 +443,12 @@ final class PluginDecorations {
         }
         AtomicBoolean previous = st.running.get(entry.id());
         if (previous != null) {
+            // The pass in flight is told to stop, and this one starts when it returns: two passes of one decorator
+            // never run on one file at once, as Decorator#decorate promises (EDIT-4).
             previous.set(true);
+            st.pending.add(entry.id());
+            st.owed.remove(entry.id());
+            return;
         }
         AtomicBoolean cancelled = new AtomicBoolean();
         st.running.put(entry.id(), cancelled);
@@ -400,26 +456,15 @@ final class PluginDecorations {
         long version = b.docVersion();
         var text = b.documentText(); // O(1) here; the string is built on the pool
         executor().execute(() -> {
-            if (cancelled.get()) {
-                return;
-            }
-            Snapshot snapshot = new Snapshot(path, language, text.text(), version, cancelled);
-            long start = System.nanoTime();
-            Decorations raw;
-            Throwable error = null;
-            Answer answer = null;
-            try {
-                raw = withLoader(entry, () -> entry.decorator().decorate(snapshot));
-                answer = convert(raw == null ? Decorations.none() : raw, snapshot, entry.pluginName(), entry.id());
-            } catch (RuntimeException | LinkageError ex) {
-                error = ex;
-            }
-            long ms = (System.nanoTime() - start) / 1_000_000;
-            Answer done = answer;
-            Throwable failure = error;
+            Pass pass = cancelled.get() ? Pass.SKIPPED : run(entry, path, language, text.text(), version, cancelled);
+            Answer done = pass.answer();
+            Throwable failure = pass.failure();
+            long ms = pass.ms();
             Platform.runLater(() -> {
+                boolean again = false;
                 if (st.running.get(entry.id()) == cancelled) {
                     st.running.remove(entry.id());
+                    again = st.pending.remove(entry.id());
                 }
                 if (decorators.get(entry.id()) != entry || b.isDisposed()) {
                     return;
@@ -427,6 +472,12 @@ final class PluginDecorations {
                 if (ms > SLOW_PASS_MS && told.add("slow " + entry.id())) {
                     LOG.warning("Plugin " + entry.pluginName() + ": decorating " + path.getFileName() + " took " + ms
                             + " ms (" + entry.id() + ")");
+                }
+                if (again || (st.owed.contains(entry.id()) && shown(b))) {
+                    // The pass that waited for this one, or one owed while the decorator was hung: this answer is
+                    // for older text.
+                    ask(b, entry);
+                    return;
                 }
                 if (failure != null) {
                     if (!cancelled.get()) {
@@ -443,6 +494,53 @@ final class PluginDecorations {
                 drawWhenCurrent(b, st);
             });
         });
+    }
+
+    /** What a pass gave: an answer or a failure, and how long it took. */
+    private record Pass(@Nullable Answer answer, @Nullable Throwable failure, long ms) {
+        /** A pass cancelled before it began: the decorator was not asked. */
+        static final Pass SKIPPED = new Pass(null, null, 0);
+    }
+
+    /** Asks {@code entry}'s decorator, on the pool, watched for {@link #HUNG_PASS_MS}. */
+    private Pass run(Entry entry, Path path, String language, String text, long version, AtomicBoolean cancelled) {
+        Snapshot snapshot = new Snapshot(path, language, text, version, cancelled);
+        long start = System.nanoTime();
+        AtomicInteger state = new AtomicInteger(); // 0 running, 1 returned, 2 named as hung
+        long limit = hungAfterMs;
+        ScheduledFuture<?> watch = WATCH.schedule(
+                () -> {
+                    if (state.compareAndSet(0, 2)) {
+                        HUNG.merge(entry.id(), 1, Integer::sum);
+                        widenPool(1);
+                        Platform.runLater(() -> tellHung(entry, limit));
+                    }
+                },
+                limit,
+                TimeUnit.MILLISECONDS);
+        try {
+            Decorations raw = withLoader(entry, () -> entry.decorator().decorate(snapshot));
+            Answer answer = convert(raw == null ? Decorations.none() : raw, snapshot, entry.pluginName(), entry.id());
+            return new Pass(answer, null, (System.nanoTime() - start) / 1_000_000);
+        } catch (RuntimeException | LinkageError ex) {
+            return new Pass(null, ex, (System.nanoTime() - start) / 1_000_000);
+        } finally {
+            watch.cancel(false);
+            if (!state.compareAndSet(0, 1)) { // it was named as hung: it may be asked again, and the thread goes back
+                HUNG.computeIfPresent(entry.id(), (id, n) -> n > 1 ? n - 1 : null);
+                widenPool(-1);
+            }
+        }
+    }
+
+    /** Names {@code entry} as hung in the status line, once per window, and in the Message Log. FX thread. */
+    private void tellHung(Entry entry, long limitMs) {
+        if (decorators.get(entry.id()) != entry || !told.add("hung " + entry.id())) {
+            return;
+        }
+        LOG.warning("Plugin " + entry.pluginName() + ": its decorator " + entry.id() + " has run over " + limitMs
+                + " ms; it is not asked again until it returns");
+        ops.error(tr("status.plugins.decoratorHung", entry.pluginName(), Math.max(1, limitMs / 1000)));
     }
 
     private void failed(EditorBuffer b, State st, Entry entry, Throwable ex) {

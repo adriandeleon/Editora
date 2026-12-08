@@ -341,18 +341,24 @@ public final class PluginLanguages {
      * with a grammar, an extension or file name they map, a server id or a language their server serves leave the
      * plugin's out, without a word (as their snippets win over a plugin's). Of two plugins the first by id wins a
      * language id, an extension, a file name, a server id or a server's language, and the other's entry is a problem
-     * on its row. Pure.
+     * on its row. A grammar's scope is one language's: a plugin language whose scope the user's or an earlier
+     * plugin's grammar has is left out, as a problem on its row. Pure.
      */
     public static Merged merge(
             List<UserLanguages.Language> userLanguages,
             List<CustomServers.Server> userServers,
             List<Contribution> plugins) {
         Set<String> userGrammarIds = new LinkedHashSet<>();
+        Map<String, String> userScopes = new HashMap<>(); // scope → the user's language with that grammar
         Set<String> userExtensions = new LinkedHashSet<>();
         Set<String> userFileNames = new LinkedHashSet<>();
         for (UserLanguages.Language l : userLanguages) {
             if (l.hasGrammar()) {
                 userGrammarIds.add(l.id());
+                String scope = l.scopeName();
+                if (scope != null) {
+                    userScopes.putIfAbsent(scope, l.id());
+                }
             }
             userExtensions.addAll(l.extensions());
             userFileNames.addAll(l.fileNames());
@@ -367,6 +373,7 @@ public final class PluginLanguages {
         List<Contribution> ordered = new ArrayList<>(plugins);
         ordered.sort(Comparator.comparing(Contribution::pluginId));
         Map<String, String> idOwner = new HashMap<>();
+        Map<String, String> scopeOwner = new HashMap<>();
         Map<String, String> extensionOwner = new HashMap<>();
         Map<String, String> fileNameOwner = new HashMap<>();
         Map<String, String> serverOwner = new HashMap<>();
@@ -385,6 +392,19 @@ public final class PluginLanguages {
                     String owner = idOwner.get(l.id());
                     if (owner != null) {
                         problems.add("\"" + l.id() + "\": the plugin " + owner + " brings this language");
+                        continue;
+                    }
+                    // One grammar per scope: the highlighter finds a grammar by its scope, so a second one would
+                    // highlight the first one's files, or be highlighted by them (EDIT-5).
+                    String scope = l.scopeName();
+                    String yours = scope == null ? null : userScopes.get(scope);
+                    if (yours != null) {
+                        problems.add("\"" + l.id() + "\": your language \"" + yours + "\" has the grammar " + scope);
+                        continue;
+                    }
+                    String scopeTaken = scope == null ? null : scopeOwner.get(scope);
+                    if (scopeTaken != null) {
+                        problems.add("\"" + l.id() + "\": the plugin " + scopeTaken + " brings the grammar " + scope);
                         continue;
                     }
                 }
@@ -414,6 +434,10 @@ public final class PluginLanguages {
                 }
                 if (l.hasGrammar()) {
                     idOwner.put(l.id(), me);
+                    String scope = l.scopeName();
+                    if (scope != null) {
+                        scopeOwner.put(scope, me);
+                    }
                 } else if (extensions.isEmpty() && fileNames.isEmpty()) {
                     continue;
                 }

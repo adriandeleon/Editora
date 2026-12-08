@@ -2125,6 +2125,7 @@ class LspCoordinatorCommandsFxTest {
     void organizeImportsAndFormatOnSaveTidyTheFileAndSaveItOnceMore() throws Exception {
         EditorBuffer b = fx.open("A.java", UNTIDY);
         fx.ops.saves = true;
+        fx.ops.savedHook = saved -> fx.coordinator.afterUserSave(saved); // as the app's save does
         fx.host.settings.setJavaOrganizeImportsOnSave(true);
         fx.host.settings.setJavaFormatOnSave(true);
         String uri = b.getPath().toUri().toString();
@@ -2143,8 +2144,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(List.of(b), fx.ops.saved, "saved again with the changes");
         assertTrue(FakeLanguageServer.last(fx.server().rawRequests).method().equals("java/organizeImports"));
 
-        fx.run(() -> fx.coordinator.afterUserSave(b)); // the save it made reaches the hook again: no new round
-        assertEquals(1, fx.ops.saved.size());
+        assertEquals(1, fx.ops.saved.size(), "the save it made reaches the hook again: no new round");
 
         // One Undo gives back what the user saved, not "organized but not formatted".
         FxTestSupport.runOnFx(() -> b.getArea().getUndoManager().undo());

@@ -163,6 +163,9 @@ final class SettingsPluginsPage {
         folderPath.getStyleClass().add("settings-hint");
         folderPath.setWrapText(true);
         UiZoom.maxWidth(folderPath, 380);
+        // The button and the label keep their text; the path wraps instead ("Reload Pl…", "Plugins fol…": EDIT-8).
+        reload.setMinWidth(Region.USE_PREF_SIZE);
+        folderLabel.setMinWidth(Region.USE_PREF_SIZE);
         HBox folderRow = UiZoom.spacing(new HBox(folderLabel, folderPath), 6);
         folderRow.setAlignment(Pos.CENTER_LEFT);
         HBox listHeader = UiZoom.spacing(new HBox(reload, folderRow), 8);

@@ -57,8 +57,9 @@ public record Notebook(String language, List<Cell> cells) {
      * @param name {@code stdout} or {@code stderr} for a stream; "" otherwise
      * @param text a stream's text, or an error's {@code ename: evalue} and traceback (colour codes taken out)
      * @param data a value's representations, MIME type → content (images base64), in the notebook's order
+     * @param result whether it is the cell's value ({@code execute_result}), which Jupyter shows under {@code Out [n]}
      */
-    public record Output(OutputKind kind, String name, String text, Map<String, String> data) {}
+    public record Output(OutputKind kind, String name, String text, Map<String, String> data, boolean result) {}
 
     /** The largest notebook read; past it the preview says so instead. */
     public static final int MAX_CHARS = 64 * 1024 * 1024;
@@ -127,8 +128,9 @@ public record Notebook(String language, List<Cell> cells) {
     private static @Nullable Output output(JsonNode o) {
         return switch (o.path("output_type").asText("")) {
             case "stream" ->
-                new Output(OutputKind.STREAM, o.path("name").asText("stdout"), joined(o.get("text")), Map.of());
-            case "execute_result", "display_data" -> new Output(OutputKind.DATA, "", "", bundle(o.path("data")));
+                new Output(OutputKind.STREAM, o.path("name").asText("stdout"), joined(o.get("text")), Map.of(), false);
+            case "execute_result" -> new Output(OutputKind.DATA, "", "", bundle(o.path("data")), true);
+            case "display_data" -> new Output(OutputKind.DATA, "", "", bundle(o.path("data")), false);
             case "error" -> {
                 StringBuilder sb = new StringBuilder();
                 for (JsonNode line : o.path("traceback")) {
@@ -137,7 +139,7 @@ public record Notebook(String language, List<Cell> cells) {
                 String tb = sb.toString().strip();
                 String head =
                         o.path("ename").asText("") + ": " + o.path("evalue").asText("");
-                yield new Output(OutputKind.ERROR, "", stripAnsi(tb.isEmpty() ? head : tb), Map.of());
+                yield new Output(OutputKind.ERROR, "", stripAnsi(tb.isEmpty() ? head : tb), Map.of(), false);
             }
             default -> null;
         };

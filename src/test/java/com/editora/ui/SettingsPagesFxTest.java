@@ -703,6 +703,33 @@ class SettingsPagesFxTest {
         });
     }
 
+    /** The Installed Plugins row keeps its button's and label's text whole at the window's size (EDIT-8). */
+    @Test
+    void theReloadButtonAndTheFolderLabelAreNotCutOff() throws Exception {
+        Path pluginsDir = rig.config.getPluginsDir();
+        FxTestSupport.runOnFx(() -> {
+            settings.setPluginSupport(true);
+            PluginManager manager = new PluginManager(pluginsDir, id -> false);
+            manager.discover();
+            rig.window.setPluginManager(manager);
+            rig.show();
+            Region page = rig.page("PLUGINS");
+            page.applyCss();
+            page.layout();
+            Button reload = (Button) SettingsRig.button(page, tr("settings.plugins.reload"));
+            Label folder = SettingsRig.all(page, Label.class).stream()
+                    .filter(l -> tr("settings.plugins.folder").equals(l.getText()))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(
+                    reload.getWidth() + 0.5 >= reload.prefWidth(-1),
+                    "Reload Plugins whole: " + reload.getWidth() + " < " + reload.prefWidth(-1));
+            assertTrue(
+                    folder.getWidth() + 0.5 >= folder.prefWidth(-1),
+                    "the folder label whole: " + folder.getWidth() + " < " + folder.prefWidth(-1));
+        });
+    }
+
     @Test
     void aRegistryThatIsNotTheBundledOneIsNamedAsAWarning() throws Exception {
         FxTestSupport.runOnFx(() -> {

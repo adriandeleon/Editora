@@ -104,6 +104,11 @@ public class NotebookTest {
         assertTrue(md.contains("```\nloaded 12 rows\n```"), md);
         assertTrue(md.contains("```stderr\na warning\n```"), md);
         assertTrue(md.contains("```\n   region  total\n0  north    120\n```"), "a value's text before its HTML: " + md);
+        assertTrue(
+                md.contains("*Out [3]:*\n\n```\n   region  total"),
+                "the cell's value is marked as an output, not read as one more cell (EDIT-7): " + md);
+        assertFalse(md.contains("*Out [3]:*\n\n```\nloaded"), "printed text is not the value: " + md);
+        assertEquals(1, md.split("Out \\[", -1).length - 1, "a display() is not the value: " + md);
         assertTrue(md.contains("![](data:image/png;base64," + PNG + ")"), "the base64's line break dropped: " + md);
         assertTrue(md.contains("*In [ ]:*\n\n````python\nx = '```'\n````"), "a longer fence round backticks: " + md);
         assertTrue(md.contains("*HTML as text:*"), md);

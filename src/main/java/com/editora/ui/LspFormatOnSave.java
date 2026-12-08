@@ -111,9 +111,8 @@ final class LspFormatOnSave {
         host.saveThen(
                 buffer,
                 written -> { // written off the FX thread (PERF-01)
-                    if (!written) {
-                        savingAgain.remove(buffer);
-                    }
+                    // after the re-save's own step, which may not have run: a newer save can supersede it (EDIT-6)
+                    savingAgain.remove(buffer);
                 });
     }
 
