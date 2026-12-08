@@ -3054,6 +3054,15 @@ public class EditorBuffer implements TabContent {
         coverage.set(marks, tooltips, stale);
     }
 
+    /**
+     * A newer coverage report was written. Until then marks a save carried to the lines their lines went to stay put
+     * when the old report's marks are given again (they describe the file before the save); from now on the marks
+     * given are taken as they are.
+     */
+    public void coverageReportChanged() {
+        coverage.newReport();
+    }
+
     /** Whether coverage marks are shown. */
     public boolean hasCoverage() {
         return coverage.shown();

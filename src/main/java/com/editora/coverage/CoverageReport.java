@@ -14,6 +14,10 @@ import org.jspecify.annotations.Nullable;
  * The coverage of one or more reports: each file the reports speak of, found again for an open file by its path.
  * A report writes a file's path absolute, relative to the project, or relative to a source root ({@code com/x/A.java}),
  * so an open file matches the entry whose path its own path ends with, the longest when several do.
+ *
+ * <p>A report read from a project ({@link #anchored}) ties its relative paths to the folder it was written for: an
+ * LCOV path is that folder's file exactly, and another format's relative path (a source root's, a Go module's) only
+ * matches files under it. Two packages' {@code src/index.ts} are then two files, not one.
  */
 public final class CoverageReport {
 
@@ -27,20 +31,60 @@ public final class CoverageReport {
 
     public static final CoverageReport EMPTY = new CoverageReport(List.of());
 
+    /** A file's coverage, and the folder (normalized, absolute) its relative path is under; null: anywhere. */
+    private record Entry(FileCoverage file, @Nullable String under) {}
+
+    private final List<Entry> entries;
     private final List<FileCoverage> files;
     /** The files by the last segment of their path, lower-cased (a case-insensitive file system may differ). */
-    private final Map<String, List<FileCoverage>> byName = new HashMap<>();
+    private final Map<String, List<Entry>> byName = new HashMap<>();
 
     public CoverageReport(List<FileCoverage> files) {
-        Map<String, FileCoverage> merged = new LinkedHashMap<>();
-        for (FileCoverage f : files) {
-            merged.merge(normalize(f.path()), f, FileCoverage::merge);
+        this(merged(files.stream().map(f -> new Entry(f, null)).toList()));
+    }
+
+    private CoverageReport(Map<String, Entry> merged) {
+        this.entries = List.copyOf(merged.values());
+        this.files = this.entries.stream().map(Entry::file).toList();
+        for (Entry e : this.entries) {
+            byName.computeIfAbsent(lastSegment(normalize(e.file().path())), k -> new ArrayList<>(1))
+                    .add(e);
         }
-        this.files = List.copyOf(merged.values());
-        for (FileCoverage f : this.files) {
-            byName.computeIfAbsent(lastSegment(normalize(f.path())), k -> new ArrayList<>(1))
-                    .add(f);
+    }
+
+    /** {@code entries} with those of one file under one folder merged, by that folder and path. */
+    private static Map<String, Entry> merged(List<Entry> entries) {
+        Map<String, Entry> merged = new LinkedHashMap<>();
+        for (Entry e : entries) {
+            String key = (e.under() == null ? "" : e.under()) + "\0"
+                    + normalize(e.file().path());
+            merged.merge(key, e, (a, b) -> new Entry(a.file().merge(b.file()), a.under()));
         }
+        return merged;
+    }
+
+    /**
+     * This report as read from {@code folder}, the project or module folder it was written in ({@code frontend} for
+     * {@code frontend/coverage/lcov.info}): an LCOV relative path becomes that folder's file (LCOV writes paths from
+     * where the tests ran), and another format's relative path matches only a file under the folder (a JaCoCo path
+     * is a source root's, a Cobertura one may be its {@code <source>}'s). Absolute paths stay as they are.
+     */
+    public CoverageReport anchored(Path folder, Format format) {
+        String under = normalize(folder.toAbsolutePath().normalize().toString());
+        List<Entry> anchored = new ArrayList<>(entries.size());
+        for (Entry e : entries) {
+            String p = normalize(e.file().path());
+            if (isAbsolute(p)) {
+                anchored.add(e);
+            } else if (format == Format.LCOV) {
+                String abs =
+                        normalize(folder.resolve(p).toAbsolutePath().normalize().toString());
+                anchored.add(new Entry(new FileCoverage(abs, e.file().lines()), null));
+            } else {
+                anchored.add(new Entry(e.file(), under));
+            }
+        }
+        return new CoverageReport(merged(anchored));
     }
 
     /** Every file the report speaks of. */
@@ -49,7 +93,7 @@ public final class CoverageReport {
     }
 
     public boolean isEmpty() {
-        return files.isEmpty();
+        return entries.isEmpty();
     }
 
     /** This report and {@code other} together: a file in both has a line covered when either covered it. */
@@ -60,26 +104,29 @@ public final class CoverageReport {
         if (isEmpty()) {
             return other;
         }
-        List<FileCoverage> all = new ArrayList<>(files);
-        all.addAll(other.files);
-        return new CoverageReport(all);
+        List<Entry> all = new ArrayList<>(entries);
+        all.addAll(other.entries);
+        return new CoverageReport(merged(all));
     }
 
     /** The coverage of the file at {@code file}, or {@code null} when no report speaks of it. */
     public @Nullable FileCoverage forFile(Path file) {
         String abs = normalize(file.toAbsolutePath().normalize().toString());
-        List<FileCoverage> named = byName.get(lastSegment(abs));
+        List<Entry> named = byName.get(lastSegment(abs));
         if (named == null) {
             return null;
         }
         FileCoverage best = null;
         int bestLength = -1;
-        for (FileCoverage f : named) {
-            String p = normalize(f.path());
-            boolean matches = isAbsolute(p) ? equalsPath(abs, p) : endsWithPath(abs, p);
-            if (matches && p.length() > bestLength) {
-                best = f;
-                bestLength = p.length();
+        for (Entry e : named) {
+            String p = normalize(e.file().path());
+            boolean matches = isAbsolute(p)
+                    ? equalsPath(abs, p)
+                    : endsWithPath(abs, p) && (e.under() == null || isUnder(abs, e.under()));
+            int length = p.length() + (e.under() == null ? 0 : e.under().length());
+            if (matches && length > bestLength) {
+                best = e.file();
+                bestLength = length;
             }
         }
         return best;
@@ -128,6 +175,16 @@ public final class CoverageReport {
             return true;
         }
         return caseInsensitiveFileSystem() && abs.toLowerCase(Locale.ROOT).endsWith("/" + rel.toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isUnder(String abs, String folder) {
+        return startsWithPath(abs, folder.endsWith("/") ? folder : folder + "/");
+    }
+
+    private static boolean startsWithPath(String abs, String prefix) {
+        return abs.startsWith(prefix)
+                || caseInsensitiveFileSystem()
+                        && abs.toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT));
     }
 
     private static boolean caseInsensitiveFileSystem() {

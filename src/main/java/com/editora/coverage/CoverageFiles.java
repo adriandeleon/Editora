@@ -103,7 +103,8 @@ public final class CoverageFiles {
                     continue;
                 }
                 String text = Files.readString(f.file(), StandardCharsets.UTF_8);
-                if (CoverageParsers.detect(text) == null) {
+                CoverageReport.Format format = CoverageParsers.detect(text);
+                if (format == null) {
                     continue;
                 }
                 String module = goModule;
@@ -111,12 +112,37 @@ public final class CoverageFiles {
                 if (module == null && parent != null) {
                     module = goModule(parent);
                 }
-                all = all.plus(CoverageParsers.parse(text, module));
+                all = all.plus(CoverageParsers.parse(text, module).anchored(folderOf(f.file()), format));
             } catch (IOException | IllegalArgumentException | java.io.UncheckedIOException e) {
                 // a report being rewritten, or broken: the others still count
             }
         }
         return all;
+    }
+
+    /**
+     * The project or module folder a report at one of the {@linkplain #CONVENTIONAL conventional places} was written
+     * for ({@code frontend} for {@code frontend/coverage/lcov.info}); the report's own folder for another place.
+     */
+    static Path folderOf(Path report) {
+        Path best = null;
+        for (String rel : CONVENTIONAL) {
+            Path r = Path.of(rel);
+            if (report.endsWith(r)) {
+                Path folder = report;
+                for (int i = 0; i < r.getNameCount() && folder != null; i++) {
+                    folder = folder.getParent();
+                }
+                if (folder != null && (best == null || folder.getNameCount() < best.getNameCount())) {
+                    best = folder; // the longest conventional place: coverage/lcov.info over lcov.info
+                }
+            }
+        }
+        if (best != null) {
+            return best;
+        }
+        Path parent = report.getParent();
+        return parent != null ? parent : report;
     }
 
     private static @Nullable String goModule(Path dir) {
