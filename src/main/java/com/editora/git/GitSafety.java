@@ -147,6 +147,10 @@ public final class GitSafety {
         // terminal a vi simply waits, holding the lane until the mutation ceiling. ":" is git's own "no
         // editor": the prepared message is used as it is. The environment variable outranks core.editor.
         env.put("GIT_EDITOR", ":");
+        // An interactive rebase writes its plan through -c sequence.editor=…, but GIT_SEQUENCE_EDITOR outranks that
+        // setting: one in the user's environment ("true", a terminal tool, "code --wait") left the todo as git
+        // wrote it — the rebase "succeeded" doing nothing — or opened an editor nobody sees. Removed.
+        env.put("GIT_SEQUENCE_EDITOR", null);
         // gpg hands GPG_TTY to the agent as the terminal to ask for a passphrase on: launched from a shell, a
         // commit with commit.gpgsign=true put pinentry-curses in that shell and waited there. Without it a GUI
         // pinentry asks as usual. A terminal-only pinentry is not stopped by this: gpg-agent then falls back

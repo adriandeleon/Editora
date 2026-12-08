@@ -400,8 +400,11 @@ run, whatever its state.
 **Show Jobs…** (`github.showRunJobs`) lists the run's jobs with their state and
 how long each ran (or *running*, *not started*). Pick one to see its **whole
 log** in the CI tab, with the same clickable stack frames and the same 3,000-line
-tail as a failure log. This is the way into a job that passed, or into a job
-of a run still going.
+tail as a failure log. This is the way into a job that passed. GitHub gives a
+job's log only once the whole run has completed (`gh run view --log` refuses
+before that), so for a job still running, or a job of a run still going, the
+status bar says so instead; on GitLab a running job's log is shown as it is so
+far.
 
 **Download Artifacts…** (`github.downloadRunArtifacts`) lists what the run
 uploaded, with each artifact's size. Pick one and choose a folder: Editora

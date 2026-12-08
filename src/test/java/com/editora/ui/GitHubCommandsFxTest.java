@@ -429,7 +429,11 @@ class GitHubCommandsFxTest {
 
     @Test
     void aRunsJobsArePickedAndThePickedOnesWholeLogIsShown() throws Exception {
-        answer("run-view", com.editora.github.RunJobsParserTest.JOBS);
+        answer(
+                "run-view",
+                com.editora.github.RunJobsParserTest.JOBS
+                        .replace("in_progress", "completed")
+                        .replace("queued", "completed"));
         FxTestSupport.runOnFx(() -> github.showRunJobs(47L, "CI"));
         OverlayTestKit.await(
                 async,
@@ -452,6 +456,34 @@ class GitHubCommandsFxTest {
         answer("run-view", "{\"jobs\":[]}");
         FxTestSupport.runOnFx(() -> github.showRunJobs(48L, "CI"));
         awaitMessage(tr("status.runJobs.noJobs"));
+    }
+
+    /**
+     * Regression (GIT-4): {@code gh run view --job --log} refuses a job still running, and any job of a run still
+     * going. Picking one says so, and gh is not asked for the log.
+     */
+    @Test
+    void aJobOfARunStillGoingSaysItsLogIsNotThereYet() throws Exception {
+        answer("run-view", com.editora.github.RunJobsParserTest.JOBS); // Build done, Lint running, two queued
+        FxTestSupport.runOnFx(() -> github.showRunJobs(49L, "CI"));
+        OverlayTestKit.await(
+                async,
+                "the job picker",
+                () -> OverlayTestKit.pickerItems(w.scene()).size() == 3);
+        assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 1)));
+        awaitMessage(tr("status.runJobs.jobStillRunning", "Lint"));
+
+        FxTestSupport.runOnFx(() -> github.showRunJobs(49L, "CI"));
+        OverlayTestKit.await(
+                async,
+                "the job picker",
+                () -> OverlayTestKit.pickerItems(w.scene()).size() == 3);
+        assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 0)));
+        awaitMessage(tr("status.runJobs.runStillRunning", "Build & Test (JDK 25)"));
+        assertEquals(
+                List.of("run view 49 --json jobs", "run view 49 --json jobs"),
+                calls("run view"),
+                "gh was never asked for a log it refuses");
     }
 
     @Test

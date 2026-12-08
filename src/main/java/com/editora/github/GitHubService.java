@@ -979,6 +979,11 @@ public final class GitHubService {
         return cli.supportsRunJobs();
     }
 
+    /** Whether a job's log is there only once its whole run has completed ({@link ForgeCli#jobLogOnlyOnceRunEnds}). */
+    public boolean jobLogOnlyOnceRunEnds() {
+        return cli.jobLogOnlyOnceRunEnds();
+    }
+
     /** Lists run {@code id}'s jobs ({@code gh run view <id> --json jobs}). */
     public ProcessRunner.Cancellation runJobs(Path dir, long id, Consumer<JobsResult> onResult) {
         return read(null, cancel -> cli.runJobs(calls(dir, cancel), id), onResult);

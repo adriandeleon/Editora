@@ -157,6 +157,14 @@ public interface ForgeCli {
         return new GitHubService.JobsResult(false, List.of(), UNSUPPORTED);
     }
 
+    /**
+     * Whether {@link #jobLog} gives a job's log only once the whole run has completed: {@code gh run view --job --log}
+     * refuses a job still running and any job of a run still going. GitLab's trace is there while a job runs.
+     */
+    default boolean jobLogOnlyOnceRunEnds() {
+        return false;
+    }
+
     /** One job's whole log, its last lines kept by {@code tail}. */
     default GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
         return new GitHubService.RunLogResult(false, List.of(), false, UNSUPPORTED);
