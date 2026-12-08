@@ -66,15 +66,35 @@ class JdtLanguageServerProtocolTest {
     }
 
     /**
-     * Every {@code java/…} request Editora sends is declared, or its answer is dropped to null.
+     * The Spring Boot server's beans survive LSP4J (U12, Spring Boot review 2026-12-07): undeclared, the real server's
+     * answer arrived as null, so the Map's Spring chip never showed and the {@code spring_*} tools found no beans.
+     */
+    @Test
+    void springIndexBeansAnswerSurvivesTheProductionMethodRegistry() {
+        String wire = "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":[{\"name\":\"greetingApplication\","
+                + "\"type\":\"com.example.greeting.GreetingApplication\"}]}";
+        var handler = new MessageJsonHandler(ServiceEndpoints.getSupportedMethods(JdtLanguageServer.class));
+        handler.setMethodProvider(id -> SpringBootBeans.REQUEST);
+
+        Object result = ((ResponseMessage) handler.parseMessage(wire)).getResult();
+
+        assertNotNull(result, "the method must be declared on JdtLanguageServer");
+        assertEquals(1, ((JsonElement) result).getAsJsonArray().size());
+    }
+
+    /**
+     * Every {@code java/…} and {@code spring/…} request Editora sends is declared, or its answer is dropped to null.
      * Notifications, which have no answer, are listed apart.
      */
     @Test
     void everyJavaRequestEditoraSendsIsDeclared() throws Exception {
-        Set<String> notifications = Set.of("java/projectConfigurationUpdate", "java/projectConfigurationsUpdate");
+        Set<String> notifications = Set.of(
+                "java/projectConfigurationUpdate",
+                "java/projectConfigurationsUpdate",
+                SpringBootBeans.UPDATED); // the server's, to Editora
         var declared =
                 ServiceEndpoints.getSupportedMethods(JdtLanguageServer.class).keySet();
-        Pattern literal = Pattern.compile("\"(java/[A-Za-z]+)\"");
+        Pattern literal = Pattern.compile("\"((?:java|spring)/[A-Za-z/]+)\"");
         List<String> missing = new ArrayList<>();
         try (var files = Files.walk(Path.of("src/main/java"))) {
             for (var file : files.filter(f -> f.toString().endsWith(".java")).toList()) {

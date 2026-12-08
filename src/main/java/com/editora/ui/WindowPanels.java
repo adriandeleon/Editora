@@ -255,7 +255,7 @@ final class WindowPanels {
         mc.todoCoordinator.setOnProjectTodos(panel::setMapTodos); // the project's TODO comments, on the Map's rows
         panel.setOnMapWantsTodos(mc.todoCoordinator::scanForMap);
         panel.setOnMapWantsSpring(folder -> mc.springBoot.index(folder, false, found -> {
-            panel.setMapSpring(folder, found.beans()); // the Map's Spring layer: none when the server is not running
+            panel.setMapSpring(folder, found.beans(), found.waiting()); // none when the server is not running
         }));
         mc.springBoot.setOnAddStarters(mc.springStarters::addStarters); // the tool window's Add Starters
         mc.springBoot.setOnIndexUpdated(panel::mapSpringIndexUpdated); // asked again when the server's index changed

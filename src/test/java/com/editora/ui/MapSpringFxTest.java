@@ -127,17 +127,76 @@ class MapSpringFxTest {
             waitFor(() -> asked.size() > 1);
             assertEquals(project.resolve("docs"), asked.getLast(), "a new folder asks again");
 
-            // The server's index changed: the Map asks again when it shows that project (or a folder of it) only.
+            // The server's index changed: the Map asks again when it shows that project (or a folder of it) only,
+            // at once (the coordinator gathered the burst of updates already).
             int before = asked.size();
             FxTestSupport.runOnFx(() -> {
                 view.springIndexUpdated(temp.resolve("another"));
-                javafx.animation.PauseTransition ask = FxTestSupport.field(view, "springAsk");
-                assertFalse(ask.getStatus() == javafx.animation.Animation.Status.RUNNING, "not the Map's project");
+                assertEquals(before, asked.size(), "not the Map's project");
                 view.springIndexUpdated(project);
-                assertTrue(ask.getStatus() == javafx.animation.Animation.Status.RUNNING, "its project");
+                assertEquals(before + 1, asked.size(), "its project, asked now");
             });
-            waitFor(() -> asked.size() > before);
             assertEquals(project.resolve("docs"), asked.getLast());
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                view.dispose();
+                stage[0].close();
+            });
+        }
+    }
+
+    /**
+     * U12 (Spring Boot review 2026-12-07): while the server running for the project has not read it yet, the chip is
+     * there, dimmed, and says it is waiting, rather than missing with no sign; pressed (or its command run) it filters
+     * by nothing and says why. With the chip hidden the command is refused rather than toggling a filter nobody sees.
+     */
+    @Test
+    void theChipSaysItIsWaitingForTheServersIndex() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("shop")).toRealPath();
+        Path service = Files.writeString(project.resolve("OrderService.java"), "class OrderService {}\n");
+        List<String> said = new CopyOnWriteArrayList<>();
+        Stage[] stage = new Stage[1];
+        ProjectMapView view = FxTestSupport.callOnFx(() -> {
+            ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            made.setOnWantSpring(folder -> {});
+            made.setOnStatus(said::add);
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(made), 1200, 800));
+            stage[0].show();
+            made.setRoot(project);
+            return made;
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                ToggleButton chip = FxTestSupport.field(view, "springFilter");
+                assertFalse(chip.isVisible());
+                assertTrue(MapMenuCommands.runOffered(view, "projectMap.filterSpring", said::add));
+                assertFalse(chip.isSelected(), "a hidden filter is not turned on");
+                assertEquals(
+                        List.of(tr("status.projectMap.rowUnavailable", CommandTips.title("projectMap.filterSpring"))),
+                        said,
+                        "the command says it is not available");
+                said.clear();
+
+                view.setSpring(project, List.of(), true);
+                assertTrue(chip.isVisible(), "the chip shows it is coming");
+                assertTrue(chip.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("waiting")));
+                assertEquals(tr("project.map.filter.spring.waiting"), chip.getAccessibleHelp());
+                assertEquals(tr("project.map.filter.spring.waiting"), com.editora.editor.ControlNames.tipText(chip));
+                assertTrue(MapMenuCommands.runOffered(view, "projectMap.filterSpring", said::add));
+                assertFalse(chip.isSelected(), "nothing to filter by yet");
+                assertTrue(said.contains(tr("project.map.filter.spring.waiting")), said.toString());
+
+                view.setSpring(project, List.of(bean("orderService", Stereotype.SERVICE, service)), false);
+                assertTrue(chip.isVisible());
+                assertFalse(chip.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("waiting")));
+                assertEquals(tr("project.map.filter.spring.help"), chip.getAccessibleHelp());
+                assertTrue(MapMenuCommands.runOffered(view, "projectMap.filterSpring", said::add));
+                assertTrue(chip.isSelected(), "the command filters by the beans now");
+
+                view.setSpring(project, List.of(), false); // no server: no chip
+                assertFalse(chip.isVisible());
+            });
         } finally {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();

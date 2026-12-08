@@ -1821,6 +1821,11 @@
     -fx-border-color: -color-accent-muted;
     -fx-text-fill: -color-accent-fg;
 }
+/* The Spring chip while the Spring Boot server has not read the project yet: dimmed, dashed, its tooltip says why. */
+.project-map-filter-chip:waiting {
+    -fx-opacity: 0.6;
+    -fx-border-style: segments(3, 3);
+}
 .project-map-hide-unmatched {
     -fx-font-size: 0.85em;
     -fx-text-fill: -color-fg-muted;
