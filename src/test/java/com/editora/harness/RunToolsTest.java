@@ -88,8 +88,53 @@ class RunToolsTest {
         assertEquals("shell:git status", RunTools.permissionKey("git status --short"));
         assertNotEquals(RunTools.permissionKey("git status"), RunTools.permissionKey("git push"));
         assertEquals("shell:mvn test", RunTools.permissionKey("mvn test -Dtest=Foo"));
-        assertEquals("shell:ls", RunTools.permissionKey("ls -la"));
-        assertEquals("shell:python", RunTools.permissionKey("python scripts/x.py"), "a path is not a subcommand");
+        assertEquals("shell=ls -la", RunTools.permissionKey("ls -la"), "a flag is not a subcommand");
+        assertEquals("shell=./mvnw", RunTools.permissionKey("./mvnw"));
+        assertEquals("shell:./mvnw verify", RunTools.permissionKey("./mvnw verify -q"));
+    }
+
+    @Test
+    void aKeyIsNeverBroaderThanTheSubcommand() {
+        // a leading global flag must not widen the key to the whole program
+        assertEquals("shell=git --no-pager log -5", RunTools.permissionKey("git --no-pager log -5"));
+        assertNotEquals(
+                RunTools.permissionKey("git --no-pager log -5"),
+                RunTools.permissionKey("git --no-pager push --force origin main"));
+        assertNotEquals(
+                RunTools.permissionKey("git --no-pager log"), RunTools.permissionKey("git -c core.sshCommand=x fetch"));
+        assertNotEquals(RunTools.permissionKey("git"), RunTools.permissionKey("git push"));
+        assertNotEquals(RunTools.permissionKey("make CC=a"), RunTools.permissionKey("make CC=b"));
+        // a path is not a subcommand
+        assertEquals("shell=mvn -f a/pom.xml test", RunTools.permissionKey("mvn -f a/pom.xml test"));
+        assertEquals("shell=find . -name x", RunTools.permissionKey("find . -name x"));
+    }
+
+    @Test
+    void anInterpreterOrShellIsAllowedOnlyAsItsWholeText() {
+        for (String c : List.of(
+                "python scripts/x.py",
+                "python3 x.py",
+                "python3.12 -c print(1)",
+                "/usr/bin/python3 x.py",
+                "bash -lc make",
+                "sh -c make",
+                "zsh x.sh",
+                "node -e 1",
+                "node --eval 1",
+                "ruby -e 1",
+                "perl -e 1",
+                "pwsh -Command Get-Item",
+                "powershell.exe -c x",
+                "cmd /c dir",
+                "env FOO=1 make",
+                "xargs rm",
+                "sudo make",
+                "npx something",
+                "ssh host make")) {
+            assertEquals("shell=" + c, RunTools.permissionKey(c), c);
+        }
+        assertNotEquals(RunTools.permissionKey("python x.py"), RunTools.permissionKey("python y.py"));
+        assertNotEquals(RunTools.permissionKey("bash -c make"), RunTools.permissionKey("bash -c 'rm -rf ~'"));
     }
 
     @Test

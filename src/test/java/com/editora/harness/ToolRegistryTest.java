@@ -96,6 +96,25 @@ class ToolRegistryTest {
     }
 
     @Test
+    void secretsAreHiddenBeforeTheCapCutsThemInTwo() {
+        String key = "Zk9vQmFyQmF6UXV4MTIzNDU2Nzg5MGFiY2RlZg";
+        SecretRedactor redactor = new SecretRedactor(List.of(key));
+        // a known key that starts 10 characters before the cap: cut first, its first 10 characters would go out
+        String arguments = "{\"text\":\"" + "x".repeat(ToolRegistry.MAX_RESULT_CHARS - 10) + key + "\"}";
+        ToolRegistry.Outcome r = registry.call("echo_text", arguments, ctx, redactor);
+        assertTrue(r.ok());
+        assertFalse(
+                r.text().contains(key.substring(0, 10)),
+                "no part of the key: " + r.text().substring(19_900));
+        assertTrue(r.text().contains("[REDACTED"), r.text().substring(19_900));
+        assertTrue(
+                r.text().contains("secret value was hidden"),
+                "the model is told: " + r.text().substring(19_900));
+        ToolRegistry.Outcome failed = registry.call("echo_text", "{\"text\":\"fail\"}", ctx, redactor);
+        assertEquals(new ToolRegistry.Outcome("it failed", false, "Echo"), failed);
+    }
+
+    @Test
     void aLongAnswerIsCutWithANote() {
         String text = registry.call("echo_text", "{\"text\":\"x\",\"times\":30000}", ctx)
                 .text();

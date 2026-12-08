@@ -919,6 +919,11 @@ public class Settings {
     /** The agent's key, read from an older or hand-edited file only: it lives in the vault. */
     @com.fasterxml.jackson.annotation.JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String agentApiKey = "";
+    /** The Editora Agent's keys per provider when no vault is open: for the session only, never saved. */
+    @JsonIgnore
+    private final transient java.util.Map<KeySlot, String> sessionAgentKeys =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Where the AI keys live this session; null (no vault opened) means the fields above, for the session only. */
     @JsonIgnore
     private transient @Nullable ApiKeyVault apiKeyVault;
@@ -2128,26 +2133,62 @@ public class Settings {
         if (provider == AiProvider.CODEX || provider == AiProvider.CLAUDE_CLI) {
             return "";
         }
+        if (provider == AiProvider.AGENT) {
+            return getAgentApiKey();
+        }
         ApiKeyVault vault = apiKeyVault;
         return vault != null ? vault.get(aiSlot(provider)) : rawApiKey(aiSlot(provider));
     }
 
     /**
-     * The Editora Agent's API key: from the vault, else held for the session. Never another provider's; AI Actions
-     * use it only when their provider is {@link AiProvider#AGENT}.
+     * The Editora Agent's API key for its selected provider ({@link #getAgentProvider}): from the vault, else held
+     * for the session. Each agent provider has its own, so switching provider never sends one provider's key to
+     * another's endpoint. AI Actions use it only when their provider is {@link AiProvider#AGENT}.
      */
     public String getAgentApiKey() {
-        ApiKeyVault vault = apiKeyVault;
-        return vault != null ? vault.get(KeySlot.AGENT) : rawApiKey(KeySlot.AGENT);
+        return getAgentApiKey(getAgentProvider());
     }
 
-    /** Sets the Editora Agent's API key: into the vault (written off the caller's thread), else for the session. */
-    public void setAgentApiKey(String key) {
+    /** The Editora Agent's API key for agent provider {@code providerId} ("deepseek", "openrouter", …). */
+    public String getAgentApiKey(String providerId) {
+        KeySlot slot = KeySlot.agent(providerId);
         ApiKeyVault vault = apiKeyVault;
         if (vault != null) {
-            vault.put(KeySlot.AGENT, key);
+            return vault.get(slot);
+        }
+        moveLegacyAgentKey();
+        return rawApiKey(slot);
+    }
+
+    /** Sets the Editora Agent's API key for its selected provider. */
+    public void setAgentApiKey(String key) {
+        setAgentApiKey(getAgentProvider(), key);
+    }
+
+    /**
+     * Sets the Editora Agent's API key for agent provider {@code providerId}: into the vault (written off the
+     * caller's thread), else for the session.
+     */
+    public void setAgentApiKey(String providerId, String key) {
+        KeySlot slot = KeySlot.agent(providerId);
+        ApiKeyVault vault = apiKeyVault;
+        if (vault != null) {
+            vault.put(slot, key);
         } else {
-            setRawApiKey(KeySlot.AGENT, key);
+            moveLegacyAgentKey();
+            setRawApiKey(slot, key);
+        }
+    }
+
+    /** With no vault: the one agent key of an older file goes to the provider it was entered for. */
+    private void moveLegacyAgentKey() {
+        String legacy = rawApiKey(KeySlot.AGENT);
+        if (!legacy.isBlank()) {
+            KeySlot owner = KeySlot.legacyAgentKeyOwner(legacy, getAgentProvider());
+            if (rawApiKey(owner).isBlank()) {
+                setRawApiKey(owner, legacy);
+            }
+            setRawApiKey(KeySlot.AGENT, "");
         }
     }
 
@@ -2183,6 +2224,8 @@ public class Settings {
             case OPENAI -> getAiApiKeyOpenai();
             case AGENT -> agentApiKey == null ? "" : agentApiKey;
             case ANTHROPIC -> getAiApiKey();
+            case AGENT_DEEPSEEK, AGENT_OPENROUTER, AGENT_LMSTUDIO, AGENT_CUSTOM ->
+                sessionAgentKeys.getOrDefault(slot, "");
         };
     }
 
@@ -2192,6 +2235,13 @@ public class Settings {
             case OPENAI -> setAiApiKeyOpenai(key);
             case AGENT -> agentApiKey = key;
             case ANTHROPIC -> setAiApiKey(key);
+            case AGENT_DEEPSEEK, AGENT_OPENROUTER, AGENT_LMSTUDIO, AGENT_CUSTOM -> {
+                if (key == null || key.isBlank()) {
+                    sessionAgentKeys.remove(slot);
+                } else {
+                    sessionAgentKeys.put(slot, key);
+                }
+            }
         }
     }
 

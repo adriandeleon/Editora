@@ -215,7 +215,9 @@ public final class ReadTools {
                 a -> "Read " + a.path("path").asText() + range(a),
                 (a, ctx) -> {
                     Path file = path(ctx, a, "path");
-                    String text = ctx.readFile(file);
+                    // Keys are hidden in the whole file before a range is cut: a range inside a key's body has
+                    // no BEGIN or END marker left for the redactor to see.
+                    String text = SecretRedactor.hideKeyLines(ctx.readFile(file));
                     int total = lineCount(text);
                     int from = Math.max(1, a.path("start_line").asInt(1));
                     int to = a.hasNonNull("end_line")
@@ -270,7 +272,7 @@ public final class ReadTools {
                                     .append(':')
                                     .append(h.line())
                                     .append(": ")
-                                    .append(clip(h.lineText().strip(), 200))
+                                    .append(clip(hitText(ctx, h), 200))
                                     .append('\n');
                             shown++;
                         }
@@ -283,6 +285,25 @@ public final class ReadTools {
                     }
                     return sb.toString().strip();
                 });
+    }
+
+    /**
+     * A search hit's line, or a placeholder when it is a line of a private key's body (one hit has no BEGIN or END
+     * marker for the redactor to see, so a hit that looks like one is checked against its whole file).
+     */
+    private static String hitText(Tool.Context ctx, McpBridge.SearchMatch h) {
+        String line = h.lineText().strip();
+        if (line.length() < 16 || !line.matches("[\"']?[A-Za-z0-9+/]+={0,2}(?:\\\\n)?[\"']?,?")) {
+            return line;
+        }
+        try {
+            String[] lines =
+                    SecretRedactor.hideKeyLines(ctx.readFile(Path.of(h.file()))).split("\n", -1);
+            int i = h.line() - 1;
+            return i >= 0 && i < lines.length && SecretRedactor.hasPlaceholder(lines[i]) ? lines[i].strip() : line;
+        } catch (Tool.Failure | RuntimeException e) {
+            return line;
+        }
     }
 
     static Tool listFiles() {
