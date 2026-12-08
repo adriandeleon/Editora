@@ -148,9 +148,21 @@ class ClaudeCliTest {
     }
 
     @Test
+    void theModesAreNamedInTheUsersLanguage() { // AGENT-8
+        com.editora.i18n.Messages.init("de");
+        try {
+            assertEquals("Fragen", ClaudeCli.Mode.ASK.title());
+            assertEquals("Schaut nur und plant; ändert nichts.", ClaudeCli.Mode.PLAN.description());
+        } finally {
+            com.editora.i18n.Messages.init("en");
+        }
+        assertEquals("Edit", ClaudeCli.Mode.EDIT.title());
+    }
+
+    @Test
     void autoIsClaudeCodesAutoMode() {
         assertEquals("auto", ClaudeCli.Mode.AUTO.cliMode);
-        assertEquals("Auto", ClaudeCli.Mode.AUTO.title);
+        assertEquals("Auto", ClaudeCli.Mode.AUTO.title());
         assertEquals(ClaudeCli.Mode.AUTO, ClaudeCli.Mode.from("auto"));
         assertEquals(ClaudeCli.Mode.ASK, ClaudeCli.Mode.from("manual"), "the CLI's newer name for default");
         List<String> argv = ClaudeCli.command(

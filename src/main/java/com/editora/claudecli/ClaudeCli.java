@@ -11,10 +11,12 @@ import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
+import static com.editora.i18n.Messages.tr;
+
 /**
  * Finding and starting the {@code claude} program: where it is ({@link #locate}), the command line that runs it as an
  * agent ({@link #command}) and the environment it gets ({@link #scrub}). Pure: the file system, PATH and home folder
- * come in as arguments, so the tests drive every platform.
+ * come in as arguments, so the tests drive every platform (the modes' names come from the message catalog).
  */
 public final class ClaudeCli {
 
@@ -26,28 +28,34 @@ public final class ClaudeCli {
     /** What the CLI's permission mode is for each of the panel's modes. */
     public enum Mode {
         /** Asks before each change and command: the CLI's {@code default}. */
-        ASK("ask", "Ask", "Asks before changing files or running commands.", "default"),
+        ASK("ask", "default"),
         /** Edits files without asking; still asks before commands: {@code acceptEdits}. */
-        EDIT("edit", "Edit", "Changes files without asking; asks before commands.", "acceptEdits"),
+        EDIT("edit", "acceptEdits"),
         /** Only looks and plans: {@code plan}. */
-        PLAN("plan", "Plan", "Only looks and plans; changes nothing.", "plan"),
+        PLAN("plan", "plan"),
         /**
          * Claude Code decides each permission itself, checking every action for risk: {@code auto}, Claude Code
          * Desktop's Auto mode. The CLI starts in another mode when the plan or the model has no Auto, and says which.
          */
-        AUTO("auto", "Auto", "Claude Code makes the permission decisions, checking each action for risk.", "auto");
+        AUTO("auto", "auto");
 
         public final String id;
-        public final String title;
-        public final String description;
         /** The CLI's {@code --permission-mode}. */
         public final String cliMode;
 
-        Mode(String id, String title, String description, String cliMode) {
+        Mode(String id, String cliMode) {
             this.id = id;
-            this.title = title;
-            this.description = description;
             this.cliMode = cliMode;
+        }
+
+        /** Its name on the panel's Mode selector, in the user's language. */
+        public String title() {
+            return tr("agent.claudeCli.mode." + id);
+        }
+
+        /** What it lets Claude Code do, in the user's language. */
+        public String description() {
+            return tr("agent.claudeCli.mode." + id + ".description");
         }
 
         /**

@@ -553,6 +553,37 @@ class EditoraAgentTest {
     }
 
     @Test
+    void thePermissionButtonsAndModesAreInTheUsersLanguage() throws Exception { // AGENT-8
+        FakeBridge bridge = new FakeBridge();
+        bridge.commands.add(new com.editora.mcp.McpBridge.CommandInfo("maven.build", "Maven: Build", ""));
+        com.editora.i18n.Messages.init("de");
+        try (FakeModelServer server = new FakeModelServer()) {
+            server.reply(FakeModelServer.Reply.sse(
+                            FakeModelServer.toolCall("c1", "run_command", "{\"id\":\"maven.build\"}")))
+                    .reply(FakeModelServer.Reply.sse(FakeModelServer.answer("Built.", 1, 1)));
+            AcpClient client = start(toolConfig(server, bridge, 40));
+            try {
+                AcpJson.SessionInfo info = client.newSession(dir).get(30, TimeUnit.SECONDS);
+                assertEquals(
+                        List.of("Bearbeiten", "Fragen", "Plan"),
+                        info.modes().stream().map(AcpJson.ModeInfo::name).toList());
+                assertEquals("Fragt vor jeder Änderung.", info.modes().get(1).description());
+                host.answer = "allow_once";
+                client.prompt(info.sessionId(), "build it").get(30, TimeUnit.SECONDS);
+                assertEquals(
+                        List.of("Erlauben", "Für diesen Chat erlauben", "Ablehnen"),
+                        host.requests.get(0).options().stream()
+                                .map(AcpJson.PermissionOption::name)
+                                .toList());
+            } finally {
+                client.dispose();
+            }
+        } finally {
+            com.editora.i18n.Messages.init("en");
+        }
+    }
+
+    @Test
     void planModeOffersNoToolThatActsOnTheEditor() throws Exception {
         try (FakeModelServer server = new FakeModelServer()) {
             server.reply(FakeModelServer.Reply.sse(FakeModelServer.answer("A plan.", 1, 1)));

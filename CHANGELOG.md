@@ -521,6 +521,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The turn summary fits a docked AI Agent panel.** In a narrow panel, **Keep All**, **Save All**, **Review** and
   **Undo** move to a row of their own under the file count instead of shrinking to "Kee… Sav… Re… U…".
 
+- **The Editora Agent's and Claude Code's permission buttons, modes and selector names are in your language.**
+  Allow, Allow for this chat, Reject, the Mode and Model lists and the modes' names and descriptions were English
+  in every locale.
+- **Claude Code's "Allow for this chat" names the rules it keeps, and keeps nothing else.** It used to pass on every
+  suggestion the CLI made, including an added folder or a mode change, without showing them; now only rules that
+  allow a tool are kept, and the button lists them.
+- **A deleted Editora Agent chat stays deleted.** Deleting a chat while its turn was running could write it back as
+  the turn stopped.
+- **The Editora Agent's chats folder and files are yours alone from the start.** Each save wrote the file with
+  default permissions and narrowed them afterwards, and the `agent-chats` folder kept default permissions.
 - **A language server that shares a project between two windows is told of each file change once.** It was told once
   per window, and the Java server reloaded a changed `pom.xml` twice. A server that asks to watch only some files is
   now told only of those.

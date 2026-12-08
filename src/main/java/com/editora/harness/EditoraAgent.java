@@ -105,18 +105,24 @@ public final class EditoraAgent {
 
     /** What the agent may change: Edit (the default) changes files, Ask asks first, Plan only looks. */
     enum Mode {
-        EDIT("edit", "Edit", "Changes files as undoable edits."),
-        ASK("ask", "Ask", "Asks before each change."),
-        PLAN("plan", "Plan", "Only looks; changes nothing.");
+        EDIT("edit"),
+        ASK("ask"),
+        PLAN("plan");
 
         final String id;
-        final String title;
-        final String description;
 
-        Mode(String id, String title, String description) {
+        Mode(String id) {
             this.id = id;
-            this.title = title;
-            this.description = description;
+        }
+
+        /** Its name on the panel's Mode selector, in the user's language. */
+        String title() {
+            return tr("agent.editora.mode." + id);
+        }
+
+        /** What it lets the agent do, in the user's language. */
+        String description() {
+            return tr("agent.editora.mode." + id + ".description");
         }
 
         static @Nullable Mode from(String id) {
@@ -464,11 +470,11 @@ public final class EditoraAgent {
                 .put("type", "select")
                 .put("category", "mode")
                 .put("id", MODE_OPTION)
-                .put("name", "Mode")
+                .put("name", tr("agent.selector.mode"))
                 .put("currentValue", s.mode.id);
         ArrayNode values = modes.putArray("options");
         for (Mode mode : Mode.values()) {
-            values.addObject().put("value", mode.id).put("name", mode.title).put("description", mode.description);
+            values.addObject().put("value", mode.id).put("name", mode.title()).put("description", mode.description());
         }
     }
 
@@ -491,7 +497,7 @@ public final class EditoraAgent {
                 .put("type", "select")
                 .put("category", "model")
                 .put("id", MODEL_OPTION)
-                .put("name", "Model")
+                .put("name", tr("agent.selector.model"))
                 .put("currentValue", s.model);
         ArrayNode values = select.putArray("options");
         for (int i = 0; i < ids.size(); i++) {
@@ -1144,12 +1150,18 @@ public final class EditoraAgent {
             diffBlock(call.putArray("content"), change);
         }
         ArrayNode options = params.putArray("options");
-        options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
+        options.addObject()
+                .put("optionId", "allow_once")
+                .put("name", tr("agent.option.allow"))
+                .put("kind", "allow_once");
         options.addObject()
                 .put("optionId", "allow_always")
-                .put("name", "Allow for this chat")
+                .put("name", tr("agent.option.allowChat"))
                 .put("kind", "allow_always");
-        options.addObject().put("optionId", "reject_once").put("name", "Reject").put("kind", "reject_once");
+        options.addObject()
+                .put("optionId", "reject_once")
+                .put("name", tr("agent.option.reject"))
+                .put("kind", "reject_once");
         var f = requestClient("session/request_permission", params);
         JsonNode result;
         try {

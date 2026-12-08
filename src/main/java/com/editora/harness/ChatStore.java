@@ -7,12 +7,14 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -56,6 +58,15 @@ final class ChatStore {
             boolean costKnown,
             List<ChatRequests.Message> history) {}
 
+    /**
+     * The chat files deleted while Editora runs. A turn that is stopping when its chat is deleted saves once more
+     * as it ends; that save must not bring the deleted chat back. Chat ids are UUIDs, never reused.
+     */
+    private static final Set<Path> DELETED = ConcurrentHashMap.newKeySet();
+
+    /** Makes a delete and a save of the same chat happen one after the other, across stores. */
+    private static final Object LOCK = new Object();
+
     private final Path dir;
     private final ObjectMapper m = new ObjectMapper();
 
@@ -67,29 +78,85 @@ final class ChatStore {
         return ID.matcher(id).matches();
     }
 
-    /** Writes {@code chat}, replacing its last save in one step; then trims the folder to {@link #MAX_CHATS}. */
+    /**
+     * Writes {@code chat}, replacing its last save in one step; then trims the folder to {@link #MAX_CHATS}. A chat
+     * deleted earlier ({@link #delete}) is not written again.
+     */
     void save(Saved chat) throws IOException {
         if (!validId(chat.id())) {
             throw new IOException("Not a chat id: " + chat.id());
         }
-        Files.createDirectories(dir);
-        Path file = dir.resolve(chat.id() + ".json");
-        Path tmp = dir.resolve(chat.id() + ".json.tmp");
-        Files.writeString(tmp, m.writeValueAsString(toJson(chat)), StandardCharsets.UTF_8);
-        ownerOnly(tmp);
-        try {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        String json = m.writeValueAsString(toJson(chat));
+        synchronized (LOCK) {
+            Path file = dir.resolve(chat.id() + ".json");
+            if (DELETED.contains(key(file))) {
+                return;
+            }
+            ownerOnlyFolder(dir);
+            Path tmp = dir.resolve(chat.id() + ".json.tmp");
+            writeOwnerOnly(tmp, json);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            prune();
         }
-        prune();
     }
 
-    /** Deletes the chat saved as {@code id}, if there is one. */
+    /** Deletes the chat saved as {@code id}, if there is one; a later save of it is ignored. */
     void delete(String id) throws IOException {
         if (validId(id)) {
-            Files.deleteIfExists(dir.resolve(id + ".json"));
+            synchronized (LOCK) {
+                Path file = dir.resolve(id + ".json");
+                DELETED.add(key(file));
+                Files.deleteIfExists(dir.resolve(id + ".json.tmp"));
+                Files.deleteIfExists(file);
+            }
         }
+    }
+
+    private static Path key(Path file) {
+        return file.toAbsolutePath().normalize();
+    }
+
+    /** Creates the folder readable by the user alone, or narrows one an older Editora made with default rights. */
+    private static void ownerOnlyFolder(Path dir) throws IOException {
+        if (!posix()) {
+            Files.createDirectories(dir);
+            return;
+        }
+        Path parent = dir.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        var rwx = PosixFilePermissions.fromString("rwx------");
+        try {
+            Files.createDirectory(dir, PosixFilePermissions.asFileAttribute(rwx));
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            try {
+                if (!Files.getPosixFilePermissions(dir).equals(rwx)) {
+                    Files.setPosixFilePermissions(dir, rwx);
+                }
+            } catch (IOException | UnsupportedOperationException ignored) {
+                // the folder's own permissions stand
+            }
+        }
+    }
+
+    /** Writes {@code text} to a new file that is owner-only from its creation, never readable by others between. */
+    private static void writeOwnerOnly(Path tmp, String text) throws IOException {
+        Files.deleteIfExists(tmp); // a leftover from a crash keeps its old permissions: start anew
+        if (posix()) {
+            Files.createFile(tmp, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.writeString(tmp, text, StandardCharsets.UTF_8, StandardOpenOption.TRUNCATE_EXISTING);
+        } else {
+            Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        }
+    }
+
+    private static boolean posix() {
+        return FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
     }
 
     /** The chat saved as {@code id}, its history repaired; null when there is none or it cannot be read. */
@@ -127,16 +194,6 @@ final class ChatStore {
             return Files.getLastModifiedTime(p).toMillis();
         } catch (IOException e) {
             return 0;
-        }
-    }
-
-    private static void ownerOnly(Path file) {
-        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
-            try {
-                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-            } catch (IOException | UnsupportedOperationException e) {
-                // the folder's own permissions stand
-            }
         }
     }
 

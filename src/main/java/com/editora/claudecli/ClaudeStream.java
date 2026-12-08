@@ -390,7 +390,9 @@ public final class ClaudeStream {
 
     /**
      * The permission rules the CLI suggested for "always allow", kept for this session only: a suggestion would
-     * otherwise be written into the project's or the user's Claude settings. Null when there are none.
+     * otherwise be written into the project's or the user's Claude settings. Only {@code addRules} suggestions that
+     * allow are kept: "Allow for this chat" names those rules ({@link #ruleNames}), and nothing else (a folder added
+     * to the session, a mode change, a rule removed or replaced) is granted without being shown. Null when none.
      */
     public static @Nullable JsonNode sessionRules(ObjectMapper m, JsonNode suggestions) {
         if (!suggestions.isArray() || suggestions.isEmpty()) {
@@ -398,12 +400,52 @@ public final class ClaudeStream {
         }
         var out = m.createArrayNode();
         for (JsonNode s : suggestions) {
-            if (s.isObject()) {
+            if (allowRules(s)) {
                 ObjectNode copy = ((ObjectNode) s).deepCopy();
                 copy.put("destination", "session");
                 out.add(copy);
             }
         }
         return out.isEmpty() ? null : out;
+    }
+
+    /** True for a suggestion that adds allow rules: the only kind {@link #sessionRules} forwards. */
+    private static boolean allowRules(JsonNode s) {
+        return s.isObject()
+                && "addRules".equals(s.path("type").asText())
+                && "allow".equals(s.path("behavior").asText())
+                && s.path("rules").isArray()
+                && !s.path("rules").isEmpty();
+    }
+
+    /**
+     * The rules {@link #sessionRules} keeps, as Claude Code writes them: {@code Bash(git log:*)}, or the bare tool
+     * name for a rule with no content. Empty when there are none.
+     */
+    public static List<String> ruleNames(JsonNode suggestions) {
+        List<String> names = new ArrayList<>();
+        for (JsonNode s : suggestions) {
+            if (!allowRules(s)) {
+                continue;
+            }
+            for (JsonNode rule : s.path("rules")) {
+                String tool = rule.path("toolName").asText("");
+                String content = rule.path("ruleContent").asText("");
+                if (!tool.isBlank()) {
+                    names.add(content.isBlank() ? tool : tool + "(" + content + ")");
+                }
+            }
+        }
+        return names;
+    }
+
+    /** {@code names} joined for a button: the first two, each cut at 60 characters, then how many more. Pure. */
+    public static String shortList(List<String> names) {
+        String shown = String.join(
+                ", ",
+                names.subList(0, Math.min(2, names.size())).stream()
+                        .map(n -> n.length() <= 60 ? n : n.substring(0, 59) + "…")
+                        .toList());
+        return names.size() <= 2 ? shown : shown + " +" + (names.size() - 2);
     }
 }
