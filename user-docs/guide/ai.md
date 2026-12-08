@@ -705,7 +705,14 @@ Pick a provider in Settings:
   **Settings → AI Agent → Claude Code CLI** (blank finds `claude` on your
   `PATH` or in `~/.local/bin`). Each action starts `claude` once, in an empty
   temporary folder, with all of its tools and MCP servers switched off: it
-  only answers, and Editora applies the text. **Model** is optional (`haiku`,
+  only answers, and Editora applies the text. It runs in Claude Code's safe
+  mode, so your own setup stays out of it: no `CLAUDE.md` file or auto-memory
+  goes with the prompt, and your hooks, installed plugins and their skills,
+  custom commands, agents and output styles are not loaded. Your sign-in and
+  the model work as usual; settings your organization manages (policy settings)
+  still apply. A `claude` too old to have safe mode (`claude --help` lists
+  `--safe-mode`) loads your setup as it would in a terminal. Cancel or a
+  timeout ends `claude` and every program it started. **Model** is optional (`haiku`,
   `sonnet`, `opus` or a full model id; blank uses the CLI's default). **Test
   connection** checks that `claude` is found and signed in without spending
   anything. Inline completion is unavailable with this provider, and it takes

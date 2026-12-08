@@ -2846,6 +2846,11 @@ public class EditorBuffer implements TabContent {
         previewPanes.setPreviewLoading(loading, message);
     }
 
+    /** Whether the preview shows its "Generating…" spinner ({@link #setPreviewLoading}). */
+    public boolean isPreviewLoading() {
+        return previewPanes.isPreviewLoading();
+    }
+
     public void setPreviewThemeToggle(Runnable toggle) {
         previewPanes.setPreviewThemeToggle(toggle);
     }

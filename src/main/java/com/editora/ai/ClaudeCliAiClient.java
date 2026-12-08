@@ -87,7 +87,9 @@ final class ClaudeCliAiClient {
             }
             Path systemFile = cwd.resolve(SYSTEM_FILE);
             Files.writeString(systemFile, system, StandardCharsets.UTF_8);
-            p = starter.start(ClaudeCli.actionCommand(exe, extraArgs, model, systemFile.toString(), windows), cwd);
+            // relative to the working folder: a temp path can have a space (C:\Users\John Smith\...), which
+            // would add quotes to the Windows command line that `cmd /c` mangles
+            p = starter.start(ClaudeCli.actionCommand(exe, extraArgs, model, SYSTEM_FILE, windows), cwd);
             Process proc = p;
             StringBuilder stderr = new StringBuilder();
             Thread errors = drain(proc.getErrorStream(), stderr);
@@ -124,7 +126,7 @@ final class ClaudeCliAiClient {
                     e instanceof IOException && e.getMessage() != null ? e.getMessage() : AiErrors.describe(e));
         } finally {
             if (p != null) {
-                p.destroyForcibly();
+                stop(p);
             }
             if (cwd != null) {
                 deleteWorkingDirectory(cwd);
@@ -218,8 +220,23 @@ final class ClaudeCliAiClient {
                 listener.onDone("end_turn");
             }
         } finally {
-            p.destroyForcibly();
+            stop(p);
         }
+    }
+
+    /**
+     * Ends {@code p} and every program it started, children first: on Windows {@code p} is {@code cmd.exe} running
+     * {@code claude.cmd}, and killing it alone leaves the CLI's node process generating on the user's plan after a
+     * cancel or a timeout. The reader thread then sees the end of the output. A {@link Process} with no handle
+     * (a test's fake) has no descendants to end.
+     */
+    static void stop(Process p) {
+        try {
+            p.descendants().forEach(ProcessHandle::destroyForcibly);
+        } catch (UnsupportedOperationException e) {
+            // not an operating-system process
+        }
+        p.destroyForcibly();
     }
 
     /** {@code loggedIn} from {@code claude auth status}'s JSON; null when it is not that JSON. */

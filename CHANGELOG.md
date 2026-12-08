@@ -339,6 +339,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AI → Cancel takes the "Generating…" spinner down.** Cancelling Explain, Review, Explain Error or a review
+  walkthrough left the result tab's spinner over the partial text for good; every AI action now ends as cancelled
+  when you cancel it.
+
+- **AI Actions on the Claude Code CLI keep your own setup out, and stop for real.** Each `claude -p` runs in Claude
+  Code's safe mode: no `CLAUDE.md` or memory goes with the prompt and your hooks and plugins do not run (sign-in is
+  unchanged). Cancel or a timeout now ends the programs `claude` started too, and on Windows a `claude.cmd` under a
+  path with a space (`C:\Users\John Smith\…`) no longer fails every action.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).

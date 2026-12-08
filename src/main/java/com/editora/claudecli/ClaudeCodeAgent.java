@@ -132,6 +132,17 @@ public final class ClaudeCodeAgent {
         return pb.start();
     }
 
+    /**
+     * The {@link Starter} for an AI action's one-shot {@code claude -p}: as {@link #startScrubbed}, and without the
+     * user's hooks, plugins, CLAUDE.md or memory ({@link ClaudeCli#isolate}).
+     */
+    public static Process startIsolated(List<String> argv, Path folder) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(argv).directory(folder.toFile());
+        com.editora.process.ProcessRunner.applyUserEnv(pb);
+        ClaudeCli.isolate(pb.environment());
+        return pb.start();
+    }
+
     /** The agent for an {@link InProcessAcpTransport}: a fresh agent per connection. */
     public static InProcessAcpTransport.Server server(Config config) {
         return (in, output, cwd) -> new ClaudeCodeAgent(config).serve(in, output, cwd);

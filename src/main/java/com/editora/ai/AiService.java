@@ -217,7 +217,7 @@ public final class AiService {
     }
 
     private static ClaudeCliAiClient claudeCli(Supplier<@Nullable Path> binary, List<String> extra) {
-        return new ClaudeCliAiClient(binary, extra, ClaudeCodeAgent::startScrubbed, Os.isWindows());
+        return new ClaudeCliAiClient(binary, extra, ClaudeCodeAgent::startIsolated, Os.isWindows());
     }
 
     /** Checks Codex startup/authentication/model without spending a generation or interrupting an action. */
