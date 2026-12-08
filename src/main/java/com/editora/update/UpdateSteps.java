@@ -29,7 +29,8 @@ public record UpdateSteps(
         String explanation = "update.steps." + kind.name().toLowerCase(Locale.ROOT);
         return switch (kind) {
             case HOMEBREW -> commandOnly(kind, "brew upgrade --cask editora", explanation);
-            case APT_REPOSITORY -> commandOnly(kind, "sudo apt update && sudo apt upgrade", explanation);
+            case APT_REPOSITORY ->
+                commandOnly(kind, "sudo apt update && sudo apt install --only-upgrade editora", explanation);
             case MAC_APP -> file(kind, version, "Editora-" + version + "-macos-" + cpu + ".dmg", null, explanation);
             case WINDOWS_MSI -> file(kind, version, "Editora-" + version + "-windows-x64.msi", null, explanation);
             case DEB -> {
@@ -43,7 +44,7 @@ public record UpdateSteps(
             case APPIMAGE -> file(kind, version, "Editora-" + version + "-linux-x64.AppImage", null, explanation);
             case TARBALL_USER, TARBALL_SYSTEM -> {
                 String name = "Editora-" + version + "-linux-" + cpu + ".tar.gz";
-                String install = "tar xzf " + name + " && cd editora-" + cpu + " && "
+                String install = "tar xzf " + name + " && cd " + tarballFolder(arch) + " && "
                         + (kind == InstallKind.TARBALL_SYSTEM ? "sudo ./install.sh" : "./install.sh");
                 yield file(kind, version, name, install, explanation);
             }
@@ -78,6 +79,15 @@ public record UpdateSteps(
     static String cpu(String arch) {
         String a = arch.toLowerCase(Locale.ROOT);
         return a.equals("aarch64") || a.equals("arm64") ? "arm64" : "x64";
+    }
+
+    /**
+     * The tarball's top folder on a CPU of {@code arch}: {@code scripts/build-tarball.sh} names it
+     * {@code editora-$(uname -m)}, so {@code editora-x86_64} or {@code editora-aarch64}, not the {@code x64} /
+     * {@code arm64} of the archive's file name.
+     */
+    static String tarballFolder(String arch) {
+        return "editora-" + (cpu(arch).equals("arm64") ? "aarch64" : "x86_64");
     }
 
     private static String jarPlatform(String cpu, com.editora.Os.Kind os) {
