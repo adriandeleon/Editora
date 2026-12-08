@@ -527,12 +527,9 @@ class SpringBootCoordinatorFxTest {
         // No build file at all: Maven's line.
         Files.delete(project.resolve("build.gradle"));
         FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
-        Await.until(
-                () -> fx(() -> panel.live().statusForTest())
-                        .startsWith(tr("springBoot.live.actuatorManual", "pom.xml", "")
-                                .strip()
-                                .substring(0, 10)),
-                "the pom's line given");
+        String maven = tr(
+                "springBoot.live.actuatorManual", "pom.xml", com.editora.build.SpringBootRun.actuatorLine("pom.xml"));
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(maven), "the pom's line given");
         assertTrue(ops.edited.isEmpty());
     }
 
