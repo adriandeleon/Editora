@@ -725,7 +725,12 @@ class ProjectMapViewsFxTest {
                 try (ConfirmAnswers questions = ConfirmAnswers.confirming()) {
                     assertTrue(h.view().workingSets.saveGroup("Reading"));
                     assertEquals(
-                            List.of(ProjectMapWorkingSets.replaceGroupQuestion("Reading")),
+                            List.of(new Confirm.Question(
+                                    "Replace Working Set",
+                                    null,
+                                    "Replace the working set “Reading” with the group’s cards as they are now? This"
+                                            + " cannot be undone.",
+                                    "Replace")),
                             questions.asked(),
                             "the set shows something else: asked before it is replaced");
                 }
