@@ -1,57 +1,107 @@
 package com.editora.run;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import com.editora.build.SpringBoot;
 import com.editora.build.SpringBootRun;
 import com.editora.config.RunConfiguration;
 import org.jspecify.annotations.Nullable;
 
 /**
  * What a Spring Boot run configuration says about the app's port before it runs: the profiles it activates and
- * includes, and the port it sets, each as Spring Boot ranks its sources: a program argument ({@code
- * --spring.profiles.active=}, {@code --spring.profiles.include=}, {@code --server.port=}) beats a system property
- * ({@code -D…}), which beats an environment variable ({@code SPRING_PROFILES_ACTIVE}, {@code SPRING_PROFILES_INCLUDE},
- * {@code SERVER_PORT}); the configuration's Profiles field is a program argument the user's own arguments come after.
- * Pure.
+ * includes, the port it sets, and the properties a {@code ${NAME:default}} placeholder in the app's configuration
+ * files can name. Each property is looked up as Spring Boot ranks its sources: a program argument ({@code
+ * --server.port=}) beats a system property ({@code -Dserver.port=}), which beats the environment ({@code SERVER_PORT}:
+ * the configuration's variables over the ones the run inherits); the configuration's Profiles field is a program
+ * argument the user's own arguments come after. Pure.
  *
  * @param profiles the profiles it activates, empty when it names none (the project's files decide then)
  * @param include the profiles it includes, empty when it names none (the project's files decide then)
  * @param port the port it sets, else null (the project's files decide then)
+ * @param properties its {@code --name=value} arguments and {@code -Dname=value} options, the arguments' winning
+ * @param env the environment the app runs with: the inherited one, with the configuration's variables over it
  */
 public record SpringBootLaunch(
         List<String> profiles,
         List<String> include,
-        @Nullable Integer port) {
+        @Nullable Integer port,
+        Map<String, String> properties,
+        Map<String, String> env) {
 
     /** No configuration: nothing named. */
-    public static final SpringBootLaunch NONE = new SpringBootLaunch(List.of(), List.of(), null);
+    public static final SpringBootLaunch NONE = new SpringBootLaunch(List.of(), List.of(), null, Map.of(), Map.of());
 
-    /** What {@code cfg} names; {@link #NONE} for no configuration, or one that is not a Spring Boot one. */
+    /** {@link #of(RunConfiguration, Map)} with nothing inherited. */
     public static SpringBootLaunch of(@Nullable RunConfiguration cfg) {
+        return of(cfg, Map.of());
+    }
+
+    /**
+     * What {@code cfg} names, run with the environment {@code inherited} (this machine's, for a run here); {@link
+     * #NONE} for no configuration, or one that is not a Spring Boot one.
+     */
+    public static SpringBootLaunch of(@Nullable RunConfiguration cfg, Map<String, String> inherited) {
         if (cfg == null || !cfg.isSpringBoot()) {
             return NONE;
         }
-        List<String> args = parse(cfg.args());
-        List<String> vm = parse(cfg.vmArgs());
-        Map<String, String> env;
-        try {
-            env = EnvVars.parse(cfg.env());
-        } catch (RuntimeException e) {
-            env = Map.of(); // an unclosed quote: the launch itself says so
+        Map<String, String> properties = new HashMap<>();
+        for (String option : parse(cfg.vmArgs())) {
+            put(properties, option, "-D");
         }
-        String profiles = first(
-                last(args, "--spring.profiles.active="),
-                SpringBootRun.profileNames(cfg.target()).isEmpty() ? null : cfg.target(),
-                last(vm, "-Dspring.profiles.active="),
-                env.get("SPRING_PROFILES_ACTIVE"));
-        String include = first(
-                last(args, "--spring.profiles.include="),
-                last(vm, "-Dspring.profiles.include="),
-                env.get("SPRING_PROFILES_INCLUDE"));
-        String port = first(last(args, "--server.port="), last(vm, "-Dserver.port="), env.get("SERVER_PORT"));
+        Map<String, String> args = new HashMap<>();
+        for (String arg : parse(cfg.args())) {
+            put(args, arg, "--");
+        }
+        properties.putAll(args); // over the -D ones
+        Map<String, String> env = new HashMap<>(inherited);
+        try {
+            env.putAll(EnvVars.parse(cfg.env()));
+        } catch (RuntimeException e) {
+            // an unclosed quote: the launch itself says so
+        }
+        SpringBootLaunch named =
+                new SpringBootLaunch(List.of(), List.of(), null, Map.copyOf(properties), Map.copyOf(env));
+        String userActive = args.get("spring.profiles.active"); // after the field's argument, so it wins
+        String field = SpringBootRun.profileNames(cfg.target()).isEmpty() ? null : cfg.target();
+        String active =
+                userActive != null ? userActive : field != null ? field : named.lookup("spring.profiles.active");
         return new SpringBootLaunch(
-                SpringBootRun.profileNames(profiles), SpringBootRun.profileNames(include), port(port));
+                SpringBootRun.profileNames(SpringBoot.resolve(active, named::lookup, 0)),
+                SpringBootRun.profileNames(
+                        SpringBoot.resolve(named.lookup("spring.profiles.include"), named::lookup, 0)),
+                port(SpringBoot.resolve(named.lookup("server.port"), named::lookup, 0)),
+                named.properties,
+                named.env);
+    }
+
+    /**
+     * The value of the property {@code name}: an argument's, else a {@code -D} option's, else the environment's, by
+     * its own name or Spring Boot's environment form of it ({@code server.port} → {@code SERVER_PORT}); else null.
+     */
+    public @Nullable String lookup(String name) {
+        String v = properties.get(name);
+        if (v == null) {
+            v = env.get(name);
+        }
+        if (v == null) {
+            v = env.get(name.replace('.', '_')
+                    .replace('-', '_')
+                    .replace("[", "_")
+                    .replace("]", "")
+                    .toUpperCase(Locale.ROOT));
+        }
+        return v;
+    }
+
+    /** Adds {@code token}'s {@code name=value} when it starts with {@code prefix}. */
+    private static void put(Map<String, String> into, String token, String prefix) {
+        int eq = token.indexOf('=');
+        if (token.startsWith(prefix) && eq > prefix.length()) {
+            into.put(token.substring(prefix.length(), eq), token.substring(eq + 1));
+        }
     }
 
     private static List<String> parse(String text) {
@@ -60,26 +110,6 @@ public record SpringBootLaunch(
         } catch (RuntimeException e) {
             return List.of(); // an unclosed quote: the launch itself says so
         }
-    }
-
-    /** The value of the last of {@code list}'s items that start with {@code prefix}, else null. */
-    private static @Nullable String last(List<String> list, String prefix) {
-        String out = null;
-        for (String a : list) {
-            if (a.startsWith(prefix)) {
-                out = a.substring(prefix.length());
-            }
-        }
-        return out;
-    }
-
-    private static @Nullable String first(@Nullable String... values) {
-        for (String v : values) {
-            if (v != null && !v.isBlank()) {
-                return v;
-            }
-        }
-        return null;
     }
 
     private static @Nullable Integer port(@Nullable String value) {

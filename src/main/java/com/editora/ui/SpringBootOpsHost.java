@@ -106,7 +106,7 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
 
     @Override
     public com.editora.run.SpringBootLaunch springBootLaunch() {
-        return com.editora.run.SpringBootLaunch.of(mc.runConfigurations.springBootConfig());
+        return com.editora.run.SpringBootLaunch.of(mc.runConfigurations.springBootConfig(), System.getenv());
     }
 
     @Override

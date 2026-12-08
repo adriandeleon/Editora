@@ -335,7 +335,7 @@ else.
   (`server.port=0`) are all right. Otherwise it is the port the app would get
   from the window's Spring Boot run configuration (the selected one, else the
   first): a `--server.port` argument, a `-Dserver.port` option or a
-  `SERVER_PORT` variable it sets, else the project's `server.port` for the
+  `SERVER_PORT` variable (its own, or one Editora's environment passes on), else the project's `server.port` for the
   profiles it activates (its Profiles field, a `--spring.profiles.active`
   argument, a `-D` option or `SPRING_PROFILES_ACTIVE`; without one, the
   `spring.profiles.active` of `application.properties` or `.yml`; with none at
@@ -346,8 +346,11 @@ else.
   profile beats the first, a file in `config/` beats one beside it,
   `.properties` beats YAML, and a document of a multi-document file counts only
   for the profiles its `spring.config.activate.on-profile` names. A
-  placeholder such as `${PORT:8081}` is not read; 8080 when nothing sets a
-  port. A `POST`, `PUT` or `PATCH`
+  placeholder such as `${PORT:8081}` is resolved as Spring Boot would: from
+  the configuration's arguments, `-D` options and variables (or the
+  environment Editora runs in, which the app inherits), then from the
+  configuration files' own properties, then its default. 8080 when nothing
+  sets a port. A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh** (the toolbar's arrow), or **Spring Boot: Refresh Structure**

@@ -945,7 +945,9 @@ final class SpringBootCoordinator {
             Integer set = launch.port();
             int port = running > 0
                     ? running
-                    : set != null ? set : SpringBoot.serverPort(root, launch.profiles(), launch.include());
+                    : set != null
+                            ? set
+                            : SpringBoot.serverPort(root, launch.profiles(), launch.include(), launch::lookup);
             String request = mapping.httpRequest("http://localhost:" + port);
             Platform.runLater(() -> {
                 boolean appended = ops.addHttpRequest(request);

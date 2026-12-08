@@ -385,7 +385,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - A live mapping opens its source.
     - Live mappings show their methods as badges, like the Structure tab.
     - New HTTP Request uses the port the running app took (from its "started on port" line), so a profile, `--server.port` or a random port no longer sends the request to the wrong port.
-    - With no app running, New HTTP Request uses the port the window's Spring Boot run configuration would give the app: its `--server.port` (or `-Dserver.port`, `SERVER_PORT`), else `server.port` for the profiles it activates (with included profiles, profile groups and `default` worked out as Spring Boot does), read from the profile's `application-<profile>` files, `config/` folders and multi-document files as Spring Boot reads them.
+    - With no app running, New HTTP Request uses the port the window's Spring Boot run configuration would give the app: its `--server.port` (or `-Dserver.port`, `SERVER_PORT`), else `server.port` for the profiles it activates (with included profiles, profile groups and `default` worked out as Spring Boot does), read from the profile's `application-<profile>` files, `config/` folders and multi-document files as Spring Boot reads them, with `${PORT:8081}` placeholders resolved from the configuration, the environment and the files, else their default.
   - **Tool window.**
     - It opens wide enough to read, with icon buttons and one Refresh for the tab you're on.
     - Request Mappings opens unfolded, with method badges, and a filter narrows the tree.

@@ -1,6 +1,7 @@
 package com.editora.run;
 
 import java.util.List;
+import java.util.Map;
 
 import com.editora.config.RunConfiguration;
 import org.junit.jupiter.api.Test;
@@ -69,5 +70,39 @@ class SpringBootLaunchTest {
         RunConfiguration java =
                 new RunConfiguration("A", "java", "", "com.x.A", "", "--server.port=1234", "", "", "", "");
         assertEquals(SpringBootLaunch.NONE, SpringBootLaunch.of(java));
+    }
+
+    @Test
+    void aPlaceholderInTheLaunchIsResolvedAndTheInheritedEnvironmentCounts() {
+        assertEquals(
+                9500,
+                SpringBootLaunch.of(boot("", "--server.port=${PORT:9400}", "", "PORT=9500"), Map.of())
+                        .port());
+        assertEquals(
+                9400,
+                SpringBootLaunch.of(boot("", "--server.port=${PORT:9400}", "", ""), Map.of())
+                        .port());
+        assertEquals(
+                9600,
+                SpringBootLaunch.of(boot("", "", "", ""), Map.of("SERVER_PORT", "9600"))
+                        .port(),
+                "the environment the run inherits");
+        assertEquals(
+                9700,
+                SpringBootLaunch.of(boot("", "", "", "SERVER_PORT=9700"), Map.of("SERVER_PORT", "9600"))
+                        .port(),
+                "the configuration's variable over the inherited one");
+        assertEquals(
+                List.of("dev"),
+                SpringBootLaunch.of(boot("dev", "", "-Dspring.profiles.active=qa", ""), Map.of())
+                        .profiles(),
+                "the Profiles field is an argument: it beats a -D option");
+
+        SpringBootLaunch launch = SpringBootLaunch.of(boot("", "--app.port=1", "-Dapp.port=2", "APP_PORT=3"), Map.of());
+        assertEquals("1", launch.lookup("app.port"), "an argument over -D over the environment");
+        assertEquals(
+                "3",
+                SpringBootLaunch.of(boot("", "", "", "APP_PORT=3"), Map.of()).lookup("app.port"));
+        assertNull(launch.lookup("other"));
     }
 }

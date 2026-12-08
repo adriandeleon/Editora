@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -227,6 +228,11 @@ public final class SpringBoot {
         return serverPort(project, active, List.of());
     }
 
+    /** {@link #serverPort(Path, List, List, Function)} with nothing known about the launch's properties. */
+    public static int serverPort(@Nullable Path project, List<String> active, List<String> include) {
+        return serverPort(project, active, include, name -> null);
+    }
+
     /**
      * The port {@code project}'s app listens on when it runs with the profiles {@code active} and {@code include} name
      * at launch (each empty: the project's files decide, {@link #profiles}): {@code server.port} as Spring Boot reads
@@ -234,21 +240,80 @@ public final class SpringBoot {
      * beats the main one, the last profile's beats an earlier one's, a {@code config/} folder's file beats its
      * parent's, {@code .properties} beats YAML in one folder, and a later document of a multi-document file ({@code
      * ---}, or {@code #---} in a {@code .properties} file) beats an earlier one; a document for other profiles ({@code
-     * spring.config.activate.on-profile}) is skipped. A literal number only: a {@code ${PORT:8081}} placeholder, or
-     * {@code 0} (a random port), counts as none, and the next file down is read. Reads files: off the FX thread.
+     * spring.config.activate.on-profile}) is skipped. A placeholder ({@code ${PORT:8081}}) is resolved as Spring Boot
+     * would: {@code launch}'s value for the name (the launch's arguments, options and environment), else the
+     * configuration files' own, else its default; nested ones too. A value that is still no number, or {@code 0} (a
+     * random port), counts as none, and the next file down is read. Reads files: off the FX thread.
      */
-    public static int serverPort(@Nullable Path project, List<String> active, List<String> include) {
+    public static int serverPort(
+            @Nullable Path project,
+            List<String> active,
+            List<String> include,
+            Function<String, @Nullable String> launch) {
         if (project == null) {
             return DEFAULT_PORT;
         }
         List<String> profiles = profiles(project, active, include);
-        for (Path file : configFiles(project, profiles)) {
-            Integer port = port(fileValues(file, SERVER_PORT::equals, profiles).get(SERVER_PORT));
+        List<Path> files = configFiles(project, profiles);
+        Function<String, @Nullable String> lookup = name -> {
+            String v = launch.apply(name);
+            return v != null ? v : property(files, name, profiles);
+        };
+        for (Path file : files) {
+            Integer port =
+                    port(resolve(fileValues(file, SERVER_PORT::equals, profiles).get(SERVER_PORT), lookup, 0));
             if (port != null) {
                 return port;
             }
         }
         return DEFAULT_PORT;
+    }
+
+    /** The value of {@code key} in the first of {@code files} that sets it, else null. Reads files. */
+    private static @Nullable String property(List<Path> files, String key, List<String> profiles) {
+        for (Path file : files) {
+            String v = fileValues(file, key::equals, profiles).get(key);
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /** How deep placeholders may nest, or refer to one another, before giving up (a cycle ends there). */
+    private static final int MAX_PLACEHOLDER_DEPTH = 8;
+
+    /**
+     * {@code value} with a placeholder that is all of it ({@code ${NAME}} or {@code ${NAME:default}}) resolved:
+     * {@code lookup}'s value for {@code NAME}, else the default, each resolved in turn; null when neither is there.
+     * Any other value as it is. Pure, given {@code lookup}.
+     */
+    public static @Nullable String resolve(
+            @Nullable String value, Function<String, @Nullable String> lookup, int depth) {
+        if (value == null || !value.startsWith("${") || !value.endsWith("}")) {
+            return value;
+        }
+        if (depth >= MAX_PLACEHOLDER_DEPTH) {
+            return null;
+        }
+        String inner = value.substring(2, value.length() - 1);
+        int colon = -1;
+        for (int i = 0, nest = 0; i < inner.length() && colon < 0; i++) {
+            char c = inner.charAt(i);
+            if (c == '{') {
+                nest++;
+            } else if (c == '}') {
+                nest--;
+            } else if (c == ':' && nest == 0) {
+                colon = i;
+            }
+        }
+        String name = (colon < 0 ? inner : inner.substring(0, colon)).strip();
+        String found = name.isEmpty() ? null : lookup.apply(name);
+        if (found != null) {
+            return resolve(found, lookup, depth + 1);
+        }
+        return colon < 0 ? null : resolve(inner.substring(colon + 1), lookup, depth + 1);
     }
 
     private static final String SERVER_PORT = "server.port";

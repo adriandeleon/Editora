@@ -434,12 +434,12 @@ class SpringBootCoordinatorFxTest {
         SpringBootStructure.Mapping greeting = SpringBootStructure.Mapping.parse("@/greeting -- GET");
         assertNotNull(greeting);
 
-        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), null);
+        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), null, Map.of(), Map.of());
         FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
         Await.until(() -> ops.requests.size() == 1, "the request with the dev profile");
         assertEquals("GET http://localhost:9100/greeting", ops.requests.get(0), "the dev profile's file");
 
-        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), 9191);
+        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), 9191, Map.of(), Map.of());
         FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
         Await.until(() -> ops.requests.size() == 2, "the request with --server.port");
         assertEquals("GET http://localhost:9191/greeting", ops.requests.get(1), "the configuration's own port");

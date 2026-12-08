@@ -3,6 +3,7 @@ package com.editora.build;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -151,7 +152,9 @@ class SpringBootTest {
         assertEquals(8181, SpringBoot.serverPort(project), ".properties first");
 
         Files.writeString(resources.resolve("application.properties"), "server.port=${PORT:8081}\n");
-        assertEquals(9090, SpringBoot.serverPort(project), "a placeholder counts as none: the YAML's then");
+        assertEquals(8081, SpringBoot.serverPort(project), "a placeholder's default");
+        Files.writeString(resources.resolve("application.properties"), "server.port=${PORT}\n");
+        assertEquals(9090, SpringBoot.serverPort(project), "a placeholder with no value and no default: the YAML's");
         Files.writeString(resources.resolve("application.properties"), "server.port=0\n");
         Files.delete(resources.resolve("application.yml"));
         assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "0 is a random port");
@@ -272,6 +275,28 @@ class SpringBootTest {
         assertEquals(List.of("default"), SpringBoot.profiles(project, List.of(), List.of()), "none active: default");
         Files.writeString(resources.resolve("application-default.properties"), "server.port=9400\n");
         assertEquals(9400, SpringBoot.serverPort(project), "the default profile's file");
+    }
+
+    @Test
+    void aPlaceholderIsResolvedFromTheLaunchThenTheFilesThenItsDefault(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "server.port=${PORT:${app.port:8081}}\napp.port=${APP_PORT:8282}\n");
+        assertEquals(8282, SpringBoot.serverPort(project), "the files' own app.port, its default");
+        assertEquals(
+                9000,
+                SpringBoot.serverPort(project, List.of(), List.of(), Map.of("APP_PORT", "9000")::get),
+                "a nested one, from the launch");
+        assertEquals(
+                9100,
+                SpringBoot.serverPort(project, List.of(), List.of(), Map.of("PORT", "9100", "APP_PORT", "1")::get),
+                "the outer name first");
+
+        Files.writeString(resources.resolve("application.properties"), "server.port=${a:1}\na=${b}\nb=${a}\n");
+        assertEquals(SpringBoot.DEFAULT_PORT, SpringBoot.serverPort(project), "a cycle ends, with no port");
+        assertEquals("8081", SpringBoot.resolve("${X:8081}", n -> null, 0));
+        assertEquals("plain", SpringBoot.resolve("plain", n -> null, 0));
     }
 
     @Test
