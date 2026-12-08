@@ -2038,7 +2038,7 @@ Main", a `pwa-node` launch with Electron's program as `runtimeExecutable` and `-
 (then the file's program arguments) as `runtimeArgs`, `outputCapture: std`; "Electron: Renderer", a `pwa-chrome`
 attach to that port with the app's folder as `webRoot` and a 30 s `timeout` — and runs them as a compound with
 `stopAll` through `runLaunchCompound`, so each is a session of its own and Debug ▸ Stop ends both and the app. js-debug
-treats `electron` as a Node runtime for the main process; Chromium switches (`--ozone-platform=headless --no-sandbox`
+treats `electron` as a Node runtime for the main process; Chromium switches (`--ozone-platform=headless --no-sandbox --disable-gpu`
 in the probe) are read anywhere on the command line. Run File (`RunCoordinator.planNode`) runs `electron .` in the
 app's folder. `ElectronDebugProbeFxTest` (opt-in) drives a headless Electron 45: a stop in the main process, then in
 the window's script, Stop leaving no Electron, and Run File.

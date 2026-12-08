@@ -68,8 +68,13 @@ class ElectronDebugProbeFxTest {
     /** {@code const doubled = n * 2;}, 0-based. */
     private static final int RENDERER_LINE = 2;
 
-    /** Electron without a display, and without the sandbox a CI runner's kernel refuses it. */
-    private static final String HEADLESS = "--ozone-platform=headless --no-sandbox";
+    /**
+     * Electron without a display, without the sandbox a CI runner's kernel refuses it, and without the GPU. Headless,
+     * the GPU process fails to open EGL on every start and exits twice before Chromium falls back to software; on a
+     * slow runner a third exit makes Chromium give up on the GPU and end the whole app (SIGTRAP, exit code 133), so the
+     * window's breakpoint was never reached. With {@code --disable-gpu} no GPU process fails at all.
+     */
+    private static final String HEADLESS = "--ozone-platform=headless --no-sandbox --disable-gpu";
 
     @BeforeAll
     static void boot() throws Exception {
