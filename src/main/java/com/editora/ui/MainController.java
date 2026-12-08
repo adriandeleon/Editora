@@ -1806,6 +1806,9 @@ public class MainController implements McpBridge {
 
     final TodoCoordinator todoCoordinator = new TodoCoordinator(coordinatorHost, new TodoOpsHost(this));
     final SpringBootCoordinator springBoot = new SpringBootCoordinator(coordinatorHost, new SpringBootOpsHost(this));
+    /** A Java file's Spring beans and request mappings, marked in its gutter from the Spring Boot server's index. */
+    final SpringBootGutter springGutter = SpringBootGutter.forWindow(this);
+
     final SpringInitializrCoordinator springInitializr =
             new SpringInitializrCoordinator(coordinatorHost, new SpringInitializrWindowOps(this));
     final SpringStartersCoordinator springStarters =

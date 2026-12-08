@@ -17,6 +17,9 @@ import org.jspecify.annotations.Nullable;
  * draws something: no overlay, no column, no inlay lookups.
  *
  * <p>Edits move the markup with the text ({@link PluginMarkup#edited}) until the decorators answer again.
+ *
+ * <p>Editora's own marks share the column (a Spring bean, a request mapping: {@link #setFrameworkMarks}): a layer of
+ * their own, which plugins' answers never replace, drawn where no plugin marks the line.
  */
 final class BufferPluginMarkup {
 
@@ -27,6 +30,10 @@ final class BufferPluginMarkup {
     private PluginMarkup markup = PluginMarkup.NONE;
     private @Nullable PluginHighlightOverlay overlay;
     private PluginMarkup.@Nullable ClickHandler clicks;
+    /** Editora's own gutter marks (only {@link PluginMarkup#marks}), and who hears their clicks. */
+    private PluginMarkup framework = PluginMarkup.NONE;
+
+    private PluginMarkup.@Nullable ClickHandler frameworkClicks;
     /** Notes as the inlay factory draws them, by line: rebuilt with the markup. */
     private Map<Integer, List<Inlay>> inlays = Map.of();
 
@@ -49,20 +56,49 @@ final class BufferPluginMarkup {
 
     /** Whether the gutter reserves the plugin-mark column. */
     boolean marksShown() {
-        return !markup.marks().isEmpty() && !b.largeFile;
+        return (!markup.marks().isEmpty() || !framework.marks().isEmpty()) && !b.largeFile;
+    }
+
+    /** The mark drawn on {@code line}: a plugin's, else Editora's own, else null. */
+    private PluginMarkup.@Nullable Mark drawnAt(int line) {
+        PluginMarkup.Mark m = markup.marks().get(line);
+        return m != null ? m : framework.marks().get(line);
     }
 
     private FoldManager.@Nullable GutterGlyph glyphAt(int line) {
-        PluginMarkup.Mark m = markup.marks().get(line);
+        PluginMarkup.Mark m = drawnAt(line);
         return m == null ? null : new FoldManager.GutterGlyph(m.icon(), m.tint(), m.tooltip(), m.key() != null);
     }
 
     private void clickMark(int line) {
-        PluginMarkup.Mark m = markup.marks().get(line);
-        PluginMarkup.ClickHandler handler = clicks;
+        PluginMarkup.Mark m = drawnAt(line);
+        PluginMarkup.ClickHandler handler = m != null && markup.marks().get(line) == m ? clicks : frameworkClicks;
         if (m != null && m.key() != null && handler != null) {
             handler.clicked(m.owner(), m.key(), line);
         }
+    }
+
+    /** Editora's own gutter marks now, by line (they follow edits). */
+    Map<Integer, PluginMarkup.Mark> frameworkMarks() {
+        return framework.marks();
+    }
+
+    /**
+     * Draws {@code marks} (by 0-based line) as Editora's own in place of those drawn, {@code onClick} hearing a click
+     * on one with a key. FX thread.
+     */
+    void setFrameworkMarks(Map<Integer, PluginMarkup.Mark> marks, PluginMarkup.@Nullable ClickHandler onClick) {
+        frameworkClicks = onClick;
+        PluginMarkup next = marks.isEmpty() || b.largeFile
+                ? PluginMarkup.NONE
+                : new PluginMarkup(List.of(), Map.of(), marks, List.of());
+        if (next.equals(framework)) {
+            return;
+        }
+        Map<Integer, PluginMarkup.Mark> was = framework.marks();
+        boolean shownWas = marksShown();
+        framework = next;
+        refreshMarks(was, next.marks(), shownWas);
     }
 
     /** Draws {@code next} in place of what is drawn. FX thread. */
@@ -83,11 +119,12 @@ final class BufferPluginMarkup {
      * reach back into coordinates the document no longer has, so they drop it all until the next answer.
      */
     void edited(List<? extends org.fxmisc.richtext.model.PlainTextChange> changes) {
-        if (markup.isEmpty()) {
+        if (markup.isEmpty() && framework.isEmpty()) {
             return;
         }
         if (changes.size() != 1) {
             set(PluginMarkup.NONE);
+            setFrameworkMarks(Map.of(), frameworkClicks);
             return;
         }
         var change = changes.get(0);
@@ -98,6 +135,14 @@ final class BufferPluginMarkup {
 
     /** One edit: {@code removedLines} line breaks replaced by {@code insertedLines}, starting on {@code line}. */
     void edited(int line, int removedLines, int insertedLines) {
+        if (!framework.isEmpty()) {
+            PluginMarkup ownWas = framework;
+            boolean shownWas = marksShown();
+            framework = ownWas.edited(line, removedLines, insertedLines);
+            if (framework != ownWas) {
+                refreshMarks(ownWas.marks(), framework.marks(), shownWas);
+            }
+        }
         PluginMarkup was = markup;
         if (was.isEmpty()) {
             return;
@@ -121,18 +166,23 @@ final class BufferPluginMarkup {
             b.inlayDecor.refreshInlayAreas();
         }
         if (!markup.marks().equals(was.marks())) {
-            boolean slotWas = !was.marks().isEmpty();
-            boolean slotNow = !markup.marks().isEmpty();
-            if (slotWas != slotNow) {
-                b.refreshGutter(); // the column came or went on every row
-            } else {
-                Set<Integer> lines = new HashSet<>(was.marks().keySet());
-                lines.addAll(markup.marks().keySet());
-                for (int line : lines) {
-                    if (!Objects.equals(was.marks().get(line), markup.marks().get(line))) {
-                        b.refreshGutterLine(line);
-                    }
-                }
+            boolean shownWas = (!was.marks().isEmpty() || !framework.marks().isEmpty()) && !b.largeFile;
+            refreshMarks(was.marks(), markup.marks(), shownWas);
+        }
+    }
+
+    /** Repaints the gutter after one layer's marks went from {@code was} to {@code now}. */
+    private void refreshMarks(
+            Map<Integer, PluginMarkup.Mark> was, Map<Integer, PluginMarkup.Mark> now, boolean shownWas) {
+        if (shownWas != marksShown()) {
+            b.refreshGutter(); // the column came or went on every row
+            return;
+        }
+        Set<Integer> lines = new HashSet<>(was.keySet());
+        lines.addAll(now.keySet());
+        for (int line : lines) {
+            if (!Objects.equals(was.get(line), now.get(line))) {
+                b.refreshGutterLine(line);
             }
         }
     }

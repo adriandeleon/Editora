@@ -3120,6 +3120,21 @@ public class EditorBuffer implements TabContent {
     }
 
     /**
+     * Draws Editora's own gutter marks (a Spring bean, a request mapping) in the plugin-mark column, by 0-based line,
+     * in place of those it drew; a plugin's mark on the same line is drawn instead. {@code onClick} hears a click on
+     * one with a key. They follow edits. Nothing in large-file mode. FX thread.
+     */
+    public void setFrameworkMarks(
+            java.util.Map<Integer, PluginMarkup.Mark> marks, PluginMarkup.@Nullable ClickHandler onClick) {
+        pluginMarkup.setFrameworkMarks(marks, onClick);
+    }
+
+    /** Editora's own gutter marks now, by line, moved with the text since they were set. */
+    public java.util.Map<Integer, PluginMarkup.Mark> frameworkMarks() {
+        return pluginMarkup.frameworkMarks();
+    }
+
+    /**
      * Plugins' text colours: tokens anchored to the text of {@code version} ({@link #docVersion()}), laid over the
      * grammar's colours and under a language server's. Dropped when the text has moved on since. FX thread.
      */

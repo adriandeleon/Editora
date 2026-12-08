@@ -1018,16 +1018,33 @@ public final class FoldManager {
     public record GutterGlyph(
             String shape, String tint, @Nullable String tooltip, boolean clickable) {}
 
-    /** The shapes a plugin mark can take, drawn in a 10×10 box. */
+    /**
+     * The shapes a plugin mark can take, drawn in a 10×10 box; {@code bean} (a leaf) and {@code globe} are Editora's
+     * own (a Spring bean, a request mapping: SpringBootGutter), not offered to plugins.
+     */
     public static final Map<String, String> PLUGIN_MARK_SHAPES = Map.of(
-            "dot", "M1,5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z",
-            "bar", "M3.5,0 h3 v10 h-3 Z",
-            "arrow", "M2,1 L9,5 L2,9 Z",
-            "check", "M0.5,5.5 L2,4 L4,6 L8.5,1.5 L10,3 L4,9 Z",
-            "cross", "M1,2.4 L2.4,1 L5,3.6 L7.6,1 L9,2.4 L6.4,5 L9,7.6 L7.6,9 L5,6.4 L2.4,9 L1,7.6 L3.6,5 Z",
-            "flag", "M1.5,0 h1.5 v10 h-1.5 Z M3,0.5 L9.5,3 L3,5.5 Z",
-            "star", "M5,0 L6.2,3.6 L10,3.6 L6.9,5.8 L8.1,9.5 L5,7.2 L1.9,9.5 L3.1,5.8 L0,3.6 L3.8,3.6 Z",
-            "diamond", "M5,0 L10,5 L5,10 L0,5 Z");
+            "dot",
+            "M1,5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z",
+            "bar",
+            "M3.5,0 h3 v10 h-3 Z",
+            "arrow",
+            "M2,1 L9,5 L2,9 Z",
+            "check",
+            "M0.5,5.5 L2,4 L4,6 L8.5,1.5 L10,3 L4,9 Z",
+            "cross",
+            "M1,2.4 L2.4,1 L5,3.6 L7.6,1 L9,2.4 L6.4,5 L9,7.6 L7.6,9 L5,6.4 L2.4,9 L1,7.6 L3.6,5 Z",
+            "flag",
+            "M1.5,0 h1.5 v10 h-1.5 Z M3,0.5 L9.5,3 L3,5.5 Z",
+            "star",
+            "M5,0 L6.2,3.6 L10,3.6 L6.9,5.8 L8.1,9.5 L5,7.2 L1.9,9.5 L3.1,5.8 L0,3.6 L3.8,3.6 Z",
+            "diamond",
+            "M5,0 L10,5 L5,10 L0,5 Z",
+            "bean",
+            "M1,9.5 C0.5,4 4,0.5 9.5,0.5 C9.5,6 6,9.5 1,9.5 Z",
+            "globe",
+            "M0.5,5 a4.5,4.5 0 1,1 9,0 a4.5,4.5 0 1,1 -9,0 Z M1.5,5 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z"
+                    + " M1,4.5 h8 v1 h-8 Z M3,5 a2,4.5 0 1,1 4,0 a2,4.5 0 1,1 -4,0 Z"
+                    + " M4,5 a1,3.5 0 1,0 2,0 a1,3.5 0 1,0 -2,0 Z");
 
     /**
      * Wires the plugin-mark column, just before the line numbers: {@code enabled} reserves its slot on every row while
