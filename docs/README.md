@@ -24,6 +24,8 @@ architecture and contributor guidance; the exhaustive historical notes are prese
   conformance helper and the Pauta window, and what a change that touches a rule must update.
 - [claude-code-review-backlog.md](claude-code-review-backlog.md) — the ranked backlog for Claude Code
   integration and first-class code review, with the decisions taken so far.
+- [ade-plan.md](ade-plan.md) — the ADE (Agentic Development Environment) window profile: plan, decisions,
+  milestones, branch strategy (`feat/ade`), and the index of its companion design docs.
 
 ## How-to
 
