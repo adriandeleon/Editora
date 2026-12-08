@@ -9,7 +9,8 @@ The launch half of milestone M3 in [ade-plan.md](ade-plan.md). This part adds a 
 - one side pane;
 - the Alpha pill in the header.
 
-Every column is a placeholder: no agent is wired yet, because that waits for M1b.
+The sessions half of M3 fills the sidebar and the transcript area: see [ade-sessions.md](ade-sessions.md). The side
+pane is still a placeholder until M4.
 
 ## Command line
 

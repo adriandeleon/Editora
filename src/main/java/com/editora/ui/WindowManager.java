@@ -54,6 +54,8 @@ import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.ProjectSettings;
@@ -2032,6 +2034,82 @@ public class WindowManager {
     }
 
     /**
+     * The buffer an IDE window holds {@code file} in (the same file by its canonical path), or {@code null}: where an
+     * ADE chat's agent reads and writes a file a window shows. FX thread.
+     */
+    @Nullable
+    EditorBuffer bufferAnywhere(Path file) {
+        Path key = MainController.canonicalPath(file);
+        for (EditorBuffer other : buffersAtOrUnder(file)) {
+            Path path = other.getPath();
+            if (path != null && !other.isDisposed() && PathKeys.samePath(MainController.canonicalPath(path), key)) {
+                return other;
+            }
+        }
+        return null;
+    }
+
+    /** {@code file} changed on disk under an ADE chat: an IDE window's clean buffer of it reloads. FX thread. */
+    void reloadUnmodifiedAnywhere(Path file) {
+        EditorBuffer buffer = bufferAnywhere(file);
+        if (buffer == null || buffer.isDirty()) {
+            return; // not open, or unsaved text: the window's external-change check asks, as for any other change
+        }
+        for (Holder holder : List.copyOf(windows)) {
+            MainController owner = holder.controller();
+            if (owner.holdsBufferLocal(buffer)) {
+                owner.fileWorkflows.reloadFromDisk(
+                        owner.tabFor(buffer), buffer, HistoryRevision.REASON_AGENT, applied -> {});
+                return;
+            }
+        }
+    }
+
+    /**
+     * Opens {@code file} in the IDE for the ADE (a link in a chat): in the window of the project that holds it, else
+     * the one used last, else a new one; at {@code line} (1-based) when it is above 0. FX thread.
+     */
+    void openInIde(Path file, int line) {
+        Path project = null;
+        for (Project p : projects().list()) {
+            Path root = p.rootPath();
+            if (root != null && file.toAbsolutePath().normalize().startsWith(root)) {
+                project = root;
+                break;
+            }
+        }
+        showIde(project);
+        MainController target = lastFocused != null && findHolderOf(lastFocused) != null
+                ? lastFocused
+                : windows.isEmpty() ? null : windows.get(windows.size() - 1).controller();
+        if (target != null) {
+            target.openAndNavigate(file, Math.max(1, line));
+        }
+    }
+
+    /**
+     * The chat an IDE window's AI Agent panel runs as agent session {@code acpSessionId}, live, with the window that
+     * runs it; {@code null} when no window does. The ADE shows such a chat from the window's own session, so one chat
+     * is never run by two agents. FX thread.
+     */
+    @Nullable
+    AgentCoordinator liveIdeChat(String acpSessionId) {
+        for (Holder holder : windows) {
+            AgentCoordinator coordinator = holder.controller().agentCoordinator;
+            AgentSession session = coordinator.session();
+            if (acpSessionId.equals(session.sessionId()) && session.isLive()) {
+                return coordinator;
+            }
+        }
+        return null;
+    }
+
+    /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
+    void openUrlFromAde(String url) {
+        ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});
+    }
+
+    /**
      * The ADE's Quit: an IDE window's own {@code app.quit} when one is open (one question, then each window's
      * unsaved files, the ADE's state saved with them), else the ADE's state saved and the app ended.
      */
@@ -2479,6 +2557,15 @@ public class WindowManager {
     private boolean localHistoryBroadcastQueued;
     /** The one window whose changes the queued broadcast carries; {@code null} once a second one made some. */
     private @Nullable MainController localHistoryOrigin;
+
+    /** An ADE chat filed a Local History copy: every IDE window showing history refreshes. FX thread. */
+    void localHistoryChangedFromAde() {
+        for (Holder h : new ArrayList<>(windows)) {
+            if (h.stage().isShowing()) {
+                h.controller().localHistoryChanged();
+            }
+        }
+    }
 
     /**
      * Local History's index is one shared object, and each window's panel lists a file from it. A window that

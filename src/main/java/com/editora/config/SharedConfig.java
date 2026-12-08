@@ -1446,6 +1446,42 @@ public class SharedConfig {
         }
     }
 
+    // --- agent sessions catalog (ADE) ---
+
+    /** The session catalog once opened, else {@code null}; guarded by {@code this}. */
+    private com.editora.session.@Nullable SessionCatalog sessionCatalog;
+
+    /** Its first open, on a thread of its own; guarded by {@code this}. */
+    private @Nullable CompletableFuture<com.editora.session.SessionCatalog> sessionCatalogOpen;
+
+    /**
+     * The app's one session catalog ({@code sessions/index.json}, docs/ade-sessions.md), opened (with its one-time
+     * import of {@code agent-sessions.json}) on a thread of its own the first time it is asked for. Nothing on an
+     * IDE-only start asks: it opens when the ADE does or a chat is first remembered.
+     */
+    public synchronized CompletableFuture<com.editora.session.SessionCatalog> sessionCatalog() {
+        CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalogOpen;
+        if (open == null) {
+            Path dir = getConfigDir();
+            open = CompletableFuture.supplyAsync(
+                    () -> {
+                        com.editora.session.SessionCatalog catalog = com.editora.session.SessionCatalog.open(dir);
+                        synchronized (this) {
+                            sessionCatalog = catalog;
+                        }
+                        return catalog;
+                    },
+                    BlockingTasks.named("session-catalog-open"));
+            sessionCatalogOpen = open;
+        }
+        return open;
+    }
+
+    /** The session catalog when it is open, else {@code null} (nothing asked for it yet, or it is opening). */
+    public synchronized com.editora.session.@Nullable SessionCatalog sessionCatalogIfOpen() {
+        return sessionCatalog;
+    }
+
     // --- plugins (enable-state) ---
 
     public PluginStore getPluginStore() {

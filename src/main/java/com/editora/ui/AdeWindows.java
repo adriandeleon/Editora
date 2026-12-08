@@ -95,6 +95,13 @@ final class AdeWindows {
         }
 
         @Override
+        public AdeController.Content content(AdeController ade) {
+            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade.project());
+            sessions.setWindow(ade.stage());
+            return sessions;
+        }
+
+        @Override
         public void closed(AdeController ade) {
             if (window == ade) {
                 window = null;

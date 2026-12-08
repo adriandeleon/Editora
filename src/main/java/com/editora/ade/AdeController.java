@@ -1,16 +1,19 @@
 package com.editora.ade;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
@@ -41,10 +44,10 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * One ADE window (docs/ade-plan.md, M3): the three-column skeleton of docs/ade-ui-design.md — the sessions sidebar,
- * the transcript and one side pane — under a header bar with the menu, the window's title, an Alpha pill and Show
- * IDE window, over a status bar whose left side is the echo area. The columns hold placeholders until the agent
- * session service (M1b) and the panes (M4) land.
+ * One ADE window (docs/ade-plan.md, M3): the three columns of docs/ade-ui-design.md — the sessions sidebar, the open
+ * chat's transcript and composer, and one side pane — under a header bar with the menu, the window's title, an Alpha
+ * pill and Show IDE window, over a status bar whose left side is the echo area. The sidebar and middle column are its
+ * {@link Content} (the agent sessions, docs/ade-sessions.md); the side pane holds a placeholder until the panes (M4).
  *
  * <p>The window has its own command registry and key dispatcher over the app's one keymap, so the IDE's chords
  * mean the same here. Its size, place and column widths are kept in {@code ade-state.json}
@@ -69,6 +72,45 @@ public final class AdeController {
 
         /** The window was closed by the user; it has saved its state already. */
         void closed(AdeController window);
+
+        /** What fills {@code window}'s sessions sidebar and middle column; asked once, as the window is built. */
+        Content content(AdeController window);
+    }
+
+    /**
+     * What fills the window's sessions sidebar and its middle column: the agent chats (docs/ade-sessions.md). It lives
+     * where the agent sessions are; the window only places it, runs its commands and lists them in its menu.
+     */
+    public interface Content {
+        /** The sessions sidebar. */
+        Region sidebar();
+
+        /** The middle column: the open chat's transcript and composer, or the empty state. */
+        Region center();
+
+        /** The title of the chat shown, for the header and the title bar; empty for none. */
+        ReadOnlyStringProperty title();
+
+        /** Adds the content's commands to the window's registry; {@code echo} is the window's echo area. */
+        void register(CommandRegistry registry, Echo echo);
+
+        /** The rows of the window's Session menu, by command id; {@code null} is a separator. */
+        List<@Nullable String> menuRows();
+
+        /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
+        boolean mayClose();
+
+        /** The window closed or the app quits: every chat the content runs ends. */
+        void dispose();
+    }
+
+    /** The window's echo area, at the left of its status bar (WIN-16). */
+    public interface Echo {
+        /** Says {@code text} (null clears it). */
+        void say(@Nullable String text);
+
+        /** Says {@code text} with a link labelled {@code action} that runs {@code run} once (Undo, CONF-07). */
+        void sayWithAction(String text, String action, Runnable run);
     }
 
     /** Command ids of the window's own commands; their titles are {@code command.<id>} in the catalogs. */
@@ -80,6 +122,9 @@ public final class AdeController {
 
     public static final String QUIT = "app.quit";
 
+    /** The IDE's Show/Hide Chats: here it shows or hides the sessions sidebar. */
+    public static final String TOGGLE_SIDEBAR = "agent.toggleChats";
+
     private final Host host;
     private final SharedConfig shared;
     private final KeymapManager keymap;
@@ -89,6 +134,9 @@ public final class AdeController {
 
     private final CommandRegistry registry = new CommandRegistry();
     private final Label echo = new Label();
+    private final Hyperlink echoAction = new Hyperlink();
+    private final Label headerTitle = new Label();
+    private @Nullable Content content;
     private final Label projectLabel = new Label();
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
@@ -185,12 +233,17 @@ public final class AdeController {
             return;
         }
         state = read;
+        Content filled = host.content(this);
+        this.content = filled;
         registerCommands();
+        filled.register(registry, echoArea());
         MenuChords.setChords(keymap::displayChords); // an ADE-only launch has no IDE window to set it
 
-        Region sessions = column("ade-sidebar", tr("ade.sessions"), tr("ade.sessions.empty"), Pos.TOP_LEFT);
-        Region transcript =
-                column("ade-transcript", tr("ade.transcript.title"), tr("ade.transcript.empty"), Pos.CENTER);
+        Region sessions = filled.sidebar();
+        sessions.getStyleClass().add("ade-sidebar");
+        Region transcript = filled.center();
+        transcript.getStyleClass().add("ade-transcript-column");
+        filled.title().addListener((o, was, now) -> showProject());
         Region pane = column("ade-side-pane", tr("ade.pane." + read.pane), tr("ade.pane.empty"), Pos.TOP_LEFT);
         SplitPane split = new SplitPane(sessions, transcript, pane);
         split.getStyleClass().add("ade-columns");
@@ -208,7 +261,11 @@ public final class AdeController {
 
         echo.getStyleClass().add("ade-echo");
         echo.setText(tr("ade.echo.ready"));
-        HBox status = UiZoom.padding(new HBox(echo), 2, 10, 2, 10);
+        echoAction.getStyleClass().add("ade-echo-action");
+        echoAction.setVisible(false);
+        echoAction.setManaged(false);
+        HBox status = UiZoom.spacing(UiZoom.padding(new HBox(echo, echoAction), 2, 10, 2, 10), 6);
+        status.setAlignment(Pos.CENTER_LEFT);
         status.getStyleClass().add("ade-status-bar");
         status.setAccessibleRole(AccessibleRole.TEXT);
         status.setAccessibleText(tr("ade.statusBar"));
@@ -224,13 +281,19 @@ public final class AdeController {
                 .add(UiZoom.sheet(AdeController.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
-        new KeyDispatcher(registry, keymap, echo::setText).install(scene);
+        new KeyDispatcher(registry, keymap, this::say).install(scene);
 
         stage.setScene(scene);
         decorate.accept(stage);
         showProject();
         place(read);
-        stage.setOnCloseRequest(e -> closedByUser());
+        stage.setOnCloseRequest(e -> {
+            if (!filled.mayClose()) {
+                e.consume(); // the user kept the chats that work
+                return;
+            }
+            closedByUser();
+        });
         stage.show();
         built = true;
         // The divider positions are fractions of the width the split has once it is laid out.
@@ -266,6 +329,8 @@ public final class AdeController {
     private HBox header() {
         Label title = new Label(tr("ade.title"));
         title.getStyleClass().add("ade-title");
+        headerTitle.getStyleClass().add("ade-chat-title");
+        headerTitle.setMinWidth(0);
         Label alpha = new Label(tr("settings.alpha"));
         alpha.getStyleClass().addAll("settings-stage-pill", "settings-alpha-pill", "ade-alpha-pill");
         alpha.setAccessibleText(tr("ade.alpha.accessible"));
@@ -280,7 +345,7 @@ public final class AdeController {
         ControlNames.tip(showIde, tip);
         showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
         showIde.setFocusTraversable(false);
-        HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, spacer, showIde), 8);
+        HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, headerTitle, spacer, showIde), 8);
         UiZoom.padding(header, 4, 10, 4, 10);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("ade-header");
@@ -291,10 +356,17 @@ public final class AdeController {
     private MenuBar menuBar() {
         Menu file = new Menu(tr("menubar.file"));
         file.getItems().addAll(row(CLOSE_WINDOW, CLOSE_WINDOW), new SeparatorMenuItem(), row(QUIT, QUIT));
+        Menu session = new Menu(tr("ade.menu.session"));
+        Content filled = content;
+        if (filled != null) {
+            for (String id : filled.menuRows()) {
+                session.getItems().add(id == null ? new SeparatorMenuItem() : row(id, id));
+            }
+        }
         Menu window = new Menu(tr("menubar.window"));
         // The row shows the shared chord: in this window it is the IDE's Open ADE that shows the IDE.
-        window.getItems().add(row(SHOW_IDE, OPEN_ADE));
-        MenuBar bar = new MenuBar(file, window);
+        window.getItems().addAll(row(TOGGLE_SIDEBAR, TOGGLE_SIDEBAR), new SeparatorMenuItem(), row(SHOW_IDE, OPEN_ADE));
+        MenuBar bar = new MenuBar(file, session, window);
         bar.getStyleClass().add("ade-menu-bar");
         return bar;
     }
@@ -309,6 +381,7 @@ public final class AdeController {
     }
 
     private void registerCommands() {
+        registry.register(Command.of(TOGGLE_SIDEBAR, this::toggleSidebar));
         registry.register(Command.of(SHOW_IDE, () -> host.showIde(project)));
         registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
         registry.register(Command.of(CLOSE_WINDOW, this::close));
@@ -321,7 +394,14 @@ public final class AdeController {
         String name =
                 p == null || p.getFileName() == null ? null : p.getFileName().toString();
         projectLabel.setText(name == null ? "" : name);
-        stage.setTitle(name == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", name));
+        Content filled = content;
+        String chat = filled == null ? "" : filled.title().get();
+        headerTitle.setText(chat == null || chat.isEmpty() ? "" : "· " + chat);
+        if (chat != null && !chat.isEmpty()) {
+            stage.setTitle(tr("ade.windowTitle.project", chat));
+        } else {
+            stage.setTitle(name == null ? tr("ade.windowTitle") : tr("ade.windowTitle.project", name));
+        }
     }
 
     /**
@@ -394,6 +474,10 @@ public final class AdeController {
         if (closed) {
             return;
         }
+        Content filled = content;
+        if (filled != null && !filled.mayClose()) {
+            return;
+        }
         closedByUser();
         stage.close();
     }
@@ -405,6 +489,10 @@ public final class AdeController {
         }
         saveState();
         closed = true;
+        Content filled = content;
+        if (filled != null) {
+            filled.dispose();
+        }
         host.closed(this);
     }
 
@@ -416,7 +504,77 @@ public final class AdeController {
         if (!closed) {
             saveState();
             closed = true;
+            Content filled = content;
+            if (filled != null) {
+                filled.dispose();
+            }
         }
+    }
+
+    /** Says {@code text} in the echo area (null clears it), dropping a link an earlier message offered. */
+    private void say(@Nullable String text) {
+        echo.setText(text == null ? "" : text);
+        echoAction.setOnAction(null);
+        echoAction.setVisible(false);
+        echoAction.setManaged(false);
+    }
+
+    /** The echo area as the content speaks to it. */
+    private Echo echoArea() {
+        return new Echo() {
+            @Override
+            public void say(@Nullable String text) {
+                AdeController.this.say(text);
+            }
+
+            @Override
+            public void sayWithAction(String text, String action, Runnable run) {
+                AdeController.this.say(text);
+                echoAction.setText(action);
+                echoAction.setOnAction(e -> {
+                    AdeController.this.say(null);
+                    run.run();
+                });
+                echoAction.setVisible(true);
+                echoAction.setManaged(true);
+            }
+        };
+    }
+
+    /** Shows or hides the sessions sidebar; the choice is kept in {@code ade-state.json}. */
+    void toggleSidebar() {
+        Region left = sidebar;
+        SplitPane split = columns;
+        if (left == null || split == null) {
+            return;
+        }
+        boolean show = !left.isVisible();
+        double[] at = split.getDividerPositions();
+        left.setVisible(show);
+        left.setManaged(show);
+        state.sidebarVisible = show;
+        if (show) {
+            split.setDividerPositions(dividers(split.getWidth(), state));
+        } else if (at.length > 0) {
+            state.sidebarWidth = Math.max(AdeWindowState.MIN_SIDEBAR_WIDTH, left.getWidth() / UiZoom.px(1));
+        }
+    }
+
+    /** The echo area's link, when the last message offered one ("" when none). */
+    public String echoActionText() {
+        return echoAction.isVisible() ? echoAction.getText() : "";
+    }
+
+    /** Follows the echo area's link, as a click does; nothing when there is none. */
+    public void fireEchoAction() {
+        if (echoAction.isVisible()) {
+            echoAction.fire();
+        }
+    }
+
+    /** What fills the sidebar and the middle column; {@code null} until the window is built. */
+    public @Nullable Content content() {
+        return content;
     }
 
     /** The echo area's text: what the last command said. */
