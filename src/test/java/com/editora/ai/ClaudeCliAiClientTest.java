@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.claudecli.ClaudeCodeAgent;
+import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +20,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * {@link ClaudeCliAiClient}: an AI action through the Claude Code CLI. The program is a fake {@link Process} that
@@ -167,8 +169,11 @@ class ClaudeCliAiClientTest {
         assertEquals("You are terse.", starts.systemPrompts.get(0));
         List<String> argv = starts.argvs.get(0);
         assertEquals(List.of("claude", "--extra", "-p"), argv.subList(0, 3));
-        int tools = argv.indexOf("--tools");
-        assertEquals("", argv.get(tools + 1), "no built-in tool");
+        assertTrue(argv.contains("--tools="), "no built-in tool");
+        assertEquals(
+                ClaudeCliAiClient.SYSTEM_FILE,
+                argv.get(argv.indexOf("--system-prompt-file") + 1),
+                "relative to the private folder: no spaced temp path on the Windows command line (AI-2)");
         assertTrue(argv.contains("--strict-mcp-config"), "no MCP server");
         assertTrue(argv.contains("--no-session-persistence"));
         assertEquals("haiku", argv.get(argv.indexOf("--model") + 1));
@@ -243,5 +248,49 @@ class ClaudeCliAiClientTest {
 
         Heard out = run(new Starts(new FakeProcess("{\"loggedIn\":false}", "")), "", null);
         assertEquals(tr("ai.claudeCli.signedOut"), out.error);
+    }
+
+    @Test
+    void cancelEndsTheProgramsTheCliStarted() throws Exception {
+        // AI-3: on Windows the process is cmd.exe and the CLI (node) its child; killing the root alone leaves it
+        // generating. A shell standing in for cmd.exe starts a child and never answers.
+        assumeFalse(System.getProperty("os.name", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .startsWith("windows"));
+        Path pidFile = Files.createTempFile("editora-ai-child", ".pid");
+        try {
+            ClaudeCodeAgent.Starter starter =
+                    (argv, folder) -> new ProcessBuilder("sh", "-c", "sleep 300 & echo $! > '" + pidFile + "'; wait")
+                            .directory(folder.toFile())
+                            .start();
+            java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean();
+            Heard heard = new Heard();
+            Thread run = new Thread(() -> new ClaudeCliAiClient(() -> CLAUDE, List.of(), starter, false)
+                    .run("", "s", "p", ClaudeCliAiClient.REQUEST_TIMEOUT, cancel::get, heard));
+            run.start();
+            Await.until(() -> read(pidFile).endsWith("\n"), "the child's pid");
+            long childPid = Long.parseLong(read(pidFile).strip());
+            ProcessHandle child = ProcessHandle.of(childPid).orElseThrow();
+            try {
+                cancel.set(true);
+                run.join(20_000);
+                assertFalse(run.isAlive());
+                assertEquals("cancelled", heard.done);
+                assertTrue(child.onExit().get(20, java.util.concurrent.TimeUnit.SECONDS) != null);
+                assertFalse(child.isAlive(), "the child the CLI started is gone too");
+            } finally {
+                child.destroyForcibly();
+            }
+        } finally {
+            Files.deleteIfExists(pidFile);
+        }
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException e) {
+            return "";
+        }
     }
 }

@@ -217,11 +217,16 @@ public final class ClaudeCli {
 
     /**
      * The argv that runs {@code binary} once for an AI action: print mode, the prompt on stdin, streamed text out
-     * (stream-json with partial messages), and nothing the CLI could act with: no built-in tool ({@code --tools ""}),
+     * (stream-json with partial messages), and nothing the CLI could act with: no built-in tool ({@code --tools=}),
      * no MCP server ({@code --strict-mcp-config} without a config), plan mode, and no session saved to resume.
      * {@code systemPromptFile} replaces Claude Code's own system prompt; it is a file, not an argument, because a
-     * multi-line argument does not survive {@code cmd /c} quoting on Windows. {@code extra} (the rest of the user's
-     * command setting) goes right after the program; a blank {@code model} is the CLI's own default.
+     * multi-line argument does not survive {@code cmd /c} quoting on Windows, and it should be a name relative to
+     * the working folder, so it has no space. {@code extra} (the rest of the user's command setting) goes right
+     * after the program; a blank {@code model} is the CLI's own default. Run it with {@link #isolate}d environment.
+     *
+     * <p>On Windows a {@code claude.cmd} runs through {@code cmd /c}, which keeps the quotes of the command line
+     * only when there are exactly two (around the program's path, when it has a space): nothing Editora adds
+     * here is quoted (no empty argument, no spaced path).
      */
     public static List<String> actionCommand(
             Path binary, List<String> extra, String model, String systemPromptFile, boolean windows) {
@@ -240,8 +245,9 @@ public final class ClaudeCli {
                 "stream-json",
                 "--verbose",
                 "--include-partial-messages",
-                "--tools",
-                "",
+                // one argument, never an empty one: an empty argument is a quoted "" on the Windows command line,
+                // and more than two quotes make `cmd /c` strip the ones around a spaced claude.cmd path
+                "--tools=",
                 "--strict-mcp-config",
                 "--permission-mode",
                 Mode.PLAN.cliMode,
@@ -279,6 +285,22 @@ public final class ClaudeCli {
     public static void scrub(Map<String, String> env) {
         env.keySet().removeIf(ClaudeCli::scrubbed);
     }
+
+    /**
+     * Makes an AI action's {@code claude -p} run without the user's customizations: {@code CLAUDE_CODE_SAFE_MODE=1},
+     * what {@code --safe-mode} sets, leaves out CLAUDE.md files and auto-memory, hooks, installed plugins and their
+     * skills, MCP servers, custom commands, agents and output styles, while sign-in and the model work as usual
+     * ({@code --bare} would drop the OAuth sign-in). An environment variable, not the flag, because a CLI too old to
+     * know safe mode ignores the variable but would refuse an unknown flag. Admin-managed (policy) settings still
+     * apply. The Claude Code agent does not use this: a chat keeps the user's setup.
+     */
+    public static void isolate(Map<String, String> env) {
+        scrub(env);
+        env.put(SAFE_MODE, "1");
+    }
+
+    /** The environment variable that turns on the CLI's safe mode ({@code --safe-mode}). */
+    static final String SAFE_MODE = "CLAUDE_CODE_SAFE_MODE";
 
     /** Whether {@link #scrub} removes the variable {@code key}. Pure. */
     static boolean scrubbed(String key) {

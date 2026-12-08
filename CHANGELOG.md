@@ -431,6 +431,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     selection and scroll until the new structure comes. A burst of index updates asks once, and an update of
     another project no longer re-asks the window's Project Map.
 
+- **AI → Cancel takes the "Generating…" spinner down.** Cancelling Explain, Review, Explain Error or a review
+  walkthrough left the result tab's spinner over the partial text for good; every AI action now ends as cancelled
+  when you cancel it.
+
+- **AI Actions on the Claude Code CLI keep your own setup out, and stop for real.** Each `claude -p` runs in Claude
+  Code's safe mode: no `CLAUDE.md` or memory goes with the prompt and your hooks and plugins do not run (sign-in is
+  unchanged). Cancel or a timeout now ends the programs `claude` started too, and on Windows a `claude.cmd` under a
+  path with a space (`C:\Users\John Smith\…`) no longer fails every action.
+
 - **Spring Boot: easier to start, run and read.**
   - **New Spring Boot Project.**
     - <kbd>Enter</kbd> in the starter search picks the first match instead of creating a project with no starters. <kbd>Down</kbd> goes into the list, and Create is on <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or its button.

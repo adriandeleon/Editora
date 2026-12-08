@@ -278,6 +278,16 @@ class RunTestAtCaretProbeFxTest {
                 configDir, false, false, false, List.of(new MainController.OpenTarget(file, 0, 0)), true, c -> {});
         try {
             MainController c = fx.controller;
+            // The file's text is read off the FX thread: until it lands the area holds one empty line, and moving the
+            // caret to a later line throws (seen in CI on the Go and RSpec cases).
+            await(
+                    "the file's text",
+                    30,
+                    () -> call(() -> c.activeBuffer()
+                                    .getFocusedArea()
+                                    .getParagraphs()
+                                    .size())
+                            > line);
             EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.getFocusedArea().moveTo(line, 0));
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("test.runAtCaret"));

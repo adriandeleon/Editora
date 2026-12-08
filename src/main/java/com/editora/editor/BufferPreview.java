@@ -964,6 +964,11 @@ final class BufferPreview {
         overlay.setManaged(loading);
     }
 
+    /** Whether the preview's loading spinner is up ({@link #setPreviewLoading}). */
+    boolean isPreviewLoading() {
+        return previewLoadingOverlay != null && previewLoadingOverlay.isVisible();
+    }
+
     private HBox zoomControl() {
         if (zoomControl == null) {
             Button out = PreviewButtons.named("−", tr("project.map.preview.zoomOut"), this::zoomPreviewOut);

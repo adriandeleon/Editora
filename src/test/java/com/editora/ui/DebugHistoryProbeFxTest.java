@@ -158,6 +158,16 @@ class DebugHistoryProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await(language + " debugging available", 90, () -> call(() -> debug.debugEffectiveFor(language)));
+            // The file's text is read off the FX thread: until it lands the area holds one empty line, and a caret
+            // or breakpoint on a later line fails (seen in CI on the Python recording case).
+            await(
+                    "the file's text",
+                    30,
+                    () -> call(() -> c.activeBuffer()
+                                    .getFocusedArea()
+                                    .getParagraphs()
+                                    .size())
+                            > line);
             EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> {
                 b.getFocusedArea().moveTo(line, 0);
@@ -197,6 +207,16 @@ class DebugHistoryProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await(language + " debugging available", 90, () -> call(() -> debug.debugEffectiveFor(language)));
+            // The file's text is read off the FX thread: until it lands the area holds one empty line, and a caret
+            // or breakpoint on a later line fails (seen in CI on the Python recording case).
+            await(
+                    "the file's text",
+                    30,
+                    () -> call(() -> c.activeBuffer()
+                                    .getFocusedArea()
+                                    .getParagraphs()
+                                    .size())
+                            > line);
             EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));

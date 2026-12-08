@@ -121,6 +121,13 @@ final class AiCoordinator {
     private final AiService probeService = new AiService(client);
 
     private boolean busy;
+
+    /**
+     * The callbacks of the AI Action generating now, until it ends; null when idle. {@link #cancel} ends it with
+     * {@code onDone("cancelled")} itself, because the service drops every later callback of a cancelled generation
+     * (a "Generating…" spinner would otherwise stay up for good). FX thread.
+     */
+    private AiService.@Nullable Callbacks inFlight;
     /** Cached result of the last connectivity probe (see {@link #applySupport}) — never re-checked per
      *  selection/keystroke, only at init and (debounced) on a Settings edit. Backs the floating selection
      *  Explain/Rewrite bar's availability. */
@@ -287,7 +294,12 @@ final class AiCoordinator {
 
     /** {@code ai.cancel}: drop the in-flight generation. */
     void cancel() {
+        AiService.Callbacks running = inFlight;
+        inFlight = null;
         service.cancel();
+        if (running != null) {
+            running.onDone("cancelled"); // what the action does when it ends cancelled: spinner off, status
+        }
         setBusy(false);
         host.setStatus(tr("status.ai.cancelled"));
     }
@@ -1239,7 +1251,35 @@ final class AiCoordinator {
         });
     }
 
-    private void generate(String system, String user, AiService.Callbacks callbacks) {
+    private void generate(String system, String user, AiService.Callbacks action) {
+        AiService.Callbacks callbacks = new AiService.Callbacks() {
+            @Override
+            public void onModel(String model) {
+                action.onModel(model);
+            }
+
+            @Override
+            public void onText(String delta) {
+                action.onText(delta);
+            }
+
+            @Override
+            public void onDone(String stopReason) {
+                if (inFlight == this) {
+                    inFlight = null;
+                }
+                action.onDone(stopReason);
+            }
+
+            @Override
+            public void onError(String message) {
+                if (inFlight == this) {
+                    inFlight = null;
+                }
+                action.onError(message);
+            }
+        };
+        inFlight = callbacks;
         if (provider() == AiProvider.CODEX) {
             service.generateCodex(codexCommand(), model(), system, user, callbacks);
         } else if (provider() == AiProvider.CLAUDE_CLI) {

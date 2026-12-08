@@ -187,7 +187,8 @@ class ClaudeCliTest {
                 p("", "bin", "claude"), List.of("--settings", "s.json"), "opus", "sys.txt", false);
 
         assertEquals(List.of(p("", "bin", "claude").toString(), "--settings", "s.json", "-p"), argv.subList(0, 4));
-        assertEquals("", argv.get(argv.indexOf("--tools") + 1));
+        assertTrue(argv.contains("--tools="), "no built-in tool, as one non-empty argument");
+        assertFalse(argv.contains(""), "no empty argument (AI-2)");
         assertTrue(argv.contains("--strict-mcp-config"));
         assertTrue(argv.contains("--no-session-persistence"));
         assertEquals("plan", argv.get(argv.indexOf("--permission-mode") + 1));
@@ -195,6 +196,43 @@ class ClaudeCliTest {
         assertEquals("opus", argv.get(argv.indexOf("--model") + 1));
         assertFalse(
                 ClaudeCli.actionCommand(p("claude"), List.of(), " ", "f", false).contains("--model"));
+    }
+
+    /**
+     * The command line Windows gets for {@code argv}, quoted as the JDK does: an argument with a space or a tab, or an
+     * empty one, goes in quotes.
+     */
+    private static String windowsCommandLine(List<String> argv) {
+        StringBuilder line = new StringBuilder();
+        for (String a : argv) {
+            if (!line.isEmpty()) {
+                line.append(' ');
+            }
+            line.append(a.isEmpty() || a.contains(" ") || a.contains("\t") ? "\"" + a + "\"" : a);
+        }
+        return line.toString();
+    }
+
+    @Test
+    void aSpacedWindowsBatchShimKeepsItsQuotesThroughCmd() {
+        // AI-2: `cmd /c` keeps the quotes only when the line has exactly two (around the program); with more it
+        // strips the first and the last, and runs C:\Users\John
+        String exe = "C:\\Users\\John Smith\\AppData\\Roaming\\npm\\claude.cmd";
+        List<String> argv = ClaudeCli.actionCommand(Path.of(exe), List.of(), "sonnet", "system-prompt.txt", true);
+
+        String line = windowsCommandLine(argv);
+        assertEquals(List.of("cmd.exe", "/c", exe), argv.subList(0, 3));
+        assertEquals(2, line.chars().filter(c -> c == '"').count(), line);
+        assertTrue(line.startsWith("cmd.exe /c \"" + exe + "\" -p "), line);
+    }
+
+    @Test
+    void anActionRunsWithoutTheUsersCustomizations() {
+        Map<String, String> env = new HashMap<>(Map.of("PATH", "/bin", "ANTHROPIC_API_KEY", "k"));
+        ClaudeCli.isolate(env);
+        assertEquals("1", env.get("CLAUDE_CODE_SAFE_MODE"), "AI-4: no hooks, plugins, CLAUDE.md or memory");
+        assertFalse(env.containsKey("ANTHROPIC_API_KEY"), "still scrubbed: the user's own sign-in");
+        assertEquals("/bin", env.get("PATH"));
     }
 
     @Test
