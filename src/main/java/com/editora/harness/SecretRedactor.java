@@ -104,7 +104,7 @@ final class SecretRedactor {
         if (text == null || text.isEmpty()) {
             return new Result(text == null ? "" : text, 0);
         }
-        int[] hidden = {0};
+        int[] hidden = {text.contains(KEY_LINE) ? 1 : 0}; // a key a tool already hid (hideKeyLines)
         String out = text;
         for (String value : known) {
             for (int at = out.indexOf(value); at >= 0; at = out.indexOf(value, at + 1)) {
@@ -115,6 +115,7 @@ final class SecretRedactor {
         for (Format f : FORMATS) {
             out = replaceAll(out, f.pattern(), m -> placeholder(f.kind()), hidden);
         }
+        out = hidePartialKeys(out, hidden);
         out = replaceAll(out, URL_PASSWORD, m -> m.group(1) + ":" + placeholder("password"), hidden);
         out = replaceAll(
                 out,
@@ -124,6 +125,115 @@ final class SecretRedactor {
                         : null,
                 hidden);
         return new Result(out, hidden[0]);
+    }
+
+    /** A private key's BEGIN marker, and its END marker. */
+    private static final Pattern KEY_BEGIN = Pattern.compile("-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----");
+
+    private static final Pattern KEY_END = Pattern.compile("-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----");
+
+    /**
+     * What may stand before a line's own text in a tool result: read_file's {@code " 12| "}, a search hit's
+     * {@code path:12: }. Group 1.
+     */
+    private static final Pattern LINE_PREFIX = Pattern.compile("^(\\s*\\d+\\| |\\S+:\\d+: )?(.*)$");
+
+    /** A line of a private key's body: base64, maybe quoted or ending in an escaped newline, as in a .env file. */
+    private static final Pattern KEY_BODY = Pattern.compile("\\s*[\"']?[A-Za-z0-9+/]+={0,2}(?:\\\\n)?[\"']?,?\\s*");
+
+    /** A PEM header line inside a key block ({@code Proc-Type: 4,ENCRYPTED}, {@code DEK-Info: …}). */
+    private static final Pattern KEY_HEADER = Pattern.compile("\\s*[A-Za-z-]+: \\S.*");
+
+    private static final String KEY_LINE = MARK + "private-key]";
+
+    /**
+     * {@code text} with the parts of private keys that {@link #FORMATS}' whole-block pattern left: a block cut by a
+     * line range, a size cap, a command's head and tail or a search. A BEGIN marker without its END hides the rest
+     * of its line and the key-body lines that follow it (to the end of the text when it was cut there); an END
+     * marker without its BEGIN hides the body lines above it (from the start of the text when it was cut there)
+     * and its own line up to the marker. A line keeps what stands before it (its number, a search hit's path).
+     */
+    private static String hidePartialKeys(String text, int[] hidden) {
+        if (!text.contains("PRIVATE KEY")) {
+            return text;
+        }
+        String[] lines = text.split("\n", -1);
+        boolean changed = false;
+        for (int i = 0; i < lines.length; i++) {
+            Matcher begin = KEY_BEGIN.matcher(lines[i]);
+            if (begin.find()) {
+                Matcher end = KEY_END.matcher(lines[i]);
+                if (end.find(begin.end())) {
+                    lines[i] = lines[i].substring(0, begin.start()) + KEY_LINE + lines[i].substring(end.end());
+                    hidden[0]++;
+                    changed = true;
+                    continue;
+                }
+                lines[i] = lines[i].substring(0, begin.start()) + KEY_LINE;
+                hidden[0]++;
+                changed = true;
+                boolean afterHeader = false;
+                for (int j = i + 1; j < lines.length; j++) {
+                    Matcher m = LINE_PREFIX.matcher(lines[j]);
+                    m.matches();
+                    String prefix = m.group(1) == null ? "" : m.group(1);
+                    String own = m.group(2);
+                    Matcher endHere = KEY_END.matcher(own);
+                    if (endHere.find()) {
+                        lines[j] = prefix + KEY_LINE + own.substring(endHere.end());
+                        i = j;
+                        break;
+                    }
+                    boolean header = KEY_HEADER.matcher(own).matches();
+                    boolean body = KEY_BODY.matcher(own).matches();
+                    if (!header && !body && !(afterHeader && own.isBlank())) {
+                        i = j - 1;
+                        break;
+                    }
+                    afterHeader = header || (afterHeader && own.isBlank());
+                    lines[j] = prefix + KEY_LINE;
+                    i = j;
+                }
+                continue;
+            }
+            Matcher end = KEY_END.matcher(lines[i]);
+            if (end.find()) {
+                Matcher m = LINE_PREFIX.matcher(lines[i]);
+                m.matches();
+                String prefix = m.group(1) == null ? "" : m.group(1);
+                int from = Math.min(prefix.length(), end.start());
+                lines[i] = lines[i].substring(0, from) + KEY_LINE + lines[i].substring(end.end());
+                hidden[0]++;
+                changed = true;
+                for (int j = i - 1; j >= 0; j--) {
+                    Matcher up = LINE_PREFIX.matcher(lines[j]);
+                    up.matches();
+                    String own = up.group(2);
+                    if (own.startsWith(KEY_LINE) || own.contains(MARK)) {
+                        break; // already hidden: the block above was handled
+                    }
+                    if (!KEY_BODY.matcher(own).matches()
+                            && !KEY_HEADER.matcher(own).matches()
+                            && !own.isBlank()) {
+                        break;
+                    }
+                    if (own.isBlank()) {
+                        continue;
+                    }
+                    lines[j] = (up.group(1) == null ? "" : up.group(1)) + KEY_LINE;
+                }
+            }
+        }
+        return changed ? String.join("\n", lines) : text;
+    }
+
+    /**
+     * {@code fileText} with every line of each private key in it (whole, or cut off at the file's start or end)
+     * replaced by a placeholder line, keeping the line count, so a line range read of the file never shows a
+     * key's body and its line numbers still match the file. Pure.
+     */
+    static String hideKeyLines(String fileText) {
+        return hidePartialKeys(fileText, new int[1]);
     }
 
     /** What the model is told after a result in which {@code hidden} values were hidden. */
