@@ -268,7 +268,7 @@ imported chat's id is derived from its agent session id, and one whose agent ses
 skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
 old file is never changed, for a downgrade. The Chats column below still reads `AgentSessionHistory`; moving it to the
-catalog waits for `AgentSession` (M1b). Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+catalog, on top of `AgentSession` (M1b), is the next step. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
 `SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
 they start: `AgentOpsHost.rememberSession` writes `agent-sessions.json` as before, then finds the record with that

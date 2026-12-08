@@ -38,7 +38,7 @@ Paths below are relative to `src/main/java/com/editora/`.
 | Service | Built at | Keyed by | Window/UI state it captures | M2 verdict |
 | --- | --- | --- | --- | --- |
 | `LspManager` | `ui/MainController.java:384`, a field: `new LspManager(this::onLspDiagnostics, this::onLspServerStatus)` | one session per (server, root) (`lsp/LspManager.java:2884`, `:3020`). One manager serves many roots. | Constructor sinks forward to `LspCoordinator` (`ui/MainController.java:2007-2015`). Setters at `ui/LspCoordinator.java:837-894`: `setWindowFocused`, which reads `host.window().isFocused()`, `setApplyEditHandler` (buffers), `setClientUi` (dialogs), status, crash, watched-files and install-hold. Per-window settings arrive through `configure` (`ui/LspCoordinator.java:2186`), `setJdtlsWorkspaceBase` (`:2176`) and `setLooseRoot` (`:2792`). About 50 `Platform.runLater` calls inside. Closed per window at `ui/WindowLifecycle.java:108`. | **Share the servers, keep the managers.** Each holder keeps its own manager. Sessions are shared through the existing `SHARED_SERVERS` join (§1a). |
-| `DapManager` | `ui/MainController.java:424`, `new DapManager(lspManager)`. Extra sessions come from `newSession()` (`dap/DapManager.java:418`). | per launch | `Listener` is the "UI sink" (`dap/DapManager.java:114-135`). Also `setCallbackWrapper` (FX), `setProgramTerminal` (`ui/MainController.java:1374`), and breakpoints from open buffers (`ui/DebugCoordinator.java:641`, `:2413-2433`). | **Per window, keep.** Windowless debugging is out of M2 (open question 4). |
+| `DapManager` | `ui/MainController.java:424`, `new DapManager(lspManager)`. Extra sessions come from `newSession()` (`dap/DapManager.java:418`). | per launch | `Listener` is the "UI sink" (`dap/DapManager.java:114-135`). Also `setCallbackWrapper` (FX), `setProgramTerminal` (`ui/MainController.java:1374`), and breakpoints from open buffers (`ui/DebugCoordinator.java:641`, `:2413-2433`). | **Per window, keep.** Windowless debugging is out of M2 (decision 4). |
 | `GitService` | `ui/GitCoordinator.java:239`, `new GitService()`. The coordinator is at `ui/MainController.java:1699`. | the root is passed with each call (`git/GitService.java:654`). Caches are keyed by path (`:531`, `:798`). | Results come back through `Platform.runLater`. `setCommandLog` writes to the window's Output panel (`ui/WindowBuildTools.java:157-167`). The coordinator, not the service, holds `repoRoot`, `lastStatus` and `branchName` (`ui/GitCoordinator.java:256-282`), plus the auto-fetch `Timeline` (`ui/GitAutoFetch.java:38`). The metadata watcher is already app-wide (`ui/GitMetadataWatcher.java:78`). | **Shareable as-is**, after one cut: the command log becomes a multicast. The coordinator stays per window. |
 | `GitHubService` (GitLab is the same class with `Forge.GITLAB`) | `ui/GitHubCoordinator.java:286`. Two per window: `ui/MainController.java:1709-1714` | the call takes `dir`, but the service holds a mutable `location` (`github/GitHubService.java:386-397`) | Latest-only cancel slots `prListCall` etc. (`:206-211`, so two holders would cancel each other), `activeCalls` as an FX property (`:193`), and the command log. | **Not in M2.** Per window. The ADE PR pane (M6) needs it: pass the location with each call and give each caller its own slots. |
 | `RunService` | `ui/RunCoordinator.java:348`, `ui/DebugCoordinator.java:374`, `dap/Debuggee.java:35` | one process per instance (`run/RunService.java:72`) | A `Listener` per run (`:53`). `RunCoordinator` holds the console, `lastRunDir` and `RunPanel` (`ui/RunCoordinator.java:346-400`). | The service is reused per run. The coordinator stays per window. |
@@ -105,7 +105,7 @@ Classes in the "Needs" column:
 | `openForLanguageServer` 615, `releaseLanguageServerFiles` 620 | opens a background **tab** (`:1758`, `:1827`) | W→D | If no server is running: `openDocument(file, root, lang, diskText)` (`lsp/LspManager.java:1754`), which starts it. Otherwise: `lendDocument(file, diskText)` (`:2371`). Keep the handles per caller, and release them by `closeDocument` or by running the loan handle. |
 | `navigate` 199, `hover` 204 | need an open buffer (`readable` `:911`, `syncText`) | W→D | After the open/lend above, the same `LspManager` calls. |
 | `renameSymbol` 635 | `previewRename`, then `applyWorkspaceEditsAsync` into buffers (`:1792`) | W→D | Same preview. The `WorkspaceEditMapper.Mapped` edits are applied through the windowless writer, one Local History copy per file. A file a window shows goes to that window instead (§5). |
-| `workspaceSymbols` 209 | the active file's server (`:995`) | W→D | Any server running on the folder. If none is running, refuse: "Read a file first." Open question 5. |
+| `workspaceSymbols` 209 | the active file's server (`:995`) | W→D | Any server running on the folder. If none is running, refuse: "Read a file first." Decision 5. |
 | `documentSymbols` 575 | `LspManager.documentSymbols` (`:1595`) | D | Same, after open/lend. `closedFileSymbols` (`lsp/LspManager.java:4386`) already serves a closed file. |
 | `findInFiles` 487/640, `todoScan` 586/649 | `SearchService.searchDetached` (`search/SearchService.java:166`) and `TodoCoordinator.scanForMcp`, with open buffers overlaid | D | Same services, scoped to the folder, with no overlay. `TodoService.scanProject` is at `todo/TodoService.java:90`. |
 | `gitStatus` 578/598 | `GitService.status(context)` (`:1634`) | D | The folder's `GitService`. |
@@ -119,7 +119,7 @@ Classes in the "Needs" column:
 | `showOnMap` 385 | Project Map | W | Refused |
 | `listReviews` 429/606, `replyReview` 451, `resolveReview` 456 | `ReviewCoordinator` over `SharedConfig` threads (`:1986`-`:2099`) | D | Served from the store (per repo, `config/SharedConfig.java:1673`). |
 | `addReview` 438 | as above. The router first opens a window (`ui/McpWindowRouter.java:227`). | D | Writes the thread and opens nothing. The ADE shows it in M3. |
-| `springBeans` 254, `springMappings` 259 | `SpringBootCoordinator.index(activePath)` (`:1042`). A null path is accepted. | D | Needs the Spring index without the coordinator. M2 refuses; open question 6. `springLive` 268 is W (the app the window runs). |
+| `springBeans` 254, `springMappings` 259 | `SpringBootCoordinator.index(activePath)` (`:1042`). A null path is accepted. | D | Needs the Spring index without the coordinator. M2 refuses; decision 6. `springLive` 268 is W (the app the window runs). |
 | `agentHookEvent` 394 | window `AgentChangeSets` (`:1363`) | D | Forwarded to the session's change set (owned by M1). |
 
 New, additive: `default boolean hasWindow() { return true; }` on `McpBridge`. `WindowlessMcpBridge` returns false.
@@ -231,7 +231,7 @@ For a windowless session, M1's session service must be the `AcpClient.Host`. M2 
 | --- | --- |
 | `read_file`, `list_files`, `search`, `git_status` | Work (ACP read; `findInFiles`; `Files.walkFileTree`; `gitStatus`). |
 | `outline`, `read_symbol`, `definition`, `references`, `hover`, `diagnostics` | Work through open/lend (§2). `diagnostics` with no path is refused: there is no active buffer. |
-| `workspace_symbols` | Works once any server runs on the folder (open question 5). |
+| `workspace_symbols` | Works once any server runs on the folder (decision 5). |
 | `edit_file`, `write_file` | Work through the windowless writer (§5). The diagnostics wait after the edit (`harness/EditTools.java:297-354`) works through open/lend. |
 | `save_file` | A no-op success. "No open buffer" already reads as "already on disk" (`harness/EditTools.java:143-146`). |
 | `rename_symbol` | Works through the windowless `renameSymbol` (§2). |
@@ -241,7 +241,7 @@ For a windowless session, M1's session service must be the `AcpClient.Host`. M2 
 | `show_file`, `list_commands`, `run_command`, `propose_edit`, `show_on_map`, `spring_live` | **Hidden.** |
 | `open_project` | Kept. It opens an IDE window, which adopts the set. |
 | review tools | Work from the store. `add_review_comment` shows nothing until M3. |
-| `spring_beans`, `spring_mappings` | Hidden in M2 (open question 6). |
+| `spring_beans`, `spring_mappings` | Hidden in M2 (decision 6). |
 
 **Hiding tools.** `ToolRegistry` has no availability predicate. `allTools()` adds every list
 (`harness/EditoraAgent.java:92-101`), and `SystemPrompt` names every tool in fixed text
@@ -330,7 +330,7 @@ Every PR targets `feat/ade`. Each fix PR adds a regression test that fails befor
        only after both let go;
      - idle eviction runs after the last holder of either kind.
    - Also: a test that two **windows** on one non-Java root now share a server. That is a behaviour change; see
-     open question 1.
+     decision 1.
    - Perf: `PERF_MODES="typing:2000 bare:2000 idle"`, plus startup.
 3. **Test-run tracker.**
    - Code: extract `TestRunTracker` from `TestRunCoordinator`, covering start, output lines, report sweep, merge and
@@ -382,24 +382,21 @@ Every PR targets `feat/ade`. Each fix PR adds a regression test that fails befor
 Steps 1–3 are independent and can run in parallel sessions. They touch different files: Git, LSP, tests. Step 4
 waits for M1. Step 5 needs steps 1–4. Step 6 needs step 5 and M1.
 
-## Open questions for adl
+## Decisions (adl, 2026-12-08)
 
-1. **Sharing non-Java servers across IDE windows (step 2).** Today two windows on the same root run two pyright or
-   gopls processes. After step 2 they share one, the way Java already works. This saves memory and is needed for
-   adoption, but it changes behaviour, including whose `configure()` settings apply. Settings are app-wide, so
-   they should match. Recommended: yes.
-2. **A session folder inside a window's project.** The worktree case, `.claude/worktrees/...`, gets its own set,
-   and the deepest folder wins routing (§2a). The alternative is that the window's set serves it, which is wrong for
-   worktrees (another checkout). Recommended: own set.
-3. **Proposals and approval with no window.** `mcpEditsNeedApproval` defaults to true (`config/Settings.java:810`).
-   In M2, external MCP `propose_edit` is refused windowless, and the in-process agent's approvals go through ACP
-   permission requests that M1 owns. Is "refuse until M3's transcript review" acceptable for external clients?
-4. **Windowless debugging.** It is out of M2: the debug tools are hidden. A headless `DapManager` needs four hooks
-   cut and breakpoints from the store rather than buffers. Defer to after M3?
-5. **`workspace_symbols` with no server running.** Either refuse ("read a file first"), or start the folder's
-   primary language server from the build file. Recommended: refuse in M2, because it keeps "LSP starts only when a
-   tool asks" literal.
-6. **Spring tools windowless.** `SpringBootCoordinator` is per window. Cutting its index out is a medium change.
-   Hide `spring_beans` and `spring_mappings` in M2 and do it in M4?
-7. **Idle close of a set.** Proposed: 10 minutes after the last lease, with servers evicting on their own after 3.
-   Should this be a setting, or a constant?
+adl accepted every recommendation below on 2026-12-08.
+
+1. **Sharing non-Java servers across IDE windows (step 2): yes.** Two windows on the same root share one pyright or
+   gopls process, the way Java already works. Settings are app-wide, so `configure()` gives the same answer to both.
+2. **A session folder inside a window's project gets its own set.** This is the worktree case,
+   `.claude/worktrees/...`, which is another checkout. The deepest folder wins routing (§2a).
+3. **Proposals with no window are refused until M3.** External MCP `propose_edit` is refused when no window is
+   open, until the ADE's transcript review exists. The in-process agent's approvals go through ACP permission
+   requests, which M1 owns.
+4. **Windowless debugging is deferred until after M3.** The debug tools are hidden when no window is open.
+5. **`workspace_symbols` with no server running is refused** ("read a file first"). This keeps "LSP starts only when
+   a tool asks" literal.
+6. **Spring tools are hidden with no window in M2.** `spring_beans` and `spring_mappings` get a windowless index in
+   M4.
+7. **Idle close of a set is a constant**, not a setting: 10 minutes after the last lease. Servers still evict on
+   their own after 3.
