@@ -772,7 +772,7 @@ class AgentCoordinatorSessionFxTest {
             Files.createFile(root.resolve(FakeAcpAgent.GATE)); // now its session comes up
             Await.until(() -> rig.agents().isEmpty(), "the agent given up is stopped once its session comes up");
             FxTestSupport.drainFx();
-            assertNull(FxTestSupport.field(rig.coordinator, "client"), "no session was adopted");
+            assertFalse(rig.coordinator.session().hasClient(), "no session was adopted");
             assertTrue(
                     rig.transcript().stream().noneMatch(l -> l.contains("PROMPT[[")),
                     "the prompt never reached an agent: " + rig.transcript());
