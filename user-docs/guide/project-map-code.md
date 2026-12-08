@@ -333,7 +333,10 @@ found, every file and folder of the map that the report speaks of has a thin
 stripe along its top edge: green for the share of its lines the tests ran, red
 for the rest. A folder adds up the files below it. The tooltip gives the
 percentage and the line counts, as the status bar does for the active file. A
-card's gutter has the editor's coverage stripe beside its line numbers. The Map
+card's gutter has the editor's coverage stripe beside its line numbers, faded
+as the editor fades it when the file changed after the report. On the selected
+row the stripe's "ran" part and the TODO dot are drawn in the row's text colour,
+so they still show on the accent. The Map
 finds the report's files in the project itself (a JaCoCo report names them by
 package), leaving out what `.gitignore` leaves out, and follows a new report.
 
@@ -391,7 +394,9 @@ line and arrow (red on an exception), and shows the **Call Stack** beside it.
 - A card a step leaves behind stays as an *earlier stop*: dimmed, with a
   dashed frame, its line grey and its values as they were then. The latest
   three stay; an older one closes unless you pinned, moved or resized it.
-- A resume takes the live marks and values away; earlier stops stay.
+- A resume takes the live marks and values away; earlier stops stay. When the
+  session ends (Stop, or the program exits), its earlier stops and callers'
+  cards go too.
 - Turn the callers' cards off with ⋯ → **Show callers as cards**
   (`projectMap.toggleCallerCards`).
 - Turn it all off with ⋯ → **Follow the debugger**

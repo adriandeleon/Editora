@@ -80,13 +80,25 @@ final class MapCardGutter {
             Set<Integer> bookmarks,
             boolean tests,
             boolean mains,
-            Map<Integer, String> coverage) {
+            Map<Integer, String> coverage,
+            boolean coverageStale) {
         static final Marks NONE = new Marks(false, Map.of(), Set.of(), false, false);
 
         Marks {
             breakpoints = Map.copyOf(breakpoints);
             bookmarks = Set.copyOf(bookmarks);
             coverage = Map.copyOf(coverage);
+        }
+
+        /** With coverage from a report no older than the file. */
+        Marks(
+                boolean breakpointsOn,
+                Map<Integer, Breakpoint> breakpoints,
+                Set<Integer> bookmarks,
+                boolean tests,
+                boolean mains,
+                Map<Integer, String> coverage) {
+            this(breakpointsOn, breakpoints, bookmarks, tests, mains, coverage, false);
         }
 
         /** Without coverage. */
@@ -96,7 +108,7 @@ final class MapCardGutter {
                 Set<Integer> bookmarks,
                 boolean tests,
                 boolean mains) {
-            this(breakpointsOn, breakpoints, bookmarks, tests, mains, Map.of());
+            this(breakpointsOn, breakpoints, bookmarks, tests, mains, Map.of(), false);
         }
     }
 
@@ -259,7 +271,7 @@ final class MapCardGutter {
                 }
             }
             if (covered) {
-                row.getChildren().add(coverageMark(marks.coverage().get(line)));
+                row.getChildren().add(coverageMark(marks.coverage().get(line), marks.coverageStale()));
             }
             if (changes != null) {
                 row.getChildren()
@@ -324,13 +336,17 @@ final class MapCardGutter {
     /**
      * The coverage stripe of a line, as the editor's gutter has it: green where the tests ran it, amber in part, red
      * never, nothing where the report says nothing ({@code cls} null). Reserved on every row while the report speaks of
-     * the file.
+     * the file. Faded, as the editor fades its own, when the file changed after the report was written ({@code
+     * stale}): the lines may have moved.
      */
-    private static Region coverageMark(@Nullable String cls) {
+    private static Region coverageMark(@Nullable String cls, boolean stale) {
         Region mark = new Region();
         mark.getStyleClass().add("coverage-mark");
         if (cls != null) {
             mark.getStyleClass().add(cls);
+            if (stale) {
+                mark.getStyleClass().add("coverage-stale");
+            }
         }
         fixWidth(mark, COVERAGE_WIDTH);
         return mark;

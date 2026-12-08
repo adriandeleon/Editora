@@ -44,12 +44,24 @@ class MapCardGutterMarksFxTest {
         boolean runs;
         boolean testRunner;
         boolean gitEnabled;
+        Map<Integer, String> coverage = Map.of();
+        boolean coverageStale;
 
         @Nullable
         EditorBuffer open;
 
         GitService.@Nullable GitDiff diff;
         final List<String> did = new ArrayList<>();
+
+        @Override
+        public Map<Integer, String> coverage(Path file) {
+            return coverage;
+        }
+
+        @Override
+        public boolean coverageStale(Path file) {
+            return coverageStale;
+        }
 
         @Override
         public boolean breakpointsOn(Path file) {
@@ -139,6 +151,20 @@ class MapCardGutterMarksFxTest {
         marks.run(file, new MapCardGutter.Run(new JavaTestScanner.TestTarget(1, "demo.AppTest", "adds", false), null));
         marks.run(file, new MapCardGutter.Run(null, null));
         assertEquals(List.of("main demo.App", "test adds"), window.did);
+    }
+
+    @Test
+    void cardCoverageIsStaleWhenTheWindowSaysTheFileChangedSinceTheReport() {
+        // MAP-5: the editor fades coverage marks for a file changed after the report; the card is told so too.
+        Stub window = new Stub();
+        MapCardGutterMarks marks = new MapCardGutterMarks(window);
+        Path file = dir.resolve("A.java");
+        window.coverageStale = true;
+        assertFalse(marks.marks(file).coverageStale(), "no coverage: nothing to fade");
+        window.coverage = Map.of(0, "coverage-covered");
+        assertTrue(marks.marks(file).coverageStale());
+        window.coverageStale = false;
+        assertFalse(marks.marks(file).coverageStale());
     }
 
     @Test

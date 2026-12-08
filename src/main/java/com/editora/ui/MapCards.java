@@ -4008,7 +4008,11 @@ final class MapCards {
         }
         List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
         double gap = COLUMN_GAP * host.zoom();
-        if (moveFootprints(cards, footprints, MapCardArrange.pushAside(footprints, fixed, host.horizontalFlow(), gap))
+        if (moveFootprints(
+                        cards,
+                        footprints,
+                        MapCardArrange.pushAside(
+                                footprints, fixed, host.horizontalFlow(), gap, ProjectMapPreview.EDGE_MARGIN))
                 > 0) {
             canvasHost.requestLayout(); // the connectors follow, and the workspace remembers the new places
         }

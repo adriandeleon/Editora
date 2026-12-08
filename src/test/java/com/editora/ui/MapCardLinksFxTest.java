@@ -261,7 +261,16 @@ class MapCardLinksFxTest {
                 h.cards().flushConnectors();
                 h.cards().drawConnectors();
                 assertTrue(set.chip.isVisible());
-                assertTrue(set.chip.getLayoutY() > readme.getLayoutY(), "no room above the card: under it");
+                // MAP-8: the cards opened for the results push the README card on, not above the map's top.
+                double top = readme.getLayoutY();
+                assertTrue(top >= 0, "the card stays below the map's top: " + top);
+                double chipY = set.chip.getLayoutY();
+                assertTrue(chipY >= 0, "the chip is never above the map's top: " + chipY);
+                if (top >= set.chip.getHeight() + 4) {
+                    assertEquals(top - set.chip.getHeight() - 4, chipY, 0.5, "room above the card: on its top edge");
+                } else {
+                    assertTrue(chipY > top, "no room above the card: under it");
+                }
                 assertNotNull(set.bounds());
                 assertTrue(set.contains(set.chip));
                 assertFalse(set.contains(readme));

@@ -111,6 +111,7 @@ final class MapCardSets {
         }
         member.put(card, name);
         colours.computeIfAbsent(name, ignored -> freeColour());
+        raise(name); // a card joined: its group's chip comes over the cards, once (not on every paint)
         host.changed();
     }
 
@@ -173,9 +174,17 @@ final class MapCardSets {
         return out;
     }
 
-    /** The groups on the canvas, by name ignoring case, as they were made. */
+    /**
+     * The groups on the canvas, by name ignoring case: those with a card. A colour remembered for a group none of
+     * whose cards came back (a file deleted or renamed meanwhile) is not a group to move a card into.
+     */
     List<String> groups() {
-        List<String> out = new ArrayList<>(colours.keySet());
+        List<String> out = new ArrayList<>();
+        for (String group : colours.keySet()) {
+            if (member.containsValue(group)) {
+                out.add(group);
+            }
+        }
         out.sort(String.CASE_INSENSITIVE_ORDER);
         return out;
     }
@@ -210,9 +219,19 @@ final class MapCardSets {
         }
     }
 
-    /** The groups' colours, for the workspace: group → palette index. */
-    Map<String, Integer> colours() {
-        return Map.copyOf(colours);
+    /**
+     * The groups' colours for the workspace: those of groups with a card, and of {@code waiting} (groups whose cards
+     * are still being brought back). A colour remembered for a group none of whose cards came back is not kept, so it
+     * does not stay in the workspace for ever.
+     */
+    Map<String, Integer> coloursToKeep(java.util.Collection<String> waiting) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        colours.forEach((group, index) -> {
+            if (member.containsValue(group) || waiting.contains(group)) {
+                out.put(group, index);
+            }
+        });
+        return Map.copyOf(out);
     }
 
     /** Colours remembered for groups that are not on the canvas yet: used when their cards join them. */
@@ -309,8 +328,22 @@ final class MapCardSets {
         Button chip = chips.computeIfAbsent(group, this::makeChip);
         chip.setVisible(true);
         chip.autosize();
-        chip.relocate(box[0], box[1] - chip.getHeight() - 2);
-        chip.toFront();
+        // Above the outline; at the map area's top edge, not above it, where it could be neither seen nor pressed.
+        chip.relocate(box[0], Math.max(0, box[1] - chip.getHeight() - 2));
+        // Not raised here: this runs on every connector paint, and raising it each time would put it over cards of
+        // other groups and the trail's bar and editor, and reorder the cards' pane on every paint with two groups.
+        // It is the pane's last child when made (makeChip), and is raised when a card joins or the group is moved.
+    }
+
+    /** {@code group}'s chip, if drawn, over everything else in the cards' pane; nothing when it is already. */
+    private void raise(String group) {
+        Button chip = chips.get(group);
+        if (chip != null) {
+            var children = host.canvasHost().getChildren();
+            if (!children.isEmpty() && children.getLast() != chip) {
+                chip.toFront();
+            }
+        }
     }
 
     // --- the chip --------------------------------------------------------------------------------------------------
@@ -340,6 +373,7 @@ final class MapCardSets {
                 dragX = event.getScreenX();
                 dragY = event.getScreenY();
                 dragged = true;
+                raise(group);
                 host.move(members(group), dx, dy);
                 event.consume();
             }
@@ -358,6 +392,7 @@ final class MapCardSets {
         chip.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             double[] step = altStep(event);
             if (step != null) {
+                raise(group);
                 host.move(members(group), step[0] * STEP * host.zoom(), step[1] * STEP * host.zoom());
                 event.consume();
             }

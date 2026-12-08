@@ -67,6 +67,22 @@ class MapCardArrangeTest {
     }
 
     @Test
+    void pushAsideNeverPushesACardPastTheMapAreasTopItGoesOnPastInstead() {
+        // MAP-8: the card above the one opened would go to y = 30 - 100 - 10 = -80, out of the area, its title bar
+        // out of reach: it goes on below the opened card instead.
+        List<double[]> cards = List.of(new double[] {0, 80, 100, 100}, new double[] {0, 30, 100, 100});
+        double[][] corners = MapCardArrange.pushAside(cards, 0, true, 10, 14);
+        assertArrayEquals(new double[] {0, 80}, corners[0], "the opened card stays");
+        assertArrayEquals(new double[] {0, 190}, corners[1], "below it, a gap clear");
+        double[][] left = MapCardArrange.pushAside(
+                List.of(new double[] {80, 0, 100, 100}, new double[] {30, 0, 100, 100}), 0, false, 10, 14);
+        assertArrayEquals(new double[] {190, 0}, left[1], "flowing down: right of it, not off the left edge");
+        double[][] room = MapCardArrange.pushAside(
+                List.of(new double[] {0, 300, 100, 100}, new double[] {0, 250, 100, 100}), 0, true, 10, 14);
+        assertArrayEquals(new double[] {0, 190}, room[1], "with room above, still back");
+    }
+
+    @Test
     void pushAsideCascadesButLeavesCardsNothingMovedOnto() {
         List<double[]> cards = List.of(
                 new double[] {0, 0, 100, 100}, // opened

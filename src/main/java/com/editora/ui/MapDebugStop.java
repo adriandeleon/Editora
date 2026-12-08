@@ -17,10 +17,17 @@ record MapDebugStop(
         DapModels.@Nullable StackFrameInfo frame,
         List<DapModels.StackFrameInfo> stack,
         boolean exception,
-        FrameValues values) {
+        FrameValues values,
+        boolean ended) {
 
     /** Nothing is paused. */
     static final MapDebugStop RUNNING = new MapDebugStop(null, List.of(), false);
+
+    /**
+     * Nothing is paused because the session ended (or another one starts): unlike a resume, what the last stops showed
+     * (the earlier stops' cards and their locals) belongs to a process that is gone.
+     */
+    static final MapDebugStop ENDED = new MapDebugStop(null, List.of(), false, FrameValues.NONE, true);
 
     /**
      * Asks what a frame's locals hold: {@code answer} is told their values by name, in the debugger's order, once,
@@ -38,8 +45,17 @@ record MapDebugStop(
         stack = List.copyOf(stack);
     }
 
+    /** A stop, or a resume, of a session that goes on. */
+    MapDebugStop(
+            DapModels.@Nullable StackFrameInfo frame,
+            List<DapModels.StackFrameInfo> stack,
+            boolean exception,
+            FrameValues values) {
+        this(frame, stack, exception, values, false);
+    }
+
     /** A stop whose frames' values are not asked. */
     MapDebugStop(DapModels.@Nullable StackFrameInfo frame, List<DapModels.StackFrameInfo> stack, boolean exception) {
-        this(frame, stack, exception, FrameValues.NONE);
+        this(frame, stack, exception, FrameValues.NONE, false);
     }
 }

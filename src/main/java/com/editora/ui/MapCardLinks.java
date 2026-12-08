@@ -1080,6 +1080,9 @@ final class MapCardLinks {
                 closeCallStack();
             }
             showChain(stop, null, true); // a frame with no file of its own: its callers in the project still show
+            if (stop.ended()) {
+                sessionEnded();
+            }
             return;
         }
         Path normalized = file.toAbsolutePath().normalize();
@@ -1377,6 +1380,25 @@ final class MapCardLinks {
         while (earlier.size() > MapFrameChain.MAX_EARLIER) {
             letGo(earlier.removeLast());
         }
+    }
+
+    /**
+     * The session ended (MAP-7): its earlier stops' cards and its callers' cards go (closed when nothing keeps them,
+     * else unmarked), their locals with them, and its last stop card is not an earlier stop of the next run.
+     */
+    private void sessionEnded() {
+        dismissEarlier();
+        for (ChainFrame frame : chain) {
+            if (frame.caller()) {
+                letGo(frame.card());
+            }
+        }
+        chain = List.of();
+        chainDrawn = List.of();
+        if (cards.callerCards()) {
+            stopCard = null; // else the next run's first stop would keep it, dimmed, as one of its earlier stops
+        }
+        cards.connectorsMoved();
     }
 
     /** Lets every earlier stop's card go ("Show callers as cards" turned off). */
