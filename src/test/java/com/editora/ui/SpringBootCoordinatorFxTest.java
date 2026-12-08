@@ -30,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -389,6 +390,34 @@ class SpringBootCoordinatorFxTest {
                 () -> fakes.get(0).executedCommands.stream()
                         .anyMatch(c -> c.getCommand().equals(SpringBootLive.DISCONNECT)),
                 "the server lets it go");
+    }
+
+    @Test
+    void requestsGoToThePortTheRunningAppSaidItTookNotTheConfiguredOne() throws Exception {
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(
+                () -> fx(() -> panel.live().rowsForTest()).stream().anyMatch(r -> r.startsWith("GET /greeting")),
+                "the running app's mappings");
+        FxTestSupport.runOnFx(() -> coordinator.appPort(1, 7777)); // another process: not this app's port
+        FxTestSupport.runOnFx(() -> coordinator.appPort(4242, 9191)); // say, --server.port=9191 or a profile's file
+        SpringBootStructure.Mapping greeting = SpringBootStructure.Mapping.parse("@/greeting -- GET");
+        assertNotNull(greeting);
+
+        FxTestSupport.runOnFx(() -> panel.live().selectForTest(SpringBootLive.Endpoint.MAPPINGS, 0));
+        FxTestSupport.runOnFx(() -> panel.live().httpRequestSelected());
+        Await.until(() -> ops.requests.size() == 1, "the live mapping's request");
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project)); // the gutter's, the tree's
+        Await.until(() -> ops.requests.size() == 2, "the structure's request");
+        assertEquals(
+                List.of("GET http://localhost:9191/greeting", "GET http://localhost:9191/greeting"),
+                ops.requests,
+                "the app's own port, while it runs");
+
+        FxTestSupport.runOnFx(() -> coordinator.appStopped(4242));
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
+        Await.until(() -> ops.requests.size() == 3, "the request once it ended");
+        assertEquals("GET http://localhost:9000/greeting", ops.requests.get(2), "the configured port again");
     }
 
     @Test

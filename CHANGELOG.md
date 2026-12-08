@@ -383,6 +383,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Without the actuator, the tab says so at once and offers **Add Actuator**, instead of minutes of waiting and then an error.
     - While no app runs, it offers **Run Spring Boot App**.
     - A live mapping opens its source.
+    - Live mappings show their methods as badges, like the Structure tab.
+    - New HTTP Request uses the port the running app took (from its "started on port" line), so a profile, `--server.port` or a random port no longer sends the request to the wrong port.
   - **Tool window.**
     - It opens wide enough to read, with icon buttons and one Refresh for the tab you're on.
     - Request Mappings opens unfolded, with method badges, and a filter narrows the tree.

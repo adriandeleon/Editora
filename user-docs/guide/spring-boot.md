@@ -273,8 +273,8 @@ with no such block gets the line to add instead.
 While a Spring Boot app run configuration's app runs, the Spring Boot tool
 window's **Running app** tab shows what the app says about itself:
 
-- **Request mappings**: each mapping with its methods and the method that
-  handles it, the app's own first, then Spring's (such as `/error`), then the
+- **Request mappings**: each mapping with its methods as badges, as on the
+  Structure tab, and the method that handles it, the app's own first, then Spring's (such as `/error`), then the
   actuator's. **Enter** or a double click opens the handler's source (through
   the Structure tab's row for the same mapping). A mapping's row menu has
   **Open** and **New HTTP Request**, as on the Structure tab.
@@ -328,10 +328,13 @@ else.
 - On a request mapping (a row such as `@/orders -- GET`), **New HTTP Request**
   (the toolbar's request button, or the row's context menu) adds a request for it to the
   [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
-  a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
-  port is the project's `server.port` in `application.properties`,
-  `application.yml` or `application.yaml` (8080 when none sets one; a
-  profile's file and a `--server.port` argument are not read). A `POST`, `PUT` or `PATCH`
+  a new `requests.http` tab. It goes to `http://localhost:<port>`. While the
+  app you started from a Spring Boot run configuration runs, the port is the
+  one its web server says it took in the Run console (*Tomcat started on port
+  8081*), so a profile's file, a `--server.port` argument and a random port
+  (`server.port=0`) are all right. Otherwise it is the project's `server.port`
+  in `application.properties`, `application.yml` or `application.yaml` (8080
+  when none sets one). A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh** (the toolbar's arrow), or **Spring Boot: Refresh Structure**

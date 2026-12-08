@@ -181,4 +181,21 @@ class SpringBootTest {
         // CodeQL's case for the old pattern: many tab-only lines under server: are read in linear time.
         assertNull(SpringBoot.yamlPort("server:\n" + "\t\t\n".repeat(50_000) + "x"));
     }
+
+    @Test
+    void theRunningAppsPortIsReadFromItsWebServersStartedLine() {
+        assertEquals(
+                8081,
+                SpringBoot.startedPort("2026-12-07T10:00:00.000Z  INFO 4242 --- [demo] [main] "
+                        + "o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8081 (http) with context "
+                        + "path '/'"));
+        assertEquals(9000, SpringBoot.startedPort("Tomcat started on port(s): 9000 (http) with context path ''"));
+        assertEquals(43117, SpringBoot.startedPort("Jetty started on port 43117 (http/1.1) with context path '/'"));
+        assertEquals(
+                8080, SpringBoot.startedPort("o.s.b.web.embedded.netty.NettyWebServer : Netty started on port 8080"));
+        assertEquals(8443, SpringBoot.startedPort("Undertow started on port(s) 8443 (https)"));
+        assertNull(SpringBoot.startedPort("Tomcat initialized with port 8080 (http)"), "not up yet");
+        assertNull(SpringBoot.startedPort("Started DemoApplication in 1.9 seconds"));
+        assertNull(SpringBoot.startedPort("Tomcat started on port 0 (http)"));
+    }
 }

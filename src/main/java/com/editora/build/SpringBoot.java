@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -182,6 +184,31 @@ public final class SpringBoot {
 
     /** The port a Spring Boot app listens on when its configuration names none. */
     public static final int DEFAULT_PORT = 8080;
+
+    /**
+     * The line a Spring Boot app logs when its web server is up, and the port it took: {@code Tomcat started on port
+     * 8080 (http) with context path '/'} (Boot 3), {@code Tomcat started on port(s): 8080 (http)} (Boot 2), and the same
+     * for Jetty, Netty and Undertow. The first number is the app's own port.
+     */
+    private static final Pattern STARTED_ON_PORT =
+            Pattern.compile("\\b(?:Tomcat|Jetty|Netty|Undertow) started on port(?:\\(s\\))?:?\\s*(\\d{1,5})\\b");
+
+    /**
+     * The port the running app's web server says it took, from one line of its console ({@link #STARTED_ON_PORT}),
+     * else null: the live port, which {@code --server.port}, a profile's file or port 0 can make differ from
+     * {@link #serverPort}. Pure.
+     */
+    public static @Nullable Integer startedPort(String line) {
+        if (!line.contains(" started on port")) { // cheap: every console line of a Spring Boot run comes here
+            return null;
+        }
+        Matcher m = STARTED_ON_PORT.matcher(line);
+        if (!m.find()) {
+            return null;
+        }
+        int port = Integer.parseInt(m.group(1));
+        return port > 0 && port <= 65_535 ? port : null;
+    }
 
     /**
      * The port {@code project}'s app listens on: {@code server.port} in its {@code src/main/resources/
