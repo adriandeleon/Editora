@@ -497,6 +497,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
   from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
   never found it.
+- **Agent changes to review clear after you close the file.** A file the agent changed, saved and closed, then
+  kept with **Keep All**, no longer stays in the status bar's "1 file with agent changes to review", and a closed
+  tab's editor is no longer held in memory for the rest of the session.
+
+- **The turn summary fits a docked AI Agent panel.** In a narrow panel, **Keep All**, **Save All**, **Review** and
+  **Undo** move to a row of their own under the file count instead of shrinking to "Kee… Sav… Re… U…".
+
 - **A language server that shares a project between two windows is told of each file change once.** It was told once
   per window, and the Java server reloaded a changed `pom.xml` twice. A server that asks to watch only some files is
   now told only of those.

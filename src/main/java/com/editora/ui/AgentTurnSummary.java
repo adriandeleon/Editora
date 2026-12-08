@@ -33,6 +33,10 @@ final class AgentTurnSummary extends VBox {
     private final Label countsLabel = new Label();
     private final HBox countBadges = new HBox();
     private final FlowPane files = new FlowPane();
+    /** Keep All, Save All, Review, Undo, beside the counts when they fit... */
+    private final HBox beside = new HBox();
+    /** ...else on a row of their own, wrapping. */
+    private final FlowPane below = new FlowPane();
 
     AgentTurnSummary(int fileCount, Runnable onReview, Runnable onUndo, Consumer<AcpJson.Location> onOpen) {
         this(fileCount, () -> {}, onReview, onUndo, onOpen);
@@ -42,13 +46,13 @@ final class AgentTurnSummary extends VBox {
     AgentTurnSummary(
             int fileCount, Runnable onKeepAll, Runnable onReview, Runnable onUndo, Consumer<AcpJson.Location> onOpen) {
         getStyleClass().add("agent-turn-summary");
+        // Takes the panel's width, however narrow: the buttons move below the counts rather than widen the bar.
+        setMinWidth(0);
         UiZoom.spacing(this, 4);
         countsLabel.setText(tr("agent.summary.files", fileCount));
         countsLabel.getStyleClass().add("agent-turn-summary-title");
         UiZoom.spacing(countBadges, 4);
         countBadges.setAlignment(Pos.CENTER_LEFT);
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
         Button keepAll = new Button(tr("agent.summary.keepAll"));
         keepAll.getStyleClass().addAll("small", "accent");
         keepAll.setOnAction(e -> {
@@ -61,7 +65,24 @@ final class AgentTurnSummary extends VBox {
         Button undo = new Button(tr("agent.summary.undo"));
         undo.getStyleClass().add("small");
         undo.setOnAction(e -> onUndo.run());
-        HBox head = UiZoom.spacing(new HBox(countsLabel, countBadges, spacer, keepAll, review, undo), 6);
+        // The buttons never shrink below their text (AGENTUI-2: in a dock every label and button ellipsized to
+        // "Kee… Sav… Re… U…"); they sit after the counts when there is room, else on a row of their own, wrapping.
+        for (Button b : List.of(keepAll, review, undo)) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        countsLabel.setMinWidth(Region.USE_PREF_SIZE);
+        countBadges.setMinWidth(Region.USE_PREF_SIZE);
+        beside.getChildren().addAll(keepAll, review, undo);
+        UiZoom.spacing(beside, 6);
+        beside.setAlignment(Pos.CENTER_RIGHT);
+        beside.setMinWidth(Region.USE_PREF_SIZE);
+        below.setHgap(UiZoom.px(6));
+        below.setVgap(UiZoom.px(4));
+        below.setAlignment(Pos.CENTER_LEFT);
+        below.getStyleClass().add("agent-turn-summary-actions");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox head = UiZoom.spacing(new HBox(countsLabel, countBadges, spacer, beside), 6);
         this.head = head;
         this.keepAllButton = keepAll;
         head.setAlignment(Pos.CENTER_LEFT);
@@ -87,8 +108,52 @@ final class AgentTurnSummary extends VBox {
             save.setDisable(true);
             onSaveAll.run();
         });
-        head.getChildren().add(head.getChildren().indexOf(keepAllButton) + 1, save);
+        save.setMinWidth(Region.USE_PREF_SIZE);
+        List<javafx.scene.Node> row = actionsWrapped() ? below.getChildren() : beside.getChildren();
+        row.add(row.indexOf(keepAllButton) + 1, save);
         return this;
+    }
+
+    /** Whether the buttons are on a row of their own (the bar is too narrow for them beside the counts). */
+    private boolean actionsWrapped() {
+        return below.getParent() == this;
+    }
+
+    @Override
+    protected void layoutChildren() {
+        // Beside the counts when the whole head fits on one line, else below them. Decided from preferred widths
+        // only, so it cannot flip back and forth.
+        double gap = head.getSpacing();
+        double oneLine = snappedLeftInset()
+                + countsLabel.prefWidth(-1)
+                + gap
+                + countBadges.prefWidth(-1)
+                + gap
+                + actionsOneLineWidth()
+                + snappedRightInset();
+        boolean wrap = getWidth() > 0 && getWidth() < oneLine;
+        if (wrap && !actionsWrapped()) {
+            List<javafx.scene.Node> buttons = List.copyOf(beside.getChildren());
+            beside.getChildren().clear();
+            below.getChildren().setAll(buttons);
+            getChildren().add(1, below);
+        } else if (!wrap && actionsWrapped()) {
+            List<javafx.scene.Node> buttons = List.copyOf(below.getChildren());
+            below.getChildren().clear();
+            getChildren().remove(below);
+            beside.getChildren().setAll(buttons);
+        }
+        super.layoutChildren();
+    }
+
+    /** The buttons' width side by side. */
+    private double actionsOneLineWidth() {
+        double w = 0;
+        List<javafx.scene.Node> buttons = actionsWrapped() ? below.getChildren() : beside.getChildren();
+        for (javafx.scene.Node n : buttons) {
+            w += n.prefWidth(-1);
+        }
+        return w + below.getHgap() * Math.max(0, buttons.size() - 1);
     }
 
     /** Shows each file with its counts, once they are worked out (off the FX thread). */

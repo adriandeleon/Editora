@@ -17,6 +17,7 @@ import com.editora.editor.git.GitHunk;
 import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
+import org.reactfx.Subscription;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -67,6 +68,24 @@ final class AgentReviewCoordinator {
 
         @Nullable
         FxThrottle settle;
+
+        /** The buffer's text-change subscription, ended when the buffer closes. */
+        @Nullable
+        Subscription edits;
+
+        /** Stops following the buffer: no settle pending, no text-change listener left behind. */
+        void end() {
+            FxThrottle s = settle;
+            if (s != null) {
+                s.cancel();
+            }
+            settle = null;
+            Subscription e = edits;
+            if (e != null) {
+                e.unsubscribe();
+            }
+            edits = null;
+        }
     }
 
     private final CoordinatorHost host;
@@ -108,16 +127,41 @@ final class AgentReviewCoordinator {
         });
     }
 
+    /**
+     * A buffer closed: it is no longer followed (AGENTUI-1). Its entry used to stay in {@link #tracked} for good (the
+     * settle action held the buffer, so the weak key was never cleared) and kept counting as a file to review after
+     * Keep All. Its file now counts only through the closed files' check on disk.
+     */
+    void onBufferClosed(EditorBuffer b) {
+        Tracked t = tracked.remove(b);
+        if (t != null) {
+            t.end();
+            scheduleRefreshAll();
+        }
+    }
+
     /** Looks at every open buffer again. */
     void refreshAll() {
         Map<Path, @Nullable String> since = changes.sinceReview();
         Set<Path> open = new LinkedHashSet<>();
+        Set<EditorBuffer> openBuffers = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         host.forEachBuffer(b -> {
+            openBuffers.add(b);
             refresh(b, since);
             if (b.getPath() != null) {
                 open.add(b.getPath());
             }
         });
+        // A buffer that is no longer open is not followed, whether or not its close was reported (AGENTUI-1).
+        for (java.util.Iterator<Map.Entry<EditorBuffer, Tracked>> it =
+                        tracked.entrySet().iterator();
+                it.hasNext(); ) {
+            Map.Entry<EditorBuffer, Tracked> e = it.next();
+            if (!openBuffers.contains(e.getKey())) {
+                e.getValue().end();
+                it.remove();
+            }
+        }
         Map<Path, @Nullable String> closed = new java.util.LinkedHashMap<>(since);
         closed.keySet().removeAll(open);
         OffFx.then(CLOSED_SITE, () -> changedOnDisk(closed), answer -> {
@@ -220,6 +264,7 @@ final class AgentReviewCoordinator {
         if (file == null || !reviewable(b) || !host.isLocalBuffer(b) || !since.containsKey(file)) {
             Tracked t = tracked.remove(b);
             if (t != null) {
+                t.end();
                 b.setAgentChanges(null, "");
                 publish();
             }
@@ -230,14 +275,19 @@ final class AgentReviewCoordinator {
             Tracked fresh = new Tracked();
             t = fresh;
             tracked.put(b, t);
+            // The settle action holds the buffer weakly: a value that held its WeakHashMap key strongly kept every
+            // closed buffer (document, area, undo history) alive for good (AGENTUI-1).
+            java.lang.ref.WeakReference<EditorBuffer> ref = new java.lang.ref.WeakReference<>(b);
             fresh.settle = new FxThrottle(SETTLE_MILLIS, false, () -> {
-                if (tracked.get(b) == fresh) {
-                    recompute(b, fresh);
+                EditorBuffer still = ref.get();
+                if (still != null && tracked.get(still) == fresh) {
+                    recompute(still, fresh);
                 }
             });
-            b.getArea().multiPlainChanges().subscribe(c -> {
+            fresh.edits = b.getArea().multiPlainChanges().subscribe(c -> {
                 FxThrottle settle = fresh.settle;
-                if (settle != null && tracked.get(b) == fresh) {
+                EditorBuffer still = ref.get();
+                if (settle != null && still != null && tracked.get(still) == fresh) {
                     settle.request();
                 }
             });

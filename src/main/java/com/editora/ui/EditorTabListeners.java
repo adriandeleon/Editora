@@ -164,6 +164,7 @@ final class EditorTabListeners {
                             mc.csvCoordinator.onBufferClosed(closed); // drop the CSV grid's edit listener
                             mc.httpClient.onBufferClosed(closed); // drop this buffer's HTTP response panel
                             mc.htmlPreview.onBufferClosed(closed); // the HTML preview serves its file from disk again
+                            mc.agentReview().onBufferClosed(closed); // its agent marks are no longer followed
                             mc.httpVariableHints.forget(closed);
                             mc.recovery.untrack(closed); // closed by choice: its recovery copy goes with it
                             if (closed.getPath() != null && mc.tabForPath(closed.getPath()) == null) {
