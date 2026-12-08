@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.EnumSet;
 import java.util.Set;
 
+import com.editora.ai.AiProvider;
 import com.editora.build.BuildTool;
 import com.editora.config.Project;
 import com.editora.config.Settings;
@@ -185,6 +186,8 @@ final class WindowGates {
         boolean agentTurns = !mc.agentChanges.turns().isEmpty();
         boolean sinceReview = !mc.agentChanges.sinceReview().isEmpty();
         boolean pending = !mc.agentPending.isEmpty();
+        boolean ownsLogin =
+                AiProvider.from(mc.config.getSettings().getAiProvider()).ownsLogin();
         if (b == null) {
             return new Chrome.AiContext(
                     false,
@@ -199,7 +202,8 @@ final class WindowGates {
                     sinceReview,
                     pending,
                     false,
-                    false);
+                    false,
+                    ownsLogin);
         }
         CodeArea area = b.getFocusedArea();
         int line = area.getCurrentParagraph();
@@ -216,7 +220,8 @@ final class WindowGates {
                 sinceReview,
                 pending,
                 !b.agentChanges().isEmpty(),
-                b.agentChangeAt(line) != null);
+                b.agentChangeAt(line) != null,
+                ownsLogin);
     }
 
     /** The build tools whose projects build for the JVM, and so take the Java toolchain's JDK. */

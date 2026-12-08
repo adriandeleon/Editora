@@ -47,6 +47,14 @@ final class AiOpsHost implements AiCoordinator.Ops {
     }
 
     @Override
+    public void closeTab(EditorBuffer buffer) {
+        var tab = mc.tabFor(buffer);
+        if (tab != null) {
+            mc.closeTab(tab);
+        }
+    }
+
+    @Override
     public void setCommitAiAvailable(boolean available) {
         mc.gitAiAvailable = available; // a panel not built yet shows it when it is
         if (mc.gitPanel != null) {

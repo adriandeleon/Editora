@@ -23,8 +23,11 @@ import java.util.regex.Pattern;
  * (cloud, Git hosting, AI providers, chat and payment services, JWTs, private-key blocks, passwords in URLs); and a
  * value assigned to a name that says secret ({@code password=…}, {@code "api_key": "…"}) when it looks like one, not
  * a placeholder or a reference to another variable. Pure; unit-tested.
+ *
+ * <p>The AI Actions that only read text (commit message, PR description, Explain, Review, Explain Error, the review
+ * walkthrough, the Project Map's Explain) send their prompt through it too ({@code AiCoordinator}).
  */
-final class SecretRedactor {
+public final class SecretRedactor {
 
     /** The start of every placeholder. */
     static final String MARK = "[REDACTED:";
@@ -33,7 +36,7 @@ final class SecretRedactor {
     static final int MIN_KNOWN = 8;
 
     /** What {@link #redact} produced: the text with secrets hidden, and how many it hid. */
-    record Result(String text, int hidden) {}
+    public record Result(String text, int hidden) {}
 
     /** One well-known format: its kind (in the placeholder) and its pattern. */
     private record Format(String kind, Pattern pattern) {}
@@ -64,11 +67,12 @@ final class SecretRedactor {
                     + "|client[_-]?secret|auth[_-]?token|credentials?)";
 
     /**
-     * {@code name = value}, {@code name: value}, {@code "name": "value"} where the name holds {@link #SECRET_NAME}:
+     * {@code name = value}, {@code name: value}, {@code "name": "value"} where the name holds {@link #SECRET_NAME}, also
+     * on a diff's added or removed line ({@code +API_TOKEN=…}):
      * group 1 is everything before the value, group 2 its quote (if any), group 3 the value.
      */
     private static final Pattern ASSIGNMENT =
-            Pattern.compile("(?im)((?:^|[\\s{,;(])(?:export\\s+)?[\"']?[A-Za-z0-9_.-]*" + SECRET_NAME
+            Pattern.compile("(?im)((?:^|[\\s{,;(]|^[+-])(?:export\\s+)?[\"']?[A-Za-z0-9_.-]*" + SECRET_NAME
                     + "[A-Za-z0-9_.-]*[\"']?\\s*[:=]\\s*)([\"']?)([^\\s\"'`#,;]{8,})\\2");
 
     private static final Pattern ENV_SECRET_NAME =
@@ -89,7 +93,7 @@ final class SecretRedactor {
     }
 
     /** One hiding {@code keys} and the values of {@code env}'s variables whose names say secret. */
-    static SecretRedactor of(Collection<String> keys, Map<String, String> env) {
+    public static SecretRedactor of(Collection<String> keys, Map<String, String> env) {
         List<String> all = new ArrayList<>(keys);
         env.forEach((name, value) -> {
             if (ENV_SECRET_NAME.matcher(name).matches() && looksSecret(value)) {
@@ -100,7 +104,7 @@ final class SecretRedactor {
     }
 
     /** {@code text} with its secrets replaced by placeholders. */
-    Result redact(String text) {
+    public Result redact(String text) {
         if (text == null || text.isEmpty()) {
             return new Result(text == null ? "" : text, 0);
         }

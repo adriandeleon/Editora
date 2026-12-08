@@ -1,6 +1,6 @@
 ---
 title: AI assistance
-description: One-shot AI actions and an embedded coding agent, using the Anthropic API or a local OpenAI-compatible model. Off by default.
+description: One-shot AI actions and an embedded coding agent, using the Anthropic API, a local OpenAI-compatible model, the Editora Agent's provider, Codex or the Claude Code CLI. Off by default.
 category: Integrations
 order: 1
 beta: true
@@ -710,7 +710,7 @@ Pick a provider in Settings:
   them; change them on the Editora Agent card. Inline completion uses the same
   model.
 - **Codex**: use the user-installed `codex-acp` adapter and an existing Codex
-  login for Explain, Rewrite, and commit-message generation. Install both with
+  login for every AI action. Install both with
   `npm install -g @agentclientprotocol/codex-acp @openai/codex`, then sign in
   with `codex login`. Plain `codex` starts a terminal program and cannot be used
   here. These actions use
@@ -734,12 +734,23 @@ Pick a provider in Settings:
   timeout ends `claude` and every program it started. **Model** is optional (`haiku`,
   `sonnet`, `opus` or a full model id; blank uses the CLI's default). **Test
   connection** checks that `claude` is found and signed in without spending
-  anything. Inline completion is unavailable with this provider, and it takes
+  anything, and that the model is blank, one of the CLI's aliases or a full
+  model name: a misspelt alias such as `sonet` shows red instead of a green
+  pill whose actions would all fail. With Codex or the Claude Code CLI
+  selected, the AI Actions page shows that provider's own note under
+  **Provider** and hides the endpoint, API key and inline-model rows, and the
+  AI menu's **Set Endpoint**, **Set API Key** and **Set Completion Model** are
+  greyed out. Inline completion is unavailable with this provider, and it takes
   no API key or endpoint.
 
-When AI Actions are enabled and connected, the editor right-click menu includes
-**AI Actions → Explain** and **Rewrite**. Generated `explanation.md` buffers
-show the provider and response model when the server reports it.
+When AI Actions are enabled and connected, the editor right-click menu has an
+**AI Actions** submenu with every action that works on the selection or the
+caret (Explain, Review, Fix, Explain Error, Suggest Name, Rewrite and the other
+edits). Generated `explanation.md`, `review.md` and `error.md` buffers show the
+provider and response model when the server reports it. A request that fails,
+or ends before any text came, closes the empty result tab it opened (Explain,
+Review, Explain Error, the review walkthrough and Generate Tests); the status
+bar says why.
 
 Each provider has its **own** stored key, endpoint and models: the Settings
 fields show only the selected provider's, so switching provider never sends
@@ -807,9 +818,25 @@ them to their own service.
   you typed (and, for the command, your platform's usual shell).
 - **Write Pull Request Description** sends the branch's commit subjects and
   its committed diff against the base branch (`git diff base...HEAD`).
+- **Explain with AI** on a [Project Map](/docs/project-map-code#explain-with-ai)
+  card sends the code the card shows; **Explain Folder with AI** sends the
+  folder's listing (up to 200 names, hidden ones left out) and the first 16 KB
+  of its text README (`README`, `README.md`, `.txt`, `.rst`, `.adoc`…; a
+  binary file named like one is not sent).
+- **Review Walkthrough with AI Actions** sends each reviewed file's diff, up to
+  80,000 characters in all.
 - A staged diff, or a selection sent to Explain, longer than 120,000 characters
   is cut at that length. Rewrite does not send a selection over that length at
   all.
+- **Secrets are hidden** from the actions that only read: the commit message,
+  pull request description, Explain, Review, Explain Error, the review
+  walkthrough and the Map's Explain. Before they are sent, keys, tokens,
+  passwords in URLs, values assigned to names like `password` or `api_key`,
+  the selected provider's API key and the values of your secret-named
+  environment variables become `[REDACTED:<kind>]`, as for the
+  [Editora Agent](#editora-agent). The actions that replace your text (Rewrite,
+  Fix, Simplify and the others) and Generate Tests send the selection as it is,
+  since their answer is written back.
 - **Inline completion** sends the language name and the text around the caret,
   up to 4,000 characters before it and 1,000 after, once per typing pause. It
   only asks when the caret is at the end of a line.

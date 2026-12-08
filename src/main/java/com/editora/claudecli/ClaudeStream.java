@@ -115,8 +115,17 @@ public final class ClaudeStream {
         }
     }
 
-    /** The token counts of a finished API message ({@code message_delta}): how full the context is now. */
-    public record MessageUsage(Usage usage) implements Event {}
+    /**
+     * The token counts of a finished API message ({@code message_delta}): how full the context is now.
+     * {@code stopReason} is why the model stopped ({@code end_turn}, {@code max_tokens}, {@code tool_use}, …), or
+     * empty when the line has none.
+     */
+    public record MessageUsage(Usage usage, String stopReason) implements Event {
+
+        public MessageUsage(Usage usage) {
+            this(usage, "");
+        }
+    }
 
     /** The CLI asks the host something: {@code can_use_tool}, {@code hook_callback}, … */
     public record ControlRequest(String requestId, String subtype, JsonNode request) implements Event {}
@@ -194,7 +203,8 @@ public final class ClaudeStream {
             };
         }
         if (kind.equals("message_delta") && parent == null) {
-            return new MessageUsage(usage(e.path("usage")));
+            return new MessageUsage(
+                    usage(e.path("usage")), e.path("delta").path("stop_reason").asText(""));
         }
         return new Ignored("stream_event/" + kind);
     }

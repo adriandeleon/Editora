@@ -89,6 +89,21 @@ class AiMenuContextGatesTest {
     }
 
     @Test
+    void endpointKeyAndCompletionModelGrayForAProviderThatSignsInOnItsOwn() {
+        // AI-6: with the Claude Code CLI or Codex selected, Set API Key dropped the key silently and Set Endpoint
+        // wrote the Anthropic endpoint
+        Chrome.AiContext cli = new Chrome.AiContext(
+                true, true, false, false, true, false, false, false, false, false, false, false, false, true);
+        for (String id : new String[] {"ai.setEndpoint", "ai.setApiKey", "ai.setCompletionModel"}) {
+            assertEquals("palette.disabled.aiProviderOwnsLogin", reason(id, ctx(true, true, false, cli)), id);
+            assertEquals("palette.disabled.aiProviderOwnsLogin", reason(id, ctx(false, false, false, cli)), id);
+            assertNull(reason(id, ctx(true, true, false, IDLE)), id);
+        }
+        assertNull(reason("ai.setModel", ctx(true, true, false, cli)), "the CLI takes a model");
+        assertNull(reason("ai.testConnection", ctx(true, true, false, cli)));
+    }
+
+    @Test
     void noFileGraysTheBufferActions() {
         Chrome.PaletteContext c = ctx(false, true, false, IDLE);
         assertEquals("palette.disabled.needsBuffer", reason("ai.explainSelection", c));

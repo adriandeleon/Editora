@@ -537,6 +537,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A language server Editora can't install now says when it is missing.** Dart's, PowerShell's, or one of your
   own in `language-servers.json`, switched on but not found, showed nothing. Its files now show a banner naming the
   program Editora looked for, with a button to where the command is set; **Not now** works as for Install.
+- **AI Actions through the Claude Code CLI no longer apply a cut-off answer.** An answer that stopped at the output
+  limit read as finished, so a Rewrite of a large selection could replace it with the first part. It is now reported
+  as cut off and not applied, as with the API providers. A CLI that wrote nothing says so in your language.
+- **AI Actions hide secrets from what they only read.** The commit message, pull request description, Explain,
+  Review, Explain Error, review walkthrough and the Project Map's Explain now replace keys, tokens, passwords and
+  secret-named values with `[REDACTED:…]` before sending, as the Editora Agent does. A staged `.env` no longer goes
+  to the model verbatim.
+- **The Claude Code CLI's Test connection checks the model name.** A misspelt model such as `sonet` showed a green
+  pill while every action failed; it now shows red and says what the CLI takes.
+- **Settings → AI Actions shows only the selected provider's rows.** With Codex or the Claude Code CLI, the
+  endpoint, API key and inline-model rows and the LM Studio hint are hidden and the provider's own note sits under
+  **Provider**. The AI menu greys out **Set Endpoint**, **Set API Key** and **Set Completion Model** for them; Set
+  API Key used to drop the key silently and Set Endpoint wrote the Anthropic one.
+- **A failed AI action no longer leaves an empty tab.** Explain, Review, Explain Error, the review walkthrough and
+  Generate Tests close the tab they opened when the request fails or ends before any text came.
+- **Project Map: Explain Folder with AI sends only a text README.** A `README.pdf` or `readme.png` was read whole and
+  sent as text; now only the first 16 KB of a text README go.
 - **The server pickers name each server and list your own.** **LSP: Toggle Server…** and **LSP: Set Server
   Command…** showed raw ids and left out the servers in `language-servers.json`. They now show names, list yours
   (picking one opens that file), and warn when a command you set is neither on `PATH` nor an executable file.
