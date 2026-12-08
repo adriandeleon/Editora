@@ -251,6 +251,12 @@ public final class HostEndpoint {
         if (closed) {
             return;
         }
+        if (op.baseLength() != host.length()) {
+            // The editor's document is not the one the guests have (it changed text an edit put in): throwing here,
+            // on the editor's thread, would refuse every later keystroke. Send everyone the document as it is.
+            restart("a local edit for " + op.baseLength() + " chars, the session has " + host.length());
+            return;
+        }
         String as = AgentNames.clean(agent);
         String author = as == null ? self : AgentNames.of(as, self);
         CollabHost.Integrated in = host.applyLocal(op, author);
@@ -396,6 +402,13 @@ public final class HostEndpoint {
         String as = AgentNames.clean(s.as());
         String author = as == null ? peer : AgentNames.of(as, peer);
         port.applyRemote(in.op(), author);
+        if (port.length() != host.length()) {
+            // The editor did not keep what the edit put in (a text area turns "\r\n" into "\n"): its document and
+            // the guests' now differ. Nobody is sent the edit; everyone gets the host's document instead.
+            restart("the document has " + port.length() + " chars after an edit from " + peer + ", not "
+                    + host.length());
+            return;
+        }
         peers.transform(in.op());
         if (in.selection() != null) {
             peers.put(author, in.selection());
@@ -431,6 +444,23 @@ public final class HostEndpoint {
         send(link, new CollabMessage.Snapshot(doc, host.revision(), port.text()));
         sendCarets(link);
         sendLanguage(link);
+    }
+
+    /**
+     * The host's document is not what the session counted: starts the session again from the document as it is, and
+     * sends every guest a fresh snapshot (a rejoining guest gets one when its replay finds it stale).
+     */
+    private void restart(String why) {
+        LOG.log(Level.WARNING, "Out of step with the editor, sending everyone the document again: " + why);
+        host.restart(port.length());
+        lastSeq.clear();
+        peers.clear();
+        guests.forEach((peer, g) -> {
+            if (!g.rejoining) {
+                resync(peer, g.link());
+            }
+        });
+        port.peers(peers.view());
     }
 
     private void left(String peer, CollabLink link) {

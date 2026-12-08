@@ -192,8 +192,8 @@ class CollabLanguageFxTest {
         Path ssh = Files.createDirectories(dir.resolve("home/.ssh"));
         Path key = Files.writeString(ssh.resolve("id_ed25519"), "secret\n");
 
-        Files.writeString(ssh.resolve("config"), "Host *\n");
-        // A linked folder in node_modules leading into ~/.ssh: its path looks like a library's.
+        Files.writeString(ssh.resolve("notes.js"), "// secret\n");
+        // A linked folder in node_modules leading into ~/.ssh: its path looks like a library's source.
         Path linked = root.resolve("node_modules/evil");
         boolean links = true;
         try {
@@ -205,7 +205,7 @@ class CollabLanguageFxTest {
                 new Location(lsp.serverUri(root.resolve("src/Helper.java")), range(2, 16, 2, 22)),
                 new Location(lsp.serverUri(typings), range(0, 24, 0, 30)),
                 new Location(lsp.serverUri(key), range(0, 0, 0, 1)),
-                new Location(lsp.serverUri(linked.resolve("config")), range(0, 0, 0, 1)));
+                new Location(lsp.serverUri(linked.resolve("notes.js")), range(0, 0, 0, 1)));
         List<List<LspManager.Target>> answers = new ArrayList<>();
         FxTestSupport.runOnFx(() -> lsp.definition(guest, 1, 19, answers::add));
         OnFx.until(() -> !answers.isEmpty(), "the definition answer");

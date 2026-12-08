@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * one on a fresh channel ({@link CollabMessage.Rejoin}, or {@link CollabMessage.Resync} for one it had no text
  * for yet), and is taken back into that document's endpoint if the host still shares it, or told it is closed.
  *
- * <p>A guest that sends what only a host sends is disconnected; a viewer asking to save is refused.
+ * <p>A guest that sends what only a host sends is disconnected; a viewer asking to save is refused, and so is anyone
+ * asking to save a file that runs code on the host ({@link #runsWhenSaved}).
  *
  * <p>Single-threaded: driven from the owner thread (the FX thread), which the connections deliver on.
  */
@@ -54,6 +55,67 @@ public final class HostShare {
 
         /** Saves {@code doc}, open and shared, as the host would; {@code done} hears whether it was saved. */
         void save(String doc, Consumer<Boolean> done);
+
+        /**
+         * Guest {@code peer} asked to save {@code doc}, which {@linkplain #runsWhenSaved runs code when saved}, and
+         * was refused: the host may check the edits and save it themselves.
+         */
+        default void saveRefused(String peer, String doc) {}
+    }
+
+    /** Folders whose files configure what runs on the host: Editora's own, VS Code's tasks and launches, Maven's. */
+    private static final Set<String> RUNS_FOLDERS = Set.of(".editora", ".vscode", ".mvn");
+
+    /**
+     * Files a build tool, a language server's build import or the Run and Debug commands execute, or that say what
+     * to execute: saving one may run its code on the host's machine (jdtls re-imports a saved {@code build.gradle},
+     * which runs it).
+     */
+    private static final Set<String> RUNS_NAMES = Set.of(
+            "build.gradle",
+            "build.gradle.kts",
+            "settings.gradle",
+            "settings.gradle.kts",
+            "init.gradle",
+            "gradle.properties",
+            "gradle-wrapper.properties",
+            "gradlew",
+            "gradlew.bat",
+            "pom.xml",
+            "mvnw",
+            "mvnw.cmd",
+            "package.json",
+            "build.sbt",
+            "build.sc",
+            "cargo.toml",
+            "build.rs",
+            "deps.edn",
+            "project.clj",
+            "bb.edn",
+            "mix.exs",
+            "build.zig",
+            "cmakelists.txt",
+            "makefile",
+            ".envrc");
+
+    /**
+     * Whether saving {@code doc} may run code on the host: a build script or wrapper, or a file in a folder of run
+     * settings ({@code .editora}, {@code .vscode}, {@code .mvn}). A guest may edit these, but only the host saves
+     * them. Letter case is ignored (on macOS and Windows {@code Build.Gradle} is {@code build.gradle}).
+     */
+    public static boolean runsWhenSaved(String doc) {
+        String lower = doc.toLowerCase(java.util.Locale.ROOT);
+        String[] names = lower.split("/", -1);
+        for (int i = 0; i < names.length - 1; i++) {
+            if (RUNS_FOLDERS.contains(names[i])) {
+                return true;
+            }
+        }
+        String name = names[names.length - 1];
+        return RUNS_NAMES.contains(name)
+                || name.endsWith(".gradle")
+                || name.endsWith(".gradle.kts")
+                || name.endsWith(".sbt");
     }
 
     /** A guest connected now. */
@@ -301,6 +363,11 @@ public final class HostShare {
                     g.mux.send(new SessionMessage.Refused(s.doc(), SessionMessage.REFUSED_VIEWER));
                 } else if (!docs.containsKey(s.doc())) {
                     g.mux.send(new SessionMessage.Refused(s.doc(), SessionMessage.REFUSED_CLOSED));
+                } else if (runsWhenSaved(s.doc())) {
+                    // Saved, it could run on the host's machine: the guest's edits stay in the host's (unsaved) copy
+                    // for the host to check and save.
+                    g.mux.send(new SessionMessage.Refused(s.doc(), SessionMessage.REFUSED_RUNS));
+                    files.saveRefused(g.peer, s.doc());
                 } else {
                     files.save(s.doc(), saved -> {
                         if (!saved && guests.get(g.peer) == g) {

@@ -339,6 +339,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Live Collab: what an admitted guest can do to the host.**
+  - **One edit no longer breaks a session.** An edit holding a carriage return is refused (the guest who sent it is
+    disconnected), and if the host's editor ever holds other text than an edit said, everyone is sent the host's
+    document again instead of every later keystroke failing.
+  - **Ignored and secret files stay hidden under any spelling.** Another letter case (macOS, Windows), a trailing
+    dot or space (Windows) or a link inside the project no longer reaches a file the share hides: the path is
+    checked again as it is on disk.
+  - **Go to definition into a library reads only library sources.** A source file in a dependency or toolchain folder;
+    never a Git-ignored project file, a credentials file (`gradle.properties`, `settings.xml`,
+    `credentials.toml`…), configuration, or anything in `~/.cache`.
+  - **Guests cannot save files that run code on the host.** Build scripts and wrappers (`build.gradle`, `pom.xml`,
+    `package.json`, `Cargo.toml`…) and `.editora/`, `.vscode/` and `.mvn/` keep a guest's edits in the host's
+    unsaved copy; the host is told and saves them. The guide's Limits now say what admitting an editor means.
+  - **The tool window and dialogs at their usual width.** Names and buttons are no longer cut to "…": Follow and
+    Remove are named icon buttons, the file goes on a second line, and the buttons wrap. The Join dialog's labels and
+    the guest's whole SSH key fingerprint in the Admit prompt (a field you can copy) are shown in full.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).

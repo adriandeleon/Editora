@@ -311,6 +311,10 @@ public final class GuestEndpoint implements Resumable {
                 case CollabMessage.Edit e -> {
                     TextOp local = c.applyRemote(e.op());
                     port.applyRemote(local, e.peer());
+                    if (port.length() != local.targetLength()) { // the editor changed the text: start again
+                        throw new IllegalStateException(
+                                "the document has " + port.length() + " chars, the edit left " + local.targetLength());
+                    }
                     peers.transform(local);
                     carryQuestions(local);
                     if (e.selection() != null) {

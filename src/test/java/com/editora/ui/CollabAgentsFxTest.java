@@ -102,9 +102,9 @@ class CollabAgentsFxTest {
                 FxTestSupport.callOnFx(() -> panel.lookupAll(".collab-person-where").stream()
                         .anyMatch(n -> n instanceof Label l && role.equals(l.getText()))),
                 "a row for the agent");
-        long removes = FxTestSupport.callOnFx(() -> panel.lookupAll(".button").stream()
+        long removes = FxTestSupport.callOnFx(() -> panel.lookupAll(".collab-remove").stream()
                 .filter(n -> n instanceof javafx.scene.control.Button b
-                        && tr("collab.panel.remove").equals(b.getText()))
+                        && tr("collab.panel.removeA11y", "Ana").equals(b.getAccessibleText()))
                 .count());
         assertEquals(1, removes, "Remove for Ana only: an agent leaves with its owner");
     }

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EndpointsTest {
 
     /** An editor that is a string. */
-    static final class StringPort implements DocumentPort {
+    static class StringPort implements DocumentPort {
         String text;
         Map<String, Selection> peers = Map.of();
         boolean ended;
@@ -481,5 +481,118 @@ class EndpointsTest {
                 assertTrue(s.guests.get(n).isSynchronized(), "seed " + seed + " " + n);
             }
         }
+    }
+
+    /** An editor that, like the text area, does not keep everything an edit puts in: it drops every {@code '~'}. */
+    static final class LossyPort extends StringPort {
+        LossyPort(String text) {
+            super(text);
+        }
+
+        @Override
+        public void applyRemote(TextOp op, String peer) {
+            super.applyRemote(op, peer);
+            text = text.replace("~", "");
+        }
+    }
+
+    /** COLLAB-1: a guest's edit with a carriage return is refused; the guest is dropped and the host carries on. */
+    @Test
+    void aGuestEditWithACarriageReturnIsRefusedAndTheHostCarriesOn() {
+        Session s = new Session("hello\n", 100);
+        s.join("ana");
+        s.drain();
+        Queue q = new Queue();
+        InMemoryLink.Pair rogue = InMemoryLink.pair(q);
+        s.host.join("eve", rogue.a());
+        rogue.b().onReceive(frame -> {});
+        q.step();
+        TextOp crlf = TextOp.builder().insert("x\r\ny").retain(6).build();
+        rogue.b().send(CollabCodec.encode(new CollabMessage.Submit("doc", 0, 1, crlf, null, null)));
+        while (q.step()) {
+            // deliver
+        }
+        assertFalse(rogue.b().isOpen(), "eve is disconnected");
+        assertEquals("hello\n", s.hostPort.text, "nothing of the edit reached the host's document");
+        TextOp op = TextOp.builder().retain(6).insert("!").build();
+        s.hostPort.text = op.apply(s.hostPort.text);
+        s.host.localEdit(op, null);
+        s.drain();
+        s.assertInStep();
+    }
+
+    /**
+     * COLLAB-1: when the host's editor does not keep what a guest's edit put in, the host's next keystroke does not
+     * throw, and everyone is sent the host's document again.
+     */
+    @Test
+    void aHostEditorThatChangesAGuestsEditResyncsEveryone() {
+        LossyPort lossy = new LossyPort("hello");
+        HostEndpoint host = new HostEndpoint("doc", "host", lossy, 100);
+        Queue qa = new Queue();
+        InMemoryLink.Pair la = InMemoryLink.pair(qa);
+        StringPort anaPort = new StringPort("");
+        GuestEndpoint ana = new GuestEndpoint("doc", "ana", anaPort, la.b(), false);
+        host.join("ana", la.a());
+        Queue qb = new Queue();
+        InMemoryLink.Pair lb = InMemoryLink.pair(qb);
+        StringPort benPort = new StringPort("");
+        GuestEndpoint ben = new GuestEndpoint("doc", "ben", benPort, lb.b(), false);
+        host.join("ben", lb.a());
+        Runnable drain = () -> {
+            boolean moved = true;
+            while (moved) {
+                moved = qa.step() | qb.step();
+            }
+        };
+        drain.run();
+        assertEquals("hello", anaPort.text);
+
+        TextOp tilde = TextOp.builder().retain(5).insert("~!").build();
+        anaPort.text = tilde.apply(anaPort.text);
+        ana.localEdit(tilde, null);
+        drain.run();
+        assertEquals("hello!", lossy.text);
+
+        TextOp mine = TextOp.builder().retain(6).insert("?").build();
+        lossy.text = mine.apply(lossy.text);
+        host.localEdit(mine, null); // threw "edit for 6 chars, document has 7" before
+        drain.run();
+        assertEquals("hello!?", lossy.text);
+        assertEquals(lossy.text, anaPort.text, "ana has the host's document again");
+        assertEquals(lossy.text, benPort.text, "ben too");
+        assertTrue(la.b().isOpen() && lb.b().isOpen(), "nobody was disconnected");
+
+        TextOp more = TextOp.builder().retain(7).insert("b").build();
+        benPort.text = more.apply(benPort.text);
+        ben.localEdit(more, null);
+        drain.run();
+        assertEquals("hello!?b", lossy.text, "edits go on after the resync");
+        assertEquals(lossy.text, anaPort.text);
+        assertTrue(ana.isSynchronized() && ben.isSynchronized());
+    }
+
+    /** COLLAB-1, a guest's side: an editor that changes the host's edit asks for the document again. */
+    @Test
+    void aGuestEditorThatChangesTheHostsEditAsksForTheDocumentAgain() {
+        StringPort hostPort = new StringPort("abc");
+        HostEndpoint host = new HostEndpoint("doc", "host", hostPort, 100);
+        Queue q = new Queue();
+        InMemoryLink.Pair link = InMemoryLink.pair(q);
+        LossyPort anaPort = new LossyPort("");
+        GuestEndpoint ana = new GuestEndpoint("doc", "ana", anaPort, link.b(), false);
+        host.join("ana", link.a());
+        while (q.step()) {
+            // deliver
+        }
+        TextOp op = TextOp.builder().retain(3).insert("~d").build();
+        hostPort.text = op.apply(hostPort.text);
+        host.localEdit(op, null);
+        while (q.step()) {
+            // deliver
+        }
+        assertTrue(anaPort.events.contains("OUT OF STEP"), String.valueOf(anaPort.events));
+        assertEquals("abc~d", anaPort.text, "the host's document, from a fresh snapshot");
+        assertTrue(ana.started());
     }
 }

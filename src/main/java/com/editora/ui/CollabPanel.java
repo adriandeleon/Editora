@@ -16,6 +16,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -77,7 +78,7 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         share.setOnAction(e -> actions.shareProject());
         Button joinButton = new Button(Messages.tr("collab.panel.join"));
         joinButton.setOnAction(e -> actions.join());
-        emptyState = new VBox(8, empty, new HBox(6, share, joinButton));
+        emptyState = new VBox(8, empty, buttons(share, joinButton));
         ScrollPane scroll = new ScrollPane(sections);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
@@ -110,16 +111,30 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         sections.getChildren().setAll(all);
     }
 
+    /** The narrowest a person's name is cut to. */
+    private static final double NAME_MIN_WIDTH = 80;
+    /** How far a person's second line starts in: past the dot and the gap after it. */
+    private static final double DOT_INDENT = 14;
+
+    /** A row of buttons that wraps to the next line rather than cutting a label short. */
+    private static FlowPane buttons(Button... buttons) {
+        FlowPane row = new FlowPane(6, 6, buttons);
+        for (Button b : buttons) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        return row;
+    }
+
     private Node hostingSection(CollabHosting h) {
         Label title = new Label(
                 Messages.tr(h.root() != null ? "collab.panel.sharingProject" : "collab.panel.sharingFile", h.title()));
         title.getStyleClass().add("collab-section-title");
+        title.setWrapText(true);
         Button invite = new Button(Messages.tr("collab.panel.invite"));
         invite.setOnAction(e -> actions.copyInvite(h));
         Button stop = new Button(Messages.tr("collab.panel.stop"));
         stop.setOnAction(e -> actions.stop(h));
-        HBox buttons = new HBox(6, invite, stop);
-        VBox box = new VBox(6, title, buttons);
+        VBox box = new VBox(6, title, buttons(invite, stop));
         for (SessionMessage.Who w : h.share().people()) {
             // An agent leaves with its owner: Remove is for people.
             boolean removable = !w.host() && w.agentOf() == null;
@@ -133,6 +148,7 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         Label title = new Label(Messages.tr(
                 j.isProject() ? "collab.panel.joinedProject" : "collab.panel.joinedFile", j.title(), j.hostName()));
         title.getStyleClass().add("collab-section-title");
+        title.setWrapText(true);
         Button leave = new Button(Messages.tr("collab.panel.leave"));
         leave.setOnAction(e -> actions.leave(j));
         VBox box = new VBox(6, title);
@@ -142,7 +158,7 @@ final class CollabPanel extends VBox implements ToolWindowContent {
             s.getStyleClass().add("collab-status");
             box.getChildren().add(s);
         }
-        box.getChildren().add(new HBox(6, leave));
+        box.getChildren().add(buttons(leave));
         String self = j.share().self();
         for (SessionMessage.Who w : j.share().people()) {
             box.getChildren().add(person(j, w, w.name().equals(self), null));
@@ -157,10 +173,17 @@ final class CollabPanel extends VBox implements ToolWindowContent {
         return box;
     }
 
-    /** One participant: their colour, name, role and file; Follow for the others; Remove for the host's guests. */
+    /**
+     * One participant: their colour and name on the first line, with Follow for the others and Remove for the host's
+     * guests as icon buttons (named by tooltip and for screen readers); their role and file on a second line. The
+     * name keeps its room, and the file, which can be long, is what is cut.
+     */
     private Node person(Object session, SessionMessage.Who w, boolean me, @Nullable Runnable remove) {
         Label name = new Label(w.name());
         name.getStyleClass().add("collab-person-name");
+        name.setMinWidth(NAME_MIN_WIDTH); // it fills the line anyway (grows): only a very long name is cut
+        name.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(name, Priority.ALWAYS);
         String role = w.agentOf() != null
                 ? Messages.tr("collab.panel.agent", w.agentOf())
                 : w.host()
@@ -168,24 +191,33 @@ final class CollabPanel extends VBox implements ToolWindowContent {
                         : w.viewer() ? Messages.tr("collab.panel.viewer") : Messages.tr("collab.panel.editor");
         Label where = new Label(role + (w.doc() != null ? " · " + w.doc() : ""));
         where.getStyleClass().add("collab-person-where");
-        Region grow = new Region();
-        HBox.setHgrow(grow, Priority.ALWAYS);
-        HBox row = new HBox(6, dot(w.name()), name, where, grow);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("collab-person");
+        where.setMinWidth(0);
+        where.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS); // the role and the file's name stay
+        HBox top = new HBox(6, dot(w.name()), name);
+        top.setAlignment(Pos.CENTER_LEFT);
         if (!me) {
-            ToggleButton follow = new ToggleButton(Messages.tr("collab.panel.follow"));
+            ToggleButton follow = new ToggleButton();
+            follow.setGraphic(Icons.locateFile());
+            follow.getStyleClass().addAll("flat", "collab-follow");
+            Icons.name(follow, Messages.tr("collab.panel.followA11y", w.name()));
+            follow.setMinWidth(Region.USE_PREF_SIZE);
             follow.setSelected(actions.following(session, w.name()));
             follow.setOnAction(e -> actions.follow(follow.isSelected() ? session : null, w.name()));
-            follow.setAccessibleText(Messages.tr("collab.panel.followA11y", w.name()));
-            row.getChildren().add(follow);
+            top.getChildren().add(follow);
         }
         if (remove != null) {
-            Button out = new Button(Messages.tr("collab.panel.remove"));
-            out.setAccessibleText(Messages.tr("collab.panel.removeA11y", w.name()));
-            out.setOnAction(e -> remove.run());
-            row.getChildren().add(out);
+            Button out = Icons.button(
+                    Icons.closeSmall(),
+                    Messages.tr("collab.panel.removeA11y", w.name()),
+                    remove,
+                    "flat",
+                    "collab-remove");
+            out.setMinWidth(Region.USE_PREF_SIZE);
+            top.getChildren().add(out);
         }
+        VBox row = new VBox(1, top, where);
+        where.setPadding(new javafx.geometry.Insets(0, 0, 0, DOT_INDENT)); // under the name, past the dot
+        row.getStyleClass().add("collab-person");
         return row;
     }
 

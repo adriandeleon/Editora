@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -53,13 +54,11 @@ class CollabLanguageTest {
 
     @Test
     void aGuestReadsOnlyALibrarysTextNeverASecret() {
-        Path root = Path.of("/work/proj");
-        CollabLanguage.Libraries libs = new CollabLanguage.Libraries(root);
+        CollabLanguage.Libraries libs = new CollabLanguage.Libraries();
         assertTrue(libs.readable(Path.of("/work/proj/node_modules/x/index.d.ts")));
-        assertTrue(libs.readable(Path.of("/work/proj/build/generated/A.java")), "ignored under the project");
-        assertTrue(libs.readable(Path.of("/home/u/.m2/repository/a/b/1.0/b-1.0-sources.jar")));
+        assertTrue(libs.readable(Path.of("/home/u/.cargo/registry/src/index/serde-1.0/src/lib.rs")));
         assertTrue(libs.readable(Path.of("/usr/lib/python3/dist-packages/requests/api.py")));
-        assertTrue(libs.readable(Path.of(System.getProperty("java.home"), "lib", "src.zip")));
+        assertTrue(libs.readable(Path.of("/work/proj/.venv/lib/python3.12/site-packages/x/y.pyi")));
         assertFalse(libs.readable(Path.of("/etc/passwd")), "neither a library nor the project");
         assertFalse(libs.readable(Path.of("/home/u/.ssh/node_modules/id_rsa")));
         assertFalse(libs.readable(Path.of("/work/proj/.env")));
@@ -70,6 +69,32 @@ class CollabLanguageTest {
         assertTrue(uri.startsWith(CollabLanguage.LIBRARY_SCHEME) && uri.endsWith("/index.d.ts"), uri);
         assertEquals(Path.of("/work/proj/node_modules/x/index.d.ts"), libs.fileOf(uri));
         assertNull(libs.fileOf(CollabLanguage.LIBRARY_SCHEME + "2/other"), "never handed out");
-        assertNull(new CollabLanguage.Libraries(null).fileOf("jdt://contents/x"));
+        assertNull(new CollabLanguage.Libraries().fileOf("jdt://contents/x"));
+    }
+
+    /**
+     * COLLAB-3: a server steered at a file outside the share (a C {@code #include} of any path) does not hand it to
+     * a guest: not a Git-ignored project file, not a credential store in a dependency folder, nothing in
+     * {@code ~/.cache}.
+     */
+    @Test
+    void aGuestCannotReadCredentialsOrIgnoredProjectFilesThroughALibrary() {
+        CollabLanguage.Libraries libs = new CollabLanguage.Libraries();
+        for (String no : List.of(
+                "/work/proj/config/local.properties",
+                "/work/proj/build/generated/A.java",
+                "/work/proj/local_settings.py",
+                "/home/u/.gradle/gradle.properties",
+                "/home/u/.m2/settings.xml",
+                "/home/u/.m2/settings-security.xml",
+                "/home/u/.cargo/credentials.toml",
+                "/home/u/.cargo/credentials",
+                "/home/u/.cache/some-tool/token.py",
+                "/work/proj/node_modules/.npmrc",
+                "/work/proj/node_modules/x/package.json",
+                "/home/u/.SSH/node_modules/x/a.js",
+                "/home/u/.m2/repository/a/b/1.0/b-1.0-sources.jar")) {
+            assertFalse(libs.readable(Path.of(no)), no);
+        }
     }
 }

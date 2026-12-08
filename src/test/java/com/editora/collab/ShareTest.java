@@ -31,6 +31,7 @@ class ShareTest {
         final Map<String, String> disk = new LinkedHashMap<>();
         final Map<String, StringPort> hostDocs = new LinkedHashMap<>();
         final List<String> saved = new ArrayList<>();
+        final List<String> saveRefused = new ArrayList<>();
         int opens;
         final HostShare share = new HostShare("Hana", "proj", new HostShare.Files() {
             @Override
@@ -66,6 +67,11 @@ class ShareTest {
                             hostDocs.put(doc, port);
                             answer.accept(HostShare.Opened.of(new HostEndpoint(doc, "Hana", port, 1_000)));
                         });
+            }
+
+            @Override
+            public void saveRefused(String peer, String doc) {
+                saveRefused.add(peer + " " + doc);
             }
 
             @Override
@@ -300,6 +306,72 @@ class ShareTest {
         assertEquals("# readme\nx", p.disk.get("README.md"));
         assertFalse(ana.share.isDirty("README.md"));
         assertFalse(vic.share.isDirty("README.md"));
+    }
+
+    /**
+     * COLLAB-4: a guest may edit a build script or Editora's settings but not save them: saved, jdtls's build import
+     * or the next Run would run their code on the host. The host is told, and its copy keeps the edits.
+     */
+    @Test
+    void aGuestCannotSaveAFileThatRunsCodeOnTheHost() {
+        Project p = project().file("build.gradle", "plugins {}\n").file(".editora/debug-adapters.json", "{}\n");
+        Guest ana = p.join("Ana", false);
+        for (String doc : List.of("build.gradle", ".editora/debug-adapters.json")) {
+            ana.share.open(doc);
+            p.drain();
+            ana.types(doc, "x");
+            p.drain();
+            ana.share.save(doc);
+            p.drain();
+            assertTrue(
+                    ana.heard.contains("refused " + doc + " " + SessionMessage.REFUSED_RUNS),
+                    String.valueOf(ana.heard));
+            assertTrue(p.saveRefused.contains("Ana " + doc), "the host is told");
+            assertTrue(p.hostDocs.get(doc).text.endsWith("x"), "the edits stay in the host's copy");
+        }
+        assertTrue(p.saved.isEmpty(), "nothing was written");
+        assertEquals("plugins {}\n", p.disk.get("build.gradle"));
+
+        ana.share.open("README.md");
+        p.drain();
+        ana.share.save("README.md");
+        p.drain();
+        assertEquals(List.of("README.md"), p.saved, "other files save as before");
+    }
+
+    @Test
+    void filesThatRunCodeWhenSavedAreKnownByNameAndFolder() {
+        for (String doc : List.of(
+                "build.gradle",
+                "app/build.gradle.kts",
+                "settings.gradle",
+                "gradle/wrapper/gradle-wrapper.properties",
+                "gradle.properties",
+                "pom.xml",
+                "module/POM.XML",
+                "Build.Gradle",
+                "package.json",
+                "Cargo.toml",
+                "build.rs",
+                "project.clj",
+                "deps.edn",
+                "build.sbt",
+                "project/plugins.sbt",
+                "mix.exs",
+                "CMakeLists.txt",
+                "Makefile",
+                "gradle/deps.gradle",
+                ".editora/run-configurations.json",
+                ".editora/debug-adapters.json",
+                ".vscode/tasks.json",
+                ".vscode/launch.json",
+                ".mvn/jvm.config")) {
+            assertTrue(HostShare.runsWhenSaved(doc), doc);
+        }
+        for (String doc :
+                List.of("README.md", "src/Main.java", "src/build.gradle.md", "docs/pom.xml.txt", "editora/x")) {
+            assertFalse(HostShare.runsWhenSaved(doc), doc);
+        }
     }
 
     @Test
