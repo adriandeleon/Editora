@@ -190,25 +190,47 @@ final class RunTools {
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9._:+@/=-]+");
 
     /**
-     * The key "Allow for this chat" remembers for {@code command}: its program and, when the second word is a
-     * plain subcommand ({@code git status}, {@code mvn test}), that too; so allowing {@code git status} does not
-     * allow {@code git push}. A command that chains, pipes, redirects or substitutes gets a key of its own whole
-     * text, so allowing it allows only it again. Pure.
+     * Programs whose arguments are code, or that run another command: allowing one call of them for the chat
+     * must not allow the next, so they are keyed by their whole command text.
+     */
+    private static final Pattern RUNS_CODE = Pattern.compile(
+            "(?:[a-z]*sh|python[0-9.]*|py|pypy[0-9.]*|node(?:js)?|deno|bun|bunx|npx|pnpx|uvx|ruby|irb|perl[0-9.]*"
+                    + "|php[0-9.]*|lua[0-9.]*|tclsh|rscript|osascript|pwsh|powershell|cmd|env|xargs|sudo|doas|su"
+                    + "|nohup|time|timeout|nice|ionice|exec|eval|command|builtin|busybox|watch|parallel|find"
+                    + "|awk|gawk|sed|jshell|groovy|kotlinc|scala|java|jbang|sqlite3|psql|mysql)",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The key "Allow for this chat" remembers for {@code command}: its program and its plain subcommand
+     * ({@code git status}, {@code mvn test}), so allowing {@code git status} does not allow {@code git push}.
+     * The key is never broader than that. A command whose second word is not a plain subcommand (a flag such
+     * as {@code git --no-pager push} or {@code bash -c}, a path, or nothing), a program that runs code or other
+     * commands (a shell, {@code python}, {@code node}, {@code env}, {@code sudo}, …), and a command that chains,
+     * pipes, redirects or substitutes all get a key of their whole text, so allowing one allows only it again.
+     * Pure.
      */
     static String permissionKey(String command) {
         String c = command.strip();
+        String whole = "shell=" + c;
         if (COMPOUND.matcher(c).find()) {
-            return "shell=" + c;
+            return whole;
         }
         String[] words = c.split("\\s+");
-        String key = words[0];
-        if (words.length > 1
-                && !words[1].startsWith("-")
-                && WORD.matcher(words[1]).matches()
-                && !words[1].contains("/")) {
-            key += " " + words[1];
+        if (words.length < 2 || runsCode(words[0])) {
+            return whole;
         }
-        return "shell:" + key;
+        String sub = words[1];
+        if (sub.startsWith("-") || !WORD.matcher(sub).matches() || sub.contains("/") || sub.contains("=")) {
+            return whole;
+        }
+        return "shell:" + words[0] + " " + sub;
+    }
+
+    /** Whether {@code program} (a name or path, maybe with a Windows extension) runs code or other commands. */
+    private static boolean runsCode(String program) {
+        String name = program.substring(Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\')) + 1);
+        name = name.replaceFirst("(?i)\\.(exe|cmd|bat|com|ps1)$", "");
+        return RUNS_CODE.matcher(name).matches();
     }
 
     /** {@code s} cut to {@code max} characters, ending with "…" when cut. Pure. */
