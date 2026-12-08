@@ -1,0 +1,381 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Labeled;
+import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
+import javafx.stage.Stage;
+
+import com.editora.agent.AcpJson;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE window's transcript shows what a {@link TranscriptModel} holds: every kind of entry, a view attached
+ * part-way through, and one chat in the ADE transcript and the AI Agent panel at once.
+ */
+@Tag("fx")
+@ExtendWith(OffFxInPlace.class) // the reply parses land in place
+class AdeTranscriptFxTest {
+
+    static final List<AcpJson.PermissionOption> OPTIONS = List.of(
+            new AcpJson.PermissionOption("allow", "Allow", "allow_once"),
+            new AcpJson.PermissionOption("reject", "Reject", "reject_once"));
+
+    private final List<Stage> stages = new ArrayList<>();
+
+    @BeforeAll
+    static void bootToolkit() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void closeStages() throws Exception {
+        FxTestSupport.runOnFx(() -> stages.forEach(Stage::close));
+    }
+
+    /** A transcript of {@code model} in a window of its own, attached. */
+    private AdeTranscript shown(TranscriptModel model) throws Exception {
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(t), 900, 700));
+            stage.show();
+            stages.add(stage);
+            t.attach();
+            return t;
+        });
+        awaitBuilt(view);
+        return view;
+    }
+
+    /** Waits for the flow to lay out a cell for every entry (each test's chat fits in its window). */
+    private static void awaitBuilt(AdeTranscript view) throws InterruptedException {
+        FxTestSupport.awaitFxCondition(
+                () -> view.entries().stream().allMatch(e -> e.node != null), "a cell for every entry");
+    }
+
+    static AcpJson.ToolCall call(String id, String title, String status) {
+        return new AcpJson.ToolCall(id, title, "read", status, List.of(), "", null);
+    }
+
+    static TranscriptEvent.TurnActions actions(Runnable keepAll) {
+        return new TranscriptEvent.TurnActions(keepAll, () -> {}, () -> {}, () -> {});
+    }
+
+    @Test
+    void showsEveryKindOfEntryTheModelHolds() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AtomicInteger retried = new AtomicInteger();
+        AtomicInteger kept = new AtomicInteger();
+        AtomicReference<String> answer = new AtomicReference<>();
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Fix the build", "Main.java:12", false));
+            model.add(new TranscriptEvent.Plan(List.of(
+                    new AcpJson.PlanEntry("Read the log", "completed"),
+                    new AcpJson.PlanEntry("Fix the test", "in_progress"))));
+            model.add(new TranscriptEvent.Thought("The test is "));
+            model.add(new TranscriptEvent.Thought("flaky."));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Read pom.xml", "pending")));
+            model.add(new TranscriptEvent.AgentText("The build **fails** "));
+            model.add(new TranscriptEvent.AgentText("because of a test."));
+            model.add(new TranscriptEvent.ToolCall(call("t1", null, "completed")));
+            model.add(new TranscriptEvent.Line("note"));
+            model.add(new TranscriptEvent.Failure("Rate limited", retried::incrementAndGet));
+            model.askPermission(new AcpJson.PermissionRequest("Edit Main.java", OPTIONS, null), answer::set);
+            long summary = model.turnSummary(1, actions(kept::incrementAndGet));
+            model.turnFiles(summary, List.of(new TranscriptEvent.FileChange(Path.of("Main.java"), false, 3, 1)));
+        });
+        AdeTranscript view = shown(model);
+
+        List<AdeTranscriptEntry> entries = FxTestSupport.callOnFx(view::entries);
+        assertEquals(
+                List.of(
+                        AdeTranscriptEntry.Prompt.class,
+                        AdeTranscriptEntry.Thought.class,
+                        AdeTranscriptEntry.Tool.class,
+                        AdeTranscriptEntry.Reply.class,
+                        AdeTranscriptEntry.Line.class,
+                        AdeTranscriptEntry.Failure.class,
+                        AdeTranscriptEntry.Permission.class,
+                        AdeTranscriptEntry.Summary.class),
+                entries.stream().map(Object::getClass).toList(),
+                "one entry per thing shown, the tool call's update applied to its own entry");
+
+        FxTestSupport.runOnFx(() -> {
+            // The reply, rendered as Markdown by the renderer the panel uses: no asterisks left, "fails" its own run.
+            AdeTranscriptEntry.Reply reply = (AdeTranscriptEntry.Reply) entries.get(3);
+            assertEquals("The build **fails** because of a test.", reply.rendered);
+            String shown = textOf(reply.node);
+            assertTrue(shown.contains("fails") && !shown.contains("**"), shown);
+
+            // The thought, closed to one line.
+            AgentThoughtBlock thought = assertInstanceOf(AgentThoughtBlock.class, entries.get(1).node);
+            assertFalse(thought.shown());
+            assertEquals("The test is flaky.", thought.text());
+
+            // The tool call, one compact row with its status.
+            AgentToolCard tool = assertInstanceOf(AgentToolCard.class, entries.get(2).node);
+            assertEquals("completed", tool.status());
+            assertEquals("Read pom.xml", tool.titleText());
+
+            // The failure's Retry sends it again, once.
+            Button retry = button(entries.get(5).node, tr("agent.error.retry"));
+            retry.fire();
+            assertEquals(1, retried.get());
+            assertTrue(retry.isDisabled());
+
+            // The turn summary and its actions.
+            Button keepAll = button(entries.get(7).node, tr("agent.summary.keepAll"));
+            keepAll.fire();
+            assertEquals(1, kept.get());
+
+            // The plan, pinned over it as a task list, and the working row.
+            assertEquals(tr("ade.plan.title", 1, 2), view.planCard().titleText());
+            assertTrue(view.planCard().isVisible() && view.planCard().open(), "open while the turn works");
+            assertTrue(view.busyShown());
+            assertTrue(view.permissionPending());
+        });
+
+        FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(view.busyShown());
+            assertFalse(view.planCard().open(), "the task list folds to its head once the turn ends");
+        });
+    }
+
+    @Test
+    void aReplyStreamsIntoOneEntryAndEndsWithTheTurn() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Hi", null, false));
+            model.add(new TranscriptEvent.AgentText("# Title\n\n"));
+            model.add(new TranscriptEvent.AgentText("Some `code` here."));
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> view.entries().getLast() instanceof AdeTranscriptEntry.Reply r
+                        && "# Title\n\nSome `code` here.".equals(r.rendered),
+                "the streamed reply to render");
+        FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
+        FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(2, view.entries().size());
+            AdeTranscriptEntry.Reply reply =
+                    (AdeTranscriptEntry.Reply) view.entries().getLast();
+            assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
+            model.add(new TranscriptEvent.AgentText("Next."));
+            assertEquals(3, view.entries().size());
+        });
+    }
+
+    @Test
+    void aViewAttachedPartWayShowsWhatCameBeforeAndThenFollows() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AtomicReference<String> first = new AtomicReference<>();
+        AtomicReference<String> second = new AtomicReference<>();
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.Title("Flaky test"));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.UserPrompt("Why does it fail?", null, false));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Run tests", "in_progress")));
+            long answered =
+                    model.askPermission(new AcpJson.PermissionRequest("Run mvn test", OPTIONS, null), first::set);
+            model.settlePermission(answered, "allow");
+            model.add(new TranscriptEvent.ToolCall(call("t1", null, "completed")));
+            model.askPermission(new AcpJson.PermissionRequest("Edit Main.java", OPTIONS, null), second::set);
+            model.add(new TranscriptEvent.AgentText("It fails "));
+        });
+        AdeTranscript view = shown(model);
+
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("Flaky test", view.title());
+            assertTrue(view.busy() && view.busyShown());
+            List<AdeTranscriptEntry> entries = view.entries();
+            assertEquals(5, entries.size(), "prompt, tool, two requests, reply: " + entries);
+            AgentToolCard tool = assertInstanceOf(AgentToolCard.class, entries.get(1).node);
+            assertEquals("completed", tool.status());
+            AgentPermissionCard answeredCard = assertInstanceOf(AgentPermissionCard.class, entries.get(2).node);
+            assertTrue(answeredCard.answered(), "the request answered before the view came shows answered");
+            assertEquals("allow_once", answeredCard.answeredKind());
+            AgentPermissionCard waiting = assertInstanceOf(AgentPermissionCard.class, entries.get(3).node);
+            assertFalse(waiting.answered());
+            assertTrue(view.permissionPending());
+
+            // The reply the replay ended on goes on growing with the next chunk.
+            model.add(new TranscriptEvent.AgentText("because of a race."));
+            assertEquals(5, view.entries().size());
+            assertEquals(
+                    "It fails because of a race.",
+                    ((AdeTranscriptEntry.Reply) view.entries().getLast()).markdown());
+        });
+        assertNull(second.get());
+        assertEquals("allow", first.get());
+    }
+
+    @Test
+    void whatBeganBeforeTheViewCameSaysNoTimeItDidNotSee() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Thought("Reading the log."));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Run tests", "in_progress")));
+        });
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setNanoClock(() -> 600_000_000_000_000L); // a machine up a week: a start of 0 read as a week-long call
+            t.attach();
+            return t;
+        });
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.ToolCall(call("t1", null, "completed")));
+            List<AdeTranscriptEntry> entries = view.entries();
+            AgentThoughtBlock thought = (AgentThoughtBlock) entries.get(0).node(view);
+            assertEquals(tr("agent.thought"), thought.titleText(), "no \"Thought for 0.0 s\" for a replayed thought");
+            AgentToolCard card = (AgentToolCard) entries.get(1).node(view);
+            assertEquals("completed", card.status());
+            assertEquals(
+                    0L, (long) FxTestSupport.<Long>field(card, "elapsedNanos"), "no duration: its start was not seen");
+        });
+    }
+
+    @Test
+    void aClearedChatEmptiesTheView() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.UserPrompt("One", null, false));
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Read", "completed")));
+            model.clear();
+            assertEquals(List.of(), view.entries());
+            assertEquals(0, view.chars());
+            model.add(new TranscriptEvent.ToolCall(call("t1", "Read again", "pending")));
+            assertEquals(1, view.entries().size(), "the old call's id starts a new entry after a clear");
+        });
+    }
+
+    @Test
+    void aRequestAnsweredInOneViewIsAnsweredInTheOther() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        AtomicReference<String> heard = new AtomicReference<>();
+        AgentPanel panel = FxTestSupport.callOnFx(() -> {
+            AgentPanel p = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
+            p.setPermissionClock(clock::get);
+            model.attach(new AgentPanelView(p, model));
+            return p;
+        });
+        AdeTranscript ade = shown(model);
+        FxTestSupport.runOnFx(() -> ade.setPermissionClock(clock::get));
+
+        // Answered in the ADE: the panel's card is settled too, with the same answer.
+        FxTestSupport.runOnFx(() -> {
+            model.askPermission(new AcpJson.PermissionRequest("Edit Main.java", OPTIONS, null), heard::set);
+        });
+        awaitBuilt(ade);
+        AgentPermissionCard panelCard =
+                FxTestSupport.callOnFx(() -> panel.pendingPermissions().getFirst());
+        clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+        FxTestSupport.runOnFx(() -> {
+            AgentPermissionCard adeCard =
+                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
+            adeCard.buttons().getLast().fire(); // Reject
+            assertEquals("reject", heard.get());
+            assertFalse(panel.permissionPending(), "the panel's card is settled by the ADE's answer");
+            assertEquals("reject_once", panelCard.answeredKind());
+            assertFalse(ade.permissionPending());
+        });
+
+        // Answered in the panel: the ADE's card is settled too.
+        FxTestSupport.runOnFx(() -> {
+            model.askPermission(new AcpJson.PermissionRequest("Run mvn test", OPTIONS, null), heard::set);
+        });
+        awaitBuilt(ade);
+        clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(ade.permissionPending());
+            assertTrue(panel.answerPermission("allow_once"));
+            assertEquals("allow", heard.get());
+            assertFalse(ade.permissionPending(), "the ADE's card is settled by the panel's answer");
+            AgentPermissionCard adeCard =
+                    assertInstanceOf(AgentPermissionCard.class, ade.entries().getLast().node);
+            assertEquals("allow_once", adeCard.answeredKind());
+            assertFalse(ade.answerPermission("reject_once"), "nothing left to answer");
+            assertEquals(0, model.pendingPermissions());
+        });
+    }
+
+    @Test
+    void aCommandAnswersTheOldestRequestEvenWhenItsCardIsOffScreen() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AtomicReference<String> heard = new AtomicReference<>();
+        AdeTranscript view = FxTestSupport.callOnFx(() -> {
+            AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.attach(); // never shown: no card built
+            model.askPermission(new AcpJson.PermissionRequest("Edit", OPTIONS, null), heard::set);
+            return t;
+        });
+        FxTestSupport.runOnFx(() -> {
+            assertNull(view.entries().getFirst().node);
+            assertTrue(view.answerPermission("reject_once"));
+            assertEquals("reject", heard.get());
+            assertFalse(view.permissionPending());
+        });
+    }
+
+    static Button button(Node root, String text) {
+        List<Button> found = new ArrayList<>();
+        collect(root, n -> {
+            if (n instanceof Button b && text.equals(b.getText())) {
+                found.add(b);
+            }
+        });
+        assertFalse(found.isEmpty(), "no button " + text);
+        return found.getFirst();
+    }
+
+    static String textOf(Node node) {
+        StringBuilder out = new StringBuilder();
+        collect(node, n -> {
+            if (n instanceof Text t) {
+                out.append(t.getText());
+            } else if (n instanceof Labeled l) {
+                out.append(l.getText());
+            }
+        });
+        return out.toString();
+    }
+
+    private static void collect(Node node, java.util.function.Consumer<Node> visit) {
+        visit.accept(node);
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                collect(child, visit);
+            }
+        }
+    }
+}

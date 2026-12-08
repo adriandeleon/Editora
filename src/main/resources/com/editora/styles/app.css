@@ -6255,6 +6255,62 @@
     -fx-padding: 0 8 4 26;
 }
 
+/* ADE window transcript (AdeTranscript): a reading column in a virtual flow. It carries .agent-panel too, so the
+   cells it shares with the AI Agent panel (tool, permission and turn-summary cards) keep the rules above; these
+   rules are what the ADE draws its own way, after Claude Code Desktop: the prompt as a card on the right, compact
+   tool rows, the wrap-up card, the pinned task list and the working row. */
+.ade-transcript { -fx-background-color: -color-bg-default; }
+.ade-transcript-scroll,
+.ade-transcript-flow { -fx-background-color: transparent; }
+.ade-transcript .ade-entry { -fx-padding: 3 16 3 16; }
+.ade-transcript .ade-prompt {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: -color-border-default;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 8 12 8 12;
+    -fx-translate-y: 4;
+}
+.ade-transcript .ade-reply .markdown-preview-wrap { -fx-padding: 4 2 4 2; -fx-background-color: transparent; }
+.ade-transcript .ade-reply .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
+.ade-transcript .ade-reply-plain { -fx-text-fill: -color-fg-default; -fx-padding: 4 2 4 2; }
+.ade-transcript .ade-tool {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent transparent -color-border-muted;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-radius: 0;
+    -fx-padding: 0 4 0 8;
+}
+.ade-transcript .ade-tool:hover { -fx-background-color: -color-bg-subtle; }
+.ade-transcript .ade-line { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-tool-line { -fx-padding: 0 0 0 10; }
+.ade-transcript .ade-wrapup {
+    -fx-border-color: -color-border-default;
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 4;
+}
+.ade-transcript .ade-wrapup .agent-turn-summary { -fx-border-color: transparent; }
+.ade-transcript .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-empty-lead { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
+/* The turn's plan, pinned over the transcript: accent while it works, muted once every task is done. */
+.ade-transcript .ade-plan {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: transparent transparent -color-border-muted transparent;
+    -fx-padding: 6 16 6 16;
+}
+.ade-transcript .ade-plan-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-transcript .ade-plan:done .ade-plan-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: normal; }
+.ade-transcript .ade-plan-progress { -fx-pref-height: 6; }
+.ade-transcript .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
+.ade-transcript .ade-plan-row { -fx-padding: 0 0 0 20; }
+/* While a turn works: the accent spinner and "Working…" under the last entry. */
+.ade-transcript .ade-busy { -fx-padding: 4 16 6 18; }
+.ade-transcript .ade-busy-text { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-busy-spinner > .spinner { -fx-background-color: transparent; }
+.ade-transcript .ade-busy-spinner > .spinner > .segment { -fx-background-color: -state-accent; }
+
 /* AI Agent: "Jump to latest", over the transcript's bottom edge while the user reads further up. */
 .agent-panel .agent-jump-button {
     -fx-background-radius: 12;

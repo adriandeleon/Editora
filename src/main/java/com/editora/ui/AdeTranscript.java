@@ -1,0 +1,721 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import com.editora.agent.AcpJson;
+import com.editora.editor.UiZoom;
+import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.editor.markdown.MathImages;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import com.editora.session.TranscriptView;
+import org.fxmisc.flowless.Cell;
+import org.fxmisc.flowless.VirtualFlow;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE window's transcript: a {@link TranscriptView} of one chat's {@link TranscriptModel}, beside the IDE's AI
+ * Agent panel ({@link AgentPanelView}) showing the same chat. It shows the user's prompts, the agent's replies as
+ * Markdown (rendered by the {@link MarkdownRenderer} the panel uses, parsed off the FX thread), thoughts closed to a
+ * line, tool calls as one-line cards with their status, permission cards, the turn summary that ends a turn,
+ * failures with Retry, the turn's plan as a task list pinned over it, and whether a turn works.
+ *
+ * <p>It stays fast on a long chat: each event becomes an {@link AdeTranscriptEntry} (data), and a virtual flow builds
+ * nodes only for the entries on screen, keeping the last {@link #NODE_CACHE} built so scrolling back does not render
+ * them again. A view {@linkplain #attach() attached} part-way through a chat is given what the model kept in one batch.
+ *
+ * <p>A permission request is the chat's: answered here, it is settled in the model ({@link
+ * TranscriptModel#settlePermission}), and the first answer from any view wins. FX thread.
+ */
+public final class AdeTranscript extends VBox implements TranscriptView {
+
+    /** Name the reply parses are heard by, on their own thread (PERF-01, Pauta 6.2.0). */
+    static final String PARSE_SITE = "AdeTranscript.parse";
+
+    /** Entries off screen whose nodes are kept built, most recently shown first. */
+    static final int NODE_CACHE = 120;
+
+    private final TranscriptModel model;
+    private final Consumer<AcpJson.Location> onOpenLocation;
+    private @Nullable Consumer<String> onOpenLink;
+    private LongSupplier nanoClock = System::nanoTime;
+    private LongSupplier permissionClock = System::nanoTime;
+
+    private final ObservableList<AdeTranscriptEntry> entries = FXCollections.observableArrayList();
+    private final VirtualFlow<AdeTranscriptEntry, EntryCell> flow;
+    private final VirtualizedScrollPane<VirtualFlow<AdeTranscriptEntry, EntryCell>> scroll;
+    private final AdePlanCard plan = new AdePlanCard();
+    private final HBox busyRow;
+    private final VBox emptyState;
+
+    /** While a view attaches, the entries replayed to it, added to the flow at once when the replay ends. */
+    private final List<AdeTranscriptEntry> replay = new ArrayList<>();
+
+    private boolean replaying;
+    private boolean attached;
+
+    private final Map<String, AdeTranscriptEntry.Tool> tools = new HashMap<>();
+    private final Map<Long, AdeTranscriptEntry.Permission> permissions = new LinkedHashMap<>();
+    private final Map<Long, AdeTranscriptEntry.Summary> summaries = new HashMap<>();
+    /** Entries with a node built, least recently shown first. */
+    private final LinkedHashMap<AdeTranscriptEntry, Boolean> built = new LinkedHashMap<>(64, 0.75f, true);
+
+    private AdeTranscriptEntry.@Nullable Reply openReply;
+    private AdeTranscriptEntry.@Nullable Thought openThought;
+    private long chars;
+    private boolean busy;
+    private String title = "";
+    /** Whether the transcript keeps its end in view as it grows: false once the user scrolls up to read. */
+    private boolean following = true;
+
+    private int surfaces;
+    private int nodesBuilt;
+    private int renders;
+    private int finalParses;
+
+    private final FxThrottle renderThrottle =
+            new FxThrottle(AgentPanel.RENDER_INTERVAL_MILLIS, false, this::renderStreaming);
+    /** The streaming renders' parses: the latest wins. */
+    private final LatestOnly streamParse = new LatestOnly(
+            task -> OffFx.then(
+                    PARSE_SITE,
+                    () -> {
+                        task.run();
+                        return Boolean.TRUE;
+                    },
+                    done -> {}),
+            OffFx::onFx);
+
+    /**
+     * A transcript of {@code model}, shown once {@link #attach() attached}. {@code onOpenLocation} opens a file a tool
+     * call or a change names.
+     */
+    public AdeTranscript(TranscriptModel model, Consumer<AcpJson.Location> onOpenLocation) {
+        this.model = model;
+        this.onOpenLocation = onOpenLocation;
+        // agent-panel: the cells it shares with the AI Agent panel (tool cards, permission cards, the turn summary)
+        // keep the panel's look, from the same rules.
+        getStyleClass().addAll("agent-panel", "ade-transcript");
+
+        flow = VirtualFlow.createVertical(entries, EntryCell::new);
+        flow.getStyleClass().add("ade-transcript-flow");
+        scroll = new VirtualizedScrollPane<>(flow);
+        scroll.getStyleClass().add("ade-transcript-scroll");
+        scroll.setFocusTraversable(true);
+        scroll.setAccessibleText(tr("ade.transcript.name"));
+        scroll.addEventFilter(ScrollEvent.SCROLL, e -> afterUserScroll());
+        scroll.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> afterUserScroll());
+        scroll.addEventHandler(KeyEvent.KEY_PRESSED, this::onKey);
+
+        Label emptyTitle = new Label(tr("agent.empty.title"));
+        emptyTitle.getStyleClass().add("ade-empty-title");
+        Label emptyLead = new Label(tr("agent.empty.lead"));
+        emptyLead.getStyleClass().add("ade-empty-lead");
+        emptyLead.setWrapText(true);
+        emptyState = UiZoom.spacing(new VBox(emptyTitle, emptyLead), 6);
+        emptyState.getStyleClass().add("ade-empty");
+        emptyState.setAlignment(Pos.CENTER);
+        emptyState.setMouseTransparent(true);
+        UiZoom.maxWidth(emptyState, 420);
+        emptyState.visibleProperty().bind(Bindings.isEmpty(entries));
+        StackPane body = new StackPane(scroll, emptyState);
+        VBox.setVgrow(body, Priority.ALWAYS);
+
+        ProgressIndicator spinner = new ProgressIndicator(ProgressIndicator.INDETERMINATE_PROGRESS);
+        spinner.getStyleClass().add("ade-busy-spinner");
+        UiZoom.prefSize(spinner, 14, 14);
+        spinner.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        Label working = new Label(tr("agent.running"));
+        working.getStyleClass().add("ade-busy-text");
+        busyRow = UiZoom.spacing(new HBox(spinner, working), 6);
+        busyRow.getStyleClass().add("ade-busy");
+        busyRow.setAlignment(Pos.CENTER_LEFT);
+        showBusy(false);
+
+        getChildren().addAll(plan, body, busyRow);
+    }
+
+    /** Sets what a link in a reply does when clicked. */
+    public void setOnOpenLink(Consumer<String> onOpenLink) {
+        this.onOpenLink = onOpenLink;
+    }
+
+    /**
+     * Shows the model: what it kept so far, in one batch, then every event as it happens. Does nothing when attached
+     * already.
+     */
+    public void attach() {
+        if (attached) {
+            return;
+        }
+        attached = true;
+        replaying = true;
+        try {
+            model.attach(this);
+        } finally {
+            replaying = false;
+            entries.addAll(replay);
+            replay.clear();
+            trim();
+            scrollToEnd();
+        }
+    }
+
+    /** Stops showing the model; what it shows stays. */
+    public void detach() {
+        model.detach(this);
+        attached = false;
+    }
+
+    @Override
+    public void apply(TranscriptEvent event) {
+        switch (event) {
+            case TranscriptEvent.UserPrompt p -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context()));
+                plan.setPlan(List.of()); // a plan is its turn's
+                following = true;
+                scrollToEnd();
+            }
+            case TranscriptEvent.AgentText t -> {
+                if (!t.text().isEmpty()) {
+                    appendReply(t.text());
+                }
+            }
+            case TranscriptEvent.Thought t -> {
+                if (!t.text().isEmpty()) {
+                    appendThought(t.text());
+                }
+            }
+            case TranscriptEvent.ToolCall c -> toolCall(c.call());
+            case TranscriptEvent.ToolLine l -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Line(l.command(), true));
+            }
+            case TranscriptEvent.Line l -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Line(l.text(), false));
+            }
+            case TranscriptEvent.Failure f -> {
+                closeOpen();
+                add(new AdeTranscriptEntry.Failure(f.message(), f.retry()));
+            }
+            case TranscriptEvent.Permission p -> {
+                closeOpen();
+                AdeTranscriptEntry.Permission entry = new AdeTranscriptEntry.Permission(p.id(), p.request());
+                permissions.put(p.id(), entry);
+                add(entry);
+                scrollToEnd(); // a request is seen
+            }
+            case TranscriptEvent.PermissionSettled s -> {
+                AdeTranscriptEntry.Permission entry = permissions.get(s.id());
+                if (entry != null) {
+                    entry.settle(s.optionId());
+                }
+            }
+            case TranscriptEvent.TurnSummary s -> {
+                closeOpen();
+                AdeTranscriptEntry.Summary entry = new AdeTranscriptEntry.Summary(s.id(), s.fileCount(), s.actions());
+                summaries.put(s.id(), entry);
+                add(entry);
+            }
+            case TranscriptEvent.TurnFiles f -> {
+                AdeTranscriptEntry.Summary entry = summaries.get(f.summaryId());
+                if (entry != null) {
+                    entry.files(f.files());
+                }
+            }
+            case TranscriptEvent.Cleared _ -> clear();
+            case TranscriptEvent.Title t -> title = t.title();
+            case TranscriptEvent.Plan p -> plan.setPlan(p.entries());
+            case TranscriptEvent.Busy b -> setBusy(b.busy());
+            // The header and the composer show these; they are the ADE window's, not the transcript's.
+            case TranscriptEvent.AgentLabel _ -> {}
+            case TranscriptEvent.ModelLabel _ -> {}
+            case TranscriptEvent.ModeLabel _ -> {}
+            case TranscriptEvent.Usage _ -> {}
+            case TranscriptEvent.ContextUse _ -> {}
+        }
+    }
+
+    // --- events -------------------------------------------------------------------------------------
+
+    private void appendReply(String chunk) {
+        AdeTranscriptEntry.Reply reply = openReply;
+        if (reply == null) {
+            closeOpen();
+            reply = new AdeTranscriptEntry.Reply("ade-" + (++surfaces) + ":");
+            openReply = reply;
+            add(reply);
+        }
+        int before = reply.chars();
+        reply.append(chunk);
+        chars += reply.chars() - before;
+        if (reply.node != null) {
+            renderThrottle.request();
+        }
+        if (!replaying) {
+            trim();
+        }
+    }
+
+    private void appendThought(String chunk) {
+        AdeTranscriptEntry.Thought thought = openThought;
+        if (thought == null) {
+            closeOpen();
+            thought = new AdeTranscriptEntry.Thought(stamp());
+            openThought = thought;
+            add(thought);
+        }
+        int room = AgentPanel.MAX_ENTRY_CHARS - thought.text.length();
+        String kept = chunk.length() > room ? chunk.substring(0, Math.max(0, room)) : chunk;
+        thought.text.append(kept);
+        chars += kept.length();
+        if (thought.node instanceof AgentThoughtBlock block) {
+            block.append(kept);
+        }
+        if (!replaying) {
+            trim();
+        }
+    }
+
+    private void toolCall(AcpJson.ToolCall call) {
+        AdeTranscriptEntry.Tool tool = tools.get(call.id());
+        if (tool == null) {
+            closeOpen();
+            tool = new AdeTranscriptEntry.Tool(call.id(), stamp());
+            tools.put(call.id(), tool);
+            tool.update(call, stamp());
+            add(tool);
+            return;
+        }
+        int before = tool.chars();
+        tool.update(call, stamp());
+        chars += tool.chars() - before;
+    }
+
+    private void setBusy(boolean on) {
+        busy = on;
+        showBusy(on);
+        plan.setBusy(on);
+        if (!on) {
+            closeOpen();
+            for (AdeTranscriptEntry.Tool tool : tools.values()) {
+                if (tool.live()) {
+                    tool.abandon(); // the turn is over: a call it never finished is not running any more
+                }
+            }
+        }
+    }
+
+    private void showBusy(boolean on) {
+        busyRow.setVisible(on);
+        busyRow.setManaged(on);
+    }
+
+    /** Ends the reply and the thought still growing: the next chunk starts a new one. */
+    private void closeOpen() {
+        AdeTranscriptEntry.Reply reply = openReply;
+        if (reply != null) {
+            openReply = null;
+            reply.open = false;
+            renderThrottle.cancel();
+            streamParse.cancel();
+            if (reply.node instanceof VBox wrapper) {
+                renderReply(reply, wrapper);
+            }
+        }
+        AdeTranscriptEntry.Thought thought = openThought;
+        if (thought != null) {
+            openThought = null;
+            thought.end(stamp());
+        }
+    }
+
+    private void add(AdeTranscriptEntry entry) {
+        chars += entry.chars();
+        if (replaying) {
+            replay.add(entry);
+            return;
+        }
+        entries.add(entry);
+        trim();
+        if (following) {
+            scrollToEnd();
+        }
+    }
+
+    /** Drops the oldest entries past the model's own bounds, so the view never holds more than a replay would. */
+    private void trim() {
+        int drop = 0;
+        int size = entries.size();
+        long kept = chars;
+        while (size - drop > 1 && (size - drop > TranscriptModel.MAX_ENTRIES || kept > TranscriptModel.MAX_CHARS)) {
+            kept -= entries.get(drop).chars();
+            drop++;
+        }
+        if (drop == 0) {
+            return;
+        }
+        for (AdeTranscriptEntry gone : entries.subList(0, drop)) {
+            forget(gone);
+        }
+        chars = kept;
+        entries.remove(0, drop);
+    }
+
+    private void forget(AdeTranscriptEntry gone) {
+        built.remove(gone);
+        gone.node = null;
+        switch (gone) {
+            case AdeTranscriptEntry.Tool t -> tools.remove(t.id, t);
+            case AdeTranscriptEntry.Permission p -> permissions.remove(p.id, p);
+            case AdeTranscriptEntry.Summary s -> summaries.remove(s.id, s);
+            default -> {}
+        }
+    }
+
+    private void clear() {
+        renderThrottle.cancel();
+        streamParse.cancel();
+        openReply = null;
+        openThought = null;
+        replay.clear();
+        for (AdeTranscriptEntry e : built.keySet()) {
+            e.node = null;
+        }
+        built.clear();
+        tools.clear();
+        permissions.clear();
+        summaries.clear();
+        chars = 0;
+        title = "";
+        following = true;
+        entries.clear();
+    }
+
+    /** When something happened: now, or 0 for what a replay shows (it took no time this view saw). */
+    private long stamp() {
+        return replaying ? 0 : nanoClock.getAsLong();
+    }
+
+    // --- what entries need ------------------------------------------------------------------------
+
+    long now() {
+        return nanoClock.getAsLong();
+    }
+
+    LongSupplier permissionClock() {
+        return permissionClock;
+    }
+
+    Consumer<AcpJson.Location> onOpenLocation() {
+        return onOpenLocation;
+    }
+
+    /** A permission card shown here was answered: the model settles it, unless another view answered first. */
+    void answered(AdeTranscriptEntry.Permission entry, @Nullable String optionId) {
+        model.settlePermission(entry.id, optionId);
+    }
+
+    /** The node of {@code entry}, built if none is; the oldest built nodes off screen are let go past the cache. */
+    private Node nodeOf(AdeTranscriptEntry entry) {
+        boolean fresh = entry.node == null;
+        Node node = entry.node(this);
+        if (fresh) {
+            nodesBuilt++;
+            if (node instanceof Region region) {
+                UiZoom.maxWidth(region, AgentPanel.COLUMN_WIDTH);
+                region.setMinWidth(0);
+            }
+            if (entry instanceof AdeTranscriptEntry.Reply reply && node instanceof VBox wrapper) {
+                renderReply(reply, wrapper);
+            }
+        }
+        built.put(entry, Boolean.TRUE);
+        evict(entry);
+        return node;
+    }
+
+    /** Lets go of the nodes of the entries least recently shown past {@link #NODE_CACHE}, but never {@code shown}'s. */
+    private void evict(AdeTranscriptEntry shown) {
+        int over = built.size() - NODE_CACHE;
+        for (Iterator<AdeTranscriptEntry> it = built.keySet().iterator(); over > 0 && it.hasNext(); ) {
+            AdeTranscriptEntry e = it.next();
+            Node node = e.node;
+            if (e == shown || e.live() || (node != null && node.getParent() != null)) {
+                continue; // still changing, or on screen
+            }
+            e.node = null;
+            it.remove();
+            over--;
+        }
+    }
+
+    // --- replies ----------------------------------------------------------------------------------
+
+    /**
+     * Renders {@code reply}'s Markdown into {@code wrapper}, its node: parsed off the FX thread, the nodes built on it
+     * when the parse lands, if {@code wrapper} still shows the reply. While it streams only the latest parse lands.
+     */
+    void renderReply(AdeTranscriptEntry.Reply reply, VBox wrapper) {
+        String md = reply.markdown();
+        boolean math = MathImages.isEnabled();
+        if (reply.open) {
+            streamParse.submit(() -> parsed(md, math), doc -> land(reply, wrapper, md, doc, true));
+            return;
+        }
+        finalParses++;
+        OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
+            finalParses--;
+            land(reply, wrapper, md, answer.value(), false);
+        });
+    }
+
+    private void renderStreaming() {
+        AdeTranscriptEntry.Reply reply = openReply;
+        if (reply != null && reply.node instanceof VBox wrapper) {
+            renderReply(reply, wrapper);
+        }
+    }
+
+    private void land(
+            AdeTranscriptEntry.Reply reply,
+            VBox wrapper,
+            String md,
+            org.commonmark.node.@Nullable Node doc,
+            boolean streaming) {
+        if (reply.node != wrapper || (streaming && !reply.open)) {
+            return; // let go meanwhile, or finished: its whole render lands instead
+        }
+        wrapper.getChildren().setAll(rendered(md, doc, reply.surface, streaming));
+        reply.rendered = md;
+        renders++;
+        if (following) {
+            scrollToEnd();
+        }
+    }
+
+    /** A parse of {@code md}, or null when the parser threw (the render then falls back to plain text). */
+    private static org.commonmark.node.@Nullable Node parsed(String md, boolean math) {
+        BlockingSites.enter(PARSE_SITE);
+        try {
+            org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md, math);
+            MarkdownRenderer.warmMath(ast, null); // its formulas drawn here too, not on the FX thread
+            return ast;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** The nodes of a parsed reply, as the AI Agent panel builds them; a plain wrapped label if it cannot be. */
+    private Node rendered(String md, org.commonmark.node.@Nullable Node doc, String surface, boolean streaming) {
+        Node rendered;
+        try {
+            if (doc == null) {
+                throw new IllegalStateException("not parsed");
+            }
+            rendered = MarkdownRenderer.renderDocument(
+                    doc, null, onOpenLink, MarkdownRenderer.ImagePolicy.DATA_ONLY, line -> surface + line, streaming);
+        } catch (RuntimeException ex) {
+            Label fallback = new Label(md);
+            fallback.setWrapText(true);
+            rendered = fallback;
+        }
+        if (rendered instanceof StackPane wrap && wrap.getChildren().size() == 1) {
+            StackPane.setAlignment(wrap.getChildren().getFirst(), Pos.TOP_LEFT);
+        }
+        return rendered;
+    }
+
+    // --- scrolling ----------------------------------------------------------------------------------
+
+    private void scrollToEnd() {
+        if (!replaying && !entries.isEmpty()) {
+            flow.showAsLast(entries.size() - 1);
+        }
+    }
+
+    /** After the user scrolled: the transcript follows its end again only once they are back at it. */
+    private void afterUserScroll() {
+        Platform.runLater(() -> following = atEnd());
+    }
+
+    /** Whether the end of the transcript shows. */
+    boolean atEnd() {
+        if (entries.isEmpty() || flow.visibleCells().isEmpty()) {
+            return true;
+        }
+        double bottom = flow.getEstimatedScrollY() + flow.getHeight();
+        return flow.getLastVisibleIndex() == entries.size() - 1 && bottom >= flow.getTotalHeightEstimate() - 2;
+    }
+
+    private void onKey(KeyEvent e) {
+        double page = Math.max(UiZoom.px(40), flow.getHeight() * 0.9);
+        if (e.getCode() == KeyCode.PAGE_DOWN) {
+            flow.scrollYBy(page);
+        } else if (e.getCode() == KeyCode.PAGE_UP) {
+            flow.scrollYBy(-page);
+        } else if (e.getCode() == KeyCode.HOME && e.isShortcutDown() && !entries.isEmpty()) {
+            flow.showAsFirst(0);
+        } else if (e.getCode() == KeyCode.END && e.isShortcutDown()) {
+            following = true;
+            scrollToEnd();
+            e.consume();
+            return;
+        } else {
+            return;
+        }
+        e.consume();
+        afterUserScroll();
+    }
+
+    // --- permissions --------------------------------------------------------------------------------
+
+    /**
+     * Answers the oldest request still waiting with its first option of {@code kind} ({@code allow_once},
+     * {@code allow_always}, {@code reject_once}): what the permission commands do. False when none waits, it has no
+     * such option, or its card was shown too recently for an answer to count.
+     */
+    public boolean answerPermission(String kind) {
+        for (AdeTranscriptEntry.Permission entry : permissions.values()) {
+            if (entry.settled) {
+                continue;
+            }
+            if (entry.node instanceof AgentPermissionCard card) {
+                return card.answer(kind);
+            }
+            AcpJson.PermissionOption option = AgentPermissionCard.optionOf(entry.request.options(), kind);
+            if (option == null && "reject_once".equals(kind)) {
+                option = AgentPermissionCard.optionOf(entry.request.options(), "reject_always");
+            }
+            return option != null && model.settlePermission(entry.id, option.optionId());
+        }
+        return false;
+    }
+
+    /** Whether a request shown here waits for an answer. */
+    public boolean permissionPending() {
+        return permissions.values().stream().anyMatch(p -> !p.settled);
+    }
+
+    // --- state and tests ----------------------------------------------------------------------------
+
+    /** The chat's title, "" for none yet. */
+    public String title() {
+        return title;
+    }
+
+    /** Whether a turn works. */
+    public boolean busy() {
+        return busy;
+    }
+
+    /** The entries it shows, oldest first (tests). */
+    List<AdeTranscriptEntry> entries() {
+        return List.copyOf(entries);
+    }
+
+    /** Characters its entries hold (tests). */
+    long chars() {
+        return chars;
+    }
+
+    /** Nodes built so far (tests: a long transcript builds few). */
+    int nodesBuilt() {
+        return nodesBuilt;
+    }
+
+    /** Entries holding a built node now (tests). */
+    int nodesHeld() {
+        return built.size();
+    }
+
+    /** Markdown renders landed (tests). */
+    int renders() {
+        return renders;
+    }
+
+    /** Whether a reply's render is still out (tests wait for it). */
+    boolean rendering() {
+        return finalParses > 0 || streamParse.pending();
+    }
+
+    /** Whether it follows its end (tests). */
+    boolean following() {
+        return following;
+    }
+
+    AdePlanCard planCard() {
+        return plan;
+    }
+
+    VirtualFlow<AdeTranscriptEntry, EntryCell> flow() {
+        return flow;
+    }
+
+    boolean busyShown() {
+        return busyRow.isVisible();
+    }
+
+    void setNanoClock(LongSupplier clock) {
+        this.nanoClock = clock;
+    }
+
+    void setPermissionClock(LongSupplier clock) {
+        this.permissionClock = clock;
+    }
+
+    /** A cell of the flow: a holder for its entry's node, which outlives it in the cache. */
+    final class EntryCell implements Cell<AdeTranscriptEntry, StackPane> {
+
+        private final StackPane holder = new StackPane();
+
+        EntryCell(AdeTranscriptEntry entry) {
+            holder.getStyleClass().add("ade-entry");
+            holder.setAlignment(Pos.TOP_CENTER);
+            holder.setMinWidth(0); // the flow's width, however wide a card would like to be
+            holder.getChildren().add(nodeOf(entry));
+        }
+
+        @Override
+        public StackPane getNode() {
+            return holder;
+        }
+
+        @Override
+        public void dispose() {
+            holder.getChildren().clear(); // the entry keeps its node for a while (the cache)
+        }
+    }
+}

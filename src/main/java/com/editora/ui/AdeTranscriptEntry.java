@@ -1,0 +1,435 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.LongSupplier;
+
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+
+import com.editora.agent.AcpJson;
+import com.editora.editor.UiZoom;
+import com.editora.session.TranscriptEvent;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * One entry of the ADE transcript ({@link AdeTranscript}): what it shows, kept as data, and the node that shows it,
+ * built only while the entry is on screen or was lately. The transcript holds many entries and few nodes, so every
+ * entry can rebuild its node from its data at any time, in the state it is in now (a tool call finished since, a
+ * permission answered in another window).
+ */
+abstract sealed class AdeTranscriptEntry {
+
+    /** The node showing it, or null while none is built. */
+    @Nullable
+    Node node;
+
+    /** Characters it holds, for the transcript's budget. */
+    abstract int chars();
+
+    /** Builds its node, as it is now. */
+    abstract Node build(AdeTranscript transcript);
+
+    /** Whether its node is worth keeping even when it has not been seen for a while (it is still changing). */
+    boolean live() {
+        return false;
+    }
+
+    /** The node, built if none is. */
+    final Node node(AdeTranscript transcript) {
+        Node n = node;
+        if (n == null) {
+            n = build(transcript);
+            node = n;
+        }
+        return n;
+    }
+
+    /** The text a long entry keeps: its first {@link AgentPanel#MAX_ENTRY_CHARS}, with what was cut noted. */
+    static String capped(String text) {
+        if (text.length() <= AgentPanel.MAX_ENTRY_CHARS) {
+            return text;
+        }
+        return text.substring(0, AgentPanel.MAX_ENTRY_CHARS)
+                + "\n"
+                + tr("output.charactersCut", text.length() - AgentPanel.MAX_ENTRY_CHARS);
+    }
+
+    /**
+     * A clock that answers {@code start} the first time and then the time the entry ended ({@code end} as it is
+     * then, or now while it has not): a cell rebuilt long after the call it shows still says how long it took.
+     */
+    static LongSupplier recorded(LongSupplier start, LongSupplier end) {
+        boolean[] first = {true};
+        return () -> {
+            if (first[0]) {
+                first[0] = false;
+                return start.getAsLong();
+            }
+            return end.getAsLong();
+        };
+    }
+
+    /** The user's prompt, starting a turn. */
+    static final class Prompt extends AdeTranscriptEntry {
+        final String text;
+        final @Nullable String context;
+
+        Prompt(String text, @Nullable String context) {
+            this.text = capped(text);
+            this.context = context;
+        }
+
+        @Override
+        int chars() {
+            return text.length() + (context == null ? 0 : context.length());
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            VBox turn = UiZoom.spacing(new VBox(), 2);
+            turn.getStyleClass().addAll("agent-user-turn", "ade-prompt");
+            Label body = new Label(text);
+            body.getStyleClass().add("agent-user-text");
+            body.setWrapText(true);
+            turn.getChildren().add(body);
+            if (context != null && !context.isBlank()) {
+                Label ctx = new Label(context);
+                ctx.getStyleClass().add("agent-user-context");
+                ctx.setWrapText(true);
+                turn.getChildren().add(ctx);
+            }
+            return turn;
+        }
+    }
+
+    /** The agent's reply, as Markdown, still growing while {@link #open}. */
+    static final class Reply extends AdeTranscriptEntry {
+        private final StringBuilder markdown = new StringBuilder();
+        /** Characters offered past {@link AgentPanel#MAX_ENTRY_CHARS}: counted, not kept. */
+        private long cut;
+        /** Whether chunks still join it: the reply streams until another entry follows or the turn ends. */
+        boolean open = true;
+        /** The Markdown its node shows rendered, or null while it shows none rendered yet. */
+        @Nullable
+        String rendered;
+        /** Names its Mermaid diagrams by source line, so a re-render finds them drawn. */
+        final String surface;
+
+        Reply(String surface) {
+            this.surface = surface;
+        }
+
+        void append(String chunk) {
+            int room = AgentPanel.MAX_ENTRY_CHARS - markdown.length();
+            if (chunk.length() > room) {
+                cut += chunk.length() - Math.max(0, room);
+                chunk = chunk.substring(0, Math.max(0, room));
+            }
+            markdown.append(chunk);
+        }
+
+        /** The Markdown it shows: what was kept, and what was cut noted once it closed. */
+        String markdown() {
+            return cut > 0 && !open ? markdown + "\n\n" + tr("output.charactersCut", cut) : markdown.toString();
+        }
+
+        @Override
+        int chars() {
+            return markdown.length();
+        }
+
+        @Override
+        boolean live() {
+            return open;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            VBox wrapper = new VBox();
+            wrapper.getStyleClass().addAll("agent-message", "ade-reply");
+            // The text, wrapped, until its render lands: the cell has its height from the start.
+            Label plain = new Label(markdown());
+            plain.setWrapText(true);
+            plain.getStyleClass().add("ade-reply-plain");
+            wrapper.getChildren().add(plain);
+            rendered = null; // the transcript renders it once it is the node
+            return wrapper;
+        }
+    }
+
+    /** What the agent thought, closed to one line. */
+    static final class Thought extends AdeTranscriptEntry {
+        final StringBuilder text = new StringBuilder();
+        final long startedAt;
+        long endedAt = -1;
+
+        Thought(long startedAt) {
+            this.startedAt = startedAt;
+        }
+
+        @Override
+        int chars() {
+            return text.length();
+        }
+
+        @Override
+        boolean live() {
+            return endedAt < 0;
+        }
+
+        void end(long at) {
+            if (endedAt < 0) {
+                endedAt = startedAt == 0 ? 0 : at; // begun before this view came: how long is not known
+                if (node instanceof AgentThoughtBlock block) {
+                    block.finish();
+                }
+            }
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentThoughtBlock block =
+                    new AgentThoughtBlock(recorded(() -> startedAt, () -> endedAt < 0 ? transcript.now() : endedAt));
+            block.append(text.toString());
+            if (endedAt >= 0) {
+                block.finish();
+            }
+            return block;
+        }
+    }
+
+    /** A tool call: its updates in order, applied to a compact card. */
+    static final class Tool extends AdeTranscriptEntry {
+        final String id;
+        final List<AcpJson.ToolCall> updates = new ArrayList<>();
+        final long startedAt;
+        long endedAt = -1;
+        /** The turn ended with it unfinished. */
+        boolean abandoned;
+
+        private int chars;
+
+        Tool(String id, long startedAt) {
+            this.id = id;
+            this.startedAt = startedAt;
+        }
+
+        void update(AcpJson.ToolCall call, long at) {
+            updates.add(call);
+            String title = call.title();
+            chars += title == null ? 0 : title.length();
+            if (endedAt < 0 && call.status() != null && AgentToolCard.finished(call.status())) {
+                endedAt = startedAt == 0 ? 0 : at; // begun before this view came: how long it took is not known
+            }
+            if (node instanceof AgentToolCard card) {
+                card.apply(call);
+            }
+        }
+
+        void abandon() {
+            abandoned = true;
+            if (node instanceof AgentToolCard card) {
+                card.abandon();
+            }
+        }
+
+        @Override
+        int chars() {
+            return chars;
+        }
+
+        @Override
+        boolean live() {
+            return endedAt < 0 && !abandoned;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentToolCard card = new AgentToolCard(
+                    id,
+                    recorded(() -> startedAt, () -> endedAt < 0 ? transcript.now() : endedAt),
+                    transcript.onOpenLocation());
+            card.getStyleClass().add("ade-tool");
+            for (AcpJson.ToolCall call : updates) {
+                card.apply(call);
+            }
+            if (abandoned) {
+                card.abandon();
+            }
+            return card;
+        }
+    }
+
+    /** A plain line, or a tool line from an agent that names no call. */
+    static final class Line extends AdeTranscriptEntry {
+        final String text;
+        final boolean tool;
+
+        Line(String text, boolean tool) {
+            this.text = capped(text);
+            this.tool = tool;
+        }
+
+        @Override
+        int chars() {
+            return text.length();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            if (tool) {
+                Text glyph = new Text("⚙ ");
+                glyph.getStyleClass().add("agent-tool-glyph");
+                Text command = new Text(text);
+                command.getStyleClass().add("agent-cmd-plain");
+                TextFlow flow = new TextFlow(glyph, command);
+                flow.getStyleClass().add("ade-tool-line");
+                return flow;
+            }
+            Label label = new Label(text);
+            label.setWrapText(true);
+            label.getStyleClass().add("ade-line");
+            return label;
+        }
+    }
+
+    /** A failed turn, with Retry when it can be sent again. */
+    static final class Failure extends AdeTranscriptEntry {
+        final String message;
+        final @Nullable Runnable retry;
+        boolean retried;
+
+        Failure(String message, @Nullable Runnable retry) {
+            this.message = capped(message);
+            this.retry = retry;
+        }
+
+        @Override
+        int chars() {
+            return message.length();
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            Label head = new Label(tr("agent.error.title"));
+            head.getStyleClass().add("agent-error-title");
+            Label text = new Label(message);
+            text.setWrapText(true);
+            text.getStyleClass().add("agent-error-text");
+            VBox card = UiZoom.spacing(new VBox(head, text), 4);
+            card.getStyleClass().addAll("agent-error", "ade-failure");
+            Runnable again = retry;
+            if (again != null) {
+                Button button = new Button(tr("agent.error.retry"));
+                button.getStyleClass().add("small");
+                button.setDisable(retried);
+                button.setOnAction(e -> {
+                    retried = true;
+                    button.setDisable(true);
+                    again.run();
+                });
+                card.getChildren().add(button);
+            }
+            return card;
+        }
+    }
+
+    /** A permission request: answered here or in any other view, the first answer wins. */
+    static final class Permission extends AdeTranscriptEntry {
+        final long id;
+        final AcpJson.PermissionRequest request;
+        boolean settled;
+
+        @Nullable
+        String optionId;
+
+        Permission(long id, AcpJson.PermissionRequest request) {
+            this.id = id;
+            this.request = request;
+        }
+
+        void settle(@Nullable String option) {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            optionId = option;
+            if (node instanceof AgentPermissionCard card) {
+                card.settledElsewhere(option);
+            }
+        }
+
+        @Override
+        int chars() {
+            return request.title().length();
+        }
+
+        @Override
+        boolean live() {
+            return !settled;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentPermissionCard card = new AgentPermissionCard(
+                    request,
+                    transcript.permissionClock(),
+                    transcript.onOpenLocation(),
+                    answer -> transcript.answered(this, answer));
+            card.getStyleClass().add("ade-permission");
+            if (settled) {
+                card.settledElsewhere(optionId);
+            }
+            return card;
+        }
+    }
+
+    /** The end of a turn that changed files: the turn summary, with Keep All, Save All, Review and Undo. */
+    static final class Summary extends AdeTranscriptEntry {
+        final long id;
+        final int fileCount;
+        final TranscriptEvent.TurnActions actions;
+
+        @Nullable
+        List<TranscriptEvent.FileChange> files;
+
+        Summary(long id, int fileCount, TranscriptEvent.TurnActions actions) {
+            this.id = id;
+            this.fileCount = fileCount;
+            this.actions = actions;
+        }
+
+        void files(List<TranscriptEvent.FileChange> changes) {
+            files = changes;
+            if (node instanceof VBox card && card.getChildren().getFirst() instanceof AgentTurnSummary summary) {
+                summary.setFiles(AgentPanelView.fileChanges(changes));
+            }
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            AgentTurnSummary summary = new AgentTurnSummary(
+                            fileCount, actions.keepAll(), actions.review(), actions.undo(), transcript.onOpenLocation())
+                    .withSaveAll(actions.saveAll());
+            List<TranscriptEvent.FileChange> changes = files;
+            if (changes != null) {
+                summary.setFiles(AgentPanelView.fileChanges(changes));
+            }
+            VBox card = new VBox(summary);
+            card.getStyleClass().add("ade-wrapup");
+            return card;
+        }
+    }
+}
