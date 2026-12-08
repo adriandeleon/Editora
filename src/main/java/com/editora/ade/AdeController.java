@@ -17,7 +17,6 @@ import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -32,6 +31,7 @@ import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.config.AdeWindowState;
 import com.editora.config.SharedConfig;
+import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.MenuTitles;
 import com.editora.editor.UiZoom;
@@ -277,7 +277,7 @@ public final class AdeController {
         showIde.setOnAction(e -> registry.run(SHOW_IDE));
         String chord = keymap.displayChord(OPEN_ADE);
         String tip = chord == null ? tr("command." + SHOW_IDE) : tr("ade.showIde.tooltip", chord);
-        showIde.setTooltip(new Tooltip(tip));
+        ControlNames.tip(showIde, tip);
         showIde.setAccessibleText(tip); // TBAR-01: the name says the chord too
         showIde.setFocusTraversable(false);
         HBox header = UiZoom.spacing(new HBox(title, alpha, projectLabel, spacer, showIde), 8);
