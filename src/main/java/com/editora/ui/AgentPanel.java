@@ -2180,9 +2180,9 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /**
      * Asks {@code request} in the transcript; {@code onAnswer} hears the chosen option's id, or null when the request
-     * ends unanswered (the turn ended). The transcript shows its end, so the request is seen.
+     * ends unanswered (the turn ended). The transcript shows its end, so the request is seen. Returns its card.
      */
-    public void askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
+    public AgentPermissionCard askPermission(AcpJson.PermissionRequest request, Consumer<@Nullable String> onAnswer) {
         finalizeCurrentMessage();
         endThought();
         AgentPermissionCard[] self = new AgentPermissionCard[1];
@@ -2201,6 +2201,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         transcriptBox.getChildren().add(card);
         trimIfNeeded();
         scrollToEnd();
+        return card;
     }
 
     /**

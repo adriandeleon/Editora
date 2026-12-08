@@ -204,6 +204,21 @@ per chat and translates between ACP and the CLI's stream-json.
   `locate`, `command`, `scrub` and `ClaudeEdits`. Opt-in live run:
   `mvn test -Dtest=ClaudeCodeAgentProbeTest -Dgroups=probe -Deditora.claudecli.probe=true`.
 
+## The transcript model
+
+What a chat shows lives in `com.editora.session.TranscriptModel` (pure, no JavaFX), not in the panel.
+`AgentCoordinator` writes every transcript change to it as a `TranscriptEvent`: entries (prompts, reply and thought
+chunks, tool calls, lines, failures, permission requests, turn summaries) and state (title, agent/model/mode labels,
+usage, plan, busy). `AgentPanelView` draws the events in an `AgentPanel`; the coordinator's own panel is attached
+when it is built. Any further view (the ADE window, [plan](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr)) attaches
+the same way and is first given the entries kept so far (neighbouring chunks joined, at most
+`TranscriptModel.MAX_CHARS`) and the latest state.
+
+A permission request is the model's: `askPermission` shows it in every view, the first answer from any of them
+wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
+of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
+`AgentTwoViewsFxTest`.
+
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists

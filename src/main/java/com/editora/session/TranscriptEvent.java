@@ -1,0 +1,193 @@
+package com.editora.session;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import com.editora.agent.AcpJson;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One thing a chat's transcript shows, as {@link TranscriptModel} hands it to its views. Two kinds:
+ *
+ * <ul>
+ *   <li><em>Entries</em> are the transcript itself, in order: prompts, the agent's reply and thoughts, tool calls,
+ *       lines, failures, permission requests, turn summaries. A view that attaches late is given all of them.
+ *   <li><em>State</em> ({@link #isState()}) is what the header and composer show now: the title, the agent, model
+ *       and mode, usage, the plan, whether a turn runs. Only the latest of each matters, so a late view is given
+ *       only that.
+ * </ul>
+ */
+public sealed interface TranscriptEvent {
+
+    /** Whether this is state (only its latest value is kept) rather than an entry of the transcript. */
+    default boolean isState() {
+        return false;
+    }
+
+    /** Characters it holds, for the model's memory bound. */
+    default int chars() {
+        return 0;
+    }
+
+    // --- entries ------------------------------------------------------------------------------------
+
+    /**
+     * The user's prompt, starting a turn. {@code context} is what the editor sent along with it (null for none);
+     * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts).
+     */
+    record UserPrompt(String text, @Nullable String context, boolean recall) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length() + (context == null ? 0 : context.length());
+        }
+    }
+
+    /** A chunk of the agent's reply. The model joins neighbouring chunks into one entry. */
+    record AgentText(String text) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /** A chunk of what the agent is thinking. The model joins neighbouring chunks into one entry. */
+    record Thought(String text) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /** A tool call, new or updated (views update the call with the same id in place). */
+    record ToolCall(AcpJson.ToolCall call) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            String title = call.title();
+            return title == null ? 0 : title.length();
+        }
+    }
+
+    /** A tool line from an agent that names no call id. */
+    record ToolLine(String command) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return command.length();
+        }
+    }
+
+    /** A plain line (a note, "the agent stopped", a skipped attachment). */
+    record Line(String text) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return text.length();
+        }
+    }
+
+    /** A turn failed with {@code message}; {@code retry} sends it again (null: it cannot be). */
+    record Failure(String message, @Nullable Runnable retry) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return message.length();
+        }
+    }
+
+    /** The agent asks permission; {@code id} names it to {@link TranscriptModel#settlePermission}. */
+    record Permission(long id, AcpJson.PermissionRequest request) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return request.title().length();
+        }
+    }
+
+    /** Permission request {@code id} was answered with {@code optionId}, or ended unanswered (null). */
+    record PermissionSettled(long id, @Nullable String optionId) implements TranscriptEvent {}
+
+    /** What a finished turn changed: {@code fileCount} files, with what can be done about them. */
+    record TurnSummary(long id, int fileCount, TurnActions actions) implements TranscriptEvent {}
+
+    /** The per-file line counts of turn summary {@code summaryId}, once worked out. */
+    record TurnFiles(long summaryId, List<FileChange> files) implements TranscriptEvent {
+        public TurnFiles {
+            files = List.copyOf(files);
+        }
+    }
+
+    /** What a turn summary's buttons do. */
+    record TurnActions(Runnable keepAll, Runnable review, Runnable undo, Runnable saveAll) {}
+
+    /** One file a turn changed: {@code created} when it did not exist before. */
+    record FileChange(Path file, boolean created, int added, int removed) {}
+
+    /** The transcript was emptied (a new chat, another agent, a chat reopened). */
+    record Cleared() implements TranscriptEvent {}
+
+    // --- state --------------------------------------------------------------------------------------
+
+    /** The chat's title ("" for none yet). */
+    record Title(String title) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** The agent's name. */
+    record AgentLabel(String name) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** The model's name, or null for none shown. */
+    record ModelLabel(@Nullable String name) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** The mode's name, or null for none shown. */
+    record ModeLabel(@Nullable String name) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** The usage line ("$0.01 · 12k / 128k tokens"), or null for none. */
+    record Usage(@Nullable String text) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** How much of the context window is used: {@code used} of {@code size} tokens. */
+    record ContextUse(long used, long size) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** The turn's plan (empty: none). */
+    record Plan(List<AcpJson.PlanEntry> entries) implements TranscriptEvent {
+        public Plan {
+            entries = List.copyOf(entries);
+        }
+
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+
+    /** Whether a turn runs. */
+    record Busy(boolean busy) implements TranscriptEvent {
+        @Override
+        public boolean isState() {
+            return true;
+        }
+    }
+}

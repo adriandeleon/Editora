@@ -1,0 +1,177 @@
+# ADE — Agentic Development Environment plan
+
+Status: in progress on the `feat/ade` integration branch, started 2026-12-08. Not in the next release.
+Living copy with diagrams: [Claude Doc](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr). This file is the
+repository's record; when the two differ, update this one in the same pull request as the code.
+
+## Summary
+
+Editora gains a second window profile, the **ADE**: a session-first window where the unit of work is an agent
+session, not a file tab. It is modelled on Claude Code Desktop: a sessions sidebar on the left, the session
+transcript in the centre, and on-demand side panes (diff, plan, tasks, terminal, files, run/test, problems, PR) on
+the right.
+
+The ADE and the IDE are two window kinds in one process over one set of services. Each can run alone, or both
+side by side, and either opens the other on the same project or session. The IDE's AI Agent panel and its agent
+layout stay as they are; the ADE is an alternative UI, not a replacement.
+
+## Goals
+
+1. A dedicated ADE window designed for sessions: no editor tab strip, no tool-window stripes.
+2. Two profiles, linked but independent: IDE only, ADE only, or both, in one JVM sharing settings, LSP, Git, MCP
+   and agent services.
+3. Links both ways: a file, line, hunk or symbol in the ADE opens the IDE there; the IDE's chat opens in the ADE;
+   one session can be shown in both at once.
+4. Every tool the agent uses today (MCP tools, LSP, Git, run/test, terminal, review comments, Local History) is
+   reachable from ADE panes.
+5. Parallel sessions: a worktree per session by default, a status per session (working, waiting on you, done,
+   failed), notifications when one needs attention.
+6. Every agent Editora speaks to: the Editora Agent, the Claude Code CLI agent and external ACP agents.
+
+**Non-goals:** replacing the IDE agent panel; a second editor (the ADE shows read-only files and diffs, editing
+opens the IDE); cloud sessions, remote control, scheduled tasks; a web or Electron UI.
+
+## What we take from Claude Code Desktop
+
+| Idea | ADE plan |
+| --- | --- |
+| Sessions sidebar grouped by project, pin, archive, unread | Take, with a status dot per session |
+| Session = git worktree | Take; default on for Git projects |
+| Transcript with collapsible tool calls and inline permission prompts | Take; reuse the agent panel's cells |
+| Composer with project, model, permission-mode pickers, attachments | Take; agent, model, approval mode, @-mentions |
+| Task list under the message | Take; fed by ACP plan updates |
+| Wrap-up box (recap, one question, buttons) | Take; fits the existing review loop |
+| Side panes (diff, plan, tasks, terminal, preview, files) | Adapt: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR |
+| Split view | Take |
+| Side sessions reporting back | Later; needs agent-to-agent plumbing |
+| PR status, CI watch, Auto-fix | PR pane in M6 through the Forge layer; Auto-fix later |
+| Desktop notifications | Take; plus dock/tray badge and IDE status bar count |
+| Cloud sessions, Remote Control, scheduled tasks | Skip for now |
+
+The deliberate difference: Claude Code Desktop has no editor, so file links leave the app. In Editora every link
+opens the IDE window at that spot.
+
+## What exists today
+
+- UI-free and reused as is: `agent/AcpClient` and transports, `AcpAgentRegistry`, the `harness/` Editora Agent
+  (`EditoraAgent`, tools, `Compaction`, `SecretRedactor`, `ChatStore`), `claudecli/ClaudeCodeAgent`,
+  `ClaudeTranscript`, the `review/` package, Git/diff/terminal/run/forge services.
+- The blocker was `ui/AgentCoordinator` (3,319 lines): it held the live session state and built `AgentPanel`,
+  assuming one session per window. M1 splits it (below).
+- Services are per window today (`LspManager`, `DapManager`, `GitService`, `GitHubService`, run/terminal
+  coordinators, `WindowMcpBridge`); a project is "open" only when it has a window. M2 changes that.
+- **Reopened decision:** on 2026-12-06 `agent-harness-plan.md` listed "a second shell" under *Not taken*. adl
+  reopened it narrowly on 2026-12-08: a session service and per-folder project services only. `MainController`
+  stays one per IDE window, and the agent layout stays as the IDE's own agent-first mode.
+
+## Architecture
+
+```
+IDE window (exists)  <-- linked -->  ADE window (new)
+        \                                /
+         Session service + catalog (new, from AgentCoordinator)
+                        |  agent tools run through
+         Project services (new: one set per folder, ref-counted:
+                           LSP, Git, run/test, terminal, windowless McpBridge)
+                        |
+         App-wide (exists): settings, MCP server + router, agent registry
+```
+
+- **Session service.** `AgentSession` owns the ACP client, a `TranscriptModel`, write rules, permissions and
+  status. A session has any number of views; permission prompts show in each, and the first answer wins.
+- **Project services.** Ref-counted per folder. With no IDE window open, agent tools work through a windowless
+  bridge on disk (Local History snapshot before each write). When an IDE window has the file open,
+  `McpWindowRouter` sends the edit to the buffer as today.
+- **Launch.** `editora` opens the IDE (default). `editora --ade [--project X]` opens the ADE. Setting
+  "Start with": IDE / ADE / Both. Window ▸ Open ADE (Ctrl+Alt+A) in the IDE; "Show IDE window" in the ADE.
+  `--ade` is forwarded through `SingleInstance`. The app quits when the last window of either kind closes. The
+  ADE saves its own state in `ade-state.json`.
+
+## Window design
+
+Three columns: sessions sidebar, transcript (with task list, wrap-up card and composer), one side pane at a time
+(Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual design is in
+[ade-ui-design.md](ade-ui-design.md).
+
+| Pane | Shows | Opens in the IDE as |
+| --- | --- | --- |
+| Diff | Session worktree vs its base, per file, review comments, Keep/Undo per hunk | Diff view, or file at line |
+| Plan | The agent's plan | — |
+| Tasks | Task list history | — |
+| Terminal | Terminal in the session's worktree | Terminal tool window |
+| Files | Read-only tree and viewer | Editor tab |
+| Run / Test | Last run and test results | Run / Test tool windows |
+| Problems | Diagnostics for files the session touched | Problems tool window |
+| PR | Branch, PR, CI checks, review comments | GitHub/GitLab PR view |
+
+## Sessions: data and storage
+
+`SessionRecord` (pure): `id`, `agentId`, `acpSessionId`, `projectFolder`, `worktreeFolder`, `branch`,
+`baseBranch`, `title`, `status` (`IDLE`, `WORKING`, `NEEDS_YOU`, `DONE`, `FAILED`), `model`, `mode`, `pinned`,
+`archived`, `unread`, `createdAt`, `updatedAt`, `lastRecap`, `prNumber`, `forge`.
+
+- `sessions/index.json`: all records, no 40-entry cap; archived ones stay until deleted.
+- `sessions/<id>.jsonl`: transcript events, redacted with `SecretRedactor` before writing.
+- `ade-state.json`: ADE window state.
+- A migration imports `agent-sessions.json`; the old file stays readable for a downgrade.
+- One `AcpClient` per live session; idle sessions release their agent and resume from the log.
+- The IDE panel's Chats list shows the same catalog.
+
+## Milestones
+
+Each milestone lands as one or more PRs against `feat/ade`.
+
+| Milestone | Scope | Exit criteria | State |
+| --- | --- | --- | --- |
+| M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | PR open |
+| M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window in a test | Next |
+| M1c Session catalog | `SessionRecord`, `sessions/index.json`, migration from `agent-sessions.json` | Migration test; Chats list reads the catalog | — |
+| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md) | Designing |
+| M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows | — |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE | A fix-a-bug loop done from the ADE, reviewed in the IDE | — |
+| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Measuring |
+| M6 Ship | PR pane, user guide, `docs/subsystems/ade.md`, ADR superseding "no second shell", translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | — |
+
+Later: Auto-fix on CI failure, side sessions, a browser preview pane, plugin-contributed ADE panes (additive API
+level, gated on `apiVersion`).
+
+## Branches and pull requests
+
+- `feat/ade` was cut from `master` on 2026-12-08. Every milestone branch (`feat/ade-m1-session-service`, …) opens
+  its PR against `feat/ade`, never `master`.
+- `master` is merged into `feat/ade` regularly. `feat/ade` merges into `master` in one PR when the feature is
+  done, after the next release.
+- The usual rules hold on each PR: a regression test per fix, guard tests before push, perf A/B for hot paths.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| M1 breaks the IDE agent panel | No behaviour change in M1; existing tests first; two-view tests |
+| One language server per worktree (jdtls is heavy) | Start on demand, idle shutdown, cap on concurrent heavy servers |
+| Windowless disk edit races a dirty IDE buffer | Router prefers the window showing the file; `ServedText`; file watcher reload |
+| ADE slows IDE startup | ADE classes load only when its window opens; startup A/B per milestone |
+| Long transcripts | Virtualized list; old turns collapse |
+| Two answers to one permission | The session owns the request; first answer wins |
+| Many agent processes | Idle release; cap on live external agents |
+
+## Decisions (adl, 2026-12-08)
+
+1. Reopen "no second shell" narrowly: session service and per-folder project services only.
+2. Name "ADE"; flag `--ade`.
+3. New sessions on a Git project get a worktree on `agent/<name>` by default.
+4. "Start with" defaults to IDE.
+5. With no IDE window, edits go to disk with Local History snapshots first.
+6. Milestone PRs go against `feat/ade`; it merges into `master` after the next release.
+7. The IDE panel's Chats list shows the same session catalog.
+
+## Companion documents
+
+- [ade-ui-design.md](ade-ui-design.md) — visual design of the ADE window (UI Kit tokens, all states).
+- [ade-m2-project-services.md](ade-m2-project-services.md) — M2 design: per-folder services, windowless bridge.
+- [ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md) — language-server memory for parallel worktrees.
+- [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) — Claude Code Desktop, Codex, VS Code Copilot,
+  JetBrains Air compared with this plan.
+- [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
+
+The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.

@@ -136,6 +136,29 @@ final class AgentPermissionCard extends VBox {
         return true;
     }
 
+    /**
+     * Shows it answered in another view of the same chat with {@code optionId} (null: it ended unanswered). The
+     * grace period does not apply: the answer was given where the user saw it.
+     */
+    void settledElsewhere(@Nullable String optionId) {
+        if (answered) {
+            return;
+        }
+        AcpJson.PermissionOption option = null;
+        for (AcpJson.PermissionOption o : request.options()) {
+            if (o.optionId().equals(optionId)) {
+                option = o;
+            }
+        }
+        if (option == null) {
+            cancel();
+            return;
+        }
+        settle(option.kind().startsWith("allow") ? "agent.permission.allowed" : "agent.permission.rejected");
+        answeredKind = option.kind();
+        onAnswer.accept(option.optionId());
+    }
+
     /** Closes it unanswered (the turn ended or was stopped): the agent hears "cancelled". */
     void cancel() {
         if (!answered) {

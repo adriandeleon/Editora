@@ -53,6 +53,8 @@ import com.editora.perf.OffFx;
 import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
 import com.editora.text.EncryptedNames;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional;
@@ -320,6 +322,8 @@ final class AgentCoordinator implements AcpClient.Host {
     });
 
     private @Nullable AgentPanel panel;
+    /** What this window's chat has shown; the panel (and any other view of the chat) draws from it. */
+    private final TranscriptModel transcript = new TranscriptModel();
     /** Non-null while the chat panel is popped out into its own window; the {@link AgentPanel} node moves
      *  between the docked tool window and this stage's scene (a node lives in one scene only). */
     private @Nullable Stage detachedStage;
@@ -361,6 +365,11 @@ final class AgentCoordinator implements AcpClient.Host {
         return panel;
     }
 
+    /** What this window's chat has shown, for another view of it (the ADE window). FX thread. */
+    TranscriptModel transcript() {
+        return transcript;
+    }
+
     /** The chat tool window's content (built lazily; {@code MainController} wraps it in a {@code ToolWindow}). */
     AgentPanel panel() {
         if (panel == null) {
@@ -397,12 +406,13 @@ final class AgentCoordinator implements AcpClient.Host {
             AcpAgentRegistry.AgentDef shown = activeAgent != null
                     ? activeAgent
                     : AcpAgentRegistry.from(host.settings().getAgentClient());
-            panel.setAgentLabel(shown.displayName());
+            transcript.attach(new AgentPanelView(panel, transcript));
+            transcript.add(new TranscriptEvent.AgentLabel(shown.displayName()));
             // The model setting is the Editora Agent's; another agent says its model once its session starts.
             String model =
                     shown == AcpAgentRegistry.AgentDef.EDITORA ? host.settings().getAgentModel() : null;
-            panel.setModelLabel(model == null || model.isBlank() ? null : model);
-            panel.setModeLabel(null);
+            transcript.add(new TranscriptEvent.ModelLabel(model == null || model.isBlank() ? null : model));
+            transcript.add(new TranscriptEvent.ModeLabel(null));
             refreshContextChip();
             applyPanelFont();
         }
@@ -551,21 +561,24 @@ final class AgentCoordinator implements AcpClient.Host {
     void newSession() {
         ifAgent(() -> {
             disposeClient();
-            panel().clearTranscript();
+            transcript.clear();
             host.setStatus(tr("status.agent.newSession"));
         });
     }
 
     /** Shows a turn running or ended in the panel, and has the menu's Stop row follow. */
     private void setTurnBusy(boolean busy) {
-        panel().setBusy(busy);
+        panel(); // the panel shows the turn, built if it was not yet
+        if (!busy) {
+            transcript.cancelPermissions(); // nothing waits for an answer once the turn is over
+        }
+        transcript.add(new TranscriptEvent.Busy(busy));
         host.refreshMenuEnablement();
     }
 
     /** Whether the agent is working on a prompt, for {@code agent.stop}'s row; false before the panel exists. */
     boolean turnRunning() {
-        AgentPanel p = panel;
-        return p != null && p.busy();
+        return panel != null && transcript.busy();
     }
 
     /** Whether the transcript shows an answer to copy, for {@code agent.copyLastAnswer}'s row. */
@@ -638,7 +651,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 .whenComplete((v, err) -> Platform.runLater(() -> {
                     if (err == null) {
                         currentModelId = model.modelId();
-                        panel().setModelLabel(model.name());
+                        transcript.add(new TranscriptEvent.ModelLabel(model.name()));
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -658,7 +671,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 .whenComplete((v, err) -> Platform.runLater(() -> {
                     if (err == null) {
                         currentModeId = mode.id();
-                        panel().setModeLabel(mode.name());
+                        transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -757,13 +770,12 @@ final class AgentCoordinator implements AcpClient.Host {
         // this header would only repeat part of it.
         String context = withContext && !activeAgent().inProcess() ? activeBufferContext() : null;
         String attachedNote = attachedLine(attached);
-        panel().appendUserPrompt(
-                        text,
-                        context == null
-                                ? (attachedNote.isEmpty() ? null : attachedNote.strip())
-                                : context + attachedNote);
-        if (panel().sessionTitle().isEmpty()) {
-            panel().setSessionTitle(sessionLabel(text));
+        transcript.add(new TranscriptEvent.UserPrompt(
+                text,
+                context == null ? (attachedNote.isEmpty() ? null : attachedNote.strip()) : context + attachedNote,
+                false));
+        if (transcript.title().isEmpty()) {
+            transcript.add(new TranscriptEvent.Title(sessionLabel(text)));
         }
         String composed = context == null ? text : context + "\n\n" + text;
         long now = Instant.now().getEpochSecond();
@@ -805,7 +817,7 @@ final class AgentCoordinator implements AcpClient.Host {
                                             folder,
                                             images,
                                             note -> Platform.runLater(() -> {
-                                                panel().appendLine(note);
+                                                transcript.add(new TranscriptEvent.Line(note));
                                                 host.setStatus(note);
                                             })),
                                     mentionExec)
@@ -825,10 +837,10 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                     if (error != null) {
                         String message = String.valueOf(rootCause(error).getMessage());
-                        panel().appendError(message, () -> panel().submit(text, attached));
+                        transcript.add(new TranscriptEvent.Failure(message, () -> panel().submit(text, attached)));
                         host.setStatus(tr("status.agent.failed", message));
                     } else if ("cancelled".equals(stopReason)) {
-                        panel().appendLine(tr("agent.turnCancelled"));
+                        transcript.add(new TranscriptEvent.Line(tr("agent.turnCancelled")));
                     }
                 }));
     }
@@ -1297,15 +1309,15 @@ final class AgentCoordinator implements AcpClient.Host {
         AcpAgentRegistry.AgentDef entryAgent = AcpAgentRegistry.from(entry.agentId());
         if (entryAgent != activeAgent()) {
             activeAgent = entryAgent;
-            panel().setAgentLabel(entryAgent.displayName());
+            transcript.add(new TranscriptEvent.AgentLabel(entryAgent.displayName()));
         }
         Path cwd = Path.of(entry.cwd());
         if (!mayStartIn(cwd.equals(ops.projectRoot()) ? cwd : null)) {
             return;
         }
         disposeClient();
-        panel().clearTranscript();
-        panel().setSessionTitle(entry.label());
+        transcript.clear();
+        transcript.add(new TranscriptEvent.Title(entry.label()));
         setTurnBusy(true);
         replaying = true;
         List<AcpJson.McpServer> tools = ops.editoraTools();
@@ -1474,7 +1486,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 host.setStatus(tr("status.agent.moveUnsaved", String.valueOf(unsaved)));
                 return;
             }
-            String title = panel().sessionTitle();
+            String title = transcript.title();
             String label = title == null || title.isBlank() ? tr("agent.untitledSession") : title;
             placeFor(root, label, place -> confirmMove(root, sid, label, place));
         });
@@ -1512,7 +1524,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 () -> ops.moveChatToWorktree(root, place, () -> {
                     if (sid.equals(sessionId)) {
                         disposeClient(); // the worktree's window reopens it: one agent writes the chat
-                        panel().clearTranscript();
+                        transcript.clear();
                     }
                     // The chat's history now points at the worktree: that window's resume finds it there.
                     ops.rememberSession(
@@ -1727,7 +1739,7 @@ final class AgentCoordinator implements AcpClient.Host {
             }
             ops.renameSession(entry.sessionId(), title);
             if (entry.sessionId().equals(sessionId)) {
-                panel().setSessionTitle(title);
+                transcript.add(new TranscriptEvent.Title(title));
             }
         });
     }
@@ -1750,7 +1762,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 () -> {
                     if (entry.sessionId().equals(sessionId)) {
                         disposeClient();
-                        panel().clearTranscript();
+                        transcript.clear();
                     }
                     ops.forgetSession(entry.sessionId());
                     com.editora.claudecli.ClaudeTranscript transcripts =
@@ -1789,9 +1801,9 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Pushes the current agent/model/mode display state to the panel header (after a fresh session starts). */
     private void refreshPanelHeader() {
         refreshChats();
-        panel().setAgentLabel(activeAgent().displayName());
-        panel().setModelLabel(modelDisplayName(models, currentModelId));
-        panel().setModeLabel(modeDisplayName(modes, currentModeId));
+        transcript.add(new TranscriptEvent.AgentLabel(activeAgent().displayName()));
+        transcript.add(new TranscriptEvent.ModelLabel(modelDisplayName(models, currentModelId)));
+        transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, currentModeId)));
     }
 
     /** The runtime-current agent client, lazily initialized from the persisted default on first use. */
@@ -1897,8 +1909,8 @@ final class AgentCoordinator implements AcpClient.Host {
         host.requestSave(); // coalesced off-thread save — the frequent-path convention (mirrors other coordinators)
         activeAgent = def;
         disposeClient();
-        panel().clearTranscript();
-        panel().setAgentLabel(def.displayName());
+        transcript.clear();
+        transcript.add(new TranscriptEvent.AgentLabel(def.displayName()));
         host.setStatus(tr("status.agent.switched", def.displayName()));
     }
 
@@ -1953,7 +1965,7 @@ final class AgentCoordinator implements AcpClient.Host {
         disposeClient();
         String message = tr("status.agent.projectChanged");
         if (panel != null) {
-            panel.appendLine(message);
+            transcript.add(new TranscriptEvent.Line(message));
         }
         host.setStatus(message);
     }
@@ -2011,12 +2023,13 @@ final class AgentCoordinator implements AcpClient.Host {
     private void showTurnSummary(AgentChangeSets.Turn turn) {
         AgentChangeSets changes = ops.agentChanges();
         Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
-        AgentTurnSummary summary = panel().appendTurnSummary(
-                        turn.fileCount(),
+        long summary = transcript.turnSummary(
+                turn.fileCount(),
+                new TranscriptEvent.TurnActions(
                         turnAction(changes, turn, ops::keepTurn, gone),
                         turnAction(changes, turn, ops::reviewTurn, gone),
-                        turnAction(changes, turn, ops::revertTurn, gone))
-                .withSaveAll(turnAction(changes, turn, ops::saveTurn, gone));
+                        turnAction(changes, turn, ops::revertTurn, gone),
+                        turnAction(changes, turn, ops::saveTurn, gone)));
         Map<Path, String> open = new java.util.HashMap<>();
         for (Path file : turn.before().keySet()) {
             EditorBuffer b = openBuffer(file);
@@ -2027,7 +2040,11 @@ final class AgentCoordinator implements AcpClient.Host {
         OffFx.then(SUMMARY_SITE, () -> fileChanges(turn.before(), open), answer -> {
             List<AgentTurnSummary.FileChange> files = answer.value();
             if (files != null) {
-                summary.setFiles(files);
+                transcript.turnFiles(
+                        summary,
+                        files.stream()
+                                .map(c -> new TranscriptEvent.FileChange(c.file(), c.created(), c.added(), c.removed()))
+                                .toList());
             }
         });
     }
@@ -2762,9 +2779,9 @@ final class AgentCoordinator implements AcpClient.Host {
 
     private void flushText(AcpJson.@Nullable UpdateKind kind, StringBuilder text) {
         if (kind == AcpJson.UpdateKind.AGENT_THOUGHT) {
-            panel().appendThought(text.toString());
+            transcript.add(new TranscriptEvent.Thought(text.toString()));
         } else {
-            panel().appendChunk(text.toString());
+            transcript.add(new TranscriptEvent.AgentText(text.toString()));
         }
     }
 
@@ -2772,8 +2789,8 @@ final class AgentCoordinator implements AcpClient.Host {
     public void onUsage(String updatedSessionId, AcpJson.Usage usage) {
         post((Runnable) () -> {
             if (Objects.equals(sessionId, updatedSessionId)) {
-                panel().setUsage(usageText(usage));
-                panel().setContextUse(usage.used(), usage.size());
+                transcript.add(new TranscriptEvent.Usage(usageText(usage)));
+                transcript.add(new TranscriptEvent.ContextUse(usage.used(), usage.size()));
             }
         });
     }
@@ -2834,12 +2851,12 @@ final class AgentCoordinator implements AcpClient.Host {
 
     private void applyUpdate(AcpJson.Update update) {
         switch (update.kind()) {
-            case AGENT_MESSAGE -> panel().appendChunk(update.text());
+            case AGENT_MESSAGE -> transcript.add(new TranscriptEvent.AgentText(update.text()));
             case TOOL_CALL -> {
                 if (update.toolCall() != null) {
-                    panel().toolCall(update.toolCall());
+                    transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
                     String step = update.toolCall().title();
-                    if (step != null && !step.isBlank() && panel().busy()) {
+                    if (step != null && !step.isBlank() && transcript.busy()) {
                         ops.agentActivity(
                                 tr(
                                         "statusbar.agent.step",
@@ -2847,29 +2864,30 @@ final class AgentCoordinator implements AcpClient.Host {
                                 false);
                     }
                 } else {
-                    panel().appendToolLine(update.text()); // an agent that names no call id gets a plain line
+                    transcript.add(new TranscriptEvent.ToolLine(
+                            update.text())); // an agent that names no call id gets a plain line
                 }
             }
             case TOOL_CALL_UPDATE -> {
                 if (update.toolCall() != null) {
-                    panel().toolCall(update.toolCall());
+                    transcript.add(new TranscriptEvent.ToolCall(update.toolCall()));
                 } else if ("failed".equals(update.text())) {
-                    panel().appendLine("⚙ ✗ " + tr("agent.toolFailed"));
+                    transcript.add(new TranscriptEvent.Line("⚙ ✗ " + tr("agent.toolFailed")));
                 }
             }
-            case AGENT_THOUGHT -> panel().appendThought(update.text());
+            case AGENT_THOUGHT -> transcript.add(new TranscriptEvent.Thought(update.text()));
             case USER_MESSAGE -> {
                 // Only a chat being reopened replays prompts; an agent that echoes the one just sent is not shown
                 // twice.
                 if (replaying && !update.text().isBlank()) {
-                    panel().appendUserPrompt(update.text(), null);
-                    panel().rememberPrompt(update.text()); // Up recalls a reopened chat's prompts too
+                    // Up recalls a reopened chat's prompts too.
+                    transcript.add(new TranscriptEvent.UserPrompt(update.text(), null, true));
                 }
             }
-            case PLAN -> panel().setPlan(update.planEntries());
+            case PLAN -> transcript.add(new TranscriptEvent.Plan(update.planEntries()));
             case MODE_CHANGED -> {
                 currentModeId = update.text();
-                panel().setModeLabel(modeDisplayName(modes, update.text()));
+                transcript.add(new TranscriptEvent.ModeLabel(modeDisplayName(modes, update.text())));
             }
             case OTHER -> {
                 // unknown updates are ignored (forward-compatible)
@@ -2894,7 +2912,7 @@ final class AgentCoordinator implements AcpClient.Host {
             }
             if (panel != null) {
                 setTurnBusy(false);
-                panel.appendLine(tr("agent.exited", code));
+                transcript.add(new TranscriptEvent.Line(tr("agent.exited", code)));
             }
         });
     }
@@ -3169,12 +3187,13 @@ final class AgentCoordinator implements AcpClient.Host {
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
             ops.openToolWindow(false); // make sure the user sees what the request belongs to
-            panel().askPermission(request, answer -> {
+            panel(); // the request is asked where the chat shows, built if it was not yet
+            transcript.askPermission(request, answer -> {
                 f.complete(answer);
-                if (panel().busy()) {
+                if (transcript.busy()) {
                     ops.agentActivity(tr("statusbar.agent.working"), false);
                 }
-                if (!panel().permissionPending()) {
+                if (transcript.pendingPermissions() == 0) {
                     host.setStatus(null); // "answer in the AI Agent panel" is answered (AGENTUI-11)
                 }
             });
@@ -3303,11 +3322,12 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         if (panel != null) {
             setTurnBusy(false);
-            panel.setModelLabel(null);
-            panel.setModeLabel(null);
-            panel.setUsage(null);
-            panel.setAgentLabel(activeAgent().displayName()); // keep showing which agent is selected
-            panel.clearPlan();
+            transcript.add(new TranscriptEvent.ModelLabel(null));
+            transcript.add(new TranscriptEvent.ModeLabel(null));
+            transcript.add(new TranscriptEvent.Usage(null));
+            // Keep showing which agent is selected.
+            transcript.add(new TranscriptEvent.AgentLabel(activeAgent().displayName()));
+            transcript.add(new TranscriptEvent.Plan(List.of()));
         }
     }
 
