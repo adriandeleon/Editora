@@ -682,6 +682,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Run Tests with Coverage shows the new report when Test Results is off or busy.**
 - **Coverage on a remote project no longer looks for reports on every tab switch and refocus**, and one look reads at
   most 256 MB of reports; a file that is no report is told apart from its first few KB.
+- **Add Starters makes Lombok work on JDK 23 and later.** Adding an annotation-processor starter (Lombok, the
+  configuration processor) to a Maven build now also lists it in the compiler plugin's `annotationProcessorPaths`, as
+  Initializr's own pom does, with the processors already in the build kept; javac no longer runs processors found only
+  on the class path.
+- **The starter picker puts the starter named like your search first.** Searching "h2" led with OAuth2 Client, and
+  Enter took it; it now leads with H2 Database.
 - **Add Starters or a second New Spring Boot Project while Initializr is still being read now waits for it** instead of
   doing nothing. What an Initializr offers is read again after an hour.
 - **Spring Boot added to a build is taken up when the build is saved**: its configuration files go to the Spring Boot
