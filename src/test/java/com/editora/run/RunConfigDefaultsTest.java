@@ -275,4 +275,18 @@ class RunConfigDefaultsTest {
         assertEquals("python", python.type());
         assertEquals("", python.workingDir(), "a script's folder is its own default");
     }
+
+    @Test
+    void aSpringBootAppConfigurationIsNamedAfterItsApplicationClass() {
+        RunConfiguration app = RunConfigDefaults.springBootApp("shop.ShopApplication", List.of());
+        assertEquals("ShopApplication", app.name());
+        assertEquals("spring-boot", app.type());
+        assertEquals("shop.ShopApplication", app.mainClass());
+        assertEquals("", app.target(), "no profile: the default one");
+        assertTrue(app.liveData());
+        assertEquals(
+                "ShopApplication (2)",
+                RunConfigDefaults.springBootApp("shop.ShopApplication", List.of("ShopApplication"))
+                        .name());
+    }
 }

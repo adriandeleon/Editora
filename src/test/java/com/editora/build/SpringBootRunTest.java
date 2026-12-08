@@ -82,4 +82,64 @@ class SpringBootRunTest {
                 "a version catalog's accessor");
         assertFalse(SpringBootRun.mentionsActuator("implementation(libs.spring.boot.starter.web)"));
     }
+
+    @Test
+    void theActuatorIsAddedToAGradleBuildsTopLevelDependencies() {
+        String kts = "plugins {\n    java\n}\n\ndependencies {\n"
+                + "    implementation(\"org.springframework.boot:spring-boot-starter-web\")\n}\n";
+        assertEquals(
+                "plugins {\n    java\n}\n\ndependencies {\n"
+                        + "    implementation(\"org.springframework.boot:spring-boot-starter-actuator\")\n"
+                        + "    implementation(\"org.springframework.boot:spring-boot-starter-web\")\n}\n",
+                SpringBootRun.withActuator("build.gradle.kts", kts));
+        String groovy = "buildscript {\n  dependencies {\n  }\n}\ndependencies {\n\timplementation 'x:y'\n}\n";
+        assertEquals(
+                "buildscript {\n  dependencies {\n  }\n}\ndependencies {\n"
+                        + "\timplementation 'org.springframework.boot:spring-boot-starter-actuator'\n"
+                        + "\timplementation 'x:y'\n}\n",
+                SpringBootRun.withActuator("build.gradle", groovy),
+                "the top-level block, not buildscript's");
+        assertNull(SpringBootRun.withActuator("build.gradle", "plugins { id 'java' }\n"), "no block to add it to");
+        assertNull(SpringBootRun.withActuator("build.gradle.kts", kts.replace("web", "actuator")), "already there");
+        assertEquals(
+                "implementation 'org.springframework.boot:spring-boot-starter-actuator'",
+                SpringBootRun.actuatorLine("build.gradle"));
+    }
+
+    @Test
+    void theBuildFileIsTheProjectsOwn(@TempDir Path project) throws Exception {
+        assertNull(SpringBootRun.buildFile(project));
+        Files.writeString(project.resolve("build.gradle"), "");
+        assertEquals(project.resolve("build.gradle"), SpringBootRun.buildFile(project));
+        Files.writeString(project.resolve("pom.xml"), "");
+        assertEquals(project.resolve("pom.xml"), SpringBootRun.buildFile(project));
+    }
+
+    @Test
+    void theApplicationClassIsTheAnnotatedMainInTheProjectOrAModule(@TempDir Path dir) throws Exception {
+        Path project = Files.createDirectories(dir.resolve("shop"));
+        assertNull(SpringBootRun.application(project));
+        Path src = Files.createDirectories(project.resolve("app/src/main/java/shop"));
+        Files.writeString(
+                src.resolve("Tool.java"),
+                "package shop;\npublic class Tool {\n    public static void main(String[] a) {}\n}\n");
+        Files.writeString(src.resolve("Annotated.java"), "package shop;\n@SpringBootApplication\nclass Annotated {}\n");
+        assertNull(SpringBootRun.application(project), "a main, or the annotation, alone is not one");
+        Files.writeString(
+                src.resolve("ShopApplication.java"),
+                "package shop;\n@org.springframework.boot.autoconfigure.SpringBootApplication\n"
+                        + "public class ShopApplication {\n    public static void main(String[] a) {}\n}\n");
+        SpringBootRun.Application app = SpringBootRun.application(project);
+        assertEquals("shop.ShopApplication", app == null ? null : app.fqn(), "found in a module");
+        assertNull(SpringBootRun.application(null));
+        assertFalse(SpringBootRun.isApplication("@SpringBootApplicationLike class A {}"));
+    }
+
+    @Test
+    void aPickedProfileIsAddedOrTakenOut() {
+        assertEquals("dev", SpringBootRun.toggleProfile("", "dev"));
+        assertEquals("dev,local", SpringBootRun.toggleProfile("dev", "local"));
+        assertEquals("local", SpringBootRun.toggleProfile("dev, local", "dev"));
+        assertEquals("prod", SpringBootRun.toggleProfile(null, "prod"));
+    }
 }

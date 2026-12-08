@@ -24,6 +24,7 @@ import com.editora.build.BuildTool;
 import com.editora.build.GradleApplication;
 import com.editora.build.GradleDebugInit;
 import com.editora.build.SpringBoot;
+import com.editora.build.SpringBootRun;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
@@ -38,6 +39,7 @@ import com.editora.perf.OffFx;
 import com.editora.process.BlockingTasks;
 import com.editora.process.ExecTargets;
 import com.editora.run.MainMethodScanner;
+import com.editora.run.RunConfigDefaults;
 import com.editora.run.RunConfigToolbar;
 import com.editora.run.ScriptRunCommand;
 import com.editora.test.TestDebug;
@@ -646,9 +648,7 @@ final class RunConfigurationCoordinator {
 
     /** Whether a Java file's text is a Spring Boot application's: annotated {@code @SpringBootApplication}. Pure. */
     static boolean springBootMain(@Nullable String text) {
-        return text != null
-                && text.matches(
-                        "(?s).*@(?:org\\.springframework\\.boot\\.autoconfigure\\.)?SpringBootApplication\\b.*");
+        return SpringBootRun.isApplication(text);
     }
 
     private void saveJavaRunConfig(EditorBuffer b, String fqn) {
@@ -685,6 +685,124 @@ final class RunConfigurationCoordinator {
             refreshRunConfigs();
             host.setStatus(tr("status.run.configSaved", name.strip()));
         });
+    }
+
+    /**
+     * A Spring Boot project that opens with no run configurations at all is given one for its application class, as
+     * IntelliJ gives one, so the run toolbar has something to run. Made once per project ({@code
+     * springBootRunConfigMade}): one the user removed is not made again. Not for a project that shares configurations
+     * of its own ({@code .editora/run-configurations.json}): an import brings those. Its build files and sources are
+     * read off the FX thread.
+     */
+    void makeSpringBootConfigIfNone() {
+        Path root = host.windowProjectRoot();
+        if (root == null
+                || host.config().getWorkspaceState().isSpringBootRunConfigMade()
+                || !host.config().getWorkspaceState().getRunConfigurations().isEmpty()) {
+            return;
+        }
+        findSpringBootApp(root, true, app -> {
+            if (app != null
+                    && host.config().getWorkspaceState().getRunConfigurations().isEmpty()) {
+                addSpringBootConfig(app);
+                host.setStatus(tr("status.run.springBootConfigMade", app.name()));
+            }
+        });
+    }
+
+    /**
+     * Adds a Spring Boot app configuration for this project's application class, selected, and hands it to {@code
+     * then} (FX thread); null, after saying why, when the project has no application class. The class is looked for
+     * off the FX thread. For a caller that offers to make one (the Running app tab's Create &amp; Run).
+     */
+    void createSpringBootConfig(Consumer<@Nullable RunConfiguration> then) {
+        Path root = host.windowProjectRoot();
+        if (root == null) {
+            host.setStatus(tr("status.run.configsNeedProjectWindow"));
+            then.accept(null);
+            return;
+        }
+        findSpringBootApp(root, false, app -> {
+            if (app == null) {
+                host.setStatus(tr("status.run.springBootNoApplication"));
+            }
+            then.accept(app == null ? null : addSpringBootConfig(app));
+        });
+    }
+
+    /**
+     * Runs this project's Spring Boot app with {@code run}: its first Spring Boot configuration, else one made for its
+     * application class (none, after saying why, when it has no application class). The Running app tab's Run Spring
+     * Boot App: it never adds a second configuration for an app that has one.
+     */
+    void runSpringBootApp(Consumer<RunConfiguration> run) {
+        for (RunConfiguration c : savedConfigs()) {
+            if (com.editora.run.ScriptRunCommand.SPRING_BOOT.equals(c.type())) {
+                run.accept(c);
+                return;
+            }
+        }
+        createSpringBootConfig(cfg -> {
+            if (cfg != null) {
+                run.accept(cfg);
+            }
+        });
+    }
+
+    /** Where a project's application class is looked for: a thread of its own (a seam: a test may look in place). */
+    Executor springBootLooks = BlockingTasks.named("spring-boot-run-config");
+
+    /**
+     * Looks for {@code root}'s Spring Boot application class off the FX thread, and hands {@code then} on it a
+     * configuration for it (not yet added), or null when there is none or the window moved to another project
+     * meanwhile. {@code unshared}: none either when the project has a shared configurations file.
+     */
+    private void findSpringBootApp(Path root, boolean unshared, Consumer<@Nullable RunConfiguration> then) {
+        if (!ExecTargets.runsHere(root) || root.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+            then.accept(null); // a remote project's files are not walked for this
+            return;
+        }
+        springBootLooks.execute(() -> {
+            SpringBootRun.Application app = null;
+            try {
+                boolean boot = SpringBoot.inSpringBootProject(root.resolve("pom.xml"))
+                        || SpringBoot.modulesUseSpringBoot(root);
+                boolean shared = unshared && Files.exists(SharedRunConfigs.fileFor(root));
+                app = boot && !shared ? SpringBootRun.application(root) : null;
+            } catch (RuntimeException e) {
+                // unreadable: no configuration
+            }
+            String fqn = app == null ? null : app.fqn();
+            Platform.runLater(() -> then.accept(
+                    fqn == null || !root.equals(host.windowProjectRoot())
+                            ? null
+                            : RunConfigDefaults.springBootApp(
+                                    fqn,
+                                    host.config().getWorkspaceState().getRunConfigurations().stream()
+                                            .map(RunConfiguration::name)
+                                            .toList())));
+        });
+    }
+
+    /** Adds {@code made} to this window's configurations, selected, and saves. */
+    private RunConfiguration addSpringBootConfig(RunConfiguration made) {
+        List<RunConfiguration> list =
+                new ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
+        list.add(made);
+        host.config().getWorkspaceState().setRunConfigurations(list);
+        host.config().getWorkspaceState().setSelectedRunConfig(made.name());
+        host.config().getWorkspaceState().setSpringBootRunConfigMade(true);
+        host.config().save();
+        refreshRunConfigs();
+        if (host.runConfigCombo() != null) { // the new one selected, not the one shown before
+            for (RunConfiguration c : host.runConfigCombo().getItems()) {
+                if (c != EDIT_CONFIGS_ROW && c.name().equals(made.name())) {
+                    host.runConfigCombo().setValue(c);
+                    break;
+                }
+            }
+        }
+        return made;
     }
 
     /**

@@ -865,8 +865,10 @@ project needs its dependencies in `~/.m2`: build it once (`mvn -f samples/spring
 the server resolve them on its first start.
 
 - `samples/spring-boot/src/main/resources/application.properties` — type `server.` for key completion; hover a key
-  for its type, default and description. Three lines are reported: an unknown key (`server.greeting-banner`), a
-  value of the wrong type (`server.port=eighty`) and the duplicate `server.port`.
+  for its type, default and description. It is valid, so the app runs.
+- `samples/spring-boot/src/main/resources/application-broken.properties` — the checks, in a profile that is never
+  active (active, the app would exit at startup). Three lines are reported: an unknown key
+  (`server.greeting-banner`), a value of the wrong type (`server.port=eighty`) and the duplicate `server.port`.
 - `samples/spring-boot/src/main/resources/application-dev.yml` — the same in YAML, for the `dev` profile:
   `spring.application.title` is reported as unknown.
 - `samples/spring-boot/pom.xml` + `samples/spring-boot/src/main/java/com/example/greeting/GreetingApplication.java`

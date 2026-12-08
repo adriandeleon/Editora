@@ -150,6 +150,171 @@ public final class SpringBootRun {
     private static final java.util.regex.Pattern CATALOG_ACTUATOR = java.util.regex.Pattern.compile(
             "\\b\\w+\\.(?:[\\w.]*\\.)?(?:starter\\.actuator|starterActuator|actuator)\\b");
 
+    /** The actuator starter, as a build names it. */
+    public static final String ACTUATOR = "org.springframework.boot:spring-boot-starter-actuator";
+
+    /**
+     * The build file of {@code project} itself (a module's own, not its parent's) that the actuator is added to:
+     * {@code pom.xml}, else {@code build.gradle.kts}, else {@code build.gradle}; null when it has none. Reads the
+     * folder: off the FX thread.
+     */
+    public static @Nullable Path buildFile(Path project) {
+        for (String name : List.of("pom.xml", "build.gradle.kts", "build.gradle")) {
+            Path build = project.resolve(name);
+            if (Files.isRegularFile(build)) {
+                return build;
+            }
+        }
+        return null;
+    }
+
+    /** The line that adds the actuator to the build file named {@code fileName}, as its dependencies list it. Pure. */
+    public static String actuatorLine(String fileName) {
+        if (fileName.equals("pom.xml")) {
+            return "<dependency><groupId>org.springframework.boot</groupId>"
+                    + "<artifactId>spring-boot-starter-actuator</artifactId></dependency>";
+        }
+        return fileName.endsWith(".kts") ? "implementation(\"" + ACTUATOR + "\")" : "implementation '" + ACTUATOR + "'";
+    }
+
+    /** A Gradle build's top-level {@code dependencies {} block's first line, at column 0. */
+    private static final Pattern GRADLE_DEPENDENCIES = Pattern.compile("(?m)^dependencies\\s*\\{[ \\t]*\\R");
+
+    /**
+     * The build file's text (named {@code fileName}) with the actuator starter added to its dependencies, or null when
+     * it has it already or there is no place to add it (a Gradle build with no top-level {@code dependencies} block).
+     * Pure.
+     */
+    public static @Nullable String withActuator(String fileName, String text) {
+        if (mentionsActuator(text)) {
+            return null;
+        }
+        if (fileName.equals("pom.xml")) {
+            String out = com.editora.maven.PomEdits.addDependency(
+                    text, "org.springframework.boot", "spring-boot-starter-actuator");
+            return out.equals(text) ? null : out;
+        }
+        Matcher m = GRADLE_DEPENDENCIES.matcher(text);
+        if (!m.find()) {
+            return null;
+        }
+        Matcher next = Pattern.compile("[ \\t]+").matcher(text);
+        String indent = next.region(m.end(), text.length()).lookingAt() ? next.group() : "    ";
+        return text.substring(0, m.end()) + indent + actuatorLine(fileName) + "\n" + text.substring(m.end());
+    }
+
+    /** A Spring Boot project's application class: its fully qualified name, and the file that declares it. */
+    public record Application(String fqn, Path file) {}
+
+    /** How many source files {@link #application} reads at most: a big tree is not read whole. */
+    static final int MAX_SOURCES = 2000;
+
+    /** A source file larger than this is not read: an application class is a small file. */
+    static final long MAX_SOURCE_BYTES = 256 * 1024;
+
+    /**
+     * Whether a Java file's text is a Spring Boot application's: annotated {@code @SpringBootApplication}, by its
+     * simple or its full name. Pure.
+     */
+    public static boolean isApplication(@Nullable String javaText) {
+        return javaText != null && APPLICATION.matcher(javaText).find();
+    }
+
+    private static final Pattern APPLICATION =
+            Pattern.compile("@(?:org\\.springframework\\.boot\\.autoconfigure\\.)?SpringBootApplication\\b");
+
+    /**
+     * The application class of the Spring Boot project at {@code project}: the class with a {@code main} that is
+     * annotated {@code @SpringBootApplication}, in its {@code src/main/java} or a module's (one or two folders down),
+     * the shallowest file first. Null when there is none. Reads files: off the FX thread.
+     */
+    public static @Nullable Application application(@Nullable Path project) {
+        if (project == null || !Files.isDirectory(project)) {
+            return null;
+        }
+        List<Path> sources = new ArrayList<>();
+        for (Path dir : sourceFolders(project)) {
+            try (Stream<Path> walk = Files.walk(dir)) {
+                walk.filter(f -> f.toString().endsWith(".java") && Files.isRegularFile(f))
+                        .limit(MAX_SOURCES)
+                        .forEach(sources::add);
+            } catch (IOException | RuntimeException e) {
+                // unreadable: nothing from it
+            }
+        }
+        sources.sort(java.util.Comparator.<Path>comparingInt(Path::getNameCount).thenComparing(Path::toString));
+        for (Path file : sources.subList(0, Math.min(sources.size(), MAX_SOURCES))) {
+            String text = readSmall(file);
+            if (isApplication(text)) {
+                List<com.editora.run.MainMethodScanner.MainMethod> mains = com.editora.run.MainMethodScanner.scan(text);
+                if (!mains.isEmpty()) {
+                    return new Application(mains.get(0).fqn(), file);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** {@code src/main/java} of {@code project} and of the modules one and two folders below it. */
+    private static List<Path> sourceFolders(Path project) {
+        List<Path> out = new ArrayList<>();
+        List<Path> level = List.of(project);
+        for (int depth = 0; depth < 3 && !level.isEmpty(); depth++) {
+            List<Path> next = new ArrayList<>();
+            for (Path dir : level) {
+                Path src = dir.resolve("src/main/java");
+                if (Files.isDirectory(src)) {
+                    out.add(src);
+                }
+                if (depth < 2) {
+                    next.addAll(children(dir));
+                }
+            }
+            level = next;
+        }
+        return out;
+    }
+
+    /** The folders in {@code dir} a module can be in: not hidden, not build output or sources. */
+    private static List<Path> children(Path dir) {
+        try (Stream<Path> list = Files.list(dir)) {
+            return list.filter(Files::isDirectory)
+                    .filter(d -> {
+                        Path name = d.getFileName();
+                        String n = name == null ? "" : name.toString();
+                        return !n.startsWith(".") && !NOT_MODULES.contains(n);
+                    })
+                    .sorted()
+                    .limit(200)
+                    .toList();
+        } catch (IOException | RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    private static final java.util.Set<String> NOT_MODULES =
+            java.util.Set.of("src", "target", "build", "out", "bin", "node_modules", "gradle");
+
+    private static String readSmall(Path file) {
+        try {
+            return Files.size(file) > MAX_SOURCE_BYTES ? "" : Files.readString(file);
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
+    }
+
+    /**
+     * {@code typed} (profiles, comma- or space-separated, as in a configuration's Profiles field) with {@code profile}
+     * added at its end, or taken out when it is there already: what picking a suggested profile does. Pure.
+     */
+    public static String toggleProfile(@Nullable String typed, String profile) {
+        List<String> names = profileNames(typed);
+        if (!names.remove(profile)) {
+            names.add(profile);
+        }
+        return String.join(",", names);
+    }
+
     private static String read(Path file) {
         try {
             return Files.readString(file);

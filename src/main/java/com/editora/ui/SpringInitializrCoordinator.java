@@ -17,9 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -35,8 +33,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -70,9 +66,9 @@ final class SpringInitializrCoordinator {
 
     /** Window hooks beyond {@link CoordinatorHost}. */
     interface Ops {
-        /** Where the wizard starts when no folder was named. */
+        /** The window's project root, or null: a new project goes beside it, never inside it. */
         @Nullable
-        Path defaultParentDir();
+        Path projectRoot();
 
         KeymapManager keymap();
 
@@ -129,8 +125,7 @@ final class SpringInitializrCoordinator {
 
     /** Opens the wizard, generating into {@code parentDir} (a folder's New menu) or the default folder. */
     void newProject(@Nullable Path parentDir) {
-        Path base = parentDir != null ? parentDir : ops.defaultParentDir();
-        Path start = base != null ? base : Path.of(System.getProperty("user.home", "."));
+        Path start = parentDir != null ? parentDir : defaultLocation(ops.projectRoot(), userHome());
         String url = host.settings().getSpringInitializrUrl();
         withMetadata(url, m -> showForm(m, url, start));
     }
@@ -184,6 +179,44 @@ final class SpringInitializrCoordinator {
         });
     }
 
+    private static Path userHome() {
+        return Path.of(System.getProperty("user.home", "."));
+    }
+
+    /**
+     * Where a new project goes when no folder was named: beside the window's project (its parent folder), never
+     * inside it (the file open there used to be the default, which put the project in {@code src/main/resources});
+     * {@code home} without a project.
+     */
+    static Path defaultLocation(@Nullable Path projectRoot, Path home) {
+        Path parent = projectRoot == null ? null : projectRoot.toAbsolutePath().getParent();
+        return parent != null ? parent : home;
+    }
+
+    /** The files that make a folder a project's: a build file or a Git repository. */
+    private static final List<String> PROJECT_MARKERS =
+            List.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", ".git");
+
+    /**
+     * The project {@code folder} is in (itself or the nearest folder above with a build file or {@code .git}), or
+     * null. The user's home and the folders above it are not looked at: a home kept in Git is not a project.
+     * Blocking (reads the disk).
+     */
+    static @Nullable Path enclosingProject(Path folder, @Nullable Path home) {
+        Path stop = home == null ? null : home.toAbsolutePath().normalize();
+        for (Path p = folder.toAbsolutePath().normalize(); p != null; p = p.getParent()) {
+            if (stop != null && stop.startsWith(p)) {
+                return null;
+            }
+            for (String marker : PROJECT_MARKERS) {
+                if (Files.exists(p.resolve(marker))) {
+                    return p;
+                }
+            }
+        }
+        return null;
+    }
+
     /** How an Initializr is named to the user: its host ({@code start.spring.io}), with a port when it has one. */
     static String hostOf(String url) {
         try {
@@ -226,19 +259,24 @@ final class SpringInitializrCoordinator {
         final ComboBox<SpringInitializr.Option> language;
         final ComboBox<SpringInitializr.Option> packaging;
         final ComboBox<SpringInitializr.Option> config;
-        final TextField search = new TextField();
-        final ListView<SpringInitializr.Starter> starters = new ListView<>();
-        final Set<String> chosen = new LinkedHashSet<>();
-        final Label chosenLabel = new Label();
+        final SpringStarterPicker picker;
+        final TextField search;
+        final ListView<SpringStarterPicker.Row> starters;
+        final Set<String> chosen;
         final Label target = new Label();
+        /** Warns that the folder chosen is inside another project; the project can still be made there. */
+        final Label nested = new Label();
+
+        final Button browse = new Button(tr("dialog.mavenProject.browse"));
         final BooleanProperty valid = new SimpleBooleanProperty(false);
         /** The Initializr the form was read from, which makes the project too. */
         final String url;
 
         final SpringInitializr.Metadata metadata;
 
+        /** Create: downloads the project, the form staying open until it is there or the reason is shown. */
         @Nullable
-        Runnable accept;
+        Consumer<OverlayInput.Submission> submit;
 
         Form(KeymapManager keymap, SpringInitializr.Metadata m, String url) {
             this.url = url;
@@ -253,7 +291,10 @@ final class SpringInitializrCoordinator {
             language = combo(m.languages());
             packaging = combo(m.packagings());
             config = combo(m.configFormats());
-            TextInputKeymap.install(search, keymap);
+            picker = new SpringStarterPicker(keymap, m.starters());
+            search = picker.search;
+            starters = picker.list;
+            chosen = picker.chosen;
         }
 
         private static TextField field(KeymapManager keymap) {
@@ -309,8 +350,7 @@ final class SpringInitializrCoordinator {
             }
         };
 
-        Button browse = new Button(tr("dialog.mavenProject.browse"));
-        browse.setFocusTraversable(false);
+        Button browse = f.browse;
         browse.setOnAction(e -> {
             DirectoryChooser chooser = new DirectoryChooser();
             chooser.setTitle(tr("dialog.mavenProject.locationTitle"));
@@ -348,43 +388,44 @@ final class SpringInitializrCoordinator {
             GridPane.setHgrow(t, Priority.ALWAYS);
         }
 
-        // The starters: a search over name, id, group and description; Space (or the box) picks one.
-        f.search.setPromptText(tr("dialog.springInitializr.search"));
-        f.starters.setPrefHeight(UiZoom.px(220));
-        f.starters.setCellFactory(v -> new StarterCell(f.chosen, Set.of(), () -> updateChosen(f)));
-        f.starters.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            SpringInitializr.Starter s = f.starters.getSelectionModel().getSelectedItem();
-            if (e.getCode() == KeyCode.SPACE && s != null) {
-                toggle(f, s.id());
-                f.starters.refresh();
-                e.consume();
-            }
-        });
-        Runnable filter = () -> filterStarters(f, m);
-        f.search.textProperty().addListener((o, a, b) -> filter.run());
-        f.boot.valueProperty().addListener((o, a, b) -> {
-            // A starter that does not work with the Boot version chosen is neither listed nor sent.
-            f.chosen.removeIf(
-                    id -> m.starters().stream().anyMatch(s -> s.id().equals(id) && !s.worksWith(f.id(f.boot))));
-            filter.run();
-            updateChosen(f);
-        });
-        filter.run();
-        f.chosenLabel.setWrapText(true);
-        f.chosenLabel.getStyleClass().add("settings-hint");
-        updateChosen(f);
+        // The starters: a starter that does not work with the Boot version chosen is neither listed nor sent.
+        Runnable bootChanged = () -> {
+            SpringInitializr.Option b = f.boot.getValue();
+            f.picker.bootChanged(f.id(f.boot), b == null ? "" : b.name());
+        };
+        f.boot.valueProperty().addListener((o, a, b) -> bootChanged.run());
+        bootChanged.run();
 
         Label privacy = new Label(tr("dialog.springInitializr.privacy", hostOf(url)));
         privacy.getStyleClass().add("settings-hint");
         privacy.setWrapText(true);
         f.target.getStyleClass().add("settings-hint");
         f.target.setWrapText(true);
+        f.nested.getStyleClass().addAll("settings-hint", "spring-initializr-nested-warning");
+        f.nested.setWrapText(true);
+        f.nested.setVisible(false);
+        f.nested.setManaged(false);
 
         Runnable[] recheck = {() -> {}};
         DiskFacts<Path, Boolean> occupied = new DiskFacts<Path, Boolean>(
                         "SpringInitializrCoordinator.revalidate", MavenProjectCoordinator::isOccupied)
                 .onLearned(() -> recheck[0].run());
-        Runnable revalidate = () -> revalidate(f, occupied, parentDir);
+        Path home = userHome();
+        DiskFacts<Path, String> inProject = new DiskFacts<Path, String>(
+                        "SpringInitializrCoordinator.inProject", folder -> {
+                            Path p = enclosingProject(folder, home);
+                            return p == null ? "" : p.toString();
+                        })
+                .onLearned(() -> recheck[0].run());
+        Runnable revalidate = () -> {
+            revalidate(f, occupied, parentDir);
+            Path dir = projectDir(f, parentDir);
+            String project = dir == null || dir.getParent() == null ? "" : inProject.get(dir.getParent());
+            boolean nested = project != null && !project.isEmpty();
+            f.nested.setText(nested ? tr("dialog.springInitializr.insideProject", project) : "");
+            f.nested.setVisible(nested);
+            f.nested.setManaged(nested);
+        };
         recheck[0] = revalidate;
         for (TextField t : List.of(f.name, f.location, f.group, f.packageName)) {
             t.textProperty().addListener((o, a, b) -> {
@@ -396,65 +437,24 @@ final class SpringInitializrCoordinator {
         }
         revalidate.run();
 
-        Label startersTitle = new Label(tr("dialog.springInitializr.starters"));
-        VBox body = UiZoom.spacing(
-                new VBox(grid, startersTitle, f.search, f.starters, f.chosenLabel, f.target, privacy), 8);
+        VBox body = UiZoom.spacing(new VBox(grid, f.picker.view(), f.target, f.nested, privacy), 8);
         UiZoom.prefWidth(body, 640);
-        f.accept = () -> create(f, parentDir);
-        OverlayInput.show(
+        f.submit = submission -> create(f, parentDir, submission);
+        OverlayInput.showSubmitting(
                 host.overlayHost(),
                 tr("dialog.springInitializr.title"),
                 body,
                 f.name,
                 tr("dialog.mavenProject.create"),
                 f.valid,
-                f.accept,
-                null,
+                f.submit,
                 false);
-    }
-
-    private static void toggle(Form f, String id) {
-        if (!f.chosen.remove(id)) {
-            f.chosen.add(id);
-        }
-    }
-
-    private static void filterStarters(Form f, SpringInitializr.Metadata m) {
-        String q = f.search.getText() == null ? "" : f.search.getText().strip().toLowerCase(Locale.ROOT);
-        String boot = f.id(f.boot);
-        List<SpringInitializr.Starter> shown = new ArrayList<>();
-        for (SpringInitializr.Starter s : m.starters()) {
-            if (!s.worksWith(boot)) {
-                continue;
-            }
-            String key = (s.name() + " " + s.id() + " " + s.group() + " " + s.description()).toLowerCase(Locale.ROOT);
-            if (q.isEmpty() || key.contains(q)) {
-                shown.add(s);
-            }
-        }
-        f.starters.getItems().setAll(shown);
-    }
-
-    private void updateChosen(Form f) {
-        List<String> names = new ArrayList<>();
-        for (String id : f.chosen) {
-            String name = id;
-            for (SpringInitializr.Starter s : f.metadata.starters()) {
-                if (s.id().equals(id)) {
-                    name = s.name();
-                }
-            }
-            names.add(name);
-        }
-        f.chosenLabel.setText(
-                names.isEmpty()
-                        ? tr("dialog.springInitializr.noStarters")
-                        : tr("dialog.springInitializr.chosen", String.join(", ", names)));
     }
 
     /**
      * A starter's row: a box that picks it into {@code chosen}, its name and group, its description as the tooltip.
-     * One in {@code present} (a build has it already) is shown ticked, and cannot be unticked.
+     * One in {@code present} (a build has it already) is shown ticked, and cannot be unticked. Add Starters' list;
+     * New Spring Boot Project's is {@link SpringStarterPicker}'s, grouped by category.
      */
     static final class StarterCell extends ListCell<SpringInitializr.Starter> {
         private final Set<String> chosen;
@@ -521,7 +521,7 @@ final class SpringInitializrCoordinator {
     }
 
     private void revalidate(Form f, DiskFacts<Path, Boolean> occupiedFolders, Path parentDir) {
-        updateChosen(f);
+        f.picker.refreshChosen();
         String problem = request(f).firstProblem();
         Path dir = projectDir(f, parentDir);
         Boolean occupiedNow = dir == null ? Boolean.FALSE : occupiedFolders.get(dir);
@@ -546,11 +546,12 @@ final class SpringInitializrCoordinator {
 
     // --- Making the project --------------------------------------------------------------------------
 
-    private void create(Form f, Path parentDir) {
+    private void create(Form f, Path parentDir, OverlayInput.Submission submission) {
         SpringInitializr.Request request = request(f);
         Path dir = projectDir(f, parentDir);
         BuildTool tool = SpringInitializr.buildOf(request.type());
         if (dir == null || request.firstProblem() != null || tool == null) {
+            submission.failed("");
             return;
         }
         host.setStatus(tr("status.springInitializr.creating", request.artifactId(), hostOf(f.url)));
@@ -570,9 +571,12 @@ final class SpringInitializrCoordinator {
             GeneratedProject.MainClass found = main;
             Platform.runLater(() -> {
                 if (why != null) {
-                    host.setError(tr("status.springInitializr.failed", why));
+                    // Said in the form, which stays open with everything typed: fix it and Create again.
+                    host.setStatus(null);
+                    submission.failed(tr("status.springInitializr.failed", why));
                     return;
                 }
+                submission.done();
                 created(dir, request.artifactId(), found, tool);
             });
         });

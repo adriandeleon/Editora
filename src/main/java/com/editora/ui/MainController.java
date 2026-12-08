@@ -1119,6 +1119,7 @@ public class MainController implements McpBridge {
         // selector, its per-configuration commands) and half of what gates the toolbar group; the other half
         // (marker detection) re-runs on the tab-selection and focus-regain paths.
         runConfigurations.refreshRunConfigs();
+        runConfigurations.makeSpringBootConfigIfNone(); // a Spring Boot project opened with none is given one
         mcpSupport.refreshClaudeIde(); // the lock file Claude Code finds this window by names its folder
     }
 
@@ -1805,6 +1806,9 @@ public class MainController implements McpBridge {
 
     final TodoCoordinator todoCoordinator = new TodoCoordinator(coordinatorHost, new TodoOpsHost(this));
     final SpringBootCoordinator springBoot = new SpringBootCoordinator(coordinatorHost, new SpringBootOpsHost(this));
+    /** A Java file's Spring beans and request mappings, marked in its gutter from the Spring Boot server's index. */
+    final SpringBootGutter springGutter = SpringBootGutter.forWindow(this);
+
     final SpringInitializrCoordinator springInitializr =
             new SpringInitializrCoordinator(coordinatorHost, new SpringInitializrWindowOps(this));
     final SpringStartersCoordinator springStarters =

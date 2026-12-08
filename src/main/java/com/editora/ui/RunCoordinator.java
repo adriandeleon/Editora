@@ -2032,7 +2032,8 @@ final class RunCoordinator {
                 given.interpreter(),
                 given.interpreterOptions(),
                 given.runInTerminal(),
-                given.deployment());
+                given.deployment(),
+                given.noLiveData());
         deploying = true;
         ops.onRunStateChanged();
         ops.deployThen(cfg.deployment(), deployConsole(), d -> {
@@ -2767,7 +2768,7 @@ final class RunCoordinator {
                     Path module = maven ? mavenModuleOf(root, project, cfg) : null;
                     String inherited = maven ? JdkToolchain.inheritedJavaExecutable(System.getenv()) : "";
                     // A Spring Boot app without the actuator runs, but has no live data to read: said at launch.
-                    boolean noActuator = cfg.isSpringBoot() && !SpringBootRun.hasActuator(root);
+                    boolean noActuator = cfg.isSpringBoot() && cfg.liveData() && !SpringBootRun.hasActuator(root);
                     return new JavaConfigPlan(root, maven, planned, module, inherited, noActuator);
                 },
                 ready -> runJavaConfigPlanned(cfg, routing, ready));
@@ -2806,7 +2807,7 @@ final class RunCoordinator {
         // A Spring Boot app run here, in the console: its pid goes to live data when it starts (see streamRun). Set
         // just before the launch, never ahead of the steps that may stop short of it: a failed resolve or build
         // left it for whatever ran next, which was then taken for the app.
-        Path springBoot = cfg.isSpringBoot() && !onHost && deployed == null ? root : null;
+        Path springBoot = cfg.isSpringBoot() && cfg.liveData() && !onHost && deployed == null ? root : null;
         String javaOverride = plan.javaExecutable();
         String label = shortName(cfg.mainClass());
         if (ops.javaLaunchAvailable()) {

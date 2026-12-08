@@ -36,6 +36,7 @@ import com.editora.lsp.HtmlServerSettings;
 import com.editora.lsp.LemminxMavenGuard;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.TypeScriptServer;
 import com.editora.lsp.XmlServerSettings;
 import com.editora.perf.OffFx;
@@ -305,6 +306,12 @@ final class SettingsLspPage {
                         w.mavenCentralIndexCheck,
                         tr("settings.lsp.mavenCentralIndex.hint"),
                         "lsp maven central search pom.xml completion coordinates artifacts remote network");
+            }
+            if (SpringBootServer.SERVER_ID.equals(srv.id())) {
+                // What the server is for and the Java it needs: its card said neither.
+                Label hint = SettingsWindow.note(tr("settings.lsp.springBoot.hint"));
+                hint.setWrapText(true);
+                w.cardRow(c, Category.LSP, hint, srv.keywords() + " hint java 21 jdk tool window");
             }
             if ("bash".equals(srv.id())) {
                 SettingsBashRows.add(w, this, c);

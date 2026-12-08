@@ -28,7 +28,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The Spring Boot server's part in the open files, for {@link LspCoordinator}: which folders are in a Spring Boot
  * project, the server opened beside jdtls on a project's Java files and beside lemminx on its {@code pom.xml} (as a
- * companion), and the patch upgrade the server offers on the pom (Spring Boot plan, the Boot upgrade lens): drawn as a
+ * companion; alone on a pom no XML server serves), and the patch upgrade the server offers on the pom (Spring Boot plan, the Boot upgrade lens): drawn as a
  * lens on the pom's Spring Boot version. Clicked, the server rewrites the pom and the edit is shown as a diff to accept
  * or reject, with a link to the release notes; it is never applied unseen. FX thread.
  */
@@ -155,6 +155,13 @@ final class LspSpringBoot {
      * longer. A pom the server was just opened on is asked for the offer.
      */
     void syncCompanion(EditorBuffer buffer, Path path, String serverId) {
+        if (SpringBootServer.SERVER_ID.equals(serverId) && isPom(path)) {
+            if (askedAlone.add(path)) {
+                askOffer(buffer, path); // a pom it serves alone (no XML server): asked once it is open
+            }
+            return;
+        }
+        askedAlone.remove(path);
         String route = LspServerRegistry.JAVA_SERVER_ID.equals(serverId)
                 ? SpringBootServer.JAVA_LANGUAGE_ID
                 : isPom(path) && !SpringBootServer.SERVER_ID.equals(serverId) ? SpringBootServer.POM_LANGUAGE_ID : null;
@@ -181,6 +188,49 @@ final class LspSpringBoot {
             lspManager.closeCompanion(path);
             showOffer(path, null);
         }
+    }
+
+    /** The poms open on the Spring Boot server alone that were asked for its offer when they opened. */
+    private final Set<Path> askedAlone = new java.util.HashSet<>();
+
+    /**
+     * Whether {@code file} is a pom the Spring Boot server should serve alone: no XML server will ({@code
+     * xmlUsable} false: switched off, or found missing), so without it there would be no upgrade lens. Null while
+     * its project is being looked at. As for a companion: only in a trusted folder of a Spring Boot project, here.
+     */
+    @Nullable
+    Boolean servesPomAlone(EditorBuffer buffer, Path file, boolean xmlUsable) {
+        if (xmlUsable || !isPom(file) || !lsp.serverUsable() || !ExecTargets.runsHere(file)) {
+            return false;
+        }
+        Boolean boot = project(buffer, file);
+        Path folder = file.toAbsolutePath().getParent();
+        return boot == null ? null : boot && folder != null && lsp.folderTrusted(folder);
+    }
+
+    /**
+     * The routing language id {@code buffer} opens under on {@code serverId}: the Spring Boot ids on the Spring Boot
+     * server (a pom it serves alone included), the Maven pseudo id on the pom server, else the buffer's language.
+     */
+    static String routeLanguageId(EditorBuffer buffer, String serverId) {
+        if (SpringBootServer.SERVER_ID.equals(serverId)) {
+            Path p = buffer.getPath();
+            String route = SpringBootServer.routeLanguageId(
+                    p == null || p.getFileName() == null
+                            ? null
+                            : p.getFileName().toString());
+            if (route != null || (p != null && isPom(p))) {
+                return route != null ? route : SpringBootServer.POM_LANGUAGE_ID;
+            }
+        }
+        return LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
+                ? LspServerRegistry.MAVEN_POM_LANGUAGE_ID
+                : buffer.getLanguage();
+    }
+
+    /** Whether the Spring Boot server serves {@code pom}: beside its own server, or alone. */
+    private boolean springServes(Path pom) {
+        return lspManager.hasCompanion(pom) || SpringBootServer.SERVER_ID.equals(lspManager.managedServerId(pom));
     }
 
     /**
@@ -219,7 +269,10 @@ final class LspSpringBoot {
         }
         host.forEachBuffer(b -> {
             Path p = lsp.lspPath(b);
-            if (p != null && isPom(p) && origins.stream().anyMatch(o -> lspManager.companionServedBy(p, o))) {
+            if (p != null
+                    && isPom(p)
+                    && springServes(p)
+                    && origins.stream().anyMatch(o -> lspManager.companionServedBy(p, o))) {
                 askOffer(b, p);
             }
         });
@@ -230,7 +283,7 @@ final class LspSpringBoot {
      * again, which follows the pom's text (gone once it names the latest patch).
      */
     void edited(EditorBuffer buffer, Path path) {
-        if (isPom(path) && lspManager.hasCompanion(path)) {
+        if (isPom(path) && springServes(path)) {
             askOffer(buffer, path);
         }
     }

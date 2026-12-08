@@ -816,6 +816,7 @@ final class MenuBarModel {
                                 "languages.editUserLanguages",
                                 "lsp.editCustomServers",
                                 submenu("menubar.tools.javaToolchain"),
+                                submenu("menubar.tools.springBoot"),
                                 "view.doctor",
                                 SEPARATOR,
                                 // Here, not in File: the File menu is at the height the screen allows.
@@ -879,7 +880,18 @@ final class MenuBarModel {
                                                 "toolchain.jkit.doctor",
                                                 "toolchain.jkit.installHook",
                                                 "toolchain.jkit.selfUpdate",
-                                                "toolchain.jkit.website")))),
+                                                "toolchain.jkit.website")),
+                                // A Spring Boot project's own actions: they were in the palette only.
+                                new MenuSpec(
+                                        "menubar.tools.springBoot",
+                                        List.of(
+                                                "springBoot.addStarters",
+                                                SEPARATOR,
+                                                "springBoot.propertiesToYaml",
+                                                "springBoot.yamlToProperties",
+                                                SEPARATOR,
+                                                "springBoot.refresh",
+                                                "springBoot.setInitializrUrl")))),
                 new MenuSpec(
                         "menubar.window",
                         List.of(
@@ -901,6 +913,7 @@ final class MenuBarModel {
                                 "tool.todo",
                                 "tool.bookmarks",
                                 "tool.collaboration",
+                                "tool.springBoot", // lit without a Spring Boot project, as Maven's is without a pom
                                 SEPARATOR,
                                 "tool.terminal",
                                 "terminal.new",

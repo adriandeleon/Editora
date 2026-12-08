@@ -1389,6 +1389,8 @@
     -fx-background-color: -color-neutral-emphasis;
     -fx-text-fill: -color-light;
 }
+/* The Spring Boot tool window's request mapping rows wear the same badges, sized for a tree row. */
+.spring-boot-panel .openapi-method { -fx-min-width: 0; -fx-padding: 0 4 0 4; -fx-font-size: 0.75em; }
 
 /* Independent preview color theme (toggled by the floating sun/moon control, persisted, separate from
    the app/editor theme). When "md-light"/"md-dark" is set on the preview pane, it redefines the
@@ -1818,6 +1820,11 @@
     -fx-background-color: -color-accent-subtle;
     -fx-border-color: -color-accent-muted;
     -fx-text-fill: -color-accent-fg;
+}
+/* The Spring chip while the Spring Boot server has not read the project yet: dimmed, dashed, its tooltip says why. */
+.project-map-filter-chip:waiting {
+    -fx-opacity: 0.6;
+    -fx-border-style: segments(3, 3);
 }
 .project-map-hide-unmatched {
     -fx-font-size: 0.85em;
@@ -3200,6 +3207,28 @@
 .maven-version-major {
     -fx-text-fill: -state-amber;
     -fx-font-weight: bold;
+}
+/* New Spring Boot Project: category headers over the starters, a starter's description under its name, the
+   picks as chips, and the warning that the folder is inside another project. */
+.list-cell.spring-starter-group {
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 6 4 2 4;
+}
+.spring-starter-description {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 0.9em;
+}
+.list-cell:selected .spring-starter-description {
+    -fx-text-fill: -color-fg-default;
+}
+.button.spring-starter-chip {
+    -fx-background-color: -state-accent-bg;
+    -fx-background-radius: 999;
+    -fx-padding: 2 10 2 10;
+}
+.spring-initializr-nested-warning {
+    -fx-text-fill: -state-amber;
 }
 
 .tool-window-close,

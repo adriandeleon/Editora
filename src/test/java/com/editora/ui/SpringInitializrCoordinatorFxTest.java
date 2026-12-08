@@ -78,8 +78,8 @@ class SpringInitializrCoordinatorFxTest {
         BuildTool tool;
 
         @Override
-        public @Nullable Path defaultParentDir() {
-            return work;
+        public @Nullable Path projectRoot() {
+            return work.resolve("current"); // a new project goes beside it, in work
         }
 
         @Override
@@ -112,18 +112,44 @@ class SpringInitializrCoordinatorFxTest {
         String metadata = metadataJson();
         FxTestSupport.runOnFx(() -> {
             coordinator = new SpringInitializrCoordinator(host, ops, Runnable::run);
-            coordinator.setFetcherForTest((uri, accept, max) -> {
-                asked.add(uri);
-                if (offline != null) {
-                    throw offline;
-                }
-                if (uri.getPath().endsWith("/metadata/client")) {
-                    assertEquals(SpringInitializr.METADATA_ACCEPT, accept);
-                    return new SpringInitializrCoordinator.Response(200, metadata.getBytes(StandardCharsets.UTF_8));
-                }
-                return zipAnswer != null ? zipAnswer : new SpringInitializrCoordinator.Response(200, shopZip());
-            });
+            coordinator.setFetcherForTest((uri, accept, max) -> fetch(uri, accept, metadata));
         });
+    }
+
+    /** The fake Initializr: its metadata, else the zip ({@link #zipAnswer} when set); offline when set. */
+    private SpringInitializrCoordinator.Response fetch(URI uri, String accept, String metadata) throws IOException {
+        asked.add(uri);
+        if (offline != null) {
+            throw offline;
+        }
+        if (uri.getPath().endsWith("/metadata/client")) {
+            assertEquals(SpringInitializr.METADATA_ACCEPT, accept);
+            return new SpringInitializrCoordinator.Response(200, metadata.getBytes(StandardCharsets.UTF_8));
+        }
+        return zipAnswer != null ? zipAnswer : new SpringInitializrCoordinator.Response(200, shopZip());
+    }
+
+    /** What Create reported: done, or failed and why. */
+    private static final class Outcome implements OverlayInput.Submission {
+        volatile boolean done;
+        volatile @Nullable String failed;
+
+        @Override
+        public void done() {
+            done = true;
+        }
+
+        @Override
+        public void failed(String message) {
+            failed = message;
+        }
+    }
+
+    /** Presses Create (as the form's button does) and returns what it reports. */
+    private static Outcome create(SpringInitializrCoordinator.Form f) throws Exception {
+        Outcome outcome = new Outcome();
+        FxTestSupport.runOnFx(() -> f.submit.accept(outcome));
+        return outcome;
     }
 
     @AfterEach
@@ -175,7 +201,7 @@ class SpringInitializrCoordinatorFxTest {
 
     private static List<String> listed(SpringInitializrCoordinator.Form f) throws Exception {
         return FxTestSupport.callOnFx(() ->
-                f.starters.getItems().stream().map(SpringInitializr.Starter::id).toList());
+                f.picker.listed().stream().map(SpringInitializr.Starter::id).toList());
     }
 
     private static void chooseBoot(SpringInitializrCoordinator.Form f, String id) throws Exception {
@@ -211,8 +237,9 @@ class SpringInitializrCoordinatorFxTest {
                 tr("dialog.mavenProject.willCreate", work.resolve("shop")),
                 FxTestSupport.callOnFx(() -> f.target.getText()));
 
-        FxTestSupport.runOnFx(() -> f.accept.run());
+        Outcome outcome = create(f);
         Await.until(() -> ops.opened != null, "the project opened");
+        assertTrue(outcome.done, "the form closes");
         Path shop = work.resolve("shop");
         assertEquals(shop, ops.opened);
         assertEquals(BuildTool.MAVEN, ops.tool);
@@ -255,7 +282,7 @@ class SpringInitializrCoordinatorFxTest {
         settings.setSpringInitializrUrl("");
         FxTestSupport.runOnFx(() -> f.name.setText("shop")); // what the fake Initializr's zip holds
         Await.until(() -> fx(() -> f.valid.get()), "the form valid");
-        FxTestSupport.runOnFx(() -> f.accept.run());
+        create(f);
         Await.until(() -> ops.opened != null, "the project opened");
         URI zip = asked.get(asked.size() - 1);
         assertEquals("start.acme.example", zip.getHost());
@@ -287,11 +314,23 @@ class SpringInitializrCoordinatorFxTest {
             f.chosen.add("htmx");
             f.chosen.add("web");
         });
+        FxTestSupport.runOnFx(() -> f.picker.refreshChosen());
+        assertEquals(List.of("htmx  ×", "Spring Web  ×"), chips(f));
+        assertFalse(fx(() -> f.picker.dropped.isVisible()));
         chooseBoot(f, "4.2.0");
         assertEquals(List.of("web"), List.copyOf(f.chosen), "htmx would fail the request on 4.2");
+        assertEquals(List.of("Spring Web  ×"), chips(f));
+        // Said in the form: the pick did not just vanish.
+        assertTrue(fx(() -> f.picker.dropped.isVisible()));
         assertEquals(
-                tr("dialog.springInitializr.chosen", "Spring Web"),
-                FxTestSupport.callOnFx(() -> f.chosenLabel.getText()));
+                tr("dialog.springInitializr.dropped", "htmx", "4.2.0"),
+                FxTestSupport.callOnFx(() -> f.picker.dropped.getText()));
+    }
+
+    private static List<String> chips(SpringInitializrCoordinator.Form f) throws Exception {
+        return FxTestSupport.callOnFx(() -> f.picker.chips.getChildren().stream()
+                .map(n -> ((javafx.scene.control.Button) n).getText())
+                .toList());
     }
 
     @Test
@@ -325,10 +364,10 @@ class SpringInitializrCoordinatorFxTest {
         Await.until(() -> fx(() -> f.valid.get()), "the form valid");
         Path target = work.resolve("shop");
         Files.writeString(target, "notes I keep\n"); // made after the form checked the folder
-        FxTestSupport.runOnFx(() -> f.accept.run());
+        Outcome outcome = create(f);
         Await.until(
-                () -> statuses.stream().anyMatch(st -> st.contains(target.toString())),
-                "it says the place is taken: " + statuses);
+                () -> outcome.failed != null && outcome.failed.contains(target.toString()),
+                "it says the place is taken: " + outcome.failed);
         assertEquals("notes I keep\n", Files.readString(target), "the file is still there");
         assertNull(ops.opened);
     }
@@ -356,7 +395,7 @@ class SpringInitializrCoordinatorFxTest {
                     .orElseThrow());
         });
         Await.until(() -> fx(() -> f.valid.get()), "the form valid");
-        FxTestSupport.runOnFx(() -> f.accept.run());
+        create(f);
         String says =
                 tr("status.springInitializr.createdNoMain", "shop", tr("command.debug.viaBuild"), "spring-boot:run");
         Await.until(() -> statuses.contains(says), "how to run it: " + statuses);
@@ -369,16 +408,33 @@ class SpringInitializrCoordinatorFxTest {
         zipAnswer = new SpringInitializrCoordinator.Response(
                 400, "{\"status\":400,\"message\":\"Unknown dependency 'nope'\"}".getBytes(StandardCharsets.UTF_8));
         Await.until(() -> fx(() -> f.valid.get()), "the form valid");
-        FxTestSupport.runOnFx(() -> f.accept.run());
+        Outcome outcome = create(f);
         Await.until(
-                () -> statuses.contains(tr("status.springInitializr.failed", "Unknown dependency 'nope'")),
-                "the error shown: " + statuses);
+                () -> tr("status.springInitializr.failed", "Unknown dependency 'nope'")
+                        .equals(outcome.failed),
+                "the error shown in the form: " + outcome.failed);
+        assertFalse(outcome.done);
         assertFalse(Files.exists(work.resolve("demo")));
         assertNull(ops.opened);
     }
 
-    @Test
-    void theFormShowsInTheOverlayWithItsStartersAndSaysWhereTheChoicesGo() throws Exception {
+    /** The form shown in a real overlay on a stage; closing hides it. */
+    private record Shown(
+            OverlayHost overlay,
+            javafx.scene.layout.StackPane root,
+            javafx.stage.Stage stage,
+            SpringInitializrCoordinator.Form form)
+            implements AutoCloseable {
+        @Override
+        public void close() throws Exception {
+            FxTestSupport.runOnFx(() -> {
+                overlay.hide();
+                stage.close();
+            });
+        }
+    }
+
+    private Shown showInOverlay() throws Exception {
         OverlayHost overlay = FxTestSupport.callOnFx(OverlayHost::new);
         javafx.scene.layout.StackPane root = FxTestSupport.callOnFx(javafx.scene.layout.StackPane::new);
         javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
@@ -388,62 +444,240 @@ class SpringInitializrCoordinatorFxTest {
             s.show();
             return s;
         });
-        try {
-            FxTestSupport.runOnFx(() -> {
-                coordinator = new SpringInitializrCoordinator(
-                        new CoordinatorHostStub() {
-                            @Override
-                            public Settings settings() {
-                                return settings;
-                            }
+        String metadata = metadataJson();
+        FxTestSupport.runOnFx(() -> {
+            coordinator = new SpringInitializrCoordinator(
+                    new CoordinatorHostStub() {
+                        @Override
+                        public Settings settings() {
+                            return settings;
+                        }
 
-                            @Override
-                            public OverlayHost overlayHost() {
-                                return overlay;
-                            }
-                        },
-                        ops,
-                        Runnable::run);
-                coordinator.setFetcherForTest((uri, accept, max) -> new SpringInitializrCoordinator.Response(
-                        200, metadataJson().getBytes(StandardCharsets.UTF_8)));
-            });
-            SpringInitializrCoordinator.Form f = openForm();
-            assertTrue(fx(overlay::isShowing));
-            String text = fx(() -> {
-                root.applyCss();
-                root.layout();
-                StringBuilder all = new StringBuilder();
-                for (javafx.scene.Node n : root.lookupAll(".label")) {
-                    all.append(((javafx.scene.control.Label) n).getText()).append('\n');
+                        @Override
+                        public OverlayHost overlayHost() {
+                            return overlay;
+                        }
+
+                        @Override
+                        public void setStatus(@Nullable String message) {
+                            statuses.add(String.valueOf(message));
+                        }
+                    },
+                    ops,
+                    Runnable::run);
+            coordinator.setFetcherForTest((uri, accept, max) -> fetch(uri, accept, metadata));
+        });
+        SpringInitializrCoordinator.Form f = openForm();
+        FxTestSupport.runOnFx(() -> {
+            root.applyCss();
+            root.layout();
+        });
+        return new Shown(overlay, root, stage, f);
+    }
+
+    private static String labels(javafx.scene.Parent root) {
+        return fx(() -> {
+            root.applyCss();
+            root.layout();
+            StringBuilder all = new StringBuilder();
+            for (javafx.scene.Node n : root.lookupAll(".label")) {
+                javafx.scene.control.Label l = (javafx.scene.control.Label) n;
+                if (l.isVisible()) {
+                    all.append(l.getText()).append('\n');
                 }
-                return all.toString();
-            });
+            }
+            return all.toString();
+        });
+    }
+
+    private static void press(javafx.scene.Node target, javafx.scene.input.KeyCode code, boolean shortcut)
+            throws Exception {
+        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+                target,
+                new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, shortcut, false, false)));
+    }
+
+    private static javafx.scene.control.Button button(javafx.scene.Parent root, String text) {
+        return fx(() -> root.lookupAll(".button").stream()
+                .map(javafx.scene.control.Button.class::cast)
+                .filter(b -> text.equals(b.getText()))
+                .findFirst()
+                .orElseThrow());
+    }
+
+    private static boolean zipAsked(List<URI> asked) {
+        return asked.stream().anyMatch(u -> u.getPath().endsWith("starter.zip"));
+    }
+
+    @Test
+    void theFormShowsInTheOverlayWithItsStartersAndSaysWhereTheChoicesGo() throws Exception {
+        try (Shown shown = showInOverlay()) {
+            SpringInitializrCoordinator.Form f = shown.form();
+            assertTrue(fx(shown.overlay()::isShowing));
+            String text = labels(shown.root());
             assertTrue(text.contains(tr("dialog.springInitializr.privacy", "start.spring.io")), text);
             assertTrue(text.contains(tr("dialog.springInitializr.title")), text);
             FxTestSupport.runOnFx(() -> {
                 f.starters.requestFocus();
-                f.starters.getSelectionModel().select(0);
+                f.starters.getSelectionModel().select(1);
             });
-            String first =
-                    fx(() -> f.starters.getSelectionModel().getSelectedItem().id());
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
-                    f.starters,
-                    new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            " ",
-                            " ",
-                            javafx.scene.input.KeyCode.SPACE,
-                            false,
-                            false,
-                            false,
-                            false)));
+            String first = fx(() ->
+                    f.starters.getSelectionModel().getSelectedItem().starter().id());
+            press(f.starters, javafx.scene.input.KeyCode.SPACE, false);
             assertTrue(f.chosen.contains(first), "Space picks the starter: " + f.chosen);
-        } finally {
-            FxTestSupport.runOnFx(() -> {
-                overlay.hide();
-                stage.close();
-            });
+            press(f.starters, javafx.scene.input.KeyCode.ENTER, false);
+            assertFalse(f.chosen.contains(first), "Enter in the list picks too, and again unpicks: " + f.chosen);
+            assertTrue(fx(shown.overlay()::isShowing), "Enter in the list does not create");
+            assertFalse(zipAsked(asked));
         }
+    }
+
+    @Test
+    void enterInTheStarterSearchPicksTheFirstMatchAndDownGoesIntoTheList() throws Exception {
+        try (Shown shown = showInOverlay()) {
+            SpringInitializrCoordinator.Form f = shown.form();
+            FxTestSupport.runOnFx(() -> {
+                f.search.requestFocus();
+                f.search.setText("web");
+            });
+            press(f.search, javafx.scene.input.KeyCode.ENTER, false);
+            assertTrue(fx(shown.overlay()::isShowing), "Enter in the search used to create the project");
+            assertFalse(zipAsked(asked), asked.toString());
+            assertEquals(List.of("web"), List.copyOf(f.chosen), "Enter picks the first match");
+
+            // After a search the first match is highlighted, and Down moves into the list on it.
+            FxTestSupport.runOnFx(() -> f.search.setText("data"));
+            assertEquals(
+                    "data-jpa",
+                    fx(() -> f.starters
+                            .getSelectionModel()
+                            .getSelectedItem()
+                            .starter()
+                            .id()));
+            press(f.search, javafx.scene.input.KeyCode.DOWN, false);
+            Await.until(() -> fx(() -> f.starters.isFocused()), "the list has the keyboard");
+            assertEquals(
+                    "data-jpa",
+                    fx(() -> f.starters
+                            .getSelectionModel()
+                            .getSelectedItem()
+                            .starter()
+                            .id()));
+
+            // Ctrl/Cmd+Enter still creates.
+            FxTestSupport.runOnFx(() -> f.name.setText("shop"));
+            Await.until(() -> fx(() -> f.valid.get()), "the form valid");
+            press(f.search, javafx.scene.input.KeyCode.ENTER, true);
+            Await.until(() -> ops.opened != null, "the project made");
+        }
+    }
+
+    @Test
+    void aFailedCreateKeepsTheFormOpenWithTheReasonInIt() throws Exception {
+        try (Shown shown = showInOverlay()) {
+            SpringInitializrCoordinator.Form f = shown.form();
+            zipAnswer = new SpringInitializrCoordinator.Response(
+                    400, "{\"status\":400,\"message\":\"Unknown dependency 'nope'\"}".getBytes(StandardCharsets.UTF_8));
+            FxTestSupport.runOnFx(() -> {
+                f.name.setText("shop");
+                f.chosen.add("web");
+            });
+            Await.until(() -> fx(() -> f.valid.get()), "the form valid");
+            FxTestSupport.runOnFx(
+                    () -> button(shown.root(), tr("dialog.mavenProject.create")).fire());
+            String why = tr("status.springInitializr.failed", "Unknown dependency 'nope'");
+            Await.until(() -> labels(shown.root()).contains(why), "the reason shown in the form");
+            assertTrue(fx(shown.overlay()::isShowing), "the form stays open");
+            assertEquals("shop", fx(() -> f.name.getText()), "with what was typed");
+            assertEquals(List.of("web"), List.copyOf(f.chosen));
+            assertFalse(fx(() -> f.name.isDisabled()), "editable again");
+            assertNull(ops.opened);
+        }
+    }
+
+    @Test
+    void startersAreGroupedByCategoryWithTheirDescriptionAndPicksAreRemovableChips() throws Exception {
+        try (Shown shown = showInOverlay()) {
+            SpringInitializrCoordinator.Form f = shown.form();
+            List<String> rows = fx(() -> f.starters.getItems().stream()
+                    .map(r -> r.header() ? "# " + r.group() : r.starter().id())
+                    .toList());
+            assertEquals(
+                    List.of(
+                            "# Developer Tools",
+                            "devtools",
+                            "lombok",
+                            "modulith",
+                            "# Web",
+                            "web",
+                            "# SQL",
+                            "data-jpa",
+                            "# Ops",
+                            "actuator"),
+                    rows);
+            String text = labels(shown.root());
+            assertTrue(
+                    text.contains("Provides fast application restarts"), "a description shows under its name: " + text);
+            assertFalse(
+                    fx(() -> f.starters.getSelectionModel().getSelectedItem().header()), "never a header");
+
+            // A pick is a chip; the chip (reachable by Tab) removes it.
+            FxTestSupport.runOnFx(() -> f.picker.toggle("web"));
+            javafx.scene.control.Button chip = fx(() ->
+                    (javafx.scene.control.Button) f.picker.chips.getChildren().get(0));
+            assertTrue(fx(chip::isFocusTraversable));
+            assertEquals(tr("dialog.springInitializr.remove", "Spring Web"), fx(chip::getAccessibleText));
+            FxTestSupport.runOnFx(chip::fire);
+            assertTrue(f.chosen.isEmpty(), f.chosen.toString());
+            assertTrue(fx(() -> f.picker.none.isVisible()), "says none are chosen");
+
+            // A row's spoken text says whether it is picked.
+            SpringInitializr.Starter web = fx(() -> f.picker.listed().stream()
+                    .filter(st -> st.id().equals("web"))
+                    .findFirst()
+                    .orElseThrow());
+            assertTrue(SpringStarterPicker.accessibleText(web, true).contains(tr("dialog.springInitializr.picked")));
+            assertTrue(
+                    SpringStarterPicker.accessibleText(web, false).contains(tr("dialog.springInitializr.notPicked")));
+            assertEquals(tr("dialog.springInitializr.starters"), fx(() -> f.starters.getAccessibleText()));
+            assertNotNull(fx(() -> f.search.getAccessibleText()));
+
+            // The labels read alike ("Name", "Build": no colons), and Browse… is reachable by Tab.
+            for (String key : List.of("build", "language", "boot", "java", "packaging", "config")) {
+                assertFalse(tr("dialog.springInitializr." + key).strip().endsWith(":"), key);
+            }
+            assertTrue(fx(() -> f.browse.isFocusTraversable()));
+        }
+    }
+
+    @Test
+    void theDefaultLocationIsBesideTheWindowsProjectNotInsideIt() throws Exception {
+        Path home = work.resolve("home");
+        assertEquals(work, SpringInitializrCoordinator.defaultLocation(work.resolve("app"), home));
+        assertEquals(home, SpringInitializrCoordinator.defaultLocation(null, home));
+        SpringInitializrCoordinator.Form f = openForm(); // the window's project is work/current
+        assertEquals(work.toString(), fx(() -> f.location.getText()));
+    }
+
+    @Test
+    void aFolderInsideAProjectIsWarnedAboutButAllowed() throws Exception {
+        Path repo = work.resolve("repo");
+        Files.createDirectories(repo.resolve("src/main/resources"));
+        Files.writeString(repo.resolve("pom.xml"), "<project/>");
+        assertEquals(repo, SpringInitializrCoordinator.enclosingProject(repo.resolve("src/main/resources"), null));
+        assertNull(SpringInitializrCoordinator.enclosingProject(repo.resolve("src"), repo), "home is not a project");
+        assertNull(SpringInitializrCoordinator.enclosingProject(work, null));
+
+        SpringInitializrCoordinator.Form f = openForm();
+        assertFalse(fx(() -> f.nested.isVisible()));
+        FxTestSupport.runOnFx(
+                () -> f.location.setText(repo.resolve("src/main/resources").toString()));
+        Await.until(() -> fx(() -> f.nested.isVisible()), "the warning shown");
+        assertEquals(tr("dialog.springInitializr.insideProject", repo), fx(() -> f.nested.getText()));
+        Await.until(() -> fx(() -> f.valid.get()), "the project can still be made there");
+        FxTestSupport.runOnFx(() -> f.location.setText(work.toString()));
+        Await.until(() -> !fx(() -> f.nested.isVisible()), "the warning gone");
     }
 
     @Test

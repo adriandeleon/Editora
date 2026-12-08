@@ -87,6 +87,13 @@ class LspCoordinatorSpringBootFxTest {
         public @Nullable ConfigManager config() {
             return config;
         }
+
+        final List<@Nullable String> statusBarLabels = new ArrayList<>();
+
+        @Override
+        public void setStatusBarLsp(@Nullable String label) {
+            statusBarLabels.add(label);
+        }
     }
 
     @BeforeEach
@@ -158,6 +165,28 @@ class LspCoordinatorSpringBootFxTest {
         assertEquals(SpringBootServer.SERVER_ID, settled(props));
         assertEquals(SpringBootServer.SERVER_ID, settled(yml));
         assertTrue(FxTestSupport.callOnFx(() -> coordinator.isSpringBootConfig(props)));
+    }
+
+    /**
+     * The status bar names the Spring Boot server for what it serves: over an {@code application.properties} it read
+     * "LSP: spring-boot-language-server", its jar's name, where every other server shows a short name.
+     */
+    @Test
+    void theStatusBarNamesTheSpringBootServerSpringBoot() throws Exception {
+        EditorBuffer props = configFile("shop", BOOT_POM, "application.properties");
+        ops.config.getTrustStore().trust(root);
+        FxTestSupport.runOnFx(() -> coordinator.setServerAvailableForTest(SpringBootServer.SERVER_ID, true));
+        assertEquals(SpringBootServer.SERVER_ID, settled(props));
+
+        FxTestSupport.runOnFx(() -> {
+            host.active = props;
+            coordinator.syncBuffer(props);
+        });
+        Await.until(() -> fx(() -> manager.isManaged(props.getPath())), "opened on the Spring Boot server");
+        FxTestSupport.runOnFx(coordinator::updateStatusBar);
+
+        assertEquals(
+                "Spring Boot", ops.statusBarLabels.get(ops.statusBarLabels.size() - 1), ops.statusBarLabels.toString());
     }
 
     @Test

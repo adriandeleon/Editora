@@ -23,6 +23,7 @@ import com.editora.build.BuildTool;
 import com.editora.config.ApiKeyVault;
 import com.editora.install.InstallCatalog;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SpringBootServer;
 import com.editora.perf.OffFx;
 import com.editora.secrets.FakeSecretStore;
 import com.editora.web.Browsers;
@@ -155,9 +156,14 @@ class SettingsLangsPagesFxTest {
             Map<String, TextField> lsp = rig.control("lspCommandFields");
             Assertions.assertEquals(
                     tr("settings.lsp.installedPrompt"), lsp.get("maven-pom").getPromptText());
-            for (String name : List.of("Typst", "Astro", "pom.xml")) {
+            for (String name : List.of("Typst", "Astro", "pom.xml", "Spring Boot")) {
                 assertTrue(tr("settings.lsp.hint").contains(name), name);
             }
+            // The Spring Boot card says what its server is for and that it needs Java 21: it said neither.
+            assertTrue(
+                    SettingsRig.all(cardOf(lsp.get(SpringBootServer.SERVER_ID)), Label.class).stream()
+                            .anyMatch(l -> tr("settings.lsp.springBoot.hint").equals(l.getText())),
+                    "the Spring Boot card describes its server");
         });
     }
 

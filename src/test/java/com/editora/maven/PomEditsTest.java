@@ -278,4 +278,40 @@ class PomEditsTest {
         assertEquals("not xml at all", PomEdits.setProjectUrl("not xml at all", "https://example.org"));
         assertEquals("<project>", PomEdits.setProperty("<project>", "a", "b"));
     }
+
+    @Test
+    void aDependencyGoesAtTheEndOfTheProjectsOwnDependencies() {
+        String pom = """
+                <project>
+                    <dependencyManagement>
+                        <dependencies>
+                            <dependency><artifactId>bom</artifactId></dependency>
+                        </dependencies>
+                    </dependencyManagement>
+                    <dependencies>
+                        <dependency>
+                            <artifactId>web</artifactId>
+                        </dependency>
+                    </dependencies>
+                </project>
+                """;
+        assertEquals(
+                pom.replace(
+                        "            <artifactId>web</artifactId>\n        </dependency>\n",
+                        "            <artifactId>web</artifactId>\n        </dependency>\n        <dependency>\n"
+                                + "            <groupId>g</groupId>\n            <artifactId>a</artifactId>\n"
+                                + "        </dependency>\n"),
+                PomEdits.addDependency(pom, "g", "a"));
+    }
+
+    @Test
+    void aPomWithoutDependenciesGetsTheBlockBeforeItsBuild() {
+        String pom = "<project>\n  <artifactId>demo</artifactId>\n\n  <build>\n  </build>\n</project>\n";
+        assertEquals(
+                "<project>\n  <artifactId>demo</artifactId>\n\n  <dependencies>\n    <dependency>\n"
+                        + "      <groupId>g</groupId>\n      <artifactId>a</artifactId>\n    </dependency>\n"
+                        + "  </dependencies>\n\n  <build>\n  </build>\n</project>\n",
+                PomEdits.addDependency(pom, "g", "a"));
+        assertEquals("<project>", PomEdits.addDependency("<project>", "g", "a"), "a pom it cannot read");
+    }
 }

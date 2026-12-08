@@ -24,20 +24,29 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Spring Boot tool window: a toolbar (Refresh, New HTTP Request, Add Starters), a line that says what is going on or why
- * there is nothing to show (with Install when the server is missing), and the project's structure as a tree. A
- * double click or Enter opens what a row stands for; the row menu's New HTTP Request (and the toolbar button) turns a
- * request mapping into an HTTP Client request. Both rows are commands.
+ * The Spring Boot tool window: a toolbar (Refresh, New HTTP Request: both act on the active tab; Add Starters), a line that says
+ * what is going on or why there is nothing to show (with Install when the server is missing), and the project's
+ * structure as a tree, with a filter field above it. A double click or Enter opens what a row stands for; the row
+ * menu's New HTTP Request (and the toolbar button) turns a request mapping into an HTTP Client request. Both rows are
+ * commands.
  */
 final class SpringBootPanel extends BorderPane {
 
     private final TreeView<SpringBootStructure.Node> tree = new TreeView<>();
     private final Label message = new Label();
     private final Button install = new Button(tr("springBoot.install"));
-    private final Button httpRequest = new Button(tr("springBoot.httpRequest"));
+    private final Button httpRequest;
     private final VBox messageBox = new VBox(6, message, install);
     /** The Structure tab's content: the tree, or a message in its place. */
     private final javafx.scene.layout.StackPane structure = new javafx.scene.layout.StackPane();
+    /** Narrows the tree to the rows whose text has it (with their ancestors). */
+    private final javafx.scene.control.TextField filter = new javafx.scene.control.TextField();
+    /** The structure as the server last gave it, unfiltered. */
+    private List<SpringBootStructure.Node> nodes = List.of();
+    /** The user's folding of the unfiltered tree, by each row's path of texts: kept while a filter shows all. */
+    private java.util.Map<List<String>, Boolean> folding = new java.util.HashMap<>();
+
+    private final Runnable onRefresh;
 
     private final SpringBootLivePane live;
     private final javafx.scene.control.TabPane tabs = new javafx.scene.control.TabPane();
@@ -54,24 +63,34 @@ final class SpringBootPanel extends BorderPane {
             SpringBootLivePane live) {
         this.onOpen = onOpen;
         this.onHttpRequest = onHttpRequest;
+        this.onRefresh = onRefresh;
         this.live = live;
         getStyleClass().add("spring-boot-panel");
-        javafx.scene.control.Tab structureTab = new javafx.scene.control.Tab(tr("springBoot.tab.structure"), structure);
+        filter.setPromptText(tr("springBoot.filter"));
+        Icons.name(filter, tr("springBoot.filter"));
+        filter.textProperty().addListener((o, was, now) -> filterChanged(was));
+        BorderPane structureContent = new BorderPane(structure);
+        BorderPane.setMargin(filter, new Insets(4, 6, 4, 6));
+        structureContent.setTop(filter);
+        javafx.scene.control.Tab structureTab =
+                new javafx.scene.control.Tab(tr("springBoot.tab.structure"), structureContent);
         liveTab = new javafx.scene.control.Tab(tr("springBoot.tab.live"), live);
         structureTab.setClosable(false);
         liveTab.setClosable(false);
         tabs.getTabs().setAll(structureTab, liveTab);
+        tabs.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> updateHttpRequest());
+        live.onSelectionChanged(this::updateHttpRequest);
         setCenter(tabs);
 
-        Button refresh = new Button(tr("springBoot.refresh"));
-        refresh.setOnAction(e -> onRefresh.run());
-        httpRequest.setOnAction(e -> httpRequestSelected());
+        // Icons with tooltips: at the tool window's width, text buttons read "R…" and "New HTTP R…".
+        Button refresh = Icons.toolbarButton(Icons.refresh(), tr("springBoot.refresh"), this::refreshActive);
+        httpRequest = Icons.toolbarButton(
+                StructureIcons.forKind("request"), tr("springBoot.httpRequest"), this::httpRequestSelected);
         httpRequest.setTooltip(ControlNames.tooltip(tr("springBoot.httpRequest.tooltip")));
         httpRequest.setDisable(true);
-        Button addStarters = new Button(tr("springBoot.addStarters"));
-        addStarters.setOnAction(e -> onAddStarters.run());
+        Button addStarters = Icons.toolbarButton(Icons.plus(), tr("springBoot.addStarters"), onAddStarters);
         addStarters.setTooltip(ControlNames.tooltip(tr("springBoot.addStarters.tooltip")));
-        HBox toolbar = new HBox(6, refresh, httpRequest, addStarters);
+        HBox toolbar = new HBox(4, refresh, httpRequest, addStarters);
         toolbar.setPadding(new Insets(4, 6, 4, 6));
         toolbar.getStyleClass().add("tool-window-toolbar");
         setTop(toolbar);
@@ -82,10 +101,8 @@ final class SpringBootPanel extends BorderPane {
 
         tree.setShowRoot(false);
         tree.setCellFactory(view -> new NodeCell());
-        tree.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> {
-            SpringBootStructure.Node node = now == null ? null : now.getValue();
-            httpRequest.setDisable(node == null || !node.isMapping());
-        });
+        tree.setAccessibleText(tr("springBoot.tab.structure"));
+        tree.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> updateHttpRequest());
         tree.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
                 openSelected();
@@ -106,8 +123,38 @@ final class SpringBootPanel extends BorderPane {
         showMessage("", false);
     }
 
-    /** Opens the selected row's source; false when no row is selected. The {@code springBoot.openSelected} command. */
+    /** Whether the Running app tab is the one shown. */
+    private boolean liveShown() {
+        return tabs.getSelectionModel().getSelectedItem() == liveTab;
+    }
+
+    /** New HTTP Request is on when the active tab's selected row is a request mapping. */
+    private void updateHttpRequest() {
+        if (liveShown()) {
+            httpRequest.setDisable(!live.mappingSelected());
+        } else {
+            SpringBootStructure.Node node = showingTree() ? selected() : null;
+            httpRequest.setDisable(node == null || !node.isMapping());
+        }
+    }
+
+    /** Refreshes the active tab: the structure, or the running app's live data. The toolbar's Refresh. */
+    void refreshActive() {
+        if (liveShown()) {
+            live.refresh();
+        } else {
+            onRefresh.run();
+        }
+    }
+
+    /**
+     * Opens the selected row's source; false when no row is selected. The {@code springBoot.openSelected} command,
+     * on the active tab.
+     */
     boolean openSelected() {
+        if (liveShown()) {
+            return live.openSelected();
+        }
         SpringBootStructure.Node node = selected();
         if (node != null) {
             onOpen.accept(node);
@@ -140,29 +187,61 @@ final class SpringBootPanel extends BorderPane {
         message.setText(text);
         install.setVisible(offerInstall);
         install.setManaged(offerInstall);
-        httpRequest.setDisable(true);
+        filter.setVisible(false);
+        filter.setManaged(false);
         structure.getChildren().setAll(messageBox);
+        updateHttpRequest();
     }
 
     /**
-     * Shows {@code nodes}: projects and packages expanded, the groups' elements folded under them. When a tree is
-     * already shown (the index changed: a file was saved), the rows the user unfolded or folded, the selected row and
-     * the scroll position are kept, by each row's path of texts.
+     * Shows {@code nodes}: projects, packages and the request mappings expanded, the other groups' elements folded
+     * under them. When a tree is already shown (the index changed: a file was saved), the rows the user unfolded or
+     * folded, the selected row and the scroll position are kept, by each row's path of texts. A filter typed above the
+     * tree still applies.
      */
     void show(List<SpringBootStructure.Node> nodes) {
         boolean again = showingTree() && tree.getRoot() != null;
-        java.util.Map<List<String>, Boolean> expanded = new java.util.HashMap<>();
         List<String> selectedPath = null;
         int top = -1;
         if (again) {
-            remember(tree.getRoot(), new java.util.ArrayList<>(), expanded);
+            if (filterText().isEmpty()) {
+                folding = new java.util.HashMap<>();
+                remember(tree.getRoot(), new java.util.ArrayList<>(), folding);
+            }
             TreeItem<SpringBootStructure.Node> sel = tree.getSelectionModel().getSelectedItem();
             selectedPath = sel == null ? null : path(sel);
             top = firstVisibleRow();
         }
+        this.nodes = List.copyOf(nodes);
+        filter.setVisible(true);
+        filter.setManaged(true);
+        render(selectedPath, top);
+    }
+
+    private String filterText() {
+        String text = filter.getText();
+        return text == null ? "" : text.strip().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The filter changed: the tree is shown again, narrowed; the user's folding is kept for when it is cleared. */
+    private void filterChanged(@Nullable String was) {
+        if (!showingTree() || tree.getRoot() == null) {
+            return;
+        }
+        if (was == null || was.isBlank()) {
+            folding = new java.util.HashMap<>();
+            remember(tree.getRoot(), new java.util.ArrayList<>(), folding);
+        }
+        TreeItem<SpringBootStructure.Node> sel = tree.getSelectionModel().getSelectedItem();
+        render(sel == null ? null : path(sel), -1);
+    }
+
+    /** Builds the tree from {@link #nodes}, filtered, and selects {@code selectedPath} and scrolls to {@code top}. */
+    private void render(@Nullable List<String> selectedPath, int top) {
+        String query = filterText();
         TreeItem<SpringBootStructure.Node> root = new TreeItem<>();
-        for (SpringBootStructure.Node n : nodes) {
-            root.getChildren().add(item(n, 0, new java.util.ArrayList<>(), expanded));
+        for (SpringBootStructure.Node n : query.isEmpty() ? nodes : filtered(nodes, query)) {
+            root.getChildren().add(item(n, 0, new java.util.ArrayList<>(), query.isEmpty() ? folding : null));
         }
         tree.setRoot(root);
         structure.getChildren().setAll(tree);
@@ -175,6 +254,45 @@ final class SpringBootPanel extends BorderPane {
         if (top > 0) {
             tree.scrollTo(Math.min(top, Math.max(0, tree.getExpandedItemCount() - 1)));
         }
+        updateHttpRequest();
+    }
+
+    /** The nodes whose text has {@code query}, each with its matching descendants, and their ancestors. Pure. */
+    static List<SpringBootStructure.Node> filtered(List<SpringBootStructure.Node> nodes, String query) {
+        List<SpringBootStructure.Node> out = new java.util.ArrayList<>();
+        for (SpringBootStructure.Node n : nodes) {
+            if (n.text().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                out.add(n); // a match keeps all of its rows: a group's elements, a class's mappings
+                continue;
+            }
+            List<SpringBootStructure.Node> children = filtered(n.children(), query);
+            if (!children.isEmpty()) {
+                out.add(new SpringBootStructure.Node(n.text(), n.icon(), n.uri(), n.line(), n.character(), children));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The row of the request mapping for one of {@code paths} that answers one of {@code methods} (any, when either
+     * lists none): where a running app's mapping is declared. Null when the structure has none.
+     */
+    SpringBootStructure.@Nullable Node mappingNode(List<String> paths, List<String> methods) {
+        java.util.ArrayDeque<SpringBootStructure.Node> todo = new java.util.ArrayDeque<>(nodes);
+        while (!todo.isEmpty()) {
+            SpringBootStructure.Node n = todo.poll();
+            SpringBootStructure.Mapping m = SpringBootStructure.Mapping.parse(n.text());
+            if (m != null
+                    && n.file() != null
+                    && paths.contains(m.path())
+                    && (methods.isEmpty()
+                            || m.methods().isEmpty()
+                            || m.methods().stream().anyMatch(methods::contains))) {
+                return n;
+            }
+            todo.addAll(n.children());
+        }
+        return null;
     }
 
     /** Whether the tree (not a message) is shown. */
@@ -221,6 +339,29 @@ final class SpringBootPanel extends BorderPane {
         return null;
     }
 
+    /** Unfolds every row; for a test. */
+    void expandAllForTest() {
+        java.util.ArrayDeque<TreeItem<SpringBootStructure.Node>> todo = new java.util.ArrayDeque<>();
+        if (tree.getRoot() != null) {
+            todo.add(tree.getRoot());
+        }
+        while (!todo.isEmpty()) {
+            TreeItem<SpringBootStructure.Node> i = todo.poll();
+            i.setExpanded(true);
+            todo.addAll(i.getChildren());
+        }
+    }
+
+    /** Scrolls row {@code row} to the top; for a test. */
+    void scrollForTest(int row) {
+        tree.scrollTo(row);
+    }
+
+    /** The first row in view; for a test. */
+    int firstVisibleRowForTest() {
+        return firstVisibleRow();
+    }
+
     /** The selected row's text, or null; for a test. */
     @Nullable
     String selectedForTest() {
@@ -250,6 +391,18 @@ final class SpringBootPanel extends BorderPane {
         return out;
     }
 
+    /** The rows in view (those under folded rows left out), for a test. */
+    List<String> visibleRowsForTest() {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        for (int i = 0; showingTree() && i < tree.getExpandedItemCount(); i++) {
+            TreeItem<SpringBootStructure.Node> item = tree.getTreeItem(i);
+            if (item != null && item.getValue() != null) {
+                out.add(item.getValue().text());
+            }
+        }
+        return out;
+    }
+
     private static void collect(TreeItem<SpringBootStructure.Node> item, List<String> out) {
         for (TreeItem<SpringBootStructure.Node> child : item.getChildren()) {
             out.add(child.getValue().text());
@@ -268,9 +421,19 @@ final class SpringBootPanel extends BorderPane {
         return live;
     }
 
-    /** Shows the Running app tab. */
-    void showLive() {
-        tabs.getSelectionModel().select(liveTab);
+    /** Shows the Running app tab ({@code live}) or the Structure tab; for a test. */
+    void selectTabForTest(boolean live) {
+        tabs.getSelectionModel().select(live ? 1 : 0);
+    }
+
+    /** Whether New HTTP Request is on; for a test. */
+    boolean httpRequestEnabledForTest() {
+        return !httpRequest.isDisabled();
+    }
+
+    /** Types {@code text} in the filter field; for a test. */
+    void filterForTest(String text) {
+        filter.setText(text);
     }
 
     /** Whether Install is offered; for a test. */
@@ -278,25 +441,71 @@ final class SpringBootPanel extends BorderPane {
         return structure.getChildren().contains(messageBox) && install.isVisible();
     }
 
+    /** {@code expanded} null: a filtered tree, every row unfolded to show the matches. */
     private static TreeItem<SpringBootStructure.Node> item(
-            SpringBootStructure.Node node, int depth, List<String> at, java.util.Map<List<String>, Boolean> expanded) {
+            SpringBootStructure.Node node,
+            int depth,
+            List<String> at,
+            java.util.@Nullable Map<List<String>, Boolean> expanded) {
         TreeItem<SpringBootStructure.Node> item = new TreeItem<>(node);
         List<String> path = new java.util.ArrayList<>(at);
         path.add(node.text());
         for (SpringBootStructure.Node child : node.children()) {
             item.getChildren().add(item(child, depth + 1, path, expanded));
         }
-        // As the user left it; else project and package open, each group showing its elements.
-        item.setExpanded(expanded.getOrDefault(path, depth < 2));
+        // As the user left it; else project, package and the request mappings open, the other groups folded.
+        item.setExpanded(expanded == null || expanded.getOrDefault(path, depth < 2 || mappingGroup(node)));
         return item;
     }
 
-    /** A row: the node's text. */
+    /** Whether {@code node} is a group of request mappings: every element is one. */
+    static boolean mappingGroup(SpringBootStructure.Node node) {
+        return !node.children().isEmpty() && node.children().stream().allMatch(SpringBootStructure.Node::isMapping);
+    }
+
+    /**
+     * A row: the node's text, after an icon for what it is; a request mapping's methods as badges before its path
+     * ({@code GET /orders}) rather than {@code @/orders -- GET}.
+     */
     private static final class NodeCell extends TreeCell<SpringBootStructure.Node> {
         @Override
         protected void updateItem(SpringBootStructure.@Nullable Node node, boolean empty) {
             super.updateItem(node, empty);
-            setText(empty || node == null ? null : node.text());
+            if (empty || node == null) {
+                setText(null);
+                setGraphic(null);
+                return;
+            }
+            SpringBootStructure.Mapping mapping = SpringBootStructure.Mapping.parse(node.text());
+            if (mapping == null) {
+                setText(node.text());
+                setGraphic(icon(node.icon()));
+                return;
+            }
+            HBox badges = new HBox(2);
+            for (String method : mapping.methods().isEmpty() ? List.of("ANY") : mapping.methods()) {
+                Label badge = new Label(method);
+                badge.getStyleClass()
+                        .addAll("openapi-method", "openapi-method-" + method.toLowerCase(java.util.Locale.ROOT));
+                badges.getChildren().add(badge);
+            }
+            setText(mapping.path());
+            setGraphic(badges);
         }
+    }
+
+    /** The glyph for the Spring Boot server's icon name of a row. */
+    static javafx.scene.Node icon(String serverIcon) {
+        return switch (serverIcon) {
+            case "project" -> Icons.project();
+            case "globe" -> StructureIcons.forKind("request"); // the web groups: request mappings, controllers
+            case "gear" -> Icons.settings(); // configuration classes
+            case "library" -> StructureIcons.forKind("package");
+            case "symbol-class" -> StructureIcons.forKind("class");
+            case "symbol-method" -> StructureIcons.forKind("method");
+            case "symbol-interface" -> StructureIcons.forKind("interface");
+            case "symbol-field", "symbol-property" -> StructureIcons.forKind("field");
+            default -> StructureIcons.forKind("module"); // a stereotype group: services, repositories, components
+        };
     }
 }

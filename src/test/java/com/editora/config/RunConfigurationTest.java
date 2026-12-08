@@ -117,6 +117,27 @@ class RunConfigurationTest {
         }
     }
 
+    /**
+     * A configuration saved before live data could be turned off loads with it on, as it ran; turned off, it is
+     * written and read back off.
+     */
+    @Test
+    void anOlderSpringBootConfigurationKeepsItsLiveData() throws Exception {
+        ObjectMapper m = new ObjectMapper();
+        RunConfiguration old = m.readValue(
+                "{\"name\":\"Shop\",\"type\":\"spring-boot\",\"target\":\"dev\",\"mainClass\":\"shop.App\","
+                        + "\"runInTerminal\":false,\"deployment\":\"\"}",
+                RunConfiguration.class);
+        assertTrue(old.liveData());
+        assertEquals("dev", old.target());
+        RunConfiguration off = old.withLiveData(false);
+        RunConfiguration back = m.readValue(m.writeValueAsString(off), RunConfiguration.class);
+        assertFalse(back.liveData());
+        assertEquals(off, back);
+        assertTrue(
+                m.readValue(m.writeValueAsString(old), RunConfiguration.class).liveData());
+    }
+
     @Test
     void jacksonToleratesMissingFields() throws Exception {
         ObjectMapper m = new ObjectMapper();

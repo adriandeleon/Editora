@@ -104,6 +104,14 @@ class SpringBootIndexFxTest {
 
         @Override
         public void toggleToolWindow() {}
+
+        @Override
+        public void editInEditor(
+                Path file,
+                java.util.function.Function<String, @Nullable String> edit,
+                java.util.function.Consumer<Boolean> done) {
+            done.accept(false);
+        }
     }
 
     private static Object fixture(String name) throws Exception {
@@ -180,10 +188,22 @@ class SpringBootIndexFxTest {
         assertEquals(1, fakes.size(), "the one server");
     }
 
+    /** A server that has not read the project yet names none: the answer is "waiting", which the Map's chip shows. */
+    @Test
+    void aServerThatDoesNotKnowTheProjectYetIsWaitedFor() throws Exception {
+        assertFalse(index(project, true).waiting(), "the server knew it");
+        fakes.get(0).executeCommandHandler = p -> null; // still reading the build
+        SpringBootCoordinator.Index waiting = index(project, false);
+        assertTrue(waiting.waiting());
+        assertTrue(waiting.beans().isEmpty());
+        assertEquals("The Spring Boot language server does not know this project yet.", waiting.problem());
+    }
+
     @Test
     void theMapsQuestionStartsNoServer() throws Exception {
         SpringBootCoordinator.Index index = index(project, false);
         assertEquals("The Spring Boot language server is not running for this project.", index.problem());
+        assertFalse(index.waiting(), "no server running: nothing to wait for");
         assertTrue(fakes.isEmpty());
     }
 
@@ -236,7 +256,7 @@ class SpringBootIndexFxTest {
     @Test
     void theServersIndexUpdateTellsTheMapOfTheProjectByItsName() throws Exception {
         java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
-        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        FxTestSupport.runOnFx(() -> coordinator.addIndexListener(told::add));
         Path elsewhere = Files.createDirectories(work.resolve("elsewhere"));
 
         // Before any project was asked about by name: the window's project is told (the server has just started).
@@ -256,7 +276,7 @@ class SpringBootIndexFxTest {
     @Test
     void anUpdateOfAProjectTheWindowNeverAskedAboutTellsNoOne() throws Exception {
         java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
-        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        FxTestSupport.runOnFx(() -> coordinator.addIndexListener(told::add));
         project = work.resolve("greeting");
         index(project, true); // the window's project, named "greeting" by the server
 

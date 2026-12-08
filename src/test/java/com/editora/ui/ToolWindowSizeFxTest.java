@@ -107,6 +107,24 @@ class ToolWindowSizeFxTest {
         });
     }
 
+    /**
+     * The Spring Boot window first opens at least 30% wide: at the right side's default its toolbar, tabs and rows
+     * were cut off ("Runnin", "Request Mappings (S…"). A wider side default, or the user's own size, still wins.
+     */
+    @Test
+    void theSpringBootWindowFirstOpensWideEnoughToRead() throws Exception {
+        Rig r = rig(new Label("a"), new Label("b"));
+        FxTestSupport.runOnFx(() -> {
+            ToolWindow spring = window("springBoot", new Label("s"));
+            r.config().getWorkspaceState().setRightDividerPosition(0.78);
+            assertEquals(0.70, dividerFor(r.manager(), spring), 0.001, "30% wide, not the side's 22%");
+            r.config().getWorkspaceState().setRightDividerPosition(0.6);
+            assertEquals(0.6, dividerFor(r.manager(), spring), 0.001, "a wider side default is kept");
+            r.config().getWorkspaceState().getToolWindowSizes().put("springBoot", 0.85);
+            assertEquals(0.85, dividerFor(r.manager(), spring), 0.001, "the user's own size wins");
+        });
+    }
+
     /** A window opened for the first time still inherits its side's last-used size, as it always did. */
     @Test
     void aNeverOpenedWindowInheritsTheSideSize() throws Exception {

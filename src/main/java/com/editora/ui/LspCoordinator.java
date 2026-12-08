@@ -2243,7 +2243,7 @@ final class LspCoordinator {
             // A pom.xml waits for the Maven server's answer before choosing between it and the XML server, and an
             // application.properties or .yml for the Spring Boot server's.
             if (serverId.equals(serverIdForBuffer(b))
-                    || (pomServer && isPomBuffer(b))
+                    || ((pomServer || "xml".equals(serverId)) && isPomBuffer(b)) // or, with no XML one, Spring's
                     || (springServer
                             && (isSpringBootConfigName(b) || isPomBuffer(b) || "java".equals(b.getLanguage())))) {
                 syncBufferWhenShown(b);
@@ -3290,7 +3290,7 @@ final class LspCoordinator {
                 return;
             }
             List<EditorBuffer.CodeLens> lenses = new ArrayList<>(spans.size());
-            for (LspManager.CodeLensSpan span : spans) {
+            for (LspManager.CodeLensSpan span : com.editora.lsp.SpringEntryLenses.shown(spans, buffer::lineText)) {
                 lenses.add(new EditorBuffer.CodeLens(span.line(), span.title(), span));
             }
             setLenses(buffer, path, lenses);
@@ -3952,6 +3952,14 @@ final class LspCoordinator {
             }
             // probed and absent → fall through to the plain XML server (base-XML LSP still works)
         }
+        // A Spring Boot project's pom with no XML server to open on goes to the Spring Boot server: its upgrade lens.
+        Boolean alone = p == null || base == null
+                ? Boolean.FALSE
+                : springBoot.servesPomAlone(
+                        b, p, serverEnabled(base) && !Boolean.FALSE.equals(serverAvailable.get(base)));
+        if (alone == null || alone) {
+            return alone == null ? null : SpringBootServer.SERVER_ID;
+        }
         String springRoute = SpringBootServer.routeLanguageId(fileName);
         if (springRoute != null && p != null && serverEnabled(SpringBootServer.SERVER_ID) && ExecTargets.runsHere(p)) {
             // A Spring Boot project's application*.properties / *.yml goes to the Spring Boot server; any other file
@@ -3981,23 +3989,9 @@ final class LspCoordinator {
         return base;
     }
 
-    /** The LSP <i>routing</i> language id to pass to {@link com.editora.lsp.LspManager#openDocument} for a
-     *  buffer resolved to {@code serverId}: the Maven pseudo id for the pom server, the Spring Boot ids for the
-     *  Spring Boot server, else the buffer's language. */
+    /** The routing language id {@code buffer} opens under on {@code serverId} (see {@link LspSpringBoot}). */
     private static String routeLanguageId(EditorBuffer buffer, String serverId) {
-        if (SpringBootServer.SERVER_ID.equals(serverId)) {
-            Path p = buffer.getPath();
-            String route = SpringBootServer.routeLanguageId(
-                    p == null || p.getFileName() == null
-                            ? null
-                            : p.getFileName().toString());
-            if (route != null) {
-                return route;
-            }
-        }
-        return LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
-                ? LspServerRegistry.MAVEN_POM_LANGUAGE_ID
-                : buffer.getLanguage();
+        return LspSpringBoot.routeLanguageId(buffer, serverId);
     }
 
     /** Whether {@code file} is in a Spring Boot project, or null while that is being looked for. */
@@ -4416,7 +4410,7 @@ final class LspCoordinator {
                 configured == null || configured.isBlank() ? LspServerRegistry.defaultCommandFor(serverId) : configured;
         List<String> toks = ProgramArgs.commandLine(cmd);
         // A program name that says the wrong thing (`java`, lemminx-linux-x86_64, `node`): its own name (C14, A15)
-        String named = LspServerRegistry.displayNameFor(serverId, toks);
+        String named = LspServerRegistry.statusBarNameFor(serverId, toks);
         if (named != null) {
             return named;
         }

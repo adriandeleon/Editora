@@ -110,8 +110,13 @@ public final class RunConfigPrompts {
                 "settings.runConfig.interpreterOptions");
     }
 
-    /** Whether the target row's Browse… button applies: a script file to pick, or an npm script to choose. */
+    /**
+     * Whether the target row's Browse… button applies: a script file to pick, an npm script or Spring Boot profiles
+     * to choose.
+     */
     public static boolean browses(String type) {
-        return RunConfigFields.usesScriptFile(type) || ScriptRunCommand.NPM.equals(type);
+        return RunConfigFields.usesScriptFile(type)
+                || ScriptRunCommand.NPM.equals(type)
+                || ScriptRunCommand.SPRING_BOOT.equals(type);
     }
 }

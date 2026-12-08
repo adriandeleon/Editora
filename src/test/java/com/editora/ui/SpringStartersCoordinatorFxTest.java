@@ -135,7 +135,7 @@ class SpringStartersCoordinatorFxTest {
                     host,
                     new SpringInitializrCoordinator.Ops() {
                         @Override
-                        public @Nullable Path defaultParentDir() {
+                        public @Nullable Path projectRoot() {
                             return work;
                         }
 
