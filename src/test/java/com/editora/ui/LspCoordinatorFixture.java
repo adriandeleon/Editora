@@ -150,8 +150,16 @@ final class LspCoordinatorFixture implements AutoCloseable {
             }
             saved.add(buffer);
             buffer.markClean();
+            savedHook.accept(buffer);
             return true;
         }
+
+        /**
+         * Runs inside a successful save, before its caller hears of it: the app's explicit save reaches
+         * {@code afterUserSave} there ({@code FileWorkflowCoordinator.completeSave}), then the save's callback runs.
+         * Nothing by default, as for a save a newer one superseded.
+         */
+        java.util.function.Consumer<EditorBuffer> savedHook = buffer -> {};
 
         /** The config the coordinator reads Editora's folders from; null as in a window without one. */
         ConfigManager configManager;

@@ -58,17 +58,40 @@ class LspFormatOnSaveFxTest {
     void aSaveIsFormattedByTheServerAndSavedOnceMore() throws Exception {
         EditorBuffer b = goFile();
         fx.host.settings.setLspFormatOnSave(true);
+        fx.ops.savedHook = saved -> fx.coordinator.afterUserSave(saved); // as the app's save does
 
         fx.run(() -> fx.coordinator.afterUserSave(b));
         fx.settle();
 
         assertEquals(TIDY, FxTestSupport.callOnFx(b::getContent));
         assertEquals(List.of(b), fx.ops.saved, "saved again with the format");
-        fx.run(() -> fx.coordinator.afterUserSave(b)); // the save it made reaches the hook again: no new round
-        assertEquals(1, fx.ops.saved.size());
+        assertEquals(1, fx.ops.saved.size(), "the save it made reaches the hook again: no new round");
 
         FxTestSupport.runOnFx(() -> b.getArea().getUndoManager().undo()); // one Undo gives back what was saved
         assertEquals(UNTIDY, FxTestSupport.callOnFx(b::getContent));
+    }
+
+    /**
+     * The re-save can be written by a save its own step never hears of (a newer save superseded its ticket): the
+     * user's next save is formatted all the same (release review 2026-12-07, EDIT-6).
+     */
+    @Test
+    void aReSaveThatNeverReachesTheHookDoesNotSkipTheNextFormat() throws Exception {
+        EditorBuffer b = goFile();
+        fx.host.settings.setLspFormatOnSave(true);
+        fx.run(() -> fx.coordinator.afterUserSave(b)); // savedHook does nothing: superseded
+        fx.settle();
+        assertEquals(TIDY, FxTestSupport.callOnFx(b::getContent));
+        assertEquals(1, fx.ops.saved.size());
+
+        FxTestSupport.runOnFx(() -> b.getArea().replaceText(UNTIDY + "// more\n")); // not the text on disk
+        fx.run(() -> fx.coordinator.afterUserSave(b)); // the user's next explicit save
+        fx.settle();
+        assertEquals(
+                TIDY + "// more\n",
+                FxTestSupport.callOnFx(b::getContent),
+                "formatted, not skipped as the step's own save");
+        assertEquals(2, fx.ops.saved.size());
     }
 
     @Test

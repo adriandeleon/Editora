@@ -13,7 +13,7 @@ import com.editora.structured.Notebook.Output;
 /**
  * A notebook as one Markdown document, which the Markdown preview renders, prints and exports: each Markdown cell as
  * it is (its attachments made {@code data:} images), each code cell as a fenced block in the notebook's language
- * under its {@code In [n]}, and its outputs after it — printed text and values as plain blocks, images as {@code
+ * under its {@code In [n]}, and its outputs after it (its value under {@code Out [n]}) — printed text and values as plain blocks, images as {@code
  * data:} images, an error as its traceback. An output the preview cannot draw (HTML with no text form, a widget) is
  * named instead. Nothing in a notebook is run: HTML in it goes through the Markdown preview's own safe subset. Pure.
  */
@@ -43,6 +43,14 @@ public final class NotebookMarkdown {
                     fence(md, nb.language(), cell.source());
                     for (Output out : cell.outputs()) {
                         md.append("\n\n");
+                        if (out.result()) { // the cell's value, marked as Jupyter does: not read as one more cell
+                            md.append('*')
+                                    .append(
+                                            cell.executionCount() == null
+                                                    ? "Out [ ]:"
+                                                    : "Out [" + cell.executionCount() + "]:")
+                                    .append("*\n\n");
+                        }
                         output(md, out, placeholders);
                     }
                 }

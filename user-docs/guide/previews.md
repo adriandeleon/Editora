@@ -140,7 +140,9 @@ notebook as Jupyter does, in place of the JSON tree:
   `In [n]:`. `In [ ]:` marks a cell that never ran.
 - **Outputs** come after their cell:
   - printed text, and what went to `stderr`;
-  - each value in its text form, which is how a pandas table shows;
+  - each value in its text form, which is how a pandas table shows; the
+    cell's own value (its last expression) comes under `Out [n]:`, as in
+    Jupyter;
   - images (PNG, JPEG, GIF and SVG);
   - an error's traceback, without its colour codes.
 

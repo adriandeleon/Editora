@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -214,11 +216,95 @@ class PluginDecorationsFxTest {
         Fake fake = new Fake(doc -> Decorations.none());
         DecoratorHandle h = register("todos", "todo", fake);
         EditorFx.onFx(h::refresh); // a second pass before the first ran
-        Runnable first = passes.poll();
-        runPasses();
-        first.run(); // the first, late: it was cancelled, so it does not even ask
+        assertEquals(1, passes.size(), "the second waits for the first to return: one pass per file at a time");
+        passes.poll().run(); // the first: it was cancelled, so it does not even ask
         EditorFx.drain();
+        assertEquals(0, fake.passes.get());
+        assertEquals(1, passes.size(), "the second starts once the first returned");
+        runPasses();
         assertEquals(1, fake.passes.get());
+    }
+
+    /**
+     * A pass the decorator is still in when the file is asked again: the new pass does not run beside it, as {@link
+     * Decorator#decorate} promises; it runs once the first returns (release review 2026-12-07, EDIT-4).
+     */
+    @Test
+    void aSecondPassNeverRunsBesideTheFirst() throws Exception {
+        open("a.txt", "TODO\n");
+        AtomicInteger inside = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Fake fake = new Fake(doc -> {
+            most.accumulateAndGet(inside.incrementAndGet(), Math::max);
+            entered.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            inside.decrementAndGet();
+            return Decorations.none();
+        });
+        DecoratorHandle h = register("todos", "todo", fake);
+        Thread first = new Thread(passes.poll());
+        first.start();
+        assertTrue(entered.await(10, TimeUnit.SECONDS));
+        EditorFx.onFx(h::refresh); // asked again while the first is inside decorate
+        EditorFx.onFx(h::refresh);
+        assertTrue(passes.isEmpty(), "no second pass beside the first: " + passes.size());
+        release.countDown();
+        first.join(10_000);
+        EditorFx.drain();
+        assertEquals(1, passes.size(), "one pass for the two asks, after the first returned");
+        runPasses();
+        assertEquals(2, fake.passes.get());
+        assertEquals(1, most.get(), "never two at once");
+    }
+
+    /**
+     * A pass that does not return is named and its decorator rests, in every file, until it does; then it is asked
+     * again (EDIT-4).
+     */
+    @Test
+    void aHungPassIsNamedAndItsDecoratorRestsUntilItReturns() throws Exception {
+        PluginDecorations.hungAfterForTest(100);
+        try {
+            EditorBuffer a = open("a.txt", "TODO\n");
+            CountDownLatch release = new CountDownLatch(1);
+            Fake fake = new Fake(doc -> {
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return PluginDecorationsFxTest.todos(doc);
+            });
+            DecoratorHandle h = register("todos", "todo", fake);
+            Thread stuck = new Thread(passes.poll());
+            stuck.start();
+            String hung = tr("status.plugins.decoratorHung", "todo Name", 1);
+            Await.until(() -> errors.contains(hung), "named in the status line: " + errors);
+            assertTrue(PluginDecorations.hung("plugin.todo.todos"));
+
+            EditorBuffer b = open("b.txt", "TODO\n"); // another file, in front
+            EditorFx.onFx(h::refresh);
+            assertTrue(passes.isEmpty(), "a hung decorator is not asked again");
+
+            release.countDown();
+            stuck.join(10_000);
+            EditorFx.drain();
+            assertFalse(PluginDecorations.hung("plugin.todo.todos"));
+            assertEquals(1, errors.stream().filter(hung::equals).count(), "named once");
+            EditorFx.onFx(() -> decorations.shownNow(b));
+            runPasses(); // b's pass, and a's again when it counts as shown (the refresh is owed to it)
+            EditorFx.onFx(() -> assertEquals(1, a.pluginMarkup().washes().size(), "a's answer is drawn"));
+            EditorFx.onFx(() -> assertEquals(
+                    1, b.pluginMarkup().washes().size(), "asked again once it returned: " + fake.passes.get()));
+        } finally {
+            PluginDecorations.hungAfterForTest(0);
+        }
     }
 
     @Test

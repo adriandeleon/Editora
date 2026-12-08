@@ -5301,9 +5301,8 @@ final class LspCoordinator {
         ops.saveThen(
                 buffer,
                 written -> { // written off the FX thread (PERF-01)
-                    if (!written) {
-                        savingAfterActions.remove(buffer);
-                    }
+                    // after the re-save's own step, which may not have run: a newer save can supersede it (EDIT-6)
+                    savingAfterActions.remove(buffer);
                 });
     }
 

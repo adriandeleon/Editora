@@ -237,7 +237,9 @@ A plugin can:
   scrollbar and in **Problems**, with the plugin's name as their source), add
   notes inline, and put marks in the gutter that can be clicked. They follow
   the text as you edit and are worked out away from your typing. A language
-  server's colours win over a plugin's where both colour the same word.
+  server's colours win over a plugin's where both colour the same word. A
+  plugin whose decorations take over ten seconds is named in the status bar,
+  and is not asked again until it finishes.
 
 A plugin's commands and tool windows are always in its own namespace: their ids
 are `plugin.<id>.<name>`, so a plugin cannot replace a built-in command or
@@ -315,6 +317,9 @@ needed:
   replaces the plugin's. Of two plugins that bring the same language id,
   extension, file name or server, the first by plugin id has it, and the other's
   row says so.
+- A grammar scope is one language's: a plugin language whose grammar has the
+  scope of one of your languages, or of an earlier plugin's, is left out, and
+  its row says so.
 - Older Editoras ignore these fields: such a plugin loads there without its
   languages. They do not need a newer `apiVersion`.
 

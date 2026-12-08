@@ -134,9 +134,8 @@ final class PythonFormatCoordinator {
                     && !buffer.getContent().equals(saved)) {
                 savingAgain.add(buffer);
                 save.accept(buffer, written -> {
-                    if (!written) {
-                        savingAgain.remove(buffer);
-                    }
+                    // after the re-save's own step, which may not have run: a newer save can supersede it (EDIT-6)
+                    savingAgain.remove(buffer);
                 });
             }
         });

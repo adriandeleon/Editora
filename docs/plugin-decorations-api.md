@@ -207,8 +207,10 @@ and on `refresh()`. Only visible buffers are decorated; a background tab is
 decorated when it is shown.
 
 **Where.** On a pool of two threads shared by all windows, at most one pass per decorator per buffer at a time. A new pass
-for the same buffer cancels the old one (`cancelled()` turns true). The plugin's class loader is the thread's
-context loader, as in `start`.
+for the same buffer cancels the old one (`cancelled()` turns true) and starts once the old one has returned. A pass
+still running after `HUNG_PASS_MS` (10 s) is named in the status line; its decorator is not asked again, in any
+window, until it returns, and the pool takes one more thread meanwhile so the other decorators keep running. The
+plugin's class loader is the thread's context loader, as in `start`.
 
 **Stale answers.** The answer is applied only if the buffer is still at `version`. Between an edit and the next
 answer, the old decorations stay and follow the text, as semantic tokens and inlay hints do. On the edited lines

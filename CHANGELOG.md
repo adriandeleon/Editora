@@ -533,6 +533,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A debug adapter's error link and quiet errors are honoured.** When an adapter asks for an error not to be shown,
   it goes to the Debug console instead of the status bar. When an error comes with a web link, the Debug console
   names it and a banner offers it, labelled as the adapter labels it; only http and https links open.
+- **A plugin's decorations run once per file at a time, and one that hangs is named.** Asking a file again while
+  a plugin was still decorating it started a second pass beside the first, and a pass that never returned held a
+  thread for good. The new pass now waits for the old one; a pass still running after ten seconds is named in the
+  status bar and that plugin is not asked again until it finishes, while the others go on.
+- **A plugin's grammar no longer highlights your language with the same scope.** When your language and a plugin's
+  (or two plugins') had different ids but one grammar scope, either grammar could be loaded, differently from run
+  to run. A plugin language with a scope already taken is left out now, and its row in Settings → Plugins says so.
+- **Format on save is not skipped after a re-save that another save overtook.** When the save that writes the
+  format was superseded (Save pressed again, or an autosave), the next explicit save was not formatted.
+- **The notebook preview marks a cell's value as an output.** A cell's value is under `Out [n]:`, as in Jupyter,
+  rather than looking like another code cell.
+- **Settings → Plugins: whole button labels and current wording.** **Reload Plugins** and the folder label were cut
+  off at the default window size, and the page did not mention languages or decorations, or that a plugin's
+  languages apply without a restart.
 - **Live Collab: a guest knows who is there as soon as they join.** The host's list of who is in the session
   could reach a guest before their side was ready and be lost, so the Live Collab window showed nobody and **Follow**
   stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.
