@@ -1413,6 +1413,7 @@ public class MainController implements McpBridge {
         // Mirror a recognized `test` run of any build tool into the Test Results window.
         buildCoordinators.forEach(c -> c.setTestRunHook(testRunCoordinator));
         testRunCoordinator.setOnRunEnd(coverage::refresh); // a run may have just written a coverage report
+        buildCoordinators.forEach(c -> c.setUnclaimedTestRunEnd(coverage::refresh)); // also one Test Results let pass
         installCoordinator = new InstallCoordinator(coordinatorHost, new InstallOpsHost(this));
         toolchainCommands = new ToolchainCommands(
                 coordinatorHost, lspCoordinator::projectScope, lspCoordinator::reloadProjectSettings);

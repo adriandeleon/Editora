@@ -1087,6 +1087,8 @@ final class BuildCoordinator {
         List<String> augmented = recognized ? TestRunRecognizer.augmentArgv(tool, argv) : argv;
         boolean claimed =
                 hook != null && recognized && hook.onTestRunStart(tool, root, taskArgs, toggleArgs, augmented);
+        // A test run Test Results did not take (it is off, Simple UI, or busy with another): its end is still told.
+        boolean unclaimedTestRun = !claimed && TestRunRecognizer.isTestRun(tool, taskArgs);
         List<String> runArgv = claimed ? augmented : argv;
 
         // A claimed test run shows the Test Results window (the hook already opened it); opening the shared
@@ -1210,6 +1212,9 @@ final class BuildCoordinator {
                         stopped
                                 ? tr("status.build.stopped", runName)
                                 : code == 0 ? tr("status.build.ok", runName) : tr("status.build.exit", runName, code));
+                if (unclaimedTestRun) {
+                    unclaimedTestRunEnd.run(); // coverage looks for the report it may have written (RUN-10)
+                }
                 runAfterStop();
                 if (!stopped && code > 0 && tool == BuildTool.NPM) {
                     // A script that failed because nothing is installed yet (a fresh clone, a new template):
@@ -1257,6 +1262,13 @@ final class BuildCoordinator {
      *  watches for the JDWP banner. Set before {@link #runTask}; auto-cleared on run completion. */
     void setOutputWatcher(BiConsumer<String, Boolean> watcher) {
         this.outputWatcher = watcher;
+    }
+
+    /** Told on the FX thread when a test run Test Results did not take ends (the hook's {@code onRunEnd} if it did). */
+    private Runnable unclaimedTestRunEnd = () -> {};
+
+    void setUnclaimedTestRunEnd(Runnable whenEnded) {
+        this.unclaimedTestRunEnd = whenEnded;
     }
 
     /** Injects the Test Results hook (a recognized {@code test} run is mirrored there). Null = feature absent. */

@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -18,10 +18,7 @@ import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
 import com.editora.build.SpringBoot;
@@ -31,7 +28,6 @@ import com.editora.build.SpringStarters;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
-import com.editora.command.TextInputKeymap;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -234,6 +230,8 @@ final class SpringStartersCoordinator {
                 } catch (IOException | RuntimeException e) {
                     problem = SpringInitializrCoordinator.reason(e);
                 }
+                // The version catalog's libraries: a starter the build names through it is in the build (RUN-9).
+                Map<String, String> catalog = deps == null ? Map.of() : SpringStarters.catalogFor(build);
                 SpringStarters.Dependencies answer = deps;
                 String why = problem;
                 String served = range;
@@ -248,7 +246,7 @@ final class SpringStartersCoordinator {
                         return;
                     }
                     host.setStatus(null);
-                    show(build, kind, metadata, answer, from, where);
+                    show(build, kind, metadata, answer, catalog, from, where);
                 });
             });
         });
@@ -310,19 +308,23 @@ final class SpringStartersCoordinator {
     /** The picker's fields, kept so a test can fill them. */
     static final class Picker {
         final Path build;
-        final TextField search = new TextField();
-        final ListView<SpringInitializr.Starter> starters = new ListView<>();
-        final Set<String> chosen = new LinkedHashSet<>();
-        final Set<String> present = new LinkedHashSet<>();
-        final Label chosenLabel = new Label();
+        /** The same picker as New Spring Boot Project's: grouped, described, picks as chips (RUN-8). */
+        final SpringStarterPicker view;
+
+        final TextField search;
+        final Set<String> chosen;
+        final Set<String> present;
         final BooleanProperty valid = new SimpleBooleanProperty(false);
 
         @Nullable
         Runnable accept;
 
-        Picker(Path build, KeymapManager keymap) {
+        Picker(Path build, KeymapManager keymap, List<SpringInitializr.Starter> offered) {
             this.build = build;
-            TextInputKeymap.install(search, keymap);
+            this.view = new SpringStarterPicker(keymap, offered);
+            this.search = view.search;
+            this.chosen = view.chosen;
+            this.present = view.present;
         }
     }
 
@@ -331,6 +333,7 @@ final class SpringStartersCoordinator {
             SpringStarters.Kind kind,
             SpringInitializr.Metadata metadata,
             SpringStarters.Dependencies deps,
+            Map<String, String> catalog,
             @Nullable Path versionFrom,
             String where) {
         EditorBuffer buffer = bufferOf(build);
@@ -338,63 +341,20 @@ final class SpringStartersCoordinator {
             return;
         }
         String text = buffer.text();
-        Picker p = new Picker(build, ops.keymap());
-        picker = p;
         List<SpringInitializr.Starter> offered = new ArrayList<>();
+        Set<String> inBuild = new LinkedHashSet<>();
         for (SpringInitializr.Starter s : metadata.starters()) {
             SpringStarters.Coordinates c = deps.starters().get(s.id());
             if (c != null) { // what Initializr has for this Boot version
                 offered.add(s);
-                if (SpringStarters.present(kind, text, c)) {
-                    p.present.add(s.id());
+                if (SpringStarters.present(kind, text, c, catalog)) {
+                    inBuild.add(s.id());
                 }
             }
         }
-        Runnable changed = () -> {
-            List<String> names = new ArrayList<>();
-            for (SpringInitializr.Starter s : offered) {
-                if (p.chosen.contains(s.id())) {
-                    names.add(s.name());
-                }
-            }
-            p.chosenLabel.setText(
-                    names.isEmpty()
-                            ? tr("dialog.springInitializr.noStarters")
-                            : tr("dialog.springInitializr.chosen", String.join(", ", names)));
-            p.valid.set(!names.isEmpty());
-        };
-        Runnable filter = () -> {
-            String q =
-                    p.search.getText() == null ? "" : p.search.getText().strip().toLowerCase(Locale.ROOT);
-            List<SpringInitializr.Starter> shown = new ArrayList<>();
-            for (SpringInitializr.Starter s : offered) {
-                String key =
-                        (s.name() + " " + s.id() + " " + s.group() + " " + s.description()).toLowerCase(Locale.ROOT);
-                if (q.isEmpty() || key.contains(q)) {
-                    shown.add(s);
-                }
-            }
-            p.starters.getItems().setAll(shown);
-        };
-        p.search.setPromptText(tr("dialog.springInitializr.search"));
-        p.search.textProperty().addListener((o, a, b) -> filter.run());
-        p.starters.setPrefHeight(UiZoom.px(300));
-        p.starters.setCellFactory(v -> new SpringInitializrCoordinator.StarterCell(p.chosen, p.present, changed));
-        p.starters.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            SpringInitializr.Starter s = p.starters.getSelectionModel().getSelectedItem();
-            if (e.getCode() == KeyCode.SPACE && s != null) {
-                if (!p.present.contains(s.id()) && !p.chosen.remove(s.id())) {
-                    p.chosen.add(s.id());
-                }
-                p.starters.refresh();
-                changed.run();
-                e.consume();
-            }
-        });
-        filter.run();
-        changed.run();
-        p.chosenLabel.setWrapText(true);
-        p.chosenLabel.getStyleClass().add("settings-hint");
+        Picker p = new Picker(build, ops.keymap(), offered);
+        picker = p;
+        p.view.forBuild(inBuild, () -> p.valid.set(!p.chosen.isEmpty()));
         Label version = new Label(
                 versionFrom == null
                         ? tr("dialog.springStarters.versionAsked", deps.bootVersion(), where)
@@ -407,7 +367,8 @@ final class SpringStartersCoordinator {
                                         relative(build, versionFrom)));
         version.getStyleClass().add("settings-hint");
         version.setWrapText(true);
-        VBox body = UiZoom.spacing(new VBox(p.search, p.starters, p.chosenLabel, version), 8);
+        p.view.list.setPrefHeight(UiZoom.px(300));
+        VBox body = UiZoom.spacing(new VBox(p.view.view(), version), 8);
         UiZoom.prefWidth(body, 560);
         p.accept = () -> review(p, kind, deps, offered, where);
         OverlayInput.show(

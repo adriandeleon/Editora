@@ -75,7 +75,7 @@ public final class CoverageParsers {
         String path = null;
         TreeMap<Integer, Long> hits = new TreeMap<>();
         Map<Integer, Boolean> branchMissed = new HashMap<>();
-        for (String raw : text.split("\n")) {
+        for (String raw : (Iterable<String>) text.lines()::iterator) {
             String line = raw.strip();
             if (line.startsWith("SF:")) {
                 path = line.substring(3).strip();
@@ -245,7 +245,7 @@ public final class CoverageParsers {
      */
     static CoverageReport go(String text, @Nullable String goModule) {
         Map<String, Long> blocks = new LinkedHashMap<>(); // "path|range" → count
-        for (String raw : text.split("\n")) {
+        for (String raw : (Iterable<String>) text.lines()::iterator) {
             String line = raw.strip();
             if (line.isEmpty() || line.startsWith("mode:")) {
                 continue;

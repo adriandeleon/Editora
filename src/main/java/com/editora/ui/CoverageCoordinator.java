@@ -8,12 +8,14 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.editora.config.PathKeys;
 import com.editora.coverage.CoverageFiles;
 import com.editora.coverage.CoverageReport;
 import com.editora.coverage.FileCoverage;
 import com.editora.coverage.LineHit;
 import com.editora.editor.EditorBuffer;
 import com.editora.perf.OffFx;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -23,7 +25,8 @@ import static com.editora.i18n.Messages.tr;
  * project's root and in each folder right under it) are found and read off the FX thread, and each open file a report
  * speaks of gets its covered, partly covered and missed lines marked in the gutter and its percentage in the status
  * bar. They are looked for again when a test run ends, when the window comes back to the front, on a tab switch (at
- * most every few seconds) and on Coverage: Reload; a report that has not changed is not read again.
+ * most every few seconds) and on Coverage: Reload; a report that has not changed is not read again. A project on
+ * another computer is looked in once, then only when a run ends and on Reload.
  */
 final class CoverageCoordinator {
 
@@ -44,6 +47,9 @@ final class CoverageCoordinator {
     private Map<Path, Long> fileTimes = Map.of();
 
     private boolean looking;
+    /** The project root the last look finished in. */
+    private @Nullable Path lookedIn;
+
     private boolean lookAgain;
     private boolean echoNext;
     private long lastLook;
@@ -69,13 +75,31 @@ final class CoverageCoordinator {
         }
         updateStatus(buffer);
         if (System.currentTimeMillis() - lastLook >= LOOK_EVERY_MILLIS) {
-            refresh();
+            regained();
         }
     }
 
-    /** A test run ended, or the window came back: look for the reports again. */
+    /** A test run ended: look for the reports again. */
     void refresh() {
         look(false);
+    }
+
+    /**
+     * The window came back to the front, or a tab switch: look again, unless the project is on another computer and
+     * was looked in already. There a look is about a thousand round trips and reads every report again (RUN-11), so
+     * it waits for the end of a run or Coverage: Reload.
+     */
+    void regained() {
+        Path root = host.projectRoot();
+        if (root != null && !passiveLookWanted(Vfs.isRemote(root), root, lookedIn)) {
+            return;
+        }
+        look(false);
+    }
+
+    /** Whether a tab switch or a refocus looks in {@code root}: always on this computer, once on another. Pure. */
+    static boolean passiveLookWanted(boolean remote, Path root, @Nullable Path lookedIn) {
+        return !remote || lookedIn == null || !PathKeys.sameNormalized(root, lookedIn);
     }
 
     /** Coverage: Reload — looks again and reads every report, saying what it found. */
@@ -175,6 +199,7 @@ final class CoverageCoordinator {
                 },
                 answer -> {
                     looking = false;
+                    lookedIn = root;
                     Look l = answer.value();
                     if (l != null && enabled()) {
                         landed(l);

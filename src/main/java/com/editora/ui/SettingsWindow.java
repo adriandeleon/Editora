@@ -1520,6 +1520,12 @@ public class SettingsWindow {
                                 config.getSettings().getSpringInitializrUrl(),
                                 config.getSettings().getSpringInitializrUrlRaw()),
                         now -> {
+                            if (!Settings.isAcceptableInitializrUrl(now)) {
+                                // Not taken (RUN-7): the field keeps what was typed, red, and says why.
+                                showProblem(springInitializrField, tr("settings.springBoot.initializrUrl.refused"));
+                                return;
+                            }
+                            showProblem(springInitializrField, null);
                             config.getSettings().setSpringInitializrUrl(now);
                             springInitializrField.setText(config.getSettings().getSpringInitializrUrl());
                             apply();

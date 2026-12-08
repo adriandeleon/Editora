@@ -237,6 +237,12 @@ public interface McpBridge {
      */
     record SpringMapping(String methods, String path, String handler, String bean, String file, int line) {}
 
+    /**
+     * The most request mappings {@code spring_mappings} lists; past it, how many more there are and that a query
+     * narrows them (Spring Boot review finding 13: a large app's list filled the agent's context).
+     */
+    int MAX_SPRING_MAPPINGS = 300;
+
     /** The running Spring Boot app's live data: its project folder, pid, the endpoint read and its rows. */
     record SpringLive(String project, long pid, String endpoint, List<String> rows) {}
 

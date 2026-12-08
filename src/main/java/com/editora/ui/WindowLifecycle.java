@@ -37,7 +37,7 @@ final class WindowLifecycle {
         PathKeys.invalidateCanonicalCache();
         mc.fileWorkflows.checkExternalChanges();
         mc.git.refresh(); // another tool may have changed the repo while we were away
-        mc.coverage.refresh(); // a test run in a terminal may have written a new coverage report
+        mc.coverage.regained(); // a test run in a terminal may have written a new coverage report
         mc.refreshBuildTools(); // a marker file (or the active file's project) may have changed while away
         mc.toolbar.refreshPasteState(); // clipboard may have changed in another app while we were away
         if (mc.projectPanel != null) {

@@ -232,8 +232,8 @@ class SpringStartersCoordinatorFxTest {
     }
 
     private static List<String> listed(SpringStartersCoordinator.Picker p) throws Exception {
-        return FxTestSupport.callOnFx(() ->
-                p.starters.getItems().stream().map(SpringInitializr.Starter::id).toList());
+        return FxTestSupport.callOnFx(
+                () -> p.view.listed().stream().map(SpringInitializr.Starter::id).toList());
     }
 
     private EditorBuffer bufferOf(Path file) {
@@ -280,6 +280,38 @@ class SpringStartersCoordinatorFxTest {
         Await.until(() -> fx(() -> bufferOf(pom).text()).equals(r.after()), "the change in the build's buffer");
         assertTrue(statuses.contains(tr("springBoot.starters.added", "pom.xml")), statuses.toString());
         assertEquals(resource("spring-starters-pom.xml.txt"), Files.readString(pom), "on disk once saved, not before");
+    }
+
+    private static void press(javafx.scene.Node on, javafx.scene.input.KeyCode code) {
+        on.fireEvent(new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    /**
+     * Release review RUN-8: Add Starters kept the old flat list. Enter in the search went to the form (with nothing
+     * ticked it did nothing), Down did not reach the list, and there were no categories or chips.
+     */
+    @Test
+    void theStartersPickerIsNewProjectsWithTheBuildsStartersTicked() throws Exception {
+        shop();
+        SpringStartersCoordinator.Picker p = openPicker();
+        assertTrue(
+                fx(() -> p.view.list.getItems().stream().anyMatch(SpringStarterPicker.Row::header)),
+                "grouped under their categories");
+        FxTestSupport.runOnFx(() -> {
+            p.search.setText("actuator");
+            press(p.search, javafx.scene.input.KeyCode.ENTER);
+        });
+        assertEquals(List.of("actuator"), List.copyOf(p.chosen), "Enter in the search picks the match");
+        assertTrue(fx(() -> p.valid.get()), "Review Changes is on");
+        assertTrue(fx(() -> p.view.chips.isVisible()), "the pick shown as a chip");
+
+        FxTestSupport.runOnFx(() -> {
+            p.view.toggle("web");
+            p.search.setText("");
+        });
+        assertFalse(p.chosen.contains("web"), "in the build already: not picked again");
+        assertEquals(List.of("web"), List.copyOf(p.present));
     }
 
     @Test

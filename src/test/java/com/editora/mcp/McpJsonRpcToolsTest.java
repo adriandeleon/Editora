@@ -508,6 +508,20 @@ class McpJsonRpcToolsTest {
         assertEquals("endpoint is required.", text(noEndpoint));
     }
 
+    /** Spring Boot review finding 13: every mapping was listed, however many the app has. */
+    @Test
+    void aLongListOfSpringMappingsIsCutAndSaysHowManyMore() throws Exception {
+        List<McpBridge.SpringMapping> many = new java.util.ArrayList<>();
+        for (int i = 0; i < McpBridge.MAX_SPRING_MAPPINGS + 5; i++) {
+            many.add(new McpBridge.SpringMapping("GET", "/r" + i, "", "bean" + i, "", 0));
+        }
+        bridge.springMappings = many;
+        JsonNode mappings = payload(call("spring_mappings", null));
+        assertEquals(McpBridge.MAX_SPRING_MAPPINGS + 1, mappings.size(), "the cap, then how many more");
+        assertEquals(
+                5, mappings.at("/" + McpBridge.MAX_SPRING_MAPPINGS + "/more").asInt());
+    }
+
     @Test
     void aCallWithoutAToolNameIsRefused() throws Exception {
         for (String params : new String[] {null, "{}", "{\"name\":null}", "{\"arguments\":{\"path\":\"/tmp/a\"}}"}) {

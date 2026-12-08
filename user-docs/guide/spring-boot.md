@@ -83,9 +83,12 @@ IntelliJ IDEA's *Edit Starters*:
    parent pom from a repository), Editora asks you for the version rather
    than use Initializr's newest one, whose starters may not exist in your
    build's Spring Boot.
-3. The list is searchable as in New Spring Boot Project. Starters the build
-   has already are ticked and marked *in the build*. Tick the ones to add
-   and choose **Review Changes**.
+3. The picker is New Spring Boot Project's: starters grouped by category with
+   their descriptions, a search where **Enter** picks the highlighted match and
+   **Down** goes into the list, and your picks shown as chips. Starters the
+   build has already, including those a Gradle build names through its version
+   catalog (`libs.spring.boot.starter.web`), are ticked and marked *in the
+   build*. Pick the ones to add and choose **Review Changes**.
 4. The change opens as a diff: each starter written as Initializr writes it
    (scope, `optional` for an annotation processor such as Lombok, the
    version when Spring Boot does not manage it), with the BOM it needs (a
@@ -117,7 +120,10 @@ start.spring.io.
 
 The address must use `https`, or `http` to this computer (`http://localhost:8080`,
 for an Initializr you run yourself), since the project it sends is opened and
-its build wrapper run. For the same reason a settings import leaves the
+its build wrapper run. Another address is not used: the Settings field turns red
+and says why, and the command says so in the status bar. What an Initializr
+offers is read again after an hour, so a version it drops stops being offered
+without a restart. For the same reason a settings import leaves the
 address you have, and an AI agent connected over MCP cannot change it.
 
 ## Which files

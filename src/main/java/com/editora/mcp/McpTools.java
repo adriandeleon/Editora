@@ -900,7 +900,8 @@ final class McpTools {
 
     private ObjectNode springMappingsResult(@Nullable String query) {
         ArrayNode arr = m.createArrayNode();
-        for (McpBridge.SpringMapping s : bridge.springMappings(query)) {
+        List<McpBridge.SpringMapping> all = bridge.springMappings(query);
+        for (McpBridge.SpringMapping s : all.subList(0, Math.min(all.size(), McpBridge.MAX_SPRING_MAPPINGS))) {
             arr.addObject()
                     .put("methods", s.methods().isEmpty() ? "*" : s.methods())
                     .put("path", s.path())
@@ -908,6 +909,11 @@ final class McpTools {
                     .put("bean", s.bean())
                     .put("file", s.file())
                     .put("line", s.line());
+        }
+        if (all.size() > McpBridge.MAX_SPRING_MAPPINGS) {
+            arr.addObject()
+                    .put("more", all.size() - McpBridge.MAX_SPRING_MAPPINGS)
+                    .put("note", "Not listed. Pass a query (part of a path or handler) to narrow the mappings.");
         }
         return textResult(arr);
     }

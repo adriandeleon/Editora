@@ -2445,7 +2445,10 @@ final class WindowCommandRegistrar {
                                         "springBoot.setInitializrUrl",
                                         () -> host.config().getSettings().getSpringInitializrUrl(),
                                         v -> host.config().getSettings().setSpringInitializrUrl(v),
-                                        () -> {})));
+                                        () -> {},
+                                        v -> Settings.isAcceptableInitializrUrl(v)
+                                                ? null
+                                                : tr("settings.springBoot.initializrUrl.refused"))));
         host.terminalCoordinator().registerCommands(host.registry()); // tool.terminal + terminal.new/close
         host.csvCoordinator().registerCommands(host.registry()); // csv.exportPdf/print/exportExcel/exportOds
         for (BuildCoordinator c : host.buildCoordinators()) {
