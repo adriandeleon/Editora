@@ -12,6 +12,8 @@ import org.jspecify.annotations.Nullable;
  * git's todo file by the {@code sequence.editor} itself ({@link #sequenceEditor}), a reword is a {@code pick} followed
  * by an {@code exec} that amends the commit with the new message, and a squash is a {@code fixup} followed by an amend
  * with the messages put together, so a {@code GIT_EDITOR} of the user's never starts in a process with no terminal.
+ * Each amend is guarded to the commit it was written for ({@link #todo(List, boolean)}), so skipping that commit's
+ * conflicted pick never amends another.
  * The commands are shell words and run where git runs (a remote host's {@code sh}, Git for Windows' too). Pure.
  */
 public final class RebasePlan {
@@ -92,17 +94,39 @@ public final class RebasePlan {
 
     /**
      * The todo {@code git rebase -i} runs, one line per command: {@code pick}, {@code fixup} and {@code drop} by hash,
-     * and after a reworded or squashed commit an {@code exec} that amends it with its message.
+     * and after a reworded or squashed commit an {@code exec} that amends it with its message, as on top of a base.
      */
     public static String todo(List<Step> steps) {
+        return todo(steps, false);
+    }
+
+    /**
+     * {@link #todo(List)}; {@code fromRoot} when the rebase runs {@code --root} (no base commit).
+     *
+     * <p>Each amend is guarded so that it only ever amends the commit it was written for. A {@code label} just before
+     * that commit's {@code pick} names where HEAD stood, and the {@code exec} amends only when HEAD's parent is that
+     * label: the pick made a commit there. When the pick stopped on a conflict and the user skipped it
+     * ({@code git rebase --skip}), git drops the commit but still runs the {@code exec}; unguarded, it amended
+     * whatever HEAD was then — the commit before, perhaps outside the range or already pushed. The first commit of a
+     * {@code --root} rebase has no parent: there the guard is that HEAD moved off the label. git deletes its labels
+     * ({@code refs/rewritten/}) when the rebase ends.
+     */
+    public static String todo(List<Step> steps, boolean fromRoot) {
         List<String> lines = new ArrayList<>();
         String message = null; // the kept commit's message, when it changes
         List<String> squashed = new ArrayList<>();
+        int pickAt = -1; // the kept commit's pick line
+        boolean first = true; // the kept commit is the first one kept
+        boolean anyKept = false;
+        int labels = 0;
         for (Step step : steps) {
             Commit c = step.commit();
             switch (step.action()) {
                 case PICK, REWORD -> {
-                    amendIfChanged(lines, message, squashed);
+                    labels += amendIfChanged(lines, message, squashed, pickAt, labels, fromRoot && first);
+                    first = !anyKept;
+                    anyKept = true;
+                    pickAt = lines.size();
                     lines.add("pick " + c.hash());
                     message = step.action() == Action.REWORD ? String.valueOf(step.message()) : c.message();
                     squashed.clear();
@@ -118,13 +142,20 @@ public final class RebasePlan {
                 case DROP -> lines.add("drop " + c.hash());
             }
         }
-        amendIfChanged(lines, message, squashed);
+        amendIfChanged(lines, message, squashed, pickAt, labels, fromRoot && first);
         return String.join("\n", lines) + "\n";
     }
 
-    private static void amendIfChanged(List<String> lines, @Nullable String message, List<String> squashed) {
-        if (message == null || squashed.isEmpty()) {
-            return;
+    /** Adds the guarded amend of the kept commit picked at line {@code pickAt}, when its message changes: 1, else 0. */
+    private static int amendIfChanged(
+            List<String> lines,
+            @Nullable String message,
+            List<String> squashed,
+            int pickAt,
+            int labels,
+            boolean rootCommit) {
+        if (message == null || squashed.isEmpty() || pickAt < 0) {
+            return 0;
         }
         StringBuilder all = new StringBuilder(message.strip());
         for (String m : squashed) {
@@ -132,7 +163,26 @@ public final class RebasePlan {
                 all.append("\n\n").append(m.strip());
             }
         }
-        lines.add("exec " + amend(all.toString()));
+        String label = LABEL_PREFIX + (labels + 1);
+        lines.add(pickAt, "label " + label);
+        lines.add("exec " + guardedAmend(label, rootCommit, all.toString()));
+        return 1;
+    }
+
+    /** The prefix of the labels the todo sets ({@code refs/rewritten/editora-amend-1}, …). */
+    static final String LABEL_PREFIX = "editora-amend-";
+
+    /**
+     * {@link #amend} only when HEAD is the commit picked after {@code label}: its parent is the label, or, for the
+     * first commit of a {@code --root} rebase ({@code rootCommit}), HEAD has moved off the label. No double quote:
+     * see {@link #printfQuoted}.
+     */
+    static String guardedAmend(String label, boolean rootCommit, String message) {
+        String ref = "$(git rev-parse refs/rewritten/" + label + ")";
+        String test = rootCommit
+                ? "test x$(git rev-parse HEAD) != x" + ref
+                : "test x$(git rev-parse -q --verify HEAD~1) = x" + ref;
+        return "if " + test + "; then " + amend(message) + "; fi";
     }
 
     /** {@code git commit --amend} with {@code message}, as a shell command. */
@@ -170,7 +220,7 @@ public final class RebasePlan {
     public static String[] args(List<Step> steps, @Nullable String base) {
         List<String> args = new ArrayList<>(List.of(
                 "-c",
-                "sequence.editor=" + sequenceEditor(todo(steps)),
+                "sequence.editor=" + sequenceEditor(todo(steps, base == null)),
                 "rebase",
                 "-i",
                 "--autostash",

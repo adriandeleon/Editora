@@ -198,6 +198,54 @@ class InteractiveRebaseFxTest {
         }
     }
 
+    /**
+     * Regression (GIT-3): git ends {@code rebase -i --autostash} with success even when applying the carried changes
+     * back conflicted, leaving them in the stash and conflict markers in the file; that was said "Rebased
+     * interactively". It is said as Merge and Rebase Onto say it.
+     */
+    @Test
+    void carriedChangesThatConflictAreNotASuccess(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("base.txt", "base\n");
+        repo.commitAll("base");
+        repo.write("f.txt", "a\n");
+        repo.commitAll("add a");
+        repo.write("f.txt", "b\n");
+        repo.commitAll("edit b");
+        repo.write("f.txt", "mine, not committed\n"); // carried across; conflicts once b is dropped
+        String a = repo.git("rev-parse", "HEAD~1").text().strip();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitLogReloadFxTest.open(fx.controller, repo.root.resolve("base.txt"));
+            GitCoordinator git = GitLogReloadFxTest.applyRepo(fx, repo.root);
+            GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
+
+            FxTestSupport.runOnFx(() -> windows.interactiveRebaseIn(repo.root, a));
+            settle(async, git);
+            InteractiveRebaseDialog form = FxTestSupport.callOnFx(() -> windows.rebaseForm);
+            assertNotNull(form, "the form was shown");
+            FxTestSupport.runOnFx(() -> {
+                form.list.getSelectionModel().select(1);
+                key(form, KeyCode.D, "d", false); // b dropped
+                startButton(fx.controller.stage.getScene().getRoot()).fire();
+            });
+            settle(async, git);
+
+            assertEquals("add a", repo.git("log", "-1", "--format=%s").text().strip(), "the rebase itself ran");
+            assertTrue(repo.git("stash", "list").text().contains("autostash"), "git kept the changes in the stash");
+            String echo = FxTestSupport.callOnFx(() -> {
+                StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
+                Label label = FxTestSupport.field(statusBar, "echo");
+                return label.getText();
+            });
+            assertEquals(
+                    tr(
+                            "status.git.opAutostashKept",
+                            GitCoordinator.operationName(com.editora.git.GitOperation.Kind.REBASE)),
+                    echo);
+        }
+    }
+
     @Test
     void aCommitNotOnTheBranchIsRefused(@TempDir Path dir) throws Exception {
         GitTestRepo repo = GitTestRepo.init(dir);

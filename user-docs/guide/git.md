@@ -332,12 +332,16 @@ every commit after it, oldest first. Each row is one of:
 `Alt+Up` and `Alt+Down`, or the arrow buttons, move the selected commit.
 **Start Rebasing** (`Ctrl+Enter`) runs the plan; it stays greyed while the
 plan cannot run, such as a squash with no commit kept above it, and says why.
-Uncommitted changes are carried across, as a pull carries them.
+Uncommitted changes are carried across, as a pull carries them; if applying
+them back conflicts, they stay in the stash, the Commit window opens on the
+conflicts, and the status bar says so.
 
 No editor opens on the way: the messages you wrote are the ones the commits
-get, whatever `GIT_EDITOR` names. A conflict stops the rebase as any rebase
-stops, and the Commit window takes you through it
-([operations in progress](#operations-in-progress-and-conflicts)). A range
+get, whatever `GIT_EDITOR` or `GIT_SEQUENCE_EDITOR` names. A conflict stops the
+rebase as any rebase stops, and the Commit window takes you through it
+([operations in progress](#operations-in-progress-and-conflicts)). If you skip
+a reworded or squashed commit that stopped on a conflict, its new message goes
+with it: no other commit is amended. A range
 with a merge commit in it is refused: interactive rebase here does not rewrite
 merges.
 

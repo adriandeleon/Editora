@@ -339,6 +339,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Interactive rebase: skipping a conflicted Reword or Squash no longer rewrites another commit.** Skipping such a
+  commit (**Skip** in the Commit window) used to put its new message on the commit before it, which could be outside
+  the range or already pushed. Each message now goes only to the commit it was written for.
+
+- **Interactive rebase ignores a `GIT_SEQUENCE_EDITOR` in your environment.** One set there made the rebase do
+  nothing while saying it succeeded, or wait on an editor nobody could see.
+
+- **Interactive rebase says when your carried changes conflicted.** If applying your uncommitted changes back after
+  the rebase conflicted, it said "Rebased interactively"; now the Commit window opens on the conflicts and the status
+  bar says the changes are still in the stash, as Merge and Rebase Onto do.
+
+- **GitHub Show Jobs explains a log that isn't there yet.** `gh` gives a job's log only once the whole run has
+  completed; picking a running job, or a job of a run still going, now says so instead of failing.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).

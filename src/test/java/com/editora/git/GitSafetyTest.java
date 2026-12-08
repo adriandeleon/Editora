@@ -101,6 +101,20 @@ class GitSafetyTest {
         assertTrue(env.containsKey("GPG_TTY") && env.get("GPG_TTY") == null, "GPG_TTY is removed");
     }
 
+    /**
+     * Regression (GIT-2): {@code GIT_SEQUENCE_EDITOR} outranks the {@code -c sequence.editor} an interactive rebase
+     * writes its plan with; one inherited from the user's shell made the rebase keep git's own todo ("succeeding" with
+     * nothing changed) or open an editor nobody sees. Every user command removes it.
+     */
+    @Test
+    void userCommandsDropAnInheritedSequenceEditor() {
+        Map<String, String> env = GitSafety.userEnv(Map.of("GIT_SEQUENCE_EDITOR", "true"));
+        assertTrue(
+                env.containsKey("GIT_SEQUENCE_EDITOR") && env.get("GIT_SEQUENCE_EDITOR") == null,
+                "GIT_SEQUENCE_EDITOR is removed");
+        assertEquals(":", env.get("GIT_EDITOR"));
+    }
+
     /** R3-E4: batch mode would also switch off a graphical askpass, so where one can ask, ssh uses it. */
     @Test
     void aUsableGraphicalAskpassReplacesBatchMode() {

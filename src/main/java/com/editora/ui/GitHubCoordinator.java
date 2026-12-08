@@ -1472,9 +1472,16 @@ final class GitHubCoordinator {
                             j -> j.state().glyph() + "  " + j.name(),
                             this::jobDetail,
                             RunJobsParser.Job::name,
-                            j -> showLog(
-                                    tr("runJobs.ci.jobHeader", workflowName, j.name()),
-                                    done -> service.jobLog(dir, j.id(), done)));
+                            j -> {
+                                String notYet = jobLogNotReady(jobs, j, service.jobLogOnlyOnceRunEnds());
+                                if (notYet != null) {
+                                    host.setStatus(tr(notYet, j.name()));
+                                    return;
+                                }
+                                showLog(
+                                        tr("runJobs.ci.jobHeader", workflowName, j.name()),
+                                        done -> service.jobLog(dir, j.id(), done));
+                            });
                     picker.setOverlayHost(host.overlayHost());
                     picker.show(host.window());
                 }));
@@ -1483,6 +1490,28 @@ final class GitHubCoordinator {
     /** Whether this forge's runs can be drilled into (jobs, artifacts): GitHub's runs, GitLab's pipelines. */
     boolean supportsRunJobs() {
         return service.supportsRunJobs();
+    }
+
+    /**
+     * Why {@code job}'s log cannot be shown yet (a message key taking the job's name), or null when it can. Where the
+     * forge gives a log only once the whole run has completed ({@code onlyOnceRunEnds}: GitHub, whose
+     * {@code gh run view --job --log} refuses before that), a job still running, or a job of a run with another still
+     * going, is said so instead of fetching gh's refusal. Pure.
+     */
+    static @Nullable String jobLogNotReady(
+            List<RunJobsParser.Job> jobs, RunJobsParser.Job job, boolean onlyOnceRunEnds) {
+        if (!onlyOnceRunEnds) {
+            return null;
+        }
+        if (!"completed".equalsIgnoreCase(job.status())) {
+            return "status.runJobs.jobStillRunning";
+        }
+        for (RunJobsParser.Job other : jobs) {
+            if (!"completed".equalsIgnoreCase(other.status())) {
+                return "status.runJobs.runStillRunning";
+            }
+        }
+        return null;
     }
 
     /** A job's second line in the picker: how long it ran, or that it has not run yet. */

@@ -24,20 +24,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RebasePlanGitTest {
 
     private static String run(GitTestRepo repo, String... args) throws Exception {
+        return run(repo, true, args);
+    }
+
+    /** Runs git as the rebase runs it; {@code mustSucceed} false for a step that stops on a conflict. */
+    private static String run(GitTestRepo repo, boolean mustSucceed, String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of("git"));
         command.addAll(List.of(args));
         ProcessBuilder pb =
                 new ProcessBuilder(command).directory(repo.root.toFile()).redirectErrorStream(true);
         Map<String, String> env = pb.environment();
-        env.put("GIT_EDITOR", "false");
+        // Continue as Editora continues: ":" keeps the prepared message (GitSafety.userEnv). Elsewhere no editor may
+        // run.
+        env.put("GIT_EDITOR", List.of(args).contains("--continue") ? ":" : "false");
         env.put("EDITOR", "false");
         env.put("VISUAL", "false");
         env.remove("GIT_SEQUENCE_EDITOR");
         Process p = pb.start();
         p.getOutputStream().close();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertEquals(
-                0, p.waitFor(), "git " + String.join(" ", args).replaceAll("sequence.editor=.*", "…") + ":\n" + out);
+        int exit = p.waitFor();
+        if (mustSucceed) {
+            assertEquals(0, exit, "git " + String.join(" ", args).replaceAll("sequence.editor=.*", "…") + ":\n" + out);
+        }
         return out;
     }
 
@@ -100,6 +109,112 @@ class RebasePlanGitTest {
 
         assertEquals("5", repo.git("rev-list", "--count", "HEAD").text().strip(), "b squashed into a");
         assertEquals("edited, not committed\n", Files.readString(repo.root.resolve("base.txt")), "carried across");
+    }
+
+    /**
+     * A branch {@code base, A, B, C} where B edits the line A wrote: dropping A makes B's pick stop on a conflict.
+     */
+    private static GitTestRepo conflicting(Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("base.txt", "base\n");
+        repo.commitAll("base\n\nThe base's own message.");
+        repo.write("f.txt", "from a\n");
+        repo.commitAll("add a");
+        repo.write("f.txt", "from b\n");
+        repo.commitAll("edit b");
+        repo.write("c.txt", "c\n");
+        repo.commitAll("add c");
+        return repo;
+    }
+
+    /**
+     * Regression (GIT-1): a reword was a {@code pick} and an {@code exec} that amended HEAD. When the pick stopped on a
+     * conflict and the user skipped it, git still ran the {@code exec}, and the commit before (here the base, outside
+     * the range) took the skipped commit's new message.
+     */
+    @Test
+    void skippingAConflictedRewordAmendsNoOtherCommit(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = conflicting(dir);
+        String base = repo.git("rev-parse", "HEAD~3").text().strip();
+        List<Commit> c = commits(repo, base);
+        List<Step> plan = List.of(
+                new Step(c.get(0), Action.DROP),
+                new Step(c.get(1), Action.REWORD, "B reworded"),
+                new Step(c.get(2), Action.PICK));
+        run(repo, false, RebasePlan.args(plan, base));
+        assertTrue(Files.exists(repo.root.resolve(".git/rebase-merge")), "B's pick stopped on the conflict");
+
+        run(repo, "rebase", "--skip");
+
+        assertEquals(
+                List.of("add c", "base"),
+                List.of(repo.git("log", "--format=%s").text().strip().split("\n")),
+                "B is gone; nothing else was reworded");
+        assertEquals(
+                "base\n\nThe base's own message.",
+                repo.git("log", "-1", "--format=%B", "HEAD~1").text().strip(),
+                "the base keeps its own message");
+        assertEquals("", repo.git("for-each-ref", "refs/rewritten/").text().strip(), "git removed the labels");
+    }
+
+    /** Regression (GIT-1): the same for a squash, whose kept commit is skipped: its message goes nowhere. */
+    @Test
+    void skippingAConflictedSquashTargetAmendsNoOtherCommit(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = conflicting(dir);
+        String base = repo.git("rev-parse", "HEAD~3").text().strip();
+        List<Commit> c = commits(repo, base);
+        List<Step> plan = List.of(
+                new Step(c.get(0), Action.DROP), new Step(c.get(1), Action.PICK), new Step(c.get(2), Action.SQUASH));
+        run(repo, false, RebasePlan.args(plan, base));
+
+        run(repo, "rebase", "--skip");
+
+        assertEquals(
+                "base\n\nThe base's own message.",
+                repo.git("log", "-1", "--format=%B", "HEAD").text().strip(),
+                "the base keeps its own message (git folds c into it, as git's own fixup after a skip does)");
+    }
+
+    /** A conflict resolved and continued still gets the reworded message: the guard lets the amend through. */
+    @Test
+    void aConflictResolvedAndContinuedIsStillReworded(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = conflicting(dir);
+        String base = repo.git("rev-parse", "HEAD~3").text().strip();
+        List<Commit> c = commits(repo, base);
+        List<Step> plan = List.of(
+                new Step(c.get(0), Action.DROP),
+                new Step(c.get(1), Action.REWORD, "B reworded"),
+                new Step(c.get(2), Action.PICK));
+        run(repo, false, RebasePlan.args(plan, base));
+        repo.write("f.txt", "from b\n");
+        repo.git("add", "f.txt");
+
+        run(repo, "rebase", "--continue");
+
+        assertEquals(
+                List.of("add c", "B reworded", "base"),
+                List.of(repo.git("log", "--format=%s").text().strip().split("\n")));
+    }
+
+    /** The root commit of a {@code --root} rebase has no parent: its reword is still applied, and only to it. */
+    @Test
+    void theRootCommitIsReworded(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repo(dir);
+        List<Commit> c = commits(repo, null);
+        List<Step> plan = new ArrayList<>();
+        for (Commit commit : c) {
+            plan.add(
+                    switch (commit.subject()) {
+                        case "base" -> new Step(commit, Action.REWORD, "the root, reworded");
+                        case "add b" -> new Step(commit, Action.REWORD, "B, reworded");
+                        default -> new Step(commit, Action.PICK);
+                    });
+        }
+        run(repo, RebasePlan.args(plan, null));
+
+        assertEquals(
+                List.of("add e", "add d", "add c", "B, reworded", "add a", "the root, reworded"),
+                List.of(repo.git("log", "--format=%s").text().strip().split("\n")));
     }
 
     /**

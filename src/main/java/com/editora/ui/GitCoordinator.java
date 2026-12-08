@@ -1924,6 +1924,22 @@ final class GitCoordinator {
      */
     void mutateWorkingTree(
             @Nullable Path root, String successMessage, @Nullable Runnable afterCompletion, String... args) {
+        mutateWorkingTreeCarrying(root, null, successMessage, afterCompletion, args);
+    }
+
+    /**
+     * {@link #mutateWorkingTree(Path, String, Runnable, String...)} for a command run with {@code --autostash}
+     * ({@code operation} names it, as {@code status.git.opAutostashKept} says it): git reports success even when
+     * applying the stashed changes back conflicted, leaving them in the stash and conflict markers in the files.
+     * That is said as Merge and Rebase Onto say it — the Commit window opens and the status line says where the changes
+     * are — not as a success.
+     */
+    void mutateWorkingTreeCarrying(
+            @Nullable Path root,
+            @Nullable String operation,
+            String successMessage,
+            @Nullable Runnable afterCompletion,
+            String... args) {
         if (root == null) {
             return;
         }
@@ -1931,7 +1947,9 @@ final class GitCoordinator {
                 root,
                 done -> service.runWorktreeMutation(root, running(args, done), args),
                 result -> {
-                    if (result.ok()) {
+                    if (operation != null && GitPullMode.autostash(result) == GitPullMode.Autostash.KEPT_IN_STASH) {
+                        conflictsNeedAttention(tr("status.git.opAutostashKept", operation));
+                    } else if (result.ok()) {
                         host.setStatus(successMessage);
                     } else if (!reportConflictStop(result, "status.git.stoppedOnConflicts")) {
                         gitError(tr("status.git.opFailed"), result.message());

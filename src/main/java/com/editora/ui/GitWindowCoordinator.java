@@ -26,6 +26,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.git.GitFormat;
 import com.editora.git.GitLog;
 import com.editora.git.GitLogQuery;
+import com.editora.git.GitOperation;
 import com.editora.git.GitRefNames;
 import com.editora.git.GitRemotes;
 import com.editora.git.GitSafety;
@@ -1587,7 +1588,13 @@ final class GitWindowCoordinator {
             host.setStatus(tr("status.git.rebasePlan.tooLong"));
             return;
         }
-        host.git().mutateWorkingTree(root, tr("status.git.rebasedInteractively"), null, RebasePlan.args(steps, base));
+        host.git()
+                .mutateWorkingTreeCarrying(
+                        root,
+                        GitCoordinator.operationName(GitOperation.Kind.REBASE),
+                        tr("status.git.rebasedInteractively"),
+                        null,
+                        RebasePlan.args(steps, base));
     }
 
     /** Hands {@code hash}'s parents to {@code then}: from its loaded row, else asked of git (any commit can be named). */

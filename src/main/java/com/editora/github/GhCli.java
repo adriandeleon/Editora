@@ -274,6 +274,12 @@ final class GhCli implements ForgeCli {
                 : new GitHubService.JobsResult(false, List.of(), r.message());
     }
 
+    /** gh's {@code run view --log} refuses until the job and its whole run have completed. */
+    @Override
+    public boolean jobLogOnlyOnceRunEnds() {
+        return true;
+    }
+
     /** {@code gh run view --job <id> --log}: the whole job's log, its last lines kept. */
     @Override
     public GitHubService.RunLogResult jobLog(Calls c, long jobId, TailLines tail) {
