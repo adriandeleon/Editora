@@ -483,6 +483,14 @@ final class SettingsAiPages {
             if (!w.loading && now != null) {
                 config.getSettings().setAgentProvider(now);
                 w.apply();
+                // Each provider has its own key: show the one of the provider just chosen.
+                boolean previous = w.loading;
+                w.loading = true;
+                try {
+                    editoraKeyField.setText(config.getSettings().getAgentApiKey(now));
+                } finally {
+                    w.loading = previous;
+                }
             }
             syncEditoraPrompts();
         });

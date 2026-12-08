@@ -77,6 +77,24 @@ public final class ToolRegistry {
     }
 
     public Outcome call(String name, String arguments, Tool.Context ctx) {
+        return call(name, arguments, ctx, null);
+    }
+
+    /**
+     * Runs tool {@code name}, its result passed through {@code redactor} (when given) before it is capped, so the
+     * cap never cuts a secret in two and leaves half of it for the redactor to miss. A result in which values were
+     * hidden ends with {@link SecretRedactor#note}.
+     */
+    public Outcome call(String name, String arguments, Tool.Context ctx, @Nullable SecretRedactor redactor) {
+        Outcome out = run(name, arguments, ctx, redactor);
+        if (redactor == null || out.ok()) {
+            return out; // a successful result was redacted before its cap
+        }
+        SecretRedactor.Result r = redactor.redact(out.text()); // a failure's message
+        return r.hidden() == 0 ? out : new Outcome(r.text() + SecretRedactor.note(r.hidden()), out.ok(), out.title());
+    }
+
+    private Outcome run(String name, String arguments, Tool.Context ctx, @Nullable SecretRedactor redactor) {
         Tool t = tools.get(name);
         if (t == null) {
             String near = nearest(name);
@@ -99,7 +117,13 @@ public final class ToolRegistry {
             return new Outcome(problem + "\nExpected: " + schemaText(t), false, title);
         }
         try {
-            return new Outcome(cap(t.run(args, ctx)), true, title);
+            String text = t.run(args, ctx);
+            if (redactor == null) {
+                return new Outcome(cap(text), true, title);
+            }
+            SecretRedactor.Result r = redactor.redact(text);
+            String capped = cap(r.text());
+            return new Outcome(r.hidden() == 0 ? capped : capped + SecretRedactor.note(r.hidden()), true, title);
         } catch (Tool.Failure f) {
             return new Outcome(String.valueOf(f.getMessage()), false, title);
         } catch (RuntimeException e) {

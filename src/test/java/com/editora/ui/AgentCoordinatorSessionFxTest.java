@@ -183,7 +183,20 @@ class AgentCoordinatorSessionFxTest {
                 actions.merge(chats.shown().get(0));
                 assertEquals(tr("status.agent.worktreeBusy", "agent/add-a-cache"), rig.host.lastStatus());
                 AgentActivity.set(tree, null);
+                // Unsaved edits in the worktree's window would be left out of the commit: refused, said why.
+                rig.ops.unsavedIn.put(tree, 3);
                 actions.merge(chats.shown().get(0));
+                assertEquals(tr("status.agent.mergeUnsaved", "agent/add-a-cache", "3"), rig.host.lastStatus());
+                assertEquals(1, rig.ops.worktreeCalls.size(), "not merged");
+                rig.ops.unsavedIn.clear();
+                actions.merge(chats.shown().get(0));
+                assertEquals(1, rig.ops.worktreeCalls.size(), "asked first");
+                Button merge = (Button) rig.overlayRoot.lookupAll(".button").stream()
+                        .filter(n ->
+                                n instanceof Button b && tr("agent.merge.ok").equals(b.getText()))
+                        .findFirst()
+                        .orElseThrow();
+                merge.fire();
                 actions.removeWorktree(chats.shown().get(0));
                 assertEquals(
                         List.of(
@@ -198,6 +211,13 @@ class AgentCoordinatorSessionFxTest {
                 assertEquals(
                         "start agent/fix-the-parser-s-npe shop-agent-fix-the-parser-s-npe: Fix the parser's NPE",
                         rig.ops.worktreeCalls.get(3));
+
+                // Remove Worktree keeps the branch: a new chat of the same name takes the next free one.
+                rig.ops.localBranches = java.util.Set.of("main", "agent/fix-the-parser-s-npe");
+                rig.coordinator.newChatInWorktree();
+                assertEquals(
+                        "start agent/fix-the-parser-s-npe-2 shop-agent-fix-the-parser-s-npe-2: Fix the parser's NPE",
+                        rig.ops.worktreeCalls.get(4));
             });
         }
     }
@@ -1438,6 +1458,21 @@ class AgentCoordinatorSessionFxTest {
         @Override
         public int unsavedFiles() {
             return unsaved;
+        }
+
+        /** Unsaved files in other windows, by project folder; the repository's local branches. */
+        final java.util.Map<Path, Integer> unsavedIn = new java.util.concurrent.ConcurrentHashMap<>();
+
+        volatile java.util.Set<String> localBranches = java.util.Set.of();
+
+        @Override
+        public int unsavedFilesIn(Path folder) {
+            return unsavedIn.getOrDefault(folder, 0);
+        }
+
+        @Override
+        public void localBranches(Path at, java.util.function.Consumer<java.util.Set<String>> found) {
+            found.accept(localBranches);
         }
 
         @Override

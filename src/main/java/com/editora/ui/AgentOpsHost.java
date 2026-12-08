@@ -360,6 +360,36 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public int unsavedFilesIn(Path folder) {
+        WindowManager windows = mc.windowManager;
+        MainController there = windows == null ? null : windows.controllerFor(folder);
+        if (there == null) {
+            return 0;
+        }
+        int n = 0;
+        for (javafx.scene.control.Tab tab : there.editorArea.tabs()) {
+            com.editora.editor.EditorBuffer buffer = MainController.bufferOf(tab);
+            if (buffer != null && buffer.isDirty() && buffer.getPath() != null) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
+    public void localBranches(Path root, java.util.function.Consumer<java.util.Set<String>> found) {
+        if (!mc.git.isEnabled()) {
+            found.accept(java.util.Set.of());
+            return;
+        }
+        mc.git.service().branches(root, b -> {
+            java.util.Set<String> names = new java.util.HashSet<>();
+            b.local().forEach(info -> names.add(info.name()));
+            found.accept(names);
+        });
+    }
+
+    @Override
     public void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {
         mc.gitWindows.branches.commitThenMerge(root, currentBranch(), Path.of(tree.path()), tree.branch(), message);
     }

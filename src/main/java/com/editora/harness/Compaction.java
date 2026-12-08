@@ -77,6 +77,43 @@ final class Compaction {
         return new Stubbed(out, dropped);
     }
 
+    /** The tool results at the end of a running turn that {@link #stubTurnResults} leaves whole at first. */
+    static final int KEEP_TURN_RESULTS = 4;
+
+    /**
+     * {@code turn} (the messages of the turn that is running) with its long tool results stubbed, all but the last
+     * {@code keepLast}: what makes room when one long turn alone fills the window. Pure.
+     */
+    static Stubbed stubTurnResults(List<ChatRequests.Message> turn, int keepLast) {
+        int results = 0;
+        int keepFrom = turn.size();
+        for (int i = turn.size() - 1; i >= 0 && results < keepLast; i--) {
+            if (turn.get(i).role().equals("tool")) {
+                results++;
+                keepFrom = i;
+            }
+        }
+        if (keepLast <= 0) {
+            keepFrom = turn.size();
+        }
+        List<ChatRequests.Message> out = new ArrayList<>(turn.size());
+        long dropped = 0;
+        for (int i = 0; i < turn.size(); i++) {
+            ChatRequests.Message msg = turn.get(i);
+            if (i < keepFrom
+                    && msg.role().equals("tool")
+                    && msg.content().length() > STUB_OVER_CHARS
+                    && !msg.content().startsWith(STUB_PREFIX)) {
+                String stub = STUB_PREFIX + firstLine(msg.content()) + "]";
+                dropped += msg.content().length() - stub.length();
+                out.add(new ChatRequests.Message("tool", stub, List.of(), msg.toolCallId(), null));
+            } else {
+                out.add(msg);
+            }
+        }
+        return new Stubbed(out, dropped);
+    }
+
     /** The history after a summary: the summary as a user message, an acknowledgement, then {@code kept}. */
     static List<ChatRequests.Message> withSummary(String summary, List<ChatRequests.Message> kept) {
         List<ChatRequests.Message> out = new ArrayList<>(kept.size() + 2);

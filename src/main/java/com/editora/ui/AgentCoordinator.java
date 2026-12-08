@@ -270,6 +270,19 @@ final class AgentCoordinator implements AcpClient.Host {
             return 0;
         }
 
+        /** How many files open in the window of the project at {@code folder} (if one is open) are not saved. FX. */
+        default int unsavedFilesIn(Path folder) {
+            return 0;
+        }
+
+        /**
+         * Hands {@code found} (on the FX thread) the names of the local branches of the repository at {@code root},
+         * read off the FX thread; none when Git is off or fails.
+         */
+        default void localBranches(Path root, java.util.function.Consumer<java.util.Set<String>> found) {
+            found.accept(java.util.Set.of());
+        }
+
         /** Commits a worktree chat's changes as {@code message} and merges its branch into the one at {@code root}. */
         default void mergeWorktreeChat(Path root, com.editora.git.GitWorktrees.Worktree tree, String message) {}
 
@@ -1041,7 +1054,14 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         // The editor's other API keys are hidden from this agent's model like any secret it might read.
         java.util.Set<String> keys = new java.util.HashSet<>();
-        for (String key : List.of(settings.getAiApiKey(), settings.getAiApiKeyOpenai())) {
+        List<String> known = new ArrayList<>(List.of(
+                settings.getAiApiKey(),
+                settings.getAiApiKeyOpenai(),
+                settings.getApiKeyFor(com.editora.ai.AiProvider.LMSTUDIO)));
+        for (var p : com.editora.ai.AgentProviders.all()) {
+            known.add(settings.getAgentApiKey(p.id())); // the agent's keys for its other providers too
+        }
+        for (String key : known) {
             if (key != null && !key.isBlank()) {
                 keys.add(key);
             }
@@ -1399,14 +1419,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 if (task.isEmpty()) {
                     return;
                 }
-                java.util.Set<Path> trees = new java.util.HashSet<>(agentTrees.keySet());
-                java.util.Set<String> branches = new java.util.HashSet<>();
-                agentTrees.values().forEach(t -> branches.add(t.branch()));
-                AgentWorktrees.Place place = AgentWorktrees.place(
-                        root,
-                        task,
-                        p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder()));
-                ops.startWorktreeChat(root, place, task);
+                placeFor(root, task, place -> ops.startWorktreeChat(root, place, task));
             });
         });
     }
@@ -1448,40 +1461,55 @@ final class AgentCoordinator implements AcpClient.Host {
             }
             String title = panel().sessionTitle();
             String label = title == null || title.isBlank() ? tr("agent.untitledSession") : title;
-            java.util.Set<Path> trees = new java.util.HashSet<>(agentTrees.keySet());
-            java.util.Set<String> branches = new java.util.HashSet<>();
-            agentTrees.values().forEach(t -> branches.add(t.branch()));
-            AgentWorktrees.Place place = AgentWorktrees.place(
-                    root,
-                    label,
-                    p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder()));
-            javafx.scene.control.Label question = new javafx.scene.control.Label(tr(
-                    "agent.move.confirm", label, place.branch(), place.folder().toString()));
-            question.setWrapText(true);
-            OverlayInput.show(
-                    host.overlayHost(),
-                    tr("agent.move.title"),
-                    question,
-                    null,
-                    tr("agent.move.ok"),
-                    null,
-                    () -> ops.moveChatToWorktree(root, place, () -> {
-                        if (sid.equals(sessionId)) {
-                            disposeClient(); // the worktree's window reopens it: one agent writes the chat
-                            panel().clearTranscript();
-                        }
-                        // The chat's history now points at the worktree: that window's resume finds it there.
-                        ops.rememberSession(
-                                sid,
-                                place.folder().toString(),
-                                label,
-                                Instant.now().getEpochSecond(),
-                                activeAgent().id());
-                        host.setStatus(tr("status.agent.moved", label, place.branch()));
-                    }),
-                    null,
-                    false);
+            placeFor(root, label, place -> confirmMove(root, sid, label, place));
         });
+    }
+
+    /**
+     * Hands {@code use} the free place for a worktree named for {@code task}: no worktree folder there, and no
+     * branch of that name, an agent worktree's or one left behind (Remove Worktree keeps the branch), so
+     * {@code git worktree add -b} never meets one that exists. FX thread.
+     */
+    private void placeFor(Path root, String task, java.util.function.Consumer<AgentWorktrees.Place> use) {
+        ops.localBranches(root, local -> {
+            java.util.Set<Path> trees = new java.util.HashSet<>(agentTrees.keySet());
+            java.util.Set<String> branches = new java.util.HashSet<>(local);
+            agentTrees.values().forEach(t -> branches.add(t.branch()));
+            use.accept(AgentWorktrees.place(
+                    root,
+                    task,
+                    p -> trees.contains(p.folder()) || branches.contains(p.branch()) || Files.exists(p.folder())));
+        });
+    }
+
+    /** Asks before moving chat {@code sid} to {@code place}, then moves it. FX thread. */
+    private void confirmMove(Path root, String sid, String label, AgentWorktrees.Place place) {
+        javafx.scene.control.Label question = new javafx.scene.control.Label(
+                tr("agent.move.confirm", label, place.branch(), place.folder().toString()));
+        question.setWrapText(true);
+        OverlayInput.show(
+                host.overlayHost(),
+                tr("agent.move.title"),
+                question,
+                null,
+                tr("agent.move.ok"),
+                null,
+                () -> ops.moveChatToWorktree(root, place, () -> {
+                    if (sid.equals(sessionId)) {
+                        disposeClient(); // the worktree's window reopens it: one agent writes the chat
+                        panel().clearTranscript();
+                    }
+                    // The chat's history now points at the worktree: that window's resume finds it there.
+                    ops.rememberSession(
+                            sid,
+                            place.folder().toString(),
+                            label,
+                            Instant.now().getEpochSecond(),
+                            activeAgent().id());
+                    host.setStatus(tr("status.agent.moved", label, place.branch()));
+                }),
+                null,
+                false);
     }
 
     /** The history the Chats column lists, once read; null before. FX thread. */
@@ -1530,7 +1558,27 @@ final class AgentCoordinator implements AcpClient.Host {
                     host.setStatus(tr("status.agent.worktreeBusy", tree.branch()));
                     return;
                 }
-                ops.mergeWorktreeChat(root, tree, displayLabel(entry));
+                // The commit takes what is on disk: edits still unsaved in the worktree's window would be left out.
+                int unsaved = ops.unsavedFilesIn(Path.of(tree.path()));
+                if (unsaved > 0) {
+                    host.setStatus(tr("status.agent.mergeUnsaved", tree.branch(), String.valueOf(unsaved)));
+                    return;
+                }
+                String into = ops.currentBranch();
+                javafx.scene.control.Label question = new javafx.scene.control.Label(
+                        tr("agent.merge.confirm", tree.branch(), into.isBlank() ? tr("agent.merge.thisBranch") : into));
+                question.setWrapText(true);
+                String message = displayLabel(entry);
+                OverlayInput.show(
+                        host.overlayHost(),
+                        tr("agent.merge.title"),
+                        question,
+                        null,
+                        tr("agent.merge.ok"),
+                        null,
+                        () -> ops.mergeWorktreeChat(root, tree, message),
+                        null,
+                        false);
             }
 
             @Override
