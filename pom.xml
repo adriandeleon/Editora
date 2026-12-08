@@ -6,7 +6,7 @@
 
     <groupId>com.editora</groupId>
     <artifactId>editora</artifactId>
-    <version>0.30.2-SNAPSHOT</version>
+    <version>0.31.0</version>
     <packaging>jar</packaging>
 
     <name>Editora</name>
