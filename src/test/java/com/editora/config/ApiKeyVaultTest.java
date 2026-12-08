@@ -346,13 +346,60 @@ class ApiKeyVaultTest {
         FakeSecretStore store = new FakeSecretStore();
         Settings s = json.readValue("{\"agentApiKey\":\"ds-FAKE\"}", Settings.class);
         ApiKeyVault vault = ApiKeyVault.open(store, file(), s);
-        assertEquals("ds-FAKE", store.items.get("ai-api-key.agent"), "a hand-edited key moves to the keychain");
+        assertEquals(
+                "ds-FAKE", store.items.get("ai-api-key.agent.deepseek"), "a hand-edited key moves to the keychain");
         assertEquals("ds-FAKE", s.getAgentApiKey());
         assertEquals("", s.getApiKeyFor(AiProvider.OPENAI), "not shared with AI Actions");
         assertNull(json.valueToTree(s).get("agentApiKey"), "never written to settings.json");
         s.setAgentApiKey("ds-NEW");
         assertTrue(vault.awaitWrites());
-        assertEquals("ds-NEW", store.items.get("ai-api-key.agent"));
+        assertEquals("ds-NEW", store.items.get("ai-api-key.agent.deepseek"));
         assertEquals("", s.getAiApiKeyOpenai());
+    }
+
+    /** AGENT-4: each agent provider has its own key; switching provider never hands it another's. */
+    @Test
+    void eachAgentProviderHasItsOwnKey() throws Exception {
+        FakeSecretStore store = new FakeSecretStore();
+        Settings s = new Settings();
+        ApiKeyVault vault = ApiKeyVault.open(store, file(), s);
+        s.setAgentProvider("deepseek");
+        s.setAgentApiKey("ds-FAKE-0123456789");
+        for (String other : java.util.List.of("openrouter", "lmstudio", "custom")) {
+            s.setAgentProvider(other);
+            assertEquals("", s.getAgentApiKey(), other + " is not sent DeepSeek's key");
+            assertEquals("", s.getApiKeyFor(AiProvider.AGENT), "nor are AI Actions through " + other);
+        }
+        s.setAgentApiKey("custom-FAKE-0123456789");
+        s.setAgentProvider("deepseek");
+        assertEquals("ds-FAKE-0123456789", s.getAgentApiKey());
+        s.setAgentProvider("custom");
+        assertEquals("custom-FAKE-0123456789", s.getAgentApiKey());
+        assertTrue(vault.awaitWrites());
+        assertFalse(store.items.containsKey("ai-api-key.agent"), store.items.toString());
+    }
+
+    /** AGENT-4 migration: the one old key stays with the provider it was entered for. */
+    @Test
+    void theOldSharedAgentKeyMovesToTheProviderItWasEnteredFor() throws Exception {
+        record Case(String key, String selected, String owner) {}
+        for (Case c : java.util.List.of(
+                new Case("sk-or-v1-FAKE0123456789", "deepseek", "openrouter"),
+                new Case("my-proxy-FAKE-key", "custom", "custom"),
+                new Case("lm-FAKE-key-0123", "lmstudio", "lmstudio"),
+                new Case("unknown-FAKE-key", "openrouter", "deepseek"))) {
+            FakeSecretStore store = new FakeSecretStore();
+            store.items.put("ai-api-key.agent", c.key());
+            Settings s = new Settings();
+            s.setAgentProvider(c.selected());
+            ApiKeyVault vault = ApiKeyVault.open(store, file(), s);
+            assertTrue(vault.awaitWrites());
+            for (String p : java.util.List.of("deepseek", "openrouter", "lmstudio", "custom")) {
+                s.setAgentProvider(p);
+                assertEquals(p.equals(c.owner()) ? c.key() : "", s.getAgentApiKey(), c + ": " + p);
+            }
+            assertFalse(store.items.containsKey("ai-api-key.agent"), "the old slot is emptied: " + c);
+            assertEquals(c.key(), store.items.get("ai-api-key.agent." + c.owner()), c.toString());
+        }
     }
 }

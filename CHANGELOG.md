@@ -339,14 +339,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **AI → Cancel takes the "Generating…" spinner down.** Cancelling Explain, Review, Explain Error or a review
-  walkthrough left the result tab's spinner over the partial text for good; every AI action now ends as cancelled
-  when you cancel it.
-
-- **AI Actions on the Claude Code CLI keep your own setup out, and stop for real.** Each `claude -p` runs in Claude
-  Code's safe mode: no `CLAUDE.md` or memory goes with the prompt and your hooks and plugins do not run (sign-in is
-  unchanged). Cancel or a timeout now ends the programs `claude` started too, and on Windows a `claude.cmd` under a
-  path with a space (`C:\Users\John Smith\…`) no longer fails every action.
+- **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
+  word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
+  another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
+  now allowed for that exact text only. Before, allowing `git --no-pager log` also allowed `git --no-pager push`, and
+  allowing one `python` script allowed any.
+- **AI Agent: a private key is hidden even when a result shows only part of it** (a line range of a `.pem` file, a long
+  command's cut output, a search hit), and secrets are hidden before a long result is cut, never after.
+- **AI Agent: the Editora Agent keeps one API key per provider.** Switching from DeepSeek to OpenRouter, LM Studio or a
+  Custom endpoint no longer sends the DeepSeek key there. The key you had is kept for the provider it was entered for
+  (by its shape, or the LM Studio or Custom provider you had selected; DeepSeek otherwise).
+- **AI Agent: one long turn that fills the model's context window is compacted** (its older tool results are dropped)
+  and goes on, and a turn that fails after its tools ran is kept in the chat, so the next prompt knows what changed.
+- **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
+  free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
+  unsaved files.
 
 - **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
   really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
@@ -382,6 +389,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Saving** no longer folds the Spring Boot tool window back to "Loading…": it keeps the tree, its folding,
     selection and scroll until the new structure comes. A burst of index updates asks once, and an update of
     another project no longer re-asks the window's Project Map.
+
+- **AI → Cancel takes the "Generating…" spinner down.** Cancelling Explain, Review, Explain Error or a review
+  walkthrough left the result tab's spinner over the partial text for good; every AI action now ends as cancelled
+  when you cancel it.
+
+- **AI Actions on the Claude Code CLI keep your own setup out, and stop for real.** Each `claude -p` runs in Claude
+  Code's safe mode: no `CLAUDE.md` or memory goes with the prompt and your hooks and plugins do not run (sign-in is
+  unchanged). Cancel or a timeout now ends the programs `claude` started too, and on Windows a `claude.cmd` under a
+  path with a space (`C:\Users\John Smith\…`) no longer fails every action.
 
 - **Spring Boot: easier to start, run and read.**
   - **New Spring Boot Project.**

@@ -132,6 +132,7 @@ public final class ApiKeyVault {
                 vault.changed = true;
             }
         }
+        vault.moveLegacyAgentKey(settings);
         if (vault.storage == Storage.SESSION_ONLY) {
             System.err.println("Editora: the AI API keys are kept for this session only: " + vault.failure);
         }
@@ -284,7 +285,25 @@ public final class ApiKeyVault {
                 moved = true;
             }
         }
+        moveLegacyAgentKey(s);
         return moved;
+    }
+
+    /**
+     * Moves the one Editora Agent key older versions kept for all the agent's providers ({@link KeySlot#AGENT}) to
+     * the provider it was entered for ({@link KeySlot#legacyAgentKeyOwner}), unless that provider has a key of its
+     * own already, and empties the old slot: from then on no other provider is sent it.
+     */
+    void moveLegacyAgentKey(Settings s) {
+        String legacy = get(KeySlot.AGENT);
+        if (legacy.isBlank()) {
+            return;
+        }
+        KeySlot owner = KeySlot.legacyAgentKeyOwner(legacy, s.getAgentProvider());
+        if (get(owner).isBlank()) {
+            put(owner, legacy);
+        }
+        put(KeySlot.AGENT, "");
     }
 
     /** Waits (up to a minute) for the store writes queued so far. */

@@ -150,14 +150,23 @@ final class DebugTools {
                         throw new Tool.Failure("\"expression\" is empty.");
                     }
                     McpBridge b = bridge(ctx);
+                    // Keyed by the whole expression: allowing one expression for the chat must not allow the
+                    // next one, which can run any code in the program.
                     ctx.allowAction(
-                            "Evaluate in the debugger: " + RunTools.shorten(expression, 200), "evaluate", "execute");
+                            "Evaluate in the debugger: " + RunTools.shorten(expression, 200),
+                            evaluateKey(expression),
+                            "execute");
                     try {
                         return expression + " = " + clip(b.evaluate(expression), 4_000);
                     } catch (IllegalStateException e) {
                         throw new Tool.Failure(String.valueOf(e.getMessage()));
                     }
                 });
+    }
+
+    /** The key "Allow for this chat" remembers for evaluating {@code expression}: its whole text. Pure. */
+    static String evaluateKey(String expression) {
+        return "evaluate=" + expression.strip();
     }
 
     static Tool debugStep() {
