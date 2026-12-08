@@ -255,15 +255,24 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
 - Up at the start of the prompt brings back the prompts you sent in this chat
   (a reopened chat's too); Down at its end goes forward again, back to what you
   were writing.
-- Stop a turn (Esc, **Stop** or **AI: Stop**) and its prompt comes back to the
-  composer, with what was attached, so you can change it and send it again. It
-  does not replace something you have started writing.
+- Stop a turn (Esc, **Stop** or **Agent: Stop**) and its prompt comes back to
+  the composer, with what was attached, so you can change it and send it again.
+  It does not replace something you have started writing. A prompt that could
+  not be sent (the folder is not trusted, or the agent is off) comes back the
+  same way.
 - The prompt follows your keymap's editing keys, as other prompts do: with the
   Emacs keymap, C-a, C-e, C-f, C-b, M-f, M-b, C-d, C-k, M-d, C-y and the rest.
   C-n and C-p move in the @ and / list and walk the prompts you sent, as Down
   and Up do; C-g closes the list; C-y pastes files or a picture as Ctrl+V does.
 - A prompt sent while a turn runs waits as a **Next:** chip and is sent when
-  the turn ends; its × drops it.
+  the turn ends; its × drops it. Send more and each waits with a chip of its
+  own: they go one turn at a time, in the order you sent them.
+- Backspace in an empty prompt takes the last attached chip off. Tab reaches
+  every button of the composer (the chips' ×, **@ Add context**, **📎 Attach
+  files**) and, in the transcript, a reply's **Copy** and a code block's
+  **Insert** and **New Tab**, which show while the keyboard is on them.
+- In a narrow dock the model and what the session used move to a row of their
+  own under the buttons.
 - The header shows the session's title (its first prompt). Under the prompt
   are the mode, the model, what the session has used and cost, and a bar of
   how full the model's context window is (amber past 70%, red past 90%).
@@ -286,7 +295,7 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   instead, which opens its Settings page.
 - A turn that fails ends with the error and **Retry**, which sends the same
   prompt and attachments again.
-- Point at a reply to show its **Copy** button, or right-click a reply or a
+- Point at a reply (or Tab to it) to show its **Copy** button, or right-click a reply or a
   prompt and choose **Copy**. A reply is copied as Markdown. **Agent: Copy Last
   Answer** (`agent.copyLastAnswer`) copies the latest reply from the keyboard.
 - The transcript is bounded: one entry holds up to 200,000 characters (a longer
@@ -618,7 +627,8 @@ without an edit. Claude Code in a terminal is followed too when its Editora
 plugin is installed: before it writes a file, the plugin's hook tells Editora,
 which keeps the file as it was, and each Claude Code turn becomes one turn here. When a turn has changed files, the status bar says how many, and
 an AI Agent turn ends with a bar whose **Review** and **Undo** do what the two
-commands below do for that turn.
+commands below do for that turn. Once Editora no longer keeps that turn (it
+keeps the last 20, less for very large files), its bar's buttons say so.
 
 - **In the editor**, every line an agent changed that you have not reviewed
   has an amber mark in the gutter, beside the Git bar (a wedge where it
@@ -631,7 +641,10 @@ commands below do for that turn.
   **Agent: Keep Change**, **Agent: Undo Change**, **Agent: Keep All Changes in
   File** and **Agent: Undo All Changes in File** work at the caret or on the
   whole file. Your own edits inside an agent change count as part of it until
-  you keep it. For a file the agent created, Undo All shows the file in the
+  you keep it. Pressed just after you typed, before the marks caught up, Keep
+  and Undo do nothing and ask you to try again in a moment; in a narrowed
+  file, Undo of a change that reaches outside the region asks you to widen it
+  first. For a file the agent created, Undo All shows the file in the
   Project tree for its Delete there. The marks last until you keep the
   changes or close Editora, and reach back over the last 20 turns.
 - Outside the editor, a file with agent changes to review has an amber dot on

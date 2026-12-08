@@ -485,6 +485,9 @@ final class AgentReviewCoordinator {
             host.setStatus(tr("status.agent.review.noneHere"));
             return;
         }
+        if (!stillHolds(b, t, h, false)) {
+            return;
+        }
         changes.keep(file, AgentHunks.keep(t.baseline == null ? "" : t.baseline, h));
         host.setStatus(tr("status.agent.review.kept"));
     }
@@ -499,10 +502,38 @@ final class AgentReviewCoordinator {
             host.setStatus(tr("status.agent.review.readOnly"));
             return;
         }
+        Tracked t = tracked.get(b);
+        if (t == null || !stillHolds(b, t, h, true)) {
+            return;
+        }
         CodeArea area = b.getArea();
         AgentHunks.Edit edit = AgentHunks.undo(area.getText(), b.narrowFirstLine(), h);
         area.replaceText(edit.start(), edit.end(), edit.text());
         host.setStatus(tr("status.agent.review.undone"));
+    }
+
+    /**
+     * Whether {@code h} is still where its lines say: Keep and Undo act on it only then. Undo ({@code shown}) edits the
+     * text shown, so a change that starts or ends outside a narrowed region asks to widen the file first (AGENTUI-5);
+     * Keep edits the baseline and looks at the whole file. A change that typing since moved or changed is worked out
+     * again, and the status asks to try again (AGENTUI-6).
+     */
+    private boolean stillHolds(EditorBuffer b, Tracked t, AgentHunks.Hunk h, boolean shown) {
+        String text = shown ? b.getArea().getText() : b.getContent();
+        int first = shown ? b.narrowFirstLine() : 0;
+        if (AgentHunks.holds(text, first, h)) {
+            return true;
+        }
+        int start = h.newStart() - first;
+        if (b.isNarrowed()
+                && (start < 0
+                        || start + h.newLines().size() > AgentHunks.lines(text).size())) {
+            host.setStatus(tr("status.agent.review.widenFirstOne"));
+        } else {
+            host.setStatus(tr("status.agent.review.stale"));
+            recompute(b, t);
+        }
+        return false;
     }
 
     /** Shows the card for the agent change on area {@code line} of {@code b}. */

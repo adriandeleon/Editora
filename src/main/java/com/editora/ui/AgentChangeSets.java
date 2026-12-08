@@ -233,6 +233,16 @@ final class AgentChangeSets {
         return out;
     }
 
+    /** Turn {@code number} as it is kept now, or null once it was dropped (or changed no file). */
+    synchronized @Nullable Turn turn(int number) {
+        for (Turn t : turns) {
+            if (t.number() == number && !t.before().isEmpty()) {
+                return copy(t);
+            }
+        }
+        return null;
+    }
+
     /** The newest turn that changed files, or null. */
     synchronized @Nullable Turn latest() {
         List<Turn> all = turns();

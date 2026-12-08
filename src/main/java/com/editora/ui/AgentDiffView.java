@@ -33,11 +33,28 @@ final class AgentDiffView {
     }
 
     /**
+     * As {@link #of(DiffPreview, Consumer)}, its rows wrapped rather than cut with "…": a permission request, where the
+     * change is read before it is allowed and every character of it counts (AGENTUI-9).
+     */
+    static Node wrapped(DiffPreview diff, Consumer<AcpJson.Location> onOpen) {
+        return of(diff, onOpen, null, Integer.MAX_VALUE, true);
+    }
+
+    /**
      * As {@link #of(DiffPreview, Consumer)}, showing at most {@code maxLines} of its lines (the rest counted in "N more
      * lines"), and, when {@code onReview} is given, a link that opens the file's change in the diff viewer.
      */
     static Node of(
             DiffPreview diff, Consumer<AcpJson.Location> onOpen, @Nullable Consumer<String> onReview, int maxLines) {
+        return of(diff, onOpen, onReview, maxLines, false);
+    }
+
+    private static Node of(
+            DiffPreview diff,
+            Consumer<AcpJson.Location> onOpen,
+            @Nullable Consumer<String> onReview,
+            int maxLines,
+            boolean wrap) {
         VBox box = UiZoom.spacing(new VBox(), 0);
         box.getStyleClass().add("agent-diff");
         Integer first = diff.lines().isEmpty() ? null : diff.lines().get(0).number();
@@ -59,9 +76,14 @@ final class AgentDiffView {
         box.getChildren().add(head);
         List<DiffPreview.Line> lines = diff.lines();
         int shown = Math.min(lines.size(), Math.max(0, maxLines));
-        for (DiffPreview.Line line : lines.subList(0, shown)) {
-            Label row = new Label(text(line));
+        List<DiffPreview.Line> rows = lines.subList(0, shown);
+        // The file's own indentation, common to every row shown, is left out: in a dock it pushed the change itself
+        // past the edge (AGENTUI-9). The hunk heads say which lines they are.
+        int indent = commonIndent(rows);
+        for (DiffPreview.Line line : rows) {
+            Label row = new Label(text(line, indent));
             row.getStyleClass().addAll("agent-diff-line", styleOf(line.kind()));
+            row.setWrapText(wrap);
             row.setMaxWidth(Double.MAX_VALUE);
             row.setMinHeight(Region.USE_PREF_SIZE);
             box.getChildren().add(row);
@@ -98,12 +120,50 @@ final class AgentDiffView {
 
     /** Pure: a preview line as shown ("+ text", "- text", "@@ line 12"). */
     static String text(DiffPreview.Line line) {
+        return text(line, 0);
+    }
+
+    /** Pure: as {@link #text(DiffPreview.Line)}, its first {@code indent} characters (indentation) left out. */
+    static String text(DiffPreview.Line line, int indent) {
+        String body = line.text().length() >= indent ? line.text().substring(indent) : "";
         return switch (line.kind()) {
             case '@' -> tr("agent.diff.hunk", line.number());
-            case '+' -> "+ " + line.text();
-            case '-' -> "- " + line.text();
-            default -> "  " + line.text();
+            case '+' -> "+ " + body;
+            case '-' -> "- " + body;
+            default -> "  " + body;
         };
+    }
+
+    /**
+     * Pure: how many leading characters of indentation (spaces and tabs, the same ones) every non-blank code row of
+     * {@code lines} starts with; hunk heads and blank rows do not count.
+     */
+    static int commonIndent(List<DiffPreview.Line> lines) {
+        String common = null;
+        for (DiffPreview.Line line : lines) {
+            String t = line.text();
+            if (line.kind() == '@' || t.isBlank()) {
+                continue;
+            }
+            int n = 0;
+            while (n < t.length() && (t.charAt(n) == ' ' || t.charAt(n) == '\t')) {
+                n++;
+            }
+            String lead = t.substring(0, n);
+            if (common == null) {
+                common = lead;
+            } else {
+                int k = 0;
+                while (k < common.length() && k < lead.length() && common.charAt(k) == lead.charAt(k)) {
+                    k++;
+                }
+                common = common.substring(0, k);
+            }
+            if (common.isEmpty()) {
+                return 0;
+            }
+        }
+        return common == null ? 0 : common.length();
     }
 
     private static String styleOf(char kind) {

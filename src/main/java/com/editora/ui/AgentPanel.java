@@ -446,7 +446,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         chips.setVgap(4);
         attachButton.setText(tr("agent.attachFiles"));
         attachButton.getStyleClass().addAll("flat", "small", "agent-add-context");
-        attachButton.setFocusTraversable(false);
+        // In the Tab order, as everything in the composer: the keyboard reaches each action (AGENTUI-7).
         Icons.name(attachButton, tr("agent.attachFilesTip"));
         attachButton.setOnAction(e -> chooseFiles());
         // Files dropped anywhere on the panel are attached; a file or a picture pasted into the prompt too.
@@ -466,7 +466,6 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         });
         addContextButton.setText(tr("agent.addContext"));
         addContextButton.getStyleClass().addAll("flat", "small", "agent-add-context");
-        addContextButton.setFocusTraversable(false);
         addContextButton.setOnAction(e -> {
             int at = input.getCaretPosition();
             String text = input.getText() == null ? "" : input.getText();
@@ -507,21 +506,52 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         input.getStyleClass().add("agent-input-bare");
         input.textProperty().addListener((obs, was, now) -> fitPromptRows());
         input.widthProperty().addListener((obs, was, now) -> fitPromptRows());
+        // The content's width is known only after the text area lays it out, after its own width changed.
+        input.skinProperty().addListener((obs, was, now) -> {
+            if (input.lookup(".content") instanceof Region content) {
+                content.widthProperty().addListener((o, w, n) -> fitPromptRows());
+            }
+        });
         fitPromptRows();
         chips.managedProperty().bind(chips.visibleProperty());
-        // The mode keeps its width; the model and the usage give way, ending in "…", in a narrow dock.
+        // The mode keeps its width; the model and the usage give way, ending in "…", only once they have a row of
+        // their own: in a narrow dock they move under the buttons rather than shrink to nothing (AGENTUI-8).
         modeLabel.setMinWidth(Region.USE_PREF_SIZE);
         modelLabel.setMinWidth(0);
         usageLabel.setMinWidth(0);
         addContextButton.setMinWidth(Region.USE_PREF_SIZE);
         attachButton.setMinWidth(Region.USE_PREF_SIZE);
-        HBox footer = UiZoom.spacing(
-                new HBox(
-                        modeLabel, modelLabel, addContextButton, attachButton, spacer(), usageLabel, meter, sendButton),
-                4);
+        meter.setMinWidth(Region.USE_PREF_SIZE);
+        footer.getChildren()
+                .setAll(
+                        modeLabel,
+                        modelLabel,
+                        addContextButton,
+                        attachButton,
+                        footerSpacer,
+                        usageLabel,
+                        meter,
+                        sendButton);
+        UiZoom.spacing(footer, 4);
         footer.setAlignment(Pos.CENTER_LEFT);
         footer.getStyleClass().add("agent-composer-footer");
-        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, input, footer), 4);
+        footerMore.setHgap(4);
+        footerMore.setVgap(2);
+        footerMore.setAlignment(Pos.CENTER_LEFT);
+        footerMore.getStyleClass().add("agent-composer-footer");
+        footerMore.setVisible(false);
+        footerMore.managedProperty().bind(footerMore.visibleProperty());
+        VBox footerRows = UiZoom.spacing(new VBox(footer, footerMore), 2);
+        footerRows.widthProperty().addListener((obs, was, now) -> fitFooter(now.doubleValue()));
+        for (javafx.beans.Observable o : List.of(
+                modeLabel.textProperty(),
+                modelLabel.textProperty(),
+                usageLabel.textProperty(),
+                usageLabel.visibleProperty(),
+                meter.visibleProperty())) {
+            o.addListener(x -> fitFooter(footerRows.getWidth()));
+        }
+        VBox composer = UiZoom.spacing(new VBox(suggestions.view(), chips, input, footerRows), 4);
         composer.getStyleClass().add("agent-composer");
         // The prompt's own border is gone inside the card; the card shows where the keyboard is.
         input.focusedProperty().addListener((obs, was, now) -> composer.pseudoClassStateChanged(FOCUSED_CARD, now));
@@ -651,13 +681,83 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Whether the prompt's placeholder is wider than the prompt (so it wraps). */
     private boolean placeholderWraps() {
-        double width = input.getWidth();
+        double width = promptTextWidth();
         if (width <= 0 || input.getPromptText() == null) {
             return false;
         }
         Text measure = new Text(input.getPromptText());
         measure.setFont(input.getFont());
-        return measure.getLayoutBounds().getWidth() > width - 24; // the text area's own insets
+        return measure.getLayoutBounds().getWidth() > width;
+    }
+
+    /**
+     * The width the prompt's text wraps at: its content's, inside the text area's own insets and padding, once the
+     * skin has laid it out. A fixed allowance guessed short of it, so a placeholder taking two lines was given one and
+     * a half (AGENTUI-8).
+     */
+    private double promptTextWidth() {
+        if (input.lookup(".content") instanceof Region content && content.getWidth() > 0) {
+            return content.getWidth() - content.snappedLeftInset() - content.snappedRightInset();
+        }
+        return input.getWidth() - 24;
+    }
+
+    /** The composer's buttons row, and under it, in a narrow dock, the model and what the chat used. */
+    private final HBox footer = new HBox();
+
+    /** The model, the usage and the meter, each whole, wrapping to a line of their own when they must. */
+    private final FlowPane footerMore = new FlowPane();
+
+    private final Region footerSpacer = spacer();
+    private boolean footerNarrow;
+
+    /** Puts the model and the usage on a row of their own when the one row is narrower than all of it wants. */
+    private void fitFooter(double width) {
+        if (width <= 0) {
+            return;
+        }
+        double gap = footer.getSpacing();
+        double need = 0;
+        int shown = 0;
+        for (Region r : List.of(modeLabel, modelLabel, addContextButton, attachButton, usageLabel, meter, sendButton)) {
+            if (r.isVisible()) {
+                need += r.prefWidth(-1);
+                shown++;
+            }
+        }
+        need += gap * shown + footer.snappedLeftInset() + footer.snappedRightInset();
+        boolean narrow = need > width;
+        // On their own row a label is cut with "…" only when it is wider than the whole row.
+        double room =
+                narrow ? Math.max(40, width - footerMore.snappedLeftInset() - footerMore.snappedRightInset()) : -1;
+        modelLabel.setMaxWidth(narrow ? room : Region.USE_COMPUTED_SIZE);
+        usageLabel.setMaxWidth(narrow ? room : Region.USE_COMPUTED_SIZE);
+        if (narrow == footerNarrow) {
+            return;
+        }
+        footerNarrow = narrow;
+        if (narrow) {
+            footer.getChildren().setAll(modeLabel, addContextButton, attachButton, footerSpacer, sendButton);
+            footerMore.getChildren().setAll(modelLabel, usageLabel, meter);
+        } else {
+            footerMore.getChildren().clear();
+            footer.getChildren()
+                    .setAll(
+                            modeLabel,
+                            modelLabel,
+                            addContextButton,
+                            attachButton,
+                            footerSpacer,
+                            usageLabel,
+                            meter,
+                            sendButton);
+        }
+        footerMore.setVisible(narrow);
+    }
+
+    /** Whether the model and the usage have a row of their own (tests). */
+    boolean footerNarrow() {
+        return footerNarrow;
     }
 
     /** Pure: the rows a prompt of {@code text} takes, one per line, from one to {@link #MAX_PROMPT_ROWS}. */
@@ -712,7 +812,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         contextIncluded = true;
         remember(text);
         if (busy) {
-            queued = out; // sent when the turn ends; a second one replaces the first
+            queued.add(out); // sent when the turn ends, each in its own turn, in the order sent (AGENTUI-3)
             refreshChips();
             return;
         }
@@ -723,7 +823,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** Sends the prompt that waited for a turn to end, unless another turn started first: then it waits again. */
     private void sendQueued(Outgoing next) {
         if (busy) {
-            queued = next;
+            queued.addFirst(next); // still the next one
             refreshChips();
         } else {
             dispatch(next);
@@ -738,7 +838,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         Outgoing out = new Outgoing(text, List.copyOf(attached), true);
         remember(text);
         if (busy) {
-            queued = out;
+            queued.add(out);
             refreshChips();
         } else {
             dispatch(out);
@@ -889,8 +989,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private @Nullable String contextLabel;
     /** Whether the editor's context goes with the next prompt (the user may take it off for one prompt). */
     private boolean contextIncluded = true;
-    /** The prompt typed while a turn ran, sent when it ends. */
-    private @Nullable Outgoing queued;
+    /** The prompts sent while a turn ran, oldest first: the first is sent when it ends, the next after that turn. */
+    private final java.util.ArrayDeque<Outgoing> queued = new java.util.ArrayDeque<>();
     /** The prompt being sent now, for the coordinator to read its attachments ({@link #takeOutgoing}). */
     private @Nullable Outgoing outgoing;
     /** Prompts sent, oldest first, for Up and Down. */
@@ -1003,10 +1103,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         return contextIncluded;
     }
 
-    /** The prompt waiting for the turn to end, or null (tests). */
+    /** The prompt sent next when the turn ends, or null (tests). */
     @Nullable
     Outgoing queued() {
-        return queued;
+        return queued.peekFirst();
+    }
+
+    /** Every prompt waiting, oldest first (tests). */
+    List<Outgoing> queuedAll() {
+        return List.copyOf(queued);
     }
 
     AgentSuggestions suggestions() {
@@ -1039,15 +1144,15 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             },
                             true));
         }
-        if (queued != null) {
-            String text = queued.text().length() > 40 ? queued.text().substring(0, 40) + "…" : queued.text();
+        for (Outgoing waiting : queued) {
+            String text = waiting.text().length() > 40 ? waiting.text().substring(0, 40) + "…" : waiting.text();
             chips.getChildren()
                     .add(chip(
                             tr("agent.queued", text),
                             "queued",
                             tr("agent.queuedTip"),
                             () -> {
-                                queued = null;
+                                queued.removeIf(o -> o == waiting); // this one, not an equal one
                                 refreshChips();
                             },
                             true));
@@ -1071,7 +1176,6 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         // × takes it off; on a chip that is off, + puts it back. A button either way: a click, or a screen reader.
         Button act = new Button(removable ? "×" : "+");
         act.getStyleClass().addAll("flat", "agent-chip-remove");
-        act.setFocusTraversable(false);
         Icons.name(act, removable ? tr("agent.removeChip", text) : tr("agent.restoreChip", text));
         act.setOnAction(e -> action.run());
         chip.getChildren().add(act);
@@ -1160,7 +1264,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             return;
         }
         String text = input.getText() == null ? "" : input.getText();
-        if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
+        if (e.getCode() == KeyCode.BACK_SPACE && text.isEmpty() && !mentions.isEmpty()) {
+            e.consume(); // an empty prompt: Backspace takes the last attachment off, as in a chat app (AGENTUI-7)
+            mentions.remove(mentions.size() - 1);
+            refreshChips();
+        } else if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
             e.consume();
             send();
         } else if (e.getCode() == KeyCode.ESCAPE && busy) {
@@ -1212,15 +1320,30 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** Puts a stopped turn's prompt back in the composer, unless something else is being written or waits. */
     private void restoreStopped(@Nullable Outgoing stopped) {
+        if (stopped != null && queued.isEmpty()) {
+            giveBack(stopped);
+        }
+    }
+
+    /**
+     * Puts a prompt that was not sent (the folder is not trusted, the agent is off) back in the composer, with what
+     * was attached, unless something else is being written there (AGENTUI-4). True when it was put back.
+     */
+    boolean refused(Outgoing prompt) {
+        return giveBack(prompt);
+    }
+
+    private boolean giveBack(Outgoing stopped) {
         String now = input.getText() == null ? "" : input.getText();
-        if (stopped == null || queued != null || !now.isBlank() || !mentions.isEmpty()) {
-            return;
+        if (!now.isBlank() || !mentions.isEmpty()) {
+            return false;
         }
         input.setText(stopped.text());
         input.positionCaret(input.getLength());
         mentions.addAll(stopped.mentions());
         contextIncluded = stopped.context();
         refreshChips();
+        return true;
     }
 
     private void remember(String text) {
@@ -1812,13 +1935,25 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                             tr("agent.code.newTab"),
                             tr("agent.code.newTabTip"),
                             () -> onCodeToTab.accept(code, language));
-                    insert.visibleProperty().bind(pane.hoverProperty());
-                    toTab.visibleProperty().bind(pane.hoverProperty());
+                    shownOnHoverOrFocus(insert, pane);
+                    shownOnHoverOrFocus(toTab, pane);
                     corner.getChildren().addAll(0, List.of(insert, toTab));
                     wrap.getProperties().put(CODE_ACTIONS, Boolean.TRUE);
                 }
             }
         }
+    }
+
+    /**
+     * Shows {@code control} while the pointer is over {@code area} or the keyboard is in it. It is faded out, not made
+     * invisible, so Tab still reaches it and shows it (AGENTUI-7); the pointer only meets it over {@code area}.
+     */
+    static void shownOnHoverOrFocus(Node control, Node area) {
+        control.setFocusTraversable(true);
+        control.opacityProperty()
+                .bind(javafx.beans.binding.Bindings.when(area.hoverProperty().or(area.focusWithinProperty()))
+                        .then(1.0)
+                        .otherwise(0.0));
     }
 
     /** Node property marking a code block that has its Insert and New Tab buttons. */
@@ -1827,7 +1962,6 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private static Button codeAction(String text, String tip, Runnable action) {
         Button b = new Button(text);
         b.getStyleClass().addAll("flat", "small", "agent-code-action");
-        b.setFocusTraversable(false);
         LazyTooltip.install(b, () -> tip);
         b.setOnAction(e -> action.run());
         return b;
@@ -1856,13 +1990,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         Button copy = new Button();
         copy.setGraphic(Icons.copy());
         copy.getStyleClass().addAll("flat", "agent-copy-button");
-        copy.setFocusTraversable(false);
         Icons.name(copy, tr("agent.copyMessage"));
         copy.setOnAction(e -> copyText(markdown.get()));
         StackPane entry = new StackPane(wrapper, copy);
         entry.getStyleClass().add("agent-message-entry");
         StackPane.setAlignment(copy, Pos.TOP_RIGHT);
-        copy.visibleProperty().bind(entry.hoverProperty());
+        shownOnHoverOrFocus(copy, entry);
         copyMenu(entry, markdown);
         return entry;
     }
@@ -1949,6 +2082,9 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         for (AgentToolCard card : toolCards.values()) {
             card.collapseIfAutoOpened(); // the last turn's changes shown open close as the next turn starts
         }
+        // The plan pinned over the chat is the turn's: an earlier turn's, all ticked, stayed over every later turn
+        // that sent none (AGENTUI-10). A turn that plans sends its own.
+        clearPlan();
         VBox turn = UiZoom.spacing(new VBox(), 2);
         turn.getStyleClass().add("agent-user-turn");
         Label who = new Label(tr("agent.you"));
@@ -2055,6 +2191,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             onAnswer.accept(id);
         });
         self[0] = card;
+        AcpJson.ToolCall call = request.toolCall();
+        AgentToolCard asked = call == null || call.diffs().isEmpty() ? null : toolCards.get(call.id());
+        if (asked != null) {
+            asked.collapseIfAutoOpened(); // the request shows the change: the same diff twice, one above the other
+        }
         pendingPermissions.add(card);
         account(card, request.title().length());
         transcriptBox.getChildren().add(card);
@@ -2203,7 +2344,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         sessionTitle.setText(""); // a new session has no title until its first prompt
         meterShown = false;
         refreshUsageShown();
-        queued = null;
+        queued.clear();
         // Up and Down walk this chat's prompts: a reopened chat gives its own back as it replays them.
         history.clear();
         historyAt = 0;
@@ -2240,9 +2381,8 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             stopAsked = false;
             inFlight = null;
             restoreStopped(stopped);
-            Outgoing next = queued;
+            Outgoing next = queued.pollFirst();
             if (next != null) {
-                queued = null;
                 refreshChips();
                 javafx.application.Platform.runLater(() -> sendQueued(next));
             }

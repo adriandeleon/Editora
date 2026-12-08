@@ -49,14 +49,19 @@ class AgentInboxFxTest {
     }
 
     private static final class Ops implements AgentCoordinator.Ops {
+        /** The project, and whether the user trusts it when asked. */
+        Path root;
+
+        boolean trusted = true;
+
         @Override
         public boolean trustForAgent(Path root) {
-            return true;
+            return trusted;
         }
 
         @Override
         public Path projectRoot() {
-            return null;
+            return root;
         }
 
         @Override
@@ -113,6 +118,76 @@ class AgentInboxFxTest {
             }
         }
         return out.toString();
+    }
+
+    @Test
+    void aBurstOfThoughtChunksIsAddedToTheThoughtOnce() throws Exception {
+        // AGENTUI-12: only reply chunks were joined; an open thought re-set its whole text once per chunk.
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            AgentCoordinator coordinator = new AgentCoordinator(new Host(), new Ops());
+            async.onClose(coordinator::shutdown);
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            FxTestSupport.runOnFx(() -> panel.setStepDetail(true)); // Show Every Step: the thought is open
+            var entered = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            Platform.runLater(() -> {
+                entered.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            async.await(entered, "the FX thread to be held");
+            try {
+                for (int i = 0; i < 300; i++) {
+                    coordinator.onUpdate(update(AcpJson.UpdateKind.AGENT_THOUGHT, "t" + i + " "));
+                }
+                coordinator.onUpdate(update(AcpJson.UpdateKind.AGENT_MESSAGE, "the answer"));
+            } finally {
+                release.countDown();
+            }
+            async.awaitFx();
+            AgentThoughtBlock thought = FxTestSupport.callOnFx(() -> {
+                VBox transcript = FxTestSupport.field(panel, "transcriptBox");
+                return (AgentThoughtBlock) transcript.getChildren().get(0);
+            });
+            assertEquals(1, (int) FxTestSupport.callOnFx(thought::appends), "300 chunks in one drain: one append");
+            String text = FxTestSupport.callOnFx(thought::text);
+            assertTrue(text.startsWith("t0 t1 ") && text.endsWith("t299 "), text);
+            assertTrue(FxTestSupport.callOnFx(thought::shown));
+        }
+    }
+
+    @Test
+    void aPromptTheFolderTrustRefusesComesBackToTheComposer() throws Exception {
+        // AGENTUI-4: the prompt and its attachments were cleared before the trust question, and lost when it said no.
+        Host host = new Host();
+        host.settings.setAiEnabled(true);
+        host.settings.setAgentSupport(true);
+        Ops ops = new Ops();
+        ops.root = Path.of("/untrusted/project");
+        ops.trusted = false;
+        AgentCoordinator coordinator = new AgentCoordinator(host, ops);
+        try {
+            AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
+            AgentMention foo = new AgentMention(
+                    AgentMention.Kind.FILE, "Foo.java", "src", Path.of("/untrusted/project/src/Foo.java"), 0, null);
+            FxTestSupport.runOnFx(() -> {
+                javafx.scene.control.TextArea input = FxTestSupport.field(panel, "input");
+                panel.addMention(foo);
+                input.setText("fix the build");
+                javafx.scene.control.Button send = FxTestSupport.field(panel, "sendButton");
+                send.fire();
+            });
+            FxTestSupport.runOnFx(() -> {
+                javafx.scene.control.TextArea input = FxTestSupport.field(panel, "input");
+                assertEquals("fix the build", input.getText(), "the prompt is back");
+                assertEquals(List.of(foo), panel.mentions(), "with what was attached");
+            });
+        } finally {
+            coordinator.shutdown();
+        }
     }
 
     @Test

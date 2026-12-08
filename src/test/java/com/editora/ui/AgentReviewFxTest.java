@@ -190,6 +190,52 @@ class AgentReviewFxTest {
     }
 
     @Test
+    void undoRightAfterTypingAboveAChangeLeavesTheTextAndAsksAgain() throws Exception {
+        // AGENTUI-6: the marks are worked out 150 ms after typing; Undo before then replaced the lines the change had
+        // been on, not the change.
+        EditorBuffer b = agentEdited("S.java", "x\ny\nz\n", "x\nY1\nY2\nz\n");
+        FxTestSupport.runOnFx(() -> {
+            b.getArea().insertText(0, "a\n"); // the first edit after a pause is worked out at once: lines 2-3
+            assertEquals(2, b.agentChanges().getLast().line());
+            b.getArea().insertText(0, "b\n"); // the next waits for the throttle: now on 3-4, still marked on 2-3
+            review.undo(b, 2);
+            assertEquals("b\na\nx\nY1\nY2\nz\n", b.getContent(), "nothing replaced while the marks are stale");
+            assertEquals(tr("status.agent.review.stale"), host.lastStatus());
+            assertEquals(3, b.agentChanges().getLast().line(), "worked out again where it is now");
+            b.getArea().insertText(0, "c\n"); // stale again: on 4-5, marked on 3-4
+            int marks = b.agentChanges().size();
+            review.keep(b, 3);
+            assertEquals(tr("status.agent.review.stale"), host.lastStatus(), "Keep waits for the marks too");
+            assertEquals(marks, b.agentChanges().size(), "nothing was kept");
+            assertEquals(4, b.agentChanges().getLast().line());
+            review.undo(b, 4);
+            assertEquals("c\nb\na\nx\ny\nz\n", b.getContent());
+        });
+    }
+
+    @Test
+    void undoOfAChangeStartingAboveANarrowedRegionAsksToWiden() throws Exception {
+        // AGENTUI-5: the change on lines 1-3, the region from line 2: Undo put all three old lines in place of the
+        // region's first line, and left line 1 as the agent wrote it.
+        EditorBuffer b = agentEdited("N.java", "a\nb\nc\nd\ne\nf\n", "a\nB\nC\nD\ne\nf\n");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(b.narrowTo(4, b.getContent().length()));
+            assertEquals(2, b.narrowFirstLine());
+            review.refreshAll();
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(b.agentChangeAt(0), "the region's first line is marked");
+            review.undo(b, 0);
+            assertEquals("a\nB\nC\nD\ne\nf\n", b.getContent(), "nothing replaced");
+            assertEquals(tr("status.agent.review.widenFirstOne"), host.lastStatus());
+            b.widen();
+            review.undo(b, 2);
+            assertEquals("a\nb\nc\nd\ne\nf\n", b.getContent(), "widened, the whole change is undone");
+        });
+    }
+
+    @Test
     void undoAllPutsTheFileBackAndACreatedFileIsShownForItsDelete() throws Exception {
         EditorBuffer b = agentEdited("D.java", "keep\nme\n", "changed\nme\nmore\n");
         FxTestSupport.runOnFx(() -> {

@@ -739,10 +739,12 @@ final class AgentCoordinator implements AcpClient.Host {
     void sendPrompt(String text) {
         if (!isEnabled()) {
             host.setStatus(tr("status.agent.disabled"));
+            giveBackRefused(text);
             return;
         }
         projectChanged(); // before the trust check: a session ended here is started again in the new project
         if (!mayStartIn(ops.projectRoot())) {
+            giveBackRefused(text);
             return;
         }
         AgentPanel.Outgoing out = panel().takeOutgoing();
@@ -884,6 +886,19 @@ final class AgentCoordinator implements AcpClient.Host {
             sb.append(tr("agent.context.selected", preview.replace("\n", "\\n")));
         }
         return sb.toString();
+    }
+
+    /**
+     * A prompt that was not sent goes back to the composer with what was attached, so it is not lost (AGENTUI-4): one
+     * typed there, or one a starter, Fix with AI Agent or Test Results sent for you.
+     */
+    private void giveBackRefused(String text) {
+        AgentPanel p = panel;
+        if (p == null) {
+            return;
+        }
+        AgentPanel.Outgoing out = p.takeOutgoing();
+        p.refused(out != null ? out : new AgentPanel.Outgoing(text, List.of(), true));
     }
 
     /**
@@ -1961,6 +1976,31 @@ final class AgentCoordinator implements AcpClient.Host {
                 });
     }
 
+    /**
+     * A turn summary's button: {@code action} on the turn as {@code changes} keeps it when pressed, or {@code gone}
+     * once it was dropped. It holds the turn's number, not the turn: the files' texts before it stayed alive in every
+     * summary of the transcript after the change sets let them go, outside both of their budgets (AGENTUI-13). Without
+     * change sets it holds the turn itself.
+     */
+    static Runnable turnAction(
+            @Nullable AgentChangeSets changes,
+            AgentChangeSets.Turn turn,
+            Consumer<AgentChangeSets.Turn> action,
+            Runnable gone) {
+        if (changes == null) {
+            return () -> action.accept(turn);
+        }
+        int number = turn.number();
+        return () -> {
+            AgentChangeSets.Turn now = changes.turn(number);
+            if (now == null) {
+                gone.run();
+            } else {
+                action.accept(now);
+            }
+        };
+    }
+
     /** The name the turn summary's line counts are worked out under, off the JavaFX thread. */
     static final String SUMMARY_SITE = "AgentCoordinator.turnSummary";
 
@@ -1969,12 +2009,14 @@ final class AgentCoordinator implements AcpClient.Host {
      * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
      */
     private void showTurnSummary(AgentChangeSets.Turn turn) {
+        AgentChangeSets changes = ops.agentChanges();
+        Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
         AgentTurnSummary summary = panel().appendTurnSummary(
                         turn.fileCount(),
-                        () -> ops.keepTurn(turn),
-                        () -> ops.reviewTurn(turn),
-                        () -> ops.revertTurn(turn))
-                .withSaveAll(() -> ops.saveTurn(turn));
+                        turnAction(changes, turn, ops::keepTurn, gone),
+                        turnAction(changes, turn, ops::reviewTurn, gone),
+                        turnAction(changes, turn, ops::revertTurn, gone))
+                .withSaveAll(turnAction(changes, turn, ops::saveTurn, gone));
         Map<Path, String> open = new java.util.HashMap<>();
         for (Path file : turn.before().keySet()) {
             EditorBuffer b = openBuffer(file);
@@ -2687,14 +2729,24 @@ final class AgentCoordinator implements AcpClient.Host {
     /** FX thread: applies everything received so far, in order. */
     private void drainInbox() {
         inboxDrains++;
+        // A run of reply chunks, or of thought chunks, is applied as one: a reasoning model's thinking streamed one
+        // FX update (and one re-set of the open thought's whole text) per chunk (AGENTUI-12).
         StringBuilder text = null;
+        AcpJson.UpdateKind textKind = null;
         for (Object event = inbox.poll(); event != null; event = inbox.poll()) {
-            if (event instanceof AcpJson.Update update && update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE) {
+            if (event instanceof AcpJson.Update update
+                    && (update.kind() == AcpJson.UpdateKind.AGENT_MESSAGE
+                            || update.kind() == AcpJson.UpdateKind.AGENT_THOUGHT)) {
+                if (text != null && textKind != update.kind()) {
+                    flushText(textKind, text);
+                    text = null;
+                }
                 text = (text == null ? new StringBuilder() : text).append(update.text());
+                textKind = update.kind();
                 continue;
             }
             if (text != null) {
-                panel().appendChunk(text.toString());
+                flushText(textKind, text);
                 text = null;
             }
             if (event instanceof Runnable action) {
@@ -2704,6 +2756,14 @@ final class AgentCoordinator implements AcpClient.Host {
             }
         }
         if (text != null) {
+            flushText(textKind, text);
+        }
+    }
+
+    private void flushText(AcpJson.@Nullable UpdateKind kind, StringBuilder text) {
+        if (kind == AcpJson.UpdateKind.AGENT_THOUGHT) {
+            panel().appendThought(text.toString());
+        } else {
             panel().appendChunk(text.toString());
         }
     }
@@ -3113,6 +3173,9 @@ final class AgentCoordinator implements AcpClient.Host {
                 f.complete(answer);
                 if (panel().busy()) {
                     ops.agentActivity(tr("statusbar.agent.working"), false);
+                }
+                if (!panel().permissionPending()) {
+                    host.setStatus(null); // "answer in the AI Agent panel" is answered (AGENTUI-11)
                 }
             });
             host.setStatus(tr("status.agent.permissionWaiting"));

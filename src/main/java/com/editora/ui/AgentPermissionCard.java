@@ -58,7 +58,7 @@ final class AgentPermissionCard extends VBox {
         AcpJson.ToolCall call = request.toolCall();
         if (call != null) {
             for (DiffPreview d : call.diffs()) {
-                getChildren().add(AgentDiffView.of(d, onOpen));
+                getChildren().add(AgentDiffView.wrapped(d, onOpen));
             }
             if (call.command() != null) {
                 Label cmd = new Label(call.command());

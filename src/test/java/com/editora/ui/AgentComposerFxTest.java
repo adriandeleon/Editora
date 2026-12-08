@@ -247,6 +247,127 @@ class AgentComposerFxTest {
     }
 
     @Test
+    void aSecondPromptSentDuringATurnWaitsAfterTheFirstWithItsOwnAttachments() throws Exception {
+        // AGENTUI-3: the second replaced the first, whose attachments were lost.
+        AgentPanel[] shown = new AgentPanel[1];
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            shown[0] = panel;
+            panel.setBusy(true);
+            panel.addMention(FOO);
+            type(panel, "first");
+            key(panel, KeyCode.ENTER);
+            type(panel, "second");
+            key(panel, KeyCode.ENTER);
+            assertEquals(
+                    List.of("first", "second"),
+                    panel.queuedAll().stream().map(AgentPanel.Outgoing::text).toList());
+            assertEquals(List.of(FOO), panel.queuedAll().get(0).mentions());
+            String chips = chipsText(panel);
+            assertTrue(
+                    chips.contains(tr("agent.queued", "first")) && chips.contains(tr("agent.queued", "second")), chips);
+            panel.setBusy(false);
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, sent.size(), "one turn at a time");
+            assertEquals("first", sent.get(0).text());
+            assertEquals(List.of(FOO), sent.get(0).mentions());
+        });
+        FxTestSupport.runOnFx(() -> {
+            shown[0].setBusy(true); // the first one's turn
+            shown[0].setBusy(false);
+        });
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(2, sent.size());
+            assertEquals("second", sent.get(1).text());
+        });
+    }
+
+    @Test
+    void aPromptThatWasNotSentComesBackToTheComposer() throws Exception {
+        // AGENTUI-4 (the panel's half): what the coordinator refuses goes back with its attachments.
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            assertTrue(panel.refused(new AgentPanel.Outgoing("explain this", List.of(FOO), false)));
+            assertEquals("explain this", input(panel).getText());
+            assertEquals(List.of(FOO), panel.mentions());
+            assertFalse(panel.contextIncluded());
+            assertFalse(
+                    panel.refused(new AgentPanel.Outgoing("another", List.of(), true)),
+                    "what is being written is not replaced");
+            assertEquals("explain this", input(panel).getText());
+        });
+    }
+
+    @Test
+    void backspaceInAnEmptyPromptTakesTheLastChipOffAndTabReachesTheChips() throws Exception {
+        // AGENTUI-7: a chip's × and Attach files were out of the Tab order, and nothing else took a chip off.
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            AgentMention bar = new AgentMention(
+                    AgentMention.Kind.FILE, "Bar.java", "src/app", Path.of("/p/src/app/Bar.java"), 0, null);
+            panel.addMention(FOO);
+            panel.addMention(bar);
+            key(panel, KeyCode.BACK_SPACE);
+            assertEquals(List.of(FOO), panel.mentions());
+            type(panel, "x");
+            key(panel, KeyCode.BACK_SPACE); // not empty: an ordinary Backspace, the chip stays
+            assertEquals(List.of(FOO), panel.mentions());
+            FlowPane chips = FxTestSupport.field(panel, "chips");
+            assertTrue(chips.lookup(".agent-chip.mention .agent-chip-remove").isFocusTraversable());
+            javafx.scene.control.Button attach = FxTestSupport.field(panel, "attachButton");
+            assertTrue(attach.isFocusTraversable());
+        });
+    }
+
+    @Test
+    void inANarrowDockTheModelAndUsageGetARowOfTheirOwn() throws Exception {
+        // AGENTUI-8: the model, the usage and the meter shrank to nothing, with no "…".
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = new AgentPanel(() -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, path -> {});
+            new Scene(panel, 320, 600);
+            panel.setModelLabel("Claude Opus 4.5");
+            panel.setUsage("$0.0312 · 41.2k / 200k tokens");
+            panel.setContextUse(41_200, 200_000);
+            panel.applyCss();
+            panel.layout();
+            panel.layout();
+            assertTrue(panel.footerNarrow(), "320 px is too narrow for one row");
+            javafx.scene.control.Labeled model = FxTestSupport.field(panel, "modelLabel");
+            assertTrue(
+                    model.getWidth() >= model.prefWidth(-1) - 1,
+                    "the model is shown, not squeezed: " + model.getWidth() + " of " + model.prefWidth(-1));
+            javafx.scene.control.Labeled usage = FxTestSupport.field(panel, "usageLabel");
+            assertTrue(usage.getWidth() >= usage.prefWidth(-1) - 1, "the usage too: " + usage.getWidth());
+            javafx.scene.control.ProgressBar meter = FxTestSupport.field(panel, "meter");
+            assertTrue(meter.getWidth() >= meter.prefWidth(-1) - 1, "the meter keeps its width");
+            panel.resize(1400, 600);
+            panel.layout();
+            panel.layout();
+            javafx.scene.layout.HBox row = FxTestSupport.field(panel, "footer");
+            assertFalse(
+                    panel.footerNarrow(),
+                    "wide again: one row; footer " + row.getWidth() + " panel " + panel.getWidth());
+        });
+    }
+
+    @Test
+    void anEarlierTurnsPlanIsNotPinnedOverTheNextTurn() throws Exception {
+        // AGENTUI-10: the first turn's plan, all ticked, stayed over every later turn that sent none.
+        FxTestSupport.runOnFx(() -> {
+            AgentPanel panel = panel();
+            panel.appendUserPrompt("plan it", null);
+            panel.setPlan(List.of(new com.editora.agent.AcpJson.PlanEntry("Read the file", "completed")));
+            javafx.scene.layout.VBox plan = FxTestSupport.field(panel, "planBox");
+            assertTrue(plan.isVisible());
+            panel.appendUserPrompt("now something else", null);
+            assertFalse(plan.isVisible(), "a new turn starts with no plan");
+        });
+    }
+
+    @Test
     void theContextChipCanKeepTheContextOutOfOnePrompt() throws Exception {
         FxTestSupport.runOnFx(() -> {
             AgentPanel panel = panel();

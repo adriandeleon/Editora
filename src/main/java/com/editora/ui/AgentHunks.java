@@ -106,6 +106,21 @@ final class AgentHunks {
     }
 
     /**
+     * Whether {@code text}, whose first line is line {@code firstLine} of the document, still holds {@code h}'s new
+     * lines where the hunk says (AGENTUI-5, AGENTUI-6). False when the hunk starts above the text or runs past its end
+     * (a narrowed region that cuts it), or when typing since it was worked out moved or changed those lines.
+     */
+    static boolean holds(String text, int firstLine, Hunk h) {
+        List<String> lines = lines(text);
+        int start = h.newStart() - firstLine;
+        int end = start + h.newLines().size();
+        if (start < 0 || end > lines.size()) {
+            return false;
+        }
+        return lines.subList(start, end).equals(h.newLines());
+    }
+
+    /**
      * The edit that undoes {@code h} in {@code text}, whose first line is line {@code firstLine} of the document (the
      * region of a narrowed buffer): the hunk's new lines replaced by its old ones.
      */
