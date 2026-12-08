@@ -745,11 +745,15 @@ final class SpringBootCoordinator {
     /** Each project whose bean index was asked for, by folder: the name the server gave it. FX thread. */
     private final Map<Path, String> projectNames = new HashMap<>();
 
-    /** Told of a project folder whose bean index changed (the window's Project Map asks again). */
-    private Consumer<Path> onIndexUpdated = project -> {};
+    /**
+     * Told of a project folder whose bean index changed: the window's Project Map and the editors' Spring gutter marks
+     * ask again. FX thread.
+     */
+    private final List<Consumer<Path>> indexListeners = new ArrayList<>();
 
-    void setOnIndexUpdated(Consumer<Path> handler) {
-        onIndexUpdated = handler;
+    /** Adds {@code listener} to those told of a project folder whose bean index changed. FX thread. */
+    void addIndexListener(Consumer<Path> listener) {
+        indexListeners.add(listener);
     }
 
     /** How long index updates are gathered before anyone is told: a save sends a burst of them. */
@@ -801,7 +805,11 @@ final class SpringBootCoordinator {
                 && !projectNames.containsKey(window.toAbsolutePath().normalize())) {
             changed.add(window);
         }
-        changed.forEach(onIndexUpdated);
+        for (Path p : changed) {
+            for (Consumer<Path> listener : List.copyOf(indexListeners)) {
+                listener.accept(p);
+            }
+        }
         Path shown = project;
         if (panel != null && ops.isToolWindowOpen() && (shown == null || changed.contains(shown))) {
             refresh(true);
@@ -876,7 +884,14 @@ final class SpringBootCoordinator {
             host.setStatus(tr("status.springBoot.notMapping"));
             return;
         }
-        Path root = project;
+        createHttpRequest(mapping, project);
+    }
+
+    /**
+     * Adds a request for {@code mapping} of the project at {@code root} to the HTTP Client, on its {@code server.port}
+     * (8080 when it sets none, or without a project): a request mapping's gutter mark. Read off the FX thread.
+     */
+    void createHttpRequest(SpringBootStructure.Mapping mapping, @Nullable Path root) {
         background.execute(() -> {
             int port = SpringBoot.serverPort(root);
             String request = mapping.httpRequest("http://localhost:" + port);

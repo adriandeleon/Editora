@@ -151,6 +151,47 @@ class PluginMarkupFxTest {
         });
     }
 
+    @Test
+    void editorasOwnMarksShareTheColumnUnderThePlugins() throws Exception {
+        EditorFx.onFx(() -> {
+            EditorBuffer b = buffer("java", "one\ntwo\nthree\n");
+            List<String> own = new ArrayList<>();
+            List<String> plugin = new ArrayList<>();
+            b.setPluginClickHandler((owner, key, line) -> plugin.add(key + "@" + line));
+            b.setFrameworkMarks(
+                    Map.of(
+                            1, new PluginMarkup.Mark(1, "bean", "success", "a bean", "spring-boot", "b"),
+                            2, new PluginMarkup.Mark(2, "globe", "info", "GET /", "spring-boot", "m")),
+                    (owner, key, line) -> own.add(owner + "/" + key + "@" + line));
+            assertTrue(b.pluginMarkup.marksShown(), "the column, with no plugin mark");
+            SVGPath leaf = (SVGPath) b.folds.gutterFactory(true).apply(1).lookup(".plugin-gutter-mark");
+            assertNotNull(leaf);
+            assertTrue(leaf.getStyleClass().contains("plugin-tint-success"));
+            leaf.getParent().fireEvent(click(leaf.getParent()));
+            assertEquals(List.of("spring-boot/b@1"), own);
+
+            // a plugin's mark on the same line is drawn (and clicked) instead; Editora's stays under it
+            b.setPluginMarkup(markup(
+                    List.of(),
+                    Map.of(),
+                    Map.of(2, new PluginMarkup.Mark(2, "flag", "error", null, "dec", "p")),
+                    List.of()));
+            Node flag = b.folds.gutterFactory(true).apply(2).lookup(".plugin-gutter-mark");
+            assertTrue(flag.getStyleClass().contains("plugin-tint-error"));
+            flag.getParent().fireEvent(click(flag.getParent()));
+            assertEquals(List.of("p@2"), plugin);
+            assertEquals(1, own.size());
+            b.setPluginMarkup(PluginMarkup.NONE);
+            assertTrue(b.pluginMarkup.marksShown(), "plugins' marks gone: Editora's keep the column");
+
+            b.getArea().insertText(0, "zero\n");
+            assertEquals(java.util.Set.of(2, 3), b.frameworkMarks().keySet(), "they follow the text");
+            b.setFrameworkMarks(Map.of(), null);
+            assertFalse(b.pluginMarkup.marksShown(), "the column goes with the last mark");
+            b.dispose();
+        });
+    }
+
     private static MouseEvent click(Node target) {
         return new MouseEvent(
                 MouseEvent.MOUSE_CLICKED,

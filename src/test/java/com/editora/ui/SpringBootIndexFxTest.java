@@ -244,7 +244,7 @@ class SpringBootIndexFxTest {
     @Test
     void theServersIndexUpdateTellsTheMapOfTheProjectByItsName() throws Exception {
         java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
-        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        FxTestSupport.runOnFx(() -> coordinator.addIndexListener(told::add));
         Path elsewhere = Files.createDirectories(work.resolve("elsewhere"));
 
         // Before any project was asked about by name: the window's project is told (the server has just started).
@@ -264,7 +264,7 @@ class SpringBootIndexFxTest {
     @Test
     void anUpdateOfAProjectTheWindowNeverAskedAboutTellsNoOne() throws Exception {
         java.util.List<Path> told = new java.util.concurrent.CopyOnWriteArrayList<>();
-        FxTestSupport.runOnFx(() -> coordinator.setOnIndexUpdated(told::add));
+        FxTestSupport.runOnFx(() -> coordinator.addIndexListener(told::add));
         project = work.resolve("greeting");
         index(project, true); // the window's project, named "greeting" by the server
 

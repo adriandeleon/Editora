@@ -40,6 +40,8 @@ final class EditorTabListeners {
         // A file an agent changed shows its unreviewed changes in the gutter when it comes to front.
         mc.editorArea.addSelectionListener(
                 (obs, was, now) -> mc.agentReview().bufferShown(MainController.bufferOf(now)));
+        // spring/index/updated reaches the Spring Boot coordinator whether or not the Project tool window was built.
+        mc.lspManager.setOnSpringIndexUpdated(mc.springBoot::indexUpdated);
         mc.editorArea.addSelectionListener((obs, was, now) -> {
             if (now != null) {
                 mru.remove(now);
@@ -114,6 +116,9 @@ final class EditorTabListeners {
             mc.refreshMenuEnablement(); // buffer-shaped menu items (preview, CSV, .http, Typst) follow the tab
             mc.requestSave(); // the session's active file — captured by the coalesced save, not only on exit
         });
+        // A Java file shows its Spring beans and request mappings in the gutter when it comes to front: after the
+        // listener above, which opens its Spring Boot companion.
+        mc.editorArea.addSelectionListener((obs, was, now) -> mc.springGutter.shown(MainController.bufferOf(now)));
         mc.editorArea.addTabsListener((ListChangeListener<Tab>) c -> {
             // After the change settles: moving a tab between groups empties one for a moment.
             Platform.runLater(() -> {
