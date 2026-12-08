@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import com.editora.collab.CollabCodec;
 import com.editora.collab.SessionMessage;
 import com.editora.search.GitignoreFilter;
@@ -44,8 +45,7 @@ final class CollabShareRules {
     private static final List<String> NEVER = List.of(".git", ".hg", ".svn", ".ssh", ".gnupg");
 
     /** Whether names are Windows names: a trailing dot or space is dropped when the file is opened. */
-    private static final boolean WINDOWS =
-            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+    private static final boolean WINDOWS = Os.isWindows();
 
     private final Path root;
     private final @Nullable Path realRoot;
