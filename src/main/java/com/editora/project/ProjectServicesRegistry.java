@@ -83,7 +83,7 @@ public final class ProjectServicesRegistry {
     private final Scheduler scheduler;
     private final Map<Path, Entry> sets = new HashMap<>();
 
-    /** The app's registry: real services, idle close on a daemon timer. */
+    /** A registry of Git-only sets (no language servers), idle close on a daemon timer. */
     public ProjectServicesRegistry() {
         this(root -> new ProjectServices(root, GitService::new), defaultScheduler());
     }
@@ -214,7 +214,8 @@ public final class ProjectServicesRegistry {
         }
     }
 
-    private static Scheduler defaultScheduler() {
+    /** The app's idle-close timer: one daemon thread, started on the first idle set. */
+    public static Scheduler defaultScheduler() {
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "project-services-idle");
             t.setDaemon(true);

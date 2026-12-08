@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.function.Supplier;
 
 import com.editora.git.GitService;
+import com.editora.lsp.LspManager;
 import com.editora.process.CommandLog;
 import org.jspecify.annotations.Nullable;
 
@@ -25,15 +26,27 @@ public final class ProjectServices {
 
     private final Path root;
     private final Supplier<GitService> gitFactory;
+    private final @Nullable HeadlessLsp lspFactory;
     private final CommandLogMulticast gitLog = new CommandLogMulticast();
+    private final ProjectDiagnostics diagnostics = new ProjectDiagnostics();
 
     private @Nullable GitService git;
+    private @Nullable LspManager lsp;
     private boolean closed;
 
-    /** The services of {@code root}, a canonical folder ({@link ProjectServicesRegistry#key}). */
+    /** The services of {@code root}, a canonical folder ({@link ProjectServicesRegistry#key}), without language servers. */
     ProjectServices(Path root, Supplier<GitService> gitFactory) {
+        this(root, gitFactory, null);
+    }
+
+    /**
+     * The services of {@code root}, a canonical folder ({@link ProjectServicesRegistry#key}); {@code lsp} builds its
+     * headless language-server manager (null: {@link #lsp} refuses).
+     */
+    public ProjectServices(Path root, Supplier<GitService> gitFactory, @Nullable HeadlessLsp lsp) {
         this.root = root;
         this.gitFactory = gitFactory;
+        this.lspFactory = lsp;
     }
 
     /** The canonical folder these services are for: the registry's key. */
@@ -58,6 +71,45 @@ public final class ProjectServices {
             git = service;
         }
         return service;
+    }
+
+    /**
+     * The folder's headless language-server manager, built and configured on first use (ADE M2 §1a). It never
+     * starts a server by itself: one starts when a tool opens or lends a document. Its servers are shared with any
+     * window's manager on the same root ({@code LspManager.SHARED_SERVERS}), so a window that opens the folder joins
+     * them, and they outlive a window that closes. Call it off the FX thread the first time (building it may stat
+     * the disk); use the manager on the FX thread, as a window does.
+     *
+     * @throws IllegalStateException once the set is closed, or when this set has no language servers
+     */
+    public LspManager lsp() {
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("Project services closed: " + root);
+            }
+            LspManager built = lsp;
+            if (built != null) {
+                return built;
+            }
+            HeadlessLsp factory = lspFactory;
+            if (factory == null) {
+                throw new IllegalStateException("No language servers for " + root);
+            }
+            // Built under the lock: two tools asking at once get one manager. The build is fields and stats.
+            LspManager manager = factory.build(root, diagnostics);
+            lsp = manager;
+            return manager;
+        }
+    }
+
+    /** The language-server manager if one was built, without building it: null before the first LSP tool. */
+    public synchronized @Nullable LspManager lspIfBuilt() {
+        return lsp;
+    }
+
+    /** What the headless manager's servers last said about each file. */
+    public ProjectDiagnostics diagnostics() {
+        return diagnostics;
     }
 
     /** The Git service if one was built, without building it. */
@@ -97,5 +149,12 @@ public final class ProjectServices {
         if (service != null) {
             service.shutdown();
         }
+        LspManager manager = lsp;
+        lsp = null;
+        HeadlessLsp factory = lspFactory;
+        if (manager != null && factory != null) {
+            factory.close(manager); // a server a window still uses stays for it
+        }
+        diagnostics.clear();
     }
 }

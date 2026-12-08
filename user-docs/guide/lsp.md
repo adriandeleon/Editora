@@ -420,9 +420,11 @@ Servers start **per tab, as you visit it**, rather than all at once while a
 session restores, and they **shut down when their last file closes**, after a
 three-minute grace period so reopening a file keeps the server warm.
 
-**Two windows on one Java project share one Java server.** The second window
-joins the jdtls the first one runs, so the project isn't imported twice and the
-second window costs no extra memory (a jdtls takes about 1.5 GB). Both windows
+**Two windows on one project share its language servers.** The second window
+joins the servers the first one runs, so a Java project isn't imported twice and
+the second window costs no extra memory (a jdtls takes about 1.5 GB). The same
+goes for every server that runs on this computer (pyright, gopls,
+rust-analyzer, …); a remote project's servers belong to its window. Both windows
 show its diagnostics; a window that opens while jdtls is still importing the
 project waits for it to finish before it says the project is ready. A question
 the server asks, such as which class to import,
