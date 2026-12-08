@@ -328,8 +328,17 @@ public final class SpringStarters {
                 repos.add(repo);
             }
         }
+        List<Coordinates> processorsInBuild = new ArrayList<>();
+        for (Coordinates c : deps.starters().values()) {
+            if (c.scope().equals("annotationProcessor")
+                    && !missing.contains(c)
+                    && !processorsInBuild.contains(c)
+                    && present(kind, text, c)) {
+                processorsInBuild.add(c);
+            }
+        }
         return kind == Kind.MAVEN
-                ? Maven.add(text, missing, List.copyOf(boms), List.copyOf(repos))
+                ? Maven.add(text, missing, List.copyOf(boms), List.copyOf(repos), processorsInBuild)
                 : Gradle.add(text, kind == Kind.GRADLE_KOTLIN, missing, List.copyOf(boms), List.copyOf(repos));
     }
 
@@ -435,7 +444,16 @@ public final class SpringStarters {
 
     private static final class Maven {
 
-        static String add(String text, List<Coordinates> deps, List<Bom> boms, List<Repository> repos) {
+        /**
+         * {@code processorsInBuild}: the annotation processors Initializr knows that the build has already, which go
+         * in processor paths the build gets for the first time, so that they keep running.
+         */
+        static String add(
+                String text,
+                List<Coordinates> deps,
+                List<Bom> boms,
+                List<Repository> repos,
+                List<Coordinates> processorsInBuild) {
             String unit = unit(text);
             String out = text;
             List<List<String>> dependencies = new ArrayList<>();
@@ -474,12 +492,92 @@ public final class SpringStarters {
                 }
             }
             out = addChildren(out, "project/repositories", repositories, unit);
+            List<Coordinates> processors = new ArrayList<>();
             for (Coordinates c : deps) {
                 if (c.scope().equals("annotationProcessor")) {
-                    out = addProcessorPath(out, c, unit);
+                    processors.add(c);
                 }
             }
+            if (processors.isEmpty()) {
+                return out;
+            }
+            if (new Xml(out).named("annotationProcessorPaths").isEmpty()) {
+                List<Coordinates> all = new ArrayList<>(processorsInBuild);
+                all.addAll(processors);
+                return addProcessorPaths(out, all, unit);
+            }
+            for (Coordinates c : processors) {
+                out = addProcessorPath(out, c, unit);
+            }
             return out;
+        }
+
+        /**
+         * {@code text}, which configures no processor paths, with {@code processors} as the compiler's: since JDK 23
+         * javac runs no processor found on the class path alone. A build without {@code maven-compiler-plugin} gets
+         * the plugin as Initializr writes it, one with the plugin gets paths in its configuration.
+         */
+        private static String addProcessorPaths(String text, List<Coordinates> processors, String unit) {
+            List<String> paths = new ArrayList<>();
+            paths.add("<annotationProcessorPaths>");
+            for (Coordinates c : processors) {
+                paths.add(unit + "<path>");
+                paths.add(unit + unit + tag("groupId", c.groupId()));
+                paths.add(unit + unit + tag("artifactId", c.artifactId()));
+                paths.add(unit + "</path>");
+            }
+            paths.add("</annotationProcessorPaths>");
+            Xml xml = new Xml(text);
+            for (Element plugin : xml.all("project/build/plugins/plugin")) {
+                if (!"maven-compiler-plugin".equals(xml.childText(plugin, "artifactId"))
+                        || plugin.openEnd() == plugin.end()) {
+                    continue;
+                }
+                Element configuration = null;
+                for (Element e : xml.all(plugin.path() + "/configuration")) {
+                    if (e.start() > plugin.start() && e.end() < plugin.end() && e.openEnd() != e.end()) {
+                        configuration = e;
+                        break;
+                    }
+                }
+                List<String> lines = new ArrayList<>();
+                Element into = configuration;
+                if (into == null) {
+                    lines.add("<configuration>");
+                    for (String l : paths) {
+                        lines.add(unit + l);
+                    }
+                    lines.add("</configuration>");
+                    into = plugin;
+                } else {
+                    lines.addAll(paths);
+                }
+                String closeIndent = indentAt(text, into.closeStart());
+                return insertBefore(text, into.closeStart(), closeIndent, indented(List.of(lines), closeIndent + unit));
+            }
+            List<String> plugin = new ArrayList<>(List.of(
+                    "<plugin>",
+                    unit + tag("groupId", "org.apache.maven.plugins"),
+                    unit + tag("artifactId", "maven-compiler-plugin"),
+                    unit + "<executions>"));
+            for (String[] execution : List.of(
+                    new String[] {"default-compile", "compile", "compile"},
+                    new String[] {"default-testCompile", "test-compile", "testCompile"})) {
+                String u3 = unit + unit + unit;
+                plugin.add(unit + unit + "<execution>");
+                plugin.add(u3 + tag("id", execution[0]));
+                plugin.add(u3 + tag("phase", execution[1]));
+                plugin.add(u3 + "<goals>");
+                plugin.add(u3 + unit + tag("goal", execution[2]));
+                plugin.add(u3 + "</goals>");
+                plugin.add(u3 + "<configuration>");
+                paths.forEach(l -> plugin.add(u3 + unit + l));
+                plugin.add(u3 + "</configuration>");
+                plugin.add(unit + unit + "</execution>");
+            }
+            plugin.add(unit + "</executions>");
+            plugin.add("</plugin>");
+            return addChildren(text, "project/build/plugins", List.of(plugin), unit);
         }
 
         /** A repository's id, made from its name: {@code Shibboleth Releases Repository} → {@code shibboleth-releases-repository}. */
@@ -608,6 +706,7 @@ public final class SpringStarters {
             return switch (name) {
                 case "dependencies" -> List.of("dependencyManagement", "build", "repositories", "pluginRepositories");
                 case "dependencyManagement" -> List.of("build", "repositories", "pluginRepositories");
+                case "build" -> List.of("repositories", "pluginRepositories");
                 default -> List.of("pluginRepositories");
             };
         }

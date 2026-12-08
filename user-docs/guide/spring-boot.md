@@ -95,8 +95,12 @@ IntelliJ IDEA's *Edit Starters*:
    `dependencyManagement` import in a pom, a `mavenBom` in Gradle, or a
    `platform` dependency when the build does not apply Spring's
    dependency-management plugin) and any repository it is published to. An
-   annotation processor is also added to a pom's `annotationProcessorPaths`
-   when it has them. The rest of the build is left as you wrote it.
+   annotation processor also goes in a pom's `annotationProcessorPaths`,
+   since JDK 23 runs no processor that is only on the class path: added to
+   the paths the pom has, or, in a pom with none, to `maven-compiler-plugin`
+   as Initializr writes it, with the processors Initializr knows that the
+   build has already (with paths set, Maven runs only the processors listed
+   there; the diff says so). The rest of the build is left as you wrote it.
 5. Accept it and the change goes into the build file's tab, as one edit you
    can undo; save the file to keep it. If the file changed while you looked,
    nothing is added.
