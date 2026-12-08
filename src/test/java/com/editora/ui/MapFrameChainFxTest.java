@@ -321,6 +321,75 @@ class MapFrameChainFxTest {
         }
     }
 
+    @Test
+    void theEarlierStopsGoWhenTheSessionEndsButNotOnAResume() throws Exception {
+        // MAP-7: after Stop, dimmed cards with a dead process's locals stayed on the Map.
+        Path project = Files.createDirectories(temp.resolve("ended")).toRealPath();
+        Path ops = project.resolve("Ops.java");
+        Files.writeString(ops, OPS);
+        Stage[] stage = new Stage[1];
+        ProjectMapView view = FxTestSupport.callOnFx(() -> {
+            ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(made), 1600, 1000));
+            stage[0].show();
+            made.setRoot(project);
+            return made;
+        });
+        try {
+            List<ProjectMapPreview> stops = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                DapModels.StackFrameInfo at = frame(300 + i, "Ops.m" + i, ops, 4 + 3 * i);
+                int line = at.line();
+                FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(at, List.of(at), false, VALUES)));
+                waitFor(() ->
+                        view.debugStopCard() != null && view.debugStopCard().executionLine() == line);
+                stops.add(FxTestSupport.callOnFx(view::debugStopCard));
+            }
+            FxTestSupport.runOnFx(() -> view.setDebugStop(MapDebugStop.RUNNING));
+            waitFor(() -> stops.get(2).executionLine() < 0);
+            FxTestSupport.runOnFx(() ->
+                    assertEquals(List.of(stops.get(1), stops.get(0)), view.debugEarlierStops(), "a resume keeps them"));
+
+            FxTestSupport.runOnFx(() -> view.setDebugStop(MapDebugStop.ENDED));
+            waitFor(() -> view.debugEarlierStops().isEmpty());
+            FxTestSupport.runOnFx(() -> {
+                for (int i = 0; i < 2; i++) {
+                    ProjectMapPreview card = stops.get(i);
+                    assertFalse(card.earlierStop(), "not dimmed: " + i);
+                    assertEquals(Map.of(), card.frameValues(), "no locals of the ended run: " + i);
+                }
+            });
+
+            // Ended and a new run's first stop before the Map showed either: the old earlier stops still go.
+            List<ProjectMapPreview> again = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                DapModels.StackFrameInfo at = frame(400 + i, "Ops.m" + i, ops, 4 + 3 * i);
+                int line = at.line();
+                FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(at, List.of(at), false, VALUES)));
+                waitFor(() ->
+                        view.debugStopCard() != null && view.debugStopCard().executionLine() == line);
+                again.add(FxTestSupport.callOnFx(view::debugStopCard));
+            }
+            FxTestSupport.runOnFx(() -> assertEquals(List.of(again.get(0)), view.debugEarlierStops()));
+            DapModels.StackFrameInfo next = frame(500, "Ops.m4", ops, 16);
+            FxTestSupport.runOnFx(() -> {
+                view.setDebugStop(MapDebugStop.ENDED);
+                view.setDebugStop(new MapDebugStop(next, List.of(next), false, VALUES));
+            });
+            waitFor(() -> view.debugStopCard() != null && view.debugStopCard().executionLine() == 16);
+            FxTestSupport.runOnFx(() -> assertEquals(
+                    List.of(),
+                    view.debugEarlierStops(),
+                    "neither the ended run's earlier stop nor its last stop is an earlier stop of the new run"));
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                view.dispose();
+                stage[0].close();
+            });
+        }
+    }
+
     /** Whether {@code (x, y)} lies on the edge of {@code box}, give or take a pixel. */
     private static boolean touches(double[] box, double x, double y) {
         boolean inX = x >= box[0] - 1 && x <= box[0] + box[2] + 1;

@@ -365,6 +365,11 @@ class DebugReviewCWindowFxTest {
             int running = told.size();
             FxTestSupport.runOnFx(() -> debug.mapFollow.selectFrameFromMap(stop.frame())); // running: nothing to pick
             assertEquals(running, told.size());
+            assertFalse(told.getLast().ended(), "a resume is not the end of the session");
+
+            // MAP-7: the session ends: the Map is told so, and lets that run's earlier stops go.
+            FxTestSupport.runOnFx(() -> state(DapManager.State.INACTIVE));
+            await("the Map was not told the session ended", () -> told.getLast().ended());
         } finally {
             FxTestSupport.runOnFx(() -> debug.mapFollow.setOnMapStop(ignored -> {}));
         }

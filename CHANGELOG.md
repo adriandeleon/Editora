@@ -538,6 +538,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped at once ("… left: no longer following") until someone moved. It is read once the guest is ready now.
 - **Trusting a folder or changing a language server's command no longer ends a Java debug session.** The server
   restarts when the session ends, and the status line says so; revoking trust still stops it at once.
+- **Project Map: the selected row keeps its TODO dot and coverage stripe.** On the focused selection both were drawn
+  in colours that vanish on the accent; they now use the row's text colour there.
+- **Project Map: a card group whose cards never came back is no longer listed or kept.** Its remembered colour stayed
+  in **Move to Group…** and in the workspace for ever after its files were deleted or renamed outside Editora.
+- **Project Map: card gutters fade coverage when the file changed after the report**, as the editor's gutter does.
+- **Project Map: group chips no longer jump over other cards and the trail bar on every repaint.**
+- **Project Map: a session's earlier-stop cards go when the session ends.** Dimmed cards with locals from a process
+  that had exited stayed on the Map and counted as earlier stops of the next run.
+- **Project Map: push aside no longer moves a card above the map's top edge**, where its title bar and its group's
+  chip could not be reached; it goes the other way instead.
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
   server stays up.
 - **Two quick Default JDK changes no longer leave the Java server on the older one.**

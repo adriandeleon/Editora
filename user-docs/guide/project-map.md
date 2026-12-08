@@ -279,7 +279,9 @@ already open there.
   drag it, resize it or move it with the keys, the cards it covers move aside
   across the map's flow (down or up when it flows across, right or left when it
   flows down or up), and in turn push the cards they then cover. The card you
-  moved stays where you put it. Turn this off with ⋯ → **Push cards aside**;
+  moved stays where you put it. A card that would be pushed above the map's top
+  (or past its left edge) goes the other way instead, so its title bar stays in
+  reach. Turn this off with ⋯ → **Push cards aside**;
   cards brought back from a working set or the last session never push.
 - ⋯ → **Tidy Cards** moves the cards that cover one another until none does.
   Each moves across the map's flow (down when it flows across, right when it

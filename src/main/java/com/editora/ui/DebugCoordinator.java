@@ -2638,7 +2638,11 @@ final class DebugCoordinator {
                     clearExecHighlight();
                     clearDebugEditorSurfaces(); // inline values + hover live only while suspended
                     if (shown()) {
-                        mapFollow.mapStop(MapDebugStop.RUNNING);
+                        // Ended, or a new run starting: the Map lets the last run's earlier stops go (MAP-7).
+                        mapFollow.mapStop(
+                                state == DapManager.State.INACTIVE || state == DapManager.State.STARTING
+                                        ? MapDebugStop.ENDED
+                                        : MapDebugStop.RUNNING);
                     }
                 }
                 if (state == DapManager.State.INACTIVE

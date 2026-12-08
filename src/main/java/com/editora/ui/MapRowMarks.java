@@ -25,6 +25,22 @@ final class MapRowMarks {
         dot(g, iconX + 15 * zoom, iconY + 1 * zoom, 3.2 * zoom, zoom, ground, accent);
     }
 
+    /**
+     * The TODO dot's ink: the accent, or {@code onAccent} (the selected row's label colour) on a row filled with the
+     * accent, where an accent dot would not show. Pure.
+     */
+    static Color todoInk(boolean onAccentRow, Color accent, Color onAccent) {
+        return onAccentRow ? onAccent : accent;
+    }
+
+    /**
+     * The coverage stripe's "ran" ink: {@code ran} (green), or {@code onAccent} on a row filled with the accent, where
+     * green on the accent cannot be told from it and only the missed part would show. Pure.
+     */
+    static Color ranInk(boolean onAccentRow, Color ran, Color onAccent) {
+        return onAccentRow ? onAccent : ran;
+    }
+
     /** A row declaring Spring beans: a dot in Spring's green on its icon's lower-left corner, clear of the others. */
     static void springDot(GraphicsContext g, double iconX, double iconY, double zoom, Color ground, Color green) {
         dot(g, iconX + 1 * zoom, iconY + 15 * zoom, 3.2 * zoom, zoom, ground, green);

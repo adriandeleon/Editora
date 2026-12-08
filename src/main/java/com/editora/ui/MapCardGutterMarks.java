@@ -53,6 +53,11 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
         default Map<Integer, String> coverage(Path file) {
             return Map.of();
         }
+
+        /** Whether {@code file} changed after the coverage report shown was written: its marks are drawn faded. */
+        default boolean coverageStale(Path file) {
+            return false;
+        }
     }
 
     private final Window window;
@@ -128,6 +133,11 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
                         ? CoverageCoordinator.lineClasses(mc.coverage.report().forFile(file))
                         : Map.of();
             }
+
+            @Override
+            public boolean coverageStale(Path file) {
+                return mc.coverage.stale(file);
+            }
         });
     }
 
@@ -135,13 +145,15 @@ final class MapCardGutterMarks implements MapCardGutter.Source {
     public MapCardGutter.Marks marks(Path file) {
         boolean breakpointsOn = window.breakpointsOn(file);
         boolean runs = window.runs(file);
+        Map<Integer, String> coverage = window.coverage(file);
         return new MapCardGutter.Marks(
                 breakpointsOn,
                 breakpointsOn ? window.breakpoints(file) : Map.of(),
                 window.bookmarks(file),
                 runs && window.testRunner(),
                 runs,
-                window.coverage(file));
+                coverage,
+                !coverage.isEmpty() && window.coverageStale(file));
     }
 
     @Override

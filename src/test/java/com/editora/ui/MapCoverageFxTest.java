@@ -124,6 +124,11 @@ class MapCoverageFxTest {
                 assertEquals(List.of("coverage-mark", "coverage-covered"), mark(card, 0));
                 assertEquals(List.of("coverage-mark"), mark(card, 1), "a line the report says nothing of");
                 assertEquals(List.of("coverage-mark", "coverage-missed"), mark(card, 2));
+                // MAP-5: the file changed after the report was written: faded, as the editor fades its own.
+                card.setGutterSource(path -> new MapCardGutter.Marks(
+                        false, Map.of(), java.util.Set.of(), false, false, Map.of(0, "coverage-covered"), true));
+                assertEquals(List.of("coverage-mark", "coverage-covered", "coverage-stale"), mark(card, 0));
+                assertEquals(List.of("coverage-mark"), mark(card, 1), "nothing to fade");
                 card.setGutterSource(path -> MapCardGutter.Marks.NONE);
                 assertEquals(null, mark(card, 0), "no report: no stripe column");
             } catch (Exception e) {

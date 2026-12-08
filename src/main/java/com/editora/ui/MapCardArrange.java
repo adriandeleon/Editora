@@ -52,6 +52,15 @@ final class MapCardArrange {
      * moved card lands on is jumped past, not pushed; a card that nothing moved onto stays, even if it covers another.
      */
     static double[][] pushAside(List<double[]> footprints, int fixed, boolean horizontalFlow, double gap) {
+        return pushAside(footprints, fixed, horizontalFlow, gap, Double.NEGATIVE_INFINITY);
+    }
+
+    /**
+     * As above, where a card pushed back would start before {@code start} along the flow (above the map area's top,
+     * or left of its left edge, where its title bar could not be reached) is pushed on past instead.
+     */
+    static double[][] pushAside(
+            List<double[]> footprints, int fixed, boolean horizontalFlow, double gap, double start) {
         int along = horizontalFlow ? 1 : 0;
         double[][] corners = new double[footprints.size()][];
         double[] anchor = footprints.get(fixed);
@@ -68,32 +77,47 @@ final class MapCardArrange {
         List<double[]> taken = new ArrayList<>(List.of(anchor));
         List<double[]> pushers = new ArrayList<>(List.of(anchor));
         for (int i : after) {
-            corners[i] = pushed(footprints.get(i), taken, pushers, along, gap, true);
+            corners[i] = pushed(footprints.get(i), taken, pushers, along, gap, true, start);
         }
         for (int i : before) {
-            corners[i] = pushed(footprints.get(i), taken, pushers, along, gap, false);
+            corners[i] = pushed(footprints.get(i), taken, pushers, along, gap, false, start);
         }
         return corners;
     }
 
     /**
      * Where {@code footprint} goes when {@link #pushAside} reaches it: past everything of {@code taken} it covers,
-     * on ({@code forward}) or back along {@code along}, if it covers one of {@code pushers}; else where it is.
+     * on ({@code forward}) or back along {@code along}, if it covers one of {@code pushers}; else where it is. Back
+     * past {@code start} it goes on instead.
      */
     private static double[] pushed(
-            double[] footprint, List<double[]> taken, List<double[]> pushers, int along, double gap, boolean forward) {
+            double[] footprint,
+            List<double[]> taken,
+            List<double[]> pushers,
+            int along,
+            double gap,
+            boolean forward,
+            double start) {
         double[] box = footprint.clone();
         if (firstCovered(box, pushers) != null) {
-            double[] covered = firstCovered(box, taken);
-            while (covered != null) {
-                box[along] =
-                        forward ? covered[along] + covered[along + 2] + gap : covered[along] - box[along + 2] - gap;
-                covered = firstCovered(box, taken);
+            past(box, taken, along, gap, forward);
+            if (!forward && box[along] < start) {
+                box = footprint.clone();
+                past(box, taken, along, gap, true);
             }
             pushers.add(box);
         }
         taken.add(box);
         return new double[] {box[0], box[1]};
+    }
+
+    /** Moves {@code box} along {@code along}, on or back, until it covers nothing of {@code taken}. */
+    private static void past(double[] box, List<double[]> taken, int along, double gap, boolean forward) {
+        double[] covered = firstCovered(box, taken);
+        while (covered != null) {
+            box[along] = forward ? covered[along] + covered[along + 2] + gap : covered[along] - box[along + 2] - gap;
+            covered = firstCovered(box, taken);
+        }
     }
 
     /**

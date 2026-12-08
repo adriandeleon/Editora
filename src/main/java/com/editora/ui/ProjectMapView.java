@@ -964,8 +964,12 @@ final class ProjectMapView extends VBox {
      */
     void setDebugStop(MapDebugStop stop) {
         debugStop = stop;
+        debugEnded |= stop.ended(); // kept when a newer stop replaces it before it is shown
         scheduleDebugStop();
     }
+
+    /** A session ended since the Map last showed a stop: its earlier stops go before the next stop shows (MAP-7). */
+    private boolean debugEnded;
 
     private void scheduleDebugStop() {
         if (debugStopPending || disposed) {
@@ -983,7 +987,12 @@ final class ProjectMapView extends VBox {
         if (disposed || !active) {
             return;
         }
-        cards.showDebugStop(debugFollowOption.isSelected() ? debugStop : MapDebugStop.RUNNING, onDebugFramePicked);
+        MapDebugStop shown = debugFollowOption.isSelected() ? debugStop : MapDebugStop.RUNNING;
+        if (debugEnded && !shown.ended()) {
+            cards.showDebugStop(MapDebugStop.ENDED, onDebugFramePicked); // the last run's earlier stops go first
+        }
+        debugEnded = false;
+        cards.showDebugStop(shown, onDebugFramePicked);
     }
 
     /** The card the debugger's stop is marked on, or null. */
@@ -2141,7 +2150,13 @@ final class ProjectMapView extends VBox {
             }
         }
         state.setCards(open);
-        state.setGroupColours(cards.sets.colours());
+        Set<String> waiting = new HashSet<>(); // groups whose cards are still coming back keep their colour
+        for (ProjectMapState.Card pending : bearingsPendingCards) {
+            if (!pending.getGroup().isBlank()) {
+                waiting.add(pending.getGroup().strip());
+            }
+        }
+        state.setGroupColours(cards.sets.coloursToKeep(waiting));
         return state;
     }
 

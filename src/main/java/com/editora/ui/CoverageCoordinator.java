@@ -248,7 +248,8 @@ final class CoverageCoordinator {
         buffer.setCoverage(marks, TIPS.get(), stale(path));
     }
 
-    private boolean stale(Path path) {
+    /** Whether {@code path} changed after the report shown was written (its marks are drawn faded). */
+    boolean stale(Path path) {
         Long modified = fileTimes.get(path);
         return newest != null && modified != null && modified > newest.toMillis();
     }

@@ -4050,7 +4050,7 @@ final class MapSurface extends Region {
                     zoom,
                     coverage.of(entry.path()),
                     focusedSelection,
-                    color(successProbe, UNSTYLED),
+                    MapRowMarks.ranInk(focusedSelection, color(successProbe, UNSTYLED), onAccent()),
                     color(dangerProbe, UNSTYLED));
         }
         drawOpenMarker(g, entry, content, focusedSelection);
@@ -4070,7 +4070,7 @@ final class MapSurface extends Region {
                     problemCount.errors() > 0 ? color(dangerProbe, UNSTYLED) : color(warningProbe, UNSTYLED));
         }
         if (!entry.isSymbol() && todos.has(entry.path())) {
-            MapRowMarks.todoDot(g, iconX, iconY, zoom, fill, color(accentProbe, UNSTYLED));
+            MapRowMarks.todoDot(g, iconX, iconY, zoom, fill, MapRowMarks.todoInk(focusedSelection, accent, onAccent()));
         }
         if (!entry.isSymbol() && spring.has(entry.path())) {
             MapRowMarks.springDot(g, iconX, iconY, zoom, fill, color(successProbe, UNSTYLED));
