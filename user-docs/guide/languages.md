@@ -136,7 +136,9 @@ commented example the first time:
 
 Settings → LSP lists your languages, with **Edit…** to open `languages.json`.
 Saving `languages.json`, or a grammar in the `grammars` folder, in Editora reads
-them again, and open files take their new language. **Languages: Reload Your
+them again, and open files take their new language; a file whose language you
+picked in the status bar, or that a shebang or modeline named, keeps it.
+**Languages: Reload Your
 Languages** (`languages.reloadUserLanguages`) does the same after an edit made
 elsewhere. An entry Editora cannot use is named in the status bar with the
 reason. A grammar may embed Editora's own grammars by scope (`source.js`,

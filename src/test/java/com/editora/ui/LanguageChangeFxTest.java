@@ -115,6 +115,35 @@ class LanguageChangeFxTest {
         FxTestSupport.drainFx();
         assertEquals("Shell", statusLanguage());
     }
+    /**
+     * EDIT-2: saving {@code languages.json} (or a plugin's languages coming or going) reads the languages again in
+     * every window; a language picked by hand and one a shebang chose used to drop back to plain text.
+     */
+    @Test
+    void reloadingLanguagesKeepsAPickedOrShebangLanguage() throws Exception {
+        fx = FxWindowFixture.create(dir.resolve("cfg"), shared -> {});
+        Path script = dir.resolve("deploy");
+        Files.writeString(script, "#!/bin/bash\necho hi\n");
+        FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(script, 1));
+        awaitLanguage("shell");
+        EditorBuffer shebang = active();
+        Path notes = dir.resolve("notes.txt");
+        Files.writeString(notes, "# Title\n");
+        FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(notes, 1));
+        OnFx.until(
+                () -> fx.controller.activeBuffer() != shebang
+                        && !fx.controller.activeBuffer().isLoading(),
+                "the notes to load");
+        EditorBuffer picked = active();
+        FxTestSupport.runOnFx(() -> picked.setLanguageOverride("markdown"));
+
+        FxTestSupport.runOnFx(() -> fx.controller.userLanguagesChanged());
+        FxTestSupport.drainFx();
+
+        assertEquals("shell", FxTestSupport.callOnFx(shebang::getLanguage), "the shebang's language");
+        assertEquals("markdown", FxTestSupport.callOnFx(picked::getLanguage), "the language picked by hand");
+    }
+
     /** The SVG path data of the first glyph under {@code node}, or "" — what tells two file-type icons apart. */
     private static String glyph(Node node) {
         if (node instanceof SVGPath svg) {

@@ -3422,6 +3422,11 @@ public class EditorBuffer implements TabContent {
         languageState.addLanguageListener(listener);
     }
 
+    /** The user's or plugins' languages were read again: see {@code BufferLanguage#languagesReloaded}. */
+    public void languagesReloaded() {
+        languageState.languagesReloaded();
+    }
+
     void maybeApplyShebang() {
         languageState.maybeApplyShebang();
     }

@@ -70,8 +70,8 @@ public final class SnippetTyping {
                 Math.max(a.getAbsolutePosition(a.getCurrentParagraph(), 0), caret - BufferCompletion.PREFIX_LOOKBACK);
         String before = a.getText(base, caret);
         TabExpansion.Match m = TabExpansion.find(before, prefix -> provider.apply(snippetLang, prefix));
-        if (m == null && emmet && EMMET_LANGUAGES.contains(snippetLang)) {
-            m = emmetAt(before);
+        if (emmet && EMMET_LANGUAGES.contains(snippetLang) && !HtmlCaretRegion.inTemplateTag(before, 0)) {
+            m = preferEmmet(m, emmetAt(before));
         }
         if (m == null) {
             return null;
@@ -94,6 +94,20 @@ public final class SnippetTyping {
         int start = base + m.start();
         boolean scoped = inCommentOrString(a, start) || start > base && inCommentOrString(a, start - 1);
         return TabExpansion.allowed(language, prose, scoped) ? new TabExpansion.Match(start, m.snippet()) : null;
+    }
+
+    /**
+     * Which of a snippet match and an Emmet match Tab expands: the one that starts first, so takes in more of what was
+     * typed, and the snippet when they start together. In {@code ul>li} the snippet lookup finds the bundled {@code
+     * li} at the end, and expanding only that left {@code ul><li></li>} (release review EDIT-1); a snippet whose
+     * trigger is the whole token ({@code a}, {@code pg}) still wins. Pure.
+     */
+    static TabExpansion.@Nullable Match preferEmmet(
+            TabExpansion.@Nullable Match snippet, TabExpansion.@Nullable Match emmet) {
+        if (emmet == null) {
+            return snippet;
+        }
+        return snippet == null || emmet.start() < snippet.start() ? emmet : snippet;
     }
 
     /** The snippet languages Emmet expands in: HTML and the HTML templates. */
@@ -126,12 +140,13 @@ public final class SnippetTyping {
     }
 
     /**
-     * The language whose snippets suit the caret of a {@code language} buffer: in an HTML buffer, CSS in a {@code
-     * <style>}, JavaScript in a {@code <script>} and none (null) inside a tag ({@link HtmlCaretRegion}); otherwise
-     * the buffer's own.
+     * The language whose snippets suit the caret of a {@code language} buffer: in an HTML buffer or an HTML template,
+     * CSS in a {@code <style>}, JavaScript in a {@code <script>} and none (null) inside a tag ({@link
+     * HtmlCaretRegion}); otherwise the buffer's own. Templates are HTML here too: Tab in a {@code .njk}'s script
+     * expanded the HTML {@code a} snippet and Emmet (release review EDIT-3).
      */
     public static @Nullable String snippetLanguageAt(CodeArea a, int caret, String language) {
-        if (!"html".equals(language) || caret <= 0) {
+        if (!EMMET_LANGUAGES.contains(language) || caret <= 0) {
             return language;
         }
         return HtmlCaretRegion.snippetLanguage(language, HtmlCaretRegion.before(a::getText, caret));

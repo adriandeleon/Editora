@@ -1161,22 +1161,12 @@ public class MainController implements McpBridge {
 
     /**
      * The user's languages or language servers changed ({@link WindowManager#userLanguageFileSaved}): a tab whose file
-     * now maps to another language, or is in one of the user's, takes its language and grammar again, and the language
-     * servers are applied again (a new server starts, a removed one stops).
+     * now maps to another language, or is in one of the user's, takes its language and grammar again (a language picked
+     * by hand or chosen by a shebang stays), and the language servers are applied again (a new server starts, a removed
+     * one stops).
      */
     void userLanguagesChanged() {
-        coordinatorHost.forEachBuffer(b -> {
-            Path p = b.getPath();
-            if (p == null) {
-                return;
-            }
-            String want = com.editora.text.LanguageRegistry.forFileName(p.toString());
-            if (!want.equals(b.getLanguage())
-                    || com.editora.text.UserLanguages.byId(want) != null
-                    || com.editora.text.UserLanguages.byId(b.getLanguage()) != null) {
-                b.setPath(p);
-            }
-        });
+        coordinatorHost.forEachBuffer(EditorBuffer::languagesReloaded); // keeps a picked or shebang language (EDIT-2)
         lspCoordinator.applySupport();
     }
 

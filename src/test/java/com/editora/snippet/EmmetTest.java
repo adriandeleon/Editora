@@ -109,6 +109,16 @@ class EmmetTest {
         assertFalse(Emmet.expandsOnTab("3.14"));
     }
 
+    /** EDIT-3: a hyphenated word in text is no abbreviation; the guide says Tab leaves {@code my-card} alone. */
+    @Test
+    void tabLeavesAHyphenatedWordAlone() {
+        assertFalse(Emmet.expandsOnTab("self-contained"), "prose, not a custom element");
+        assertFalse(Emmet.expandsOnTab("my-card"), "a lone custom element: the command expands it, Tab does not");
+        assertFalse(Emmet.expandsOnTab("self-contained."), "the end of a sentence");
+        assertTrue(Emmet.expandsOnTab("my-card.big"), "a custom element with an operator is an abbreviation");
+        assertTrue(Emmet.expandsOnTab("ul>my-item*2"));
+    }
+
     @Test
     void whereTheAbbreviationStarts() {
         assertEquals(4, Emmet.abbreviationStart("    ul>li*3"));
