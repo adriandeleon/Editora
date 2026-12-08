@@ -23,7 +23,25 @@ import static com.editora.i18n.Messages.tr;
  */
 final class UpdateCoordinator implements AboutDialog.Updates {
 
+    /** Asks GitHub for the newest release; {@code onResult} runs on the FX thread ({@link UpdateService#check}). */
+    @FunctionalInterface
+    interface Checker {
+        void check(String currentVersion, Consumer<UpdateService.Outcome> onResult);
+    }
+
+    /** Shows the update panel ({@link UpdateDialog#show}). */
+    @FunctionalInterface
+    interface Panel {
+        void show(
+                @Nullable Window owner,
+                @Nullable ReleaseInfo update,
+                Consumer<String> openUrl,
+                UpdateDialog.@Nullable NotesLoader notesLater);
+    }
+
     private final UpdateService service = new UpdateService();
+    private final Checker checker;
+    private final Panel panel;
     private final Supplier<Settings> settings;
     private final BooleanSupplier windowClosed;
     private final Runnable requestSave;
@@ -45,6 +63,22 @@ final class UpdateCoordinator implements AboutDialog.Updates {
             BiConsumer<Boolean, String> showNotice,
             Consumer<String> openUrl,
             Supplier<@Nullable Window> owner) {
+        this(settings, windowClosed, requestSave, setStatus, showNotice, openUrl, owner, null, UpdateDialog::show);
+    }
+
+    /** As above, with the release check and the panel supplied (tests); a null {@code checker} asks GitHub. */
+    UpdateCoordinator(
+            Supplier<Settings> settings,
+            BooleanSupplier windowClosed,
+            Runnable requestSave,
+            Consumer<String> setStatus,
+            BiConsumer<Boolean, String> showNotice,
+            Consumer<String> openUrl,
+            Supplier<@Nullable Window> owner,
+            @Nullable Checker checker,
+            Panel panel) {
+        this.checker = checker != null ? checker : service::check;
+        this.panel = panel;
         this.settings = settings;
         this.windowClosed = windowClosed;
         this.requestSave = requestSave;
@@ -71,21 +105,33 @@ final class UpdateCoordinator implements AboutDialog.Updates {
     void applyAtStartup() {
         refreshNotice();
         UpdateCheckScheduler.maybeSchedule(
-                settings, windowClosed, requestSave, () -> service.check(AppInfo.VERSION, o -> apply(o, false)));
+                settings, windowClosed, requestSave, () -> checker.check(AppInfo.VERSION, o -> apply(o, false)));
     }
 
-    /** Manual "Check for Updates" — always checks (ignores the throttle + the auto-check setting). */
+    /**
+     * Help: Check for Updates — always checks (ignores the throttle + the auto-check setting), and a newer release it
+     * finds opens the update panel with its notes, as the status-bar notice would (release review 2026-12-07, PLAT-4).
+     */
     void checkNow() {
-        checkNow(error -> {});
+        check(true);
     }
 
     /** As {@link #checkNow()}, then tells {@code done} the failure reason, or null when the check got an answer. */
     @Override
     public void checkNow(Consumer<@Nullable String> done) {
         setStatus.accept(tr("status.update.checking"));
-        service.check(AppInfo.VERSION, o -> {
+        checker.check(AppInfo.VERSION, o -> {
             apply(o, true);
             done.accept(o.error());
+        });
+    }
+
+    private void check(boolean openWhenNewer) {
+        checkNow(error -> {
+            ReleaseInfo newer = found;
+            if (openWhenNewer && error == null && newer != null && !windowClosed.getAsBoolean()) {
+                open(newer, null);
+            }
         });
     }
 
@@ -139,30 +185,33 @@ final class UpdateCoordinator implements AboutDialog.Updates {
     /**
      * Help: Update Editora — the panel with the newer release's notes and the steps for this install; the status-bar
      * notice and About's "Update available" open it too, and seeing it dismisses that version's notice. Notes this
-     * session has not fetched (the release was found by an earlier launch) are asked for first.
+     * session has not fetched (the release was found by an earlier launch) are asked for while the panel is already
+     * open, not before: offline, that wait lasted until the request timed out (release review 2026-12-07, PLAT-5).
      */
     @Override
     public void showUpdate() {
         ReleaseInfo known = knownUpdate();
         if (known != null && (found == null || !found.version().equals(known.version()))) {
-            setStatus.accept(tr("status.update.checking"));
-            service.check(AppInfo.VERSION, o -> {
-                apply(o, false);
-                ReleaseInfo latest = o.ok() && o.available() ? o.latest() : null;
-                open(latest != null ? latest : knownUpdate());
-            });
+            open(
+                    known,
+                    fill -> checker.check(AppInfo.VERSION, o -> {
+                        apply(o, false);
+                        ReleaseInfo latest = o.ok() && o.available() ? o.latest() : null;
+                        // Notes of another release would not match the version the panel names: none, then.
+                        fill.accept(latest != null && latest.version().equals(known.version()) ? latest.notes() : null);
+                    }));
             return;
         }
-        open(known == null ? null : found);
+        open(known == null ? null : found, null);
     }
 
-    private void open(@Nullable ReleaseInfo update) {
+    private void open(@Nullable ReleaseInfo update, UpdateDialog.@Nullable NotesLoader notesLater) {
         if (update != null) {
             settings.get().setDismissedUpdateVersion(update.version());
             requestSave.run();
             refreshNotice();
         }
-        UpdateDialog.show(owner.get(), update, openUrl);
+        panel.show(owner.get(), update, openUrl, notesLater);
     }
 
     /** Stops the check worker (window close). */

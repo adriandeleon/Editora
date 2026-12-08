@@ -69,3 +69,9 @@ over the same SSH connection: `$FilePath$`, `$FileDir$` and `$ProjectFileDir$`
 are the host's paths, and a **Working directory** you set is a folder on the
 host. This needs *Run commands on the remote host* on; with it off, the status
 line says so and nothing runs.
+The same goes for a local project whose tools run
+[in a container](/docs/remote#tools-in-a-container) or
+[in WSL](/docs/remote#tools-in-wsl-windows): a tool runs there, with that
+container's or distribution's paths, so a tool that opens a program on this
+machine (`open`, `code`, `explorer.exe`) is not found there. Until you allow
+that container or distribution, or with the switch off, tools run here.

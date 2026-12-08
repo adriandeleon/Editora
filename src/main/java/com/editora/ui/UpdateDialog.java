@@ -42,13 +42,24 @@ final class UpdateDialog {
 
     private UpdateDialog() {}
 
+    /** Fetches release notes the panel did not have when it opened: hands them (null: none) to the consumer, on FX. */
+    @FunctionalInterface
+    interface NotesLoader {
+        void load(Consumer<@Nullable String> notes);
+    }
+
     /**
      * Shows the panel.
      *
      * @param update the newer release, or null when none is known
      * @param openUrl opens a link in the browser
+     * @param notesLater fetches the notes of an {@code update} that came without them; null when none are to come
      */
-    static void show(@Nullable Window owner, @Nullable ReleaseInfo update, Consumer<String> openUrl) {
+    static void show(
+            @Nullable Window owner,
+            @Nullable ReleaseInfo update,
+            Consumer<String> openUrl,
+            @Nullable NotesLoader notesLater) {
         Alert alert = Dialogs.styled(new Alert(Alert.AlertType.INFORMATION));
         if (owner != null) {
             alert.initOwner(owner);
@@ -73,6 +84,11 @@ final class UpdateDialog {
             content.getChildren().add(section(tr("update.whatsNew")));
             if (!update.notes().isBlank()) {
                 content.getChildren().add(notes(update.notes(), openUrl));
+            } else if (notesLater != null) {
+                Label loading = new Label(tr("update.loadingNotes"));
+                loading.getStyleClass().add("update-notes-loading");
+                content.getChildren().add(loading);
+                notesLater.load(text -> fillNotes(content, loading, text, openUrl));
             }
             String page = update.url().isBlank() ? AppInfo.RELEASES_PAGE : update.url();
             Hyperlink releasePage = new Hyperlink(tr("update.releasePage"));
@@ -124,6 +140,23 @@ final class UpdateDialog {
         scroll.getStyleClass().add("update-notes");
         UiZoom.prefHeight(scroll, 240);
         return scroll;
+    }
+
+    /** Puts the notes that arrived after the panel opened where {@code placeholder} is (just drops it: none came). */
+    static void fillNotes(VBox content, Node placeholder, @Nullable String text, Consumer<String> openUrl) {
+        int at = content.getChildren().indexOf(placeholder);
+        if (at < 0) {
+            return;
+        }
+        if (text == null || text.isBlank()) {
+            content.getChildren().remove(at);
+        } else {
+            content.getChildren().set(at, notes(text, openUrl));
+        }
+        Window w = content.getScene() == null ? null : content.getScene().getWindow();
+        if (w != null) {
+            w.sizeToScene();
+        }
     }
 
     /** The steps for this install: what to do, the command to copy, or the file to download. */

@@ -211,9 +211,10 @@ public final class RootResolver {
     }
 
     /**
-     * The Rust server's root for {@code file}, whose markers chose {@code resolved}: the folder of the outermost
+     * The Rust server's root for {@code file}, whose markers chose {@code resolved}: the folder of the nearest
      * {@code Cargo.toml} with a {@code [workspace]} table between the file and the project root (the home folder,
-     * without a project), else the folder of the nearest {@code Cargo.toml}, else {@code resolved}. rust-analyzer
+     * without a project), as Cargo picks it, so a nested workspace such as cargo-fuzz's {@code fuzz/} is its own root
+     * (release review 2026-12-07, PLAT-2), else the folder of the nearest {@code Cargo.toml}, else {@code resolved}. rust-analyzer
      * looks for a {@code Cargo.toml} only in its root and one folder down, so a crate at {@code services/api} in a
      * project window was never loaded (LSP/DAP review 2026-12-06, M7). Every file of a crate or a workspace gets the
      * same root, so one server serves it. File reads, cached like {@link #typeScriptWorkspaceRoot(Path, Path)}.
@@ -257,7 +258,8 @@ public final class RootResolver {
                     nearest = dir;
                 }
                 if (cargoWorkspace(manifest)) {
-                    workspace = dir; // keep going: the outermost workspace wins
+                    workspace = dir; // the nearest workspace wins, as in Cargo (cargo-fuzz's fuzz/ is its own)
+                    break;
                 }
             }
         }

@@ -102,4 +102,23 @@ class UpdateDialogFxTest {
             assertEquals(tr("update.steps.deb"), all(box, Label.class).get(0).getText());
         });
     }
+
+    /** PLAT-5: notes that arrive after the panel opened take the placeholder's place; none, and it just goes. */
+    @Test
+    void notesThatArriveLaterReplaceThePlaceholder() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Label loading = new Label(tr("update.loadingNotes"));
+            Label after = new Label("after");
+            VBox content = new VBox(new Label("before"), loading, after);
+            UpdateDialog.fillNotes(content, loading, "* faster", url -> {});
+            assertEquals(3, content.getChildren().size());
+            assertTrue(!content.getChildren().contains(loading), "the placeholder is gone");
+            assertEquals(after, content.getChildren().get(2), "the notes sit where it was");
+
+            Label again = new Label(tr("update.loadingNotes"));
+            VBox empty = new VBox(again);
+            UpdateDialog.fillNotes(empty, again, null, url -> {});
+            assertTrue(empty.getChildren().isEmpty(), "no notes: nothing in their place");
+        });
+    }
 }

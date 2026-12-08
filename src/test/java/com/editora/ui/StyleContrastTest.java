@@ -139,6 +139,49 @@ class StyleContrastTest {
         assertFalse(app.contains("-color-fg-on-emphasis"), "-color-fg-on-emphasis is not a token of any theme");
     }
 
+    /**
+     * A default (or accent) button's label reads at 4.5:1 in every state. Focused, it took the dark
+     * {@code -color-accent-6} fill with the dark on-emphasis ink in every dark theme: 2.6:1 on the update panel's
+     * Close in Editora Dark (release review 2026-12-07, PLAT-8). Every bundled theme is held to it when focused,
+     * which is the state a dialog opens its default button in; the flagship themes in every state.
+     */
+    @Test
+    void theDefaultButtonsLabelReadsInEveryStateOfEveryTheme() throws Exception {
+        List<String> problems = new ArrayList<>();
+        try (var dir = java.nio.file.Files.list(java.nio.file.Path.of(StyleContrastTest.class
+                        .getResource(STYLES + "atlantafx-themes/editora-dark.css")
+                        .toURI())
+                .getParent())) {
+            for (String file : dir.map(f -> f.getFileName().toString())
+                    .filter(f -> f.endsWith(".css"))
+                    .sorted()
+                    .toList()) {
+                String base = file.substring(0, file.length() - 4);
+                Map<String, String> p = palette(base);
+                List<String> bodies = rules(read("atlantafx-themes/" + file), ".button:default");
+                assertFalse(bodies.isEmpty(), base + ": no .button:default rule");
+                Map<String, String> button = new HashMap<>();
+                Matcher m = Pattern.compile("(-color-button-[a-z-]+)\\s*:\\s*([^;]+);")
+                        .matcher(bodies.getFirst());
+                while (m.find()) {
+                    button.put(m.group(1), m.group(2).trim());
+                }
+                List<String> states =
+                        FLAGSHIP.contains(base) ? List.of("", "-hover", "-focused", "-pressed") : List.of("-focused");
+                for (String state : states) {
+                    Map<String, String> both = new HashMap<>(p);
+                    both.put("bg", button.get("-color-button-bg" + state));
+                    both.put("fg", button.get("-color-button-fg" + state));
+                    double ratio = contrast(color(both, "fg"), color(both, "bg"));
+                    if (ratio < 4.5) {
+                        problems.add(String.format(Locale.ROOT, "%s%s: %.2f", base, state, ratio));
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), "default-button label below 4.5:1:\n" + String.join("\n", problems));
+    }
+
     @Test
     void theFocusRingIsAtLeastThreeToOneOnEverySurface() throws Exception {
         String app = read("app.css");

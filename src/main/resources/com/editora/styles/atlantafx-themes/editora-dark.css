@@ -551,7 +551,7 @@ Text {
   -color-button-fg-hover: -color-fg-emphasis;
   -color-button-border-hover: -color-accent-emphasis;
   -color-button-bg-focused: -color-accent-6;
-  -color-button-fg-focused: -color-fg-emphasis;
+  -color-button-fg-focused: -color-light; /* light ink on the dark focused fill (PLAT-8) */
   -color-button-border-focused: -color-accent-emphasis;
   -color-button-bg-pressed: -color-accent-emphasis;
   -color-button-fg-pressed: -color-fg-emphasis;
