@@ -1808,6 +1808,8 @@ public class MainController implements McpBridge {
     final SpringBootCoordinator springBoot = new SpringBootCoordinator(coordinatorHost, new SpringBootOpsHost(this));
     final SpringInitializrCoordinator springInitializr =
             new SpringInitializrCoordinator(coordinatorHost, new SpringInitializrWindowOps(this));
+    final SpringStartersCoordinator springStarters =
+            new SpringStartersCoordinator(coordinatorHost, new SpringInitializrWindowOps(this), springInitializr);
 
     /** CSV/TSV grid preview feature; owns the grid panel + parse/refresh (the tool window stays here). */
     final CsvCoordinator csvCoordinator = new CsvCoordinator(coordinatorHost, new CsvOpsHost(this));

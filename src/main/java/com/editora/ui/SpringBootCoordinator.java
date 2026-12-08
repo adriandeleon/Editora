@@ -514,7 +514,12 @@ final class SpringBootCoordinator {
                     this::addActuator,
                     ops::runSpringBootApp);
             panel = new SpringBootPanel(
-                    this::refresh, this::open, this::createHttpRequest, ops::installServer, livePane);
+                    this::refresh,
+                    this::open,
+                    this::createHttpRequest,
+                    ops::installServer,
+                    () -> onAddStarters.run(),
+                    livePane);
             refresh();
             Live l = live;
             if (l != null || !liveStatus.isEmpty()) { // an app started (or ended) before the window was first shown
@@ -752,6 +757,13 @@ final class SpringBootCoordinator {
 
     /** The project names of index updates not passed on yet. FX thread. */
     private final Set<String> pendingUpdates = new java.util.LinkedHashSet<>();
+
+    /** What the tool window's Add Starters runs: Spring Boot: Add Starters… */
+    private Runnable onAddStarters = () -> {};
+
+    void setOnAddStarters(Runnable handler) {
+        onAddStarters = handler;
+    }
 
     /**
      * The server says its index of {@code projects} (by name) changed ({@code spring/index/updated}): its first index

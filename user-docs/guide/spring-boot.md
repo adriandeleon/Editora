@@ -62,6 +62,40 @@ says so. Without a connection to start.spring.io the command says it cannot
 reach it and opens nothing. For a project from a Maven archetype instead, use
 **File → New Project → New Maven Project…** (see [Maven](/docs/maven)).
 
+### Adding starters to a project
+
+**Spring Boot: Add Starters…** in the command palette (or **Add Starters…** in
+the Spring Boot tool window) adds starters to the project you are in, like
+IntelliJ IDEA's *Edit Starters*:
+
+1. It finds the project's `pom.xml`, `build.gradle` or `build.gradle.kts` (the
+   nearest one above the active file, in a project that uses Spring Boot) and
+   opens it.
+2. It asks Spring Initializr for the starters of the project's Spring Boot
+   version, read from the build: the `spring-boot-starter-parent` or
+   `spring-boot-dependencies` version in a pom, or the
+   `org.springframework.boot` plugin's version in a Gradle build. When the
+   build does not say (a company parent pom), it uses the version Initializr
+   suggests and the form says so.
+3. The list is searchable as in New Spring Boot Project. Starters the build
+   has already are ticked and marked *in the build*. Tick the ones to add
+   and choose **Review Changes**.
+4. The change opens as a diff: each starter written as Initializr writes it
+   (scope, `optional` for an annotation processor such as Lombok, the
+   version when Spring Boot does not manage it), with the BOM it needs (a
+   `dependencyManagement` import in a pom, a `mavenBom` in Gradle, or a
+   `platform` dependency when the build does not apply Spring's
+   dependency-management plugin) and any repository it is published to. An
+   annotation processor is also added to a pom's `annotationProcessorPaths`
+   when it has them. The rest of the build is left as you wrote it.
+5. Accept it and the change goes into the build file's tab, as one edit you
+   can undo; save the file to keep it. If the file changed while you looked,
+   nothing is added.
+
+Initializr only knows the Spring Boot versions it offers new projects (4.0
+and later on start.spring.io, at the time of writing). For an older project
+it says so, and the command shows its message.
+
 ### Your company's own Initializr
 
 If your company runs its own Spring Initializr, with its own starters and

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
+  window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
+  writes those you pick into your `pom.xml`, `build.gradle` or `build.gradle.kts` as Initializr would, with the BOMs
+  and repositories they need. The change opens as a diff first, and goes into the file's tab only if you accept it.
+
 - **New Spring Boot Project on your company's Initializr.** Set your company's own Spring Initializr in Settings →
   Build Tools → Maven → **Spring Initializr URL** (or **Spring Boot: Set Initializr URL…**) and the wizard reads its
   starters and defaults and makes the project with it; the form names the Initializr your choices go to. It takes an

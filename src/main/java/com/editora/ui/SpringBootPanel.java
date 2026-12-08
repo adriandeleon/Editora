@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Spring Boot tool window: a toolbar (Refresh, New HTTP Request: both act on the active tab), a line that says
+ * The Spring Boot tool window: a toolbar (Refresh, New HTTP Request: both act on the active tab; Add Starters), a line that says
  * what is going on or why there is nothing to show (with Install when the server is missing), and the project's
  * structure as a tree, with a filter field above it. A double click or Enter opens what a row stands for; the row
  * menu's New HTTP Request (and the toolbar button) turns a request mapping into an HTTP Client request. Both rows are
@@ -59,6 +59,7 @@ final class SpringBootPanel extends BorderPane {
             Consumer<SpringBootStructure.Node> onOpen,
             Consumer<SpringBootStructure.Node> onHttpRequest,
             Runnable onInstall,
+            Runnable onAddStarters,
             SpringBootLivePane live) {
         this.onOpen = onOpen;
         this.onHttpRequest = onHttpRequest;
@@ -87,7 +88,9 @@ final class SpringBootPanel extends BorderPane {
                 StructureIcons.forKind("request"), tr("springBoot.httpRequest"), this::httpRequestSelected);
         httpRequest.setTooltip(ControlNames.tooltip(tr("springBoot.httpRequest.tooltip")));
         httpRequest.setDisable(true);
-        HBox toolbar = new HBox(4, refresh, httpRequest);
+        Button addStarters = Icons.toolbarButton(Icons.plus(), tr("springBoot.addStarters"), onAddStarters);
+        addStarters.setTooltip(ControlNames.tooltip(tr("springBoot.addStarters.tooltip")));
+        HBox toolbar = new HBox(4, refresh, httpRequest, addStarters);
         toolbar.setPadding(new Insets(4, 6, 4, 6));
         toolbar.getStyleClass().add("tool-window-toolbar");
         setTop(toolbar);
