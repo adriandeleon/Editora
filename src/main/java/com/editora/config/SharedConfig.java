@@ -1446,6 +1446,42 @@ public class SharedConfig {
         }
     }
 
+    // --- agent sessions catalog (ADE) ---
+
+    /** The session catalog once opened, else {@code null}; guarded by {@code this}. */
+    private com.editora.session.@Nullable SessionCatalog sessionCatalog;
+
+    /** Its first open, on a thread of its own; guarded by {@code this}. */
+    private @Nullable CompletableFuture<com.editora.session.SessionCatalog> sessionCatalogOpen;
+
+    /**
+     * The app's one session catalog ({@code sessions/index.json}, docs/ade-sessions.md), opened (with its one-time
+     * import of {@code agent-sessions.json}) on a thread of its own the first time it is asked for. Nothing on an
+     * IDE-only start asks: it opens when the ADE does or a chat is first remembered.
+     */
+    public synchronized CompletableFuture<com.editora.session.SessionCatalog> sessionCatalog() {
+        CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalogOpen;
+        if (open == null) {
+            Path dir = getConfigDir();
+            open = CompletableFuture.supplyAsync(
+                    () -> {
+                        com.editora.session.SessionCatalog catalog = com.editora.session.SessionCatalog.open(dir);
+                        synchronized (this) {
+                            sessionCatalog = catalog;
+                        }
+                        return catalog;
+                    },
+                    BlockingTasks.named("session-catalog-open"));
+            sessionCatalogOpen = open;
+        }
+        return open;
+    }
+
+    /** The session catalog when it is open, else {@code null} (nothing asked for it yet, or it is opening). */
+    public synchronized com.editora.session.@Nullable SessionCatalog sessionCatalogIfOpen() {
+        return sessionCatalog;
+    }
+
     // --- plugins (enable-state) ---
 
     public PluginStore getPluginStore() {
@@ -1517,6 +1553,33 @@ public class SharedConfig {
 
     public void saveMacros() {
         writeStore(getMacrosFile(), macroStore, ConfigSchema.MACROS);
+    }
+
+    // --- the ADE window (docs/ade-launch.md) ---
+
+    /** {@code ade-state.json}: the ADE window's size, place and layout. */
+    public Path getAdeStateFile() {
+        return configDir.resolve("ade-state.json");
+    }
+
+    /**
+     * Reads the ADE window's state on a thread of its own (PERF-01, Pauta 6.2.0): what was saved, clamped
+     * ({@link AdeWindowState#sanitize}), or the defaults when nothing was. Only the ADE window asks, so an IDE-only
+     * launch never reads the file.
+     */
+    public CompletableFuture<AdeWindowState> readAdeStateAsync() {
+        return CompletableFuture.supplyAsync(this::readAdeState, BlockingTasks.named("ade-state-read"));
+    }
+
+    /** As {@link #readAdeStateAsync}, on the calling thread: never the FX thread. */
+    public AdeWindowState readAdeState() {
+        AdeWindowState state = read(getAdeStateFile(), new AdeWindowState(), ConfigSchema.ADE_STATE);
+        return (state == null ? new AdeWindowState() : state).sanitize();
+    }
+
+    /** Queues {@code state} for {@code ade-state.json}, written atomically by the config writer (SET-22). */
+    public void saveAdeState(AdeWindowState state) {
+        writeStore(getAdeStateFile(), state.sanitize(), ConfigSchema.ADE_STATE);
     }
 
     // --- abbreviations (app-global) ---

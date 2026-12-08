@@ -7822,3 +7822,62 @@
 }
 .review-scope-segment:hover { -fx-text-fill: -color-fg-default; }
 .review-scope-segment:selected { -fx-background-color: -state-sel; -fx-text-fill: -color-accent-fg; }
+
+/* ---- The ADE window (docs/ade-launch.md, docs/ade-ui-design.md): the M3 skeleton. State tokens only (ICON-07). ---- */
+.ade-header {
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-title {
+    -fx-font-weight: bold;
+}
+.ade-project {
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-sidebar,
+.ade-side-pane {
+    -fx-background-color: -color-bg-subtle;
+}
+.ade-column-title {
+    -fx-font-weight: bold;
+}
+.ade-placeholder {
+    -fx-text-fill: -color-fg-muted;
+}
+.ade-status-bar {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+/* The sessions sidebar, the middle column and the composer (docs/ade-sessions.md). Status glyphs: each state has its
+   own shape and colour (ACC-05); done is grey, not green (ICON-18). */
+.ade-sessions { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-sessions .list-cell { -fx-background-color: transparent; -fx-padding: 4 6 4 6; }
+.ade-sessions .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-sessions .ade-session-group-cell { -fx-padding: 10 6 2 6; }
+.ade-session-group { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-session-title { -fx-text-fill: -color-fg-default; }
+.ade-session-title.ade-session-unread { -fx-font-weight: bold; }
+.ade-session-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-session-status { -fx-min-width: 1.4em; -fx-alignment: center; -fx-font-weight: bold; }
+.ade-status-working { -fx-text-fill: -state-accent; }
+.ade-status-needs-you {
+    -fx-text-fill: -state-amber;
+    -fx-border-color: -state-amber;
+    -fx-border-radius: 1em;
+    -fx-border-width: 1.5;
+    -fx-min-width: 1.3em;
+    -fx-pref-width: 1.3em;
+    -fx-max-width: 1.3em;
+}
+.ade-status-done { -fx-text-fill: -color-fg-muted; }
+.ade-status-failed { -fx-text-fill: -state-red; }
+.ade-center { -fx-background-color: -color-bg-default; }
+.ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-empty .ade-placeholder { -fx-text-alignment: center; }
+.ade-composer {
+    -fx-border-color: -color-border-default transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+.ade-composer-agent { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-chat-title { -fx-text-fill: -color-fg-default; }
+.ade-echo-action { -fx-padding: 0; }

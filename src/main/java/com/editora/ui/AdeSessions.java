@@ -1,0 +1,1026 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Window;
+
+import com.editora.ade.AdeController;
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.config.AgentSessionHistory;
+import com.editora.config.Project;
+import com.editora.config.Settings;
+import com.editora.config.SharedConfig;
+import com.editora.editor.EditorBuffer;
+import com.editora.editor.UiZoom;
+import com.editora.io.AtomicFileWrite;
+import com.editora.io.DocumentWriteSequencer;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The agent chats of one ADE window (docs/ade-sessions.md): the sessions sidebar over the {@link SessionCatalog},
+ * and the middle column — the open chat's {@link AdeTranscript} over its {@link AdeComposer}, or the empty state.
+ *
+ * <p>A chat the ADE starts or resumes runs here, as an {@link AgentSession} in an {@link AdeChatPlace}: no IDE window
+ * is needed. A chat an IDE window's AI Agent panel runs live is shown from that window's own session instead, so the
+ * two windows show one chat and one agent runs it; a prompt sent from either goes to that agent. Every chat's state —
+ * working, waiting on you, done, failed, unread — is kept in the catalog, which the sidebar lists.
+ *
+ * <p>The catalog is opened, and every change to it written, off the FX thread. FX thread otherwise.
+ */
+final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
+
+    private static final Logger LOG = Logger.getLogger(AdeSessions.class.getName());
+
+    /** Command ids of the window's session commands; titles are {@code command.<id>}. */
+    static final String NEW_SESSION = "agent.newSession";
+
+    static final String FOCUS_CHAT = "agent.focusChat";
+    static final String PREVIOUS_CHAT = "agent.previousChat";
+    static final String NEXT_CHAT = "agent.nextChat";
+    static final String STOP = "agent.stop";
+    static final String OPEN_SESSION = "ade.openSession";
+    static final String RENAME_SESSION = "ade.renameSession";
+    static final String ARCHIVE_SESSION = "ade.archiveSession";
+    static final String TOGGLE_PIN = "ade.togglePin";
+    static final String TOGGLE_UNREAD = "ade.toggleUnread";
+    static final String DELETE_SESSION = "ade.deleteSession";
+    static final String ALLOW = "agent.permission.allow";
+    static final String ALLOW_ALWAYS = "agent.permission.allowAlways";
+    static final String REJECT = "agent.permission.reject";
+
+    /** One chat this window shows: run here ({@code session}), or by an IDE window's panel ({@code ide}). */
+    static final class Chat {
+        final String id;
+        final @Nullable AgentSession session;
+        final @Nullable AgentCoordinator ide;
+        final @Nullable AdeChatPlace place;
+
+        Chat(String id, AgentSession session, AdeChatPlace place) {
+            this.id = id;
+            this.session = session;
+            this.ide = null;
+            this.place = place;
+        }
+
+        Chat(String id, AgentCoordinator ide) {
+            this.id = id;
+            this.session = null;
+            this.ide = ide;
+            this.place = null;
+        }
+
+        TranscriptModel transcript() {
+            AgentCoordinator window = ide;
+            AgentSession own = session;
+            return window != null
+                    ? window.transcript()
+                    : java.util.Objects.requireNonNull(own).transcript();
+        }
+
+        /** The agent session the chat runs as, or null before it started. */
+        @Nullable
+        String acpSessionId() {
+            AgentCoordinator window = ide;
+            AgentSession own = session;
+            return window != null ? window.session().sessionId() : own == null ? null : own.sessionId();
+        }
+
+        String agentName() {
+            AgentCoordinator window = ide;
+            AgentSession own = session;
+            return window != null
+                    ? window.session().agent().displayName()
+                    : java.util.Objects.requireNonNull(own).agent().displayName();
+        }
+    }
+
+    private final WindowManager windows;
+    private final SharedConfig shared;
+    private final KeymapManager keymap;
+    private final @Nullable Path project;
+    private final AdeHistoryRecorder history;
+    private final ExecutorService lifecycle = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ade-agent-lifecycle");
+        t.setDaemon(true);
+        return t;
+    });
+    /** Writes the catalog: one change at a time, in order, never on the FX thread. */
+    private final ExecutorService catalogWrites = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ade-session-catalog");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private @Nullable SessionCatalog catalog;
+    private @Nullable Runnable unobserve;
+    private List<SessionRecord> records = List.of();
+    private final Map<String, Chat> chats = new LinkedHashMap<>();
+    /** The chat the middle column shows, by record id; null for none. */
+    private @Nullable String shownId;
+    /** A chat made before the catalog listed it: selected once the list shows it. */
+    private @Nullable String selectWhenListed;
+
+    private final AdeSessionList list;
+    private final BorderPane center = new BorderPane();
+    private final AdeComposer composer;
+    private @Nullable AdeTranscript view;
+    private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
+    private AdeController.Echo echo = new AdeController.Echo() {
+        @Override
+        public void say(@Nullable String text) {}
+
+        @Override
+        public void sayWithAction(String text, String action, Runnable run) {}
+    };
+    private @Nullable Window window;
+    private boolean disposed;
+
+    /** Test seam: answers the New session dialog instead of showing it. */
+    @Nullable
+    Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
+
+    AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, @Nullable Path project) {
+        this.windows = windows;
+        this.shared = shared;
+        this.keymap = keymap;
+        this.project = project;
+        this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
+        this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
+        this.composer = new AdeComposer(this::send, this::stop);
+        center.getStyleClass().add("ade-center");
+        center.setAccessibleRole(AccessibleRole.PARENT);
+        center.setAccessibleText(tr("ade.transcript.title"));
+        showEmpty();
+        shared.sessionCatalog()
+                .whenComplete((opened, failure) -> Platform.runLater(() -> {
+                    if (failure != null) {
+                        LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
+                        echo.say(tr("ade.catalog.failed"));
+                        return;
+                    }
+                    adopt(opened);
+                }));
+    }
+
+    /** The window the dialogs go over; set as the window is built. */
+    void setWindow(@Nullable Window owner) {
+        this.window = owner;
+    }
+
+    private void adopt(SessionCatalog opened) {
+        if (disposed) {
+            return;
+        }
+        catalog = opened;
+        unobserve = opened.observe(all -> Platform.runLater(() -> listed(all)));
+        listed(opened.list());
+    }
+
+    /** The catalog's chats changed (here, in an IDE window, or as it opened). FX thread. */
+    private void listed(List<SessionRecord> all) {
+        if (disposed) {
+            return;
+        }
+        records = List.copyOf(all);
+        list.setRecords(records);
+        String pending = selectWhenListed;
+        if (pending != null && list.select(pending)) {
+            selectWhenListed = null;
+        }
+        String shown = shownId;
+        if (shown != null) {
+            record(shown).ifPresent(r -> title.set(titleOf(r)));
+        }
+    }
+
+    // --- Content -------------------------------------------------------------------------------------------------
+
+    @Override
+    public Region sidebar() {
+        return list;
+    }
+
+    @Override
+    public Region center() {
+        return center;
+    }
+
+    @Override
+    public ReadOnlyStringProperty title() {
+        return title.getReadOnlyProperty();
+    }
+
+    @Override
+    public void register(CommandRegistry registry, AdeController.Echo echoArea) {
+        this.echo = echoArea;
+        registry.register(Command.of(NEW_SESSION, this::newSession));
+        registry.register(Command.of(FOCUS_CHAT, this::focusChat));
+        registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
+        registry.register(Command.of(NEXT_CHAT, () -> step(1)));
+        registry.register(Command.of(STOP, this::stop));
+        registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
+        registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
+        registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
+        registry.register(Command.of(TOGGLE_PIN, () -> onSelected(SessionCatalogActions.PIN)));
+        registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
+        registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
+        registry.register(Command.of(ALLOW, () -> answer("allow_once")));
+        registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
+        registry.register(Command.of(REJECT, () -> answer("reject_once")));
+    }
+
+    @Override
+    public List<@Nullable String> menuRows() {
+        List<@Nullable String> rows = new ArrayList<>();
+        rows.add(NEW_SESSION);
+        rows.add(OPEN_SESSION);
+        rows.add(null);
+        rows.add(RENAME_SESSION);
+        rows.add(TOGGLE_PIN);
+        rows.add(TOGGLE_UNREAD);
+        rows.add(ARCHIVE_SESSION);
+        rows.add(DELETE_SESSION);
+        rows.add(null);
+        rows.add(PREVIOUS_CHAT);
+        rows.add(NEXT_CHAT);
+        rows.add(FOCUS_CHAT);
+        rows.add(STOP);
+        return rows;
+    }
+
+    @Override
+    public boolean mayClose() {
+        int working = working();
+        if (working == 0) {
+            return true;
+        }
+        return Confirm.ask(
+                window,
+                tr("ade.close.working.title"),
+                tr(working == 1 ? "ade.close.working.message.one" : "ade.close.working.message.many", working),
+                tr("ade.close.working.action"));
+    }
+
+    /** How many of the chats run here have a turn running. */
+    int working() {
+        int n = 0;
+        for (Chat c : chats.values()) {
+            if (c.session != null && c.session.transcript().busy()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
+    public void dispose() {
+        if (disposed) {
+            return;
+        }
+        disposed = true;
+        AdeTranscript shown = view;
+        if (shown != null) {
+            shown.detach();
+        }
+        for (Chat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null) {
+                if (s.transcript().busy()) {
+                    update(c.id, r -> r.withStatus(SessionRecord.Status.IDLE));
+                }
+                s.dispose(); // its agent stops; the catalog keeps the chat
+            }
+        }
+        chats.clear();
+        Runnable stop = unobserve;
+        if (stop != null) {
+            stop.run();
+        }
+        lifecycle.shutdown();
+        catalogWrites.shutdown(); // what is queued is still written
+    }
+
+    // --- the list's actions --------------------------------------------------------------------------------------
+
+    private enum SessionCatalogActions {
+        OPEN,
+        RENAME,
+        ARCHIVE,
+        PIN,
+        UNREAD,
+        DELETE
+    }
+
+    private void onSelected(SessionCatalogActions action) {
+        SessionRecord r = list.selected();
+        if (r == null) {
+            echo.say(tr("ade.session.noneSelected"));
+            return;
+        }
+        switch (action) {
+            case OPEN -> open(r);
+            case RENAME -> rename(r);
+            case ARCHIVE -> archive(r, !r.archived());
+            case PIN -> update(r.id(), x -> x.withPinned(!x.pinned()));
+            case UNREAD -> update(r.id(), x -> x.withUnread(!x.unread()));
+            case DELETE -> delete(r);
+        }
+    }
+
+    private AdeSessionList.Actions listActions() {
+        return new AdeSessionList.Actions() {
+            @Override
+            public void selected(@Nullable SessionRecord record) {
+                if (record == null) {
+                    showEmpty();
+                } else {
+                    show(record);
+                }
+            }
+
+            @Override
+            public void open(SessionRecord record) {
+                AdeSessions.this.open(record);
+            }
+
+            @Override
+            public void rename(SessionRecord record) {
+                AdeSessions.this.rename(record);
+            }
+
+            @Override
+            public void archive(SessionRecord record, boolean archived) {
+                AdeSessions.this.archive(record, archived);
+            }
+
+            @Override
+            public void delete(SessionRecord record) {
+                AdeSessions.this.delete(record);
+            }
+
+            @Override
+            public void togglePin(SessionRecord record) {
+                update(record.id(), x -> x.withPinned(!x.pinned()));
+            }
+
+            @Override
+            public void toggleUnread(SessionRecord record) {
+                update(record.id(), x -> x.withUnread(!x.unread()));
+            }
+
+            @Override
+            public void newSession() {
+                AdeSessions.this.newSession();
+            }
+        };
+    }
+
+    // --- showing a chat --------------------------------------------------------------------------------------------
+
+    /**
+     * Shows {@code record} in the middle column: its transcript when the chat runs (here or in an IDE window), else
+     * what it is with an Open button — selecting a chat never starts an agent.
+     */
+    void show(SessionRecord record) {
+        Chat chat = chats.get(record.id());
+        if (chat == null) {
+            chat = ideChat(record);
+        }
+        if (chat == null) {
+            showClosed(record);
+            return;
+        }
+        showChat(chat, record);
+    }
+
+    /** The chat an IDE window runs live as {@code record}'s agent session, shown from that window; or null. */
+    private @Nullable Chat ideChat(SessionRecord record) {
+        String acp = record.acpSessionId();
+        AgentCoordinator live = acp == null ? null : windows.liveIdeChat(acp);
+        if (live == null) {
+            return null;
+        }
+        Chat chat = new Chat(record.id(), live);
+        chats.put(record.id(), chat);
+        return chat;
+    }
+
+    private void showChat(Chat chat, SessionRecord record) {
+        AdeTranscript old = view;
+        if (old != null && shownId != null && shownId.equals(chat.id) && center.getCenter() != null) {
+            return; // already shown
+        }
+        if (old != null) {
+            old.detach();
+        }
+        AdeTranscript transcript = new AdeTranscript(chat.transcript(), loc -> {
+            Path file = Path.of(loc.path());
+            windows.openInIde(file, loc.line() == null ? 0 : loc.line());
+        });
+        transcript.setOnOpenLink(windows::openUrlFromAde);
+        transcript.attach();
+        VBox.setVgrow(transcript, Priority.ALWAYS);
+        view = transcript;
+        shownId = chat.id;
+        composer.setBusy(chat.transcript().busy());
+        composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
+        center.setCenter(transcript);
+        center.setBottom(composer);
+        title.set(titleOf(record));
+        if (record.unread()) {
+            update(record.id(), r -> r.withUnread(false));
+        }
+    }
+
+    private void showClosed(SessionRecord record) {
+        detachView();
+        shownId = record.id();
+        Label heading = new Label(titleOf(record));
+        heading.getStyleClass().add("ade-empty-title");
+        heading.setWrapText(true);
+        Label what = new Label(AdeSessionList.detail(record, System.currentTimeMillis()));
+        what.getStyleClass().add("ade-placeholder");
+        Label folder =
+                new Label(record.projectFolder().isBlank() ? tr("ade.sessions.noProject") : record.projectFolder());
+        folder.getStyleClass().add("ade-placeholder");
+        Button open = new Button(tr("ade.session.open"));
+        open.getStyleClass().add("accent");
+        open.setOnAction(e -> open(record));
+        Label hint = new Label(tr("ade.session.openHint"));
+        hint.getStyleClass().add("ade-placeholder");
+        VBox box = UiZoom.spacing(new VBox(heading, what, folder, open, hint), 8);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("ade-empty");
+        UiZoom.padding(box, 24);
+        center.setCenter(box);
+        center.setBottom(null);
+        title.set(titleOf(record));
+    }
+
+    private void showEmpty() {
+        detachView();
+        shownId = null;
+        Label heading = new Label(tr("ade.empty.title"));
+        heading.getStyleClass().add("ade-empty-title");
+        Label body = new Label(tr("ade.empty.body"));
+        body.getStyleClass().add("ade-placeholder");
+        body.setWrapText(true);
+        Button add = new Button(tr("ade.session.new.button"));
+        add.getStyleClass().add("accent");
+        add.setOnAction(e -> newSession());
+        String chord = keymap.displayChord(NEW_SESSION);
+        Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
+        hint.getStyleClass().add("ade-placeholder");
+        VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("ade-empty");
+        UiZoom.padding(box, 24);
+        center.setCenter(box);
+        center.setBottom(null);
+        title.set("");
+    }
+
+    private void detachView() {
+        AdeTranscript old = view;
+        if (old != null) {
+            old.detach();
+            view = null;
+        }
+    }
+
+    // --- opening, starting, sending ------------------------------------------------------------------------------
+
+    /** Opens {@code record}: shown when it runs; else its agent session resumes here (a new one if it never ran). */
+    void open(SessionRecord record) {
+        Chat chat = chats.get(record.id());
+        if (chat == null) {
+            chat = ideChat(record);
+        }
+        if (chat != null) {
+            showChat(chat, record);
+            list.select(record.id());
+            composer.focusInput();
+            return;
+        }
+        Chat made = chat(record.id(), folderOf(record), AcpAgentRegistry.from(record.agentId()));
+        showChat(made, record);
+        list.select(record.id());
+        String acp = record.acpSessionId();
+        AgentSession session = java.util.Objects.requireNonNull(made.session);
+        if (acp == null) {
+            composer.focusInput(); // it never ran: the next prompt starts it
+            return;
+        }
+        Path folder = made.place == null ? null : made.place.folder();
+        if (folder != null && !shared.getTrustStore().isTrusted(folder) && !trust(folder)) {
+            session.transcript().add(new TranscriptEvent.Line(tr("status.agent.untrusted", folder.toString())));
+            return;
+        }
+        AgentSessionHistory.Entry entry = new AgentSessionHistory.Entry(
+                acp,
+                folder == null ? record.projectFolder() : folder.toString(),
+                record.title(),
+                record.updatedAt() / 1000,
+                record.agentId());
+        session.resume(entry, failure -> {
+            if (failure != null) {
+                String message =
+                        String.valueOf(AgentCoordinator.rootCause(failure).getMessage());
+                session.transcript().add(new TranscriptEvent.Line(tr("ade.session.resumeFailed", message)));
+                update(record.id(), r -> r.withStatus(SessionRecord.Status.FAILED));
+            }
+        });
+        composer.focusInput();
+    }
+
+    /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
+    private Chat chat(String id, @Nullable Path folder, AcpAgentRegistry.AgentDef agent) {
+        AdeChatPlace place = new AdeChatPlace(this, folder);
+        AgentSession session = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
+        session.setAgent(agent);
+        Chat chat = new Chat(id, session, place);
+        chats.put(id, chat);
+        return chat;
+    }
+
+    /** The folder a chat works in: its worktree, else its project; null for a chat with no folder. */
+    private static @Nullable Path folderOf(SessionRecord r) {
+        String folder =
+                r.worktreeFolder() != null && !r.worktreeFolder().isBlank() ? r.worktreeFolder() : r.projectFolder();
+        if (folder.isBlank()) {
+            return null;
+        }
+        try {
+            return Path.of(folder);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** {@code agent.newSession}: asks for a folder, an agent and a first prompt, then starts the chat. */
+    void newSession() {
+        if (catalog == null) {
+            echo.say(tr("ade.catalog.opening"));
+            return;
+        }
+        List<Path> folders = suggestedFolders();
+        Function<List<Path>, Optional<AdeNewSessionDialog.Request>> asked = askNewSession;
+        Optional<AdeNewSessionDialog.Request> request = asked != null
+                ? asked.apply(folders)
+                : AdeNewSessionDialog.ask(
+                        window,
+                        folders,
+                        AcpAgentRegistry.from(shared.getSettings().getAgentClient()));
+        request.ifPresent(this::start);
+    }
+
+    /** Starts the chat {@code request} asks for: recorded in the catalog, shown, and sent its first prompt if any. */
+    void start(AdeNewSessionDialog.Request request) {
+        Path folder = request.folder();
+        String prompt = request.prompt();
+        SessionRecord record = SessionRecord.create(
+                request.agent().id(),
+                folder == null ? "" : folder.toString(),
+                prompt.isBlank() ? tr("ade.session.untitled") : AgentCoordinator.sessionLabel(prompt),
+                System.currentTimeMillis());
+        SessionCatalog open = catalog;
+        if (open == null) {
+            return;
+        }
+        catalogWrites.execute(() -> open.add(record));
+        records = withRecord(records, record);
+        selectWhenListed = record.id();
+        Chat chat = chat(record.id(), folder, request.agent());
+        showChat(chat, record);
+        list.setRecords(records);
+        list.select(record.id());
+        if (!prompt.isBlank()) {
+            send(prompt);
+        } else {
+            composer.focusInput();
+        }
+    }
+
+    private static List<SessionRecord> withRecord(List<SessionRecord> all, SessionRecord added) {
+        List<SessionRecord> out = new ArrayList<>(all);
+        out.removeIf(r -> r.id().equals(added.id()));
+        out.add(added);
+        return out;
+    }
+
+    /** The folders the New session dialog offers: the window's project, the IDE's open projects, then known ones. */
+    List<Path> suggestedFolders() {
+        Set<Path> out = new LinkedHashSet<>();
+        if (project != null) {
+            out.add(project);
+        }
+        for (MainController mc : windows.liveControllers()) {
+            Path root = mc.windowProjectRoot();
+            if (root != null) {
+                out.add(root);
+            }
+        }
+        for (Project p : shared.projects().list()) {
+            Path root = p.rootPath();
+            if (root != null) {
+                out.add(root);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Sends {@code text} to the chat shown. FX thread. */
+    void send(String text) {
+        String id = shownId;
+        Chat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            composer.setText(text);
+            return;
+        }
+        AgentCoordinator ide = chat.ide;
+        if (ide != null) {
+            ide.sendPrompt(text); // the IDE window's agent runs it; both windows show the turn
+            return;
+        }
+        AgentSession session = java.util.Objects.requireNonNull(chat.session);
+        Settings settings = shared.getSettings();
+        if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
+            echo.say(tr("status.agent.disabled"));
+            composer.setText(text);
+            return;
+        }
+        Path folder = chat.place == null ? null : chat.place.folder();
+        if (!session.isLive() && folder != null && !trust(folder)) {
+            echo.say(tr("status.agent.untrusted", folder.toString()));
+            composer.setText(text);
+            return;
+        }
+        TranscriptModel transcript = session.transcript();
+        transcript.add(new TranscriptEvent.UserPrompt(text, null, false));
+        String label = AgentCoordinator.sessionLabel(text);
+        if (transcript.title().isEmpty()) {
+            transcript.add(new TranscriptEvent.Title(label));
+        }
+        update(chat.id, r -> {
+            SessionRecord next = r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis());
+            return r.title().equals(tr("ade.session.untitled")) ? next.withTitle(label) : next;
+        });
+        session.busy(true);
+        session.send(label, text, List.of())
+                .whenComplete((stopReason, error) -> Platform.runLater(() -> {
+                    session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
+                    session.busy(false);
+                    if (error != null && AgentCoordinator.rootCause(error) instanceof AgentCoordinator.Abandoned) {
+                        update(chat.id, r -> r.withStatus(SessionRecord.Status.IDLE));
+                        return; // given up on purpose (the window closed, the chat was archived)
+                    }
+                    SessionRecord.Status ended;
+                    if (error != null) {
+                        String message =
+                                String.valueOf(AgentCoordinator.rootCause(error).getMessage());
+                        transcript.add(new TranscriptEvent.Failure(message, () -> send(text)));
+                        echo.say(tr("status.agent.failed", message));
+                        ended = SessionRecord.Status.FAILED;
+                    } else if ("cancelled".equals(stopReason)) {
+                        transcript.add(new TranscriptEvent.Line(tr("agent.turnCancelled")));
+                        ended = SessionRecord.Status.IDLE;
+                    } else {
+                        ended = SessionRecord.Status.DONE;
+                    }
+                    boolean seen = chat.id.equals(shownId);
+                    update(
+                            chat.id,
+                            r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
+                }));
+    }
+
+    /** Stops the turn of the chat shown. */
+    void stop() {
+        String id = shownId;
+        Chat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            return;
+        }
+        if (chat.ide != null) {
+            chat.ide.stopTurn();
+        } else if (chat.session != null && chat.session.cancel()) {
+            echo.say(tr("ade.session.stopping"));
+        }
+    }
+
+    private void focusChat() {
+        if (center.getBottom() == composer) {
+            composer.focusInput();
+        } else {
+            list.focusList();
+        }
+    }
+
+    private void step(int direction) {
+        list.move(direction);
+        list.focusList();
+    }
+
+    private void answer(String kind) {
+        AdeTranscript shown = view;
+        if (shown == null || !shown.answerPermission(kind)) {
+            echo.say(tr("ade.permission.none"));
+        }
+    }
+
+    // --- the catalog ---------------------------------------------------------------------------------------------
+
+    /** Changes chat {@code id} in the catalog, off the FX thread; the list hears it back. */
+    void update(String id, UnaryOperator<SessionRecord> change) {
+        SessionCatalog open = catalog;
+        if (open == null || catalogWrites.isShutdown()) {
+            return;
+        }
+        catalogWrites.execute(() -> open.update(id, change));
+    }
+
+    private Optional<SessionRecord> record(String id) {
+        return records.stream().filter(r -> r.id().equals(id)).findFirst();
+    }
+
+    private static String titleOf(SessionRecord r) {
+        return r.title().isBlank() ? tr("ade.session.untitled") : r.title();
+    }
+
+    void rename(SessionRecord record) {
+        promptText(tr("ade.session.rename.title"), tr("ade.session.rename.label"), titleOf(record), name -> {
+            String clean = name == null ? "" : name.strip();
+            if (!clean.isEmpty()) {
+                SessionCatalog open = catalog;
+                if (open != null) {
+                    catalogWrites.execute(() -> open.rename(record.id(), clean));
+                }
+            }
+        });
+    }
+
+    /** Archives {@code record} (its agent stops), with Undo in the echo area; or brings it back. */
+    void archive(SessionRecord record, boolean archived) {
+        SessionCatalog open = catalog;
+        if (open == null) {
+            return;
+        }
+        if (archived) {
+            Chat chat = chats.remove(record.id());
+            if (chat != null && chat.session != null) {
+                chat.session.dispose();
+            }
+            if (record.id().equals(shownId)) {
+                showEmpty();
+            }
+        }
+        catalogWrites.execute(() -> open.archive(record.id(), archived));
+        if (archived) {
+            echo.sayWithAction(
+                    tr("ade.session.archived", titleOf(record)),
+                    tr("ade.undo"),
+                    () -> catalogWrites.execute(() -> open.archive(record.id(), false)));
+        } else {
+            echo.say(tr("ade.session.unarchived", titleOf(record)));
+        }
+    }
+
+    /** Deletes an archived chat for good, after asking. */
+    void delete(SessionRecord record) {
+        SessionCatalog open = catalog;
+        if (open == null) {
+            return;
+        }
+        if (!Confirm.ask(
+                window,
+                tr("ade.session.delete.title"),
+                tr("ade.session.delete.message", titleOf(record)),
+                tr("ade.session.delete.action"))) {
+            return;
+        }
+        chats.remove(record.id());
+        catalogWrites.execute(() -> open.delete(record.id()));
+    }
+
+    // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
+
+    @Override
+    public Settings settings() {
+        return shared.getSettings();
+    }
+
+    @Override
+    public @Nullable Path configDir() {
+        return shared.getConfigDir();
+    }
+
+    @Override
+    public @Nullable Window window() {
+        return window;
+    }
+
+    @Override
+    public void status(@Nullable String text) {
+        echo.say(text);
+    }
+
+    @Override
+    public ExecutorService lifecycle() {
+        return lifecycle;
+    }
+
+    @Override
+    public AdeHistoryRecorder history() {
+        return history;
+    }
+
+    @Override
+    public @Nullable EditorBuffer openBuffer(Path file) {
+        return windows.bufferAnywhere(file);
+    }
+
+    @Override
+    public void reloadUnmodified(Path file) {
+        windows.reloadUnmodifiedAnywhere(file);
+    }
+
+    @Override
+    public void openInIde(Path file, int line) {
+        windows.openInIde(file, line);
+    }
+
+    @Override
+    public DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
+        return shared.documentWrites().begin(file);
+    }
+
+    @Override
+    public boolean trust(Path folder) {
+        if (shared.getTrustStore().isTrusted(folder)) {
+            return true;
+        }
+        TrustPrompts.Prompt prompt = TrustPrompts.agentFolder(window, folder);
+        if (Dialogs.showAndWait(prompt.alert()).orElse(ButtonType.CANCEL) != prompt.trust()) {
+            return false;
+        }
+        shared.getTrustStore().trust(folder);
+        shared.saveTrust();
+        windows.broadcastTrustChanged();
+        return true;
+    }
+
+    @Override
+    public void openUrl(String url) {
+        windows.openUrlFromAde(url);
+    }
+
+    @Override
+    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+        TextInputDialog dialog = Dialogs.styled(new TextInputDialog(initial));
+        if (window != null) {
+            dialog.initOwner(window);
+        }
+        dialog.setTitle(title);
+        dialog.setHeaderText(null);
+        dialog.setContentText(label);
+        Dialogs.showAndWait(dialog).ifPresent(onAccept);
+    }
+
+    @Override
+    public boolean shown(AgentSession session) {
+        return !disposed; // every chat the ADE runs keeps its transcript, shown or not
+    }
+
+    @Override
+    public void show(AgentSession session, boolean ask) {
+        Chat chat = chatOf(session);
+        if (ask && chat != null && !chat.id.equals(shownId)) {
+            record(chat.id).ifPresent(r -> echo.say(tr("ade.session.needsYou", titleOf(r))));
+        }
+    }
+
+    @Override
+    public void busyChanged(AgentSession session) {
+        Chat chat = chatOf(session);
+        if (chat != null && chat.id.equals(shownId)) {
+            composer.setBusy(session.transcript().busy());
+        }
+    }
+
+    @Override
+    public void started(AgentSession session) {
+        Chat chat = chatOf(session);
+        if (chat != null && chat.id.equals(shownId)) {
+            composer.setAgent(session.agent().displayName());
+        }
+    }
+
+    @Override
+    public void activity(AgentSession session, @Nullable String text, boolean needsYou) {
+        Chat chat = chatOf(session);
+        if (chat == null) {
+            return;
+        }
+        if (needsYou) {
+            update(chat.id, r -> r.withStatus(SessionRecord.Status.NEEDS_YOU));
+        } else if (session.transcript().busy()) {
+            update(
+                    chat.id,
+                    r -> r.status() == SessionRecord.Status.WORKING ? r : r.withStatus(SessionRecord.Status.WORKING));
+        }
+    }
+
+    @Override
+    public void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId) {
+        Chat chat = chatOf(session);
+        if (chat == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        update(chat.id, r -> r.withAcpSessionId(acpSessionId).withUpdatedAt(now));
+        // The IDE's Chats list still reads agent-sessions.json: a chat started here can be resumed there too.
+        shared.agentSessions(
+                h -> h.remember(acpSessionId, cwd, label, Instant.now().getEpochSecond(), agentId));
+    }
+
+    private @Nullable Chat chatOf(AgentSession session) {
+        for (Chat c : chats.values()) {
+            if (c.session == session) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    // --- for tests -------------------------------------------------------------------------------------------------
+
+    AdeSessionList list() {
+        return list;
+    }
+
+    AdeComposer composer() {
+        return composer;
+    }
+
+    @Nullable
+    AdeTranscript view() {
+        return view;
+    }
+
+    @Nullable
+    String shownId() {
+        return shownId;
+    }
+
+    @Nullable
+    Chat chat(String id) {
+        return chats.get(id);
+    }
+
+    @Nullable
+    SessionCatalog catalog() {
+        return catalog;
+    }
+
+    /** Runs {@code then} after every catalog change queued so far is written. */
+    void afterWrites(Runnable then) {
+        catalogWrites.execute(then);
+    }
+}

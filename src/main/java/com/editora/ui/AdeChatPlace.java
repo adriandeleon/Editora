@@ -1,0 +1,381 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.stage.Window;
+
+import com.editora.agent.AcpJson;
+import com.editora.config.AgentSessionHistory;
+import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfig;
+import com.editora.io.DocumentWriteSequencer;
+import com.editora.vfs.Vfs;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Where an ADE chat runs: an {@link AgentSession.Place} with no IDE window behind it (docs/ade-sessions.md). The
+ * chat's agent works in its folder and reads and writes the disk there, with the rules every chat has: a file an
+ * IDE window shows is read from and written to that window's buffer, and a closed file is copied to Local History
+ * ({@link AdeHistoryRecorder}) before it changes. What only a window has — tabs, the project tree, the Editora MCP
+ * tools, the agent's change sets, the editor's state — is absent until the project services of milestone M2.
+ *
+ * <p>Its {@link Owner} is the ADE's session list, which shows the chat and keeps the catalog. FX thread unless said.
+ */
+final class AdeChatPlace implements AgentSession.Place {
+
+    /** What a chat's place needs from the ADE around it. */
+    interface Owner {
+        Settings settings();
+
+        @Nullable
+        Path configDir();
+
+        /** The ADE window, owner of the dialogs a chat asks. */
+        @Nullable
+        Window window();
+
+        /** Says {@code text} in the echo area (null clears it). */
+        void status(@Nullable String text);
+
+        /** Where agent processes start: one thread for every chat of the window. */
+        ExecutorService lifecycle();
+
+        AdeHistoryRecorder history();
+
+        /** The buffer an IDE window holds {@code file} in, or null. */
+        @Nullable
+        EditorBuffer openBuffer(Path file);
+
+        /** {@code file} changed on disk: a clean IDE buffer of it reloads. */
+        void reloadUnmodified(Path file);
+
+        /** Opens {@code file} in an IDE window, at {@code line} (1-based, 0 for none). */
+        void openInIde(Path file, int line);
+
+        /** Orders writes of {@code file} with every other writer in the app. */
+        DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file);
+
+        /** Asks whether the agent may work in {@code folder} once; true when it is trusted. */
+        boolean trust(Path folder);
+
+        void openUrl(String url);
+
+        /** Asks for a line of text in a dialog over the ADE window; {@code onAccept} gets it when given. */
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
+
+        boolean shown(AgentSession session);
+
+        void show(AgentSession session, boolean ask);
+
+        void busyChanged(AgentSession session);
+
+        void started(AgentSession session);
+
+        void activity(AgentSession session, @Nullable String text, boolean needsYou);
+
+        /** The chat's agent session {@code acpSessionId} exists: the catalog records it. */
+        void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
+    }
+
+    private final Owner owner;
+    private final @Nullable Path folder;
+    private final Host host;
+    private final Ops ops;
+    private @Nullable AgentSession session;
+
+    /** A place for a chat in {@code folder} (null: a private folder made for it as its agent starts). */
+    AdeChatPlace(Owner owner, @Nullable Path folder) {
+        this.owner = owner;
+        this.folder = folder;
+        this.host = new Host(); // after owner: Host reads it as it is made
+        this.ops = new Ops();
+    }
+
+    /** The chat this place is for; set once, as the session is made. */
+    AgentSession bind(AgentSession chat) {
+        this.session = chat;
+        return chat;
+    }
+
+    /** The folder the chat works in, or null for a private one. */
+    @Nullable
+    Path folder() {
+        return folder;
+    }
+
+    @Override
+    public CoordinatorHost host() {
+        return host;
+    }
+
+    @Override
+    public AgentCoordinator.Ops ops() {
+        return ops;
+    }
+
+    @Override
+    public ExecutorService lifecycle() {
+        return owner.lifecycle();
+    }
+
+    @Override
+    public @Nullable Path writeProtectedDir() {
+        return owner.configDir();
+    }
+
+    @Override
+    public CompletableFuture<List<AcpJson.Attachment>> attachments(
+            List<AgentMention> mentions, @Nullable Path folder, boolean images, Consumer<String> skipped) {
+        return CompletableFuture.completedFuture(List.of()); // the ADE's composer attaches nothing yet
+    }
+
+    @Override
+    public boolean shown(AgentSession s) {
+        return owner.shown(s);
+    }
+
+    @Override
+    public void show(AgentSession s, boolean ask) {
+        owner.show(s, ask);
+    }
+
+    @Override
+    public void busyChanged(AgentSession s) {
+        owner.busyChanged(s);
+    }
+
+    @Override
+    public void started(AgentSession s) {
+        owner.started(s);
+    }
+
+    @Override
+    public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
+        owner.activity(s, text, needsYou);
+    }
+
+    /** The window services a chat's agent uses: settings, the echo area, dialogs. No editor, no tabs. */
+    private final class Host implements CoordinatorHost {
+
+        private final RemovalUndo removalUndo = new RemovalUndo(owner::status);
+
+        @Override
+        public Settings settings() {
+            return owner.settings();
+        }
+
+        @Override
+        public @Nullable Path configDir() {
+            return owner.configDir();
+        }
+
+        @Override
+        public @Nullable Path projectRoot() {
+            return folder;
+        }
+
+        @Override
+        public boolean simpleModeActive() {
+            return false;
+        }
+
+        @Override
+        public boolean appThemeDark() {
+            return Themes.isDark(owner.settings().getTheme());
+        }
+
+        @Override
+        public void forEachBuffer(Consumer<EditorBuffer> action) {}
+
+        @Override
+        public @Nullable EditorBuffer activeBuffer() {
+            return null;
+        }
+
+        @Override
+        public boolean isLocalBuffer(EditorBuffer buffer) {
+            Path path = buffer.getPath();
+            return path != null && Vfs.isLocal(path);
+        }
+
+        @Override
+        public void setStatus(@Nullable String message) {
+            owner.status(message);
+        }
+
+        @Override
+        public RemovalUndo removalUndo() {
+            return removalUndo;
+        }
+
+        @Override
+        public void setError(@Nullable String message) {
+            owner.status(message);
+        }
+
+        @Override
+        public AutoCloseable startBackgroundTask(String label) {
+            return () -> {};
+        }
+
+        @Override
+        public long fileSize(Path file) {
+            try {
+                return Files.size(file);
+            } catch (java.io.IOException e) {
+                return -1;
+            }
+        }
+
+        @Override
+        public String bufferBaseName(EditorBuffer buffer) {
+            return buffer.getTitle();
+        }
+
+        @Override
+        public void requestSave() {}
+
+        @Override
+        public void save() {}
+
+        @Override
+        public void syncSettingsWindow() {}
+
+        @Override
+        public void applyAutocomplete() {}
+
+        @Override
+        public void ensurePreviewControls(EditorBuffer buffer) {}
+
+        @Override
+        public void restoreMarkdownMode(EditorBuffer buffer) {}
+
+        @Override
+        public void openExternalUrl(String url) {
+            owner.openUrl(url);
+        }
+
+        @Override
+        public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
+            owner.promptText(title, label, initial, onAccept);
+        }
+
+        @Override
+        public OverlayHost overlayHost() {
+            throw new UnsupportedOperationException("the ADE window has no editor overlays");
+        }
+
+        @Override
+        public Window window() {
+            Window w = owner.window();
+            if (w == null) {
+                throw new IllegalStateException("the ADE window is not open");
+            }
+            return w;
+        }
+    }
+
+    /** The agent services a chat's agent uses, with no IDE window: the disk, Local History, the IDE's buffers. */
+    private final class Ops implements AgentCoordinator.Ops {
+
+        @Override
+        public @Nullable Path projectRoot() {
+            return folder;
+        }
+
+        @Override
+        public boolean trustForAgent(Path root) {
+            return owner.trust(root);
+        }
+
+        @Override
+        public @Nullable EditorBuffer bufferForPath(String path) {
+            return null; // the ADE holds no buffers: bufferInAnotherWindow finds an IDE window's
+        }
+
+        @Override
+        public @Nullable EditorBuffer bufferInAnotherWindow(Path file) {
+            return owner.openBuffer(file);
+        }
+
+        @Override
+        public void recordHistory(Path file, @Nullable String content, Consumer<Boolean> completion) {
+            owner.history().recordDurably(file, content, folder, completion);
+        }
+
+        @Override
+        public @Nullable String editorConfigCharset(Path file) {
+            return owner.settings().isEditorConfigSupport() && Vfs.isLocal(file)
+                    ? EditorConfig.resolveFor(file).charset()
+                    : null;
+        }
+
+        @Override
+        public DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
+            return owner.beginDocumentWrite(file);
+        }
+
+        @Override
+        public void reloadUnmodified(Path file) {
+            owner.reloadUnmodified(file);
+        }
+
+        @Override
+        public void toggleToolWindow() {}
+
+        @Override
+        public void openToolWindow(boolean focus) {}
+
+        @Override
+        public void closeToolWindow() {}
+
+        @Override
+        public void setToolWindowAvailable(boolean available) {}
+
+        @Override
+        public void refreshProjectTree() {}
+
+        @Override
+        public void openBackgroundBuffer(Path target) {} // no tabs here: the IDE shows the file when asked
+
+        @Override
+        public void openPath(Path file) {
+            owner.openInIde(file, 0);
+        }
+
+        @Override
+        public void openPathAt(Path file, int line) {
+            owner.openInIde(file, line);
+        }
+
+        @Override
+        public void agentActivity(@Nullable String text, boolean needsYou) {
+            AgentSession s = session;
+            if (s != null) {
+                owner.activity(s, text, needsYou);
+            }
+        }
+
+        @Override
+        public void rememberSession(
+                String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId) {
+            AgentSession s = session;
+            if (s != null) {
+                owner.remember(s, sessionId, cwd, candidateLabel, agentId);
+            }
+        }
+
+        @Override
+        public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
+            return FXCollections.observableArrayList(); // the ADE lists its chats from the session catalog
+        }
+    }
+}

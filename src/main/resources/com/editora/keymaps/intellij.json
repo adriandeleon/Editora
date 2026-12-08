@@ -1,4 +1,5 @@
 {
+  "C-M-a": "window.openAde",
   "C-s": "file.save",
   "C-S-s": "file.saveAs",
   "C-S-n": "nav.gotoFile",
