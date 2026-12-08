@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,11 +61,15 @@ class MapTodosFxTest {
         Files.writeString(Files.createDirectories(project.resolve("docs")).resolve("notes.md"), "# notes\n");
         List<String> said = new CopyOnWriteArrayList<>();
         AtomicInteger asked = new AtomicInteger();
+        List<Optional<Set<Path>>> asks = new CopyOnWriteArrayList<>();
         Stage[] stage = new Stage[1];
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
             made.setOnStatus(said::add);
-            made.setOnWantTodos(asked::incrementAndGet);
+            made.setOnWantTodos(changed -> {
+                asks.add(Optional.ofNullable(changed));
+                asked.incrementAndGet();
+            });
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new StackPane(made), 1200, 800));
             stage[0].show();
@@ -78,6 +83,15 @@ class MapTodosFxTest {
             // A moment after its folder was set, the Map asks for the project's TODOs, once.
             waitFor(() -> asked.get() > 0);
             assertEquals(1, asked.get());
+            assertEquals(Optional.empty(), asks.getFirst(), "the first ask is a whole scan");
+
+            // MAP-2: a save asks only for the folders it touched, collected over the quiet moment.
+            FxTestSupport.runOnFx(() -> {
+                view.listingsChanged(List.of(project.resolve("src")));
+                view.refresh(List.of(project.resolve("docs")));
+            });
+            waitFor(() -> asked.get() > 1);
+            assertEquals(Optional.of(Set.of(project.resolve("src"), project.resolve("docs"))), asks.get(1));
             FxTestSupport.runOnFx(() -> {
                 view.stepTodo(true);
                 assertEquals(tr("project.map.todos.none"), said.getLast(), "nothing yet");
@@ -121,7 +135,8 @@ class MapTodosFxTest {
                 view.setRoot(project.resolve("docs"));
                 assertFalse(view.todos().has(a), "outside the new root");
             });
-            waitFor(() -> asked.get() > 1);
+            waitFor(() -> asked.get() > 2);
+            assertEquals(Optional.empty(), asks.getLast(), "a new root: a whole scan");
         } finally {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();

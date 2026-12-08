@@ -339,6 +339,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Project Map: Save Group asks before it replaces a working set.** When a working set of the group's name (in
+  any case) already shows something else, Save Group now asks first, as Save Current As… does, instead of replacing
+  it without a word.
+
+- **Project Map: no whole-project TODO scan after every save.** While the Map shows, a save, or a file that comes or
+  goes, now reads again only the files of the folders that changed (and any folder new below them) and merges them
+  into the last scan. The whole project is scanned when the Map is shown, its folder changes, or the TODO window is
+  refreshed.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).

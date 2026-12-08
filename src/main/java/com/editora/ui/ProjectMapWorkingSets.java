@@ -75,8 +75,9 @@ final class ProjectMapWorkingSets {
 
     /**
      * Save Group: the card group {@code group}'s cards saved as the working set of that name — replaced where it
-     * stands, it being where the group came from, else added — with the group's colour. The rest of the view (the
-     * open folders, zoom and pan) is the Map's now. False when nothing was saved.
+     * stands (names ignore case), after a question when the set shows something else, as Save Current As asks; else
+     * added — with the group's colour. The rest of the view (the open folders, zoom and pan) is the Map's now. False
+     * when nothing was saved (no name, the folder full, the set of that name kept).
      */
     boolean saveGroup(String group) {
         ProjectMapState state = view.bearingsState();
@@ -91,6 +92,11 @@ final class ProjectMapWorkingSets {
         Integer colour = state.getGroupColours().get(group);
         state.setGroupColours(colour == null ? java.util.Map.of() : java.util.Map.of(group, colour));
         int index = indexOf(group);
+        if (index >= 0
+                && !sameView(sets.get(index).getState(), state)
+                && !Confirm.ask(owner(), replaceGroupQuestion(sets.get(index).getName()))) {
+            return false; // the set of that name shows something else, and the user kept it (MAP-1)
+        }
         ProjectMapWorkingSet saved =
                 new ProjectMapWorkingSet(index >= 0 ? sets.get(index).getName() : group, state);
         saved.setColour(colour == null ? -1 : colour);
@@ -250,6 +256,15 @@ final class ProjectMapWorkingSets {
                 tr("project.map.workingSets.replaceTitle"),
                 null,
                 tr("project.map.workingSets.replaceConfirm", name),
+                tr("confirm.action.replace"));
+    }
+
+    /** The question before the working set {@code name} is replaced by a card group's cards (Save Group). Pure. */
+    static Confirm.Question replaceGroupQuestion(String name) {
+        return new Confirm.Question(
+                tr("project.map.workingSets.replaceTitle"),
+                null,
+                tr("project.map.workingSets.replaceGroupConfirm", name),
                 tr("confirm.action.replace"));
     }
 

@@ -722,7 +722,13 @@ class ProjectMapViewsFxTest {
                 sets.inherit(one, six);
                 assertEquals("Reading", sets.groupOf(six), "opened from a grouped card: it joins");
 
-                assertTrue(h.view().workingSets.saveGroup("Reading"));
+                try (ConfirmAnswers questions = ConfirmAnswers.confirming()) {
+                    assertTrue(h.view().workingSets.saveGroup("Reading"));
+                    assertEquals(
+                            List.of(ProjectMapWorkingSets.replaceGroupQuestion("Reading")),
+                            questions.asked(),
+                            "the set shows something else: asked before it is replaced");
+                }
                 ProjectMapWorkingSet saved = written.get().stream()
                         .filter(set -> set.getName().equals("Reading"))
                         .findFirst()
@@ -741,6 +747,55 @@ class ProjectMapViewsFxTest {
                 sets.ungroup("Reading");
                 assertNull(sets.groupOf(two));
                 assertNull(sets.chip("Reading"), "the chip goes with its group");
+            });
+        }
+    }
+
+    /**
+     * MAP-1: Save Group under the name of a set that shows something else (names ignore case) asks first, as Save
+     * Current As does; Cancel keeps the set, and the same view again replaces with no question.
+     */
+    @Test
+    void saveGroupAsksBeforeItReplacesADifferentSetOfThatName() throws Exception {
+        try (Harness h = open(project(), true)) {
+            AtomicReference<List<ProjectMapWorkingSet>> written = new AtomicReference<>();
+            FxTestSupport.runOnFx(() -> {
+                h.view().setRememberedWorkingSets(List.of(), written::set);
+                h.cards().openFileCard(h.file(1));
+                h.cards().openFileCard(h.file(2));
+            });
+            waitForFx(() -> opened(h, h.file(1)) && opened(h, h.file(2)));
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(h.view().workingSets.save("Checkout"));
+                h.cards().closeAll();
+                ProjectMapPreview three = h.cards().openFileCard(h.file(3));
+                h.cards().sets.join(three, "checkout");
+                try (ConfirmAnswers questions = ConfirmAnswers.cancelling()) {
+                    int saidBefore = h.said().size();
+                    assertFalse(h.view().workingSets.saveGroup("checkout"), "Cancel saves nothing");
+                    assertEquals(
+                            List.of(new Confirm.Question(
+                                    "Replace Working Set",
+                                    null,
+                                    "Replace the working set “Checkout” with the group’s cards as they are now? This"
+                                            + " cannot be undone.",
+                                    "Replace")),
+                            questions.asked());
+                    assertEquals(1, written.get().size());
+                    assertEquals(
+                            2, written.get().getFirst().getState().getCards().size(), "the set keeps its two cards");
+                    assertEquals(saidBefore, h.said().size(), "and nothing claims it was updated");
+
+                    questions.answer(true);
+                    assertTrue(h.view().workingSets.saveGroup("checkout"), "Replace saves it");
+                    ProjectMapWorkingSet saved = written.get().getFirst();
+                    assertEquals("Checkout", saved.getName(), "replaced where it stands, under its own name");
+                    assertEquals(1, saved.getState().getCards().size());
+
+                    questions.clear();
+                    assertTrue(h.view().workingSets.saveGroup("checkout"), "the same view again: saved");
+                    assertEquals(List.of(), questions.asked(), "with no question: nothing is lost");
+                }
             });
         }
     }

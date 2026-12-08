@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -3452,7 +3453,7 @@ final class ProjectMapView extends VBox {
 
     /** The Project watcher saw entries come or go in {@code directories}: those are listed again, the rest kept. */
     void refresh(Collection<Path> directories) {
-        wantTodos(); // a file came or went: its TODOs with it
+        wantTodos(directories); // a file came or went: its folder's TODOs with it
         wantSpring();
         activity.ownerFilesMayHaveChanged(directories);
         mapLoader.refresh(directories);
@@ -3464,7 +3465,7 @@ final class ProjectMapView extends VBox {
      * listing reads them again, but nothing is reloaded for it now.
      */
     void listingsChanged(Collection<Path> directories) {
-        wantTodos(); // a file was saved: its TODOs may have changed
+        wantTodos(directories); // a file was saved: its folder's TODOs may have changed
         wantSpring(); // and its beans
         activity.ownerFilesMayHaveChanged(directories); // an edited CODEOWNERS or OWNERS
         mapLoader.listingsChanged(directories);
@@ -4290,26 +4291,47 @@ final class ProjectMapView extends VBox {
     /** How long the Map waits after a show or a file change before it asks for the project's TODOs again. */
     static final Duration TODOS_QUIET = Duration.seconds(2);
 
-    private Runnable onWantTodos = () -> {};
+    private Consumer<@Nullable Set<Path>> onWantTodos = changed -> {};
+
+    /**
+     * The folders whose files changed since the last ask, read again and merged into the last scan when it is made
+     * (MAP-2); null when the next ask is a whole scan (the Map shown, its folder changed).
+     */
+    private @Nullable Set<Path> todosChanged;
 
     /** The TODO a Next or Previous TODO last went to, or null. */
     private ProjectMapTodos.@Nullable Place lastTodo;
 
     /**
      * What asks for a scan of the project's TODOs (the TODO window's, which shares its answer): run while the Map
-     * shows, a moment after it is shown, its folder changes or a file under it is saved, created or deleted.
+     * shows, a moment after it is shown, its folder changes or a file under it is saved, created or deleted. It is
+     * given the folders whose files changed, to read only those again, or null for a whole scan (MAP-2).
      */
-    void setOnWantTodos(@Nullable Runnable ask) {
-        onWantTodos = ask == null ? () -> {} : ask;
+    void setOnWantTodos(@Nullable Consumer<@Nullable Set<Path>> ask) {
+        onWantTodos = ask == null ? changed -> {} : ask;
         todosAsk.setOnFinished(event -> {
+            Set<Path> changed = todosChanged;
+            todosChanged = new LinkedHashSet<>();
             if (active && root != null && !disposed) {
-                onWantTodos.run();
+                onWantTodos.accept(changed == null ? null : Set.copyOf(changed));
             }
         });
     }
 
+    /** A whole scan of the project's TODOs, a moment from now: the Map was shown, or its folder changed. */
     private void wantTodos() {
         if (active && root != null && !disposed) {
+            todosChanged = null;
+            todosAsk.playFromStart();
+        }
+    }
+
+    /** The TODOs of the files in {@code directories} read again, a moment from now: they were saved, came or went. */
+    private void wantTodos(Collection<Path> directories) {
+        if (active && root != null && !disposed) {
+            if (todosChanged != null) {
+                todosChanged.addAll(directories);
+            }
             todosAsk.playFromStart();
         }
     }

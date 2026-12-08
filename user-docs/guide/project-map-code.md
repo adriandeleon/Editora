@@ -341,9 +341,10 @@ package), leaving out what `.gitignore` leaves out, and follows a new report.
 
 Files with TODO comments, and the folders that hold them, have a small accent
 dot on their icon's top corner; their tooltip says how many. They are the
-[TODO window](/docs/todo)'s finds: the Map asks for the project's TODOs when it
-is shown and a moment after a file under it is saved, created or deleted, and
-the TODO window, when open, shows the same scan. The **TODOs** chip in the
+[TODO window](/docs/todo)'s finds: the Map scans the whole project when it is
+shown, and a moment after a file under it is saved, created or deleted it reads
+only the files of the folders that changed again. The TODO window, when open,
+shows the same answer, and its Refresh scans the whole project again. The **TODOs** chip in the
 filter row (`projectMap.filterTodos`) highlights them. Next TODO and Previous
 TODO (`todo.next`, `todo.previous`) typed on the map step through the whole
 project's TODOs, opening each one's card, and the status line shows the TODO's
