@@ -328,7 +328,9 @@ in a terminal.
   it runs in. The **Model** list is the one Claude Code offers your plan.
 - Each permission Claude Code asks for is the usual permission card, with the
   diff of an edit. **Allow for this chat** keeps the rule for this chat only; it
-  is never written into your Claude Code settings.
+  is never written into your Claude Code settings. The button names the rules
+  it keeps (for example **Allow for this chat: Bash(git log:\*)**); only rules
+  that allow a tool are kept, never an added folder or a change of mode.
 - Claude Code writes files itself rather than through Editora's buffers. Before
   it changes a file, in any mode, Editora keeps a copy in
   [local file history](/docs/local-history) and adds the file to the turn's
@@ -485,7 +487,9 @@ provider's key to another:
   call that was cut off (Editora quit or crashed while it ran) shows as failed,
   and the agent is told it may or may not have taken effect. The newest 40
   chats are kept, in the `agent-chats` folder of the
-  [config folder](/docs/settings), readable by you alone.
+  [config folder](/docs/settings), readable by you alone (on macOS and Linux the
+  folder and each file are yours alone from the moment they are made). A chat
+  you delete stays deleted, even when its turn was still running.
 - **Long chats are compacted.** When a request has used three quarters of the
   model's context window, the bodies of old tool results are dropped (the agent
   reads again what it needs) and, if that is not enough, the agent summarizes

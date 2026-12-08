@@ -827,7 +827,7 @@ public final class ClaudeCodeAgent {
                 .put("type", "select")
                 .put("category", "model")
                 .put("id", MODEL_OPTION)
-                .put("name", "Model")
+                .put("name", tr("agent.selector.model"))
                 .put("currentValue", current);
         ArrayNode values = select.putArray("options");
         for (ModelChoice mo : models) {
@@ -840,11 +840,15 @@ public final class ClaudeCodeAgent {
                 .put("type", "select")
                 .put("category", "mode")
                 .put("id", MODE_OPTION)
-                .put("name", "Mode")
+                .put("name", tr("agent.selector.mode"))
                 .put("currentValue", c.mode.id);
         ArrayNode modeValues = modes.putArray("options");
         for (ClaudeCli.Mode mode : ClaudeCli.Mode.values()) {
-            modeValues.addObject().put("value", mode.id).put("name", mode.title).put("description", mode.description);
+            modeValues
+                    .addObject()
+                    .put("value", mode.id)
+                    .put("name", mode.title())
+                    .put("description", mode.description());
         }
     }
 
@@ -1124,12 +1128,24 @@ public final class ClaudeCodeAgent {
             }
         }
         ArrayNode options = params.putArray("options");
-        options.addObject().put("optionId", "allow_once").put("name", "Allow").put("kind", "allow_once");
+        // "Allow for this chat" names the rules it keeps (only the CLI's addRules suggestions are kept).
+        List<String> rules = ClaudeStream.ruleNames(request.path("permission_suggestions"));
+        options.addObject()
+                .put("optionId", "allow_once")
+                .put("name", tr("agent.option.allow"))
+                .put("kind", "allow_once");
         options.addObject()
                 .put("optionId", "allow_always")
-                .put("name", "Allow for this chat")
+                .put(
+                        "name",
+                        rules.isEmpty()
+                                ? tr("agent.option.allowChat")
+                                : tr("agent.option.allowChatRules", ClaudeStream.shortList(rules)))
                 .put("kind", "allow_always");
-        options.addObject().put("optionId", "reject_once").put("name", "Reject").put("kind", "reject_once");
+        options.addObject()
+                .put("optionId", "reject_once")
+                .put("name", tr("agent.option.reject"))
+                .put("kind", "reject_once");
         CompletableFuture<JsonNode> f = requestClient("session/request_permission", params);
         JsonNode result;
         try {

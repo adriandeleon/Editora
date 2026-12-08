@@ -115,6 +115,37 @@ class ChatStoreTest {
     }
 
     @Test
+    void theChatsFolderIsTheOwnersAloneNewOrOld() throws Exception { // AGENT-11
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        Path fresh = dir.resolve("fresh").resolve(ChatStore.FOLDER);
+        new ChatStore(fresh).save(chat("p", List.of(user("q"))));
+        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(fresh));
+
+        Path old = Files.createDirectories(dir.resolve("old"));
+        Files.setPosixFilePermissions(old, PosixFilePermissions.fromString("rwxr-xr-x"));
+        Path leftover = Files.writeString(old.resolve("p.json.tmp"), "{}");
+        Files.setPosixFilePermissions(leftover, PosixFilePermissions.fromString("rw-r--r--"));
+        new ChatStore(old).save(chat("p", List.of(user("q"))));
+        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(old));
+        assertEquals(
+                PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(old.resolve("p.json")));
+    }
+
+    @Test
+    void aDeletedChatIsNotSavedBackByItsStoppingTurn() throws Exception { // AGENT-10
+        ChatStore store = new ChatStore(dir);
+        store.save(chat("gone-1", List.of(user("q"))));
+        new ChatStore(dir).delete("gone-1"); // the Chats list deletes through a store of its own
+        store.save(chat("gone-1", List.of(user("q"), ChatRequests.Message.assistant("Stopped.", List.of(), null))));
+        assertFalse(Files.exists(dir.resolve("gone-1.json")), "the deleted chat came back");
+        assertNull(store.load("gone-1"));
+        store.save(chat("other-1", List.of(user("q"))));
+        assertNotNull(store.load("other-1"), "other chats still save");
+    }
+
+    @Test
     void aFileFromANewerEditoraIsNotRead() throws Exception {
         Files.writeString(dir.resolve("n.json"), "{\"version\":99,\"id\":\"n\",\"history\":[]}");
         assertNull(new ChatStore(dir).load("n"));

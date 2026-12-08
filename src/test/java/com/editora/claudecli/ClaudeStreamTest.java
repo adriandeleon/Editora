@@ -207,6 +207,28 @@ class ClaudeStreamTest {
     }
 
     @Test
+    void onlyAllowRulesAreKeptForTheChatAndTheButtonNamesThem() throws IOException { // AGENT-9
+        JsonNode suggestions = m.readTree("["
+                + "{\"type\":\"addRules\",\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"rm:*\"},"
+                + "{\"toolName\":\"WebSearch\"}],\"behavior\":\"allow\",\"destination\":\"localSettings\"},"
+                + "{\"type\":\"addDirectories\",\"directories\":[\"/etc\"],\"destination\":\"session\"},"
+                + "{\"type\":\"setMode\",\"mode\":\"bypassPermissions\",\"destination\":\"session\"},"
+                + "{\"type\":\"replaceRules\",\"rules\":[{\"toolName\":\"Bash\"}],\"behavior\":\"allow\","
+                + "\"destination\":\"session\"}]");
+        JsonNode rules = ClaudeStream.sessionRules(m, suggestions);
+        assertNotNull(rules);
+        assertEquals(1, rules.size(), "no folder, mode change or replaced rule is granted unseen: " + rules);
+        assertEquals("addRules", rules.get(0).path("type").asText());
+        assertEquals(List.of("Bash(rm:*)", "WebSearch"), ClaudeStream.ruleNames(suggestions));
+        assertNull(
+                ClaudeStream.sessionRules(m, m.readTree("[{\"type\":\"addDirectories\",\"directories\":[\"/etc\"]}]")),
+                "nothing to keep: 'for this chat' is then the same as Allow");
+        assertEquals("a, b", ClaudeStream.shortList(List.of("a", "b")));
+        assertEquals("a, b +2", ClaudeStream.shortList(List.of("a", "b", "c", "d")));
+        assertEquals(60, ClaudeStream.shortList(List.of("x".repeat(100))).length());
+    }
+
+    @Test
     void alwaysAllowRulesAreKeptForTheSessionOnly() throws IOException {
         JsonNode suggestions =
                 m.readTree("[{\"type\":\"addRules\",\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"ls\"}],"
