@@ -1,0 +1,388 @@
+package com.editora.session;
+
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One chat in the {@link SessionCatalog}: what the sessions sidebar shows and what resuming it needs, but not what
+ * was said (that is the chat's transcript, {@link SessionCatalog#transcriptFile}). Immutable; change one with the
+ * {@code with…} methods and {@link SessionCatalog#update}.
+ *
+ * @param id this catalog's own id for the chat: a file-name-safe token ({@link #isValidId}), also the name of its
+ *     transcript file. Never the agent's session id, which is not known before the agent answers and may change
+ *     when a chat is resumed under another agent.
+ * @param agentId the agent client that runs the chat ({@code claude}, {@code editora}, …)
+ * @param acpSessionId the agent's own session id once it has one, used to resume; null before the first turn
+ * @param projectFolder the project folder the chat belongs to (the sidebar groups by it)
+ * @param worktreeFolder the worktree the chat works in when it has its own; null when it works in the project
+ * @param branch the worktree's branch, if any
+ * @param baseBranch the branch the worktree was cut from, if any
+ * @param title the chat's title; may be empty, and the view then shows a placeholder
+ * @param status what the chat is doing (the sidebar's glyph)
+ * @param model the model picked for the chat, if one was
+ * @param mode the agent mode picked for the chat, if one was
+ * @param pinned kept at the top of its group
+ * @param archived hidden from the sidebar's main list until unarchived or deleted
+ * @param unread something happened in the chat since it was last shown (a bold title)
+ * @param createdAt when the chat was created, epoch milliseconds
+ * @param updatedAt when the chat last had a turn, epoch milliseconds (the list's order)
+ * @param lastRecap the recap of the chat's last wrap-up, if any
+ * @param prNumber the pull request the chat opened, or 0
+ * @param forge the forge that pull request is on ({@code github}, {@code gitlab}), if any
+ */
+public record SessionRecord(
+        String id,
+        String agentId,
+        @Nullable String acpSessionId,
+        String projectFolder,
+        @Nullable String worktreeFolder,
+        @Nullable String branch,
+        @Nullable String baseBranch,
+        String title,
+        Status status,
+        @Nullable String model,
+        @Nullable String mode,
+        boolean pinned,
+        boolean archived,
+        boolean unread,
+        long createdAt,
+        long updatedAt,
+        @Nullable String lastRecap,
+        int prNumber,
+        @Nullable String forge) {
+
+    /** What a chat is doing. Each has its own glyph in the sidebar (docs/ade-ui-design.md, "Status of a session"). */
+    public enum Status {
+        /** Nothing running: a new chat, a resumed one, or one whose agent was released. */
+        IDLE,
+        /** A turn is running. */
+        WORKING,
+        /** The chat waits on the user: a permission card or a question. */
+        NEEDS_YOU,
+        /** The last turn finished. */
+        DONE,
+        /** The last turn ended in an error. */
+        FAILED;
+
+        /** The status stored as {@code name}, case-insensitively; {@link #IDLE} for anything else. */
+        static Status parse(@Nullable String name) {
+            if (name != null) {
+                try {
+                    return valueOf(name.strip().toUpperCase(Locale.ROOT).replace('-', '_'));
+                } catch (IllegalArgumentException unknown) {
+                    // A status a newer build added: show the chat as idle rather than drop it.
+                }
+            }
+            return IDLE;
+        }
+    }
+
+    /** Letters, digits, {@code .}, {@code _} and {@code -}; not starting with a dot. Safe as a file name everywhere. */
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}");
+
+    public SessionRecord {
+        Objects.requireNonNull(id, "id");
+        if (!isValidId(id)) {
+            throw new IllegalArgumentException("Not a session id: " + id);
+        }
+        Objects.requireNonNull(agentId, "agentId");
+        Objects.requireNonNull(projectFolder, "projectFolder");
+        Objects.requireNonNull(title, "title");
+        Objects.requireNonNull(status, "status");
+        prNumber = Math.max(0, prNumber);
+    }
+
+    /** True when {@code id} can name a chat: a file-name-safe token, and not the catalog's own index. */
+    public static boolean isValidId(@Nullable String id) {
+        return id != null && ID.matcher(id).matches() && !id.equalsIgnoreCase(SessionCatalog.INDEX_FILE_NAME);
+    }
+
+    /** A fresh id for a new chat. */
+    public static String newId() {
+        return UUID.randomUUID().toString();
+    }
+
+    /** A new, idle chat with a fresh id, created and updated at {@code now} (epoch milliseconds). */
+    public static SessionRecord create(String agentId, String projectFolder, String title, long now) {
+        return new SessionRecord(
+                newId(),
+                agentId,
+                null,
+                projectFolder,
+                null,
+                null,
+                null,
+                title,
+                Status.IDLE,
+                null,
+                null,
+                false,
+                false,
+                false,
+                now,
+                now,
+                null,
+                0,
+                null);
+    }
+
+    public SessionRecord withTitle(String value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                value,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withStatus(Status value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                value,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withAcpSessionId(@Nullable String value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                value,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
+    public SessionRecord withWorktree(@Nullable String folder, @Nullable String newBranch, @Nullable String base) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                folder,
+                newBranch,
+                base,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                newModel,
+                newMode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withPinned(boolean value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                value,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withArchived(boolean value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                value,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withUnread(boolean value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                value,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    /** The chat as of a turn at {@code now} (epoch milliseconds). */
+    public SessionRecord withUpdatedAt(long now) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                now,
+                lastRecap,
+                prNumber,
+                forge);
+    }
+
+    public SessionRecord withLastRecap(@Nullable String value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                value,
+                prNumber,
+                forge);
+    }
+
+    /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
+    public SessionRecord withPullRequest(int number, @Nullable String newForge) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                number,
+                newForge);
+    }
+}

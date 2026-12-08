@@ -123,9 +123,9 @@ Each milestone lands as one or more PRs against `feat/ade`.
 
 | Milestone | Scope | Exit criteria | State |
 | --- | --- | --- | --- |
-| M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | PR open |
-| M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | PR open |
-| M1c Session catalog | `SessionRecord`, `sessions/index.json`, migration from `agent-sessions.json` | Migration test; Chats list reads the catalog | — |
+| M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | Merged (#2153) |
+| M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | Merged (#2159) |
+| M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Catalog merged; Chats list wiring is next, on top of M1b |
 | M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Ready |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows | — |
 | M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE | A fix-a-bug loop done from the ADE, reviewed in the IDE | — |

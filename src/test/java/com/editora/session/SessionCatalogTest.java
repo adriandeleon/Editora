@@ -1,0 +1,203 @@
+package com.editora.session;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+
+import com.editora.io.DelegatingFileOperations;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The session catalog on disk: what is written comes back, and a failed write keeps the previous index. */
+class SessionCatalogTest {
+
+    @TempDir
+    Path config;
+
+    private static SessionRecord full(String id) {
+        return new SessionRecord(
+                id,
+                "claude",
+                "acp-" + id,
+                "/home/u/project",
+                "/home/u/project/.worktrees/" + id,
+                "feat/" + id,
+                "master",
+                "Fix the parser",
+                SessionRecord.Status.NEEDS_YOU,
+                "opus",
+                "plan",
+                true,
+                false,
+                true,
+                1_000L,
+                2_000L,
+                "Fixed it; tests pass.",
+                42,
+                "github");
+    }
+
+    @Test
+    void everyFieldSurvivesAReload() {
+        SessionCatalog catalog = new SessionCatalog(config);
+        SessionRecord record = full("a1");
+        SessionRecord bare = SessionRecord.create("editora", "/p", "", 5_000L);
+        catalog.add(record);
+        catalog.add(bare);
+
+        SessionCatalog reread = new SessionCatalog(config);
+
+        assertEquals(List.of(bare, record), reread.list(), "same records, most recently updated first");
+        assertTrue(Files.isRegularFile(config.resolve("sessions/index.json")));
+    }
+
+    @Test
+    void aChatStoredAsWorkingComesBackIdle() {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(full("w").withStatus(SessionRecord.Status.WORKING));
+
+        assertEquals(
+                SessionRecord.Status.IDLE,
+                new SessionCatalog(config).find("w").orElseThrow().status(),
+                "no agent runs before the catalog is read");
+    }
+
+    @Test
+    void renameArchiveUpdateAndDeleteAreWrittenAndObserved() throws IOException {
+        SessionCatalog catalog = new SessionCatalog(config);
+        List<List<SessionRecord>> seen = new ArrayList<>();
+        Runnable stop = catalog.observe(seen::add);
+        catalog.add(full("x"));
+
+        assertTrue(catalog.rename("x", "  New title  "));
+        assertFalse(catalog.rename("x", "   "), "a blank title is ignored");
+        assertFalse(catalog.rename("x", "New title"), "no change, no write");
+        assertTrue(catalog.archive("x", true));
+        assertFalse(catalog.archive("missing", true));
+        catalog.update("x", r -> r.withStatus(SessionRecord.Status.DONE).withUpdatedAt(9_000L));
+
+        SessionRecord reread = new SessionCatalog(config).find("x").orElseThrow();
+        assertEquals("New title", reread.title());
+        assertTrue(reread.archived());
+        assertEquals(SessionRecord.Status.DONE, reread.status());
+        assertEquals(9_000L, reread.updatedAt());
+        assertEquals(4, seen.size(), "add, rename, archive, update");
+        assertEquals(List.of(reread), seen.getLast());
+
+        Path transcript = Files.writeString(catalog.transcriptFile("x"), "{}\n");
+        assertTrue(catalog.delete("x"));
+        assertFalse(catalog.delete("x"));
+        assertFalse(Files.exists(transcript), "the chat's transcript goes with it");
+        assertTrue(new SessionCatalog(config).list().isEmpty());
+
+        stop.run();
+        catalog.add(full("y"));
+        assertEquals(5, seen.size(), "a stopped listener is not called");
+    }
+
+    @Test
+    void idsAreUniqueAndFixed() {
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(full("x"));
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.add(full("x")));
+        assertThrows(IllegalArgumentException.class, () -> catalog.update("x", r -> full("other")));
+        assertThrows(IllegalArgumentException.class, () -> catalog.transcriptFile("../escape"));
+        assertThrows(IllegalArgumentException.class, () -> full("index.json"));
+        assertEquals(config.resolve("sessions/x.jsonl"), catalog.transcriptFile("x"));
+    }
+
+    @Test
+    void aFailedWriteLeavesThePreviousIndexIntact() throws IOException {
+        new SessionCatalog(config).add(full("kept"));
+        Path index = config.resolve("sessions/index.json");
+        byte[] before = Files.readAllBytes(index);
+        List<IOException> failures = new ArrayList<>();
+        DelegatingFileOperations shortWrite = new DelegatingFileOperations() {
+            @Override
+            public void write(Path path, byte[] content) throws IOException {
+                Files.write(path, Arrays.copyOf(content, 3));
+                throw new IOException("disk full");
+            }
+        };
+        SessionCatalog catalog = new SessionCatalog(config, shortWrite, failures::add);
+
+        catalog.add(full("lost"));
+        catalog.rename("kept", "Changed");
+        Path transcript = Files.writeString(catalog.transcriptFile("kept"), "{}\n");
+        catalog.delete("kept");
+
+        assertEquals(3, failures.size());
+        assertTrue(Arrays.equals(before, Files.readAllBytes(index)), "the old index is untouched");
+        assertTrue(Files.exists(transcript), "a chat the index still lists keeps its transcript");
+        assertEquals(List.of(full("kept")), new SessionCatalog(config).list());
+        try (Stream<Path> left = Files.list(config.resolve("sessions"))) {
+            assertEquals(
+                    List.of("index.json", "kept.jsonl"),
+                    left.map(p -> p.getFileName().toString()).sorted().toList(),
+                    "no staging files left behind");
+        }
+    }
+
+    @Test
+    void anUnreadableIndexIsSetAsideNotOverwritten() throws IOException {
+        Path dir = Files.createDirectories(config.resolve("sessions"));
+        Files.writeString(dir.resolve("index.json"), "{ \"sessions\": [ trunc");
+
+        SessionCatalog catalog = new SessionCatalog(config);
+        catalog.add(full("new"));
+
+        try (Stream<Path> files = Files.list(dir)) {
+            List<Path> aside = files.filter(p -> p.getFileName().toString().startsWith("index.json.corrupt-"))
+                    .toList();
+            assertEquals(1, aside.size());
+            assertEquals("{ \"sessions\": [ trunc", Files.readString(aside.getFirst()));
+        }
+        assertEquals(List.of(full("new")), new SessionCatalog(config).list());
+    }
+
+    @Test
+    void badEntriesAreSkippedAndTheRestRead() throws IOException {
+        Path dir = Files.createDirectories(config.resolve("sessions"));
+        Files.writeString(dir.resolve("index.json"), """
+                { "schemaVersion": 1, "sessions": [
+                  42,
+                  { "id": "../x", "agentId": "claude" },
+                  { "id": "noagent" },
+                  { "id": "ok", "agentId": "claude", "status": "SOMETHING_NEW", "future": [1] },
+                  { "id": "ok", "agentId": "dupe" }
+                ] }
+                """);
+
+        List<SessionRecord> list = new SessionCatalog(config).list();
+
+        assertEquals(1, list.size());
+        assertEquals("ok", list.getFirst().id());
+        assertEquals("claude", list.getFirst().agentId());
+        assertEquals(SessionRecord.Status.IDLE, list.getFirst().status());
+    }
+
+    @Test
+    void anIndexFromANewerBuildIsBackedUpBeforeItIsRewritten() throws IOException {
+        Path dir = Files.createDirectories(config.resolve("sessions"));
+        String newer = """
+                { "schemaVersion": 7, "sessions": [ { "id": "a", "agentId": "claude", "colour": "red" } ] }
+                """;
+        Files.writeString(dir.resolve("index.json"), newer);
+
+        SessionCatalog catalog = new SessionCatalog(config);
+        assertEquals(1, catalog.list().size(), "read as far as this build understands it");
+        catalog.rename("a", "Renamed");
+
+        assertEquals(newer, Files.readString(dir.resolve("index.json.v7.bak")));
+    }
+}
