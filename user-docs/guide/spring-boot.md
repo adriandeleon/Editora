@@ -348,8 +348,12 @@ else.
   for the profiles its `spring.config.activate.on-profile` names. A
   placeholder such as `${PORT:8081}` is resolved as Spring Boot would: from
   the configuration's arguments, `-D` options and variables (or the
-  environment Editora runs in, which the app inherits), then from the
-  configuration files' own properties, then its default. 8080 when nothing
+  environment the app inherits where it runs), then from the configuration
+  files' own properties, then its default. Where it runs decides that
+  environment: this computer for a local project; the host of a remote
+  project; and, for a configuration that runs on a deployment, that
+  deployment's host, read only while a connection to it is open (Editora never
+  logs in just for this, and does not use this computer's variables instead). 8080 when nothing
   sets a port. A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.

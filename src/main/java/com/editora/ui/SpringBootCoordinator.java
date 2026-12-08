@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.scene.layout.Region;
@@ -17,6 +18,7 @@ import com.editora.build.SpringBoot;
 import com.editora.build.SpringBootRun;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
@@ -50,12 +52,18 @@ final class SpringBootCoordinator {
          */
         default void runSpringBootApp() {}
 
+        /** The Spring Boot configuration this window runs its app with, or null. On the FX thread. */
+        default @Nullable RunConfiguration springBootRunConfig() {
+            return null;
+        }
+
         /**
-         * What the Spring Boot configuration this window runs its app with names: its profiles, included profiles and port (nothing,
-         * without one). On the FX thread.
+         * The environment that app inherits where it runs, read when asked, off the FX thread: this machine's, a
+         * remote project's host's, or a deployment's host's while its connection is open (none, rather than this
+         * machine's, while it is not). Chosen on the FX thread.
          */
-        default SpringBootLaunch springBootLaunch() {
-            return SpringBootLaunch.NONE;
+        default Supplier<Map<String, String>> springBootEnvironment() {
+            return Map::of;
         }
 
         LspManager lspManager();
@@ -940,8 +948,10 @@ final class SpringBootCoordinator {
      */
     void createHttpRequest(SpringBootStructure.Mapping mapping, @Nullable Path root) {
         int running = livePortFor(root);
-        SpringBootLaunch launch = ops.springBootLaunch();
+        RunConfiguration cfg = ops.springBootRunConfig();
+        Supplier<Map<String, String>> environment = ops.springBootEnvironment();
         background.execute(() -> {
+            SpringBootLaunch launch = SpringBootLaunch.of(cfg, environment.get());
             Integer set = launch.port();
             int port = running > 0
                     ? running

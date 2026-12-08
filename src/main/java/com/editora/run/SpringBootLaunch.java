@@ -40,32 +40,33 @@ public record SpringBootLaunch(
     }
 
     /**
-     * What {@code cfg} names, run with the environment {@code inherited} (this machine's, for a run here); {@link
-     * #NONE} for no configuration, or one that is not a Spring Boot one.
+     * What {@code cfg} names, run with the environment {@code inherited} (where it runs); no configuration is one that
+     * names nothing (Run Spring Boot App makes one such), run with {@code inherited}. {@link #NONE} for one that is
+     * not a Spring Boot one.
      */
     public static SpringBootLaunch of(@Nullable RunConfiguration cfg, Map<String, String> inherited) {
-        if (cfg == null || !cfg.isSpringBoot()) {
+        if (cfg != null && !cfg.isSpringBoot()) {
             return NONE;
         }
         Map<String, String> properties = new HashMap<>();
-        for (String option : parse(cfg.vmArgs())) {
+        for (String option : parse(cfg == null ? "" : cfg.vmArgs())) {
             put(properties, option, "-D");
         }
         Map<String, String> args = new HashMap<>();
-        for (String arg : parse(cfg.args())) {
+        for (String arg : parse(cfg == null ? "" : cfg.args())) {
             put(args, arg, "--");
         }
         properties.putAll(args); // over the -D ones
         Map<String, String> env = new HashMap<>(inherited);
         try {
-            env.putAll(EnvVars.parse(cfg.env()));
+            env.putAll(EnvVars.parse(cfg == null ? "" : cfg.env()));
         } catch (RuntimeException e) {
             // an unclosed quote: the launch itself says so
         }
         SpringBootLaunch named =
                 new SpringBootLaunch(List.of(), List.of(), null, Map.copyOf(properties), Map.copyOf(env));
         String userActive = args.get("spring.profiles.active"); // after the field's argument, so it wins
-        String field = SpringBootRun.profileNames(cfg.target()).isEmpty() ? null : cfg.target();
+        String field = cfg == null || SpringBootRun.profileNames(cfg.target()).isEmpty() ? null : cfg.target();
         String active =
                 userActive != null ? userActive : field != null ? field : named.lookup("spring.profiles.active");
         return new SpringBootLaunch(

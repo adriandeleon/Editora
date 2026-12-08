@@ -1,13 +1,20 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.config.Deployment;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.SpringBootServer;
+import com.editora.process.ExecTargets;
+import com.editora.run.HostEnvironment;
 import org.jspecify.annotations.Nullable;
 
 /** What {@link SpringBootCoordinator} needs from a window, resolved from {@link MainController} when called. */
@@ -105,8 +112,33 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
     }
 
     @Override
-    public com.editora.run.SpringBootLaunch springBootLaunch() {
-        return com.editora.run.SpringBootLaunch.of(mc.runConfigurations.springBootConfig(), System.getenv());
+    public @Nullable RunConfiguration springBootRunConfig() {
+        return mc.runConfigurations.springBootConfig();
+    }
+
+    @Override
+    public Supplier<Map<String, String>> springBootEnvironment() {
+        return environmentFor(mc.runConfigurations.springBootConfig(), mc.windowProjectRoot(), name -> {
+            Deployment d = mc.config.getWorkspaceState().deployment(name);
+            return d == null || !d.complete() ? null : mc.remoteCoordinator.liveHostRoot(d.connection());
+        });
+    }
+
+    /**
+     * Where the environment of {@code cfg}'s app comes from: a deployed configuration's host, read on the
+     * connection {@code liveHost} has open for its deployment (none while there is none: never this machine's); else
+     * the host a remote project at {@code root} runs on; else this machine. Chooses only; reading is the supplier's.
+     */
+    static Supplier<Map<String, String>> environmentFor(
+            @Nullable RunConfiguration cfg, @Nullable Path root, Function<String, @Nullable Path> liveHost) {
+        if (cfg != null && cfg.isDeployed()) {
+            Path host = liveHost.apply(cfg.deployment());
+            return host == null ? Map::of : () -> HostEnvironment.read(host);
+        }
+        if (root != null && !ExecTargets.runsHere(root)) {
+            return () -> HostEnvironment.read(root);
+        }
+        return System::getenv;
     }
 
     @Override

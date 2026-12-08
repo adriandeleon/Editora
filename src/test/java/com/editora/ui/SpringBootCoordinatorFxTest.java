@@ -11,13 +11,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.application.Platform;
 
+import com.editora.config.RunConfiguration;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
-import com.editora.run.SpringBootLaunch;
 import com.editora.testkit.Await;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -75,11 +75,21 @@ class SpringBootCoordinatorFxTest {
 
         final List<String> opened = new CopyOnWriteArrayList<>();
         final List<String> requests = new CopyOnWriteArrayList<>();
-        volatile SpringBootLaunch launch = SpringBootLaunch.NONE;
+        volatile @Nullable RunConfiguration runConfig;
+        volatile Map<String, String> environment = Map.of();
+        final List<String> environmentReads = new CopyOnWriteArrayList<>();
 
         @Override
-        public SpringBootLaunch springBootLaunch() {
-            return launch;
+        public @Nullable RunConfiguration springBootRunConfig() {
+            return runConfig;
+        }
+
+        @Override
+        public java.util.function.Supplier<Map<String, String>> springBootEnvironment() {
+            return () -> {
+                environmentReads.add("read");
+                return environment;
+            };
         }
 
         @Override
@@ -434,15 +444,53 @@ class SpringBootCoordinatorFxTest {
         SpringBootStructure.Mapping greeting = SpringBootStructure.Mapping.parse("@/greeting -- GET");
         assertNotNull(greeting);
 
-        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), null, Map.of(), Map.of());
+        ops.runConfig = springBoot("dev", "");
         FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
         Await.until(() -> ops.requests.size() == 1, "the request with the dev profile");
         assertEquals("GET http://localhost:9100/greeting", ops.requests.get(0), "the dev profile's file");
 
-        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), 9191, Map.of(), Map.of());
+        ops.runConfig = springBoot("dev", "--server.port=9191");
         FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
         Await.until(() -> ops.requests.size() == 2, "the request with --server.port");
         assertEquals("GET http://localhost:9191/greeting", ops.requests.get(1), "the configuration's own port");
+    }
+
+    private static RunConfiguration springBoot(String profiles, String args) {
+        return new RunConfiguration(
+                "App",
+                com.editora.run.ScriptRunCommand.SPRING_BOOT,
+                profiles,
+                "greeting.App",
+                "",
+                args,
+                "",
+                "",
+                "",
+                "");
+    }
+
+    @Test
+    void aProfilesPlaceholderTakesItsValueFromTheEnvironmentWhereTheAppRuns() throws Exception {
+        Files.writeString(
+                project.resolve("src/main/resources/application-remote.properties"), "server.port=${PORT:9400}\n");
+        show();
+        SpringBootStructure.Mapping greeting = SpringBootStructure.Mapping.parse("@/greeting -- GET");
+        assertNotNull(greeting);
+        ops.runConfig = springBoot("", "");
+        ops.environment = Map.of("SPRING_PROFILES_ACTIVE", "remote", "PORT", "9300"); // the run host's, say
+
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
+        Await.until(() -> ops.requests.size() == 1, "the request");
+        assertEquals(
+                "GET http://localhost:9300/greeting",
+                ops.requests.get(0),
+                "the host's profile, and its PORT for that profile's placeholder");
+        assertEquals(List.of("read"), ops.environmentReads, "read once, by the background task: it may run a command");
+
+        ops.environment = Map.of("SPRING_PROFILES_ACTIVE", "remote"); // a host with no PORT
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
+        Await.until(() -> ops.requests.size() == 2, "the request");
+        assertEquals("GET http://localhost:9400/greeting", ops.requests.get(1), "the placeholder's default");
     }
 
     @Test
