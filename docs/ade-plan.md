@@ -173,5 +173,6 @@ level, gated on `apiVersion`).
 - [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) — Claude Code Desktop, Codex, VS Code Copilot,
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
+- [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.

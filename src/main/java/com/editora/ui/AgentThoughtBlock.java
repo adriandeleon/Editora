@@ -119,8 +119,13 @@ final class AgentThoughtBlock extends VBox {
     private void refresh() {
         boolean open = expanded || detail;
         chevron.setText(open ? "▾" : "▸");
+        // A thought that arrived ended (a replay, a view that came later) took no time this block saw: no "0.0 s".
         title.setText(
-                elapsedNanos < 0 ? tr("agent.thinking") : tr("agent.thoughtFor", AgentToolCard.duration(elapsedNanos)));
+                elapsedNanos < 0
+                        ? tr("agent.thinking")
+                        : elapsedNanos == 0
+                                ? tr("agent.thought")
+                                : tr("agent.thoughtFor", AgentToolCard.duration(elapsedNanos)));
         head.setAccessibleText(title.getText());
         body.setManaged(open);
         body.setVisible(open);
