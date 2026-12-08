@@ -1717,8 +1717,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         toMap("springAsk", () -> mapView().setOnWantSpring(ask));
     }
 
-    /** What the Map runs to ask for a new scan of the project's TODOs, while it shows. */
-    void setOnMapWantsTodos(Runnable ask) {
+    /**
+     * What the Map runs to ask for a new scan of the project's TODOs, while it shows: given the folders whose files
+     * changed, or null for a whole scan.
+     */
+    void setOnMapWantsTodos(Consumer<@Nullable Set<Path>> ask) {
         toMap("todosAsk", () -> mapView().setOnWantTodos(ask));
     }
 

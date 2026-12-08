@@ -468,6 +468,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed to configure, often a nested sample's, so a large repository spent minutes re-indexing every time. That
   failure now restarts the server and keeps its index; a Maven model error still cleans. The status bar says
   **· indexing** rather than **· working** while the server indexes, and the Groovy Spock sample now imports in jdtls.
+- **Project Map: Save Group asks before it replaces a working set.** When a working set of the group's name (in
+  any case) already shows something else, Save Group now asks first, as Save Current As… does, instead of replacing
+  it without a word.
+
+- **Project Map: no whole-project TODO scan after every save.** While the Map shows, a save, or a file that comes or
+  goes, now reads again only the files of the folders that changed (and any folder new below them) and merges them
+  into the last scan. The whole project is scanned when the Map is shown, its folder changes, or the TODO window is
+  refreshed.
+
 - **A Rust crate nested deeper in a project now gets code intelligence.** A crate such as `services/api` is served
   from its own folder, or from the Cargo workspace that holds it, instead of the project root, where rust-analyzer
   never found it.

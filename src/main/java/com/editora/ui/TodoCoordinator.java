@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -404,7 +405,7 @@ final class TodoCoordinator {
         if (!quiet) {
             host.setStatus(tr("todo.scanning"));
         }
-        service.scan(compiled, root, open, outcome -> {
+        Consumer<TodoService.Outcome> done = outcome -> {
             if (root != null) {
                 onProjectTodos.accept(outcome); // the Project Map marks the project's TODOs too
             }
@@ -418,7 +419,23 @@ final class TodoCoordinator {
                                 ? tr("todo.none")
                                 : tr("todo.summary", outcome.totalMatches(), outcome.fileCount()));
             }
+        };
+        if (root != null) {
+            service.scanProject(compiled, root, open, done); // remembered: the Map's next ask merges into it
+        } else {
+            service.scan(compiled, null, open, done);
+        }
+    }
+
+    /** The open buffers with a path, by their normalized path, as the scans read them. */
+    private Map<Path, String> openContents() {
+        Map<Path, String> open = new HashMap<>();
+        host.forEachBuffer(b -> {
+            if (b.getPath() != null) {
+                open.put(b.getPath().toAbsolutePath().normalize(), b.getContent());
+            }
         });
+        return open;
     }
 
     /** Told each project scan's outcome (the Project Map's TODO marks); nothing by default. */
@@ -432,17 +449,31 @@ final class TodoCoordinator {
     /**
      * The Project Map asks for the project's TODOs: a quiet project scan, whose outcome fills the TODO window too
      * when it is open (one scan for both: the service drops a scan a newer one supersedes). Nothing without a
-     * project, and an empty answer while TODO highlighting is off.
+     * project, and an empty answer while TODO highlighting is off. {@code changed} null asks for a whole scan (the
+     * Map shown, its folder changed); else only those folders are read again and merged into the last project scan
+     * (a save, a file come or gone: MAP-2), which is a whole scan only when there is none to merge into.
      */
-    void scanForMap() {
-        if (ops.projectRoot() == null) {
+    void scanForMap(@Nullable Set<Path> changed) {
+        Path root = ops.projectRoot();
+        if (root == null) {
             return;
         }
-        if (!host.settings().isTodoHighlight()) {
+        Settings s = host.settings();
+        if (!s.isTodoHighlight()) {
             onProjectTodos.accept(new TodoService.Outcome(List.of(), 0, 0, false));
             return;
         }
-        runScan(true);
+        if (changed == null) {
+            runScan(true);
+            return;
+        }
+        service.setRespectGitignore(s.isSearchRespectGitignore());
+        service.rescan(TodoPatterns.compile(s.getTodoPatterns()), root, changed, openContents(), outcome -> {
+            onProjectTodos.accept(outcome);
+            if (panel != null || ops.isToolWindowOpen()) {
+                panel().setResults(outcome); // the same answer a whole scan would have given the window
+            }
+        });
     }
 
     /** One-off TODO scan for the MCP bridge — same scope/patterns as {@link #runScan} but delivering the

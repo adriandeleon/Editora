@@ -173,7 +173,9 @@ A working set is a view of the Map you can go back to.
 - **Move a group** by dragging its chip, or with `Alt` and the arrow keys
   while the chip has the keyboard.
 - **The chip's menu** (click it, or its context menu): **Save Group** saves the
-  group's cards as the working set of its name, **Tidy Group** moves its cards
+  group's cards as the working set of its name (when a working set of that
+  name, in any case, already shows something else, it asks before replacing
+  it), **Tidy Group** moves its cards
   off one another, **Close Group** closes them (pinned cards stay), **Ungroup**
   keeps the cards and drops the outline, and **Colour** ▸ picks one of six
   colours.
