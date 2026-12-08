@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.claudecli.ClaudeCodeAgent;
+import com.editora.testkit.Await;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -267,11 +268,8 @@ class ClaudeCliAiClientTest {
             Thread run = new Thread(() -> new ClaudeCliAiClient(() -> CLAUDE, List.of(), starter, false)
                     .run("", "s", "p", ClaudeCliAiClient.REQUEST_TIMEOUT, cancel::get, heard));
             run.start();
-            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
-            while (Files.readString(pidFile).isBlank() && System.nanoTime() < deadline) {
-                Thread.sleep(20);
-            }
-            long childPid = Long.parseLong(Files.readString(pidFile).strip());
+            Await.until(() -> read(pidFile).endsWith("\n"), "the child's pid");
+            long childPid = Long.parseLong(read(pidFile).strip());
             ProcessHandle child = ProcessHandle.of(childPid).orElseThrow();
             try {
                 cancel.set(true);
@@ -285,6 +283,14 @@ class ClaudeCliAiClientTest {
             }
         } finally {
             Files.deleteIfExists(pidFile);
+        }
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException e) {
+            return "";
         }
     }
 }
