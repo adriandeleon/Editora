@@ -389,6 +389,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - New HTTP Request follows the tab you're on.
   - **Upgrade offer.** The pom's "Upgrade Spring Boot" offer shows even without an XML language server installed.
   - **The sample** in `samples/spring-boot` runs: its deliberate mistakes moved to an inactive `broken` profile.
+  - **The Project Map's Spring chip works with the real server.** Editora read every bean-index answer as empty: the request was missing from its protocol interface, so LSP4J dropped the result. The fix restores the Map's Spring chip and the `spring_beans` agent and MCP tool. While the server is still indexing, the chip shows dimmed and says it is waiting.
   - **Gutter marks in Java files.** A leaf marks each bean, and a click lists where it is injected and what it injects. A globe marks each request mapping, and a click adds an HTTP Client request for it.
   - **No "0 references" on Spring's entry points.** jdtls's lens is hidden on `main`, request-mapping, `@Bean`, `@EventListener` and `@Scheduled` methods, and on stereotype classes.
   - **Menus and palette.**

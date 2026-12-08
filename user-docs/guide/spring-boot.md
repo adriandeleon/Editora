@@ -362,6 +362,8 @@ app does not have to run. It asks only a server that is already running for the
 project, as it is once a Java file of the project is open, and asks again each
 time the server's index of the project changes, as it does after you save a
 Java file. An open Spring Boot tool window shows the new structure then too.
+While the server is running but has not indexed the project yet, the **Spring**
+chip shows dimmed and says it is waiting for the index.
 
 ## For agents: spring_beans, spring_mappings, spring_live
 
