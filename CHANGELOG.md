@@ -347,6 +347,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Maven's Run Tests with Coverage writes a report when a test fails.** A failing test stopped Maven before
   `jacoco:report`, so the run you most wanted coverage for had none. Test Results still shows the failures.
 
+- **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
+  really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
+  getting-started guide had the same wrong name. For the apt repository it now updates Editora only
+  (`sudo apt update && sudo apt install --only-upgrade editora`) instead of upgrading every package on the system.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).
