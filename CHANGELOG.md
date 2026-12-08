@@ -339,15 +339,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Emmet on Tab expands the whole abbreviation.** `ul>li`, `ul.nav>li.item*3>a` and `.card>h2+p` expanded only
-  their last element's HTML snippet (`ul><li></li>`); the whole abbreviation now expands, and a snippet trigger typed
-  on its own (`a`) is still the snippet. Tab no longer turns a hyphenated word (`self-contained`) into an element, and
-  in an HTML template (`.njk`, `.ejs`, `.hbs`) it no longer expands HTML in a `<script>`, a `<style>`, inside a tag or
-  inside a template tag.
-
-- **Saving your languages keeps a picked language.** Saving `languages.json` or `language-servers.json`, or turning a
-  plugin with languages on or off, put every tab whose language you picked in the status bar, or that a shebang
-  chose, back to plain text.
+- **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
+  word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
+  another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
+  now allowed for that exact text only. Before, allowing `git --no-pager log` also allowed `git --no-pager push`, and
+  allowing one `python` script allowed any.
+- **AI Agent: a private key is hidden even when a result shows only part of it** (a line range of a `.pem` file, a long
+  command's cut output, a search hit), and secrets are hidden before a long result is cut, never after.
+- **AI Agent: the Editora Agent keeps one API key per provider.** Switching from DeepSeek to OpenRouter, LM Studio or a
+  Custom endpoint no longer sends the DeepSeek key there. The key you had is kept for the provider it was entered for
+  (by its shape, or the LM Studio or Custom provider you had selected; DeepSeek otherwise).
+- **AI Agent: one long turn that fills the model's context window is compacted** (its older tool results are dropped)
+  and goes on, and a turn that fails after its tools ran is kept in the chat, so the next prompt knows what changed.
+- **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
+  free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
+  unsaved files.
 
 - **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
   really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
@@ -368,6 +374,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     over instead of adding a second search.
   - **New Spring Boot Project** never deletes a file that appears at its target after the form checked it.
   - **Multi-root.** A second project in the window gets its own Spring Boot server.
+
+- **Emmet on Tab expands the whole abbreviation.** `ul>li`, `ul.nav>li.item*3>a` and `.card>h2+p` expanded only
+  their last element's HTML snippet (`ul><li></li>`); the whole abbreviation now expands, and a snippet trigger typed
+  on its own (`a`) is still the snippet. Tab no longer turns a hyphenated word (`self-contained`) into an element, and
+  in an HTML template (`.njk`, `.ejs`, `.hbs`) it no longer expands HTML in a `<script>`, a `<style>`, inside a tag or
+  inside a template tag.
+
+- **Saving your languages keeps a picked language.** Saving `languages.json` or `language-servers.json`, or turning a
+  plugin with languages on or off, put every tab whose language you picked in the status bar, or that a shebang
+  chose, back to plain text.
 
 - **Spring Boot in multi-module and Gradle builds.**
   - **One server per build.** A module's `application.properties`, its Java files and the tool window now share
