@@ -541,6 +541,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One failing queued call no longer stops a language server as it starts.** The calls after it still run, and the
   server stays up.
 - **Two quick Default JDK changes no longer leave the Java server on the older one.**
+- **Spring Boot: Set Initializr URL… no longer says it set an address it refused.** Plain `http` to another computer
+  is not used; the status bar and the red Settings field now say so and why.
+- **Spring Boot: Add Starters uses New Spring Boot Project's picker.** Categories, descriptions and chips; Enter in the
+  search picks the match and Down goes into the list.
+- **Add Starters ticks the starters a Gradle build names through its version catalog** (`libs.spring.boot.starter.web`),
+  so they are no longer added a second time.
+- **Run Tests with Coverage shows the new report when Test Results is off or busy.**
+- **Coverage on a remote project no longer looks for reports on every tab switch and refocus**, and one look reads at
+  most 256 MB of reports; a file that is no report is told apart from its first few KB.
+- **Add Starters or a second New Spring Boot Project while Initializr is still being read now waits for it** instead of
+  doing nothing. What an Initializr offers is read again after an hour.
+- **Spring Boot added to a build is taken up when the build is saved**: its configuration files go to the Spring Boot
+  server without a restart.
+- **The Spring Boot upgrade review takes only an edit of the pom.**
+- **`spring_mappings` lists at most 300 mappings**, then says how many more and that a query narrows them.
+- **The coverage status reads "Coverage: 71% of lines (1 report, 1 file)"**, singular when it is one, and shorter.
+- **Run: Filter Output leaves the keyboard in the Filter field**, so text typed right after it is not lost.
+- **New Spring Boot Project's error names the kind of file-system failure** ("AccessDeniedException: /home/ada"), not
+  just the path.
 - **A changed language server command is no longer reported as found from a probe of the old command.**
 - **Trusting a folder while its Java server is still starting now restarts it with the build loaded.**
 - **A language server's folder watcher no longer loses changes when the system drops events, or a nested `.gitignore`

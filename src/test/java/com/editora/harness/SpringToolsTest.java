@@ -114,6 +114,19 @@ class SpringToolsTest {
                 call("spring_mappings", "{\"query\":\"/x\"}").text());
     }
 
+    /** Spring Boot review finding 13: every mapping was listed, however many the app has. */
+    @Test
+    void aLongListOfMappingsIsCutAndSaysHowToNarrowIt() {
+        List<McpBridge.SpringMapping> many = new java.util.ArrayList<>();
+        for (int i = 0; i < McpBridge.MAX_SPRING_MAPPINGS + 7; i++) {
+            many.add(new McpBridge.SpringMapping("GET", "/r" + i, "", "bean" + i, "", 0));
+        }
+        bridge.springMappings = many;
+        String text = call("spring_mappings", "{}").text();
+        assertEquals(McpBridge.MAX_SPRING_MAPPINGS + 1, text.split("\n").length, "the cap, then one line saying so");
+        assertTrue(text.endsWith("… and 7 more. Pass a query (part of a path or handler) to narrow them."), text);
+    }
+
     @Test
     void theRunningAppIsReadOrTheToolSaysWhyNot() {
         ToolRegistry.Outcome none = call("spring_live", "{\"endpoint\":\"beans\"}");

@@ -49,6 +49,31 @@ class CoverageFilesTest {
         assertEquals(LineHit.COVERED, go.hit(1));
     }
 
+    /**
+     * Release review RUN-12: every report was read whole (up to 128 MB each, any number of them), and a file that is
+     * no report too, before it was told apart.
+     */
+    @Test
+    void oneLookReadsAtMostItsBudgetAndTellsANonReportFromItsStart(@TempDir Path root) throws Exception {
+        write(root.resolve("a/coverage/lcov.info"), "SF:src/a.ts\nDA:1,1\nend_of_record\n");
+        write(root.resolve("b/coverage/lcov.info"), "SF:src/b.ts\nDA:1,0\nend_of_record\n");
+        List<CoverageFiles.Found> found = CoverageFiles.find(root).stream()
+                .sorted(java.util.Comparator.comparing(f -> f.file().toString()))
+                .toList();
+        long first = Files.size(found.get(0).file());
+        CoverageReport within = CoverageFiles.read(root, found, first);
+        assertEquals(1, within.files().size(), "the second would pass the budget: left out");
+        assertNotNull(within.forFile(root.resolve("a/src/a.ts")));
+        assertEquals(2, CoverageFiles.read(root, found, first * 2).files().size());
+
+        // A big file of notes is told apart by its first few KB.
+        Path notes = root.resolve("coverage.txt");
+        write(notes, "Coverage goals\n" + "x".repeat(CoverageFiles.SNIFF_BYTES * 4) + "\nSF:not/at/the/start\n");
+        assertNull(CoverageFiles.sniff(notes));
+        assertEquals(
+                CoverageReport.Format.LCOV, CoverageFiles.sniff(found.get(0).file()));
+    }
+
     @Test
     void aBrokenReportLeavesTheOthers(@TempDir Path root) throws Exception {
         write(root.resolve("coverage.xml"), "<coverage><packages><package><classes><class filename=");

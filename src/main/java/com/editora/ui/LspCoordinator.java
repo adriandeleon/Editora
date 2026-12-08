@@ -5151,6 +5151,7 @@ final class LspCoordinator {
         if (path != null
                 && path.getFileName() != null
                 && JAVA_BUILD_FILES.contains(path.getFileName().toString())) {
+            springBoot.buildSaved(path); // Spring Boot may have been added to (or taken from) the build
             Path root = lspManager.javaSessionRoot(path);
             if (root != null && importFailedUnder(root)) {
                 // The build file of a project that did not import was saved, presumably fixed: import it again,

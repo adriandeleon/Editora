@@ -88,6 +88,42 @@ class FindBarCommandsFxTest {
         });
     }
 
+    /**
+     * Release review RUN-16: Run: Filter Output showed the bar, but what was typed next did not reach its field —
+     * the tool window took the keyboard after the bar asked for it.
+     */
+    @Test
+    void theRunFilterCommandLeavesTheKeyboardInItsField() throws Exception {
+        MainController c = fx.controller;
+        RunPanel run = FxTestSupport.callOnFx(() -> c.runCoordinator.panel());
+        javafx.scene.control.TextField pattern =
+                FxTestSupport.field(FxTestSupport.callOnFx(() -> run.filter().bar()), "pattern");
+        try {
+            FxTestSupport.runOnFx(() -> {
+                javafx.scene.Node editor = c.activeArea();
+                if (editor != null) {
+                    editor.requestFocus();
+                }
+                assertTrue(c.registry.run("run.filterOutput"));
+                assertTrue(run.filter().isOpen(), "the bar opens");
+            });
+            // What the command queued (the tool window shown and given the keyboard) runs, as before the next key.
+            for (int i = 0; i < 4; i++) {
+                FxTestSupport.drainFx();
+            }
+            FxTestSupport.runOnFx(() -> assertTrue(
+                    pattern == pattern.getScene().getFocusOwner(),
+                    "the Filter field has the keyboard, not "
+                            + pattern.getScene().getFocusOwner()));
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                if (run.filter().isOpen()) {
+                    run.toggleFilter();
+                }
+            });
+        }
+    }
+
     @Test
     void theOutputCommandSaysWhenThereIsNoConsoleAndTheLogCommandOpensTheLogWithItsBar() throws Exception {
         FxTestSupport.runOnFx(() -> {

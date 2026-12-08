@@ -355,4 +355,43 @@ class SpringStartersTest {
         }
         return n;
     }
+
+    /**
+     * Release review RUN-9: a starter a Gradle build takes through its version catalog was offered again unticked,
+     * and ticking it added it a second time as raw coordinates.
+     */
+    @Test
+    void aStarterNamedThroughTheVersionCatalogIsInTheBuild() {
+        SpringStarters.Coordinates web = new SpringStarters.Coordinates(
+                "org.springframework.boot", "spring-boot-starter-web", "compile", null, null, null);
+        SpringStarters.Coordinates jpa = new SpringStarters.Coordinates(
+                "org.springframework.boot", "spring-boot-starter-data-jpa", "compile", null, null, null);
+        SpringStarters.Coordinates lombok =
+                new SpringStarters.Coordinates("org.projectlombok", "lombok", "compile", null, null, null);
+        String build = "plugins {\n    id 'io.freefair.lombok' version '8.10'\n}\n"
+                + "dependencies {\n    implementation(libs.spring.boot.starter.web)\n"
+                + "    implementation libs.boot.jpa\n"
+                + "    implementation(libs.spring.boot.starter.web.services)\n}\n";
+        String toml = "[versions]\nboot = \"4.0.1\"\n\n[libraries]\n"
+                + "boot-jpa = { module = \"org.springframework.boot:spring-boot-starter-data-jpa\" } # by alias\n"
+                + "web-services = { group = \"org.springframework.boot\", name = \"spring-boot-starter-web-services\" }\n"
+                + "lombok = \"org.projectlombok:lombok:1.18.36\"\n"
+                + "\n[plugins]\nboot = { id = \"org.springframework.boot\", version.ref = \"boot\" }\n";
+        java.util.Map<String, String> catalog = SpringStarters.catalogLibraries(toml);
+        assertEquals(
+                java.util.Map.of(
+                        "boot-jpa", "org.springframework.boot:spring-boot-starter-data-jpa",
+                        "web-services", "org.springframework.boot:spring-boot-starter-web-services",
+                        "lombok", "org.projectlombok:lombok"),
+                catalog);
+
+        assertTrue(SpringStarters.present(SpringStarters.Kind.GRADLE_GROOVY, build, web, catalog), "by its own name");
+        assertTrue(SpringStarters.present(SpringStarters.Kind.GRADLE_GROOVY, build, jpa, catalog), "by its alias");
+        assertFalse(
+                SpringStarters.present(SpringStarters.Kind.GRADLE_GROOVY, build, jpa, java.util.Map.of()),
+                "an alias of its own needs the catalog");
+        assertFalse(
+                SpringStarters.present(SpringStarters.Kind.GRADLE_GROOVY, build, lombok, catalog),
+                "a plugin id is no catalog accessor");
+    }
 }

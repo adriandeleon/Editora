@@ -102,6 +102,13 @@ final class ConsoleFilter {
         bar.setVisible(true);
         bar.setManaged(true);
         bar.focusPattern();
+        // A bar made visible in this pulse may have no skin yet to take the focus, and the command that opened it
+        // gives its tool window the keyboard afterwards: ask again once both are done (RUN-16, typed text was lost).
+        Platform.runLater(() -> {
+            if (open) {
+                bar.focusPattern();
+            }
+        });
         apply();
     }
 

@@ -687,4 +687,50 @@ class SpringInitializrCoordinatorFxTest {
         Files.delete(work.resolve("build.gradle.kts"));
         assertEquals(work.resolve("build.gradle"), SpringInitializrCoordinator.buildGradle(work));
     }
+
+    /** Release review RUN-13: a second caller while the metadata was being read was dropped without a word. */
+    @Test
+    void aSecondCallerWhileTheMetadataIsReadIsToldToo() throws Exception {
+        List<String> told = new CopyOnWriteArrayList<>();
+        String url = settings.getSpringInitializrUrl();
+        FxTestSupport.runOnFx(() -> {
+            // The fake reads at once, but its answer lands on a later pulse: both calls come while it is read.
+            coordinator.withMetadata(url, m -> told.add("first"));
+            coordinator.withMetadata(url, m -> told.add("second"));
+        });
+        Await.until(() -> told.size() == 2, "both callers told: " + told);
+        assertEquals(List.of("first", "second"), told);
+        assertEquals(1, asked.size(), "one read for both");
+    }
+
+    /** Spring Boot review finding 12: the metadata was kept for the life of the process. */
+    @Test
+    void theMetadataIsReadAgainAfterAnHour() throws Exception {
+        long[] now = {1_000_000L};
+        SpringInitializrCoordinator.clock = () -> now[0];
+        String url = settings.getSpringInitializrUrl();
+        List<String> told = new CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() -> coordinator.withMetadata(url, m -> told.add("read")));
+        Await.until(() -> told.size() == 1, "read");
+        FxTestSupport.runOnFx(() -> coordinator.withMetadata(url, m -> told.add("cached")));
+        assertEquals(1, asked.size(), "within the hour: the read in hand");
+        now[0] += SpringInitializrCoordinator.METADATA_FRESH_MILLIS;
+        FxTestSupport.runOnFx(() -> coordinator.withMetadata(url, m -> told.add("again")));
+        Await.until(() -> told.size() == 3, "read again: " + told);
+        assertEquals(2, asked.size(), "an hour on: read again");
+    }
+
+    /** Release review RUN-17: a file-system failure said only its path ("Could not create the project: /home/ada"). */
+    @Test
+    void aFileSystemFailureSaysWhatKindItIs() {
+        assertEquals(
+                "AccessDeniedException: /home/ada",
+                SpringInitializrCoordinator.reason(new java.nio.file.AccessDeniedException("/home/ada")));
+        assertEquals(
+                "FileSystemException: /home/ada/x: Read-only file system",
+                SpringInitializrCoordinator.reason(
+                        new java.nio.file.FileSystemException("/home/ada/x", null, "Read-only file system")));
+        assertEquals("ConnectException", SpringInitializrCoordinator.reason(new java.net.ConnectException()));
+        assertEquals("refused", SpringInitializrCoordinator.reason(new IOException("refused")));
+    }
 }

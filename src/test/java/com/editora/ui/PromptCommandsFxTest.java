@@ -160,6 +160,23 @@ class PromptCommandsFxTest {
         });
     }
 
+    /**
+     * Release review RUN-7: the setter refuses plain http to another computer, but the palette command said it was
+     * set to it all the same.
+     */
+    @Test
+    void theInitializrCommandSaysWhyItRefusesAnAddress() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            String before = settings.getSpringInitializrUrlRaw();
+            for (String bad : List.of("http://initializr.corp:8080", "https://start.example.org/?x=1")) {
+                run("springBoot.setInitializrUrl");
+                OverlayDriver.answer(controller, bad);
+                assertEquals(before, settings.getSpringInitializrUrlRaw(), bad + " is not saved");
+                assertEquals(tr("settings.springBoot.initializrUrl.refused"), echo(), bad);
+            }
+        });
+    }
+
     private AiProvider provider() {
         return AiProvider.from(settings.getAiProvider());
     }

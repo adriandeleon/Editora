@@ -99,7 +99,8 @@ final class SpringTools {
                                 : "No request mapping matches.";
                     }
                     StringBuilder sb = new StringBuilder();
-                    for (McpBridge.SpringMapping m : found) {
+                    int max = McpBridge.MAX_SPRING_MAPPINGS;
+                    for (McpBridge.SpringMapping m : found.subList(0, Math.min(found.size(), max))) {
                         sb.append(m.methods().isEmpty() ? "*" : m.methods())
                                 .append(' ')
                                 .append(m.path())
@@ -112,6 +113,11 @@ final class SpringTools {
                                     .append(m.line());
                         }
                         sb.append('\n');
+                    }
+                    if (found.size() > max) {
+                        sb.append("… and ")
+                                .append(found.size() - max)
+                                .append(" more. Pass a query (part of a path or handler) to narrow them.");
                     }
                     return sb.toString().stripTrailing();
                 });

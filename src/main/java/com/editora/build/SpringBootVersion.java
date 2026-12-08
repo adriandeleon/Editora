@@ -233,7 +233,7 @@ public final class SpringBootVersion {
     }
 
     /** The folder with {@code settings.gradle(.kts)} at or above {@code dir}, or null. */
-    private static @Nullable Path gradleRoot(@Nullable Path dir) {
+    static @Nullable Path gradleRoot(@Nullable Path dir) {
         Path d = dir;
         for (int level = 0; d != null && level < MAX_LEVELS; level++, d = d.getParent()) {
             if (Files.isRegularFile(d.resolve("settings.gradle"))

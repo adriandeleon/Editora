@@ -800,6 +800,22 @@ class MessagesTest {
         assertEquals("22 plików", Messages.format(files, "nl", pl, 22), "only the Polish catalog is mapped");
     }
 
+    /** Release review RUN-15: "Coverage: 1 reports, 1 files, …" — the counts took no singular, in any catalog. */
+    @Test
+    void theCoverageStatusCountsReportsAndFilesInTheirOwnForms() {
+        String en = catalog("").getProperty("status.coverage.loaded");
+        assertEquals("Coverage: 71% of lines (1 report, 1 file)", Messages.format(en, "en", Locale.ENGLISH, 1, 1, 71));
+        assertEquals(
+                "Coverage: 71% of lines (2 reports, 30 files)", Messages.format(en, "en", Locale.ENGLISH, 2, 30, 71));
+        String pl = catalog("pl").getProperty("status.coverage.loaded");
+        Locale polish = Locale.forLanguageTag("pl");
+        assertEquals("Pokrycie: 71% wierszy (1 raport, 3 pliki)", Messages.format(pl, "pl", polish, 1, 3, 71));
+        assertEquals("Pokrycie: 71% wierszy (5 raportów, 22 pliki)", Messages.format(pl, "pl", polish, 5, 22, 71));
+        String de = catalog("de").getProperty("status.coverage.loaded");
+        assertEquals(
+                "Abdeckung: 71 % der Zeilen (1 Bericht, 1 Datei)", Messages.format(de, "de", Locale.GERMAN, 1, 1, 71));
+    }
+
     /** Every count in the Polish catalog is written with the four limbs {@link Messages#format} maps onto. */
     @Test
     void everyPolishCountHasItsFourForms() {

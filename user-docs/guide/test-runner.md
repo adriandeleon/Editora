@@ -245,7 +245,10 @@ module in `go.mod`.
 The reports are looked for again when a test run ends, when the window comes
 back to the front, when you switch tabs (at most every few seconds), and on
 **Coverage: Reload** (`coverage.reload`), which also says what it found. A
-report that hasn't changed isn't read again. The stripes move with lines you
+report that hasn't changed isn't read again. A project on another computer (over
+SSH) is looked in once when you open it; after that only when a test run ends and
+on **Coverage: Reload**, since each look there is a round trip per place. One look
+reads at most 256 MB of reports, each up to 128 MB. The stripes move with lines you
 insert or delete, and stay on those lines when you save. A line you typed after
 the report has no stripe. Once you save a file the report is older than, its
 stripes fade until the tests run again.
@@ -255,7 +258,8 @@ stripes fade until the tests run again.
 **Run Tests with Coverage** (`test.runWithCoverage`, in **Run → Build**) runs the
 project's tests through its build tool with coverage measured, needing no
 change to the project. Their results fill Test Results as usual, and the gutter
-shows the coverage when the run ends.
+shows the coverage when the run ends, also when Test Results is off or busy with
+another run.
 
 | Build tool | How | Report |
 |---|---|---|

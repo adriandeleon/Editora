@@ -17,20 +17,21 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
@@ -45,7 +46,6 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
-import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenCoordinates;
@@ -97,8 +97,17 @@ final class SpringInitializrCoordinator {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-    /** What an Initializr offers, read once a run from {@code url}: shared by every window. */
-    private record Read(String url, SpringInitializr.Metadata metadata) {}
+    /** What an Initializr offers, read from {@code url} at {@code at} (ms): shared by every window. */
+    private record Read(String url, SpringInitializr.Metadata metadata, long at) {}
+
+    /**
+     * How long a metadata read is used for. Initializr drops a snapshot or milestone version as soon as the next is
+     * out; read once for the whole run, a removed version failed every request until a restart (Spring review 12).
+     */
+    static final long METADATA_FRESH_MILLIS = 60L * 60 * 1000;
+
+    /** Test seam: the time a read is dated with and checked against. */
+    static LongSupplier clock = System::currentTimeMillis;
 
     /** The last Initializr read: set another in Settings and the next wizard reads that one. */
     private static volatile @Nullable Read cached;
@@ -107,7 +116,8 @@ final class SpringInitializrCoordinator {
     private final Ops ops;
     private final Executor background;
     private Fetcher fetcher = SpringInitializrCoordinator::httpGet;
-    private boolean loading;
+    /** The callers waiting for an Initializr's metadata being read, by its URL (RUN-13: a second one was dropped). */
+    private final Map<String, List<Consumer<SpringInitializr.Metadata>>> waiting = new HashMap<>();
 
     SpringInitializrCoordinator(CoordinatorHost host, Ops ops) {
         this(host, ops, task -> Thread.ofVirtual().name("spring-initializr").start(task));
@@ -132,18 +142,21 @@ final class SpringInitializrCoordinator {
 
     /**
      * Runs {@code then} on the FX thread with what the Initializr at {@code url} offers: at once when it was read
-     * this run, else once it is (the status bar says so); never when it cannot be read (the status bar says why).
+     * in the last {@linkplain #METADATA_FRESH_MILLIS hour}, else once it is (the status bar says so); never when it
+     * cannot be read (the status bar says why). A caller that comes while it is being read waits for the same read.
      */
     void withMetadata(String url, Consumer<SpringInitializr.Metadata> then) {
         Read known = cached;
-        if (known != null && known.url().equals(url)) {
+        if (known != null && known.url().equals(url) && clock.getAsLong() - known.at() < METADATA_FRESH_MILLIS) {
             then.accept(known.metadata());
             return;
         }
-        if (loading) {
+        List<Consumer<SpringInitializr.Metadata>> queued = waiting.get(url);
+        if (queued != null) {
+            queued.add(then); // being read: told with the first caller
             return;
         }
-        loading = true;
+        waiting.put(url, new ArrayList<>(List.of(then)));
         host.setStatus(tr("status.springInitializr.loading", hostOf(url)));
         background.execute(() -> {
             SpringInitializr.Metadata read = null;
@@ -167,14 +180,16 @@ final class SpringInitializrCoordinator {
             SpringInitializr.Metadata answer = read;
             String why = problem;
             Platform.runLater(() -> {
-                loading = false;
+                List<Consumer<SpringInitializr.Metadata>> told = waiting.remove(url);
                 if (answer == null) {
                     host.setError(tr("status.springInitializr.offline", why, hostOf(url)));
                     return;
                 }
-                cached = new Read(url, answer);
+                cached = new Read(url, answer, clock.getAsLong());
                 host.setStatus(null);
-                then.accept(answer);
+                for (Consumer<SpringInitializr.Metadata> c : told == null ? List.of(then) : told) {
+                    c.accept(answer);
+                }
             });
         });
     }
@@ -236,8 +251,17 @@ final class SpringInitializrCoordinator {
         return fetcher.get(uri, accept, maxBytes);
     }
 
+    /**
+     * What went wrong, for a status line. A {@link java.nio.file.FileSystemException}'s message is often only its
+     * path ({@code AccessDeniedException}: "/home/ada"), so its kind leads (RUN-17).
+     */
     static String reason(Exception e) {
         String message = e.getMessage();
+        if (e instanceof java.nio.file.FileSystemException) {
+            return message == null || message.isBlank()
+                    ? e.getClass().getSimpleName()
+                    : e.getClass().getSimpleName() + ": " + message;
+        }
         return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
     }
 
@@ -449,54 +473,6 @@ final class SpringInitializrCoordinator {
                 f.valid,
                 f.submit,
                 false);
-    }
-
-    /**
-     * A starter's row: a box that picks it into {@code chosen}, its name and group, its description as the tooltip.
-     * One in {@code present} (a build has it already) is shown ticked, and cannot be unticked. Add Starters' list;
-     * New Spring Boot Project's is {@link SpringStarterPicker}'s, grouped by category.
-     */
-    static final class StarterCell extends ListCell<SpringInitializr.Starter> {
-        private final Set<String> chosen;
-        private final Set<String> present;
-        private final Runnable changed;
-        private final CheckBox box = new CheckBox();
-
-        StarterCell(Set<String> chosen, Set<String> present, Runnable changed) {
-            this.chosen = chosen;
-            this.present = present;
-            this.changed = changed;
-            box.setFocusTraversable(false);
-        }
-
-        @Override
-        protected void updateItem(SpringInitializr.@Nullable Starter item, boolean empty) {
-            super.updateItem(item, empty);
-            if (empty || item == null) {
-                setText(null);
-                setGraphic(null);
-                setTooltip(null);
-                return;
-            }
-            box.setOnAction(null);
-            boolean there = present.contains(item.id());
-            box.setSelected(there || chosen.contains(item.id()));
-            box.setDisable(there);
-            box.setOnAction(e -> {
-                if (box.isSelected()) {
-                    chosen.add(item.id());
-                } else {
-                    chosen.remove(item.id());
-                }
-                changed.run();
-            });
-            setGraphic(box);
-            setText(item.name()
-                    + "   ·   "
-                    + item.group()
-                    + (there ? "   ·   " + tr("dialog.springStarters.present") : ""));
-            setTooltip(item.description().isEmpty() ? null : ControlNames.tooltip(item.description()));
-        }
     }
 
     private SpringInitializr.Request request(Form f) {
@@ -727,5 +703,6 @@ final class SpringInitializrCoordinator {
     /** Test seam: forgets the metadata read, so the next wizard reads it again. */
     static void forgetMetadataForTest() {
         cached = null;
+        clock = System::currentTimeMillis;
     }
 }

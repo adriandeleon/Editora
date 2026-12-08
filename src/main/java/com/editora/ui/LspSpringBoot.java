@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +14,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.build.SpringBoot;
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
@@ -126,6 +128,37 @@ final class LspSpringBoot {
             });
         });
         return null;
+    }
+
+    /**
+     * A build file was saved: what was found of the folders under its folder is forgotten, and the open files in a
+     * folder found not to be in a Spring Boot project sync again, so Spring Boot added to a build is taken up without a
+     * restart (Spring Boot review L3: the answers were kept for the whole run).
+     */
+    void buildSaved(Path buildFile) {
+        Path dir = buildFile.toAbsolutePath().normalize().getParent();
+        if (dir == null || folders.isEmpty()) {
+            return;
+        }
+        List<Path> notBoot = new ArrayList<>();
+        folders.forEach((folder, boot) -> {
+            if (PathKeys.isAtOrUnder(folder, dir)) {
+                if (!boot) {
+                    notBoot.add(folder);
+                }
+                folders.remove(folder);
+            }
+        });
+        if (notBoot.isEmpty()) {
+            return;
+        }
+        host.forEachBuffer(b -> {
+            Path p = b.isDisposed() ? null : lsp.lspPath(b);
+            Path folder = p == null ? null : p.toAbsolutePath().normalize().getParent();
+            if (folder != null && notBoot.contains(folder)) {
+                lsp.projectSettled(b); // syncs again: asks project() anew
+            }
+        });
     }
 
     /** What is known of {@code file}'s folder being in a Spring Boot project, or null while not yet. */
@@ -345,6 +378,21 @@ final class LspSpringBoot {
     }
 
     /**
+     * The server's upgrade edit when it is one edit of {@code pom} and nothing else; null for any other shape, or an
+     * edit of another file (Spring Boot review L1: shown and applied as the pom's).
+     */
+    static WorkspaceEditMapper.@Nullable FileEdit pomEdit(WorkspaceEditMapper.Mapped planned, Path pom) {
+        if (planned.edits().size() != 1
+                || !planned.renames().isEmpty()
+                || !planned.creates().isEmpty()
+                || !planned.deletes().isEmpty()) {
+            return null;
+        }
+        WorkspaceEditMapper.FileEdit edit = planned.edits().get(0);
+        return PathKeys.sameNormalized(edit.file(), pom) ? edit : null;
+    }
+
+    /**
      * Shows the server's edit of the pom as a diff to accept or reject. Accepted, it is applied as the server sent it
      * (or as the user changed it in the review); an edit that reaches other files than the pom is turned down.
      */
@@ -355,12 +403,7 @@ final class LspSpringBoot {
             WorkspaceEditMapper.Mapped planned,
             Consumer<WorkspaceEditMapper.Mapped> apply,
             Runnable refuse) {
-        WorkspaceEditMapper.FileEdit edit = planned.edits().size() == 1
-                        && planned.renames().isEmpty()
-                        && planned.creates().isEmpty()
-                        && planned.deletes().isEmpty()
-                ? planned.edits().get(0)
-                : null;
+        WorkspaceEditMapper.FileEdit edit = pomEdit(planned, pom);
         EditorBuffer open = edit == null ? null : openBuffer(edit.file());
         String before = edit == null ? null : edit.expectedText() != null ? edit.expectedText() : text(open);
         if (edit == null || before == null) {

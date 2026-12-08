@@ -50,6 +50,8 @@ final class SpringStarterPicker {
     final TextField search = new TextField();
     final ListView<Row> list = new ListView<>();
     final Set<String> chosen = new LinkedHashSet<>();
+    /** The starters the build has already (Add Starters): shown ticked, and not picked again. */
+    final Set<String> present = new LinkedHashSet<>();
     /** The picks, one removable chip each. */
     final FlowPane chips = new FlowPane();
     /** "No starters chosen." while there are none. */
@@ -59,6 +61,11 @@ final class SpringStarterPicker {
 
     private final List<SpringInitializr.Starter> all;
     private String boot = "";
+    /** Every starter given is listed, whatever its version range (Add Starters: Initializr chose them for the build). */
+    private boolean anyVersion;
+    /** Told when the picks change. */
+    private Runnable onChange = () -> {};
+
     private List<String> shownChips = List.of();
 
     SpringStarterPicker(KeymapManager keymap, List<SpringInitializr.Starter> starters) {
@@ -104,6 +111,18 @@ final class SpringStarterPicker {
         show(dropped, false);
     }
 
+    /**
+     * For Add Starters: every starter given is offered (Initializr already chose them for the build's Spring Boot),
+     * and {@code inBuild} are shown as there already. {@code changed} is told when the picks change.
+     */
+    void forBuild(Set<String> inBuild, Runnable changed) {
+        anyVersion = true;
+        present.addAll(inBuild);
+        onChange = changed;
+        filter();
+        refreshChosen();
+    }
+
     /** The picker's nodes, under its title. */
     Node view() {
         Label title = new Label(tr("dialog.springInitializr.starters"));
@@ -135,7 +154,7 @@ final class SpringStarterPicker {
         List<Row> rows = new ArrayList<>();
         String group = null;
         for (SpringInitializr.Starter s : all) {
-            if (!s.worksWith(boot)) {
+            if (!anyVersion && !s.worksWith(boot)) {
                 continue;
             }
             String key = (s.name() + " " + s.id() + " " + s.group() + " " + s.description()).toLowerCase(Locale.ROOT);
@@ -170,6 +189,9 @@ final class SpringStarterPicker {
     }
 
     void toggle(String id) {
+        if (present.contains(id)) {
+            return; // in the build already
+        }
         if (!chosen.remove(id)) {
             chosen.add(id);
         }
@@ -180,6 +202,7 @@ final class SpringStarterPicker {
     /** Shows the picks as chips; rebuilt only when they changed. */
     void refreshChosen() {
         List<String> now = List.copyOf(chosen);
+        onChange.run();
         show(none, now.isEmpty());
         show(chips, !now.isEmpty());
         if (now.equals(shownChips)) {
@@ -280,7 +303,15 @@ final class SpringStarterPicker {
 
     /** What a screen reader says for a starter's row: its name, whether it is picked, what it is for. */
     static String accessibleText(SpringInitializr.Starter s, boolean picked) {
-        String state = tr(picked ? "dialog.springInitializr.picked" : "dialog.springInitializr.notPicked");
+        return accessibleText(s, picked, false);
+    }
+
+    /** As above; a starter {@code inBuild} is said to be in the build already. */
+    static String accessibleText(SpringInitializr.Starter s, boolean picked, boolean inBuild) {
+        String state = tr(
+                inBuild
+                        ? "dialog.springStarters.present"
+                        : picked ? "dialog.springInitializr.picked" : "dialog.springInitializr.notPicked");
         return s.description().isEmpty() ? s.name() + ", " + state : s.name() + ", " + state + ", " + s.description();
     }
 
@@ -322,17 +353,19 @@ final class SpringStarterPicker {
                 setAccessibleText(item.group());
                 return;
             }
+            boolean there = present.contains(s.id());
             boolean picked = chosen.contains(s.id());
             box.setOnAction(null);
-            box.setSelected(picked);
+            box.setSelected(picked || there);
+            box.setDisable(there);
             box.setOnAction(e -> toggle(s.id()));
-            name.setText(s.name());
+            name.setText(there ? s.name() + "   ·   " + tr("dialog.springStarters.present") : s.name());
             description.setText(s.description());
             show(description, !s.description().isEmpty());
             setTooltip(s.description().isEmpty() ? null : ControlNames.tooltip(s.description()));
             setText(null);
             setGraphic(row);
-            setAccessibleText(accessibleText(s, picked));
+            setAccessibleText(accessibleText(s, picked, there));
         }
     }
 }

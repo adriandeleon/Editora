@@ -1,6 +1,7 @@
 package com.editora.build;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -183,17 +184,107 @@ public final class SpringStarters {
 
     /** Whether the build already has {@code c}: its {@code groupId:artifactId} named in a dependency. */
     public static boolean present(Kind kind, String text, Coordinates c) {
-        if (kind == Kind.MAVEN) {
-            Xml xml = new Xml(text);
-            for (Element e : xml.all("project/dependencies/dependency")) {
-                if (c.groupId().equals(xml.childText(e, "groupId"))
-                        && c.artifactId().equals(xml.childText(e, "artifactId"))) {
+        return present(kind, text, c, Map.of());
+    }
+
+    /**
+     * As {@link #present(Kind, String, Coordinates)}; a Gradle build may also name {@code c} through its version
+     * catalog ({@code libs.spring.boot.starter.web}): {@code catalog} is the catalog's libraries, alias →
+     * {@code group:artifact} ({@link #catalogLibraries}). An accessor spelled as the artifact's name counts without
+     * the catalog (RUN-9: such a starter was offered again, and added twice).
+     */
+    public static boolean present(Kind kind, String text, Coordinates c, Map<String, String> catalog) {
+        if (kind != Kind.MAVEN) {
+            if (gradleNames(text, c.groupId(), c.artifactId()) || catalogNamed(text, c.artifactId())) {
+                return true;
+            }
+            String coordinates = c.groupId() + ":" + c.artifactId();
+            for (Map.Entry<String, String> e : catalog.entrySet()) {
+                if (e.getValue().equals(coordinates) && catalogNamed(text, e.getKey())) {
                     return true;
                 }
             }
             return false;
         }
-        return gradleNames(text, c.groupId(), c.artifactId());
+        Xml xml = new Xml(text);
+        for (Element e : xml.all("project/dependencies/dependency")) {
+            if (c.groupId().equals(xml.childText(e, "groupId"))
+                    && c.artifactId().equals(xml.childText(e, "artifactId"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code text} uses the catalog accessor of {@code alias} ({@code libs.spring.boot.starter.web}). */
+    private static boolean catalogNamed(String text, String alias) {
+        String accessor = alias.replaceAll("[-_.]", ".");
+        // Not inside a dotted name or a string ('io.freefair.lombok' is a plugin id, not libs.lombok).
+        return Pattern.compile("(?<![\\w.'\"])\\w+\\." + Pattern.quote(accessor) + "(?![\\w.])")
+                .matcher(text)
+                .find();
+    }
+
+    private static final Pattern TOML_SECTION = Pattern.compile("^\\s*\\[([^\\]]+)]");
+    private static final Pattern TOML_LIBRARY = Pattern.compile("^\\s*([\\w.\\-]+)\\s*=\\s*(.+?)\\s*$");
+    private static final Pattern TOML_COORDINATES = Pattern.compile("^['\"]([^:'\"]+):([^:'\"]+)(?::[^'\"]*)?['\"]");
+    private static final Pattern TOML_MODULE = Pattern.compile("\\bmodule\\s*=\\s*['\"]([^:'\"]+):([^:'\"]+)['\"]");
+    private static final Pattern TOML_GROUP = Pattern.compile("\\bgroup\\s*=\\s*['\"]([^'\"]+)['\"]");
+    private static final Pattern TOML_NAME = Pattern.compile("\\bname\\s*=\\s*['\"]([^'\"]+)['\"]");
+
+    /**
+     * The libraries of a Gradle version catalog ({@code gradle/libs.versions.toml}): alias → {@code group:artifact},
+     * from {@code "g:a:v"}, {@code { module = "g:a" }} or {@code { group = "g", name = "a" }}. Pure.
+     */
+    public static Map<String, String> catalogLibraries(String toml) {
+        Map<String, String> out = new LinkedHashMap<>();
+        boolean libraries = false;
+        for (String raw : toml.split("\\R")) {
+            String line = raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw;
+            Matcher section = TOML_SECTION.matcher(line);
+            if (section.find()) {
+                libraries = section.group(1).strip().equals("libraries");
+                continue;
+            }
+            Matcher e = libraries ? TOML_LIBRARY.matcher(line) : null;
+            if (e == null || !e.matches()) {
+                continue;
+            }
+            String value = e.group(2);
+            Matcher m = TOML_COORDINATES.matcher(value);
+            if (!m.find()) {
+                m = TOML_MODULE.matcher(value);
+                if (!m.find()) {
+                    Matcher g = TOML_GROUP.matcher(value);
+                    Matcher n = TOML_NAME.matcher(value);
+                    if (g.find() && n.find()) {
+                        out.put(e.group(1), g.group(1) + ":" + n.group(1));
+                    }
+                    continue;
+                }
+            }
+            out.put(e.group(1), m.group(1) + ":" + m.group(2));
+        }
+        return out;
+    }
+
+    /**
+     * The libraries of the version catalog of the Gradle build {@code build} ({@code gradle/libs.versions.toml} in its
+     * root build's folder, else its own); none for a Maven build or a build without one. Reads files: off the FX thread.
+     */
+    public static Map<String, String> catalogFor(Path build) {
+        Kind kind = Kind.of(build);
+        Path dir = build.toAbsolutePath().normalize().getParent();
+        if (kind == null || kind == Kind.MAVEN || dir == null) {
+            return Map.of();
+        }
+        Path top = SpringBootVersion.gradleRoot(dir);
+        Path catalog = (top != null ? top : dir).resolve("gradle/libs.versions.toml");
+        try {
+            return Files.isRegularFile(catalog) ? catalogLibraries(Files.readString(catalog)) : Map.of();
+        } catch (IOException | RuntimeException unreadable) {
+            return Map.of();
+        }
     }
 
     private static boolean gradleNames(String text, String group, String artifact) {

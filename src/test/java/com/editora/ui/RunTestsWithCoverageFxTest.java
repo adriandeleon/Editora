@@ -175,6 +175,24 @@ class RunTestsWithCoverageFxTest {
         assertTrue(statuses.contains(tr("status.coverage.running")), statuses.toString());
     }
 
+    /**
+     * Release review RUN-10: coverage looked for the new report only when Test Results took the run, so with it off
+     * (or in Simple UI, or busy) Run Tests with Coverage showed the old report, or none.
+     */
+    @Test
+    void theEndOfARunTestResultsDidNotTakeIsToldToo() throws Exception {
+        setUp(true);
+        Path record = recordingTool(BuildTool.MAVEN, dir.resolve("app"), "pom.xml");
+        java.util.concurrent.atomic.AtomicInteger ended = new java.util.concurrent.atomic.AtomicInteger();
+        BuildCoordinator maven = coordinators.get(0);
+        FxTestSupport.runOnFx(() -> maven.setUnclaimedTestRunEnd(ended::incrementAndGet));
+        TestNavigationCoordinator nav = coordinator();
+
+        FxTestSupport.runOnFx(nav::runTestsWithCoverage); // no Test Results hook here: nobody takes the run
+        awaitArgs(record);
+        Await.until(() -> ended.get() == 1, "the run's end told, so coverage reads the new report");
+    }
+
     @Test
     void gradleGetsTheInitScriptWrittenFirst() throws Exception {
         setUp(true);

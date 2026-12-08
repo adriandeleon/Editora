@@ -52,6 +52,12 @@ public final class CoverageFiles {
     /** The largest report read. */
     public static final long MAX_BYTES = 128L * 1024 * 1024;
 
+    /** The most bytes of reports one look reads, all together (RUN-12: 64 modules × 128 MB had no bound). */
+    public static final long MAX_TOTAL_BYTES = 256L * 1024 * 1024;
+
+    /** How much of a file is read to tell whether it is a report, before it is read whole. */
+    static final int SNIFF_BYTES = 4096;
+
     /** A report found: its file and when it was last written. */
     public record Found(Path file, FileTime modified) {}
 
@@ -95,14 +101,28 @@ public final class CoverageFiles {
      * {@code root} is the project's folder: its {@code go.mod} names the module a Go profile's paths are under.
      */
     public static CoverageReport read(Path root, List<Found> reports) {
+        return read(root, reports, MAX_TOTAL_BYTES);
+    }
+
+    /**
+     * As {@link #read(Path, List)}, reading at most {@code maxTotal} bytes of reports: one that would go past it is
+     * left out. Each file's start is read first, and a file that is no report is not read further.
+     */
+    static CoverageReport read(Path root, List<Found> reports, long maxTotal) {
         String goModule = goModule(root);
         CoverageReport all = CoverageReport.EMPTY;
+        long total = 0;
         for (Found f : reports) {
             try {
-                if (Files.size(f.file()) > MAX_BYTES) {
+                long size = Files.size(f.file());
+                if (size > MAX_BYTES || total + size > maxTotal) {
                     continue;
                 }
+                if (sniff(f.file()) == null) {
+                    continue; // a coverage.txt of notes: not read whole
+                }
                 String text = Files.readString(f.file(), StandardCharsets.UTF_8);
+                total += size;
                 CoverageReport.Format format = CoverageParsers.detect(text);
                 if (format == null) {
                     continue;
@@ -118,6 +138,16 @@ public final class CoverageFiles {
             }
         }
         return all;
+    }
+
+    /** The format of the report at {@code file}, told from its first {@value #SNIFF_BYTES} bytes; null for none. */
+    static CoverageReport.@Nullable Format sniff(Path file) throws IOException {
+        byte[] head;
+        try (java.io.InputStream in = Files.newInputStream(file)) {
+            head = in.readNBytes(SNIFF_BYTES);
+        }
+        // A multi-byte character cut at the end turns into U+FFFD there; detect looks at the start.
+        return CoverageParsers.detect(new String(head, StandardCharsets.UTF_8));
     }
 
     /**
