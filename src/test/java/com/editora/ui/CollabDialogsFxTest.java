@@ -152,6 +152,29 @@ class CollabDialogsFxTest {
         assertEquals(home, r.key());
     }
 
+    /** COLLAB-14: in a narrow Join dialog the labels stay whole (they were cut to "Invit…" and "Your…"). */
+    @Test
+    void joinsLabelsStayWholeInANarrowDialog() throws Exception {
+        SshIdentities.Identity work = identity("a-rather-long-key-comment@workstation.example.com");
+        List<String> cut = new java.util.ArrayList<>();
+        Dialogs.answerWith(asked -> {
+            javafx.scene.control.DialogPane pane = asked.dialog().getDialogPane();
+            pane.applyCss();
+            pane.resize(360, pane.prefHeight(360));
+            pane.layout();
+            List<javafx.scene.control.Label> labels = new java.util.ArrayList<>();
+            collect(pane.getContent(), javafx.scene.control.Label.class, labels);
+            for (javafx.scene.control.Label l : labels) {
+                if (l.getWidth() + 0.5 < l.prefWidth(-1)) {
+                    cut.add(l.getText() + " " + l.getWidth() + " < " + l.prefWidth(-1));
+                }
+            }
+            return asked.answer(ButtonBar.ButtonData.CANCEL_CLOSE);
+        });
+        askJoin(List.of(work));
+        assertTrue(cut.isEmpty(), "cut labels: " + cut);
+    }
+
     @Test
     void joinRefusesABadLinkAMissingNameAndCancel() throws Exception {
         SshIdentities.Identity work = identity("work");
@@ -191,9 +214,18 @@ class CollabDialogsFxTest {
     void theHostLetsAGuestInAsAViewerRemembersTheKeyAndThenAsksNoMore() throws Exception {
         AtomicInteger asked = new AtomicInteger();
         String[] header = new String[1];
+        String[] fingerprint = new String[1];
         Dialogs.answerWith(a -> {
             asked.incrementAndGet();
             header[0] = a.header();
+            // COLLAB-14: the fingerprint is shown whole, in a field the host can select and copy.
+            List<TextField> fields = new java.util.ArrayList<>();
+            collect(a.dialog().getDialogPane().getContent(), TextField.class, fields);
+            fingerprint[0] = fields.stream()
+                    .filter(f -> !f.isEditable())
+                    .map(TextField::getText)
+                    .findFirst()
+                    .orElse(null);
             nth(a.dialog().getDialogPane().getContent(), CheckBox.class, 0).setSelected(true); // remember
             return a.answer(tr("collab.admit.viewer"));
         });
@@ -206,6 +238,8 @@ class CollabDialogsFxTest {
         assertTrue(FxTestSupport.callOnFx(() -> j.share().isViewer()), "as a viewer, as answered");
         assertEquals(1, asked.get());
         assertEquals(tr("collab.admit.header", "Ana"), header[0]);
+        assertNotNull(fingerprint[0], "the key's fingerprint, in a read-only field");
+        assertTrue(fingerprint[0].startsWith("SHA256:"), fingerprint[0]);
         CollabKeyStore store = FxTestSupport.callOnFx(() -> fx.controller.config.getCollabKeyStore());
         assertEquals(1, store.keys.size());
         CollabKeyStore.Key remembered = store.keys.values().iterator().next();

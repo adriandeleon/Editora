@@ -20,6 +20,8 @@ import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -31,7 +33,11 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.collab.Handshake;
@@ -623,12 +629,7 @@ final class CollabCoordinator implements CollabPanel.Actions {
             String seen = known == null
                     ? Messages.tr("collab.admit.newKey")
                     : Messages.tr("collab.admit.knownKey", known.name, known.admitted);
-            alert.getDialogPane()
-                    .setContent(new VBox(
-                            8,
-                            new Label(Messages.tr("collab.admit.key", request.fingerprint())),
-                            new Label(seen),
-                            remember));
+            alert.getDialogPane().setContent(new VBox(8, keyLine(request.fingerprint()), new Label(seen), remember));
             Dialogs.show(alert, chosen -> {
                 HostSession.Answer a = chosen == admit
                         ? HostSession.Answer.EDITOR
@@ -646,6 +647,24 @@ final class CollabCoordinator implements CollabPanel.Actions {
             });
             return answer;
         };
+    }
+
+    /**
+     * "Their SSH key:" and the fingerprint whole, in a read-only field that can be selected and copied: the host checks
+     * it against what the guest tells them, so it is never cut short.
+     */
+    static Node keyLine(String fingerprint) {
+        Label label = new Label(Messages.tr("collab.admit.key"));
+        label.setMinWidth(Region.USE_PREF_SIZE);
+        TextField print = new TextField(fingerprint);
+        print.setEditable(false);
+        print.getStyleClass().add("collab-fingerprint");
+        print.setPrefColumnCount(Math.max(20, fingerprint.length()));
+        print.setMinWidth(Region.USE_PREF_SIZE);
+        label.setLabelFor(print);
+        HBox line = new HBox(8, label, print);
+        line.setAlignment(Pos.BASELINE_LEFT);
+        return line;
     }
 
     // ---- joining -------------------------------------------------------------------------------------------------
@@ -712,6 +731,17 @@ final class CollabCoordinator implements CollabPanel.Actions {
         grid.addRow(1, nameLabel, name);
         grid.addRow(2, keyLabel, key);
         link.setPrefColumnCount(40);
+        // The labels keep their width (they were cut to "Invit…"); the fields take the rest, and the key's choice
+        // shows its whole fingerprint.
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(Region.USE_PREF_SIZE);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
+        grid.getColumnConstraints().setAll(labels, fields);
+        link.setMaxWidth(Double.MAX_VALUE);
+        name.setMaxWidth(Double.MAX_VALUE);
+        key.setMaxWidth(Double.MAX_VALUE);
+        key.setMinWidth(Region.USE_PREF_SIZE);
         dialog.getDialogPane().setContent(grid);
         Platform.runLater(link::requestFocus);
         if (Dialogs.showAndWait(dialog).orElse(ButtonType.CANCEL) != join) {

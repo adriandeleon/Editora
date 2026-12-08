@@ -75,7 +75,11 @@ class CollabCodecTest {
                 "{\"t\":\"gone\",\"d\":\"d\"}",
                 "{\"t\":\"submit\",\"d\":\"d\",\"r\":1,\"s\":0,\"op\":[1]}",
                 "{\"t\":\"submit\",\"d\":\"d\",\"r\":1,\"s\":1.5,\"op\":[1]}",
-                "{\"t\":\"rejoin\",\"d\":\"d\"}");
+                "{\"t\":\"rejoin\",\"d\":\"d\"}",
+                // COLLAB-1: the editor keeps lines with \n only; a carriage return would change the length.
+                "{\"t\":\"submit\",\"d\":\"d\",\"r\":1,\"s\":1,\"op\":[\"x\\r\\ny\",1]}",
+                "{\"t\":\"edit\",\"d\":\"d\",\"r\":1,\"p\":\"x\",\"op\":[\"\\r\"]}",
+                "{\"t\":\"snapshot\",\"d\":\"d\",\"r\":1,\"text\":\"a\\r\\nb\"}");
         for (String json : bad) {
             assertThrows(CollabCodec.MalformedMessageException.class, () -> CollabCodec.decode(json), json);
         }

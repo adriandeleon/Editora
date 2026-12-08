@@ -395,7 +395,9 @@ class EditoraAgentTest {
                         "c1", second.get(2).path("tool_calls").get(0).path("id").asText());
                 assertEquals("tool", second.get(3).path("role").asText());
                 assertEquals("1| one\n2| two", second.get(3).path("content").asText());
-                assertEquals(1, bridge.released, "background tabs are closed when the turn ends");
+                // The tabs close in the turn's finally, after the "end_turn" reply has gone out.
+                Await.until(() -> bridge.released == 1, "background tabs are closed when the turn ends");
+                assertEquals(1, bridge.released, "background tabs are closed once");
                 assertEquals(2, host.usages.size(), "each request is accounted");
             } finally {
                 client.dispose();

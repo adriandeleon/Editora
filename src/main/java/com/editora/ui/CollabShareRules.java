@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import com.editora.collab.CollabCodec;
 import com.editora.collab.SessionMessage;
 import com.editora.search.GitignoreFilter;
@@ -28,8 +29,13 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code .env} and every {@code .env.*},
  *   <li>files that look like keys, credential stores or state files, and encrypted files (the Live Preview server's
  *       rule, {@link LivePreviewServer#isSecretName}),
- *   <li>anything a link takes outside the root.
+ *   <li>anything a link takes outside the root,
+ *   <li>on Windows, a name that ends in a dot or a space (Windows drops them: {@code id_rsa.} is {@code id_rsa}).
  * </ul>
+ *
+ * <p>A path a guest names is checked as they spelled it and again as it is on disk ({@code toRealPath}): on a file
+ * system that ignores letter case, {@code CONFIG/local.properties} is the ignored {@code config/local.properties},
+ * and a link inside the project may lead to an ignored or secret file.
  *
  * <p>Every path a guest names is checked here, name by name and then on disk, before anything is listed or
  * opened. The disk checks block: call them off the FX thread.
@@ -37,6 +43,9 @@ import org.jspecify.annotations.Nullable;
 final class CollabShareRules {
 
     private static final List<String> NEVER = List.of(".git", ".hg", ".svn", ".ssh", ".gnupg");
+
+    /** Whether names are Windows names: a trailing dot or space is dropped when the file is opened. */
+    private static final boolean WINDOWS = Os.isWindows();
 
     private final Path root;
     private final @Nullable Path realRoot;
@@ -65,12 +74,20 @@ final class CollabShareRules {
 
     /** Whether the path {@code rel} (a document id: names joined by {@code /}) passes the name checks. */
     static boolean pathShared(String rel) {
+        return pathShared(rel, WINDOWS);
+    }
+
+    /** As {@link #pathShared(String)}, with Windows' names ({@code windows}) or not. */
+    static boolean pathShared(String rel, boolean windows) {
         if (rel.isEmpty()) {
             return true;
         }
         for (String name : rel.split("/", -1)) {
             if (!CollabCodec.isName(name) || !nameShared(name)) {
                 return false;
+            }
+            if (windows && (name.endsWith(".") || name.endsWith(" "))) {
+                return false; // Windows opens "id_rsa." as id_rsa, ".git." as .git: past every name rule
             }
         }
         return true;
@@ -123,6 +140,12 @@ final class CollabShareRules {
         }
         Path real = real(p);
         if (realRoot == null || real == null || !real.startsWith(realRoot)) {
+            return null;
+        }
+        // The same checks on the path as it is on disk: another spelling (letter case on macOS and Windows, a
+        // trailing dot on Windows) or a link inside the project may name an ignored or secret file.
+        String realRel = realRoot.relativize(real).toString().replace('\\', '/');
+        if (!realRel.equals(rel) && (!pathShared(realRel) || (!realRel.isEmpty() && ignored(realRel, folder)))) {
             return null;
         }
         return p;

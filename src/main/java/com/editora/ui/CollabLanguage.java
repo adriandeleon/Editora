@@ -217,7 +217,10 @@ final class CollabLanguage {
      */
     static final class Libraries {
 
-        /** Folder names whose files are a dependency's or a toolchain's, wherever they are. */
+        /**
+         * Folder names whose files are a dependency's or a toolchain's, wherever they are. Not {@code .cache}: far
+         * more than library sources is kept there.
+         */
         static final Set<String> LIBRARY_FOLDERS = Set.of(
                 "node_modules",
                 ".m2",
@@ -231,19 +234,39 @@ final class CollabLanguage {
                 ".pyenv",
                 ".nvm",
                 ".sdkman",
-                ".jkit",
-                ".cache");
+                ".jkit");
 
         /** Folder names never read from, whatever else holds. */
         static final Set<String> NEVER = Set.of(".git", ".hg", ".svn", ".ssh", ".gnupg", ".aws", ".kube", ".docker");
 
-        private final @Nullable Path root;
+        /**
+         * The extensions of the source files a server points at in a library. Configuration ({@code .properties},
+         * {@code .xml}, {@code .toml}, {@code .json}…) is never one: in those folders it holds the host's credentials
+         * ({@code ~/.gradle/gradle.properties}, {@code ~/.m2/settings.xml}, {@code ~/.cargo/credentials.toml}).
+         */
+        static final Set<String> SOURCE_EXTENSIONS = Set.of(
+                "java", "kt", "kts", "scala", "sc", "groovy", "clj", "cljs", "cljc", "js", "mjs", "cjs", "jsx", "ts",
+                "mts", "cts", "tsx", "py", "pyi", "rs", "go", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "inl",
+                "m", "mm", "swift", "rb", "php", "cs", "fs", "lua", "dart", "ex", "exs", "erl", "hrl", "hs", "ml",
+                "mli", "zig", "nim", "jl", "vue", "svelte", "proto");
+
+        /** Credential stores by name, refused even if a server pointed at one. */
+        static final Set<String> CREDENTIALS = Set.of(
+                "gradle.properties",
+                "settings.xml",
+                "settings-security.xml",
+                "credentials",
+                "credentials.toml",
+                ".credentials.toml",
+                ".npmrc",
+                ".yarnrc",
+                ".yarnrc.yml",
+                ".pypirc",
+                ".netrc",
+                ".git-credentials");
+
         private final Map<Integer, Path> byNumber = new HashMap<>();
         private final Map<Path, Integer> numbers = new HashMap<>();
-
-        Libraries(@Nullable Path root) {
-            this.root = root;
-        }
 
         /** The URI a guest reads {@code file} by, once {@link #readable} said it may. */
         String uriOf(Path file) {
@@ -273,9 +296,11 @@ final class CollabLanguage {
         }
 
         /**
-         * Whether {@code file} is a library's: under a dependency or toolchain folder or the running JDK, or under
-         * the project (where only ignored files are not shared already) — and not a secret, nor in a folder of
-         * credentials. Pure on the path's names; the read checks it is a regular file and not a link.
+         * Whether {@code file} is a library's source: a source file ({@link #SOURCE_EXTENSIONS}) under a dependency
+         * or toolchain folder or the running JDK — not a secret or a credential store, nor in a folder of
+         * credentials. A project file outside a dependency folder never is: the shared ones are opened as documents,
+         * and the others are what the share hides (Git-ignored files). Pure on the path's names; the read checks it
+         * is a regular file and not a link.
          */
         boolean readable(Path file) {
             Path p = file.toAbsolutePath().normalize();
@@ -283,9 +308,14 @@ final class CollabLanguage {
             if (name == null || LivePreviewServer.isSecretName(name.toString())) {
                 return false;
             }
+            String lower = name.toString().toLowerCase(java.util.Locale.ROOT);
+            int dot = lower.lastIndexOf('.');
+            if (CREDENTIALS.contains(lower) || dot < 0 || !SOURCE_EXTENSIONS.contains(lower.substring(dot + 1))) {
+                return false;
+            }
             boolean library = false;
             for (Path segment : p) {
-                String s = segment.toString();
+                String s = segment.toString().toLowerCase(java.util.Locale.ROOT); // .SSH is .ssh on macOS and Windows
                 if (NEVER.contains(s) || s.equals(".env") || s.startsWith(".env.")) {
                     return false;
                 }
@@ -296,8 +326,7 @@ final class CollabLanguage {
                     && p.startsWith(Path.of(javaHome).toAbsolutePath().normalize())) {
                 library = true;
             }
-            Path r = root;
-            return library || (r != null && p.startsWith(r.toAbsolutePath().normalize()));
+            return library;
         }
 
         /**

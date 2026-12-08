@@ -32,6 +32,7 @@ import com.editora.collab.net.KeyVerifier;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.collab.BufferCollab;
 import com.editora.editor.collab.PresenceOverlay;
+import com.editora.i18n.Messages;
 import com.editora.io.WatchServices;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -83,7 +84,7 @@ final class CollabHosting {
         this.hostName = hostName;
         this.rules = rules;
         this.singleDoc = singleDoc;
-        this.libraries = new CollabLanguage.Libraries(rules == null ? null : rules.root());
+        this.libraries = new CollabLanguage.Libraries();
         this.changed = owner::changed;
         this.share = new HostShare(hostName, rules == null ? null : what, new Files());
         this.session = new HostSession(
@@ -390,6 +391,11 @@ final class CollabHosting {
                 return;
             }
             mc.fileWorkflows.saveThen(b, done::accept);
+        }
+
+        @Override
+        public void saveRefused(String peer, String doc) {
+            mc.setStatus(Messages.tr("collab.host.saveRefused", peer, doc));
         }
     }
 

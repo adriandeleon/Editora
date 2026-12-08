@@ -443,6 +443,11 @@ public final class BufferCollab implements DocumentPort {
     }
 
     @Override
+    public int length() {
+        return area.getLength(); // per remote edit: never build the whole text for it
+    }
+
+    @Override
     public void applyRemote(TextOp op, String peer) {
         int caret = area.getCaretPosition();
         boolean collapsed = area.getAnchor() == caret;

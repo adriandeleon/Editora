@@ -16,7 +16,10 @@ From the bottom up; each one is tested without the ones above it.
      past both). `Selection` carries carets through edits; `LocalUndo` is one's own undo, rebased past the others'.
 2. **One document over a link** — `HostEndpoint` and `GuestEndpoint` speak `CollabMessage`s (`CollabCodec`, a strict
    Jackson tree) over a `CollabLink`; `DocumentPort` is the editor as they see it. Edits are numbered per guest, so a
-   reconnect's replay never applies one twice; a guest too far behind the log gets a fresh snapshot. The language
+   reconnect's replay never applies one twice; a guest too far behind the log gets a fresh snapshot. Inserts and
+   snapshots never hold `\r` (`CollabCodec` refuses them: the text area would turn `\r\n` into `\n`), and after
+   every remote edit both endpoints compare `DocumentPort.length()` with the edit's target length: on the host a
+   mismatch restarts the revision (`CollabHost.restart`) and snapshots every guest; a guest asks for a resync. The language
    messages (`Ask`, `Answer`, `Language`) travel here too: see *Language features*.
 3. **A project over one connection** — `LinkMux` splits a guest's connection into a channel per open document
    (routed by `CollabCodec.route`, a streaming read of two fields); `HostShare` / `GuestShare` speak
@@ -45,7 +48,13 @@ From the bottom up; each one is tested without the ones above it.
 `CollabShareRules`: every file and folder under the root, except what Git ignores (the project's `.gitignore` files,
 nested ones too, and `node_modules`), `.git` / `.hg` / `.svn` / `.ssh` / `.gnupg`, `.env` and `.env.*`, key,
 credential and encrypted files by name (`LivePreviewServer.isSecretName`), and links. Every open is checked again
-on disk: the real path under the real root. `idOf` is the name check alone (cheap, for tabs); `sharedIdOf` is the
+on disk: the real path under the real root, and the real path relative to it passes the same name and ignore checks
+(another letter case on APFS/NTFS, a Windows trailing dot, a link inside the project). On Windows a name ending in a
+dot or a space is refused outright.
+
+A guest's Save of a file that runs code on the host when saved (`HostShare.runsWhenSaved`: build scripts and
+wrappers, `.editora/`, `.vscode/`, `.mvn/`) is refused (`REFUSED_RUNS`) and the host is told; the edits stay in the
+host's unsaved copy. `idOf` is the name check alone (cheap, for tabs); `sharedIdOf` is the
 full one and reads ignore files, so it runs off the FX thread.
 
 ## Language features
@@ -65,7 +74,8 @@ formatting stay off. `ui/CollabLanguage.Guest` is that `RemoteDocument`; `Collab
   guest by the same `CompletionMapper` as a local server's.
 - A target in another shared file opens the guest's copy there (`MainController.openAndGoto` hands made-up paths to
   the session); a library's source reaches a guest only when the host's server pointed it there, from dependency or
-  toolchain folders or ignored files of the project, never a secret or a link out (`CollabLanguage.Libraries`).
+  toolchain folders and with a source extension, never a project file outside a dependency folder (the share hides
+those), a credentials file, `~/.cache`, a secret or a link out (`CollabLanguage.Libraries`).
 - A file a guest opened is a background tab on the host, whose server sync normally waits to be shown:
   `LspCoordinator.syncShared` opens it at once.
 

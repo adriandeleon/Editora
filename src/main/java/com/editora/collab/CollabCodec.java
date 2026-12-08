@@ -128,7 +128,7 @@ public final class CollabCodec {
             case "edit" ->
                 new CollabMessage.Edit(doc, revision(o), id(o, "p"), readOp(o.get("op")), optionalSelection(o));
             case "presence" -> new CollabMessage.Presence(doc, revision(o), id(o, "p"), readSelection(o.get("sel")));
-            case "snapshot" -> new CollabMessage.Snapshot(doc, revision(o), text(o, "text", Integer.MAX_VALUE));
+            case "snapshot" -> new CollabMessage.Snapshot(doc, revision(o), snapshotText(o));
             case "resync" -> new CollabMessage.Resync(doc);
             case "gone" -> new CollabMessage.Gone(doc, id(o, "p"));
             case "rejoin" -> new CollabMessage.Rejoin(doc, revision(o));
@@ -417,6 +417,11 @@ public final class CollabCodec {
                     if (hasLoneSurrogate(part.textValue())) {
                         throw new MalformedMessageException("insert holds half of a surrogate pair");
                     }
+                    if (part.textValue().indexOf('\r') >= 0) {
+                        // The editor keeps lines with "\n" only and would drop it: the document would no longer
+                        // be the length the edit says, and every later edit would fail.
+                        throw new MalformedMessageException("insert holds a carriage return");
+                    }
                     b.insert(part.textValue());
                 } else if (part.isInt()) {
                     int n = part.intValue();
@@ -500,6 +505,15 @@ public final class CollabCodec {
             throw new MalformedMessageException(field + " is empty");
         }
         return s;
+    }
+
+    /** A snapshot's text: like an insert's, never with a carriage return (the editor would drop it). */
+    private static String snapshotText(JsonNode o) throws MalformedMessageException {
+        String t = text(o, "text", Integer.MAX_VALUE);
+        if (t.indexOf('\r') >= 0) {
+            throw new MalformedMessageException("snapshot holds a carriage return");
+        }
+        return t;
     }
 
     private static String text(JsonNode o, String field, int max) throws MalformedMessageException {

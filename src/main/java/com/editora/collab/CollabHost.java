@@ -90,6 +90,20 @@ public final class CollabHost {
         return new Integrated(revision, edit, sel);
     }
 
+    /**
+     * Starts again from a document of {@code length} characters, at a new revision with an empty log: the host's
+     * editor no longer holds what this host counted (it changed text an edit put in), so every guest must take a
+     * fresh snapshot. Any edit made on an older revision is then {@linkplain StaleRevisionException stale}.
+     */
+    public void restart(int length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("length " + length);
+        }
+        this.length = length;
+        revision++;
+        log.clear();
+    }
+
     /** Integrates an edit made in the host's own editor (always on the current revision). */
     public Integrated applyLocal(TextOp op, String self) {
         try {

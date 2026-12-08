@@ -28,6 +28,8 @@ public sealed interface SessionMessage {
     String REFUSED_CLOSED = "closed";
     String REFUSED_VIEWER = "viewer";
     String REFUSED_SAVE = "save";
+    /** A guest's save of a file that runs code on the host when saved (a build script, Editora's settings). */
+    String REFUSED_RUNS = "runs";
 
     /** Either way: the sender stopped this document's channel (closed its tab, or the host stopped sharing it). */
     record Part(String doc) implements SessionMessage {}

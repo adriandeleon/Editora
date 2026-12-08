@@ -11,6 +11,15 @@ public interface DocumentPort {
     /** The whole document now: the snapshot a joining guest starts from. */
     String text();
 
+    /**
+     * The document's length now, in UTF-16 units. The endpoints compare it with what each edit should leave, after
+     * every edit: an editor that changed what it was given (a text area that turns {@code \r\n} into {@code \n})
+     * is out of step and is resynced. Override it when {@link #text()} is costly.
+     */
+    default int length() {
+        return text().length();
+    }
+
     /** Applies an edit someone else made, already in this document's terms. Must not be reported back as local. */
     void applyRemote(TextOp op, String peer);
 

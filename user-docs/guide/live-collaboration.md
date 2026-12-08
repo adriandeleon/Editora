@@ -53,12 +53,21 @@ files from there. They never see:
   `node_modules`),
 - `.git`, `.env` and `.env.*` files, `.ssh` and `.gnupg` folders,
 - keys, credentials and encrypted files,
-- links, nor anything outside the project.
+- links, nor anything outside the project, under any spelling (another letter
+  case on macOS and Windows reaches the same file, and is checked as the file
+  on disk).
 
 A file a guest opens opens on your side as a background tab. Saving is yours:
 **Save** on a guest's tab asks you to save, with your settings (encoding, line
 endings, format on save), and the guest's tab shows when your copy has unsaved
 changes. Closing a file's tab on your side ends the guests' copies of that file.
+
+A guest cannot save a file that runs code on your computer when it is saved:
+build scripts and wrappers (`build.gradle`, `settings.gradle`, `pom.xml`,
+`package.json`, `Cargo.toml`, `build.rs`, `Makefile`, `*.sbt`…) and the files in
+`.editora/`, `.vscode/` and `.mvn/`. Editors can still change them; the edits
+stay in your unsaved copy, the status bar tells you who asked, and you check
+them and save yourself.
 
 ### Through an SSH host
 
@@ -87,7 +96,10 @@ go to definition, references, the outline, folding, semantic highlighting, inlay
 hints and the problems all come from the **host's** language server, as if the
 project were yours. What would change files the host has not shown you —
 rename, quick fixes, formatting — is not offered to guests. Go to definition
-into a library opens its source read-only.
+into a library opens its source read-only: only a source file in a
+dependency or toolchain folder (`node_modules`, `~/.m2`, `~/.gradle`,
+`~/.cargo`, `site-packages`…), never a file your share hides nor a credentials
+file such as `gradle.properties` or `settings.xml`.
 
 If your connection drops, Editora reconnects for two minutes and takes back
 every file you had open, with nothing lost.
@@ -136,4 +148,10 @@ Settings → Live Collab:
 - The session ends when the host leaves; there is no handing the host role over.
 - Only a project on the host's own computer can be shared, not one opened over
   SFTP.
-- Guests cannot run the host's builds, tests or terminals.
+- Guests cannot start the host's builds, tests, debug sessions or terminals.
+- Admitting an **editor** means trusting them with code that runs on your
+  machine, as you would someone who can push to your repository: they can
+  change any shared source file, and what they change runs when you build, test
+  or run it. Build and run settings files need your save (above), but check
+  what an editor changed before you run anything. Admit people you do not
+  trust that far as viewers.
