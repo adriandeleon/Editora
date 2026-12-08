@@ -339,13 +339,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Coverage keeps each package's files apart.** In a monorepo, two packages' `src/index.ts` (or any same-named files)
-  were merged into one file's coverage, and a root `index.js` in a report marked every `index.js`. A report's relative
-  paths now belong to the folder it was written for.
-- **Coverage stripes stay on their lines after a save.** Saving a file with inserted or deleted lines moved every
-  stripe below them back onto the report's old line numbers. They now stay where the lines went, faded at once.
-- **Maven's Run Tests with Coverage writes a report when a test fails.** A failing test stopped Maven before
-  `jacoco:report`, so the run you most wanted coverage for had none. Test Results still shows the failures.
+- **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
+  word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
+  another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
+  now allowed for that exact text only. Before, allowing `git --no-pager log` also allowed `git --no-pager push`, and
+  allowing one `python` script allowed any.
+- **AI Agent: a private key is hidden even when a result shows only part of it** (a line range of a `.pem` file, a long
+  command's cut output, a search hit), and secrets are hidden before a long result is cut, never after.
+- **AI Agent: the Editora Agent keeps one API key per provider.** Switching from DeepSeek to OpenRouter, LM Studio or a
+  Custom endpoint no longer sends the DeepSeek key there. The key you had is kept for the provider it was entered for
+  (by its shape, or the LM Studio or Custom provider you had selected; DeepSeek otherwise).
+- **AI Agent: one long turn that fills the model's context window is compacted** (its older tool results are dropped)
+  and goes on, and a turn that fails after its tools ran is kept in the chat, so the next prompt knows what changed.
+- **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
+  free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
+  unsaved files.
 
 - **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
   really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
@@ -419,6 +427,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prompt ignored typing; any press in the panel, or a move to another window, now closes it. A command wider than its
   card no longer wraps over the cards above and below; it is cut at the card's edge (the full command is in the
   tooltip and the opened card).
+
+- **Coverage keeps each package's files apart.** In a monorepo, two packages' `src/index.ts` (or any same-named files)
+  were merged into one file's coverage, and a root `index.js` in a report marked every `index.js`. A report's relative
+  paths now belong to the folder it was written for.
+- **Coverage stripes stay on their lines after a save.** Saving a file with inserted or deleted lines moved every
+  stripe below them back onto the report's old line numbers. They now stay where the lines went, faded at once.
+- **Maven's Run Tests with Coverage writes a report when a test fails.** A failing test stopped Maven before
+  `jacoco:report`, so the run you most wanted coverage for had none. Test Results still shows the failures.
 
 - **A Gradle build that fails to import no longer re-indexes the whole Java project.** Reload Project Configuration,
   and any build file changed by a pull or a branch switch, used to clean jdtls's workspace when a Gradle project

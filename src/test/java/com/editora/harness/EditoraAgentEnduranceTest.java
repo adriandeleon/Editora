@@ -141,6 +141,77 @@ class EditoraAgentEnduranceTest {
         }
     }
 
+    private static final FakeModelServer.Reply WINDOW_FULL = FakeModelServer.Reply.error(
+            400, "{\"error\":{\"message\":\"This model's maximum context length is 65536 tokens\"}}");
+
+    /** Six files of 2,000 characters each, and replies that read them one by one. */
+    private void readSixFiles(FakeModelServer server) throws Exception {
+        for (int i = 1; i <= 6; i++) {
+            Files.writeString(dir.resolve("F" + i + ".txt"), ("file " + i + " line\n").repeat(150));
+            server.reply(FakeModelServer.Reply.sse(
+                    FakeModelServer.toolCall("c" + i, "read_file", "{\"path\":\"F" + i + ".txt\"}")));
+        }
+    }
+
+    private static List<String> toolResults(JsonNode request) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode msg : messages(request)) {
+            if (msg.path("role").asText().equals("tool")) {
+                out.add(msg.path("content").asText());
+            }
+        }
+        return out;
+    }
+
+    @Test
+    void aWindowFilledByOneLongTurnStubsTheTurnsOlderResultsAndGoesOn() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            readSixFiles(server);
+            server.reply(WINDOW_FULL).reply(ok("Read them all."));
+            AcpClient client = start(server);
+            try {
+                String sid = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertEquals("end_turn", client.prompt(sid, "Read the files").get(30, TimeUnit.SECONDS));
+                assertEquals(8, server.requests.size());
+                List<String> resent = toolResults(server.requests.get(7));
+                assertEquals(6, resent.size(), resent.toString());
+                for (int i = 0; i < 2; i++) {
+                    assertTrue(resent.get(i).startsWith(Compaction.STUB_PREFIX), "older result stubbed: " + resent);
+                }
+                for (int i = 2; i < 6; i++) {
+                    assertTrue(resent.get(i).contains("file " + (i + 1) + " line"), "the last results stay whole");
+                }
+                assertTrue(host.text(AcpJson.UpdateKind.AGENT_MESSAGE).endsWith("Read them all."));
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
+    @Test
+    void aTurnThatFailsAfterItsToolsRanIsKeptForTheNextPrompt() throws Exception {
+        try (FakeModelServer server = new FakeModelServer()) {
+            readSixFiles(server);
+            server.reply(WINDOW_FULL).reply(WINDOW_FULL).reply(WINDOW_FULL).reply(ok("Fine."));
+            AcpClient client = start(server);
+            try {
+                String sid = client.newSession(dir).get(30, TimeUnit.SECONDS).sessionId();
+                assertThrows(
+                        ExecutionException.class,
+                        () -> client.prompt(sid, "Read the files").get(30, TimeUnit.SECONDS));
+                client.prompt(sid, "What did you read?").get(30, TimeUnit.SECONDS);
+                JsonNode next = server.requests.get(server.requests.size() - 1);
+                String all = messages(next).toString();
+                assertTrue(all.contains("Read the files"), "the failed turn's prompt is kept: " + all);
+                assertEquals(6, toolResults(next).size(), "and its tool calls: " + all);
+                assertTrue(all.contains("This turn ended with an error"), all);
+                assertEquals("What did you read?", last(next).path("content").asText());
+            } finally {
+                client.dispose();
+            }
+        }
+    }
+
     @Test
     void aReplyCutAtTheLengthLimitGoesOn() throws Exception {
         try (FakeModelServer server = new FakeModelServer()) {

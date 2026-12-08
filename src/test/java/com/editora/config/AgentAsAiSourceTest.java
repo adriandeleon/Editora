@@ -48,6 +48,18 @@ class AgentAsAiSourceTest {
     }
 
     @Test
+    void anotherAgentProviderIsNeverGivenThisOnesKey() {
+        Settings s = withAgent();
+        for (String other : java.util.List.of("openrouter", "lmstudio", "custom")) {
+            s.setAgentProvider(other);
+            assertEquals("", s.getAgentApiKey(), other);
+            assertEquals("", s.getApiKeyFor(AiProvider.AGENT), "AI Actions through the agent, on " + other);
+        }
+        s.setAgentProvider("deepseek");
+        assertEquals("ds-FAKE", s.getAgentApiKey());
+    }
+
+    @Test
     void anExplanationNamesTheEditoraAgent() {
         assertTrue(
                 AiProvenanceProbe.provenance(AiProvider.AGENT, "deepseek-chat").contains("Editora Agent"));

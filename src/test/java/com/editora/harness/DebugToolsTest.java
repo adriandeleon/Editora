@@ -162,7 +162,18 @@ class DebugToolsTest {
         call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5,\"breakpoints\":\"Foo.java:12\"}");
         ToolRegistry.Outcome out = call("evaluate", "{\"expression\":\"total * 2\"}");
         assertEquals("total * 2 = 42", out.text());
-        assertTrue(asked.stream().anyMatch(a -> a.startsWith("evaluate | Evaluate in the debugger: total * 2")));
+        assertTrue(
+                asked.stream().anyMatch(a -> a.startsWith("evaluate=total * 2 | Evaluate in the debugger: total * 2")));
+    }
+
+    @Test
+    void allowingOneExpressionForTheChatDoesNotAllowAnother() {
+        call("debug_test", "{\"path\":\"FooTest.java\",\"line\":5,\"breakpoints\":\"Foo.java:12\"}");
+        call("evaluate", "{\"expression\":\"total\"}");
+        call("evaluate", "{\"expression\":\"System.exit(0)\"}");
+        assertTrue(asked.contains("evaluate=total | Evaluate in the debugger: total"), asked.toString());
+        assertTrue(
+                asked.contains("evaluate=System.exit(0) | Evaluate in the debugger: System.exit(0)"), asked.toString());
     }
 
     @Test
