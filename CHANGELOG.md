@@ -444,6 +444,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - The status bar says "Spring Boot", not the server's jar name.
   - **Settings → LSP** names Spring Boot, and its card says what the server does and that it needs Java 21 or later.
 
+- **Add Starters reads the Spring Boot version the build inherits.** A Maven module, a Gradle subproject, a plugin
+  applied without a version or a version catalog got the starters of Initializr's newest Spring Boot, and could write
+  Spring Boot 4-only starters into a Spring Boot 3 build. The version now comes from the parent poms, the root build,
+  `settings.gradle`, `gradle/libs.versions.toml` or `gradle.properties`, and when nothing names it you are asked.
+- **Add Starters on a Spring Boot version Initializr does not serve** (any Spring Boot 3 project on start.spring.io)
+  shows a card that says which versions it serves and what to do, instead of Initializr's message cut off in the
+  status line.
+- **A Gradle import error no longer re-indexes the whole project on every Reload.** Only a Maven model failure cleans
+  the Java workspace; a failed Gradle synchronization, a plugin that does not resolve or a build script that does not
+  compile restarts the server with its index kept.
+
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
   a second window, and closing that floated it straight back out. The button now docks it, and the redock from the

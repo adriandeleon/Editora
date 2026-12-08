@@ -75,8 +75,14 @@ IntelliJ IDEA's *Edit Starters*:
    version, read from the build: the `spring-boot-starter-parent` or
    `spring-boot-dependencies` version in a pom, or the
    `org.springframework.boot` plugin's version in a Gradle build. When the
-   build does not say (a company parent pom), it uses the version Initializr
-   suggests and the form says so.
+   build file does not name it, the version comes from what the build
+   inherits: a module's parent poms (and their properties), or a Gradle
+   subproject's root build, `settings.gradle`'s `pluginManagement`, the
+   version catalog (`gradle/libs.versions.toml`) or `gradle.properties`. The
+   form names the file it was read from. When nothing names it (a company
+   parent pom from a repository), Editora asks you for the version rather
+   than use Initializr's newest one, whose starters may not exist in your
+   build's Spring Boot.
 3. The list is searchable as in New Spring Boot Project. Starters the build
    has already are ticked and marked *in the build*. Tick the ones to add
    and choose **Review Changes**.
@@ -93,8 +99,11 @@ IntelliJ IDEA's *Edit Starters*:
    nothing is added.
 
 Initializr only knows the Spring Boot versions it offers new projects (4.0
-and later on start.spring.io, at the time of writing). For an older project
-it says so, and the command shows its message.
+and later on start.spring.io, at the time of writing). For an older project,
+such as a Spring Boot 3 one, a card says which versions that Initializr
+serves and what you can do: add the starters by hand, move the build to a
+version it serves, or use an Initializr that still serves yours (**Spring
+Boot: Set Initializr URL…**).
 
 ### Your company's own Initializr
 

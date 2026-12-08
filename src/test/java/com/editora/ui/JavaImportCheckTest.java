@@ -128,4 +128,26 @@ class JavaImportCheckTest {
         assertTrue(JavaImportCheck.cleanReimports("Failed to read artifact descriptor for g:a:pom:1"));
         assertFalse(JavaImportCheck.cleanReimports(null), "no startup error");
     }
+
+    /**
+     * Release review RUN-6: every other Gradle startup error restarts too (Buildship's synchronization, a plugin that
+     * does not resolve, a script that does not compile), and so does an error the check does not know; only m2e's
+     * model failures clean the workspace.
+     */
+    @Test
+    void anyGradleOrUnknownStartupErrorRestartsWithTheIndexKept() {
+        assertFalse(JavaImportCheck.cleanReimports("Synchronize Gradle projects workspace failed"));
+        assertFalse(JavaImportCheck.cleanReimports(
+                "Plugin [id: 'org.springframework.boot', version: '3.5.3'] was not found in any of the following"
+                        + " sources"));
+        assertFalse(JavaImportCheck.cleanReimports(
+                "Could not compile build file '/work/app/build.gradle'. startup failed: unexpected token"));
+        assertFalse(JavaImportCheck.cleanReimports("Could not run phased build action using connection to Gradle"));
+        assertFalse(JavaImportCheck.cleanReimports("Initialization failed: java.lang.NullPointerException"));
+        assertTrue(JavaImportCheck.cleanReimports(
+                "Non-resolvable parent POM for com.example:app:1.0: Could not find artifact"));
+        assertTrue(
+                JavaImportCheck.cleanReimports("Could not resolve dependencies for project com.example:app:jar:1.0"));
+        assertTrue(JavaImportCheck.cleanReimports("Project build error: 'dependencies.dependency.version' is missing"));
+    }
 }

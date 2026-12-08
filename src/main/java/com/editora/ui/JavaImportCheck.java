@@ -69,19 +69,32 @@ final class JavaImportCheck {
                         && modelError(e.getKey(), e.getValue()) != null);
     }
 
-    /** Buildship's "Failed to configure project X": a Gradle project's configurator threw. */
-    private static final Pattern GRADLE_CONFIGURE_FAILED = Pattern.compile("\\bFailed to configure project\\b");
+    /** A Gradle import's error: Buildship's "Failed to configure project X", its synchronization, Gradle's own. */
+    private static final Pattern GRADLE_ERROR =
+            Pattern.compile("(?i)\\bFailed to configure project\\b|\\bgradle\\b|\\bbuildship\\b|\\bsynchroni[sz]e\\b");
+
+    /**
+     * m2e's error for a Maven model it could not build: an artifact descriptor, a parent pom or dependencies that
+     * do not resolve, a build plan it could not work out, or one that names the pom or Maven itself.
+     */
+    private static final Pattern MAVEN_MODEL_ERROR = Pattern.compile("(?i)artifact descriptor|non-resolvable"
+            + "|could not resolve dependencies|failed to collect dependencies|project build error"
+            + "|could not calculate build plan|could not transfer artifact|failure to find|\\bpom\\.xml\\b"
+            + "|\\bm2e\\b|\\bmaven\\b");
 
     /**
      * Whether a cleaned workspace is what imports {@code startupError}'s project again, rather than a plain restart.
-     * It is for a Maven import that threw: m2e stored the project without a Java nature, and a restart reused it
-     * (fourteenth check CJ7). Buildship's "Failed to configure project" is not that: a restart synchronizes a Gradle
-     * build whose files changed, and the error is often one nested build's (a sample's), so a clean only threw away
-     * the whole repository's index — minutes of re-indexing on every Reload and every build file a pull touched.
+     * It is only for a Maven import that threw on its model: m2e stored the project without a Java nature, and a
+     * restart reused it (fourteenth check CJ7). Every other error gets a plain restart: a Gradle build's (Buildship's
+     * "Failed to configure project", a failed synchronization, a plugin that does not resolve, a script that does not
+     * compile) synchronizes again on a restart, and the error is often one nested build's (a sample's), so a clean
+     * only threw away the whole repository's index — minutes of re-indexing on every Reload and every build file a
+     * pull touched. An error this does not know is restarted too: a restart is cheap, a clean is not.
      */
     static boolean cleanReimports(@Nullable String startupError) {
         return startupError != null
-                && !GRADLE_CONFIGURE_FAILED.matcher(startupError).find();
+                && !GRADLE_ERROR.matcher(startupError).find()
+                && MAVEN_MODEL_ERROR.matcher(startupError).find();
     }
 
     /** As above for {@code diagnostics} of {@code file}, when it is a pom.xml: its folder and the error's line. */
