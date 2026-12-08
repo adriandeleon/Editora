@@ -1,0 +1,242 @@
+# ADE window: visual design
+
+Status: design for M3 (the ADE window) and M4 (its side panes). No code yet.
+
+The mockups are on the design canvas **[Editora ADE: window design](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP)**.
+It has 13 screens in Editora Light and Editora Dark. Each screen has a sticky note with a numbered legend for
+its pins. The canvas uses the Caret & Ink tokens of the Editora UI Kit, Inter, and JetBrains Mono. Every chord
+on it is the CUA keymap's. The app shows the active keymap's chord there (KBD-13).
+
+## Screens
+
+| # | Artboard | What it shows |
+|---|---|---|
+| 1 | [Main](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Main) | 5 sessions in 3 projects. One is working: pinned task list, tool cards, the thinking row, Stop. |
+| 2 | [Permission](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Permission) | A session waiting on a permission card. It also shows the waiting count, the amber echo, and the sidebar row. |
+| 3 | [WrapUp](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-WrapUp) | End of turn: task list done, turn summary, the wrap-up card with one question. |
+| 4a | [PaneDiff](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneDiff) | Diff of the worktree against its base. Each hunk has Keep and Undo. It also shows review comments and the line that opens in the IDE. |
+| 4b | [PaneTerminal](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneTerminal) | Terminal in the session's worktree, with tabs and Open in IDE terminal. |
+| 4c | [PaneFiles](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneFiles) | Worktree tree with Git letters and a read-only viewer. Open in IDE is the way out. |
+| 4d | [PaneProblems](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneProblems) | Diagnostics, filtered by default to the files this session touched. Each has Fix with agent. |
+| 4e | [PaneRunTest](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PaneRunTest) | The last run, test tree with failures first, and the failure with Ask agent to fix. |
+| 4f | [PanePR](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-PanePR) | PR with CI checks (Forge layer, ChecksPoll), a failed shard, Ask agent to fix, and Re-run failed. |
+| 5 | [NewSession](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-NewSession) | New session dialog. Fields: project, worktree switch with base branch and branch name, agent, model, approval mode, first prompt. |
+| 6 | [Empty](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Empty) | First run: the ways in with their chords, recent projects (1–9), and the agents found on this machine. |
+| 7 | [Split](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-Split) | Two sessions side by side. One is working and one is waiting on its card. |
+| 8 | [SideBySide](https://claude.ai/artifact/7yDZssLXcbLtrgmBXHhCaP#artboard-SideBySide) | ADE and IDE windows side by side. Clicking a diff line opens the IDE at `FindBar.java:142`. |
+
+The dark versions are on the canvas's Dark page, at the same places.
+
+## Layout
+
+The window has three columns: the sessions sidebar (260 px), the transcript (fluid, 640 px minimum), and one
+side pane (420–560 px) next to a stripe of 8 pane buttons. The header bar carries the menu (WIN-03), the
+session's title, the waiting count, and Show IDE window. The status bar's left side is the echo area (WIN-16).
+
+### Status of a session
+
+| State | Glyph | Colour | Why |
+|---|---|---|---|
+| Working | ring spinner | accent (teal) | It is activity, not a judgement. |
+| Waiting on you | `!` in a circle | amber | Amber means "not durable yet" (ICON-18). Nothing is applied until you answer. |
+| Done | ✓ | muted grey | Green means only "verified" (ICON-18). A finished turn is not proof of anything. |
+| Failed | ⊗ | danger (red) | An error. |
+
+**This changes the plan:** the plan doc says blue for done and green for ready. Blue is diff-modified in
+the kit, and ICON-18 forbids green as decoration. Each state also has its own shape, so colour is never the
+only signal (ACC-05). A bold title means the session is unread.
+
+## Reusing the IDE agent cells
+
+These cells are reused as they are: user turn, agent message, `AgentStepGroup`, `AgentToolCard`,
+`AgentThoughtBlock`, `AgentDiffView` rows, `AgentTurnSummary`, and the composer pickers. Each takes plain data
+and callbacks.
+
+Things that must change before the ADE can host them:
+
+1. **CSS scope.** Every agent rule is `.agent-panel .X` (`app.css` about lines 5930–6263). The ADE transcript
+   root gets the `agent-panel` style class too. That is the smallest change, and rules stay in one place.
+2. **Statics.** These are read from other classes and must become per-session values passed in:
+   - `AgentPermissionCard` reads `AgentCoordinator.PERMISSION_GRACE_NANOS`.
+   - `AgentSessionsSidebar` reads `AgentCoordinator.displayLabel`.
+   - `AgentPanel` reads `AgentCoordinator.compactCount`.
+   - `AgentThoughtBlock` reads `AgentPanel.MAX_ENTRY_CHARS`.
+3. **`AgentActivity`** is a static map keyed by project root, so two sessions on one folder overwrite each
+   other's state. Key it by session id.
+4. **Transcript component.** `toolCall`, `askPermission`, `appendTurnSummary`, `appendUserPrompt`,
+   `appendError` and `messageEntry` live only in `AgentPanel`. Move them into one `Transcript` that both the
+   IDE panel and the ADE build.
+
+Cells that change:
+
+| Cell | Change |
+|---|---|
+| `AgentPermissionCard` | The buttons have fixed labels by option kind (Allow once / Always for this session / Deny). The agent's own `option.name()` becomes the tooltip. Each button shows a chord chip from the keymap. A new outcome says where the request was answered ("Allowed in the IDE window"). The card is amber until it is answered. |
+| Plan entries (☐ ◐ ☑) | They become a card with "N of M", a progress bar and a collapse toggle. It is pinned while working and folds to one line when done. |
+| `AgentSessionsSidebar` | Rows are grouped by project folder. Each row has a status glyph (above), bold when unread, branch · age, diff stats and a pin. Archive replaces Delete (Undo in the echo area, CONF-07). It also gets a filter box (FIND-03). |
+| Wrap-up card (new) | A recap of two or three sentences, pills for what was verified (green only for a check that passed), and at most one question with one or two buttons. The first button is the default. |
+| Diff hunk header (new) | A hunk header with Keep and Undo, plus a Kept fold. The diff pane uses it, and the IDE's agent diff can too. |
+
+## Keyboard
+
+The checks used all 9 keymaps in `src/main/resources/com/editora/keymaps`. Modifiers were normalised before
+comparing, and multi-chord prefixes count as taken. `KeyDispatcher` tells AltGr apart from Ctrl+Alt, so
+Ctrl+Alt chords are safe on Windows layouts that type with AltGr. On macOS, Ctrl+Alt becomes ⌘⌥ (`M-Cmd-…`).
+
+### New chords
+
+| Command | CUA, IntelliJ, VS Code, Sublime | macOS | Emacs | Action |
+|---|---|---|---|---|
+| `window.openAde` (IDE) / `ade.showIde` (ADE) | Ctrl+Alt+A | ⌘⌥A | `C-x 5 a` | Flip between the two windows |
+| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 | ⌘⌥1 … 8 | `C-M-1` … `C-M-8` | Show or hide a side pane: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR (TABS-13) |
+| `ade.openInIde` | Ctrl+Alt+I | ⌘⌥I | `C-x 5 i` | Open the focused line or hunk in the IDE |
+| `ade.nextWaiting` | Ctrl+Alt+W | ⌘⌥W | `C-M-w` | Go to the next session waiting on you |
+| `agent.permission.allow` | Ctrl+Alt+Y | ⌘⌥Y | `C-M-y` | Allow once (in the IDE too) |
+| `agent.permission.allowAlways` | Ctrl+Alt+Shift+Y | ⌘⌥⇧Y | `C-M-S-y` | Always for this session |
+| `agent.permission.reject` | Ctrl+Alt+X | ⌘⌥X | `C-M-x` | Deny |
+| `ade.wrapUp.primary` | Ctrl+Alt+G | ⌘⌥G | `C-M-g` | The wrap-up card's first button |
+| `ade.toggleUnread` | Ctrl+Alt+U | ⌘⌥U | `C-M-u` | Mark read / unread |
+| `ade.togglePin` | Ctrl+Alt+Shift+P | ⌘⌥⇧P | `C-M-S-p` | Pin / unpin |
+| `ade.toggleSplit` | Ctrl+Alt+\\ | ⌘⌥\\ | `C-M-\` | Open or close the split view |
+| `ade.archiveSession` | Ctrl+Alt+Shift+A | ⌘⌥⇧A | `C-M-S-a` | Archive (undoable) |
+
+Emacs differs in two rows because `C-M-a` is `nav.beginningOfDefun` and `C-M-i` is `edit.completion` there.
+`C-x 5` is the Emacs prefix for frames, next to `C-x 5 2` (`window.new`). The Emacs keymap needs no M-1…M-0
+pane chords, because the IDE panels already use them (TABS-13 allows that).
+
+### Existing chords the ADE reuses
+
+| Command | Chord (CUA) | In the ADE |
+|---|---|---|
+| `agent.newSession` | Ctrl+Shift+U | New session dialog. The plan's Ctrl+N is dropped: it is `file.new` (CUA), Go to Symbol (IntelliJ) and `nav.lineDown` (Emacs). |
+| `agent.focusChat` | Ctrl+Shift+J | Focus the composer |
+| `agent.toggleChats` | Ctrl+Shift+. | Show or hide the sessions sidebar |
+| `agent.previousChat` / `agent.nextChat` | Ctrl+Shift+[ / ] (Sublime Ctrl+Alt+Shift+[ / ]) | Previous / next session |
+| `window.other` / `window.otherReverse` | Alt+PgDn / Alt+PgUp (Emacs `C-x o` / `C-x O`) | Next / previous region, split sides included (ACC-06) |
+| `palette.show` | Ctrl+Shift+P (IntelliJ Ctrl+Shift+A, Emacs `M-x`) | Command Palette (PAL-01) |
+| `tool.terminal`, `tool.problems` | Ctrl+\` and the keymap's own | The ADE's Terminal and Problems panes |
+| `view.settings`, `find.show`, `app.quit`, `edit.cancel` | as bound | Settings, find bar, Quit, cancel |
+
+These commands exist with no default chord. The ADE gives none to `diff.nextChange` / `diff.previousChange`
+(the diff pane has fixed keys, below), `agent.stop` (Esc in the composer), or `agent.selectClient` /
+`selectModel` / `selectMode` (slash commands, below).
+
+### Fixed keys inside a focused list or pane
+
+These keys are not chords, so the pane may print them as hints (KBD-13).
+
+- **Sessions list:** Enter opens, F2 renames, Delete archives (Undo in the echo area), Shift+F10 or the Menu key
+  opens the row menu (MENU-09), and typing goes to the filter box.
+- **Diff pane:** K keeps the hunk, U undoes it, Alt+↓ / Alt+↑ move to the next / previous hunk, Enter opens the
+  line in the IDE.
+- **Composer:** Enter sends, Shift+Enter adds a new line, Esc stops, ↑ / ↓ walk the prompt history, @ adds
+  context, Ctrl+V pastes attachments. `/model`, `/mode` and `/agent` open those pickers.
+- **New session dialog:** Enter starts, Esc cancels, Space flips the worktree switch (KBD-18).
+- **Empty state:** 1–9 open a recent project (WELC-08).
+- **Everywhere:** Ctrl+F opens the find bar over a transcript, terminal or viewer (FIND-01). Ctrl+= / Ctrl+- /
+  Ctrl+0 zoom the content.
+
+## Pauta 6.2.0 rules the window must meet
+
+The rule texts are in `src/test/resources/pauta-rules.json`. These rules shape this window. The usual rules
+for every Editora change still hold too.
+
+- **Same on every OS:** OS-01, OS-04. The ADE, its panes and its chords exist on all three, with the same
+  defaults.
+- **Speed:**
+  - PERF-01/02: the FX thread is for the scene only.
+  - PERF-03: a generation guard on every session's async results.
+  - PERF-06/07: streamed transcript text and terminal output arrive in batches at least 16 ms apart.
+  - PERF-08: the transcript and sidebar are virtualised.
+  - PERF-11: bounded transcripts and logs.
+  - PERF-13: a closed ADE window releases its listeners and timers.
+  - PERF-14/15: only the sidebar and the selected session are built before the first frame. Panes build on
+    first open.
+  - PERF-23: the sidebar filter and Problems filters are debounced.
+- **Keyboard:**
+  - KBD-01/03/04: every action is a command with a catalog title and description, and is grayed with a reason
+    when it can't run.
+  - KBD-05: palette chords.
+  - KBD-07: pickers are in-scene overlays.
+  - KBD-13: chords on labels come from the keymap.
+  - KBD-15/16: Tab and the focus ring.
+  - KBD-18: real switches.
+  - KBD-21: the `.mac` keymaps bind the same commands.
+- **Accessibility:**
+  - ACC-01/02: names and roles on the drawn rows and cards.
+  - ACC-05: status shapes.
+  - ACC-06: region cycling.
+  - ACC-08: the selected picker row is announced.
+- **Window shell:**
+  - WIN-01: status bar on.
+  - WIN-03: menu in the header bar.
+  - WIN-08: size, position and open sessions are restored from `ade-state.json`.
+  - WIN-11: Cancel left of the action.
+  - WIN-12: UI zoom.
+  - WIN-13/14: one Quit.
+  - WIN-16: echo area, amber for waiting, red for errors.
+- **Colour and type:**
+  - ICON-01: Inter by scene stylesheet.
+  - ICON-07/08: state tokens only, no fixed colours.
+  - ICON-09/10/11: contrast.
+  - ICON-12: one focus ring.
+  - ICON-15/16: light, dark, and follow the system.
+  - ICON-18: state colours never decorate.
+- **Toolbars and panes:**
+  - TBAR-01/03: icon buttons get a tooltip and an accessible name with the chord.
+  - TBAR-02: stripe buttons stay out of Tab.
+  - TBAR-08: every stripe and header action is also in the menus and the palette.
+  - TBAR-12: stripe names.
+  - TABS-13: `tool.<id>` for every pane.
+  - TABS-15: pane state restored.
+  - TABS-19: closing the focused pane returns focus to the transcript.
+  - TABS-22: a stripe spinner while a pane has work under way.
+- **Menus:**
+  - MENU-01/02/15/16: the in-window bar's rows are commands with their chord.
+  - MENU-05/07/08/09: right-click menus on rows, hunks and tool cards, closed by a press outside or Esc, opened
+    by Shift+F10.
+  - MENU-12: Archive and Undo all are styled as danger.
+  - MENU-17: the menu bar is reachable from the keyboard.
+- **Notifications:**
+  - TRAY-09/10: one notifier, only when the ADE is not in front. Each kind (waiting, done, failed) has its own
+    switch.
+  - TRAY-11: the sidebar always shows the state too.
+  - TRAY-12: the waiting count on the dock badge.
+- **Settings and state files:**
+  - SET-04/05/06: the "Start with" setting applies live, reaches the IDE window, and has a palette command.
+  - SET-09/11/22: `ade-state.json` has a schema version, is clamped on read, and is written atomically.
+- **Command line:**
+  - CLI-01: `--ade` and `--ade --project X` are in `--help`.
+  - CLI-07: a second launch hands them to the running instance.
+  - CLI-12: an unknown option stops the launch.
+- **Translation:**
+  - INTL-04: the layout holds at 1024 px in German. The pane closes first, then the sidebar collapses.
+  - INTL-07/08: every string comes from the catalog.
+  - INTL-13: modifier names are never translated.
+- **Palette and pickers:**
+  - PAL-01/02: one palette per window, listing every command.
+  - QOPEN-01/02/07/10: project, branch, agent and model use the one picker, which cancels with the keymap's
+    cancel chord and has a placeholder when empty.
+- **Empty state:** WELC-02/04/08. The first-run screen replaces a Welcome page.
+- **Destructive actions:**
+  - CONF-01/07: Archive, Undo hunk and Undo all can be taken back, so they offer Undo instead of asking.
+  - CONF-02/03/13/14: deleting a worktree with unmerged commits asks, names the branch, and uses a red "Delete
+    worktree" button that is not the default.
+- **Find:**
+  - FIND-01/02/06/07/16: a find bar in the transcript, terminal and viewer.
+  - FIND-03: a filter box over the sessions list.
+
+## Open questions
+
+1. **One end-of-turn box, or a pinned task list plus a wrap-up card?** The UX comparison
+   (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggests one box at the end of the transcript, as Claude Code
+   does: a live plan while working, and the recap and buttons at the end. This design keeps the two cells,
+   because the task list stays in view while the transcript scrolls. Either fits the same data.
+2. **Group the sidebar by project or by state?** This design groups by project folder. Waiting sessions come
+   first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The comparison suggests a
+   "Needs you" group on top, then Working, Ready to merge, and Done.
+3. **Permission scope.** The card offers the agent's options (once, this session, deny). The comparison
+   suggests also offering Always and a command-prefix rule. That needs agent support beyond ACP's option kinds.
+4. **⌘⌥W on macOS** is "Close all windows" in many Mac apps. Editora binds nothing there today. If that matters,
+   the `.mac` keymaps can use another chord for `ade.nextWaiting` (KBD-21 allows that).
+5. **Status colours** differ from the plan doc (see Status of a session). Confirm before M3.
