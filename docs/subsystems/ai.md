@@ -219,6 +219,29 @@ wins (`settlePermission`), and the other views show it answered (`AgentPermissio
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
 
+## The session catalog
+
+`com.editora.session.SessionCatalog` (pure, ADE milestone M1c) keeps every chat in
+`<configDir>/sessions/index.json`, one `SessionRecord` each: its own id (also the name of its transcript file
+`sessions/<id>.jsonl`, reserved by `transcriptFile(id)` and deleted with the chat; nothing writes it yet), agent,
+agent session id, project folder, worktree folder/branch/base, title, `Status` (`IDLE`, `WORKING`, `NEEDS_YOU`,
+`DONE`, `FAILED`), model, mode, pinned, archived, unread, created/updated (epoch ms), last recap and pull request.
+There is no cap; an archived chat stays until it is deleted. It offers `list` (newest first), `find`,
+`findByAcpSessionId`, `observe`, `add`, `update`, `rename`, `archive` and `delete`; every change rewrites the whole
+index with `AtomicFileWrite`, so a failed write leaves the previous index on disk (the change stays in memory, the
+failure goes to the `saveFailures` consumer). A chat stored as `WORKING` is read back as `IDLE`. An index that does
+not parse is moved aside to `index.json.corrupt-<ms>` before anything writes; one from a newer build is copied to
+`index.json.v<n>.bak` and read as far as this build understands it. The JSON is read field by field
+(`SessionCatalogJson`), so one bad entry is skipped, not the file.
+
+`importLegacy` (run by `SessionCatalog.open`) brings in the old `agent-sessions.json` once (`LegacySessionImport`):
+schema 1 and 2, and a bare array; seconds become milliseconds; a schema 1 entry with no agent is Claude Code's. An
+imported chat's id is derived from its agent session id, and one whose agent session id is already in the catalog is
+skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
+runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
+old file is never changed, for a downgrade. The Chats column below still reads `AgentSessionHistory`; moving it to the
+catalog waits for `AgentSession` (M1b). Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists
