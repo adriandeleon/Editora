@@ -75,6 +75,7 @@ import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
 import com.editora.plugin.RetiredPlugins;
 import com.editora.process.BlockingTasks;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.recovery.RecoveryService;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
@@ -249,6 +250,17 @@ public class WindowManager {
 
     SettingsSync settingsSync() {
         return settingsSync;
+    }
+
+    /**
+     * The services of each project folder, shared by the window on it and the ADE's agent sessions there (ADE
+     * M2). Building it costs nothing: a set is built on the first lease.
+     */
+    private final ProjectServicesRegistry projectServices = new ProjectServicesRegistry();
+
+    /** The app's {@link ProjectServicesRegistry}. */
+    public ProjectServicesRegistry projectServices() {
+        return projectServices;
     }
 
     /**

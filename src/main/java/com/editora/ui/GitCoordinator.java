@@ -60,8 +60,10 @@ import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.StashParser;
 import com.editora.perf.OffFx;
+import com.editora.process.CommandLog;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.project.ProjectServices;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -236,7 +238,26 @@ final class GitCoordinator {
 
     private final CoordinatorHost host;
     private final WindowOps ops;
-    private final GitService service = new GitService();
+    /**
+     * The window's own service: built with the window, before it knows its project. It stays the service of a
+     * window with no project (or a remote one), and Settings probes the git version on it.
+     */
+    private final GitService ownService = new GitService();
+
+    /**
+     * The service the window's Git features use: {@link #ownService}, or the project folder's shared one once
+     * {@link #adoptProjectServices} ran (ADE M2: one {@code GitService} per folder, whoever holds it).
+     */
+    private GitService service = ownService;
+
+    /** The project folder's services this window borrows {@link #service} from; null: it uses its own. */
+    private @Nullable ProjectServices projectServices;
+
+    /** Where this window shows the Git commands it runs (its Output "Git" tab); see {@link #setCommandLog}. */
+    private CommandLog consoleLog = CommandLog.none();
+
+    /** Removes {@link #consoleLog} from the shared service's multicast; null while the service is the own one. */
+    private @Nullable Runnable consoleUnsubscribe;
 
     /** The blame column, its options and revision tabs; see {@link GitBlameCoordinator}. */
     private final GitBlameCoordinator blame;
@@ -328,6 +349,51 @@ final class GitCoordinator {
     /** The off-thread Git CLI facade (operations in {@code MainController} run their commands through it). */
     GitService service() {
         return service;
+    }
+
+    /**
+     * Switches this window to the Git service of its project folder, shared with every other holder of the
+     * folder's services (the ADE's agent sessions). Called once the window knows its project, before
+     * {@code startup}: the blame options carry over, and the console log moves to the shared service's multicast.
+     * The own service is kept (Settings probes on it) and is stopped with the window.
+     */
+    void adoptProjectServices(ProjectServices services) {
+        GitService shared = services.git();
+        if (shared == service) {
+            return;
+        }
+        Runnable unsubscribe = consoleUnsubscribe;
+        if (unsubscribe != null) {
+            unsubscribe.run();
+        }
+        shared.setBlameOptions(service.blameOptions());
+        service.invalidateRefreshes(); // a refresh still queued on the old service posts nothing
+        projectServices = services;
+        service = shared;
+        consoleUnsubscribe = services.subscribeGitLog(consoleLog);
+        ownService.setCommandLog(CommandLog.none());
+    }
+
+    /** The project folder's services this window borrows Git from, or null when it uses its own (tests). */
+    @Nullable
+    ProjectServices projectServices() {
+        return projectServices;
+    }
+
+    /**
+     * Where the Git commands this window runs are shown. On a shared service the log joins the folder's
+     * multicast, so the window never replaces another holder's sink.
+     */
+    void setCommandLog(CommandLog log) {
+        consoleLog = log;
+        Runnable unsubscribe = consoleUnsubscribe;
+        ProjectServices shared = projectServices;
+        if (shared != null && unsubscribe != null) {
+            unsubscribe.run();
+            consoleUnsubscribe = shared.subscribeGitLog(log);
+        } else {
+            ownService.setCommandLog(log);
+        }
     }
 
     /** The window surfaces shared with {@link GitBranchCoordinator}, which is built from this engine. */
@@ -869,7 +935,18 @@ final class GitCoordinator {
         if (treeRefresh != null) {
             treeRefresh.stop();
         }
-        service.shutdown();
+        Runnable unsubscribe = consoleUnsubscribe;
+        consoleUnsubscribe = null;
+        if (unsubscribe != null) {
+            unsubscribe.run();
+        }
+        if (service != ownService) {
+            // The folder's service outlives this window (an agent session may hold it): only drop what this
+            // window asked for. The registry stops it once the last holder is gone.
+            service.invalidateRefreshes();
+            service.cancelHistoryRead();
+        }
+        ownService.shutdown();
     }
 
     // --- Inline blame annotations (IntelliJ-style gutter column): see GitBlameCoordinator -----------

@@ -384,6 +384,11 @@ final class FxWindowFixture implements AutoCloseable {
                     }
                 }
                 try {
+                    windowManager.projectServices().closeAll(); // folder services a test leased past its windows
+                } catch (RuntimeException e) {
+                    cleanupFailure = combineRuntime(cleanupFailure, e);
+                }
+                try {
                     FxTestSupport.<PluginManager>field(windowManager, "pluginManager")
                             .closeAll();
                 } catch (RuntimeException e) {
