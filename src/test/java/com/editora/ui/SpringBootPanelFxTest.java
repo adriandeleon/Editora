@@ -94,23 +94,31 @@ class SpringBootPanelFxTest {
             panel.show(nodes);
             panel.expandAllForTest();
         });
-        FxTestSupport.runOnFx(this::cells); // laid out: the next turn's cells hold the rows
-        List<String> badges = new ArrayList<>();
-        int icons = FxTestSupport.callOnFx(() -> {
-            int withIcon = 0;
-            for (TreeCell<?> c : cells()) {
-                if (c.getGraphic() instanceof HBox box) {
-                    for (Node b : box.getChildren()) {
-                        badges.add(((Label) b).getText() + " " + c.getText());
+        // The tree's cells take their rows over layout passes, not in one turn: wait for the mapping's.
+        com.editora.testkit.Await.until(() -> badges().contains("GET /greeting"), "the mapping's badge drawn");
+        assertTrue(
+                FxTestSupport.callOnFx(() ->
+                        cells().stream().anyMatch(c -> c.getGraphic() != null && !(c.getGraphic() instanceof HBox))),
+                "the project, package and group rows have icons");
+    }
+
+    /** Each drawn mapping row's badges, as "METHOD path". */
+    private List<String> badges() {
+        try {
+            return FxTestSupport.callOnFx(() -> {
+                List<String> out = new ArrayList<>();
+                for (TreeCell<?> c : cells()) {
+                    if (c.getGraphic() instanceof HBox box) {
+                        for (Node b : box.getChildren()) {
+                            out.add(((Label) b).getText() + " " + c.getText());
+                        }
                     }
-                } else if (c.getGraphic() != null) {
-                    withIcon++;
                 }
-            }
-            return withIcon;
-        });
-        assertTrue(badges.contains("GET /greeting"), badges.toString());
-        assertTrue(icons > 0, "the project, package and group rows have icons");
+                return out;
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
