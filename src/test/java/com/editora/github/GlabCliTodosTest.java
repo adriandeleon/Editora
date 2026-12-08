@@ -171,6 +171,10 @@ public class GlabCliTodosTest {
         assertFalse(no.ok());
         assertTrue(GlabCli.INSTANCE.notificationScopeMissing(no.error()));
         assertFalse(GlabCli.INSTANCE.notificationScopeMissing("glab: 404 Project Not Found"));
+        // Regression (GIT-8): any other 403 is not a missing scope, and signing in again would not help.
+        assertFalse(GlabCli.INSTANCE.notificationScopeMissing("glab: 403 Forbidden"));
+        assertFalse(GlabCli.INSTANCE.notificationScopeMissing(
+                "glab: 403 {message: 403 Forbidden - Your account has been blocked.}"));
         assertEquals("glab auth login", GlabCli.INSTANCE.notificationScopeCommand());
     }
 

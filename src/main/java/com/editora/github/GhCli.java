@@ -274,6 +274,12 @@ final class GhCli implements ForgeCli {
                 : new GitHubService.JobsResult(false, List.of(), r.message());
     }
 
+    /** {@code gh run download -D} writes the artifact's files where gh runs. */
+    @Override
+    public boolean artifactSavedWhereClientRuns() {
+        return true;
+    }
+
     /** gh's {@code run view --log} refuses until the job and its whole run have completed. */
     @Override
     public boolean jobLogOnlyOnceRunEnds() {

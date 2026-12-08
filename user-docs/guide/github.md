@@ -411,7 +411,8 @@ uploaded, with each artifact's size. Pick one and choose a folder: Editora
 downloads and unpacks it there (`gh run download`) into a folder of the
 artifact's name, and the status bar says where. An artifact past its retention
 days is listed as *expired* and isn't downloaded, since GitHub no longer has its
-files.
+files. In a remote project (SSH, WSL or a container) Download Artifacts isn't
+available yet: `gh` runs on the remote host and would save the files there.
 
 GitLab's pipelines have both too; see [GitLab](/docs/gitlab#a-pipelines-jobs-and-artifacts).
 

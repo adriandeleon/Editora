@@ -1282,7 +1282,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         }
 
         private void renderPr(PullRequest pr) {
-            Label number = new Label("#" + pr.number());
+            Label number = new Label(forge.numberMark() + pr.number());
             number.getStyleClass().add("git-log-hash");
             String title = pr.draft() ? pr.title() + "  " + forge.tr("github.draft") : pr.title();
             // With a state filter other than "open" the rows are of mixed states: say which.

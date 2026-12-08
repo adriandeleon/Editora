@@ -518,6 +518,36 @@ class GitHubCommandsFxTest {
         awaitMessage(tr("status.runJobs.noArtifacts"));
     }
 
+    /**
+     * Regression (GIT-6): in a remote project gh runs on the remote host, so {@code gh run download -D <folder>} wrote
+     * the files there, at a path chosen on this machine, and said they were downloaded here. It is refused instead.
+     */
+    @Test
+    void anArtifactIsNotDownloadedOnTheRemoteHostOfARemoteProject(@TempDir Path into) throws Exception {
+        answer(
+                "api",
+                "{\"artifacts\":[{\"id\":1,\"name\":\"test-reports\",\"size_in_bytes\":2048,\"expired\":false}]}");
+        boolean[] asked = {false};
+        github.chooseArtifactFolder = c -> {
+            asked[0] = true;
+            return into.toFile();
+        };
+        github.isRemote = dir -> true;
+        try {
+            FxTestSupport.runOnFx(() -> github.downloadRunArtifacts(9L, "CI"));
+            OverlayTestKit.await(
+                    async,
+                    "the artifact picker",
+                    () -> OverlayTestKit.pickerItems(w.scene()).size() == 1);
+            assertTrue(FxTestSupport.callOnFx(() -> OverlayTestKit.pickRow(w.scene(), 0)));
+            awaitMessage(tr("status.runJobs.artifactRemote", "test-reports"));
+            assertEquals(List.of(), calls("run download"), "gh was not asked to download on the remote host");
+            assertFalse(asked[0], "no folder of this machine was asked for");
+        } finally {
+            github.isRemote = com.editora.vfs.Vfs::isRemote;
+        }
+    }
+
     @Test
     void anArtifactsFolderNeverLeavesTheChosenOne() {
         assertEquals("test-reports", GitHubCoordinator.artifactFolder("test-reports"));

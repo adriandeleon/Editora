@@ -91,8 +91,9 @@ browser. Opening a pending item marks it done on GitLab. The row menu offers
   arrives while this runs is left pending.
 
 The To-Do List needs a `glab` token with the `api` scope. When GitLab refuses
-the token, the segment says so; sign in again with `glab auth login` using such
-a token. Editora doesn't poll for to-do items or show a badge for them.
+the token for its scope, the segment says so; sign in again with `glab auth login`
+using such a token. Any other refusal (a project you can't see, a blocked
+account) is shown as GitLab gives it. Editora doesn't poll for to-do items or show a badge for them.
 
 ## A pipeline's jobs and artifacts
 
@@ -140,7 +141,8 @@ has no **Viewed** boxes and no **Changes since your last review** link.
 
 On a branch with an open merge request, the status bar shows its head
 pipeline's jobs, rolled up as on GitHub (✓, ✗ or ○ with the counts), and polls
-while one is pending. Click it (or run **GitLab: Show Merge Request Checks**,
+while one is pending. Merge requests are written as GitLab writes them
+(`!12`), here and everywhere else in Editora. Click it (or run **GitLab: Show Merge Request Checks**,
 `gitlab.showChecks`) for the list of jobs, with a link to each and the log of a
 failed one.
 

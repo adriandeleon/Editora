@@ -246,6 +246,126 @@ class InteractiveRebaseFxTest {
         }
     }
 
+    /**
+     * Regression (GIT-5): the size check measured the todo before it was quoted for the shell. A reworded message of
+     * backslashes doubles twice on the way to {@code -c sequence.editor=…}: a todo under the limit became an argument
+     * over Linux's 128 KiB, and the rebase failed to start instead of saying it is too long.
+     */
+    @Test
+    void aPlanTooLongOnceQuotedIsRefusedBeforeGitRuns(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("base.txt", "base\n");
+        repo.commitAll("base");
+        repo.write("a.txt", "a\n");
+        repo.commitAll("add a");
+        String a = repo.git("rev-parse", "HEAD").text().strip();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitLogReloadFxTest.open(fx.controller, repo.root.resolve("base.txt"));
+            GitCoordinator git = GitLogReloadFxTest.applyRepo(fx, repo.root);
+            GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
+
+            FxTestSupport.runOnFx(() -> windows.interactiveRebaseIn(repo.root, a));
+            settle(async, git);
+            InteractiveRebaseDialog form = FxTestSupport.callOnFx(() -> windows.rebaseForm);
+            assertNotNull(form, "the form was shown");
+            String message = "reworded " + "\\".repeat(45_000);
+            FxTestSupport.runOnFx(() -> {
+                key(form, KeyCode.R, "r", false);
+                form.message.setText(message);
+                assertTrue(
+                        com.editora.git.RebasePlan.todo(form.steps()).length() < com.editora.git.RebasePlan.MAX_TODO,
+                        "the todo itself is under the limit");
+                startButton(fx.controller.stage.getScene().getRoot()).fire();
+            });
+            settle(async, git);
+
+            assertEquals(a, repo.git("rev-parse", "HEAD").text().strip(), "nothing was rewritten");
+            String echo = FxTestSupport.callOnFx(() -> {
+                StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
+                Label label = FxTestSupport.field(statusBar, "echo");
+                return label.getText();
+            });
+            assertEquals(tr("status.git.rebasePlan.tooLong"), echo);
+        }
+    }
+
+    /**
+     * Regression (GIT-11): the picker offered the branch's last 100 commits, merges and the commits behind them
+     * included, and each of those was refused only once picked. It offers the commits back to the newest merge.
+     */
+    @Test
+    void thePickerOffersOnlyTheCommitsAfterTheNewestMerge(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("base.txt", "base\n");
+        repo.commitAll("base");
+        repo.git("checkout", "-q", "-b", "side");
+        repo.write("s.txt", "s\n");
+        repo.commitAll("side only");
+        repo.git("checkout", "-q", "main");
+        repo.write("m.txt", "m\n");
+        repo.commitAll("main before the merge");
+        repo.git("merge", "-q", "--no-ff", "side", "-m", "merge side");
+        repo.write("a.txt", "a\n");
+        repo.commitAll("add a");
+        repo.write("b.txt", "b\n");
+        repo.commitAll("add b");
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitLogReloadFxTest.open(fx.controller, repo.root.resolve("base.txt"));
+            GitCoordinator git = GitLogReloadFxTest.applyRepo(fx, repo.root);
+            GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
+
+            FxTestSupport.runOnFx(windows::chooseInteractiveRebase);
+            settle(async, git);
+            List<String> offered = FxTestSupport.callOnFx(
+                    () -> windows.rebaseChoices.stream().map(c -> c.subject()).toList());
+            assertEquals(List.of("add b", "add a"), offered, "neither the merge nor a commit behind it");
+        }
+    }
+
+    /**
+     * Regression (GIT-10): the form rewrote commits the upstream already has without a word. It says how many of them
+     * are pushed; with no upstream, or none pushed, it says nothing.
+     */
+    @Test
+    void theFormSaysWhenCommitsAreAlreadyPushed(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("base.txt", "base\n");
+        repo.commitAll("base");
+        for (String name : List.of("a", "b", "c")) {
+            repo.write(name + ".txt", name + "\n");
+            repo.commitAll("add " + name);
+        }
+        String a = repo.git("rev-parse", "HEAD~2").text().strip();
+        String c = repo.git("rev-parse", "HEAD").text().strip();
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = async.own(FxWindowFixture.create());
+            GitLogReloadFxTest.open(fx.controller, repo.root.resolve("base.txt"));
+            GitCoordinator git = GitLogReloadFxTest.applyRepo(fx, repo.root);
+            GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
+
+            FxTestSupport.runOnFx(() -> windows.interactiveRebaseIn(repo.root, a));
+            settle(async, git);
+            InteractiveRebaseDialog none = FxTestSupport.callOnFx(() -> windows.rebaseForm);
+            assertNotNull(none, "the form was shown");
+            assertFalse(
+                    FxTestSupport.callOnFx(() -> none.body().getChildren().contains(none.pushedWarning)),
+                    "no upstream: nothing to warn of");
+
+            repo.git("branch", "published", "HEAD~1"); // a and b are on the upstream, c is not
+            repo.git("branch", "-q", "--set-upstream-to=published");
+            FxTestSupport.runOnFx(() -> windows.interactiveRebaseIn(repo.root, a));
+            settle(async, git);
+            InteractiveRebaseDialog form = FxTestSupport.callOnFx(() -> windows.rebaseForm);
+            assertNotNull(form);
+            assertTrue(form != none, "a new form");
+            assertTrue(FxTestSupport.callOnFx(() -> form.body().getChildren().contains(form.pushedWarning)));
+            assertEquals(tr("dialog.rebase.pushed", 2), FxTestSupport.callOnFx(() -> form.pushedWarning.getText()));
+            assertEquals(c, repo.git("rev-parse", "HEAD").text().strip(), "showing the form rewrote nothing");
+        }
+    }
+
     @Test
     void aCommitNotOnTheBranchIsRefused(@TempDir Path dir) throws Exception {
         GitTestRepo repo = GitTestRepo.init(dir);

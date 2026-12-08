@@ -1523,15 +1523,21 @@ final class GitWindowCoordinator {
     // --- interactive rebase ----------------------------------------------------------------------------
 
     /**
-     * {@code git.interactiveRebase}: picks the oldest commit to rewrite from the branch's last 100, then shows the
-     * Interactive Rebase form for it and the commits after it.
+     * {@code git.interactiveRebase}: picks the oldest commit to rewrite from the branch's last 100 back to its newest
+     * merge ({@link GitService#rebaseCandidates}: a merge, or a commit behind one, would be refused once picked), then
+     * shows the Interactive Rebase form for it and the commits after it.
      */
     void chooseInteractiveRebase() {
         Path root = host.git().reportIfNoRepo() ? null : host.git().repoRoot();
         if (root == null) {
             return;
         }
-        host.git().service().log(root, null, 100, commits -> {
+        host.git().service().rebaseCandidates(root, 100, commits -> {
+            rebaseChoices = commits;
+            if (commits.isEmpty()) {
+                host.setStatus(tr("status.git.rebasePlan.nothingToRebase"));
+                return;
+            }
             QuickOpen<GitService.Commit> picker = new QuickOpen<>(
                     tr("command.git.interactiveRebase"),
                     tr("dialog.rebase.pickFrom"),
@@ -1559,7 +1565,7 @@ final class GitWindowCoordinator {
                 host.setStatus(tr("status.git.rebasePlan." + range.problem()));
                 return;
             }
-            InteractiveRebaseDialog form = new InteractiveRebaseDialog(range.commits());
+            InteractiveRebaseDialog form = new InteractiveRebaseDialog(range.commits(), range.pushed());
             rebaseForm = form;
             OverlayInput.show(
                     host.overlayHost(),
@@ -1574,6 +1580,9 @@ final class GitWindowCoordinator {
         });
     }
 
+    /** The commits the Interactive Rebase picker offered last (what a test reads). */
+    List<GitService.Commit> rebaseChoices = List.of();
+
     /** The Interactive Rebase form shown last (what a test drives). */
     @Nullable
     InteractiveRebaseDialog rebaseForm;
@@ -1584,7 +1593,7 @@ final class GitWindowCoordinator {
             return;
         }
         List<RebasePlan.Step> steps = form.steps();
-        if (RebasePlan.todo(steps).length() > RebasePlan.MAX_TODO) {
+        if (RebasePlan.tooLong(steps, base, com.editora.Os.isWindows())) {
             host.setStatus(tr("status.git.rebasePlan.tooLong"));
             return;
         }

@@ -234,8 +234,24 @@ public final class RebasePlan {
         return args.toArray(String[]::new);
     }
 
-    /** The longest todo passed on the command line (Linux caps one argument at 128 KiB). */
+    /** The longest command line a rebase is given (Linux caps one argument at 128 KiB). */
     public static final int MAX_TODO = 100_000;
+
+    /** The longest command line a rebase is given on Windows, which caps a whole command line at 32,767 chars. */
+    public static final int MAX_TODO_WINDOWS = 30_000;
+
+    /**
+     * Whether {@link #args} for {@code steps} on {@code base} is too long to run: the arguments as they are passed,
+     * the todo quoted for the shell twice over (a backslash or a quote can grow several times), measured against
+     * {@link #MAX_TODO}, or {@link #MAX_TODO_WINDOWS} when git is started on Windows ({@code windows}).
+     */
+    public static boolean tooLong(List<Step> steps, @Nullable String base, boolean windows) {
+        long length = 0;
+        for (String arg : args(steps, base)) {
+            length += arg.length() + 3; // a space between, and the quotes Windows may put around it
+        }
+        return length > (windows ? MAX_TODO_WINDOWS : MAX_TODO);
+    }
 
     /**
      * The commits of {@code git log --reverse --format=%H%x1f%s%x1f%B%x1e}, oldest first. Pure.

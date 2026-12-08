@@ -335,7 +335,7 @@ public final class PrReviewPane extends Region implements TabContent {
         VBox box = UiZoom.spacing(new VBox(), 4);
         box.getStyleClass().add("pr-review-header");
 
-        Label num = new Label("#" + prNumber);
+        Label num = new Label(forge.numberMark() + prNumber);
         num.getStyleClass().add("pr-review-number");
         String titleText = detail != null && !detail.title().isBlank()
                 ? detail.title()

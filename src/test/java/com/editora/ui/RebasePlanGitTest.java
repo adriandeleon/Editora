@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -64,6 +65,23 @@ class RebasePlanGitTest {
     private static List<Commit> commits(GitTestRepo repo, String base) throws Exception {
         return RebasePlan.parseLog(
                 repo.git(RebasePlan.logArgs(base).toArray(String[]::new)).text());
+    }
+
+    /**
+     * Regression (GIT-5): the limit is the command line as passed, and Windows' is 32,767 chars for the whole of it: a
+     * plan that runs on Linux is refused there before git is started (CreateProcess error 206 otherwise).
+     */
+    @Test
+    void theLimitIsTheQuotedCommandLineAndWindowsIsShorter() {
+        Commit a = new Commit("a".repeat(40), "add a", "add a");
+        List<Step> plain = List.of(new Step(a, Action.REWORD, "x".repeat(40_000)));
+        assertFalse(RebasePlan.tooLong(plain, "b".repeat(40), false), "fits on Linux");
+        assertTrue(RebasePlan.tooLong(plain, "b".repeat(40), true), "too long for Windows");
+        assertFalse(RebasePlan.tooLong(List.of(new Step(a, Action.REWORD, "short")), null, true));
+
+        List<Step> quoted = List.of(new Step(a, Action.REWORD, "\\".repeat(45_000)));
+        assertTrue(RebasePlan.todo(quoted).length() < RebasePlan.MAX_TODO, "the todo alone is under the limit");
+        assertTrue(RebasePlan.tooLong(quoted, "b".repeat(40), false), "quoted twice, it is not");
     }
 
     @Test

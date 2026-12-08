@@ -191,4 +191,26 @@ class StatusSegmentAccessibilityFxTest {
                 true,
                 null);
     }
+
+    /**
+     * Regression (GIT-7): the checks segment's accessible help was GitHub's ("Pull request checks") whatever the forge,
+     * and a GitLab merge request was written {@code #12}; GitLab writes {@code !12}.
+     */
+    @Test
+    void aGitLabChecksSegmentSpeaksGitLabsWords() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            StatusBar bar = bar(new Recording());
+            Label checks = FxTestSupport.field(bar, "githubChecks");
+            bar.setForgeChecks(
+                    com.editora.github.Forge.GITLAB, 12, new com.editora.github.ChecksParser.ChecksSummary(3, 0, 0, 0));
+            assertEquals(tr("statusbar.tip.gitlabChecks"), checks.getAccessibleHelp());
+            assertEquals("✓ !12 " + tr("statusbar.checks"), checks.getText());
+
+            bar.setForgeChecks(com.editora.github.Forge.GITLAB, 12, null);
+            bar.setForgeChecks(
+                    com.editora.github.Forge.GITHUB, 7, new com.editora.github.ChecksParser.ChecksSummary(3, 0, 0, 0));
+            assertEquals(tr("statusbar.tip.githubChecks"), checks.getAccessibleHelp());
+            assertEquals("✓ #7 " + tr("statusbar.checks"), checks.getText());
+        });
+    }
 }

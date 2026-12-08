@@ -316,7 +316,8 @@ afterwards only the reflog leads to them.
 ### Interactive rebase
 
 **Git: Interactive Rebase…** (`git.interactiveRebase`) asks for the oldest
-commit to rewrite, from the branch's last hundred; in the Git Log,
+commit to rewrite, from the branch's last hundred back to its newest merge
+(a merge, and the commits behind it, can't be rewritten here); in the Git Log,
 **Interactively Rebase from Here** on a commit's menu
 (`git.log.interactiveRebase`) starts from that commit. The form lists it and
 every commit after it, oldest first. Each row is one of:
@@ -332,6 +333,11 @@ every commit after it, oldest first. Each row is one of:
 `Alt+Up` and `Alt+Down`, or the arrow buttons, move the selected commit.
 **Start Rebasing** (`Ctrl+Enter`) runs the plan; it stays greyed while the
 plan cannot run, such as a squash with no commit kept above it, and says why.
+When some of the commits are already on the branch's upstream, the form says
+how many above the list: rewriting them changes history others may already
+have, and the branch will need a force-push. A plan too long for one command
+line (many commits with long messages; Windows allows far less than Linux or
+macOS) is refused before git starts.
 Uncommitted changes are carried across, as a pull carries them; if applying
 them back conflicts, they stay in the stash, the Commit window opens on the
 conflicts, and the status bar says so.
