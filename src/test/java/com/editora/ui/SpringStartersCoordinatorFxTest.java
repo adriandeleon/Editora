@@ -81,7 +81,18 @@ class SpringStartersCoordinatorFxTest {
         public void setError(@Nullable String message) {
             statuses.add(String.valueOf(message));
         }
+
+        @Override
+        public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
+            prompts.add(label);
+            if (typedVersion != null) {
+                onAccept.accept(typedVersion);
+            }
+        }
     };
+
+    private final List<String> prompts = new CopyOnWriteArrayList<>();
+    private @Nullable String typedVersion;
 
     private record Review(
             Path file, String before, String after, String why, CompletableFuture<ProposalPane.Decision> decided) {}
@@ -293,22 +304,114 @@ class SpringStartersCoordinatorFxTest {
         assertFalse(fx(() -> bufferOf(pom).text()).contains("actuator"), "the user's edit stays, and nothing more");
     }
 
+    /**
+     * Release review RUN-2: start.spring.io serves Spring Boot 4 only, so a Boot 3 build (the bundled sample's) gets
+     * a card that says what it serves and what to do, not Initializr's raw words cut off in the status line.
+     */
     @Test
-    void initializrsWordsAreShownWhenItDoesNotKnowTheVersion() throws Exception {
+    void aBootVersionInitializrDoesNotServeGetsACardThatSaysWhatItServes() throws Exception {
         shop();
         dependenciesAnswer = new SpringInitializrCoordinator.Response(
                 400,
-                ("{\"status\":400,\"message\":\"Invalid Spring Boot version '3.5.3', Spring Boot compatibility range"
-                                + " is >=4.0.0\"}")
+                ("{\"status\":400,\"message\":\"Invalid Spring Boot version '4.2.0', Spring Boot compatibility range"
+                                + " is >=5.0.0\"}")
                         .getBytes(StandardCharsets.UTF_8));
         FxTestSupport.runOnFx(coordinator::addStarters);
-        Await.until(
-                () -> statuses.contains(tr(
-                        "springBoot.starters.failed",
+        Await.until(() -> coordinator.notice != null, "the card: " + statuses);
+        assertEquals(
+                tr(
+                        "dialog.springStarters.unsupported",
                         "start.spring.io",
-                        "Invalid Spring Boot version '3.5.3', Spring Boot compatibility range is >=4.0.0")),
-                "Initializr's message: " + statuses);
+                        "4.2.0",
+                        tr("springBoot.starters.orLater", "5.0.0")),
+                coordinator.notice);
+        assertTrue(statuses.stream().noneMatch(s -> s.contains("compatibility range")), statuses.toString());
         assertNull(coordinator.picker);
+    }
+
+    @Test
+    void initializrsRangeIsReadFromItsMessage() {
+        assertEquals(
+                ">=4.0.0",
+                SpringStartersCoordinator.unsupportedRange(
+                        "Invalid Spring Boot version '3.5.3', Spring Boot compatibility range is >=4.0.0"));
+        assertEquals(
+                "[3.0.0,4.0.0)",
+                SpringStartersCoordinator.unsupportedRange(
+                        "Invalid Spring Boot version '4.1.0', Spring Boot compatibility range is [3.0.0,4.0.0)"));
+        assertNull(SpringStartersCoordinator.unsupportedRange("Unknown dependency 'x'"));
+        assertNull(SpringStartersCoordinator.unsupportedRange(null));
+    }
+
+    /**
+     * Release review RUN-1: a reactor module whose pom does not name the Boot version asks Initializr for the
+     * reactor parent's version, not Initializr's default (4.2.0), whose starters a Boot 3 BOM does not manage.
+     */
+    @Test
+    void aReactorModuleAsksForItsParentsBootVersion() throws Exception {
+        Path root = work.resolve("reactor");
+        Path module = root.resolve("app");
+        Files.createDirectories(module.resolve("src/main/java"));
+        Files.createDirectories(root.resolve(".git"));
+        Files.writeString(
+                root.resolve("pom.xml"),
+                resource("spring-starters-pom.xml.txt")
+                        .replace("<version>4.2.0</version>", "<version>4.1.3</version>")
+                        .replace("<artifactId>shop</artifactId>", "<artifactId>reactor</artifactId>"));
+        Files.writeString(
+                module.resolve("pom.xml"),
+                "<project><parent><artifactId>reactor</artifactId></parent><artifactId>app</artifactId>"
+                        + "<dependencies><dependency><groupId>org.springframework.boot</groupId>"
+                        + "<artifactId>spring-boot-starter</artifactId></dependency></dependencies></project>");
+        Path app = module.resolve("src/main/java/App.java");
+        Files.writeString(app, "class App {}\n");
+        FxTestSupport.runOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(app);
+            buffers.add(b);
+            active = b;
+        });
+        SpringStartersCoordinator.Picker p = openPicker();
+        assertEquals(List.of(module.resolve("pom.xml")), opened);
+        assertEquals(
+                URI.create("https://start.spring.io/dependencies?bootVersion=4.1.3"),
+                asked.get(asked.size() - 1),
+                "the reactor parent's version");
+        assertTrue(prompts.isEmpty(), "found, not asked");
+        assertNotNull(p);
+    }
+
+    /** Release review RUN-1: when nothing names the version, the user is asked; Initializr's default is never used. */
+    @Test
+    void whenNothingNamesTheVersionTheUserIsAsked() throws Exception {
+        Path root = work.resolve("loose");
+        Files.createDirectories(root.resolve(".git"));
+        Files.writeString(
+                root.resolve("pom.xml"),
+                "<project><parent><artifactId>company-parent</artifactId><relativePath/></parent>"
+                        + "<artifactId>loose</artifactId><dependencies><dependency>"
+                        + "<groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId>"
+                        + "</dependency></dependencies></project>");
+        FxTestSupport.runOnFx(() -> {
+            EditorBuffer b = new EditorBuffer();
+            b.setPath(root.resolve("App.java"));
+            active = b;
+        });
+        FxTestSupport.runOnFx(coordinator::addStarters);
+        Await.until(() -> !prompts.isEmpty(), "asked: " + statuses);
+        FxTestSupport.runOnFx(() -> {});
+        assertTrue(asked.stream().noneMatch(u -> u.getPath().equals("/dependencies")), "nothing guessed: " + asked);
+        assertNull(coordinator.picker);
+
+        typedVersion = "not a version";
+        FxTestSupport.runOnFx(coordinator::addStarters);
+        Await.until(
+                () -> statuses.contains(tr("springBoot.starters.badVersion", "not a version")), "refused: " + statuses);
+        assertTrue(asked.stream().noneMatch(u -> u.getPath().equals("/dependencies")), asked.toString());
+
+        typedVersion = "4.2.0";
+        openPicker();
+        assertEquals(URI.create("https://start.spring.io/dependencies?bootVersion=4.2.0"), asked.get(asked.size() - 1));
     }
 
     @Test

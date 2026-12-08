@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -23,6 +25,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
 import com.editora.build.SpringBoot;
+import com.editora.build.SpringBootVersion;
 import com.editora.build.SpringInitializr;
 import com.editora.build.SpringStarters;
 import com.editora.command.Command;
@@ -161,7 +164,10 @@ final class SpringStartersCoordinator {
         return found[0];
     }
 
-    /** With {@code build}'s text in its buffer: what Initializr says, then the picker. */
+    /**
+     * With {@code build}'s text in its buffer: its Spring Boot version (read from the build or what it inherits it
+     * from; asked when nothing says), then what Initializr says, then the picker.
+     */
     private void startersFor(Path build) {
         EditorBuffer buffer = bufferOf(build);
         SpringStarters.Kind kind = SpringStarters.Kind.of(build);
@@ -169,7 +175,38 @@ final class SpringStartersCoordinator {
             return;
         }
         String text = buffer.text();
-        String boot = SpringStarters.bootVersion(kind, text);
+        background.execute(() -> {
+            SpringBootVersion.Found found = SpringBootVersion.of(build, text);
+            Platform.runLater(() -> {
+                if (found != null) {
+                    startersFor(build, kind, found.version(), found.from());
+                    return;
+                }
+                // Never Initializr's default: a newer major's starters may not exist in this build's Boot BOM.
+                host.promptText(
+                        tr("dialog.springStarters.askVersion.title"),
+                        tr("dialog.springStarters.askVersion.label", build.getFileName()),
+                        "",
+                        typed -> {
+                            String v = typed == null ? "" : typed.strip();
+                            if (!BOOT_VERSION.matcher(v).matches()) {
+                                host.setError(tr("springBoot.starters.badVersion", v));
+                                return;
+                            }
+                            startersFor(build, kind, v, null);
+                        });
+            });
+        });
+    }
+
+    /** What a Spring Boot version typed in looks like: {@code 3.5.3}, {@code 4.0.0-M2}. */
+    static final Pattern BOOT_VERSION = Pattern.compile("\\d+\\.\\d+(\\.\\d+)?([.\\-][\\w.\\-]+)?");
+
+    /**
+     * Initializr's starters for Boot {@code boot}, then the picker. {@code from} is the file the version was read
+     * from; null when the user typed it.
+     */
+    private void startersFor(Path build, SpringStarters.Kind kind, String boot, @Nullable Path from) {
         String url = host.settings().getSpringInitializrUrl();
         String where = SpringInitializrCoordinator.hostOf(url);
         initializr.withMetadata(url, metadata -> {
@@ -177,6 +214,7 @@ final class SpringStartersCoordinator {
             background.execute(() -> {
                 SpringStarters.Dependencies deps = null;
                 String problem = null;
+                String range = null;
                 try {
                     SpringInitializrCoordinator.Response r = initializr.fetch(
                             SpringInitializr.dependencies(url, boot),
@@ -186,6 +224,7 @@ final class SpringStartersCoordinator {
                     if (r.status() / 100 != 2) {
                         String message = SpringInitializr.errorMessage(body);
                         problem = message != null ? message : "HTTP " + r.status();
+                        range = r.status() == 400 ? unsupportedRange(message) : null;
                     } else {
                         deps = SpringStarters.parse(body);
                     }
@@ -197,16 +236,69 @@ final class SpringStartersCoordinator {
                 }
                 SpringStarters.Dependencies answer = deps;
                 String why = problem;
+                String served = range;
                 Platform.runLater(() -> {
+                    if (served != null) {
+                        host.setStatus(null);
+                        unsupported(where, boot, served);
+                        return;
+                    }
                     if (answer == null) {
                         host.setError(tr("springBoot.starters.failed", where, why));
                         return;
                     }
                     host.setStatus(null);
-                    show(build, kind, metadata, answer, boot != null, where);
+                    show(build, kind, metadata, answer, from, where);
                 });
             });
         });
+    }
+
+    private static final Pattern RANGE =
+            Pattern.compile("(?i)invalid spring boot version.*compatibility range is\\s*(\\S.*?)\\s*$");
+
+    /**
+     * The Boot versions Initializr serves, from its answer to a version it does not ({@code Invalid Spring Boot
+     * version '3.5.3', Spring Boot compatibility range is >=4.0.0} → {@code >=4.0.0}); null for another error.
+     */
+    static @Nullable String unsupportedRange(@Nullable String message) {
+        if (message == null) {
+            return null;
+        }
+        Matcher m = RANGE.matcher(message.strip());
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** {@code >=4.0.0} as "4.0.0 or later"; another range as Initializr writes it. */
+    static String rangeText(String range) {
+        String r = range.strip();
+        return r.startsWith(">=")
+                ? tr("springBoot.starters.orLater", r.substring(2).strip())
+                : r;
+    }
+
+    /** What the unsupported-version card said, for a test. */
+    @Nullable
+    String notice;
+
+    /** Says, in a card, that {@code where} has no starters for Boot {@code boot}, only for {@code range}. */
+    private void unsupported(String where, String boot, String range) {
+        String message = tr("dialog.springStarters.unsupported", where, boot, rangeText(range));
+        notice = message;
+        Label text = new Label(message);
+        text.setWrapText(true);
+        VBox body = new VBox(text);
+        UiZoom.prefWidth(body, 520);
+        OverlayInput.show(
+                host.overlayHost(),
+                tr("dialog.springStarters.unsupported.title"),
+                body,
+                null,
+                tr("dialog.ok"),
+                null,
+                () -> {},
+                null,
+                false);
     }
 
     // --- The picker ----------------------------------------------------------------------------------
@@ -239,7 +331,7 @@ final class SpringStartersCoordinator {
             SpringStarters.Kind kind,
             SpringInitializr.Metadata metadata,
             SpringStarters.Dependencies deps,
-            boolean versionFromBuild,
+            @Nullable Path versionFrom,
             String where) {
         EditorBuffer buffer = bufferOf(build);
         if (buffer == null) {
@@ -304,9 +396,15 @@ final class SpringStartersCoordinator {
         p.chosenLabel.setWrapText(true);
         p.chosenLabel.getStyleClass().add("settings-hint");
         Label version = new Label(
-                versionFromBuild
-                        ? tr("dialog.springStarters.version", deps.bootVersion(), where)
-                        : tr("dialog.springStarters.versionGuessed", deps.bootVersion(), where));
+                versionFrom == null
+                        ? tr("dialog.springStarters.versionAsked", deps.bootVersion(), where)
+                        : versionFrom.equals(build)
+                                ? tr("dialog.springStarters.version", deps.bootVersion(), where)
+                                : tr(
+                                        "dialog.springStarters.versionFrom",
+                                        deps.bootVersion(),
+                                        where,
+                                        relative(build, versionFrom)));
         version.getStyleClass().add("settings-hint");
         version.setWrapText(true);
         VBox body = UiZoom.spacing(new VBox(p.search, p.starters, p.chosenLabel, version), 8);
@@ -322,6 +420,18 @@ final class SpringStartersCoordinator {
                 p.accept,
                 null,
                 false);
+    }
+
+    /** {@code file} as a path from {@code build}'s folder ({@code ../pom.xml}), or its name when unrelated. */
+    static String relative(Path build, Path file) {
+        Path dir = build.getParent();
+        try {
+            return dir == null
+                    ? String.valueOf(file.getFileName())
+                    : dir.relativize(file).toString();
+        } catch (IllegalArgumentException other) {
+            return String.valueOf(file.getFileName());
+        }
     }
 
     // --- The change ----------------------------------------------------------------------------------

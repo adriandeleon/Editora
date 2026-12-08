@@ -339,6 +339,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Add Starters reads the Spring Boot version the build inherits.** A Maven module, a Gradle subproject, a plugin
+  applied without a version or a version catalog got the starters of Initializr's newest Spring Boot, and could write
+  Spring Boot 4-only starters into a Spring Boot 3 build. The version now comes from the parent poms, the root build,
+  `settings.gradle`, `gradle/libs.versions.toml` or `gradle.properties`, and when nothing names it you are asked.
+- **Add Starters on a Spring Boot version Initializr does not serve** (any Spring Boot 3 project on start.spring.io)
+  shows a card that says which versions it serves and what to do, instead of Initializr's message cut off in the
+  status line.
+- **A Gradle import error no longer re-indexes the whole project on every Reload.** Only a Maven model failure cleans
+  the Java workspace; a failed Gradle synchronization, a plugin that does not resolve or a build script that does not
+  compile restarts the server with its index kept.
+
 - **Spring Boot: what a crash, a slow server or a second run left behind.**
   - **Problems.** jdtls's problems in a Spring Boot project's Java file no longer vanish when the Spring Boot
     server starts after the file was checked (trust given late, the server installed or restarted).
