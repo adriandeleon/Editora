@@ -339,6 +339,29 @@ final class SpringBootPanel extends BorderPane {
         return null;
     }
 
+    /** Unfolds every row; for a test. */
+    void expandAllForTest() {
+        java.util.ArrayDeque<TreeItem<SpringBootStructure.Node>> todo = new java.util.ArrayDeque<>();
+        if (tree.getRoot() != null) {
+            todo.add(tree.getRoot());
+        }
+        while (!todo.isEmpty()) {
+            TreeItem<SpringBootStructure.Node> i = todo.poll();
+            i.setExpanded(true);
+            todo.addAll(i.getChildren());
+        }
+    }
+
+    /** Scrolls row {@code row} to the top; for a test. */
+    void scrollForTest(int row) {
+        tree.scrollTo(row);
+    }
+
+    /** The first row in view; for a test. */
+    int firstVisibleRowForTest() {
+        return firstVisibleRow();
+    }
+
     /** The selected row's text, or null; for a test. */
     @Nullable
     String selectedForTest() {

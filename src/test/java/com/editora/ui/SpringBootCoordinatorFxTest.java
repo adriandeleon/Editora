@@ -507,6 +507,45 @@ class SpringBootCoordinatorFxTest {
     }
 
     @Test
+    void addActuatorGivesTheLineToAddWhenTheBuildHasNoPlaceForIt() throws Exception {
+        // A Gradle build with no top-level dependencies block: the line to add, nothing edited.
+        Files.delete(project.resolve("pom.xml"));
+        Files.writeString(
+                project.resolve("build.gradle"), "plugins { id 'org.springframework.boot' version '4.0.0' }\n");
+        appPid = 1;
+        show();
+        FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
+        Await.until(() -> fx(() -> panel.live().actuatorOfferedForTest()), "the actuator offered");
+        FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
+        String gradle = tr(
+                "springBoot.live.actuatorManual",
+                "build.gradle",
+                "implementation 'org.springframework.boot:spring-boot-starter-actuator'");
+        Await.until(() -> fx(() -> panel.live().statusForTest()).equals(gradle), "the Gradle line given");
+        assertTrue(ops.edited.isEmpty());
+
+        // No build file at all: Maven's line.
+        Files.delete(project.resolve("build.gradle"));
+        FxTestSupport.runOnFx(() -> panel.live().addActuatorForTest());
+        Await.until(
+                () -> fx(() -> panel.live().statusForTest())
+                        .startsWith(tr("springBoot.live.actuatorManual", "pom.xml", "")
+                                .strip()
+                                .substring(0, 10)),
+                "the pom's line given");
+        assertTrue(ops.edited.isEmpty());
+    }
+
+    @Test
+    void aLiveMappingTheStructureDoesNotHaveSaysSo() throws Exception {
+        show();
+        var m = new SpringBootLive.Mapping(List.of("GET"), List.of("/nowhere"), "Nowhere#go()");
+        FxTestSupport.runOnFx(() -> coordinator.openLive(m));
+        assertTrue(statuses.contains(tr("status.springBoot.noSource", "Nowhere#go()")), statuses.toString());
+        assertTrue(ops.opened.isEmpty());
+    }
+
+    @Test
     void theAppsRetriesStopWhenItEnds() throws Exception {
         appPid = 1; // never found: each look asks again later
         var queued = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();

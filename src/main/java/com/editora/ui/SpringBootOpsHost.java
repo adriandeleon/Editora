@@ -71,20 +71,10 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
                 return;
             }
             // Only the changed span is replaced: one undo step, and the rest of the file keeps its marks.
-            int start = 0;
-            int max = Math.min(text.length(), out.length());
-            while (start < max && text.charAt(start) == out.charAt(start)) {
-                start++;
-            }
-            int oldEnd = text.length();
-            int newEnd = out.length();
-            while (oldEnd > start && newEnd > start && text.charAt(oldEnd - 1) == out.charAt(newEnd - 1)) {
-                oldEnd--;
-                newEnd--;
-            }
+            Span s = changedSpan(text, out);
             var area = buffer.getArea();
-            area.replaceText(start, oldEnd, out.substring(start, newEnd));
-            area.moveTo(start);
+            area.replaceText(s.start(), s.oldEnd(), s.replacement());
+            area.moveTo(s.start());
             area.requestFollowCaret();
             done.accept(true);
         });
@@ -117,5 +107,24 @@ final class SpringBootOpsHost implements SpringBootCoordinator.Ops {
     @Override
     public void runSpringBootApp() {
         mc.runConfigurations.runSpringBootApp(mc.runCoordinator::runConfig);
+    }
+
+    /** The part of a text that changed: {@code [start, oldEnd)} of the old text becomes {@code replacement}. */
+    record Span(int start, int oldEnd, String replacement) {}
+
+    /** The smallest span that turns {@code text} into {@code out}: their common start and end are kept. Pure. */
+    static Span changedSpan(String text, String out) {
+        int start = 0;
+        int max = Math.min(text.length(), out.length());
+        while (start < max && text.charAt(start) == out.charAt(start)) {
+            start++;
+        }
+        int oldEnd = text.length();
+        int newEnd = out.length();
+        while (oldEnd > start && newEnd > start && text.charAt(oldEnd - 1) == out.charAt(newEnd - 1)) {
+            oldEnd--;
+            newEnd--;
+        }
+        return new Span(start, oldEnd, out.substring(start, newEnd));
     }
 }

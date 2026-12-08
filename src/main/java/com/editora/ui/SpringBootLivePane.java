@@ -205,6 +205,11 @@ final class SpringBootLivePane extends VBox {
         addActuator.fire();
     }
 
+    /** The rows' list; for a test. */
+    ListView<String> listForTest() {
+        return list;
+    }
+
     void selectForTest(SpringBootLive.Endpoint endpoint, int row) {
         view.setValue(endpoint);
         list.getSelectionModel().select(row);
