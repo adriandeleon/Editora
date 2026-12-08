@@ -147,6 +147,41 @@ class ReadToolsTest {
         assertEquals(-1, ReadTools.column("int x;", "bar"));
     }
 
+    /** A PEM key's body lines (made up): base64, 64 characters each. */
+    static final String KEY_BODY_1 = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj";
+
+    static final String KEY_BODY_2 = "MjYrL3Vj7Vg5Qn9Dq0nM5Ow8Hb1G3tqYk8YJmWqfPZxXr6s2LwQ4NcuV0mHk9Tz1";
+
+    private void writeKey() throws Exception {
+        Files.writeString(
+                root.resolve("key.pem"),
+                "-----BEGIN PRIVATE KEY-----\n" + KEY_BODY_1 + "\n" + KEY_BODY_2 + "\nAbC0=\n"
+                        + "-----END PRIVATE KEY-----\n");
+    }
+
+    @Test
+    void aLineRangeInsideAPrivateKeyShowsNoneOfItsBody() throws Exception {
+        writeKey();
+        String r = call("read_file", "{\"path\":\"key.pem\",\"start_line\":2,\"end_line\":3}")
+                .text();
+        assertFalse(r.contains(KEY_BODY_1) || r.contains(KEY_BODY_2), r);
+        assertTrue(r.startsWith("2| [REDACTED:private-key]\n3| [REDACTED:private-key]"), "line numbers kept: " + r);
+        String whole = call("read_file", "{\"path\":\"key.pem\"}").text();
+        assertFalse(whole.contains(KEY_BODY_1) || whole.contains("AbC0="), whole);
+        assertEquals(5, whole.lines().count(), "one line per line of the file: " + whole);
+    }
+
+    @Test
+    void aSearchHitOnAPrivateKeysBodyLineShowsNoneOfIt() throws Exception {
+        writeKey();
+        bridge.hits.add(new McpBridge.SearchMatch(root.resolve("key.pem").toString(), 2, 1, KEY_BODY_1));
+        bridge.hits.add(new McpBridge.SearchMatch(root.resolve("src/Foo.java").toString(), 4, 1, "int count;"));
+        String r = call("search", "{\"pattern\":\"MIIE\"}").text();
+        assertFalse(r.contains(KEY_BODY_1), r);
+        assertTrue(r.contains("key.pem:2: [REDACTED:private-key]"), r);
+        assertTrue(r.contains("src/Foo.java:4: int count;"), r);
+    }
+
     @Test
     void searchKeepsToTheGlobAndCountsWhatItLeftOut() {
         for (int i = 1; i <= ReadTools.MAX_HITS + 5; i++) {

@@ -351,7 +351,9 @@ in a terminal.
 
 The **Editora Agent** is Editora's own agent. It runs inside the editor, with
 nothing to install, and talks to a model provider you choose on its card in
-**Settings → AI Agent**, with its own key and model, separate from AI Actions:
+**Settings → AI Agent**, with its own key and model, separate from AI Actions.
+Each provider keeps its own key, so switching provider never sends one
+provider's key to another:
 
 | Provider | Endpoint | Key |
 | --- | --- | --- |
@@ -396,8 +398,12 @@ nothing to install, and talks to a model provider you choose on its card in
   the project folder and gets its exit code and output; long output keeps its
   start and end. Both ask first, in every mode, and Plan mode does not offer
   them. **Allow for this chat** on a command covers the same program and
-  subcommand only (allowing `git status` does not allow `git push`), and a
-  command that chains, pipes or redirects is allowed for that exact text only.
+  subcommand only (allowing `git status` does not allow `git push`). A command
+  whose second word is not a plain subcommand (a flag, as in
+  `git --no-pager log`, or a path), one that runs a shell, an interpreter or
+  another command (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
+  `xargs`, `sudo` and the like), and one that chains, pipes or redirects are
+  allowed for that exact text only.
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
   In an SSH, WSL or container project, run_shell runs on that host,
@@ -410,7 +416,8 @@ nothing to install, and talks to a model provider you choose on its card in
   (continue, over, into, out), **debug_state** and **debug_stop**. The
   session is the Debug window's own, so you can watch it or take it over, and
   the breakpoints it set stay in the gutter. Starting a debug run and
-  evaluating (which can run code) ask first; Plan mode only reads the state.
+  evaluating (which can run code) ask first; **Allow for this chat** on an
+  evaluation covers that same expression only. Plan mode only reads the state.
 - **It knows a Spring Boot project:** **spring_mappings** finds the handler of
   a URL, **spring_beans** shows how the beans are wired (and an injection no
   bean answers), and **spring_live** reads the running app's mappings, beans or
@@ -440,7 +447,9 @@ nothing to install, and talks to a model provider you choose on its card in
   tool result (a file it read, a command's output, search hits), the editor
   context and attached files are scanned, and secrets in them are replaced by
   `[REDACTED:<kind>]`: well-known keys and tokens (cloud, GitHub, GitLab, AI
-  providers, Slack, Stripe, Google, JWTs), private-key blocks, passwords in
+  providers, Slack, Stripe, Google, JWTs), private keys (whole blocks, and the
+  part a line range, a long command's cut output or a search hit shows of one),
+  passwords in
   URLs, values assigned to names like `password`, `token` or `api_key` in
   config and `.env` files (not placeholders such as `${API_KEY}` or
   `changeme`), Editora's own API keys, and the values of your environment
@@ -453,7 +462,10 @@ nothing to install, and talks to a model provider you choose on its card in
   times, waiting 1, 2 then 4 seconds (or what the provider asks for, at most
   30), shown as a thought; never once part of the reply has been shown. When
   the chat no longer fits the model's context window, it is compacted (see
-  below) and the step sent again. A reply cut off at the model's length limit
+  below) and the step sent again; when one long turn fills it alone, that
+  turn's older tool results are dropped too (the last few kept whole). A turn
+  that fails after its tools ran is kept in the chat, with a note of the error,
+  so the next prompt knows what it changed. A reply cut off at the model's length limit
   goes on where it stopped (twice at most), and one that only thought and said
   nothing is asked once for its answer.
 - The project's `AGENTS.md` and `CLAUDE.md` are given to the model as the
@@ -512,7 +524,8 @@ forward, and the next step goes on from it.
 column) starts a chat that works apart from your files: it asks what the agent
 should do, makes a Git worktree for it beside the repository
 (`<repo>-agent-<task>`, on a new branch `agent/<task>` from the branch you are
-on), opens it in a window of its own in the [agent layout](#agent-layout), and
+on; when a branch of that name is left from an earlier chat, the next free name
+is taken, `agent/<task>-2` and so on), opens it in a window of its own in the [agent layout](#agent-layout), and
 sends the task there as the first prompt. Start as many as you like; each runs
 on its own while you go on working, and none touches the others' files or
 yours. A project you trust has its worktrees trusted with it.
@@ -531,8 +544,10 @@ worktree chat's menu adds:
 
 - **Merge into <branch>**: commits everything the chat changed in its worktree
   (with the chat's title as the message, your commit hooks running) and merges
-  its branch into the branch you are on, as **Git: Merge Branch** does. Not
-  while its agent is still working.
+  its branch into the branch you are on, as **Git: Merge Branch** does, after
+  asking you. Not while its agent is still working, and not while files in its
+  worktree's window are unsaved (the commit takes what is on disk): save them
+  first.
 - **Remove Worktree…**: closes its window (asking about unsaved work) and
   removes the worktree, asking first, as **Git: Worktrees** does. The branch
   stays.

@@ -2108,6 +2108,18 @@ public class WindowManager {
         return true;
     }
 
+    /** The window whose project folder is {@code root}, or null when none is open. FX thread. */
+    public @Nullable MainController controllerFor(Path root) {
+        Path want = root.toAbsolutePath().normalize();
+        for (Holder h : List.copyOf(windows)) {
+            Path at = h.controller() == null ? null : h.controller().projectRoot();
+            if (at != null && at.toAbsolutePath().normalize().equals(want)) {
+                return h.controller();
+            }
+        }
+        return null;
+    }
+
     /**
      * Closes the window whose project folder is {@code root}, if one is open; false when the user cancelled its
      * save question (true when there was none).
