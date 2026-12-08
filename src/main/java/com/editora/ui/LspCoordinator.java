@@ -3826,8 +3826,11 @@ final class LspCoordinator {
                 return implied;
             }
         }
-        if (resolved != null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
-            // A module's root is its build's: one jdtls per reactor or Gradle build, as a project gets (C10).
+        if (resolved != null
+                && (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || SpringBootServer.SERVER_ID.equals(serverId))) {
+            // A module's root is its build's: one jdtls per reactor or Gradle build, as a project gets (C10). The
+            // Spring Boot server too: its Java and pom companions are rooted as jdtls is, and one server on the
+            // build's root models every module, so a module's configuration files go to that same server.
             return RootResolver.javaBuildRoot(resolved, projectRoot);
         }
         return resolved;

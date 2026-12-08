@@ -52,6 +52,41 @@ class SpringBootTest {
     }
 
     @Test
+    void aGradleBuildWithAVersionCatalogUsesSpringBootThroughItsAccessors() {
+        String kts =
+                "plugins {\n  alias(libs.plugins.spring.boot)\n  alias(libs.plugins.spring.dependency.management)\n}\n"
+                        + "dependencies {\n  implementation(libs.spring.boot.starter.web)\n}\n";
+        assertTrue(SpringBoot.usesSpringBoot(kts));
+        assertTrue(SpringBoot.isSpringBootGradle(kts), "bootRun, not run");
+        assertTrue(SpringBoot.usesSpringBoot("alias(libs.plugins.springboot)"), "alias springboot");
+        assertTrue(SpringBoot.usesSpringBoot("alias(libs.plugins.springBoot)"), "alias springBoot");
+        assertTrue(SpringBoot.usesSpringBoot("implementation(libs.spring.boot.starter.data.jpa)"), "a starter alone");
+        assertFalse(SpringBoot.usesSpringBoot("implementation(libs.spring.context)"), "Spring without Boot");
+        assertFalse(SpringBoot.isSpringBootGradle("implementation(libs.spring.boot.starter.web)"), "no plugin applied");
+    }
+
+    @Test
+    void anAggregatorIsASpringBootProjectWhenAModuleIs(@TempDir Path dir) throws Exception {
+        Path root = Files.createDirectories(dir.resolve("shop"));
+        Files.writeString(root.resolve("pom.xml"), "<packaging>pom</packaging><modules><module>services/api</module>");
+        assertFalse(SpringBoot.inSpringBootProject(root.resolve("pom.xml")), "its own pom says nothing of Boot");
+        assertFalse(SpringBoot.modulesUseSpringBoot(root));
+
+        Path api = Files.createDirectories(root.resolve("services/api"));
+        Files.writeString(api.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>");
+        assertTrue(SpringBoot.modulesUseSpringBoot(root), "a module two levels down");
+
+        Path deep = Files.createDirectories(root.resolve("a/b/c"));
+        Files.writeString(deep.resolve("build.gradle"), "id 'org.springframework.boot'");
+        Files.delete(api.resolve("pom.xml"));
+        assertFalse(SpringBoot.modulesUseSpringBoot(root), "deeper than a module is looked for");
+        Path output = Files.createDirectories(root.resolve("target/x"));
+        Files.writeString(output.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>");
+        assertFalse(SpringBoot.modulesUseSpringBoot(root), "build output is no module");
+        assertFalse(SpringBoot.modulesUseSpringBoot(null));
+    }
+
+    @Test
     void buildFilesThatUseSpringBoot() {
         assertTrue(
                 SpringBoot.usesSpringBoot(

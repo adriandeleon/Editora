@@ -113,8 +113,12 @@ class SpringBootCoordinatorFxTest {
             return false;
         }
 
+        volatile @Nullable Boolean available;
+
         @Override
-        public void setToolWindowAvailable(boolean available) {}
+        public void setToolWindowAvailable(boolean available) {
+            this.available = available;
+        }
 
         @Override
         public boolean isToolWindowOpen() {
@@ -227,6 +231,40 @@ class SpringBootCoordinatorFxTest {
     }
 
     @Test
+    void anIndexUpdateKeepsTheTreeItsFoldingAndSelectionUntilTheNewAnswerComes() throws Exception {
+        show();
+        Await.until(() -> !fx(() -> panel.rowsForTest()).isEmpty(), "the tree shown");
+        SpringBootStructure.Node pkg =
+                SpringBootStructure.parse(structure()).get(0).children().get(0);
+        String unfolded = pkg.children().get(2).text(); // a group: folded until the user unfolds it
+        String folded = pkg.children().get(0).text();
+        FxTestSupport.runOnFx(() -> panel.selectForTest(unfolded, true));
+        List<String> before = fx(() -> panel.rowsForTest());
+        FakeLanguageServer fake = fakes.get(0);
+        int asked = fake.executedCommands.size();
+
+        java.util.concurrent.CompletableFuture<Object> answer = new java.util.concurrent.CompletableFuture<>();
+        fake.executeCommandPending = answer;
+        // A save sends a burst of updates: one question follows them.
+        FxTestSupport.runOnFx(() -> {
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+            coordinator.indexUpdated(java.util.Set.of("greeting"));
+        });
+        Await.until(() -> fake.executedCommands.size() > asked, "the structure asked again");
+        assertEquals(null, fx(() -> panel.messageForTest()), "the tree stays while the answer is awaited");
+        assertEquals(before, fx(() -> panel.rowsForTest()));
+
+        fake.executeCommandPending = null;
+        answer.complete(structure());
+        FxTestSupport.runOnFx(() -> {}); // after the gathered updates are passed on
+        Await.until(() -> fx(() -> panel.rowsForTest()).equals(before), "the same rows, folded as left");
+        assertEquals(unfolded, fx(() -> panel.selectedForTest()), "the selection kept");
+        assertTrue(fx(() -> panel.rowsForTest()).contains(folded));
+        assertEquals(asked + 1, fake.executedCommands.size(), "one question for the burst");
+    }
+
+    @Test
     void withoutASpringBootProjectItSaysSo() throws Exception {
         Files.writeString(project.resolve("pom.xml"), "<artifactId>quarkus-bom</artifactId>");
         assertEquals(tr("springBoot.noProject"), settledMessage());
@@ -336,12 +374,7 @@ class SpringBootCoordinatorFxTest {
         appPid = 1; // the server lists another JVM only
         FxTestSupport.runOnFx(() -> coordinator.appStarted(project, 4242));
         String failed = tr("springBoot.live.failed", "4242", tr("springBoot.live.notFound"));
-        Await.until(
-                () -> fakes.get(0).executedCommands.stream()
-                                .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
-                                .count()
-                        >= SpringBootCoordinator.LIVE_TRIES,
-                "every try made");
+        Await.until(() -> !fakes.isEmpty() && lists() >= SpringBootCoordinator.LIVE_TRIES, "every try made");
         FxTestSupport.runOnFx(() -> {}); // the last answer, marshaled to the FX thread
         show();
         assertEquals(failed, fx(() -> panel.live().statusForTest()));
@@ -371,5 +404,17 @@ class SpringBootCoordinatorFxTest {
         return fakes.get(0).executedCommands.stream()
                 .filter(c -> c.getCommand().equals(SpringBootLive.LIST))
                 .count();
+    }
+
+    @Test
+    void anAggregatorWhoseModuleIsASpringBootAppGetsTheToolWindow() throws Exception {
+        Path aggregator = Files.createDirectories(work.resolve("platform"));
+        Files.writeString(aggregator.resolve("pom.xml"), "<packaging>pom</packaging><modules><module>api</module>");
+        Path api = Files.createDirectories(aggregator.resolve("api"));
+        Files.writeString(api.resolve("pom.xml"), "<artifactId>spring-boot-starter-web</artifactId>");
+        ops.root = aggregator;
+        FxTestSupport.runOnFx(() -> coordinator.refreshAvailability());
+        Await.until(() -> ops.available != null, "looked at");
+        assertTrue(ops.available, "its module is a Spring Boot app");
     }
 }
