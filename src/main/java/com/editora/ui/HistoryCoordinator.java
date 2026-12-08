@@ -64,6 +64,7 @@ import com.editora.io.DocumentWriteSequencer;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
+import com.editora.project.AgentFileWrites;
 import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
@@ -1592,27 +1593,15 @@ final class HistoryCoordinator {
             long now,
             java.util.function.@Nullable Consumer<Boolean> durableCompletion) {
         Map<String, List<HistoryRevision>> bucket = liveBucket(submittedTo);
-        List<HistoryRevision> current = bucket.getOrDefault(key, List.of());
         // The worker compared the content with the newest row as it was when the record was submitted. Two
         // records of one text submitted back to back (the text a save replaced, then the save itself, when
         // nothing was changed) both passed that; and an auto-save a moment after the last one is the same
         // sitting, not another revision.
-        List<HistoryRevision> updated = HistoryRetention.fold(current, rev, HistoryRetention.AUTOSAVE_COALESCE_MILLIS);
-        if (updated == current) {
+        if (!HistoryRetention.file(bucket, key, rev, policy, now)) {
             if (durableCompletion != null) {
                 durableCompletion.accept(true); // the row that holds this text is already in the index
             }
             return false;
-        }
-        bucket.put(key, HistoryRetention.prune(updated, policy.maxPerFile(), policy.maxAgeMillis(), now));
-        // Enforce the per-project byte budget across the whole bucket, then persist. Nearly every save leaves
-        // the project inside its budget, and then there is nothing to rebuild: copying every file's list and
-        // refilling the bucket on each save was the cost of a check that a sum answers.
-        long budget = policy.maxTotalBytesPerProject();
-        if (HistoryRetention.exceedsBudget(bucket, budget)) {
-            // A file over its share gives up its own older revisions first (see enforceProjectBudget): one
-            // large file saved a few times no longer costs every other file its history.
-            replaceChanged(bucket, HistoryRetention.enforceProjectBudget(bucket, budget));
         }
         publish(durableCompletion);
         return true;
@@ -1629,17 +1618,6 @@ final class HistoryCoordinator {
             }
         }
         return ops.historyMap();
-    }
-
-    /** Makes {@code bucket} equal to {@code wanted}, touching only the files whose lists differ. */
-    private static void replaceChanged(
-            Map<String, List<HistoryRevision>> bucket, Map<String, List<HistoryRevision>> wanted) {
-        bucket.keySet().removeIf(file -> !wanted.containsKey(file));
-        wanted.forEach((file, revisions) -> {
-            if (!revisions.equals(bucket.get(file))) {
-                bucket.put(file, revisions);
-            }
-        });
     }
 
     private FileHistoryPanel.Actions historyActions() {
@@ -2168,24 +2146,7 @@ final class HistoryCoordinator {
      * @param existing the bytes currently at the path, or {@code null} when the file no longer exists
      */
     static byte[] restoredBytes(String text, byte @Nullable [] existing, @Nullable String editorConfigCharset) {
-        String name = EditorConfigCharset.resolveName(existing, editorConfigCharset);
-        String body = text;
-        if (existing != null) {
-            EditorConfigCharset.Decoded current = DiffSideText.decodeRaw(existing, editorConfigCharset, null);
-            name = current.charset();
-            if (current.text().indexOf('\n') >= 0 || current.text().indexOf('\r') >= 0) {
-                body = LineEndings.apply(LineEndings.toLf(text), LineEndings.dominant(current.text()));
-            }
-        }
-        if (!EditorConfigCharset.canEncode(body, name)) {
-            name = EditorConfigCharset.UTF_8;
-        }
-        if (existing != null) {
-            // The mark as the file has it: a BOM-less UTF-16 file (its charset from .editorconfig) used to come
-            // back with one, which every tool that read it without a mark then saw as two stray bytes.
-            return EditorConfigCharset.encode(body, name, EditorConfigCharset.detectByBom(existing) != null);
-        }
-        return EditorConfigCharset.encode(body, name);
+        return AgentFileWrites.restoredBytes(text, existing, editorConfigCharset);
     }
 
     /**

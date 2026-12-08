@@ -46,6 +46,7 @@ import com.editora.lsp.LspManager;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SymbolNode;
 import com.editora.mcp.McpBridge;
+import com.editora.project.ServedText;
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
 import com.editora.search.FileResult;

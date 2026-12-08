@@ -1,4 +1,4 @@
-package com.editora.ui;
+package com.editora.project;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

@@ -1,4 +1,4 @@
-package com.editora.ui;
+package com.editora.project;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -18,10 +18,10 @@ import org.jspecify.annotations.Nullable;
  * are compared with {@code equals} (a path key, or the buffer
  * itself for an untitled one).
  */
-final class ServedText {
+public final class ServedText {
 
     /** Whether a whole-document write may replace the current text. */
-    enum Verdict {
+    public enum Verdict {
         /** The agent's last read (or its own last write) is what is there now. */
         CURRENT,
         /** The text changed after the agent last read it. */
@@ -36,7 +36,7 @@ final class ServedText {
          * @param readWith how this agent reads the editor's copy (the protocol call), e.g. {@code read_buffer}
          */
         @Nullable
-        String refusal(String name, String readWith) {
+        public String refusal(String name, String readWith) {
             return switch (this) {
                 case CURRENT -> null;
                 case CHANGED_SINCE_READ ->
@@ -61,7 +61,7 @@ final class ServedText {
     private long chars;
 
     /** Keyed by values that stay meaningful on their own (path keys): the most recent {@value #MAX_ENTRIES}. */
-    ServedText() {
+    public ServedText() {
         this(new LinkedHashMap<>(64, 0.75f, true) {
             private static final long serialVersionUID = 1L;
 
@@ -73,7 +73,7 @@ final class ServedText {
     }
 
     /** Over a caller-chosen map — a {@link java.util.WeakHashMap} when the keys are the documents themselves. */
-    ServedText(Map<Object, String> store) {
+    public ServedText(Map<Object, String> store) {
         this.texts = store;
     }
 
@@ -82,7 +82,7 @@ final class ServedText {
      * text itself is kept, not a digest: this runs on the FX thread, where no document is hashed (PERF-01, Pauta
      * 6.2.0); comparing it later is a walk over the two texts.
      */
-    synchronized void served(Object key, String text) {
+    public synchronized void served(Object key, String text) {
         String before = texts.put(key, text == null ? "" : text);
         chars += (text == null ? 0 : text.length()) - (before == null ? 0 : before.length());
         if (chars > MAX_CHARS) {
@@ -107,7 +107,7 @@ final class ServedText {
      * @param unsavedChanges whether {@code current} differs from the file on disk — the only copy of the
      *     difference is then in the editor, where an agent that read the file by its own means never saw it
      */
-    synchronized Verdict check(Object key, @Nullable String current, boolean unsavedChanges) {
+    public synchronized Verdict check(Object key, @Nullable String current, boolean unsavedChanges) {
         String seen = texts.get(key);
         if (seen == null) {
             return unsavedChanges ? Verdict.UNREAD_UNSAVED : Verdict.CURRENT;
@@ -116,19 +116,19 @@ final class ServedText {
     }
 
     /** Whether {@code text} is exactly what the agent was last shown of {@code key} (false when never shown). */
-    synchronized boolean knows(Object key, String text) {
+    public synchronized boolean knows(Object key, String text) {
         String seen = texts.get(key);
         return seen != null && sameText(seen, text == null ? "" : text);
     }
 
     /** Forgets {@code key} (its document is gone). */
-    synchronized void forget(Object key) {
+    public synchronized void forget(Object key) {
         String gone = texts.remove(key);
         chars -= gone == null ? 0 : gone.length();
     }
 
     /** Forgets everything: a new agent session knows nothing of what the previous one read. */
-    synchronized void clear() {
+    public synchronized void clear() {
         texts.clear();
         chars = 0;
     }
