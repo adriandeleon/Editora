@@ -614,7 +614,7 @@ public final class EditoraAgent {
         String stopReason = "max_turn_requests";
         int continuations = 0;
         boolean nudged = false;
-        boolean compactedToFit = false;
+        int fitAttempts = 0;
         try {
             for (int step = 1; step <= config.maxSteps(); step++) {
                 if (config.costCapUsd() > 0 && s.spentUsd >= config.costCapUsd()) {
@@ -655,12 +655,26 @@ public final class EditoraAgent {
                             },
                             shown);
                 } catch (ModelClient.ModelException e) {
-                    if (e.kind() != Endurance.Kind.CONTEXT_FULL || compactedToFit) {
+                    if (e.kind() != Endurance.Kind.CONTEXT_FULL || fitAttempts >= 2) {
                         throw e;
                     }
-                    // The window is full: compact the history once, then send the step again.
-                    compactedToFit = true;
-                    String note = compact(s, turn, true);
+                    // The window is full: compact the history (first time) and stub this turn's older tool
+                    // results, the last few whole the first time and only the last the second, then send the
+                    // step again. One long turn can fill the window by itself, with no history to compact.
+                    fitAttempts++;
+                    String note = fitAttempts == 1 ? compact(s, turn, true) : "";
+                    Compaction.Stubbed inTurn = Compaction.stubTurnResults(
+                            turnMessages, fitAttempts == 1 ? Compaction.KEEP_TURN_RESULTS : 1);
+                    if (inTurn.droppedChars() > 0) {
+                        turnMessages.clear();
+                        turnMessages.addAll(inTurn.history());
+                        String stubbed = tr("agent.editora.compactedResults", Compaction.tokens(inTurn.droppedChars()));
+                        note = note.isEmpty() || note.equals(tr("agent.editora.compactNothing"))
+                                ? stubbed
+                                : note + "\n" + stubbed;
+                    } else if (fitAttempts > 1) {
+                        throw e; // nothing left to shrink
+                    }
                     thought(s, note);
                     messages = withHistory(s);
                     step--;
@@ -704,7 +718,18 @@ public final class EditoraAgent {
             remember(s, turnMessages);
             endTurn(id, "cancelled");
         } catch (ModelClient.ModelException e) {
-            // The exchange is dropped, so the next prompt starts from a history the provider accepts.
+            // A turn that ran tool calls is kept, ended by a note of the error: its calls may have edited files
+            // and run commands, and the next prompt must know (a turn whose window was full keeps its stubbed
+            // results). One that ran none is dropped, so the next prompt starts from a history the provider
+            // accepts; nothing happened in it.
+            if (turnMessages.stream().anyMatch(msg -> msg.role().equals("tool"))) {
+                turnMessages.add(ChatRequests.Message.assistant(
+                        "[This turn ended with an error before I answered: "
+                                + RunTools.shorten(String.valueOf(e.getMessage()), 300) + "]",
+                        List.of(),
+                        null));
+                remember(s, turnMessages);
+            }
             error(id, -32000, String.valueOf(e.getMessage()));
         } finally {
             McpBridge bridge = config.bridge();
@@ -759,12 +784,8 @@ public final class EditoraAgent {
                     }
                 }
             });
-            ToolRegistry.Outcome raw = registry.call(call.name(), call.arguments(), ctx);
-            SecretRedactor.Result hidden = redactor.redact(raw.text());
-            ToolRegistry.Outcome ran = hidden.hidden() == 0
-                    ? raw
-                    : new ToolRegistry.Outcome(
-                            hidden.text() + SecretRedactor.note(hidden.hidden()), raw.ok(), raw.title());
+            // Redacted before the 20k cap, so the cap never leaves half a secret for the redactor to miss.
+            ToolRegistry.Outcome ran = registry.call(call.name(), call.arguments(), ctx, redactor);
             int times = seen.merge(Endurance.callKey(call.name(), call.arguments()), 1, Integer::sum);
             ToolRegistry.Outcome outcome = times >= Endurance.LOOP_WARN && ran.ok()
                     ? new ToolRegistry.Outcome(Endurance.loopNote(times - 1) + ran.text(), true, ran.title())

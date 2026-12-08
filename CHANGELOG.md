@@ -339,16 +339,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Add Starters reads the Spring Boot version the build inherits.** A Maven module, a Gradle subproject, a plugin
-  applied without a version or a version catalog got the starters of Initializr's newest Spring Boot, and could write
-  Spring Boot 4-only starters into a Spring Boot 3 build. The version now comes from the parent poms, the root build,
-  `settings.gradle`, `gradle/libs.versions.toml` or `gradle.properties`, and when nothing names it you are asked.
-- **Add Starters on a Spring Boot version Initializr does not serve** (any Spring Boot 3 project on start.spring.io)
-  shows a card that says which versions it serves and what to do, instead of Initializr's message cut off in the
-  status line.
-- **A Gradle import error no longer re-indexes the whole project on every Reload.** Only a Maven model failure cleans
-  the Java workspace; a failed Gradle synchronization, a plugin that does not resolve or a build script that does not
-  compile restarts the server with its index kept.
+- **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
+  word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
+  another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are
+  now allowed for that exact text only. Before, allowing `git --no-pager log` also allowed `git --no-pager push`, and
+  allowing one `python` script allowed any.
+- **AI Agent: a private key is hidden even when a result shows only part of it** (a line range of a `.pem` file, a long
+  command's cut output, a search hit), and secrets are hidden before a long result is cut, never after.
+- **AI Agent: the Editora Agent keeps one API key per provider.** Switching from DeepSeek to OpenRouter, LM Studio or a
+  Custom endpoint no longer sends the DeepSeek key there. The key you had is kept for the provider it was entered for
+  (by its shape, or the LM Studio or Custom provider you had selected; DeepSeek otherwise).
+- **AI Agent: one long turn that fills the model's context window is compacted** (its older tool results are dropped)
+  and goes on, and a turn that fails after its tools ran is kept in the chat, so the next prompt knows what changed.
+- **AI Agent worktree chats:** a new chat whose branch name is left from an earlier, removed worktree takes the next
+  free name instead of failing, and **Merge into <branch>** asks first and refuses while the worktree's window has
+  unsaved files.
 
 - **Update Editora's tarball command works.** The command for a tarball install now enters the folder the tarball
   really has (`editora-x86_64` or `editora-aarch64`, not `editora-x64` / `editora-arm64`), so `./install.sh` runs; the
@@ -414,6 +419,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - The palette's New Spring Boot Project reads "Spring Boot: New Project…".
     - The status bar says "Spring Boot", not the server's jar name.
   - **Settings → LSP** names Spring Boot, and its card says what the server does and that it needs Java 21 or later.
+
+- **Add Starters reads the Spring Boot version the build inherits.** A Maven module, a Gradle subproject, a plugin
+  applied without a version or a version catalog got the starters of Initializr's newest Spring Boot, and could write
+  Spring Boot 4-only starters into a Spring Boot 3 build. The version now comes from the parent poms, the root build,
+  `settings.gradle`, `gradle/libs.versions.toml` or `gradle.properties`, and when nothing names it you are asked.
+- **Add Starters on a Spring Boot version Initializr does not serve** (any Spring Boot 3 project on start.spring.io)
+  shows a card that says which versions it serves and what to do, instead of Initializr's message cut off in the
+  status line.
+- **A Gradle import error no longer re-indexes the whole project on every Reload.** Only a Maven model failure cleans
+  the Java workspace; a failed Gradle synchronization, a plugin that does not resolve or a build script that does not
+  compile restarts the server with its index kept.
 
 - **The AI Agent docks again, its prompt takes typing, and long commands stay on one line.** An AI Agent floated
   with **View: Float Tool Window** (or restored floating) could not be docked: its own dock button popped it out into
