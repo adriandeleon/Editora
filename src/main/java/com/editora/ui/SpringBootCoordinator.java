@@ -24,6 +24,7 @@ import com.editora.lsp.SpringBootBeans;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
+import com.editora.run.SpringBootLaunch;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -48,6 +49,14 @@ final class SpringBootCoordinator {
          * class (the Running app tab's Run Spring Boot App).
          */
         default void runSpringBootApp() {}
+
+        /**
+         * What the Spring Boot configuration this window runs its app with names: its profiles, included profiles and port (nothing,
+         * without one). On the FX thread.
+         */
+        default SpringBootLaunch springBootLaunch() {
+            return SpringBootLaunch.NONE;
+        }
 
         LspManager lspManager();
 
@@ -925,13 +934,18 @@ final class SpringBootCoordinator {
 
     /**
      * Adds a request for {@code mapping} of the project at {@code root} to the HTTP Client: on the running app's own
-     * port when the app Editora started is that project's and has said it ({@link #appPort}), else on the project's
-     * {@code server.port} (8080 when it sets none, or without a project), read off the FX thread.
+     * port when the app Editora started is that project's and has said it ({@link #appPort}), else on the port its
+     * Spring Boot configuration sets, else on the project's {@code server.port} for the profiles that configuration
+     * (or else the project's files) activates (8080 when it sets none, or without a project), read off the FX thread.
      */
     void createHttpRequest(SpringBootStructure.Mapping mapping, @Nullable Path root) {
         int running = livePortFor(root);
+        SpringBootLaunch launch = ops.springBootLaunch();
         background.execute(() -> {
-            int port = running > 0 ? running : SpringBoot.serverPort(root);
+            Integer set = launch.port();
+            int port = running > 0
+                    ? running
+                    : set != null ? set : SpringBoot.serverPort(root, launch.profiles(), launch.include());
             String request = mapping.httpRequest("http://localhost:" + port);
             Platform.runLater(() -> {
                 boolean appended = ops.addHttpRequest(request);

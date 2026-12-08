@@ -17,6 +17,7 @@ import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
+import com.editora.run.SpringBootLaunch;
 import com.editora.testkit.Await;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -74,6 +75,12 @@ class SpringBootCoordinatorFxTest {
 
         final List<String> opened = new CopyOnWriteArrayList<>();
         final List<String> requests = new CopyOnWriteArrayList<>();
+        volatile SpringBootLaunch launch = SpringBootLaunch.NONE;
+
+        @Override
+        public SpringBootLaunch springBootLaunch() {
+            return launch;
+        }
 
         @Override
         public LspManager lspManager() {
@@ -418,6 +425,24 @@ class SpringBootCoordinatorFxTest {
         FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
         Await.until(() -> ops.requests.size() == 3, "the request once it ended");
         assertEquals("GET http://localhost:9000/greeting", ops.requests.get(2), "the configured port again");
+    }
+
+    @Test
+    void withNoAppRunningRequestsGoToThePortItsRunConfigurationWouldGiveIt() throws Exception {
+        Files.writeString(project.resolve("src/main/resources/application-dev.properties"), "server.port=9100\n");
+        show();
+        SpringBootStructure.Mapping greeting = SpringBootStructure.Mapping.parse("@/greeting -- GET");
+        assertNotNull(greeting);
+
+        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), null);
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
+        Await.until(() -> ops.requests.size() == 1, "the request with the dev profile");
+        assertEquals("GET http://localhost:9100/greeting", ops.requests.get(0), "the dev profile's file");
+
+        ops.launch = new SpringBootLaunch(List.of("dev"), List.of(), 9191);
+        FxTestSupport.runOnFx(() -> coordinator.createHttpRequest(greeting, project));
+        Await.until(() -> ops.requests.size() == 2, "the request with --server.port");
+        assertEquals("GET http://localhost:9191/greeting", ops.requests.get(1), "the configuration's own port");
     }
 
     @Test

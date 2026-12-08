@@ -2,6 +2,7 @@ package com.editora.build;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -167,6 +168,110 @@ class SpringBootTest {
         assertEquals(module.toAbsolutePath().normalize(), SpringBoot.projectRoot(file));
         assertEquals(dir.toAbsolutePath().normalize(), SpringBoot.projectRoot(dir));
         assertNull(SpringBoot.projectRoot(null));
+    }
+
+    @Test
+    void aProfilesFileSetsThePortWhenThatProfileIsActive(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.properties"), "server.port=9000\n");
+        Files.writeString(resources.resolve("application-dev.yml"), "server:\n  port: 9100\n");
+        Files.writeString(resources.resolve("application-prod.properties"), "server.port=9200\n");
+
+        assertEquals(9000, SpringBoot.serverPort(project), "no profile active: the main file's");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")), "the dev profile's file beats the main one");
+        assertEquals(9200, SpringBoot.serverPort(project, List.of("dev", "prod")), "the last profile wins");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("prod", "dev")));
+        assertEquals(9000, SpringBoot.serverPort(project, List.of("test")), "a profile with no file: the main one's");
+
+        Files.writeString(
+                resources.resolve("application.properties"), "spring.profiles.active=dev\nserver.port=9000\n");
+        assertEquals(9100, SpringBoot.serverPort(project), "the profile the main file activates");
+        assertEquals(9200, SpringBoot.serverPort(project, List.of("prod")), "one named at launch beats the file's");
+
+        Path config = Files.createDirectories(resources.resolve("config"));
+        Files.writeString(config.resolve("application-dev.properties"), "server.port=9300\n");
+        assertEquals(9300, SpringBoot.serverPort(project), "a config/ folder's file beats its parent's");
+    }
+
+    @Test
+    void aMultiDocumentFileSetsThePortOnlyInTheDocumentsForTheActiveProfiles(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.yml"), """
+                server:
+                  port: 9000
+                ---
+                spring:
+                  config:
+                    activate:
+                      on-profile: "dev | local"
+                server:
+                  port: 9100
+                ---
+                spring.config.activate.on-profile: "!dev"
+                management:
+                  server:
+                    port: 9999
+                """);
+        assertEquals(9000, SpringBoot.serverPort(project), "the dev document is for dev only");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")));
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("local")), "either of dev | local");
+
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "server.port=8181\n#---\nspring.config.activate.on-profile=prod\nserver.port=8282\n");
+        assertEquals(8181, SpringBoot.serverPort(project));
+        assertEquals(8282, SpringBoot.serverPort(project, List.of("prod")), "a .properties file's #--- documents");
+
+        Files.delete(resources.resolve("application.properties"));
+        Files.writeString(
+                resources.resolve("application.yml"),
+                "server:\n  port: 9000\n---\nspring:\n  profiles: dev\nserver:\n  port: 9100\n");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("dev")), "Boot 2.3's spring.profiles");
+        assertEquals(9000, SpringBoot.serverPort(project));
+    }
+
+    @Test
+    void includedProfilesAndGroupsCountAsSpringBootWorksThemOut(@TempDir Path project) throws Exception {
+        Path resources = Files.createDirectories(project.resolve("src/main/resources"));
+        Files.writeString(resources.resolve("application.yml"), """
+                spring:
+                  profiles:
+                    include:
+                      - common
+                    active: prod
+                    group:
+                      prod:
+                      - proddb
+                      - prodweb
+                      prodweb: [edge, "prod"]
+                server:
+                  port: 9000
+                """);
+        assertEquals(
+                List.of("common", "prod", "proddb", "prodweb", "edge"),
+                SpringBoot.profiles(project, List.of(), List.of()),
+                "included first, then active, each followed by its group's members; a cycle ends");
+        assertEquals(
+                List.of("local"),
+                SpringBoot.profiles(project, List.of("local"), List.of("x")).subList(1, 2));
+
+        Files.writeString(resources.resolve("application-common.properties"), "server.port=9100\n");
+        assertEquals(9100, SpringBoot.serverPort(project), "an included profile's file");
+        Files.writeString(resources.resolve("application-edge.properties"), "server.port=9200\n");
+        assertEquals(9200, SpringBoot.serverPort(project), "a group member's file, after the active profile");
+        Files.writeString(resources.resolve("application-prod.properties"), "server.port=9300\n");
+        assertEquals(9200, SpringBoot.serverPort(project), "a member beats the profile whose group it is in");
+        assertEquals(9000, SpringBoot.serverPort(project, List.of("local"), List.of("none")), "named at launch");
+        assertEquals(9100, SpringBoot.serverPort(project, List.of("local"), List.of()), "the files' include stays");
+
+        Files.delete(resources.resolve("application.yml"));
+        Files.writeString(
+                resources.resolve("application.properties"),
+                "spring.profiles.group.local[0]=common\nspring.profiles.group.local[1]=edge\n");
+        assertEquals(List.of("local", "common", "edge"), SpringBoot.profiles(project, List.of("local"), List.of()));
+        assertEquals(List.of("default"), SpringBoot.profiles(project, List.of(), List.of()), "none active: default");
+        Files.writeString(resources.resolve("application-default.properties"), "server.port=9400\n");
+        assertEquals(9400, SpringBoot.serverPort(project), "the default profile's file");
     }
 
     @Test

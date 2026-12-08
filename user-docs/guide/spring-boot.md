@@ -332,9 +332,22 @@ else.
   app you started from a Spring Boot run configuration runs, the port is the
   one its web server says it took in the Run console (*Tomcat started on port
   8081*), so a profile's file, a `--server.port` argument and a random port
-  (`server.port=0`) are all right. Otherwise it is the project's `server.port`
-  in `application.properties`, `application.yml` or `application.yaml` (8080
-  when none sets one). A `POST`, `PUT` or `PATCH`
+  (`server.port=0`) are all right. Otherwise it is the port the app would get
+  from the window's Spring Boot run configuration (the selected one, else the
+  first): a `--server.port` argument, a `-Dserver.port` option or a
+  `SERVER_PORT` variable it sets, else the project's `server.port` for the
+  profiles it activates (its Profiles field, a `--spring.profiles.active`
+  argument, a `-D` option or `SPRING_PROFILES_ACTIVE`; without one, the
+  `spring.profiles.active` of `application.properties` or `.yml`; with none at
+  all, `default`). Included profiles (`spring.profiles.include`, or the same
+  argument, option or variable) come before the active ones, and each profile
+  brings its group's members (`spring.profiles.group.<name>`) right after it.
+  As in Spring Boot, a profile's `application-<profile>` file beats `application`, the last
+  profile beats the first, a file in `config/` beats one beside it,
+  `.properties` beats YAML, and a document of a multi-document file counts only
+  for the profiles its `spring.config.activate.on-profile` names. A
+  placeholder such as `${PORT:8081}` is not read; 8080 when nothing sets a
+  port. A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh** (the toolbar's arrow), or **Spring Boot: Refresh Structure**

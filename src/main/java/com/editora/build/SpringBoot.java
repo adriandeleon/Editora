@@ -3,7 +3,11 @@ package com.editora.build;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -211,37 +215,126 @@ public final class SpringBoot {
     }
 
     /**
-     * The port {@code project}'s app listens on: {@code server.port} in its {@code src/main/resources/
-     * application.properties}, else in its {@code application.yml} or {@code .yaml}, else {@link #DEFAULT_PORT}. A
-     * literal number only: a {@code ${PORT:8081}} placeholder, or {@code 0} (a random port), counts as none. Reads
-     * files: call it off the FX thread.
+     * The port {@code project}'s app listens on with the profiles its own configuration files activate: {@link
+     * #serverPort(Path, List, List)} with none named at launch.
      */
     public static int serverPort(@Nullable Path project) {
+        return serverPort(project, List.of(), List.of());
+    }
+
+    /** {@link #serverPort(Path, List, List)} with no profiles included at launch. */
+    public static int serverPort(@Nullable Path project, List<String> active) {
+        return serverPort(project, active, List.of());
+    }
+
+    /**
+     * The port {@code project}'s app listens on when it runs with the profiles {@code active} and {@code include} name
+     * at launch (each empty: the project's files decide, {@link #profiles}): {@code server.port} as Spring Boot reads
+     * it from {@code src/main/resources}, else {@link #DEFAULT_PORT}. A profile's {@code application-<profile>} file
+     * beats the main one, the last profile's beats an earlier one's, a {@code config/} folder's file beats its
+     * parent's, {@code .properties} beats YAML in one folder, and a later document of a multi-document file ({@code
+     * ---}, or {@code #---} in a {@code .properties} file) beats an earlier one; a document for other profiles ({@code
+     * spring.config.activate.on-profile}) is skipped. A literal number only: a {@code ${PORT:8081}} placeholder, or
+     * {@code 0} (a random port), counts as none, and the next file down is read. Reads files: off the FX thread.
+     */
+    public static int serverPort(@Nullable Path project, List<String> active, List<String> include) {
         if (project == null) {
             return DEFAULT_PORT;
         }
-        Path resources = project.resolve("src/main/resources");
-        Integer port = propertiesPort(readQuietly(resources.resolve("application.properties")));
-        for (String yaml : List.of("application.yml", "application.yaml")) {
-            if (port == null) {
-                port = yamlPort(readQuietly(resources.resolve(yaml)));
+        List<String> profiles = profiles(project, active, include);
+        for (Path file : configFiles(project, profiles)) {
+            Integer port = port(fileValues(file, SERVER_PORT::equals, profiles).get(SERVER_PORT));
+            if (port != null) {
+                return port;
             }
         }
-        return port == null ? DEFAULT_PORT : port;
+        return DEFAULT_PORT;
+    }
+
+    private static final String SERVER_PORT = "server.port";
+    private static final String PROFILES_ACTIVE = "spring.profiles.active";
+    private static final String PROFILES_INCLUDE = "spring.profiles.include";
+    private static final String PROFILES_GROUP = "spring.profiles.group.";
+    private static final String ON_PROFILE = "spring.config.activate.on-profile";
+    private static final String LEGACY_ON_PROFILE = "spring.profiles"; // Boot 2.3 and older
+    private static final List<String> EXTENSIONS = List.of("properties", "yml", "yaml"); // the first wins
+
+    /** The profile Spring Boot activates when nothing activates one. */
+    public static final String DEFAULT_PROFILE = "default";
+
+    /**
+     * The profiles {@code project}'s app runs with, the one that wins last, as Spring Boot works them out: the
+     * included ones ({@code include}, else the main files' {@code spring.profiles.include}), then the active ones
+     * ({@code active}, else the main files' {@code spring.profiles.active}), else {@code default}; each followed by
+     * the members of its group ({@code spring.profiles.group.<name>}, in the main files), and theirs. Reads files.
+     */
+    public static List<String> profiles(Path project, List<String> active, List<String> include) {
+        Map<String, String> main = new HashMap<>();
+        List<Path> files = configFiles(project, List.of());
+        for (int i = files.size() - 1; i >= 0; i--) { // the one that wins last
+            main.putAll(fileValues(
+                    files.get(i),
+                    k -> k.equals(PROFILES_ACTIVE) || k.equals(PROFILES_INCLUDE) || k.startsWith(PROFILES_GROUP),
+                    List.of()));
+        }
+        List<String> named =
+                new ArrayList<>(include.isEmpty() ? SpringBootRun.profileNames(main.get(PROFILES_INCLUDE)) : include);
+        named.addAll(active.isEmpty() ? SpringBootRun.profileNames(main.get(PROFILES_ACTIVE)) : active);
+        if (named.isEmpty()) {
+            named.add(DEFAULT_PROFILE);
+        }
+        List<String> out = new ArrayList<>();
+        for (String p : named) {
+            expand(p, main, out);
+        }
+        return out;
+    }
+
+    /** Adds {@code profile} to {@code out}, then its group's members and theirs; each once, so a cycle ends. */
+    private static void expand(String profile, Map<String, String> main, List<String> out) {
+        if (out.contains(profile)) {
+            return;
+        }
+        out.add(profile);
+        for (String member : SpringBootRun.profileNames(main.get(PROFILES_GROUP + profile))) {
+            expand(member, main, out);
+        }
+    }
+
+    /** {@code project}'s configuration files for {@code profiles}, the one that wins first. Pure (paths only). */
+    static List<Path> configFiles(Path project, List<String> profiles) {
+        Path resources = project.resolve("src/main/resources");
+        List<Path> folders = List.of(resources.resolve("config"), resources);
+        List<Path> out = new ArrayList<>();
+        for (int i = profiles.size() - 1; i >= 0; i--) {
+            for (Path folder : folders) {
+                for (String ext : EXTENSIONS) {
+                    out.add(folder.resolve("application-" + profiles.get(i) + "." + ext));
+                }
+            }
+        }
+        for (Path folder : folders) {
+            for (String ext : EXTENSIONS) {
+                out.add(folder.resolve("application." + ext));
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, String> fileValues(Path file, Predicate<String> wanted, List<String> active) {
+        Path name = file.getFileName();
+        if (name == null || !Files.isRegularFile(file)) {
+            return Map.of();
+        }
+        String text = readQuietly(file);
+        return name.toString().endsWith(".properties")
+                ? propertiesValues(text, wanted, active)
+                : yamlValues(text, wanted, active);
     }
 
     /** {@code server.port=N} (or {@code :} {@code N}) on a line of a {@code .properties} text, else null. Pure. */
     static @Nullable Integer propertiesPort(String text) {
-        for (String line : text.split("\\R")) {
-            String s = line.strip();
-            if (s.startsWith("server.port")) {
-                String rest = s.substring("server.port".length()).stripLeading();
-                if (!rest.isEmpty() && (rest.charAt(0) == '=' || rest.charAt(0) == ':')) {
-                    return port(rest.substring(1));
-                }
-            }
-        }
-        return null;
+        return port(propertiesValues(text, SERVER_PORT::equals, List.of()).get(SERVER_PORT));
     }
 
     /**
@@ -249,26 +342,176 @@ public final class SpringBoot {
      * line, so no text can make it slow. Pure.
      */
     static @Nullable Integer yamlPort(String text) {
-        boolean underServer = false;
-        for (String line : text.split("\\R")) {
-            if (line.isBlank() || line.stripLeading().startsWith("#")) {
+        return port(yamlValues(text, SERVER_PORT::equals, List.of()).get(SERVER_PORT));
+    }
+
+    /**
+     * The {@code wanted} keys' values in a {@code .properties} text for the {@code active} profiles, each from its
+     * last document ({@code #---} or {@code !---} between them) that is for them and sets it. A list's items ({@code
+     * key[0]=a}, {@code key[1]=b}) are one comma-separated value. Pure.
+     */
+    static Map<String, String> propertiesValues(String text, Predicate<String> wanted, List<String> active) {
+        Map<String, String> found = new HashMap<>();
+        Map<String, String> doc = new HashMap<>();
+        for (String line : (text + "\n#---").split("\\R")) {
+            String s = line.strip();
+            if (s.equals("#---") || s.equals("!---")) {
+                endDocument(doc, active, found);
                 continue;
             }
-            boolean indented = line.charAt(0) == ' ' || line.charAt(0) == '\t';
-            if (!indented) {
-                underServer = line.strip().equals("server:");
-            } else if (underServer) {
-                String s = line.strip();
-                if (s.startsWith("port:")) {
-                    return port(s.substring("port:".length()));
+            if (s.isEmpty() || s.charAt(0) == '#' || s.charAt(0) == '!') {
+                continue;
+            }
+            int sep = indexOfAny(s, '=', ':');
+            if (sep > 0) {
+                String k = s.substring(0, sep).strip();
+                String value = s.substring(sep + 1).strip();
+                String listed = k.endsWith("]") && k.indexOf('[') > 0 ? k.substring(0, k.indexOf('[')) : null;
+                if (listed != null && wanted.test(listed)) {
+                    doc.merge(listed, value, (a, b) -> a + "," + b);
+                } else if (wanted.test(k) || k.equals(ON_PROFILE)) {
+                    doc.put(k, value);
                 }
             }
         }
-        return null;
+        return found;
+    }
+
+    /** Ends a document: its values count when it is for the {@code active} profiles. */
+    private static void endDocument(Map<String, String> doc, List<String> active, Map<String, String> found) {
+        if (forProfiles(doc, active)) {
+            doc.remove(ON_PROFILE);
+            doc.remove(LEGACY_ON_PROFILE);
+            found.putAll(doc);
+        }
+        doc.clear();
+    }
+
+    /** How deep a YAML key may nest and still be read: deeper ones are never a key this class looks for. */
+    private static final int MAX_YAML_DEPTH = 12;
+
+    /**
+     * The {@code wanted} dotted keys' values in a YAML text for the {@code active} profiles, nested ({@code server:}
+     * then an indented {@code port: N}) or dotted ({@code server.port: N}), each from its last document ({@code ---}
+     * between them) that is for them and sets it. A list's items ({@code - a} lines, or {@code [a, b]}) are one
+     * comma-separated value. Read line by line, so no text can make it slow. Pure.
+     */
+    static Map<String, String> yamlValues(String text, Predicate<String> wanted, List<String> active) {
+        Map<String, String> found = new HashMap<>();
+        Map<String, String> doc = new HashMap<>();
+        List<int[]> indents = new ArrayList<>(); // the open parents' indents, outermost first
+        List<@Nullable String> paths = new ArrayList<>(); // and their dotted paths (null: too deep to matter)
+        for (String line : (text + "\n---").split("\\R")) {
+            if (line.equals("---") || line.startsWith("--- ")) {
+                endDocument(doc, active, found);
+                indents.clear();
+                paths.clear();
+                continue;
+            }
+            String s = line.strip();
+            if (s.isEmpty() || s.startsWith("#")) {
+                continue;
+            }
+            int indent = line.length() - line.stripLeading().length();
+            boolean item = s.equals("-") || s.startsWith("- ");
+            // A list's items may sit at their key's own indent: only a deeper parent is closed by one.
+            while (!indents.isEmpty() && indents.get(indents.size() - 1)[0] >= indent + (item ? 1 : 0)) {
+                indents.remove(indents.size() - 1);
+                paths.remove(paths.size() - 1);
+            }
+            String parent = paths.isEmpty() ? "" : paths.get(paths.size() - 1);
+            if (item) {
+                String value = unquote(uncomment(s.substring(1).strip()));
+                if (parent != null && !parent.isEmpty() && !value.isEmpty() && wanted.test(parent)) {
+                    doc.merge(parent, value, (a, b) -> a + "," + b);
+                }
+                continue;
+            }
+            int colon = s.indexOf(": ");
+            boolean opens = colon < 0 && s.endsWith(":");
+            if (colon < 0 && !opens) {
+                continue;
+            }
+            String k = unquote(s.substring(0, opens ? s.length() - 1 : colon).strip());
+            String path =
+                    parent == null || paths.size() >= MAX_YAML_DEPTH ? null : parent.isEmpty() ? k : parent + "." + k;
+            String value = opens ? "" : uncomment(s.substring(colon + 2));
+            if (value.isEmpty()) {
+                indents.add(new int[] {indent});
+                paths.add(path);
+            } else if (path != null
+                    && (wanted.test(path) || path.equals(ON_PROFILE) || path.equals(LEGACY_ON_PROFILE))) {
+                doc.put(path, flowList(unquote(value)));
+            }
+        }
+        return found;
+    }
+
+    /** A YAML flow list ({@code [a, "b"]}) as one comma-separated value; any other value as it is. */
+    private static String flowList(String value) {
+        if (!value.startsWith("[") || !value.endsWith("]")) {
+            return value;
+        }
+        List<String> items = new ArrayList<>();
+        for (String item : value.substring(1, value.length() - 1).split(",")) {
+            items.add(unquote(item.strip()));
+        }
+        return String.join(",", items);
+    }
+
+    /**
+     * Whether a document is for the {@code active} profiles: it names none ({@code spring.config.activate.on-profile}),
+     * or one of its comma-separated expressions holds, where {@code a | b} is either, {@code a & b} both and {@code !a}
+     * not {@code a}.
+     */
+    private static boolean forProfiles(Map<String, String> doc, List<String> active) {
+        String on = doc.getOrDefault(ON_PROFILE, doc.get(LEGACY_ON_PROFILE));
+        if (on == null || on.isBlank()) {
+            return true;
+        }
+        for (String expression : on.split(",")) {
+            for (String either : expression.split("\\|")) {
+                boolean all = true;
+                for (String term : either.split("&")) {
+                    String t = term.strip().replace("(", "").replace(")", "");
+                    boolean not = t.startsWith("!");
+                    String name = not ? t.substring(1).strip() : t;
+                    all &= !name.isEmpty() && active.contains(name) != not;
+                }
+                if (all) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int indexOfAny(String s, char a, char b) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == a || s.charAt(i) == b) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** A YAML value without its trailing {@code # comment}. */
+    private static String uncomment(String value) {
+        int hash = value.indexOf(" #");
+        return (hash < 0 ? value : value.substring(0, hash)).strip();
+    }
+
+    private static String unquote(String s) {
+        return s.length() >= 2 && (s.charAt(0) == '"' || s.charAt(0) == '\'') && s.charAt(s.length() - 1) == s.charAt(0)
+                ? s.substring(1, s.length() - 1)
+                : s;
     }
 
     /** A literal port number (1–65535), else null: a placeholder or {@code 0} is no port. */
-    private static @Nullable Integer port(String value) {
+    private static @Nullable Integer port(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
         String v = value.strip();
         if (v.isEmpty() || v.length() > 5 || !v.chars().allMatch(Character::isDigit)) {
             return null;
