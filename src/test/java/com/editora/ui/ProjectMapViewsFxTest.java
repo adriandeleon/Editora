@@ -925,7 +925,8 @@ class ProjectMapViewsFxTest {
                 sets.setColour("Gamma", 2); // no such group: nothing
                 sets.rememberColours(java.util.Map.of(" ", 1, "Delta", 9));
                 assertEquals(3, sets.colourOf("Delta"), "a remembered colour wraps into the palette");
-                assertEquals(List.of("Alpha", "Beta", "Delta"), sets.groups());
+                // MAP-4: a remembered colour alone is not a group: Delta has no card, so it is not offered.
+                assertEquals(List.of("Alpha", "Beta"), sets.groups());
 
                 // The card's own Group rows: Remove is there for a grouped card, greyed for one in no group.
                 List<MenuItem> rows = h.cards().cardGroupMenu(one);
