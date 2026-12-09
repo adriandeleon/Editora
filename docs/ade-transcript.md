@@ -230,7 +230,10 @@ dogfood check without changes to it.
 UX comparison item 12. Rewind to Here on a user prompt puts back the files that turn and every later turn of the chat
 changed, as they were before that turn. It acts on files only.
 
-**Where.** It is on the prompt card's context menu, and on the **Session: Rewind to Here…** command (`ade.rewind`).
+**Where.** It is on the prompt card's context menu, and on the **Session: Rewind to Here…** command (`ade.rewind`,
+also a Session menu row). The cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of
+the newest prompt on screen, under its card (`AdeTranscript.showPromptMenuFromKeyboard`, MENU-09). The card's row is
+not tagged with `ade.rewind`: the command opens a picker, the row rewinds its own prompt (MENU-15).
 The command has no default chord, because the keymaps belong to the sidebar and keys work. It lists the chat's
 prompts that can still be rewound, newest first, in a picker card in the window's overlay (QuickOpen, as every list
 choice is; one prompt is taken without asking).
@@ -267,7 +270,10 @@ choice is; one prompt is taken without asking).
    could be put back, nothing is marked.
 6. **Afterwards**, the transcript gets a `Rewound` entry: the rewound prompts are marked, and a line says how many
    files were put back. The book marks those turns, so they are not offered again. The first rewound prompt goes
-   back into the composer, to edit and send again.
+   back into the composer, to edit and send again. That prompt belongs to its chat: opening another chat takes it
+   out of the composer, as edited, and showing its chat again puts it back (unless the composer holds text), until
+   it is sent (`AdeSessions.keepRefill` / `restoreRefill`). Other drafts still stay in the one composer; a draft per
+   chat is a later item.
 
 **The agent's context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
 model setters, but no message to drop turns from an agent's context. Every agent Editora runs keeps what it did. So

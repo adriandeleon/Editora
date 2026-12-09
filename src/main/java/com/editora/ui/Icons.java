@@ -189,6 +189,11 @@ final class Icons {
                 + "1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z");
     }
 
+    /** Material "sort": three lines, the shortest last. The ADE sidebar's grouping toggle (M6 check S4). */
+    static Node sort() {
+        return of("M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z");
+    }
+
     /** Circular-arrow "refresh" (Material). */
     static Node refresh() {
         return of("M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 "

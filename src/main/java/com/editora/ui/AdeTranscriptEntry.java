@@ -18,7 +18,6 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import com.editora.agent.AcpJson;
-import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
@@ -143,8 +142,9 @@ abstract sealed class AdeTranscriptEntry {
         /** The card's context menu: Rewind to here, disabled with the reason when it cannot. */
         ContextMenu menu(AdeTranscript transcript) {
             java.util.function.IntConsumer rewind = transcript.onRewind();
-            // The row's work is the Rewind command's, for this prompt.
-            MenuItem item = MenuChords.tag(new MenuItem(tr("ade.rewind.menu")), AdeSessions.REWIND);
+            // Not tagged with the Rewind command (MENU-15): that command opens a picker of prompts, this row rewinds
+            // this one, so the command's chord would promise something else.
+            MenuItem item = new MenuItem(tr("ade.rewind.menu"));
             RowReasons.because(
                     item,
                     rewound ? "ade.rewind.why.rewound" : rewind == null || turn == 0 ? "ade.rewind.why.unknown" : null);

@@ -161,19 +161,21 @@ Each milestone lands as one or more PRs against `feat/ade`.
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
-- **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header; built, in PR #2204), 6 (approval
-  card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, split back into a
+- **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups; PR #2206), 5 (session header; built,
+  in PR #2204), 6 (approval card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, split back into a
   pinned task list and a wrap-up card on 2026-12-09, [ade-transcript.md](ade-transcript.md); its recap buttons stay
-  M5's) and 16 (keyboard), as follow-up PRs against `feat/ade`.
+  M5's) and 16 (keyboard: the design's chords in every keymap, Ctrl+1…9, Ctrl+/; PR #2206), as follow-up PRs against
+  `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
 - **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
-  back: Merge, Cherry-pick, Push; built, in PR #2204), 7 (send all review comments with one key; built, in PR #2199), 9 (plan card actions:
-  Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind and recap buttons
-  PR).
-- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons; built, in the Rewind and recap buttons
-  PR), 10 (Hand off; built, in PR #2204), 11 (worktree cap and snapshots; built, in PR #2199), 13 (notification toggles: off, when not
-  viewing, always) and 14 (keep the machine awake).
+  back: Merge, Cherry-pick, Push; built, in PR #2204), 7 (send all review comments with one key; built, in PR #2199), 9
+  (plan card actions: Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind
+  and recap buttons PR).
+- **M5:** items 2 (next session needing you, auto-advance; PR #2206), 8 (recap buttons; built, in the Rewind and recap
+  buttons PR), 10 (Hand off; built, in PR #2204), 11 (worktree cap and snapshots; built, in PR #2199), 13 (notification
+  toggles: off, when not viewing, always; PR #2206) and 14 (keep the machine awake: a hook and the per-platform calls
+  documented in PR #2206, no native code yet).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 
@@ -211,7 +213,7 @@ level, gated on `apiVersion`).
 7. The IDE panel's Chats list shows the same session catalog.
 8. Sidebar lifecycle groups (2026-12-08, from the UX comparison): keep the status enum and derive "Ready to merge"
    from `DONE` plus unmerged commits. Sorted by status, the sidebar groups sessions as Needs you, Working, Ready to
-   merge and Done; otherwise by project.
+   merge and Done; otherwise by project. Project is the default (adl, 2026-12-09); status is one click away.
 
 The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sharpened four:
 

@@ -1,14 +1,8 @@
 package com.editora.lsp;
 
-import java.io.IOException;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Set;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 /**
  * Whether a Python root is large enough for pyright to count against the heavy-server caps ({@link LspSlots}).
@@ -25,8 +19,6 @@ import java.util.logging.Logger;
  * Reads the disk: never on the FX thread.
  */
 final class PythonProjectSize {
-
-    private static final Logger LOG = Logger.getLogger(PythonProjectSize.class.getName());
 
     /** The most files and folders looked at before a root counts as not large. */
     static final int MAX_ENTRIES = 50_000;
@@ -45,52 +37,14 @@ final class PythonProjectSize {
      * {@code maxEntries} files and folders have been looked at. 0 when {@code root} is not a folder.
      */
     static int count(Path root, int stopAt, int maxEntries) {
-        if (!Files.isDirectory(root)) {
-            return 0;
-        }
-        int[] sources = {0};
-        int[] entries = {0};
-        try {
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                    if (++entries[0] > maxEntries) {
-                        return FileVisitResult.TERMINATE;
-                    }
-                    if (dir.equals(root)) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    Path name = dir.getFileName();
-                    String n = name == null ? "" : name.toString();
-                    boolean skip =
-                            n.startsWith(".") || SKIPPED.contains(n) || Files.isRegularFile(dir.resolve("pyvenv.cfg"));
-                    return skip ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                    if (++entries[0] > maxEntries) {
-                        return FileVisitResult.TERMINATE;
-                    }
-                    Path name = file.getFileName();
-                    String n = name == null ? "" : name.toString();
-                    if (n.endsWith(".py") || n.endsWith(".pyi")) {
-                        sources[0]++;
-                        if (sources[0] >= stopAt) {
-                            return FileVisitResult.TERMINATE;
-                        }
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFileFailed(Path file, IOException e) {
-                    return FileVisitResult.CONTINUE; // an unreadable folder counts as empty
-                }
-            });
-        } catch (IOException | RuntimeException e) {
-            LOG.log(Level.FINE, "could not count the Python files under " + root, e);
-        }
-        return sources[0];
+        return SourceCount.count(
+                root,
+                stopAt,
+                maxEntries,
+                dir -> {
+                    String n = SourceCount.name(dir);
+                    return n.startsWith(".") || SKIPPED.contains(n) || Files.isRegularFile(dir.resolve("pyvenv.cfg"));
+                },
+                n -> n.endsWith(".py") || n.endsWith(".pyi"));
     }
 }

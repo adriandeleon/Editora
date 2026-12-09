@@ -309,6 +309,23 @@ class AdeWorktreesTest {
         assertFalse(state.clean());
     }
 
+    @Test
+    void unmergedCountsTheBranchsCommitsItsBaseHasNot(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        git(repo, "checkout", "-q", "-b", "agent/x");
+        assertEquals(0, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main"), "nothing of its own");
+        Files.writeString(repo.resolve("b.txt"), "b\n");
+        git(repo, "add", "b.txt");
+        git(repo, "commit", "-q", "-m", "second");
+        assertEquals(1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main"));
+        git(repo, "checkout", "-q", "main");
+        git(repo, "merge", "-q", "--ff-only", "agent/x");
+        assertEquals(0, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/x", "main"), "merged");
+        assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "agent/gone", "main"));
+        assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, repo, "--all", "main"), "never an option");
+        assertEquals(-1, AdeWorktrees.unmerged(AdeWorktrees.SYSTEM, dir.resolve("none"), "agent/x", "main"));
+    }
+
     /** A repository at {@code dir/repo} on {@code main} with one commit of {@code a.txt}. */
     private static Path repo(Path dir) throws Exception {
         Path repo = Files.createDirectories(dir.resolve("repo"));

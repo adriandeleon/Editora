@@ -231,6 +231,15 @@ public final class AdeController {
 
     public static final String PREVIOUS_REGION = "window.otherReverse";
 
+    /** Lists every command that has a key, with its key (UX item 16; the IDE's Keyboard Shortcuts command). */
+    public static final String SHOW_KEYS = "help.keyboardShortcuts";
+
+    /**
+     * The command whose key lists the keys in this window: the keymap's Toggle Comment (Ctrl+/, ⌘/), which has nothing
+     * to comment here. One keymap entry serves both windows, as the sidebar toggle's does.
+     */
+    public static final String SHOW_KEYS_ALIAS = "edit.toggleComment";
+
     /** The command that shows or hides side pane {@code pane} ({@code tool.adePlan} for {@code plan}; TABS-13). */
     public static String paneCommand(String pane) {
         return "tool.ade" + Character.toUpperCase(pane.charAt(0)) + pane.substring(1);
@@ -422,7 +431,8 @@ public final class AdeController {
 
         AdeChrome.Menus bar = AdeChrome.menus(
                 registry,
-                AdeChrome.chordsWithAliases(keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE)),
+                AdeChrome.chordsWithAliases(
+                        keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE, SHOW_KEYS, SHOW_KEYS_ALIAS)),
                 menuDefs(filled),
                 filled::unavailable);
         bar.sayUnavailableIn(echo::say);
@@ -456,7 +466,12 @@ public final class AdeController {
                 .add(UiZoom.sheet(AdeController.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
-        new KeyDispatcher(registry, keymap, this::say).install(scene);
+        KeyDispatcher keys = new KeyDispatcher(registry, keymap, this::say);
+        // The keymap's Toggle Comment key lists the keys here, wherever the focus is (the composer too, which a text
+        // command's key is otherwise left to).
+        keys.setPreDispatch(
+                (token, target) -> SHOW_KEYS_ALIAS.equals(keymap.commandFor(token)) && registry.run(SHOW_KEYS));
+        keys.install(scene);
 
         stage.setScene(scene);
         decorate.accept(stage);
@@ -596,6 +611,7 @@ public final class AdeController {
                         "menubar.view",
                         rows(
                                 PALETTE,
+                                SHOW_KEYS,
                                 null,
                                 TOGGLE_STATUS_BAR,
                                 MESSAGE_LOG,
@@ -669,6 +685,7 @@ public final class AdeController {
         registry.register(Command.of(CLOSE_WINDOW, this::close));
         registry.register(Command.of(QUIT, host::quit));
         registry.register(Command.of(PALETTE, this::showPalette));
+        registry.register(Command.of(SHOW_KEYS, this::showKeys));
         registry.register(Command.of(MESSAGE_LOG, echo::toggleLog));
         registry.register(Command.of(TOGGLE_STATUS_BAR, this::toggleStatusBar));
         registry.register(Command.of(UI_ZOOM_IN, () -> echo.say(host.uiZoom(1))));
@@ -688,6 +705,18 @@ public final class AdeController {
                 shown.hide();
             } else {
                 shown.show();
+            }
+        }
+    }
+
+    /** Lists every command of the window that has a key, with the key: the palette, narrowed to them. */
+    private void showKeys() {
+        CommandPalette shown = palette;
+        if (shown != null) {
+            if (shown.isShown()) {
+                shown.hide();
+            } else {
+                shown.showKeys();
             }
         }
     }

@@ -416,6 +416,44 @@ final class SettingsAiPages {
                 Settings::isAgentNotify,
                 Settings::setAgentNotify,
                 "ai agent chat notification notify desktop toast worktree window finished waiting permission");
+        // The ADE window's sessions (docs/ade-sessions.md): when each kind of notice is posted, and auto-advance.
+        Card ade = w.card(p, tr("settings.agent.ade.title"));
+        String adeKeys = "ade agentic sessions window notification notify desktop toast ";
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyNeedsYou",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyNeedsYou,
+                Settings::setAdeNotifyNeedsYou,
+                adeKeys + "waiting needs you permission question answer");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyDone",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyDone,
+                Settings::setAdeNotifyDone,
+                adeKeys + "done finished turn end");
+        w.choiceRow(
+                ade,
+                Category.AGENT,
+                "adeNotifyFailed",
+                true,
+                Settings.ADE_NOTIFY_CHOICES,
+                Settings::getAdeNotifyFailed,
+                Settings::setAdeNotifyFailed,
+                adeKeys + "failed error turn");
+        w.switchRow(
+                ade,
+                Category.AGENT,
+                "adeAutoAdvance",
+                true,
+                Settings::isAdeAutoAdvance,
+                Settings::setAdeAutoAdvance,
+                "ade agentic sessions auto advance next waiting needs you answer permission focus move on");
         // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
         Card rules = w.card(p, tr("settings.agent.rules.title"));
         agentRules = new AgentRulesEditor(config::getSettings, w::apply);
