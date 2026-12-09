@@ -2,7 +2,7 @@
 title: Plugins
 description: Install plugins from the registry, fix one that does not work, and write your own to extend Editora.
 category: Integrations
-order: 3
+order: 4
 beta: true
 ---
 
