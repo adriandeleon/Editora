@@ -3015,10 +3015,17 @@ public final class LspManager {
      * Leaves a session another window still uses: this window's documents on it are closed (the server keeps
      * them while the other window has them open) and its client detached. False when this window is its last
      * user, and the caller stops it.
+     *
+     * <p>Also false for a heavy server still waiting in line for a slot: its start runs on this window's start thread,
+     * which is going, so the other windows would keep a server that never starts. Stopped instead, its death tells them
+     * to reopen their documents on a server of their own (ADE review round 2, L1).
      */
     private boolean leaveShared(String key, LanguageServerSession session) {
         LanguageServerSession.Client client = table.clientOf(session);
         if (client == null || session.clientCount() <= 1) {
+            return false;
+        }
+        if (LspSlots.heavy(session.serverId()) && slots().waiting(session) != LspSlots.Wait.NONE) {
             return false;
         }
         for (String uri : table.documentsOf(session)) {
@@ -3154,7 +3161,15 @@ public final class LspManager {
             watching.ensureRootWatcher(root, serverId);
             Consumer<LanguageServerSession> starter = sessionStarterForTest;
             Runnable fake = () -> starter.accept(session); // TEST SEAM (see the field): attach a fake, never fork
-            if (admitStart(session, root, fake)) {
+            // As resubmitStart: a start admitted after this window closed is not run here, its slot goes back.
+            Runnable resume = () -> {
+                if (closed) {
+                    slots().released(session);
+                } else {
+                    fake.run();
+                }
+            };
+            if (admitStart(session, root, resume)) {
                 fake.run(); // else it is attached once a slot frees, by whatever freed it
             }
             return session;

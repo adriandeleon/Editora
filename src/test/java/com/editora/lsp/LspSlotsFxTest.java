@@ -151,6 +151,36 @@ class LspSlotsFxTest {
     }
 
     @Test
+    void aSharedJdtlsStillWaitingForASlotStartsForTheOtherWindowAfterTheWindowThatMadeItCloses() throws Exception {
+        LspSlots slots = slots(1, 1);
+        LspManager holder = manager(slots);
+        LspManager maker = manager(slots);
+        LspManager other = manager(slots);
+        maker.shareServersForTest(other); // two windows on one folder share its jdtls
+        Path x = project("x");
+        Path p = project("p");
+        Path second = p.getParent().resolve("B.java");
+        Files.writeString(second, "class B {}\n");
+        // As LspCoordinator.sharedServerEnded does: the window reopens its documents on a server of its own.
+        other.setOnSharedServerEnded((serverId, root) -> other.openDocument(second, root, "java", "class B {}"));
+
+        holder.openDocument(x, x.getParent(), "java", "class A {}"); // takes the one slot
+        maker.openDocument(p, p.getParent(), "java", "class A {}"); // p's jdtls waits in line
+        other.openDocument(second, p.getParent(), "java", "class B {}"); // joins it, still waiting
+        assertEquals(1, started.size());
+        assertEquals(1, slots.queued().size());
+
+        maker.close(); // the window that made p's jdtls goes before it ever started
+        holder.shutdownAll(); // the slot frees
+
+        awaitFx(() -> started.stream().anyMatch(s -> s.root().equals(p.getParent())),
+                "p's jdtls to start for the window still showing B.java");
+        assertTrue(other.isManaged(second));
+        assertEquals(1, slots.live());
+        assertEquals(List.of(), slots.queued());
+    }
+
+    @Test
     void atMostTheColdIndexCapIndexAtOnceTheNextStartsAfterTheFirstIsReady() throws Exception {
         LspSlots slots = slots(3, 1);
         LspManager m = manager(slots);
