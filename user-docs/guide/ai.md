@@ -496,7 +496,7 @@ provider's key to another:
   call that was cut off (Editora quit or crashed while it ran) shows as failed,
   and the agent is told it may or may not have taken effect. The newest 40
   chats are kept, in the `agent-chats` folder of the
-  [config folder](/docs/settings), readable by you alone (on macOS and Linux the
+  [config folder](/docs/configuration#config-directory), readable by you alone (on macOS and Linux the
   folder and each file are yours alone from the moment they are made). A chat
   you delete stays deleted, even when its turn was still running.
 - **Long chats are compacted.** When a request has used three quarters of the
