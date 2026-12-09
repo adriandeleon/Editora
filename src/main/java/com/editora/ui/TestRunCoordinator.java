@@ -7,7 +7,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +18,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -32,8 +30,8 @@ import com.editora.build.GradleDebugInit;
 import com.editora.editor.EditorBuffer;
 import com.editora.maven.PomBuildConfig;
 import com.editora.process.ExecTargets;
+import com.editora.project.TestRunTracker;
 import com.editora.run.StackTraceLinks;
-import com.editora.search.DependencyDirs;
 import com.editora.search.GitignoreFilter;
 import com.editora.search.ProjectWalk;
 import com.editora.test.GradleTaskOutcomes;
@@ -159,8 +157,6 @@ final class TestRunCoordinator implements TestRunHook {
     private static long poll(@Nullable Path root) {
         return Vfs.isRemote(root) ? REMOTE_POLL_MS : POLL_MS;
     }
-    /** Bounded depth for the reactor/multi-project report-dir walk. */
-    private static final int WALK_DEPTH = 5;
     /** Cap the npm sniff buffer so a non-TAP runner can't grow memory before we give up on structure. */
     private static final int NPM_SNIFF_LIMIT = 200;
     /** Bounds for the pre-seed project test-source scan (skip seeding beyond these — fall back to pop-in). */
@@ -806,9 +802,6 @@ final class TestRunCoordinator implements TestRunHook {
         }
     }
 
-    /** Directory names that never hold a module, so the report-dir walk does not enter them. */
-    private static final Set<String> NOT_A_MODULE = DependencyDirs.NAMES;
-
     /**
      * The {@code TEST-*.xml} files of every module's report directory under {@code root}.
      *
@@ -829,47 +822,7 @@ final class TestRunCoordinator implements TestRunHook {
 
     /** As {@link #reportFiles(BuildTool, Path)} with {@code configured} (a pom's own folders) looked in too. */
     static List<Path> reportFiles(BuildTool tool, Path root, List<Path> configured) {
-        Set<Path> dirs = new LinkedHashSet<>(JvmReportDirs.reportDirs(tool, root));
-        dirs.addAll(configured);
-        ProjectWalk.walk(
-                root,
-                new ProjectWalk.Options(WALK_DEPTH + 1, Integer.MAX_VALUE, GitignoreFilter.NONE),
-                new ProjectWalk.Visitor() {
-                    @Override
-                    public boolean enter(Path dir, String rel) {
-                        String name = rel.substring(rel.lastIndexOf('/') + 1);
-                        if (JvmReportDirs.isReportDirName(tool, name)) {
-                            dirs.add(dir);
-                            return false; // its files are listed below; nothing nested is another module
-                        }
-                        long depth = rel.chars().filter(c -> c == '/').count() + 1;
-                        return depth < WALK_DEPTH && !NOT_A_MODULE.contains(name);
-                    }
-
-                    @Override
-                    public ProjectWalk.Verdict file(Path file, String rel, BasicFileAttributes attrs) {
-                        return ProjectWalk.Verdict.SKIP; // only directories matter to this walk
-                    }
-                });
-        // A set: Gradle's standard dir (build/test-results/test) lies inside the walked one
-        // (build/test-results), and a file listed twice was parsed and merged twice on every sweep.
-        Set<Path> files = new LinkedHashSet<>();
-        for (Path dir : dirs) {
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (Stream<Path> list = Files.walk(dir, 2)) {
-                list.filter(Files::isRegularFile)
-                        .filter(f -> {
-                            String n = f.getFileName().toString();
-                            return n.startsWith("TEST-") && n.endsWith(".xml");
-                        })
-                        .forEach(files::add);
-            } catch (Exception ignored) {
-                // skip an unreadable dir
-            }
-        }
-        return new ArrayList<>(files);
+        return TestRunTracker.reportFiles(tool, root, configured); // one sweep for the window and the folder
     }
 
     // --- panel actions -----------------------------------------------------------------------------

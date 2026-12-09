@@ -44,6 +44,7 @@ import com.editora.lsp.WorkspaceEditMapper;
 import com.editora.mcp.McpBridge;
 import com.editora.project.ProjectFileWriter;
 import com.editora.project.ProjectServices;
+import com.editora.project.TestRunTracker;
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
 import com.editora.review.ReviewThreads;
@@ -315,6 +316,44 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     /** Decision 4: no debugging without a window until after M3; the harness hides the debug tools. */
     @Override
+    public @Nullable String startTests(@Nullable Path file, int line, boolean wholeClass) {
+        Path target = null;
+        if (file != null) {
+            try {
+                target = inFolder(file.toString());
+            } catch (IllegalStateException e) {
+                return e.getMessage();
+            }
+        }
+        return services.tests().run(target, line, wholeClass);
+    }
+
+    @Override
+    public void stopTests() {
+        TestRunTracker runs = services.testsIfBuilt();
+        if (runs != null) {
+            runs.stop();
+        }
+    }
+
+    @Override
+    public TestSummary testResults(boolean includePassed) {
+        TestRunTracker runs = services.testsIfBuilt();
+        if (runs == null) {
+            return WindowMcpBridge.summary(null, includePassed);
+        }
+        synchronized (runs) { // the tracker merges into the run's tree under its own lock
+            return WindowMcpBridge.summary(runs.last(), includePassed);
+        }
+    }
+
+    @Override
+    public long lastTestRunStart() {
+        TestRunTracker runs = services.testsIfBuilt();
+        return runs == null ? -1 : runs.lastStart();
+    }
+
+    @Override
     public DebugState debugState() {
         return new DebugState("INACTIVE", List.of(), -1, List.of());
     }
@@ -561,10 +600,9 @@ public final class WindowlessMcpBridge implements McpBridge {
 
     @Override
     public long diagnosticsVersion(String path) {
-        if (services.lspIfBuilt() == null) {
-            return -1; // no server: nothing will come
-        }
-        return services.diagnostics().version(Path.of(path));
+        // 0 until a server reports, as a window answers: an edit_file before the folder's first server started
+        // must still wait for that server's first report, not say "no errors" at once (-1 means "don't wait").
+        return services.diagnostics().version(Path.of(path).toAbsolutePath().normalize());
     }
 
     @Override

@@ -319,6 +319,19 @@ public interface McpBridge {
         return -1;
     }
 
+    /**
+     * Starts tests with no window (ADE M2, step 3): the test at {@code line} (1-based) of {@code file}, its whole
+     * class with {@code wholeClass}, or every test with {@code file} null. Returns null once the run started (it then
+     * shows in {@link #lastTestRunStart} and {@link #testResults}), else why not. A window runs its tests through
+     * its commands ({@code test.runAtCaret}) instead, so it refuses here.
+     */
+    default @Nullable String startTests(@Nullable Path file, int line, boolean wholeClass) {
+        return "This editor runs tests through its Tests window.";
+    }
+
+    /** Stops the tests {@link #startTests} started. */
+    default void stopTests() {}
+
     /** A frame of the call stack: its id, name, file ("" for none) and 1-based line and column. */
     record Frame(int id, String name, String path, int line, int column) {}
 

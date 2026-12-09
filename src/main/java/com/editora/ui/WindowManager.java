@@ -82,6 +82,7 @@ import com.editora.plugin.RetiredPlugins;
 import com.editora.process.BlockingTasks;
 import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
+import com.editora.project.TestRunTracker;
 import com.editora.recovery.RecoveryService;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
@@ -255,7 +256,12 @@ public class WindowManager {
         HeadlessLspSetup headlessLsp = new HeadlessLspSetup(shared);
         WindowlessWriters writers = new WindowlessWriters(shared, this);
         this.projectServices = new ProjectServicesRegistry(
-                root -> new ProjectServices(root, GitService::new, headlessLsp, writers),
+                root -> new ProjectServices(
+                        root,
+                        GitService::new,
+                        headlessLsp,
+                        writers,
+                        folder -> new TestRunTracker(folder, TestRunTracker.buildService(), shared::getSettings)),
                 ProjectServicesRegistry.defaultScheduler());
     }
 

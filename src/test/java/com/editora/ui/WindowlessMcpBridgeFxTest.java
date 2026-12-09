@@ -191,7 +191,9 @@ class WindowlessMcpBridgeFxTest {
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> bridge.workspaceSymbols("main"));
         assertTrue(e.getMessage().contains("read a file first"), e.getMessage());
         assertNull(services.lspIfBuilt(), "decision 5: a symbol search starts nothing");
-        assertEquals(-1, bridge.diagnosticsVersion(f.toString()));
+        // 0, not -1: an edit before the first server must still wait for its first report (-1 means "never").
+        assertEquals(0, bridge.diagnosticsVersion(f.toString()));
+        assertNull(services.lspIfBuilt(), "asking for the version starts nothing");
 
         assertNull(bridge.openForLanguageServer(f.toString()));
         Await.until(() -> servers.size() == 1, "a server started for the file", Duration.ofSeconds(10));

@@ -1158,25 +1158,27 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public TestSummary testResults(boolean includePassed) {
-        return mcpOnFx(() -> {
-            TestRun run = host.lastTestRun();
-            if (run == null) {
-                return new TestSummary(false, false, 0, 0, 0, 0, 0, 0, List.of());
-            }
-            List<TestCase> tests = new ArrayList<>();
-            collectTests(run.root(), "", includePassed, tests);
-            TestCounts c = run.counts();
-            return new TestSummary(
-                    true,
-                    run.isRunning(),
-                    run.exitCode(),
-                    c.total(),
-                    c.passed(),
-                    c.failed(),
-                    c.errored(),
-                    c.skipped(),
-                    tests);
-        });
+        return mcpOnFx(() -> summary(host.lastTestRun(), includePassed));
+    }
+
+    /** What {@code test_results} says about {@code run} (null: none yet). On the thread that owns its tree. */
+    static TestSummary summary(@Nullable TestRun run, boolean includePassed) {
+        if (run == null) {
+            return new TestSummary(false, false, 0, 0, 0, 0, 0, 0, List.of());
+        }
+        List<TestCase> tests = new ArrayList<>();
+        collectTests(run.root(), "", includePassed, tests);
+        TestCounts c = run.counts();
+        return new TestSummary(
+                true,
+                run.isRunning(),
+                run.exitCode(),
+                c.total(),
+                c.passed(),
+                c.failed(),
+                c.errored(),
+                c.skipped(),
+                tests);
     }
 
     @Override

@@ -28,6 +28,7 @@ public final class ProjectServices {
     private final Supplier<GitService> gitFactory;
     private final @Nullable HeadlessLsp lspFactory;
     private final @Nullable WriterFactory writerFactory;
+    private final @Nullable TestsFactory testsFactory;
     private final ServedText served = new ServedText();
     private final CommandLogMulticast gitLog = new CommandLogMulticast();
     private final ProjectDiagnostics diagnostics = new ProjectDiagnostics();
@@ -35,12 +36,19 @@ public final class ProjectServices {
     private @Nullable GitService git;
     private @Nullable LspManager lsp;
     private @Nullable ProjectFileWriter writer;
+    private @Nullable TestRunTracker tests;
     private boolean closed;
 
     /** Builds a folder's windowless writer from the app's parts: Local History, the write order, the windows. */
     @FunctionalInterface
     public interface WriterFactory {
         ProjectFileWriter build(ProjectServices services);
+    }
+
+    /** Builds a folder's windowless test runs ({@link TestRunTracker}). */
+    @FunctionalInterface
+    public interface TestsFactory {
+        TestRunTracker build(Path root);
     }
 
     /** The services of {@code root}, a canonical folder ({@link ProjectServicesRegistry#key}), without language servers. */
@@ -62,10 +70,21 @@ public final class ProjectServices {
      */
     public ProjectServices(
             Path root, Supplier<GitService> gitFactory, @Nullable HeadlessLsp lsp, @Nullable WriterFactory writer) {
+        this(root, gitFactory, lsp, writer, null);
+    }
+
+    /** As above, with {@code tests} building its windowless test runs (null: {@link #tests} refuses). */
+    public ProjectServices(
+            Path root,
+            Supplier<GitService> gitFactory,
+            @Nullable HeadlessLsp lsp,
+            @Nullable WriterFactory writer,
+            @Nullable TestsFactory tests) {
         this.root = root;
         this.gitFactory = gitFactory;
         this.lspFactory = lsp;
         this.writerFactory = writer;
+        this.testsFactory = tests;
     }
 
     /** The canonical folder these services are for: the registry's key. */
@@ -156,6 +175,33 @@ public final class ProjectServices {
         return built;
     }
 
+    /**
+     * The folder's test runs with no window, built on first use: nothing runs until a run is asked for (ADE M2,
+     * step 3).
+     *
+     * @throws IllegalStateException once the set is closed, or when this set runs no tests
+     */
+    public synchronized TestRunTracker tests() {
+        if (closed) {
+            throw new IllegalStateException("Project services closed: " + root);
+        }
+        TestRunTracker built = tests;
+        if (built == null) {
+            TestsFactory factory = testsFactory;
+            if (factory == null) {
+                throw new IllegalStateException("No test runs for " + root);
+            }
+            built = factory.build(root);
+            tests = built;
+        }
+        return built;
+    }
+
+    /** The test runs if they were built, without building them. */
+    public synchronized @Nullable TestRunTracker testsIfBuilt() {
+        return tests;
+    }
+
     /** What the headless manager's servers last said about each file. */
     public ProjectDiagnostics diagnostics() {
         return diagnostics;
@@ -207,5 +253,10 @@ public final class ProjectServices {
         diagnostics.clear();
         served.clear();
         writer = null;
+        TestRunTracker runs = tests;
+        tests = null;
+        if (runs != null) {
+            runs.close(); // a run still going is stopped
+        }
     }
 }
