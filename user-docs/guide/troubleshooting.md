@@ -449,6 +449,9 @@ If editing or scrolling feels heavy:
 
 ### The whole window lags (menus, scrolling, typing)
 
+[Activity](/docs/activity) shows where the time goes: the **UI thread delay**, Editora's own CPU, and
+whether a language server, a build or a plugin is the busy one.
+
 If everything feels slow, not one file, Editora may be drawing on the CPU. It
 asks JavaFX for the GPU first; when that cannot start, JavaFX falls back to
 software rendering. Editora then says so once in the status bar, the

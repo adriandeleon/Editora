@@ -13,6 +13,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 import com.editora.process.BusyExecutable;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 
@@ -57,7 +59,8 @@ final class ProcessAcpTransport implements AcpTransport {
     @Override
     public Connection open(Path cwd) throws IOException {
         Process started = BusyExecutable.start(processBuilder(command, cwd, environment));
-        ProcessRegistry.track(started); // reaped on JVM exit / next-run startup if we die without a kill
+        // reaped on JVM exit / next-run startup if we die without a kill
+        ProcessRegistry.track(started, ProcessLabel.of(ProcessKind.AGENT, ProcessLabel.commandName(command), cwd));
         drainStderr(started);
         CompletableFuture<Void> ended = new CompletableFuture<>();
         started.onExit().whenComplete((p, error) -> ended.complete(null));

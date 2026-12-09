@@ -50,6 +50,7 @@ class ChildLocalePolicyTest {
     /** Output is parsed, or only the exit code is read: these may start a child with {@code LC_ALL=C}. */
     private static final Set<String> PARSE_STABLE_FILES = Set.of(
             "AppInfo.java", // git rev-parse of the build's own checkout
+            "activity/MemoryReaders.java", // `ps` (macOS) and `tasklist` (Windows): memory columns, parsed
             "crypto/Pinentry.java", // `gpgconf --list-dirs homedir`: a path
             "dap/AdapterDetection.java", // probe(): `node --version` (also js-debug's minimum), `python -c "import
             // debugpy"`

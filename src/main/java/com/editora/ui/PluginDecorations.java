@@ -26,6 +26,7 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.util.Duration;
 
+import com.editora.activity.PluginTimings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.PluginMarkup;
 import com.editora.plugin.Decorations;
@@ -803,9 +804,14 @@ final class PluginDecorations {
         if (entry.loader() != null) {
             t.setContextClassLoader(entry.loader());
         }
+        long started = PluginTimings.start(); // the Activity view's per-plugin time; 0 while nobody watches
+        boolean failed = true;
         try {
-            return code.get();
+            T answer = code.get();
+            failed = false;
+            return answer;
         } finally {
+            PluginTimings.end(entry.pluginId(), entry.pluginName(), started, failed);
             t.setContextClassLoader(was);
         }
     }

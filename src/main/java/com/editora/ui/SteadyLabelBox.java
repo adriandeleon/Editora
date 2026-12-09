@@ -32,7 +32,10 @@ final class SteadyLabelBox extends Region {
 
     private @Nullable Font widestDigitFont;
     private char widestDigit = '0';
-    /** The template width measured at the last layout ({@link #templateWidth}); -1 before the first one. */
+    /**
+     * The template width ({@link #templateWidth}) the box was last laid out with, recorded by {@link
+     * #layoutChildren}; -1 before the first layout. A text whose template width differs asks the parent for a layout.
+     */
     private double laidOutTemplateWidth = -1;
 
     SteadyLabelBox(Label label) {
@@ -112,9 +115,8 @@ final class SteadyLabelBox extends Region {
 
     @Override
     protected double computePrefWidth(double height) {
-        laidOutTemplateWidth = templateWidth();
         // Never narrower than the label asks: a graphic or a label padding the template does not count.
-        return Math.max(laidOutTemplateWidth, snapSizeX(label.prefWidth(-1)));
+        return Math.max(templateWidth(), snapSizeX(label.prefWidth(-1)));
     }
 
     @Override
@@ -150,6 +152,10 @@ final class SteadyLabelBox extends Region {
 
     @Override
     protected void layoutChildren() {
+        // Recorded here, when the box is placed, not as a side effect of a size query: any caller may ask for the
+        // preferred width, and only the width the parent laid the box out with tells whether a new text needs another.
+        // Runs whenever textChanged asked for a layout: that dirtied this box, so its parent's pass lays it out.
+        laidOutTemplateWidth = templateWidth();
         Insets in = getInsets();
         label.resizeRelocate(
                 in.getLeft(),

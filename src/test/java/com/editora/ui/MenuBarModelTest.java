@@ -96,6 +96,26 @@ class MenuBarModelTest {
         assertEquals(top.indexOf("agent.addSelection") + 1, top.indexOf("agent.fixProblemAtCaret"), "AI menu: " + top);
     }
 
+    /**
+     * The AI menu's top level stays short: it had grown to some fifty rows, taller than a laptop screen, so
+     * everything past the daily rows is one level down. A submenu counts as one row, a separator as none.
+     */
+    @Test
+    void theAiMenusTopLevelFitsALaptopScreen() {
+        MenuBarModel.MenuSpec ai = MenuBarModel.menus(false, true).stream()
+                .filter(m -> "menubar.ai".equals(m.titleKey()))
+                .findFirst()
+                .orElseThrow();
+        long inline = ai.entries().stream()
+                .filter(e -> !MenuBarModel.SEPARATOR.equals(e))
+                .count();
+        long trailing = ai.submenus().stream()
+                .filter(s -> !ai.entries().contains(MenuBarModel.submenu(s.titleKey())))
+                .count();
+        long rows = inline + trailing;
+        assertTrue(rows <= 24, "AI menu top level has " + rows + " rows: " + ai.entries());
+    }
+
     private static final Pattern AI_COMMAND = Pattern.compile("command\\.((?:ai|agent|mcp|claudeIde)\\.[A-Za-z]+)");
 
     private static List<String> titles(List<MenuBarModel.MenuSpec> menus) {

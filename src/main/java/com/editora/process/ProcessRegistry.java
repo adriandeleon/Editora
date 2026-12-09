@@ -68,6 +68,9 @@ public final class ProcessRegistry {
     /** Live tracked roots (the {@link Process} we started). */
     private static final Set<Process> LIVE = ConcurrentHashMap.newKeySet();
 
+    /** What each live root is, for the Activity view; a root tracked without a label has none here. */
+    private static final Map<Process, ProcessLabel> LABELS = new ConcurrentHashMap<>();
+
     /** Descendants captured for delayed escalation, retained independently after their root exits. */
     private static final Set<ProcessHandle> PENDING_REAPS = ConcurrentHashMap.newKeySet();
 
@@ -166,8 +169,31 @@ public final class ProcessRegistry {
      * recorded in the ledger (for next-run reaping), and is auto-removed when it exits on its own.
      */
     public static void track(Process p) {
+        track(p, ProcessLabel.UNLABELLED);
+    }
+
+    /** One live tracked root and what it is, as {@link #tracked()} lists it. */
+    public record Tracked(Process process, ProcessLabel label) {}
+
+    /** Every live tracked root with its label, for the Activity view. Any thread. */
+    public static List<Tracked> tracked() {
+        List<Tracked> out = new ArrayList<>();
+        for (Process p : LIVE) {
+            out.add(new Tracked(p, LABELS.getOrDefault(p, ProcessLabel.UNLABELLED)));
+        }
+        return out;
+    }
+
+    /**
+     * {@link #track(Process)}, saying what the process is so the Activity view can name it, group it and act on
+     * it ({@link ProcessLabel}).
+     */
+    public static void track(Process p, ProcessLabel label) {
         if (p == null) {
             return;
+        }
+        if (label != null && label != ProcessLabel.UNLABELLED) {
+            LABELS.put(p, label);
         }
         LIVE.add(p);
         if (p instanceof RemoteProcess remote) {
@@ -213,6 +239,7 @@ public final class ProcessRegistry {
             return;
         }
         LIVE.remove(p);
+        LABELS.remove(p);
         if (p instanceof RemoteProcess) {
             if (REMOTE_LEDGER.remove(p) != null) {
                 writeLedger();
@@ -787,6 +814,7 @@ public final class ProcessRegistry {
         forceRemoteNow(stubborn);
         PENDING_REAPS.clear();
         LIVE.clear();
+        LABELS.clear();
         REMOTE_LEDGER.clear();
         // The killed PIDs are now dead, so the next launch's reapOrphans would no-op on them anyway; still,
         // clear the ledger we can account for (a hard crash that skips this hook is what reaping handles).

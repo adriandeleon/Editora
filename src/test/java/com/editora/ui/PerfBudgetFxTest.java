@@ -224,7 +224,10 @@ class PerfBudgetFxTest {
         report(label + ".root_layouts_per_key", rootLayoutsPerKey, TYPING_ROOT_LAYOUTS_PER_KEY);
         assertWithin("frames with a scene change per keystroke", framesPerKey, TYPING_FRAMES_PER_KEY);
         assertWithin(
-                "layout passes of the window's root per keystroke", rootLayoutsPerKey, TYPING_ROOT_LAYOUTS_PER_KEY);
+                "layout passes of the window's root per keystroke (a node whose text changes on every key belongs in"
+                        + " an unmanaged layout root, as SteadyLabelBox does for Ln/Col: fix that, do not raise this)",
+                rootLayoutsPerKey,
+                TYPING_ROOT_LAYOUTS_PER_KEY);
         assertWithin("KB the FX thread allocates per keystroke", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
     }
 
