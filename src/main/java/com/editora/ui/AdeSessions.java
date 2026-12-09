@@ -2030,8 +2030,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /**
      * A desktop notification that {@code chat} waits on you, ended its turn or failed, as Settings say for that kind:
-     * off, unless you look at it (the ADE window has the focus and shows it), or always. Only for chats the ADE runs:
-     * an IDE window notifies about its own.
+     * off, unless you look at it (the ADE window has the focus and shows it, on either side of the split), or
+     * always. Only for chats the ADE runs: an IDE window notifies about its own.
      */
     private void notice(Chat chat, AgentAttention.Notice notice) {
         if (chat.session == null || disposed) {
@@ -2043,7 +2043,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             case DONE -> settings.getAdeNotifyDone();
             case FAILED -> settings.getAdeNotifyFailed();
         };
-        boolean viewing = chat.id.equals(shownId) && windowFocused.getAsBoolean();
+        boolean viewing = showing(chat.id) && windowFocused.getAsBoolean(); // either side of the split
         if (!AgentAttention.posts(AgentAttention.Mode.of(mode), viewing)) {
             return;
         }
