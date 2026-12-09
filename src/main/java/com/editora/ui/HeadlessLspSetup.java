@@ -54,7 +54,7 @@ final class HeadlessLspSetup implements HeadlessLsp {
         manager.setXmlSettings(XmlServerSettings.of(s, configDir));
         BashIdeConfig user = LspCoordinator.userBashIde(s, configDir);
         manager.setBashIde(BashIdeConfig.perRoot(user, user, root));
-        manager.setTypeScriptStart(s.isTypescriptTypeAcquisition(), s.getNodePath());
+        manager.setTypeScriptStart(s.isTypescriptTypeAcquisition(), s.getNodePath(), s.getTypescriptMaxMemory());
         manager.setTypeScriptSettings(s.isInlayHints(), s.isCodeLens());
         manager.setLooseRoot(configDir.resolve(LspCoordinator.LOOSE_ROOT));
         manager.setOwnTypeScriptConfigDir(configDir);

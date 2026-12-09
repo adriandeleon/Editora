@@ -77,6 +77,14 @@ final class AdeWindows {
         return true;
     }
 
+    /** An IDE window closed: the ADE lets go of the chats it showed from {@code ide} (its AI Agent panel). */
+    void ideWindowClosed(AgentCoordinator ide) {
+        AdeController open = window;
+        if (open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions) {
+            sessions.ideWindowClosed(ide);
+        }
+    }
+
     void onShown(Consumer<Stage> then) {
         shown = then;
     }
@@ -129,8 +137,9 @@ final class AdeWindows {
 
         @Override
         public AdeController.Content content(AdeController ade) {
-            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade.project());
+            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade::project);
             sessions.setWindow(ade.stage());
+            sessions.setOverlay(ade.overlay());
             return sessions;
         }
 

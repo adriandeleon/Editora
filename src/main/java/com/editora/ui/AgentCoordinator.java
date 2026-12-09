@@ -341,13 +341,16 @@ final class AgentCoordinator implements AcpClient.Host {
         this.host = host;
         this.ops = ops;
         this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
-        this.session = new AgentSession(place, documentFiles);
+        // The panel's chat records its turns in the window's change sets, which MCP edits, terminal turns and the
+        // gutter review share; every other chat has its own (docs/subsystems/ai.md, "Change sets per chat").
+        this.session = new AgentSession(place, documentFiles, ops.agentChanges());
         this.transcript = session.transcript();
     }
 
     /**
-     * Starts another chat in this window, shown by none of its panels: the ADE window shows it (M3). It shares this
-     * window's buffers, file rules and agent settings, and ends with the window ({@link #shutdown}). FX thread.
+     * Starts another chat in this window, shown by none of its panels. It shares this window's buffers, file rules and
+     * agent settings, and ends with the window ({@link #shutdown}). Only tests use it: the ADE runs its chats on its
+     * own places (ADE review 2026-12, L12). FX thread.
      */
     AgentSession startSession() {
         AgentSession other = new AgentSession(place, documentFiles);
@@ -807,10 +810,7 @@ final class AgentCoordinator implements AcpClient.Host {
             transcript.add(new TranscriptEvent.Title(sessionLabel(text)));
         }
         String composed = context == null ? text : context + "\n\n" + text;
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null) {
-            changes.beginTurn(activeAgent().displayName());
-        }
+        session.beginTurn();
         setTurnBusy(true);
         ops.agentActivity(tr("statusbar.agent.working"), false);
         session.send(sessionLabel(text), composed, attached)
@@ -818,9 +818,8 @@ final class AgentCoordinator implements AcpClient.Host {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     setTurnBusy(false);
                     ops.agentActivity(null, false);
-                    AgentChangeSets.Turn changed = changes == null ? null : changes.endTurn();
+                    AgentChangeSets.Turn changed = session.endTurn(); // its summary goes in the transcript
                     if (changed != null) {
-                        showTurnSummary(changed);
                         host.setStatus(tr("status.agent.turnChanged", changed.fileCount()));
                     }
                     if (error != null && rootCause(error) instanceof Abandoned) {
@@ -1710,39 +1709,6 @@ final class AgentCoordinator implements AcpClient.Host {
     static final String SUMMARY_SITE = "AgentCoordinator.turnSummary";
 
     /**
-     * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
-     * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
-     */
-    private void showTurnSummary(AgentChangeSets.Turn turn) {
-        AgentChangeSets changes = ops.agentChanges();
-        Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
-        long summary = transcript.turnSummary(
-                turn.fileCount(),
-                new TranscriptEvent.TurnActions(
-                        turnAction(changes, turn, ops::keepTurn, gone),
-                        turnAction(changes, turn, ops::reviewTurn, gone),
-                        turnAction(changes, turn, ops::revertTurn, gone),
-                        turnAction(changes, turn, ops::saveTurn, gone)));
-        Map<Path, String> open = new java.util.HashMap<>();
-        for (Path file : turn.before().keySet()) {
-            EditorBuffer b = session.openBuffer(file);
-            if (b != null) {
-                open.put(file, b.getContent());
-            }
-        }
-        OffFx.then(SUMMARY_SITE, () -> fileChanges(turn.before(), open), answer -> {
-            List<AgentTurnSummary.FileChange> files = answer.value();
-            if (files != null) {
-                transcript.turnFiles(
-                        summary,
-                        files.stream()
-                                .map(c -> new TranscriptEvent.FileChange(c.file(), c.created(), c.added(), c.removed()))
-                                .toList());
-            }
-        });
-    }
-
-    /**
      * Pure but for reading closed files: each file's lines added and removed between its text before the turn and
      * now ({@code open} has the texts of the files open in the editor). A file gone since counts as all removed.
      */
@@ -2228,7 +2194,7 @@ final class AgentCoordinator implements AcpClient.Host {
                 new AgentPanel.SlashCommand("agent", tr("agent.slash.agent"), this::pickAgentClient),
                 new AgentPanel.SlashCommand("history", tr("agent.slash.history"), this::resumeSessionPicker),
                 new AgentPanel.SlashCommand("review", tr("agent.slash.review"), () -> {
-                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets changes = session.changes();
                     AgentChangeSets.Turn last = changes == null ? null : changes.latest();
                     if (last != null) {
                         ops.reviewTurn(last);
@@ -2237,7 +2203,7 @@ final class AgentCoordinator implements AcpClient.Host {
                     }
                 }),
                 new AgentPanel.SlashCommand("undo", tr("agent.slash.undo"), () -> {
-                    AgentChangeSets changes = ops.agentChanges();
+                    AgentChangeSets changes = session.changes();
                     AgentChangeSets.Turn last = changes == null ? null : changes.latest();
                     if (last != null) {
                         ops.revertTurn(last);

@@ -123,6 +123,14 @@ public interface Tool {
         }
 
         /**
+         * As {@link #allowAction(String, String, String)} for a shell {@code command}, which the request names in its
+         * {@code rawInput} so the approval card can offer a rule for it (commands starting with {@code git status}).
+         */
+        default void allowAction(String title, String key, String kind, @Nullable String command) throws Failure {
+            allowAction(title, key, kind);
+        }
+
+        /**
          * Saves the open buffers this chat's edits left unsaved, so a command or a test run started next sees them
          * on disk. Returns a sentence naming what was saved ("" when nothing was).
          */

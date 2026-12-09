@@ -120,11 +120,34 @@ public final class AdeController {
         /** The side panes, which follow the chat shown; asked once, as the window is built. */
         Panes panes();
 
+        /**
+         * The task list pinned over the chat shown, a region of its own in the region cycle between the transcript and
+         * the side pane (ACC-06); null while none shows.
+         */
+        default @Nullable Region taskCard() {
+            return null;
+        }
+
+        /**
+         * Why command {@code id} cannot run now, as a message key, or null when it can or is not the content's. The
+         * Session menu grays its row and the palette its line, each saying why (KBD-04): the commands of the
+         * transcript's cards, which act only while their card shows (KBD-01).
+         */
+        default @Nullable String unavailable(String id) {
+            return null;
+        }
+
+        /** Sets what runs when an answer of {@link #unavailable} may have changed: the menu bar reads them again. */
+        default void setOnAvailabilityChanged(Runnable changed) {}
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
         /** The window closed or the app quits: every chat the content runs ends. */
         void dispose();
+
+        /** The settings or the keymap changed: what the content shows from them follows. */
+        default void settingsApplied() {}
     }
 
     /**
@@ -214,6 +237,11 @@ public final class AdeController {
     private final CommandRegistry registry = new CommandRegistry();
     /** The scene root's overlay layer: the Command Palette and the Message Log are cards in it (KBD-07). */
     private final OverlayHost overlay = new OverlayHost();
+
+    /** The overlay layer cards are shown in: pickers a content's commands open go there too. */
+    public OverlayHost overlay() {
+        return overlay;
+    }
 
     private final AdeChrome.EchoArea echo = new AdeChrome.EchoArea(() -> registry.run(MESSAGE_LOG), () -> overlay);
     private final Hyperlink echoAction = new Hyperlink();
@@ -340,7 +368,7 @@ public final class AdeController {
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
         // A hidden column is out of the split: an unmanaged item would still have its slot and its divider.
-        SplitPane split = new SplitPane(transcript);
+        Columns split = new Columns(transcript);
         if (read.sidebarVisible) {
             split.getItems().addFirst(sessions);
         }
@@ -352,11 +380,11 @@ public final class AdeController {
         SplitPane.setResizableWithParent(pane, false);
         sessions.setMinWidth(UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH));
         pane.setMinWidth(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH));
-        split.widthProperty().addListener((o, was, now) -> {
+        split.resized = () -> {
             if (!dividerMoved) {
                 applyDividers();
             }
-        });
+        };
         split.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
             if (onDivider(e.getTarget())) {
                 dividerMoved = true;
@@ -386,9 +414,11 @@ public final class AdeController {
         AdeChrome.Menus bar = AdeChrome.menus(
                 registry,
                 AdeChrome.chordsWithAliases(keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE)),
-                menuDefs(filled));
+                menuDefs(filled),
+                filled::unavailable);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
+        filled.setOnAvailabilityChanged(bar::refreshEnablement);
         HBox header = header();
         BorderPane root = new BorderPane(split);
         root.setRight(stripe);
@@ -403,7 +433,12 @@ public final class AdeController {
         root.getStyleClass().add("ade-window");
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
-        CommandPalette commands = new CommandPalette(registry, keymap);
+        // A card's command is grayed while its card does not show, saying why (KBD-04).
+        CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
+        commands.setDisabledReason(c -> {
+            String key = filled.unavailable(c.id());
+            return key == null ? null : tr(key);
+        });
         commands.setOverlayHost(overlay);
         this.palette = commands;
 
@@ -467,6 +502,34 @@ public final class AdeController {
             return new double[] {left};
         }
         return s.paneVisible ? new double[] {right} : new double[0];
+    }
+
+    /**
+     * The window's columns: a split that calls {@link #resized} once its own resize pass is done. When a split's
+     * width changes, {@code SplitPaneSkin} keeps the columns that are not resizable with it (the sidebar and the side
+     * pane) at the widths they had and gives the change to the transcript, over any divider positions set before the
+     * pass. So the saved widths, set from a width listener, were lost: a split laid out narrower first (Windows at
+     * 200 %) kept its narrow side columns once wide. {@link #resized} may set the dividers; the split is then laid
+     * out again, in the same pass, with them.
+     */
+    private static final class Columns extends SplitPane {
+        Runnable resized = () -> {};
+        private double laidOutWidth = -1;
+
+        Columns(Node... items) {
+            super(items);
+        }
+
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            double width = getWidth();
+            if (width > 0 && width != laidOutWidth) {
+                laidOutWidth = width;
+                resized.run();
+                super.layoutChildren();
+            }
+        }
     }
 
     /** Whether {@code target} is a split pane's divider, or inside one. */
@@ -562,8 +625,37 @@ public final class AdeController {
         return java.util.Arrays.asList(ids);
     }
 
+    /**
+     * The sessions sidebar's toggle. It keeps the IDE's command id ({@code agent.toggleChats}), so one chord and one
+     * keymap entry serve both windows, but here it is named for what it shows, as the sidebar's heading is:
+     * "Toggle Sessions List", not the IDE's "Toggle Chats List" (smoke F5). Titled lazily: it follows the language.
+     */
+    static Command sidebarCommand(Runnable toggle) {
+        return new Command() {
+            @Override
+            public String id() {
+                return TOGGLE_SIDEBAR;
+            }
+
+            @Override
+            public String title() {
+                return tr("ade.command.toggleSessions");
+            }
+
+            @Override
+            public String description() {
+                return tr("ade.command.toggleSessions.desc");
+            }
+
+            @Override
+            public void run() {
+                toggle.run();
+            }
+        };
+    }
+
     private void registerCommands() {
-        registry.register(Command.of(TOGGLE_SIDEBAR, this::toggleSidebar));
+        registry.register(sidebarCommand(this::toggleSidebar));
         registry.register(Command.of(SHOW_IDE, () -> host.showIde(project)));
         registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
         registry.register(Command.of(CLOSE_WINDOW, this::close));
@@ -638,6 +730,10 @@ public final class AdeController {
         AdeChrome.Menus bar = menus;
         if (bar != null) {
             bar.refresh();
+        }
+        Content filled = content;
+        if (filled != null) {
+            filled.settingsApplied();
         }
         CommandPalette shown = palette;
         if (shown != null) {
@@ -927,7 +1023,7 @@ public final class AdeController {
             applyDividers();
             Content filled = content;
             if (focused && filled != null) {
-                focusInto(filled.center());
+                focusInto(filled.center(), filled.taskCard());
             }
             return;
         }
@@ -948,12 +1044,17 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the side pane — skipping hidden ones and wrapping (ACC-06).
+     * transcript column, the task list pinned over the transcript, the side pane — skipping hidden ones and wrapping
+     * (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), sidePane}) {
-            if (r != null && r.isVisible() && (r != sidebar && r != sidePane || inColumns(r))) {
+        Region box = content == null ? null : content.taskCard();
+        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
+            if (r != null
+                    && r.isVisible()
+                    && (r != box || r.isManaged())
+                    && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }
@@ -972,7 +1073,7 @@ public final class AdeController {
         if (target == sidePane && panes != null) {
             panes.focus();
         } else {
-            focusInto(target);
+            focusInto(target, target == box ? null : box);
         }
     }
 
@@ -991,14 +1092,17 @@ public final class AdeController {
         return false;
     }
 
-    /** Focuses the first control in {@code region} that takes the focus; the region itself when none does. */
-    private static void focusInto(Region region) {
-        Node first = firstFocusable(region);
+    /**
+     * Focuses the first control of {@code region}, or the region itself, never one inside {@code skip}: the task list
+     * sits inside the transcript column yet is a region of its own.
+     */
+    private static void focusInto(Region region, @Nullable Node skip) {
+        Node first = firstFocusable(region, skip);
         (first != null ? first : region).requestFocus();
     }
 
-    private static @Nullable Node firstFocusable(Node node) {
-        if (!node.isVisible() || node.isDisabled()) {
+    private static @Nullable Node firstFocusable(Node node, @Nullable Node skip) {
+        if (node == skip || !node.isVisible() || node.isDisabled()) {
             return null;
         }
         if (node.isFocusTraversable()) {
@@ -1006,7 +1110,7 @@ public final class AdeController {
         }
         if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
-                Node found = firstFocusable(child);
+                Node found = firstFocusable(child, skip);
                 if (found != null) {
                     return found;
                 }

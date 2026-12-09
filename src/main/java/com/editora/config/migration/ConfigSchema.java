@@ -534,7 +534,14 @@ public enum ConfigSchema {
                     Map.entry(207, (Migration) ConfigMigrations::identity),
                     // v208→209: + startWith ("ide") — which window a launch opens: the IDE, the ADE or both
                     // (docs/ade-launch.md). Additive: absent is the default, the IDE, as every launch was before.
-                    Map.entry(208, (Migration) ConfigMigrations::identity)),
+                    Map.entry(208, (Migration) ConfigMigrations::identity),
+                    // v209→210: + agentAllowRules ({}) — the AI agent's requests answered "Always allow in this
+                    // project", by project folder (docs/subsystems/ai.md). Additive: absent is none kept.
+                    Map.entry(209, (Migration) ConfigMigrations::identity),
+                    // v210→211: + typescriptMaxMemory (0 = Node's default) — tsserver's heap limit in MiB, raised for
+                    // a project too large for Node's 4 GB (docs/ade-lsp-memory-2026-12.md). Additive: absent is the
+                    // default, as every start was before.
+                    Map.entry(210, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

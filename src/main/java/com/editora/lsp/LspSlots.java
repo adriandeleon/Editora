@@ -20,16 +20,27 @@ import java.util.logging.Logger;
  * index at once. One instance is shared by every window's {@link LspManager} and every headless one an ADE folder's
  * services hold, so five agent worktrees on one Java repository do not start five jdtls together.
  *
- * <p>The numbers come from {@code docs/ade-lsp-memory-2026-12.md} (measured 2026-12-08):
+ * <p>The numbers come from {@code docs/ade-lsp-memory-2026-12.md} (measured 2026-12-08, G1 on 2026-12-09):
  *
  * <ul>
- *   <li><b>Heavy</b> is jdtls (1.3 GB running, 2.0 GB indexing), and Kotlin and Metals until they are measured.
- *       Everything else (TypeScript, pyright, lemminx, …) is outside the cap and never waits here.
- *   <li><b>Live cap</b>: {@code clamp(floor(0.25 × RAM / 2 GB), 1, 6)}, so 1 / 2 / 4 / 6 at 8 / 16 / 32 / 64 GB.
+ *   <li><b>Heavy</b> is jdtls (1.3 GB running, 1.6 GB indexing on G1), and Kotlin and Metals until they are
+ *       measured. pyright is heavy on a large project ({@link #LARGE_PYTHON_FILES} Python files or more): the first
+ *       workspace-wide request makes it parse every file, and it keeps that memory (1.5 GB on Django, 3.9 GB on Home
+ *       Assistant, measured 2026-12-09). It takes a slot but never an index permit: its first diagnostics come in 2–3 s
+ *       even five at once. tsserver is heavy once its heap is raised above Node's default
+ *       ({@link #heavyWhenRaised}): it then takes as many slots as its heap fills of the live budget
+ *       ({@link #weightOf}), since VS Code's repository holds 7.7 GB of an 8 GB heap. Everything else (lemminx, a
+ *       tsserver on Node's default heap, …) is outside the cap and never waits here.
+ *   <li><b>Live cap</b>: the most heavy servers, at most 6, whose worst case fits in a quarter of RAM: the cold-index
+ *       cap of them indexing, the rest running (a large pyright among them), and one Gradle daemon
+ *       ({@link #liveCap}). 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
  *   <li><b>Cold indexes at once</b>: 1 below 32 GB or below 8 cores, 3 at 64 GB or more with 16 or more cores, else 2.
  *       Five jdtls indexing together each took 2.2–3.1× longer and gave their first diagnostics 5–9× later; in a
  *       queue the first one is ready in its own 67 s.
  * </ul>
+ *
+ * <p>The live cap counts slots, not servers: a server takes its weight in slots (1, or a raised tsserver's
+ * {@link #weightOf}), and {@link #live()} is the slots taken.
  *
  * <p>A start over a cap waits in one FIFO queue and goes on, on the thread that freed the room, when a server ends
  * (idle eviction, shutdown, a crash) or finishes its cold index. A server shared between windows holds one slot: the
@@ -62,6 +73,21 @@ final class LspSlots {
     private static final Map<String, String> HEAVY =
             Map.of(LspServerRegistry.JAVA_SERVER_ID, "Java", "kotlin", "Kotlin", "scala", "Scala");
 
+    /** The servers that are heavy only on a large project ({@link PythonProjectSize}), with their language. */
+    private static final Map<String, String> HEAVY_WHEN_LARGE = Map.of(LspManager.PYTHON_SERVER_ID, "Python");
+
+    /**
+     * The servers that are heavy only with a heap raised above Node's default ({@link TypeScriptServer#maxMemory}),
+     * with their language.
+     */
+    private static final Map<String, String> HEAVY_WHEN_RAISED = Map.of(TypeScriptServer.SERVER_ID, "TypeScript");
+
+    /**
+     * How many Python files make pyright count as heavy. Its workspace-wide parse holds about 1 GB at this size, 1.5 GB
+     * on Django (2,900 files) and 3.9 GB on Home Assistant (21,000); with only a file open it stays near 0.5 GB.
+     */
+    static final int LARGE_PYTHON_FILES = 2_000;
+
     /** Why a start does not go on now. */
     enum Wait {
         /** It goes on: a slot (and an index permit, when cold) is its own. */
@@ -78,14 +104,39 @@ final class LspSlots {
         void schedule(Runnable task, long delayNanos);
     }
 
-    /** Whether {@code serverId} counts against the caps. Pure. */
+    /** Whether {@code serverId} counts against the caps on any project. Pure. */
     static boolean heavy(String serverId) {
         return HEAVY.containsKey(serverId);
     }
 
-    /** The language a heavy server's waiting line names ("Java"), or the server id for any other. Pure. */
+    /** Whether {@code serverId} counts against the caps on a large project only (pyright). Pure. */
+    static boolean heavyWhenLarge(String serverId) {
+        return HEAVY_WHEN_LARGE.containsKey(serverId);
+    }
+
+    /** Whether {@code serverId} counts against the caps only with a raised heap (tsserver). Pure. */
+    static boolean heavyWhenRaised(String serverId) {
+        return HEAVY_WHEN_RAISED.containsKey(serverId);
+    }
+
+    /**
+     * Whether a {@code serverId} server may hold or wait for a slot: {@link #heavy}, {@link #heavyWhenLarge} or
+     * {@link #heavyWhenRaised}. Pure.
+     */
+    static boolean mayBeHeavy(String serverId) {
+        return heavy(serverId) || heavyWhenLarge(serverId) || heavyWhenRaised(serverId);
+    }
+
+    /**
+     * The language a heavy server's waiting line names ("Java", "Python", "TypeScript"), or the server id for any
+     * other. Pure.
+     */
     static String languageName(String serverId) {
-        return HEAVY.getOrDefault(serverId, serverId);
+        String name = HEAVY.get(serverId);
+        if (name == null) {
+            name = HEAVY_WHEN_LARGE.get(serverId);
+        }
+        return name != null ? name : HEAVY_WHEN_RAISED.getOrDefault(serverId, serverId);
     }
 
     /**
@@ -101,10 +152,42 @@ final class LspSlots {
         return (ramBytes + step - 1) / step * 4;
     }
 
-    /** How many heavy servers may run at once: {@code clamp(floor(0.25 × RAM / 2 GB), 1, 6)}. Pure. */
-    static int liveCap(long ramBytes) {
-        long slots = nominalGib(ramBytes) / 8; // a quarter of RAM, 2 GB each
-        return (int) Math.max(1, Math.min(MAX_LIVE, slots));
+    /**
+     * What one heavy server is budgeted while it runs, in MiB: on G1 a jdtls settles at 1.1–1.2 GB after a cold index
+     * and at 1.0–1.1 GB after a warm restart. A large pyright never takes an index permit, so the worst case counts it
+     * here too, though after a workspace-wide request it can hold more (1.5 GB on Django, 3.3–3.9 GB on Home
+     * Assistant): its slot bounds how many there are, not what each holds.
+     */
+    static final long RUNNING_MIB = 1300;
+
+    /**
+     * What one jdtls is budgeted while it does its cold index, in MiB: on G1 it peaked at 1.2–1.6 GB, most often
+     * 1.3–1.4. ParallelGC filled its 2 GB cap (1.9–2.0 GB), which was the old 2.0 GB budget. Measured 2026-12-09;
+     * {@link JavaServerEnvironment#OPTIONS} chooses G1.
+     */
+    static final long INDEXING_MIB = 1600;
+
+    /** The one Gradle daemon jdtls's Gradle import leaves running on the machine, in MiB (540–700 MB). */
+    static final long GRADLE_MIB = 700;
+
+    /**
+     * How many heavy servers may run at once: the most, from 1 to {@link #MAX_LIVE}, whose worst case fits in a quarter
+     * of RAM — as many of them indexing as {@link #coldIndexCap} lets ({@link #INDEXING_MIB} each), the rest running
+     * ({@link #RUNNING_MIB}), plus one Gradle daemon. jdtls, Kotlin, Metals and a large pyright share these slots.
+     * 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
+     */
+    static int liveCap(long ramBytes, int cores) {
+        long budget = budgetMib(ramBytes);
+        int indexing = indexingAtOnce(ramBytes, cores);
+        int cap = 1;
+        for (int n = 2; n <= MAX_LIVE; n++) {
+            int cold = Math.min(n, indexing);
+            if ((n - cold) * RUNNING_MIB + cold * INDEXING_MIB + GRADLE_MIB > budget) {
+                break;
+            }
+            cap = n;
+        }
+        return cap;
     }
 
     /**
@@ -113,26 +196,46 @@ final class LspSlots {
      * {@link Runtime#availableProcessors()} does. Pure.
      */
     static int coldIndexCap(long ramBytes, int cores) {
-        long gib = nominalGib(ramBytes);
-        int cap;
-        if (gib < 32 || cores < 8) {
-            cap = 1;
-        } else if (gib >= 64 && cores >= 16) {
-            cap = 3;
-        } else {
-            cap = 2;
+        return Math.min(indexingAtOnce(ramBytes, cores), liveCap(ramBytes, cores));
+    }
+
+    /** The memory the live cap shares out, in MiB: a quarter of the RAM the machine is sold with. Pure. */
+    static long budgetMib(long ramBytes) {
+        return nominalGib(ramBytes) * 1024 / 4;
+    }
+
+    /**
+     * How many slots a server whose heap may grow to {@code heapMib} takes, out of {@code liveCap} slots sharing
+     * {@code budgetMib}: its share of the budget, rounded up, from 1 to the whole cap (so it can always start,
+     * alone). An 8 GB tsserver takes 3 of 6 slots at 64 GB, all 5 at 32 GB and both at 16 GB. Pure.
+     */
+    static int weightOf(long heapMib, int liveCap, long budgetMib) {
+        if (heapMib <= 0 || budgetMib <= 0 || liveCap <= 1) {
+            return 1;
         }
-        return Math.min(cap, liveCap(ramBytes));
+        double share = Math.ceil((double) heapMib * liveCap / budgetMib);
+        return (int) Math.clamp(share, 1, liveCap);
+    }
+
+    /** {@link #coldIndexCap} before the live cap bounds it. */
+    private static int indexingAtOnce(long ramBytes, int cores) {
+        long gib = nominalGib(ramBytes);
+        if (gib < 32 || cores < 8) {
+            return 1;
+        }
+        return gib >= 64 && cores >= 16 ? 3 : 2;
     }
 
     /** The slots for this machine's RAM and cores, with {@code clock} (nanoseconds) and {@code scheduler}. */
     static LspSlots forMachine(long ramBytes, int cores, LongSupplier clock, Scheduler scheduler) {
-        return new LspSlots(liveCap(ramBytes), coldIndexCap(ramBytes, cores), clock, scheduler);
+        return new LspSlots(
+                liveCap(ramBytes, cores), coldIndexCap(ramBytes, cores), budgetMib(ramBytes), clock, scheduler);
     }
 
     /** Slots that never make anyone wait (tests that are not about the caps). */
     static LspSlots unlimited() {
-        return new LspSlots(Integer.MAX_VALUE, Integer.MAX_VALUE, System::nanoTime, (task, delay) -> {});
+        return new LspSlots(
+                Integer.MAX_VALUE, Integer.MAX_VALUE, Long.MAX_VALUE, System::nanoTime, (task, delay) -> {});
     }
 
     /** The one instance for this process, made at the first heavy server's start (never at launch). */
@@ -152,24 +255,27 @@ final class LspSlots {
                 Runtime.getRuntime().availableProcessors(),
                 System::nanoTime,
                 (task, delay) -> TIMER.schedule(task, delay, TimeUnit.NANOSECONDS));
+    }
 
-        private static long totalMemory() {
-            try {
-                if (ManagementFactory.getOperatingSystemMXBean()
-                        instanceof com.sun.management.OperatingSystemMXBean os) {
-                    return os.getTotalMemorySize(); // a container's limit inside one
-                }
-            } catch (RuntimeException | LinkageError e) {
-                LOG.log(Level.FINE, "could not read the machine's memory size", e);
+    /** This machine's memory in bytes (a container's limit inside one); 0 when it cannot be read. */
+    static long totalMemory() {
+        try {
+            if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
+                return os.getTotalMemorySize();
             }
-            return 0;
+        } catch (RuntimeException | LinkageError e) {
+            LOG.log(Level.FINE, "could not read the machine's memory size", e);
         }
+        return 0;
     }
 
     /** One server's claim: queued, or holding a slot (and an index permit while its cold index runs). */
     private static final class Ticket {
         final Object owner;
         final String serverId;
+        /** The slots it takes (or keeps while it waits): 1, or a raised tsserver's {@link #weightOf}. */
+        int weight = 1;
+
         boolean cold;
         Runnable resume = () -> {};
         boolean admitted;
@@ -187,6 +293,7 @@ final class LspSlots {
 
     private final int liveCap;
     private final int indexCap;
+    private final long budgetMib;
     private final LongSupplier clock;
     private final Scheduler scheduler;
 
@@ -195,9 +302,15 @@ final class LspSlots {
     private int live;
     private int indexing;
 
+    /** Caps whose slots stand for a running jdtls each ({@link #RUNNING_MIB}): a test's, or one that never waits. */
     LspSlots(int liveCap, int indexCap, LongSupplier clock, Scheduler scheduler) {
+        this(liveCap, indexCap, (long) liveCap * RUNNING_MIB, clock, scheduler);
+    }
+
+    LspSlots(int liveCap, int indexCap, long budgetMib, LongSupplier clock, Scheduler scheduler) {
         this.liveCap = Math.max(1, liveCap);
         this.indexCap = Math.max(1, Math.min(indexCap, this.liveCap));
+        this.budgetMib = budgetMib;
         this.clock = clock;
         this.scheduler = scheduler;
     }
@@ -210,7 +323,12 @@ final class LspSlots {
         return indexCap;
     }
 
-    /** Heavy servers holding a slot now. */
+    /** How many slots a server with a heap of up to {@code heapMib} takes here ({@link #weightOf}). */
+    int weightFor(long heapMib) {
+        return weightOf(heapMib, liveCap, budgetMib);
+    }
+
+    /** Slots taken now by heavy servers holding them (a raised tsserver takes several). */
     synchronized int live() {
         return live;
     }
@@ -249,6 +367,14 @@ final class LspSlots {
      * thread that freed the room; the start then asks again.
      */
     Wait admit(Object owner, String serverId, boolean cold, Runnable resume) {
+        return admit(owner, serverId, cold, 1, resume);
+    }
+
+    /**
+     * As {@link #admit(Object, String, boolean, Runnable)}, for a server that takes {@code weight} slots (from 1 to the
+     * live cap; see {@link #weightFor}).
+     */
+    Wait admit(Object owner, String serverId, boolean cold, int weight, Runnable resume) {
         List<Ticket> started;
         Wait wait;
         synchronized (this) {
@@ -261,6 +387,7 @@ final class LspSlots {
                 tickets.put(owner, t);
             }
             t.cold = cold;
+            t.weight = Math.clamp(weight, 1, liveCap);
             t.resume = resume;
             queue.add(t);
             started = pump();
@@ -329,7 +456,7 @@ final class LspSlots {
             }
             queue.remove(t);
             if (t.admitted) {
-                live--;
+                live -= t.weight;
             }
             if (t.indexing) {
                 indexing--;
@@ -371,7 +498,7 @@ final class LspSlots {
     }
 
     private Wait reason(Ticket t) {
-        if (live >= liveCap) {
+        if (live + t.weight > liveCap) {
             return Wait.SLOT;
         }
         int ahead = 0; // the slots kept for waiters before it that are blocked on the index limit
@@ -379,9 +506,9 @@ final class LspSlots {
             if (q == t) {
                 break;
             }
-            ahead++;
+            ahead += q.weight;
         }
-        if (live + ahead >= liveCap) {
+        if (live + ahead + t.weight > liveCap) {
             return Wait.SLOT;
         }
         return t.cold && indexing >= indexCap ? Wait.INDEX : Wait.SLOT;
@@ -392,15 +519,18 @@ final class LspSlots {
         List<Ticket> started = new ArrayList<>();
         int freeLive = liveCap - live;
         int freeIndex = indexCap - indexing;
-        for (var it = queue.iterator(); it.hasNext() && freeLive > 0; ) {
+        for (var it = queue.iterator(); it.hasNext(); ) {
             Ticket t = it.next();
-            freeLive--; // its slot: taken now, or kept for it while it waits for an index permit
+            if (t.weight > freeLive) {
+                break; // first come, first served: a later, smaller server does not pass a larger one
+            }
+            freeLive -= t.weight; // its slots: taken now, or kept for it while it waits for an index permit
             if (t.cold && freeIndex <= 0) {
                 continue;
             }
             it.remove();
             t.admitted = true;
-            live++;
+            live += t.weight;
             if (t.cold) {
                 t.indexing = true;
                 indexing++;

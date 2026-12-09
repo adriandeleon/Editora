@@ -425,9 +425,12 @@ after its last file closed and its last question was asked, whichever is later.
 
 **The big servers take turns.** jdtls (Java), the Kotlin server and Metals
 (Scala) take a gigabyte or two each, and indexing a large project keeps several
-cores busy for a minute. However many windows and agent worktrees you have
+cores busy for a minute. pyright (Python) joins them on a large project (2,000
+Python files or more): searching the whole project (Go to Symbol in Workspace,
+Find References, an agent's symbol search) makes it read every file, and it
+then holds 1.5–4 GB. However many windows and agent worktrees you have
 open, Editora runs at most one to six of them at once, by your computer's
-memory (one at 8 GB, two at 16 GB, four at 32 GB, six at 64 GB or more), and
+memory (one at 8 GB, two at 16 GB, five at 32 GB, six at 64 GB or more), and
 lets at most one to three index a project from scratch at once (more with 32 GB
 and 8 cores). A server over the limit waits, and the status bar says so
 ("jdtls: Java is waiting for a free slot"); it starts when another one stops.
@@ -435,7 +438,12 @@ A server whose files are all closed, and that no agent has asked anything in
 the last three minutes, is stopped at once to make room, instead of after its
 grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
-Other servers (TypeScript, Python, XML, …) never wait.
+A TypeScript server given more memory than Node's default (see
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
+too, weighted by its memory. Other servers (TypeScript on
+its default memory, XML, …), and pyright on a smaller project, never wait.
+pyright and TypeScript never wait for another project's indexing, only for a
+slot.
 
 **Two windows on one project share its language servers.** The second window
 joins the servers the first one runs, so a Java project isn't imported twice and
@@ -463,6 +471,12 @@ jdtls keeps an index for every Java folder you have opened, under
 index that no running server is using and reports the space it freed; the ones
 in use are kept and counted. jdtls rebuilds a project's index the next time the
 project opens. It works with LSP turned off too.
+
+The indexes of the JDK and of your libraries are kept once for all projects, in
+`jdtls-shared-index` next to `jdtls-workspaces`, so each further project or
+worktree adds only its own sources. The command clears that folder too, but only
+when no Java server is running, in this window or any other Editora; otherwise
+it keeps it and counts it with the ones in use.
 
 A Java file without a `.java` name (an extension-less `java --source 25`
 shebang script, or a file set to Java in the status bar) is shown to jdtls as a

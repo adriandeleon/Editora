@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -104,6 +105,38 @@ class AdeSidebarKeysFxTest {
     }
 
     @Test
+    void f2RenamesUnderAKeymapThatBindsIt() throws Exception {
+        // Through the window's key dispatcher: these keymaps bind F2 (Rename Symbol, Next Problem), and the
+        // dispatcher used to take it before the list saw it (ADE screenshot run, 2026-12-09).
+        for (String name : List.of("cua", "vscode", "intellij", "sublime")) {
+            FxTestSupport.runOnFx(() -> {
+                Recorded actions = new Recorded();
+                AdeSessionList sidebar = new AdeSessionList(actions, "Ctrl+Shift+U");
+                ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
+                javafx.scene.Parent top = list.getParent();
+                while (top.getParent() != null) {
+                    top = top.getParent();
+                }
+                javafx.scene.Scene scene = new javafx.scene.Scene(top, 300, 400);
+                List<String> ran = new ArrayList<>();
+                com.editora.command.KeymapManager keymap = new com.editora.command.KeymapManager();
+                keymap.loadNamed(name);
+                String id = keymap.commandFor("f2");
+                assertNotNull(id, name + " binds F2");
+                com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+                registry.register(com.editora.command.Command.of(id, id, () -> ran.add(id)));
+                new com.editora.command.KeyDispatcher(registry, keymap, text -> {}).install(scene);
+                sidebar.setRecords(List.of(chat("/src/alpha", "first", 1)));
+                Event.fireEvent(list, key(KeyCode.DOWN));
+
+                Event.fireEvent(list, key(KeyCode.F2));
+                assertEquals(List.of("rename first"), actions.calls, name);
+                assertEquals(List.of(), ran, name + ": the keymap's F2 command never ran");
+            });
+        }
+    }
+
+    @Test
     void theListIsWorkedFromTheKeyboard() throws Exception {
         FxTestSupport.runOnFx(() -> {
             Recorded actions = new Recorded();
@@ -156,7 +189,7 @@ class AdeSidebarKeysFxTest {
             filter.setText("second");
             assertEquals(2, sidebar.rows().size(), "beta's heading and the one chat that matches");
             assertNull(sidebar.selected(), "the chat selected is filtered out");
-            assertNull(actions.selected, "and the column clears");
+            assertEquals("third", actions.selected.title(), "but the column keeps showing it (ADE review L2)");
             filter.setText("");
 
             // An archived chat: Delete deletes it for good.

@@ -2,16 +2,24 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
@@ -76,14 +84,20 @@ abstract sealed class AdeTranscriptEntry {
         };
     }
 
-    /** The user's prompt, starting a turn. */
+    /**
+     * The user's prompt, starting turn {@link #turn} (0: not numbered). Its context menu offers Rewind to here; once
+     * rewound it says so (docs/ade-transcript.md, "Rewind to here").
+     */
     static final class Prompt extends AdeTranscriptEntry {
         final String text;
         final @Nullable String context;
+        final int turn;
+        boolean rewound;
 
-        Prompt(String text, @Nullable String context) {
+        Prompt(String text, @Nullable String context, int turn) {
             this.text = capped(text);
             this.context = context;
+            this.turn = turn;
         }
 
         @Override
@@ -91,21 +105,64 @@ abstract sealed class AdeTranscriptEntry {
             return text.length() + (context == null ? 0 : context.length());
         }
 
+        /** Marks it rewound, its node too when one is built. */
+        void markRewound() {
+            if (rewound) {
+                return;
+            }
+            rewound = true;
+            if (node instanceof VBox card) {
+                showRewound(card);
+            }
+        }
+
         @Override
         Node build(AdeTranscript transcript) {
-            VBox turn = UiZoom.spacing(new VBox(), 2);
-            turn.getStyleClass().addAll("agent-user-turn", "ade-prompt");
+            VBox turnCard = UiZoom.spacing(new VBox(), 2);
+            turnCard.getStyleClass().addAll("agent-user-turn", "ade-prompt");
             Label body = new Label(text);
             body.getStyleClass().add("agent-user-text");
             body.setWrapText(true);
-            turn.getChildren().add(body);
+            turnCard.getChildren().add(body);
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);
                 ctx.getStyleClass().add("agent-user-context");
                 ctx.setWrapText(true);
-                turn.getChildren().add(ctx);
+                turnCard.getChildren().add(ctx);
             }
-            return turn;
+            if (rewound) {
+                showRewound(turnCard);
+            }
+            turnCard.setOnContextMenuRequested(e -> {
+                menu(transcript).show(turnCard, e.getScreenX(), e.getScreenY());
+                e.consume();
+            });
+            return turnCard;
+        }
+
+        /** The card's context menu: Rewind to here, disabled with the reason when it cannot. */
+        ContextMenu menu(AdeTranscript transcript) {
+            java.util.function.IntConsumer rewind = transcript.onRewind();
+            // The row's work is the Rewind command's, for this prompt.
+            MenuItem item = MenuChords.tag(new MenuItem(tr("ade.rewind.menu")), AdeSessions.REWIND);
+            RowReasons.because(
+                    item,
+                    rewound ? "ade.rewind.why.rewound" : rewind == null || turn == 0 ? "ade.rewind.why.unknown" : null);
+            if (rewind != null) {
+                item.setOnAction(e -> rewind.accept(turn));
+            }
+            return new ContextMenu(item);
+        }
+
+        private static void showRewound(VBox card) {
+            if (card.getStyleClass().contains("ade-rewound")) {
+                return;
+            }
+            card.getStyleClass().add("ade-rewound");
+            Label chip = new Label(tr("ade.rewind.chip"));
+            chip.getStyleClass().add("ade-rewound-chip");
+            card.getChildren().add(0, chip);
+            card.setAccessibleHelp(tr("ade.rewind.chip"));
         }
     }
 
@@ -305,10 +362,32 @@ abstract sealed class AdeTranscriptEntry {
         final String message;
         final @Nullable Runnable retry;
         boolean retried;
+        /** Its Retry button while built: the command disables it as the button does. */
+        private @Nullable Button retryButton;
 
         Failure(String message, @Nullable Runnable retry) {
             this.message = capped(message);
             this.retry = retry;
+        }
+
+        /** Whether Retry can still run: the turn offered one and it was not pressed yet. */
+        boolean canRetry() {
+            return retry != null && !retried;
+        }
+
+        /** Retries the turn once, from the button or the Retry command; false when it cannot. */
+        boolean retry() {
+            Runnable again = retry;
+            if (again == null || retried) {
+                return false;
+            }
+            retried = true;
+            Button shown = retryButton;
+            if (shown != null) {
+                shown.setDisable(true);
+            }
+            again.run();
+            return true;
         }
 
         @Override
@@ -325,16 +404,12 @@ abstract sealed class AdeTranscriptEntry {
             text.getStyleClass().add("agent-error-text");
             VBox card = UiZoom.spacing(new VBox(head, text), 4);
             card.getStyleClass().addAll("agent-error", "ade-failure");
-            Runnable again = retry;
-            if (again != null) {
+            if (retry != null) {
                 Button button = new Button(tr("agent.error.retry"));
                 button.getStyleClass().add("small");
                 button.setDisable(retried);
-                button.setOnAction(e -> {
-                    retried = true;
-                    button.setDisable(true);
-                    again.run();
-                });
+                button.setOnAction(e -> retry());
+                retryButton = button;
                 card.getChildren().add(button);
             }
             return card;
@@ -346,6 +421,12 @@ abstract sealed class AdeTranscriptEntry {
         final long id;
         final AcpJson.PermissionRequest request;
         boolean settled;
+
+        /**
+         * When this view learned of the request (its permission clock): a command that answers it before a card is
+         * built still waits out the card's grace period from then.
+         */
+        long seenAt;
 
         @Nullable
         String optionId;
@@ -391,7 +472,11 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
-    /** The end of a turn that changed files: the turn summary, with Keep All, Save All, Review and Undo. */
+    /**
+     * The end of a turn that changed files, as one line of the transcript's history: "2 files changed", the lines
+     * added and removed, and a link per file. The turn's recap and its buttons are the wrap-up card's ({@link
+     * WrapUp}); this line stays when the next turn starts.
+     */
     static final class Summary extends AdeTranscriptEntry {
         final long id;
         final int fileCount;
@@ -408,8 +493,8 @@ abstract sealed class AdeTranscriptEntry {
 
         void files(List<TranscriptEvent.FileChange> changes) {
             files = changes;
-            if (node instanceof VBox card && card.getChildren().getFirst() instanceof AgentTurnSummary summary) {
-                summary.setFiles(AgentPanelView.fileChanges(changes));
+            if (node instanceof FlowPane line) {
+                fill(line, changes);
             }
         }
 
@@ -420,16 +505,69 @@ abstract sealed class AdeTranscriptEntry {
 
         @Override
         Node build(AdeTranscript transcript) {
-            AgentTurnSummary summary = new AgentTurnSummary(
-                            fileCount, actions.keepAll(), actions.review(), actions.undo(), transcript.onOpenLocation())
-                    .withSaveAll(actions.saveAll());
+            FlowPane line = new FlowPane();
+            line.getStyleClass().add("ade-wrapup-line");
+            line.setHgap(UiZoom.px(10));
+            line.setVgap(UiZoom.px(2));
+            line.setAlignment(Pos.CENTER_LEFT);
+            onOpen = transcript.onOpenLocation();
             List<TranscriptEvent.FileChange> changes = files;
-            if (changes != null) {
-                summary.setFiles(AgentPanelView.fileChanges(changes));
+            fill(line, changes == null ? List.of() : changes);
+            return line;
+        }
+
+        /** What a file link does, from the transcript that built the line. */
+        private @Nullable Consumer<AcpJson.Location> onOpen;
+
+        private void fill(FlowPane line, List<TranscriptEvent.FileChange> changes) {
+            Consumer<AcpJson.Location> open = onOpen;
+            int added = 0;
+            int removed = 0;
+            for (TranscriptEvent.FileChange c : changes) {
+                added += c.added();
+                removed += c.removed();
             }
-            VBox card = new VBox(summary);
-            card.getStyleClass().add("ade-wrapup");
-            return card;
+            Label count = new Label("✎ " + tr("agent.summary.files", fileCount));
+            count.getStyleClass().add("ade-wrapup-count");
+            HBox head = UiZoom.spacing(new HBox(count), 4);
+            head.setAlignment(Pos.CENTER_LEFT);
+            if (!changes.isEmpty()) {
+                head.getChildren().addAll(AgentDiffView.counts(added, removed));
+            }
+            line.getChildren().setAll(head);
+            if (open != null) {
+                for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changes)) {
+                    line.getChildren().add(AgentTurnSummary.fileRow(c, open));
+                }
+            }
+        }
+    }
+
+    /**
+     * The wrap-up card of the turn that ended last ({@link AdeTurnCards#wrapUp()}): always the transcript's last entry
+     * while it shows, and taken away as the next turn starts. Its node is the card itself, kept up to date by {@link
+     * AdeTurnCards}, so it is never let go.
+     */
+    static final class WrapUp extends AdeTranscriptEntry {
+        private final AdeTurnCards cards;
+
+        WrapUp(AdeTurnCards cards) {
+            this.cards = cards;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        boolean live() {
+            return true;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return cards.wrapUp();
         }
     }
 }

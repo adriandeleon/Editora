@@ -61,6 +61,14 @@ final class SessionCatalogJson {
             o.put("prNumber", r.prNumber());
         }
         putIfPresent(o, "forge", r.forge());
+        if (!r.reviewedFiles().isEmpty()) {
+            ObjectNode reviewed = o.putObject("reviewedFiles");
+            new java.util.TreeMap<>(r.reviewedFiles()).forEach(reviewed::put); // sorted: a stable file
+        }
+        putIfPresent(o, "worktreeSnapshot", r.worktreeSnapshot());
+        if (r.baseTyped()) {
+            o.put("baseTyped", true);
+        }
         return o;
     }
 
@@ -117,7 +125,23 @@ final class SessionCatalogJson {
                 Math.max(0, node.path("updatedAt").asLong(0)),
                 text(node, "lastRecap"),
                 node.path("prNumber").asInt(0),
-                text(node, "forge"));
+                text(node, "forge"),
+                reviewed(node.get("reviewedFiles")),
+                text(node, "worktreeSnapshot"),
+                node.path("baseTyped").asBoolean(false));
+    }
+
+    /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */
+    private static java.util.Map<String, String> reviewed(@Nullable JsonNode node) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        if (node != null && node.isObject()) {
+            node.properties().forEach(e -> {
+                if (!e.getKey().isBlank() && e.getValue().isTextual()) {
+                    out.put(e.getKey(), e.getValue().asText());
+                }
+            });
+        }
+        return out;
     }
 
     /** The text value of {@code field}, or null when it is absent or not a string. */

@@ -229,12 +229,14 @@ for every Editora change still hold too.
 ## Open questions
 
 1. **One end-of-turn box, or a pinned task list plus a wrap-up card?** The UX comparison
-   (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggests one box at the end of the transcript, as Claude Code
-   does: a live plan while working, and the recap and buttons at the end. This design keeps the two cells,
-   because the task list stays in view while the transcript scrolls. Either fits the same data.
-2. **Group the sidebar by project or by state?** This design groups by project folder. Waiting sessions come
-   first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The comparison suggests a
-   "Needs you" group on top, then Working, Ready to merge, and Done.
+   (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggested one
+   box at the end of the transcript, as Claude Code does, and it was built (PR #2194). **Settled 2026-12-09 by adl:
+   the two cells.** The task list is pinned over the transcript and the wrap-up card is the transcript's last entry
+   ([ade-transcript.md](ade-transcript.md), The task list and the wrap-up card).
+2. **Group the sidebar by project or by state?** **Settled 2026-12-09 by adl: by project.** Waiting sessions come
+   first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The status grouping the
+   comparison suggested ("Needs you" on top, then Working, Ready to merge, and Done) stays one click away: the
+   sidebar's sort button switches to it (PR #2206), and by project is the default.
 3. **Permission scope.** The card offers the agent's options (once, this session, deny). The comparison
    suggests also offering Always and a command-prefix rule. That needs agent support beyond ACP's option kinds.
 4. **⌘⌥W on macOS** is "Close all windows" in many Mac apps. Editora binds nothing there today. If that matters,

@@ -960,11 +960,16 @@ public final class GitService {
     /**
      * What the Changes card compares the working tree with: {@code ref} itself, or — {@code
      * sinceFork} — the commit where the current branch left it ({@code git merge-base HEAD ref}), which shows what the
-     * branch changes, as a pull request does.
+     * branch changes, as a pull request does. With {@code sinceFork}, {@code skipLanded} leaves out a tracked file
+     * whose text {@code ref}'s tip already has: a squash or a cherry-pick took it back, but the fork does not move.
      */
-    public record ChangesBase(String ref, boolean sinceFork) {
+    public record ChangesBase(String ref, boolean sinceFork, boolean skipLanded) {
         /** The uncommitted changes: the working tree against HEAD. */
         public static final ChangesBase HEAD = new ChangesBase("HEAD", false);
+
+        public ChangesBase(String ref, boolean sinceFork) {
+            this(ref, sinceFork, false);
+        }
 
         public boolean head() {
             return equals(HEAD);
@@ -1032,6 +1037,10 @@ public final class GitService {
         if (!diff.ok()) {
             return new GitChanges.Result(List.of(), false, diff.message());
         }
+        List<GitChanges.FileDiff> tracked = GitChanges.parse(diff.out());
+        if (against.sinceFork() && against.skipLanded() && !tracked.isEmpty()) {
+            tracked = notLanded(folder, against.ref(), tracked);
+        }
         ProcessRunner.Result others = git(
                 folder,
                 QUICK,
@@ -1051,8 +1060,40 @@ public final class GitService {
                 untracked.add(readUntracked(folder, rel));
             }
         }
-        return GitChanges.merge(GitChanges.parse(diff.out()), untracked, diff.outTruncated())
-                .withBase(base);
+        return GitChanges.merge(tracked, untracked, diff.outTruncated()).withBase(base);
+    }
+
+    /**
+     * {@code files} less those whose text is {@code ref}'s tip's ({@code git diff --name-only <tip>}): what went back
+     * whole. All of them when {@code ref} or the diff cannot be read.
+     */
+    private List<GitChanges.FileDiff> notLanded(Path folder, String ref, List<GitChanges.FileDiff> files) {
+        List<String> args = new ArrayList<>(List.of("rev-parse", "--verify", "--quiet"));
+        args.addAll(GitSafety.revisionArgs(endOfOptions(folder), new String[] {ref + "^{commit}"}));
+        ProcessRunner.Result tip = git(folder, QUICK, args.toArray(String[]::new));
+        String commit = tip.ok() ? tip.out().strip() : "";
+        if (commit.isEmpty() || commit.contains("\n")) {
+            return files;
+        }
+        ProcessRunner.Result differ = git(
+                folder,
+                QUICK,
+                GitSafety.LITERAL_PATHSPECS,
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--name-only",
+                "-z",
+                "--no-renames",
+                "--relative",
+                commit,
+                "--",
+                ".");
+        if (!differ.ok() || differ.outTruncated()) {
+            return files;
+        }
+        Set<String> still = new HashSet<>(nulTokens(differ.out()));
+        return files.stream().filter(f -> still.contains(f.path())).toList();
     }
 
     /**
@@ -4867,6 +4908,30 @@ public final class GitService {
         out.add(setsid);
         out.addAll(argv);
         return out;
+    }
+
+    /**
+     * Runs git in {@code dir} on the calling thread as a background command: hardened (no hooks, no pager, no
+     * fsmonitor), never logged, never prompting. {@code slow} gives it a working-tree mutation's time ({@code worktree
+     * add} checks out every file), else a read's. For the ADE's session worktrees (docs/ade-worktrees.md), which run
+     * with no window and so without a window's Git console. Never on the FX thread.
+     */
+    public static ProcessRunner.Result runBackground(Path dir, boolean slow, String... args) {
+        return git(dir, slow ? MUTATION : QUICK, args);
+    }
+
+    /**
+     * {@link #runBackground(Path, boolean, String...)} with {@code env} added to the background environment: for a
+     * command that must work on an index of its own ({@code GIT_INDEX_FILE}) or name its own author, as the ADE's
+     * worktree snapshots do (docs/ade-worktrees.md). Never on the FX thread.
+     */
+    public static ProcessRunner.Result runBackground(Path dir, boolean slow, Map<String, String> env, String... args) {
+        if (env.isEmpty()) {
+            return runBackground(dir, slow, args);
+        }
+        Map<String, String> all = new LinkedHashMap<>(READ_ENV);
+        all.putAll(env);
+        return completeOrFailed(ProcessRunner.run(dir, slow ? MUTATION : QUICK, backgroundArgv(dir, args), all));
     }
 
     /**

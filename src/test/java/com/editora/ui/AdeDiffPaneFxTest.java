@@ -1,0 +1,727 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Labeled;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.ade.AdeController;
+import com.editora.agent.FakeAcpAgent;
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
+import com.editora.config.AdeWindowState;
+import com.editora.config.ReviewAuthor;
+import com.editora.config.ReviewThread;
+import com.editora.git.GitChanges;
+import com.editora.git.GitService;
+import com.editora.review.ReviewAnchors;
+import com.editora.review.ReviewThreads;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE's Diff pane (docs/ade-side-panes.md, "The Diff pane"): a chat's agent changes hunk by hunk, Keep and Undo
+ * of one hunk with K and U, Alt+↓ / Alt+↑ between hunks, Enter opening the line in the IDE, a worktree's branch
+ * against its base, and no reading at all while the pane is hidden.
+ */
+@Tag("fx")
+class AdeDiffPaneFxTest {
+
+    private static final String BEFORE = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n";
+    private static final String NOW = "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\n";
+
+    @TempDir
+    Path dir;
+
+    private AgentCoordinator coordinator;
+    private AgentSession session;
+    private FakeHost host;
+    private Path file;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @BeforeEach
+    void chatThatChangedAFile() throws Exception {
+        Host stub = new Host();
+        stub.settings.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+        coordinator = new AgentCoordinator(stub, new AgentPermissionFxTest.Ops());
+        session = FxTestSupport.callOnFx(coordinator::startSession);
+        file = Files.writeString(dir.resolve("a.txt"), BEFORE);
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(file.toString(), null, null);
+        session.writeTextFile(file.toString(), NOW);
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        host = new FakeHost();
+    }
+
+    @AfterEach
+    void end() throws Exception {
+        FxTestSupport.runOnFx(coordinator::shutdown);
+    }
+
+    private AdePane.Context context(@Nullable SessionRecord record) {
+        return new AdePane.Context(session.transcript(), dir, session, record);
+    }
+
+    /** A pane on screen (in a scene of its own) following the chat. FX thread. */
+    private AdeDiffPane shownPane(@Nullable SessionRecord record) {
+        AdeDiffPane pane = new AdeDiffPane(host);
+        new Scene(pane.view(), 480, 640);
+        pane.followChat(context(record));
+        return pane;
+    }
+
+    private static void press(AdeDiffPane pane, KeyCode code, boolean alt) {
+        pane.list().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, alt, false));
+    }
+
+    private static int hunks(AdeDiffPane pane) {
+        return (int) pane.rows().stream()
+                .filter(r -> r instanceof AdeDiffPane.HunkRow)
+                .count();
+    }
+
+    /**
+     * Round-2 review D3: a Branch-scope hunk at a file end with no final newline had no row and no note, so the file
+     * row said +1 −1 over nothing. It now gets a note that sends you to the IDE.
+     */
+    @Test
+    void aGitHunkWithNoFinalNewlineGetsANoteNotNothing() throws Exception {
+        Path tree = Files.createDirectories(dir.resolve("tree"));
+        Files.writeString(tree.resolve("a.txt"), "b");
+        List<GitChanges.FileDiff> files = GitChanges.parse("""
+                diff --git a/a.txt b/a.txt
+                --- a/a.txt
+                +++ b/a.txt
+                @@ -1 +1 @@
+                -a
+                +b
+                \\ No newline at end of file
+                """);
+        GitChanges.Result result = new GitChanges.Result(files, false, "", "main");
+
+        List<AdeDiffPane.Row> rows = AdeDiffPane.gitRows(tree, tree, result, java.util.Set.of(), Map.of(), null);
+
+        assertEquals(2, rows.size(), "the file and a note: " + rows);
+        assertInstanceOf(AdeDiffPane.FileRow.class, rows.get(0));
+        AdeDiffPane.NoteRow note = assertInstanceOf(AdeDiffPane.NoteRow.class, rows.get(1));
+        assertEquals(tr("ade.diff.noLineEnd"), note.text());
+    }
+
+    @Test
+    void theAgentsChangesAreListedFileByFileAndHunkByHunk() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the file's two hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            List<AdeDiffPane.Row> rows = pane.rows();
+            AdeDiffPane.FileRow head = assertInstanceOf(AdeDiffPane.FileRow.class, rows.get(0));
+            assertEquals("a.txt", head.name());
+            assertEquals(2, head.added());
+            assertEquals(1, head.removed());
+            assertEquals(tr("ade.diff.turn", "1"), head.detail());
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+            assertTrue(pane.scopeBar().segment(ReviewScope.SINCE_REVIEW).isSelected(), "Since review shows");
+            assertTrue(!pane.scopeBar().segment(ReviewScope.LAST_TURN).isDisabled(), "Last turn has turn 1");
+            assertTrue(
+                    !pane.scopeBar().segment(ReviewScope.BRANCH).isVisible()
+                            && !pane.scopeBar().segment(ReviewScope.UNCOMMITTED).isVisible(),
+                    "no Git: no Git scopes");
+            assertTrue(!pane.turnBox().isVisible(), "one turn: nothing to pick");
+        });
+    }
+
+    @Test
+    void altDownMovesBetweenHunksUnderAKeymapThatBindsItToMoveLine() throws Exception {
+        // Through the window's key dispatcher, not straight at the list: these keymaps bind Alt+Down to Move Line
+        // Down, and the dispatcher used to take it before the list saw it (ADE screenshot run, 2026-12-09).
+        for (String name : List.of("cua", "vscode", "sublime")) {
+            AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+            FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+            FxTestSupport.runOnFx(() -> {
+                List<String> ran = new ArrayList<>();
+                KeymapManager keymap = new KeymapManager();
+                keymap.loadNamed(name);
+                CommandRegistry registry = new CommandRegistry();
+                for (String chord : List.of("M-down", "M-up")) {
+                    String id = keymap.commandFor(chord);
+                    assertNotNull(id, name + " binds " + chord);
+                    registry.register(Command.of(id, id, () -> ran.add(id)));
+                }
+                new KeyDispatcher(registry, keymap, text -> {})
+                        .install(pane.list().getScene());
+                pane.list().getSelectionModel().clearSelection();
+
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, true, false));
+                assertInstanceOf(
+                        AdeDiffPane.HunkRow.class,
+                        pane.list().getSelectionModel().getSelectedItem(),
+                        name + ": Alt+Down selects the first hunk");
+                int first = pane.list().getSelectionModel().getSelectedIndex();
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, true, false));
+                assertTrue(pane.list().getSelectionModel().getSelectedIndex() > first, name + ": then the next");
+                javafx.event.Event.fireEvent(
+                        pane.list(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UP, false, false, true, false));
+                assertEquals(first, pane.list().getSelectionModel().getSelectedIndex(), name + ": Alt+Up goes back");
+                assertEquals(List.of(), ran, name + ": the keymap's Move Line never ran");
+            });
+        }
+    }
+
+    @Test
+    void eachRowIsDrawnAndSpokenWithItsCountsAndKeys() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            List<String> spoken = new ArrayList<>();
+            for (javafx.scene.Node n : pane.list().lookupAll(".list-cell")) {
+                if (n instanceof javafx.scene.control.ListCell<?> cell && !cell.isEmpty()) {
+                    spoken.add(cell.getAccessibleText());
+                }
+            }
+            List<AdeDiffPane.Row> rows = pane.rows();
+            assertTrue(spoken.contains(AdeDiffPane.spoken((AdeDiffPane.FileRow) rows.get(0))), spoken.toString());
+            assertTrue(spoken.contains(AdeDiffPane.spoken((AdeDiffPane.HunkRow) rows.get(1))), spoken.toString());
+            assertEquals(
+                    tr("ade.diff.hunkSpoken", "a.txt", 2, 1, 1), AdeDiffPane.spoken((AdeDiffPane.HunkRow) rows.get(1)));
+            assertTrue(
+                    pane.list().lookupAll(".agent-diff-line").size() >= 3, "the hunks' lines, as the panel draws them");
+            assertEquals(tr("ade.diff.summary", 1, 2), AdeDiffPane.summaryOf(rows));
+        });
+    }
+
+    @Test
+    void aTurnsReviewShowsThatTurnAndTheCommandsActOnTheShownPane() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane.register(registry, () -> pane);
+            pane.review(1);
+            assertEquals(AdeDiffPane.Kind.TURN, pane.scope().kind());
+            assertEquals(1, pane.scope().turn());
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "turn 1's hunks");
+        FxTestSupport.runOnFx(() -> {
+            registry.run(AdeDiffPane.NEXT_HUNK);
+            assertEquals(1, pane.list().getSelectionModel().getSelectedIndex());
+            registry.run(AdeDiffPane.PREVIOUS_HUNK);
+            assertEquals(2, pane.list().getSelectionModel().getSelectedIndex(), "wraps back to the last hunk");
+            registry.run(AdeDiffPane.OPEN_IN_IDE);
+            assertEquals(List.of(file + ":9"), host.opened);
+            pane.list().getSelectionModel().clearSelection();
+            registry.run(AdeDiffPane.KEEP_HUNK);
+            assertEquals(tr("ade.diff.noHunk"), host.said, "no hunk selected: it says so");
+            registry.run(AdeDiffPane.UNDO_HUNK);
+            assertEquals(tr("ade.diff.noHunk"), host.said);
+            registry.run(AdeDiffPane.REFRESH);
+            pane.review(null);
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+            pane.followChat(null);
+            assertEquals(tr("ade.diff.noSession"), pane.placeholderText());
+            assertTrue(pane.rows().isEmpty());
+        });
+    }
+
+    @Test
+    void altArrowsWalkTheHunksAndEnterOpensTheLineInTheIde() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            press(pane, KeyCode.DOWN, true);
+            assertEquals(1, pane.list().getSelectionModel().getSelectedIndex(), "the first hunk");
+            press(pane, KeyCode.DOWN, true);
+            assertEquals(2, pane.list().getSelectionModel().getSelectedIndex(), "the second hunk");
+            press(pane, KeyCode.DOWN, true);
+            assertEquals(1, pane.list().getSelectionModel().getSelectedIndex(), "wraps past the file's head");
+            press(pane, KeyCode.UP, true);
+            assertEquals(2, pane.list().getSelectionModel().getSelectedIndex(), "and back");
+            press(pane, KeyCode.ENTER, false);
+            assertEquals(List.of(file + ":9"), host.opened, "the hunk's first changed line");
+            pane.list().getSelectionModel().select(0);
+            press(pane, KeyCode.ENTER, false);
+            assertEquals(file + ":1", host.opened.get(1), "a file's head opens the file");
+        });
+    }
+
+    @Test
+    void kKeepsOneHunkAndLeavesTheOtherToReview() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(1);
+            press(pane, KeyCode.K, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the kept hunk leaves the list");
+        FxTestSupport.runOnFx(() -> {
+            AdeDiffPane.HunkRow left = (AdeDiffPane.HunkRow) pane.rows().get(1);
+            assertEquals(9, left.hunk().firstLine(), "the hunk adding nine is left");
+            assertEquals(1, left.hunk().added());
+            AgentChangeSets changes = session.changes();
+            assertNotNull(changes);
+            assertEquals(BEFORE.replace("two", "TWO"), changes.sinceReview().get(file), "kept into the review");
+        });
+        assertEquals(NOW, Files.readString(file), "Keep changes no file");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(1);
+            press(pane, KeyCode.K, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> pane.rows().isEmpty(), "all kept");
+        FxTestSupport.runOnFx(() -> assertEquals(tr("ade.diff.allKept"), pane.placeholderText()));
+    }
+
+    @Test
+    void uUndoesOneHunkInTheFileAndOffersItBack() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(2);
+            press(pane, KeyCode.U, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> host.action != null, "the undo to finish");
+        assertEquals(BEFORE.replace("two", "TWO"), Files.readString(file), "only that hunk's lines went back");
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the undone hunk leaves the list");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.undone", "a.txt"), host.said);
+            assertEquals(tr("ade.undo"), host.actionText);
+            host.action.run(); // the echo area's Undo
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunk back in the list");
+        assertEquals(NOW, Files.readString(file), "the undo is undone");
+    }
+
+    @Test
+    void aHunkTheFileNoLongerHasIsNotUndone() throws Exception {
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        Files.writeString(file, "rewritten\n"); // changed under the pane since it read
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(1);
+            press(pane, KeyCode.U, false);
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> tr("ade.diff.changedSince", "a.txt").equals(host.said), "the pane says why");
+        assertEquals("rewritten\n", Files.readString(file), "left as it is");
+    }
+
+    @Test
+    void aWorktreeChatsBranchIsComparedWithItsBaseAndKFoldsAHunk() throws Exception {
+        host.result = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/a.txt b/a.txt
+                        --- a/a.txt
+                        +++ b/a.txt
+                        @@ -1,3 +1,3 @@
+                         one
+                        -two
+                        +TWO
+                         three
+                        """), false, "");
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(AdeDiffPane.Kind.BRANCH, pane.scope().kind(), "a worktree's branch first");
+            assertTrue(pane.scopeBar().segment(ReviewScope.BRANCH).isSelected());
+            assertEquals(List.of(dir + "@main"), host.asked);
+            // M6 smoke S12: what a squash or cherry-pick took back to main is not listed again
+            assertTrue(host.bases.getLast().skipLanded(), "files main already has are left out");
+            press(pane, KeyCode.DOWN, true);
+            press(pane, KeyCode.K, false);
+            AdeDiffPane.HunkRow row = (AdeDiffPane.HunkRow) pane.rows().get(1);
+            assertTrue(row.kept(), "folded as kept");
+            press(pane, KeyCode.K, false);
+            assertTrue(!((AdeDiffPane.HunkRow) pane.rows().get(1)).kept(), "K again unfolds it");
+        });
+    }
+
+    @Test
+    void aHiddenDiffPaneReadsNothingAndAShownOneFollowsTheChat() throws Exception {
+        AdePanes panes = FxTestSupport.callOnFx(() -> new AdePanes(new KeymapManager(), host));
+        FxTestSupport.runOnFx(() -> {
+            panes.followChat(context(null));
+            assertNull(panes.pane("diff"), "not built while hidden");
+            panes.show("diff");
+        });
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> (AdeDiffPane) panes.pane("diff"));
+        assertNotNull(pane);
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "shown, it reads the chat");
+        int read = FxTestSupport.callOnFx(pane::readings);
+        FxTestSupport.runOnFx(() -> {
+            panes.show(null);
+            assertTrue(!pane.listening(), "hidden, it listens to no transcript");
+            session.transcript().add(new TranscriptEvent.Busy(false)); // the chat's turn ended
+            assertTrue(!pane.settling(), "and so starts no reading");
+            assertEquals(read, pane.readings(), "a hidden pane does no work");
+        });
+        FxTestSupport.runOnFx(() -> {
+            panes.show("diff");
+            session.transcript().add(new TranscriptEvent.Busy(false));
+        });
+        FxTestSupport.awaitFxCondition(() -> pane.readings() > read + 1, "shown again, it reads as turns end");
+    }
+
+    private static List<AdeDiffPane.FileRow> files(AdeDiffPane pane) {
+        return pane.rows().stream()
+                .filter(r -> r instanceof AdeDiffPane.FileRow)
+                .map(r -> (AdeDiffPane.FileRow) r)
+                .toList();
+    }
+
+    /** A second turn that writes {@code b.txt}. */
+    private Path secondTurn() throws Exception {
+        Path b = Files.writeString(dir.resolve("b.txt"), "b\n");
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(b.toString(), null, null);
+        session.writeTextFile(b.toString(), "B\n");
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        return b;
+    }
+
+    /** A worktree chat in Git with one branch hunk, in a scene with the app's styles at the default pane width. */
+    private AdeDiffPane styledWorktreePane() throws Exception {
+        Files.createDirectories(dir.resolve(".git")); // every scope offered
+        host.result = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/a.txt b/a.txt
+                        --- a/a.txt
+                        +++ b/a.txt
+                        @@ -1,3 +1,3 @@
+                         one
+                        -two
+                        +TWO
+                         three
+                        """), false, "");
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
+            AdeDiffPane p = new AdeDiffPane(host);
+            Scene scene = new Scene(p.view(), AdeWindowState.DEFAULT_PANE_WIDTH, 640);
+            scene.getStylesheets()
+                    .addAll(
+                            AdeDiffPane.class
+                                    .getResource("/com/editora/styles/ui-font.css")
+                                    .toExternalForm(),
+                            AdeDiffPane.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            p.followChat(context(record));
+            return p;
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        return pane;
+    }
+
+    /** M6 smoke S4: at the default pane width the toolbar read "Last t…", "Since rev…", "Bra…", "Send Com…". */
+    @Test
+    void theToolbarIsDrawnWholeAtTheDefaultPaneWidth() throws Exception {
+        AdeDiffPane pane = styledWorktreePane();
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            List<Labeled> shown = new ArrayList<>();
+            for (ReviewScope s : ReviewScope.values()) {
+                shown.add(pane.scopeBar().segment(s));
+            }
+            shown.add(pane.sendButton());
+            for (Labeled l : shown) {
+                assertTrue(l.isVisible(), l.getText() + " shown");
+                assertTrue(
+                        l.getWidth() >= l.prefWidth(-1) - 0.5,
+                        l.getText() + " is cut short: " + l.getWidth() + " < " + l.prefWidth(-1));
+                Node at = l;
+                double right = at.localToScene(at.getLayoutBounds()).getMaxX();
+                assertTrue(right <= AdeWindowState.DEFAULT_PANE_WIDTH, l.getText() + " inside the pane: " + right);
+            }
+        });
+    }
+
+    /** M6 Pauta P3 (ACC-01): the sweep reaches the Diff pane's scope switch, Send, Refresh and its row marks. */
+    @Test
+    void everyControlOfTheDiffPaneHasAName() throws Exception {
+        AdeDiffPane pane = styledWorktreePane();
+        AccessibleNames names = new AccessibleNames();
+        FxTestSupport.runOnFx(() -> names.scene(pane.view().getScene(), "the ADE Diff pane"));
+        assertTrue(
+                names.controls >= 9,
+                "segments, Send, Refresh, the list, Mark as Reviewed, Keep, Undo: " + names.controls);
+        assertEquals(Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
+    }
+
+    @Test
+    void theScopeSwitchShowsTheBranchUncommittedChangesEveryTurnOrOneTurn() throws Exception {
+        Files.createDirectories(dir.resolve(".git")); // a folder in Git: the Uncommitted scope is offered
+        secondTurn();
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> host.asked.contains(dir + "@main"), "the branch read first");
+        FxTestSupport.runOnFx(() -> {
+            ReviewScopeBar bar = pane.scopeBar();
+            for (ReviewScope s : ReviewScope.values()) {
+                assertTrue(bar.segment(s).isVisible() && !bar.segment(s).isDisabled(), s + " offered");
+            }
+            bar.segment(ReviewScope.UNCOMMITTED).fire();
+            assertEquals(AdeDiffPane.Kind.UNCOMMITTED, pane.scope().kind());
+            assertTrue(bar.segment(ReviewScope.UNCOMMITTED).isSelected(), "the segment stays selected");
+            assertTrue(host.asked.contains(dir + "@HEAD!"), "the folder against its last commit");
+            bar.segment(ReviewScope.SINCE_REVIEW).fire();
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+            assertTrue(!pane.turnBox().isVisible());
+        });
+        FxTestSupport.awaitFxCondition(() -> files(pane).size() == 2, "every turn's files");
+        FxTestSupport.runOnFx(() -> {
+            pane.scopeBar().segment(ReviewScope.LAST_TURN).fire();
+            assertEquals(AdeDiffPane.Kind.TURN, pane.scope().kind());
+            assertEquals(2, pane.scope().turn(), "the last turn");
+            assertTrue(pane.turnBox().isVisible(), "two turns: the box picks one");
+            assertEquals(2, pane.turnBox().getItems().size());
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> files(pane).size() == 1 && files(pane).get(0).name().equals("b.txt"), "turn 2 wrote b.txt");
+        FxTestSupport.runOnFx(
+                () -> pane.turnBox().setValue(pane.turnBox().getItems().get(1)));
+        FxTestSupport.awaitFxCondition(
+                () -> files(pane).size() == 1 && files(pane).get(0).name().equals("a.txt"), "turn 1 wrote a.txt");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, pane.scope().turn());
+            pane.scopeBar().segment(ReviewScope.LAST_TURN).fire();
+            assertEquals(1, pane.scope().turn(), "Last turn again keeps the turn picked");
+            pane.review(null);
+            assertTrue(pane.scopeBar().segment(ReviewScope.SINCE_REVIEW).isSelected(), "a review moves the switch");
+        });
+    }
+
+    @Test
+    void rMarksAFileReviewedInTheRecordAndAChangeMakesItUnreviewed() throws Exception {
+        host.record = SessionRecord.create("claude", dir.toString(), "x", 1L);
+        SessionRecord shown = host.record;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(shown));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(1); // a hunk: R marks its file
+            press(pane, KeyCode.R, false);
+            AdeDiffPane.FileRow head = files(pane).get(0);
+            assertTrue(head.reviewed());
+            assertEquals(0, hunks(pane), "its hunks fold away");
+            assertEquals(Map.of("a.txt", AdeReviewed.fingerprint(NOW)), host.record.reviewedFiles(), "in the record");
+            assertEquals(tr("ade.diff.markedReviewed", "a.txt"), host.said);
+            assertEquals(tr("ade.diff.summaryAllReviewed", 1), AdeDiffPane.summaryOf(pane.rows()));
+            assertEquals(tr("ade.diff.fileSpokenReviewed", "a.txt", 2, 1), AdeDiffPane.spoken(head));
+        });
+        FxTestSupport.runOnFx(
+                () -> pane.scopeBar().segment(ReviewScope.LAST_TURN).fire());
+        FxTestSupport.awaitFxCondition(
+                () -> pane.scope().kind() == AdeDiffPane.Kind.TURN && pane.readings() > 2 && hunks(pane) == 0,
+                "reviewed in every scope");
+        FxTestSupport.runOnFx(() -> assertTrue(files(pane).get(0).reviewed()));
+
+        Files.writeString(file, NOW + "ten\n"); // changed again
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "changed again: its hunks are back");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(!files(pane).get(0).reviewed(), "no longer reviewed");
+            assertEquals(Map.of(), host.record.reviewedFiles(), "the stale mark is dropped from the record");
+            pane.list().getSelectionModel().select(0);
+            press(pane, KeyCode.R, false);
+            assertTrue(files(pane).get(0).reviewed());
+            press(pane, KeyCode.R, false);
+            assertTrue(!files(pane).get(0).reviewed(), "R again: to review again");
+            assertEquals(Map.of(), host.record.reviewedFiles());
+            assertEquals(tr("ade.diff.unmarkedReviewed", "a.txt"), host.said);
+            pane.list().getSelectionModel().clearSelection();
+            press(pane, KeyCode.R, false);
+            assertEquals(tr("ade.diff.noFile"), host.said, "nothing selected: it says so");
+        });
+    }
+
+    @Test
+    void aFileMarkedInTheRecordShowsReviewedWhenTheChatIsShownAgain() throws Exception {
+        SessionRecord record = SessionRecord.create("claude", dir.toString(), "x", 1L)
+                .withReviewedFiles(Map.of("a.txt", AdeReviewed.fingerprint(NOW)));
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> files(pane).size() == 1, "the file listed");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(files(pane).get(0).reviewed());
+            assertEquals(0, hunks(pane));
+            com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+            AdeDiffPane.register(registry, () -> pane);
+            pane.list().getSelectionModel().select(0);
+            registry.run(AdeDiffPane.MARK_REVIEWED);
+            assertTrue(!files(pane).get(0).reviewed(), "the command does what R does");
+        });
+    }
+
+    private long clock = 500;
+
+    private List<ReviewThread> comment(List<ReviewThread> all, int line, String body) {
+        return new ReviewThreads(() -> clock++)
+                .start(
+                        all,
+                        ReviewThreads.Start.onFile("a.txt", ReviewAnchors.capture(NOW, line, line)),
+                        ReviewAuthor.user(),
+                        body,
+                        null);
+    }
+
+    @Test
+    void sSendsEveryOpenCommentAsOnePromptAndMarksThemSentNotResolved() throws Exception {
+        host.root = dir;
+        List<ReviewThread> two = comment(comment(List.of(), 8, "why nine?"), 1, "TWO is loud");
+        host.threads = two;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 2, "two comments wait");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.sendCount", 2), pane.sendButton().getText());
+            assertEquals(tr("ade.diff.sendSpoken", 2), pane.sendButton().getAccessibleText());
+            press(pane, KeyCode.S, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> host.prompts.size() == 1, "sent as one prompt");
+        String prompt = host.prompts.get(0);
+        assertTrue(prompt.contains("\n# a.txt\n"), prompt);
+        assertTrue(prompt.indexOf("## Line 2 (comment 1 of 2)") < prompt.indexOf("## Line 9 (comment 2 of 2)"), prompt);
+        assertTrue(prompt.indexOf("TWO is loud") < prompt.indexOf("why nine?"), "by line");
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 0, "marked sent");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.commentsSent", 2), host.said);
+            assertTrue(pane.sendButton().isDisabled());
+            assertTrue(host.threads.stream().allMatch(ReviewThread::open), "sent, not resolved");
+            press(pane, KeyCode.S, false);
+            assertEquals(tr("ade.diff.noComments"), host.said, "nothing left to send");
+        });
+
+        // A reply makes a thread wait again; a send the window refuses marks nothing.
+        host.threads =
+                new ReviewThreads(() -> clock++).reply(two, two.get(0).id(), ReviewAuthor.user(), "still?", null);
+        host.accept = false;
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 1, "the changed thread waits again");
+        FxTestSupport.runOnFx(() -> press(pane, KeyCode.S, false));
+        FxTestSupport.awaitFxCondition(() -> host.refused == 1, "the window refused it");
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 1, "still waiting");
+        assertEquals(1, host.prompts.size());
+    }
+
+    /** The window's side, as the pane sees it. FX thread. */
+    private static final class FakeHost implements AdeDiffPane.Host, AdeController.Echo {
+        @Nullable
+        SessionRecord record;
+
+        @Nullable
+        Path root;
+
+        List<ReviewThread> threads = List.of();
+        final List<String> prompts = new ArrayList<>();
+        boolean accept = true;
+        int refused;
+
+        @Override
+        public void update(String recordId, UnaryOperator<SessionRecord> change) {
+            SessionRecord r = record;
+            if (r != null && r.id().equals(recordId)) {
+                record = change.apply(r);
+            }
+        }
+
+        @Override
+        public void reviewThreads(Path folder, BiConsumer<@Nullable Path, List<ReviewThread>> done) {
+            done.accept(root, threads);
+        }
+
+        @Override
+        public boolean send(String prompt) {
+            if (!accept) {
+                refused++;
+                return false;
+            }
+            prompts.add(prompt);
+            return true;
+        }
+
+        final List<String> opened = new ArrayList<>();
+        final List<String> asked = new ArrayList<>();
+        final List<GitService.ChangesBase> bases = new ArrayList<>();
+        GitChanges.Result result = new GitChanges.Result(List.of(), false, "");
+
+        @Nullable
+        String said;
+
+        @Nullable
+        String actionText;
+
+        @Nullable
+        Runnable action;
+
+        @Override
+        public void openInIde(Path file, int line) {
+            opened.add(file + ":" + line);
+        }
+
+        @Override
+        public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
+            asked.add(folder + "@" + base.ref() + (base.sinceFork() ? "" : "!"));
+            bases.add(base);
+            done.accept(result);
+        }
+
+        @Override
+        public AdeController.Echo echo() {
+            return this;
+        }
+
+        @Override
+        public void say(@Nullable String text) {
+            said = text;
+        }
+
+        @Override
+        public void sayWithAction(String text, String actionLabel, Runnable run) {
+            said = text;
+            actionText = actionLabel;
+            action = run;
+        }
+    }
+
+    private static final class Host extends CoordinatorHostStub {
+        final com.editora.config.Settings settings = new com.editora.config.Settings();
+
+        @Override
+        public com.editora.config.Settings settings() {
+            return settings;
+        }
+    }
+}

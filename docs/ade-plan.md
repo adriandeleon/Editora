@@ -43,8 +43,8 @@ milestones and the decisions below.
 | Session = git worktree | Take; default on for Git projects, shown as a choice in the composer |
 | Transcript with collapsible tool calls and inline permission prompts | Take; reuse the agent panel's cells |
 | Composer with project, model, permission-mode pickers, attachments | Take; agent, model, approval mode, @-mentions |
-| Task list under the message | Take, merged with the wrap-up box into one end-of-transcript box; fed by ACP plan updates |
-| Wrap-up box (recap, one question, buttons) | Take, as the same box: live plan while the agent works, recap when the turn ends |
+| Task list under the message | Take, pinned over the transcript (adl 2026-12-09: two cells, not one box); fed by ACP plan updates |
+| Wrap-up box (recap, one question, buttons) | Take, as a wrap-up card that ends the transcript when the turn ends |
 | Side panes (diff, plan, tasks, terminal, preview, files) | Adapt: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR |
 | Split view | Take |
 | Side sessions reporting back | Later; needs agent-to-agent plumbing |
@@ -93,7 +93,7 @@ IDE window (exists)  <-- linked -->  ADE window (new)
 
 ## Window design
 
-Three columns: sessions sidebar, transcript (with session header, end-of-transcript box and composer), one side
+Three columns: sessions sidebar, transcript (with session header, pinned task list, wrap-up card and composer), one side
 pane at a time (Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual
 design is in [ade-ui-design.md](ade-ui-design.md).
 
@@ -106,8 +106,10 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08:
   Push, Open PR.
 - **Approval cards.** A scope menu: Once, This session, Always; for a command, a suggested prefix ("commands starting
   with `mvn`"); for an edit, a preview of the change. ↑ ↓ Enter Esc work on the card.
-- **End-of-transcript box.** The agent's live plan while it works, the recap with at most one question and two
-  buttons when the turn ends. It replaces a pinned task list plus a separate wrap-up card.
+- **Task list and wrap-up card.** The comparison proposed one end-of-transcript box: the live plan while the agent
+  works, and the recap with at most one question and two buttons when the turn ends. It was built (PR #2194). On
+  2026-12-09 adl chose the design's two cells instead: the task list pinned over the transcript, and a wrap-up card
+  as the transcript's last entry ([ade-transcript.md](ade-transcript.md)).
 - **Composer.** A visible choice of where the session runs: Project folder or New worktree, plus the base branch,
   remembered per project (decision 3). Alt+Enter sends and keeps focus in the composer.
 - **Rewind to here** on a user message: Revert Turn plus Local History, files only.
@@ -151,25 +153,29 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | Merged (#2153) |
 | M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | Merged (#2159) |
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Merged (#2161 catalog; Chats list reads it: #2172) |
-| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 in PR #2174 (test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Left: startup A/B on an app image |
+| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 merged (#2174: test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged under Xvfb; results in the M2 doc). Left: a clean tab-open re-run (+5–6 % under load, not on M2's path), startup A/B on an app image |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
-| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan and Tasks: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks in PR #2177; the other panes wait on M2 |
-| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Memory measured; LSP caps (heavy-server slots, cold-index queue) in PR #2191 |
-| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane, user guide, translations and website to do |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems in PR #2190, which carries #2189 |
+| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191) |
+| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane with Open PR, the PR and checks banner and archive on merge in a PR against `feat/ade` ([ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide, translations and website to do |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
 - **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header), 6 (approval
-  card scope menu), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against `feat/ade`.
+  card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, split back into a
+  pinned task list and a wrap-up card on 2026-12-09, [ade-transcript.md](ade-transcript.md); its recap buttons stay
+  M5's) and 16 (keyboard), as follow-up PRs against `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
-- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed), 4 (local ways back: Merge,
-  Cherry-pick, Push), 7 (send all review comments with one key), 9 (plan card actions: Implement, Approve only,
-  Reject, Open plan) and 12 (Rewind to here).
-- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
-  snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
+- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
+  back: Merge, Cherry-pick, Push), 7 (send all review comments with one key; built, in PR #2199), 9 (plan card actions:
+  Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind and recap buttons
+  PR).
+- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons; built, in the Rewind and recap buttons
+  PR), 10 (Hand off), 11 (worktree cap and snapshots; built, in PR #2199), 13 (notification toggles: off, when not
+  viewing, always) and 14 (keep the machine awake).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
-  auto-archive when a session's PR merges.
+  auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 
 Later: Auto-fix on CI failure, side sessions, a browser preview pane, plugin-contributed ADE panes (additive API
 level, gated on `apiVersion`).
@@ -229,8 +235,10 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
-- [ade-side-panes.md](ade-side-panes.md) — M4 first part: the side pane host, the stripe, the `tool.ade*` commands,
-  and the Plan and Tasks panes.
+- [ade-side-panes.md](ade-side-panes.md) — M4: the side pane host, the stripe, the `tool.ade*` commands, and the
+  Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems panes.
+- [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's
+  own turn change sets.
 - [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
   "smoke green"): results per platform, the fixes, and the open findings.
 

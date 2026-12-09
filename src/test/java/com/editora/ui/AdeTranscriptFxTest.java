@@ -148,14 +148,15 @@ class AdeTranscriptFxTest {
             assertEquals(1, retried.get());
             assertTrue(retry.isDisabled());
 
-            // The turn summary and its actions.
-            Button keepAll = button(entries.get(7).node, tr("agent.summary.keepAll"));
-            keepAll.fire();
-            assertEquals(1, kept.get());
+            // The turn summary: one line of history, its file linked.
+            String line = textOf(entries.get(7).node);
+            assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
 
-            // The plan, pinned over it as a task list, and the working row.
-            assertEquals(tr("ade.plan.title", 1, 2), view.planCard().titleText());
-            assertTrue(view.planCard().isVisible() && view.planCard().open(), "open while the turn works");
+            // The plan, live in the pinned task list, and the working row.
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.WORKING, box.state());
+            assertEquals(tr("ade.plan.title", 1, 2), box.titleText());
+            assertTrue(box.taskCard().isVisible() && box.open(), "open while the turn works");
             assertTrue(view.busyShown());
             assertTrue(view.permissionPending());
         });
@@ -163,7 +164,15 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.busyShown());
-            assertFalse(view.planCard().open(), "the task list folds to its head once the turn ends");
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertFalse(box.open(), "the task list folds to its line once the turn ends");
+            assertTrue(view.wrapUpLast(), "the wrap-up card ends the transcript");
+            // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
+            assertEquals(
+                    List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
+                    box.askButtons().stream().map(Button::getText).toList());
+            assertEquals(0, kept.get());
         });
     }
 
@@ -184,12 +193,14 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(2, view.entries().size());
+            assertEquals(3, view.entries().size(), "the prompt, the reply and the turn's wrap-up card");
+            assertInstanceOf(AdeTranscriptEntry.WrapUp.class, view.entries().getLast());
             AdeTranscriptEntry.Reply reply =
-                    (AdeTranscriptEntry.Reply) view.entries().getLast();
+                    (AdeTranscriptEntry.Reply) view.entries().get(1);
             assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
             model.add(new TranscriptEvent.AgentText("Next."));
-            assertEquals(3, view.entries().size());
+            assertEquals(4, view.entries().size());
+            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2), "above the wrap-up card");
         });
     }
 
@@ -333,14 +344,21 @@ class AdeTranscriptFxTest {
     void aCommandAnswersTheOldestRequestEvenWhenItsCardIsOffScreen() throws Exception {
         TranscriptModel model = new TranscriptModel();
         AtomicReference<String> heard = new AtomicReference<>();
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setPermissionClock(clock::get);
             t.attach(); // never shown: no card built
             model.askPermission(new AcpJson.PermissionRequest("Edit", OPTIONS, null), heard::set);
             return t;
         });
         FxTestSupport.runOnFx(() -> {
             assertNull(view.entries().getFirst().node);
+            // Review L6: with no card built, a chord within the card's grace period is no answer either.
+            assertFalse(view.answerPermission("reject_once"), "asked too recently");
+            assertNull(heard.get());
+            assertTrue(view.permissionPending());
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
             assertTrue(view.answerPermission("reject_once"));
             assertEquals("reject", heard.get());
             assertFalse(view.permissionPending());

@@ -25,7 +25,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -183,6 +182,9 @@ final class LspCoordinator {
 
         /** Shows/hides the status-bar indeterminate loading bar (a server is starting). */
         void setLspLoading(boolean loading);
+
+        /** A setting changed outside the Settings window: re-applied in every window (MainController's). */
+        default void settingsApplied() {}
 
         /** The open buffer for {@code file} (canonical-tab match), or {@code null} when no tab holds it. */
         @Nullable
@@ -501,6 +503,17 @@ final class LspCoordinator {
         this.host = host;
         this.lspManager = lspManager;
         this.ops = ops;
+        memoryOffer = new TypeScriptMemoryOffer(
+                host::settings,
+                () -> {
+                    host.requestSave();
+                    host.syncSettingsWindow();
+                    ops.settingsApplied(); // every window: the TypeScript servers restart with it
+                },
+                host::setStatus,
+                (question, raise) -> serverPrompts()
+                        .chooseAction(TypeScriptServer.SERVER_ID, MessageType.Warning, question, List.of(raise))
+                        .thenApply(raise::equals));
         // The project's JDK (.sdkmanrc, toolchain.jdk) lands after a read off the FX thread, or changes with an
         // edited file or a trust decision: a running jdtls is told then, as for a Settings change.
         projectScope.addChangeListener(() -> {
@@ -835,6 +848,7 @@ final class LspCoordinator {
             }
         };
         lspManager.setOnSessionCrashed(this::onSessionCrashed);
+        lspManager.setOnOutOfMemory(this::onOutOfMemory);
         lspManager.setOnCompanionGone(file -> showSpringBootLenses(file, List.of())); // a crashed app's notes go
         lspManager.setOnSharedServerEnded(this::sharedServerEnded);
         lspManager.setOnWatchedFiles(this::rootWatcherChanged);
@@ -1461,6 +1475,32 @@ final class LspCoordinator {
         Platform.runLater(() -> host.setError(said));
         updateStatusBar();
         ops.onDetectionSettled(); // NO_TYPESCRIPT: the install banner offers Editora's own TypeScript
+    }
+
+    /** The out-of-memory notice and its one-click larger heap. A field so a test can answer its question. */
+    final TypeScriptMemoryOffer memoryOffer;
+
+    /**
+     * A TypeScript server ran out of memory on {@code root} (tsserver aborted at its heap limit): it was ended and is not
+     * restarted, since the same project would fill the same heap again (three 4.6 GB bursts on VS Code's repository
+     * before "keeps crashing", and never a diagnostic). Its tabs go quiet, the error says why, and a larger heap is
+     * offered in one click ({@link TypeScriptMemoryOffer}). Nothing restarts it until the setting changes.
+     */
+    void onOutOfMemory(String serverId, Path root) {
+        if (!ops.lspFeatureEnabled() || !serverEnabled(serverId)) {
+            return;
+        }
+        String key = crashKey(serverId, root), said = memoryOffer.said(serverLabel(serverId), root);
+        startBlocked.add(key);
+        failingServers.put(serverId, said); // Doctor's row and Settings say why it is not running
+        forEachCrashedBuffer(serverId, root, b -> {
+            b.setLspActive(false);
+            clearDiagnostics(lspPath(b));
+        });
+        onServerStatus(serverId, root, "Error", said); // the narrator's failed state
+        host.setError(said);
+        updateStatusBar();
+        memoryOffer.offer(key, root);
     }
 
     /** By {@link #crashKey}: the TypeScript server's NO_TYPESCRIPT refusal, valid while its key is start-blocked. */
@@ -2786,7 +2826,7 @@ final class LspCoordinator {
      */
     private void applyTypeScriptConfig() {
         var s = host.settings();
-        lspManager.setTypeScriptStart(s.isTypescriptTypeAcquisition(), s.getNodePath());
+        lspManager.setTypeScriptStart(s.isTypescriptTypeAcquisition(), s.getNodePath(), s.getTypescriptMaxMemory());
         lspManager.setTypeScriptSettings(s.isInlayHints(), s.isCodeLens());
         ConfigManager config = ops.config();
         lspManager.setLooseRoot(config == null ? null : config.getConfigDir().resolve(LOOSE_ROOT));
@@ -2867,10 +2907,13 @@ final class LspCoordinator {
             }
         });
         trustLooking = true;
-        OffFx.then("trust-look", () -> sdkTrustRequests(root, tsOn, tsStarts, astroOn, astroStarts), found -> {
-            trustLooking = false;
-            trustProjectSettings(root, config, found.or(List.of()));
-        });
+        OffFx.then(
+                "trust-look",
+                () -> TrustPromptText.sdkTrustRequests(root, tsOn, tsStarts, astroOn, astroStarts),
+                found -> {
+                    trustLooking = false;
+                    trustProjectSettings(root, config, found.or(List.of()));
+                });
     }
 
     /** Set while {@link #trustProjectSettings()} looks for the folder's own TypeScript. */
@@ -2907,52 +2950,6 @@ final class LspCoordinator {
     private static final String ASTRO_SERVER_ID = "astro";
 
     private static final String RUST_SERVER_ID = "rust";
-
-    /**
-     * What trusting {@code root} hands the TypeScript / JavaScript server and the Astro server besides the project
-     * file's commands: the folder's own TypeScript, whose {@code tsserver.js} the one runs and whose JavaScript the
-     * other loads. Untrusted, each runs the TypeScript installed beside itself instead. One {@code
-     * "typescript: <tsserver.js>"} or {@code "astro: <sdk dir>"} line per SDK at the project root (for Astro, only
-     * in a folder with an Astro config: JS review B110) or at the server root {@code tsStarts} / {@code
-     * astroStarts} of an open file, never above the project root. Reads files: off the FX thread, which also reads
-     * each SDK's version for the prompt.
-     */
-    static List<String> sdkTrustRequests(
-            Path root, boolean tsOn, List<Path> tsStarts, boolean astroOn, List<Path> astroStarts) {
-        Path top = root.toAbsolutePath().normalize();
-        Set<String> found = new TreeSet<>();
-        if (tsOn) {
-            String id = TypeScriptServer.SERVER_ID;
-            Consumer<Path> look = start -> {
-                if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
-                    Path sdk = TypeScriptServer.findTsserver(start, top);
-                    if (sdk != null) {
-                        found.add(id + ": " + sdk);
-                    }
-                }
-            };
-            look.accept(top);
-            tsStarts.forEach(look);
-        }
-        if (astroOn) {
-            Consumer<Path> look = start -> {
-                if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
-                    Path sdk = LspManager.findTypeScriptSdk(start, top);
-                    if (sdk != null) {
-                        found.add(ASTRO_SERVER_ID + ": " + sdk);
-                    }
-                }
-            };
-            if (RootResolver.hasAstroConfig(top)) {
-                look.accept(top);
-            }
-            astroStarts.forEach(look);
-        }
-        for (String r : found) {
-            TrustPromptText.sdkLine(root, r); // the version the prompt names, read now and kept
-        }
-        return List.copyOf(found);
-    }
 
     /**
      * This window's project overrides, from the committed {@code .editora/settings.json} (#771).
@@ -3028,6 +3025,8 @@ final class LspCoordinator {
         ConfigManager config = ops.config();
         return ops.lspFeatureEnabled() + "|" + new TreeMap<>(effectiveCommands()) + "|"
                 + host.settings().isTypescriptTypeAcquisition() + "|"
+                + host.settings().getTypescriptMaxMemory()
+                + "|" // a larger heap is what an out-of-memory tsserver lacked
                 + host.settings().getNodePath() + "|"
                 + lspManager.detectionGeneration() + "|" + projectOverrideSignature() + "|"
                 + (config == null ? "" : config.getTrustStore().trustedRoots());

@@ -17,6 +17,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-sessions.md](../ade-sessions.md) | The sidebar, the composer, New session, chats with no IDE window, one chat in both windows |
 | [ade-transcript.md](../ade-transcript.md) | `AdeTranscript`, the second view of a chat's transcript |
 | [ade-side-panes.md](../ade-side-panes.md) | The pane host, the stripe, the `tool.ade*` commands, the panes |
+| [ade-worktrees.md](../ade-worktrees.md) | A worktree per session (making, failure paths, removal) and each chat's own change sets |
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
 | [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
@@ -103,7 +104,7 @@ There are two kinds of place:
 
 | Place | Where | What it gives the session |
 | --- | --- | --- |
-| `AgentCoordinator`'s own place | An IDE window | The window's buffers, change sets, panel, menu and status bar. `AgentCoordinator.session()` is the panel's chat; `startSession()` starts more chats in the same window, with no panel. |
+| `AgentCoordinator`'s own place | An IDE window | The window's buffers, panel, menu and status bar. `AgentCoordinator.session()` is the panel's chat and records into the window's change sets; `startSession()` starts more chats in the same window, with no panel, each with change sets of its own. |
 | `AdeChatPlace` | The ADE, with no IDE window | Settings, echo area, dialogs and the trust prompt from the ADE window. The chat's folder is its root. A file an IDE window shows goes to that window's buffer (`WindowManager.bufferAnywhere`); a closed file is read and written on disk, with a Local History copy first (`AdeHistoryRecorder`). |
 
 `AdeSessions` (`AdeChatPlace.Owner`) holds the ADE's chats and owns the window's lifecycle executor
@@ -156,19 +157,23 @@ Design, decisions and the step-by-step build: [ade-m2-project-services.md](../ad
 there: the startup A/B on an app image, one Local History recorder instead of two, and the Tests window as a view over
 `TestRunTracker`.
 
-## Side panes (M4, in progress)
+## Side panes (M4)
 
 The right-hand column shows one pane at a time, chosen from a stripe of eight buttons
 (`AdeWindowState.PANES`: Diff, Plan, Tasks, Terminal, Files, Run / Test, Problems, PR). Each pane has a
 `tool.ade<Pane>` command.
 
 - **The window decides which pane shows.** It runs the `tool.ade*` commands and keeps the choice in `ade-state.json`.
-- **`AdeSessions` decides which chat the panes follow** (`AdePanes.follow`).
+- **`AdeSessions` decides which chat the panes follow** (`AdePanes.followChat`, with the chat's transcript,
+  folder, session and record).
 - **Only the pane on screen listens to the chat.** A pane is built the first time it shows.
+- **The folder panes follow the chat's folder** (its worktree, else its project): Terminal, Files, Run / Test and
+  Problems (`AdeFolderPane`). They reach the app only through `AdePaneHost` (`AdePaneServices`): folder-service
+  leases, Open in IDE on the IDE window for that folder, shells. A hidden pane holds no listener, watcher or lease.
 
-Plan and Tasks are built. Terminal, Files, Run / Test and Problems are in progress in their own pull request. Diff and
-the worktree work are milestone M5, documented in `ade-worktrees.md` once that pull request lands. PR is M6. The other
-panes show a placeholder (`AdePanes.Later`) until then. Current state: [ade-side-panes.md](../ade-side-panes.md).
+Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems are built. The Diff pane came with M5's worktrees
+([ade-worktrees.md](../ade-worktrees.md)). PR is M6; it shows a placeholder (`AdePanes.Later`) until then. Current
+state: [ade-side-panes.md](../ade-side-panes.md).
 
 ## State and the quit rule
 
@@ -206,10 +211,10 @@ panes show a placeholder (`AdePanes.Later`) until then. Current state: [ade-side
   - When the last lease closes, the set waits `IDLE_CLOSE` (10 minutes) before it closes; an `acquire` in that time
     cancels the close.
   - Language servers stop on their own 3 minutes after their last document closes, while leases are still held.
-  - Heavy language servers (jdtls, Kotlin, Metals) share one cap for the whole process, every window's and every
-    folder's managers alike (`LspSlots`): 1–6 run at once and 1–3 index from scratch at once, by RAM and cores. One
-    over the cap waits in line with a status line, and an idle one is stopped at once to make room
-    ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
+  - Heavy language servers (jdtls, Kotlin, Metals, and pyright on 2,000 or more Python files) share one cap for the
+    whole process, every window's and every folder's managers alike (`LspSlots`): 1–6 run at once and 1–3 index from
+    scratch at once, by RAM and cores. One over the cap waits in line with a status line, and an idle one is stopped
+    at once to make room ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
   - `closeAll()` runs at quit.
 - **`ade-state.json`** is read off the FX thread before the window is built and written atomically (`ConfigWriter`).
 
@@ -234,21 +239,20 @@ panes show a placeholder (`AdePanes.Later`) until then. Current state: [ade-side
 | At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
+| The folder panes follow the chat's folder, open in the IDE window on it, and a hidden one holds no listener, watcher or lease. | `AdeFolderPanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |
 
 ## In flight
 
 These parts are not on `feat/ade` yet, or not finished. Each milestone doc says where it stands.
 
-- **M4 folder panes:** Terminal, Files, Run / Test and Problems, which follow the chat's folder.
-- **M5 parallel work:**
-  - a worktree per session and Hand off;
-  - the Diff pane;
-  - the per-project worktree cap and snapshots;
+- **M5 parallel work** (a worktree per session, per-chat change sets and the Diff pane are built:
+  [ade-worktrees.md](../ade-worktrees.md)):
+  - the composer's "Project folder / New worktree" choice, and Hand off;
+  - the per-project worktree cap and snapshots (the removal hook is ready);
   - attention: next session needing you, notifications, badges;
   - idle release of agents.
 
-  Its doc is `ade-worktrees.md`, added by the M5 pull request.
 - **M3 follow-ups from the UX comparison:**
   - lifecycle groups in the sidebar;
   - the session header;

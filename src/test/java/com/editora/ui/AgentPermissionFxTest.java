@@ -74,9 +74,10 @@ class AgentPermissionFxTest {
 
             assertSame(editor, FxTestSupport.callOnFx(() -> editor.getScene().getFocusOwner()), "no focus taken");
             assertEquals(
-                    List.of("Always Allow", "Allow", "Reject"),
+                    List.of(tr("agent.scope.once"), tr("agent.scope.session"), "Reject"),
                     FxTestSupport.callOnFx(
-                            () -> card.buttons().stream().map(Button::getText).toList()));
+                            () -> card.buttons().stream().map(Button::getText).toList()),
+                    "the scope menu; no Always without a project");
             assertFalse(
                     FxTestSupport.callOnFx(() -> card.buttons().stream().anyMatch(Button::isDefaultButton)),
                     "Enter from anywhere answers nothing");
@@ -97,7 +98,7 @@ class AgentPermissionFxTest {
             CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", ALLOW_FIRST);
             AgentPermissionCard card = awaitCard(panel);
 
-            FxTestSupport.runOnFx(() -> card.buttons().get(0).fire()); // "Always Allow", a click already under way
+            FxTestSupport.runOnFx(() -> card.buttons().get(0).fire()); // "Allow once", a click already under way
             FxTestSupport.runOnFx(() -> coordinator.answerPermission("allow_once"));
             assertFalse(answer.isDone(), "nothing in the grace period may answer it");
 
@@ -114,21 +115,22 @@ class AgentPermissionFxTest {
     }
 
     @Test
-    void rejectFallsBackToAStandingRejectAndAnAnswerNotOfferedIsRefused() throws Exception {
+    void rejectNeverFallsBackToAStandingRejectAndAnAnswerNotOfferedIsRefused() throws Exception {
+        // A deny is remembered only when the user picks it: Reject used to send the agent's "reject_always".
         AtomicLong clock = new AtomicLong(1_000_000_000L);
         AgentCoordinator coordinator = coordinator(clock);
         try {
             AgentPanel panel = FxTestSupport.callOnFx(coordinator::panel);
             List<AcpJson.PermissionOption> options = List.of(
-                    new AcpJson.PermissionOption("allow", "Allow", "allow_once"),
+                    new AcpJson.PermissionOption("ok", "Allow", "allow_always"),
                     new AcpJson.PermissionOption("never", "Never Allow", "reject_always"));
             CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", options);
             awaitCard(panel);
             clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
-            assertFalse(FxTestSupport.callOnFx(() -> panel.answerPermission("allow_always")), "not offered");
+            assertFalse(FxTestSupport.callOnFx(() -> panel.answerPermission("allow_once")), "not offered");
             assertFalse(answer.isDone());
             assertTrue(FxTestSupport.callOnFx(() -> panel.answerPermission("reject_once")));
-            assertEquals("never", answer.get(10, TimeUnit.SECONDS));
+            assertNull(answer.get(10, TimeUnit.SECONDS), "ended unanswered, not \"never\"");
         } finally {
             coordinator.shutdown();
         }
@@ -269,7 +271,7 @@ class AgentPermissionFxTest {
         }
     }
 
-    static final class Ops implements AgentCoordinator.Ops {
+    static class Ops implements AgentCoordinator.Ops {
         @Override
         public boolean trustForAgent(Path root) {
             return true;

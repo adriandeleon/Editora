@@ -2,7 +2,7 @@
 title: MCP server
 description: Let an LLM agent observe editor state and run commands through an embedded Model Context Protocol server.
 category: Integrations
-order: 2
+order: 3
 beta: true
 ---
 

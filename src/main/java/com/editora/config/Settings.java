@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 209;
+    public static final int SCHEMA_VERSION = 211;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -683,6 +683,12 @@ public class Settings {
      */
     private boolean typescriptTypeAcquisition = false;
     /**
+     * tsserver's heap limit in MiB, sent to typescript-language-server as {@code maxTsServerMemory} (Node's
+     * {@code --max-old-space-size}): 0 = Node's default (4 GB on a 64-bit machine with 16 GB or more). Raised for a
+     * project too large for that heap, where tsserver otherwise aborts with no diagnostics.
+     */
+    private int typescriptMaxMemory = 0;
+    /**
      * Run the project's own ESLint ({@code node_modules/.bin/eslint}) on JavaScript and TypeScript files of a
      * trusted folder that has an ESLint configuration, and show its problems: on by default (it runs only there).
      */
@@ -820,6 +826,13 @@ public class Settings {
     private boolean mcpCommandsNeedApproval = true;
     /** Command ids the user answered "Always Allow" for: an MCP agent runs them without asking. */
     private List<String> mcpAllowedCommands = new ArrayList<>();
+    /**
+     * The AI agent's permission requests the user answered "Always allow in this project", by project folder
+     * ({@link PathKeys#key}): each a rule key of {@code com.editora.agent.PermissionScopes} ({@code shell:git status},
+     * {@code edit:project}). Settings → AI Agent lists them and takes them back. Kept here, in the editor's own
+     * configuration, never in the project, which the agent can write.
+     */
+    private Map<String, List<String>> agentAllowRules = new LinkedHashMap<>();
     /** Experimental: Claude Code may connect to a window as to an IDE (a lock file in ~/.claude/ide). Off. */
     private boolean claudeIdeTrial = false;
     /** Master AI kill switch: off by default. When off, {@link #agentSupport}/{@link #aiSupport} (and
@@ -1573,6 +1586,24 @@ public class Settings {
         this.typescriptTypeAcquisition = typescriptTypeAcquisition;
     }
 
+    /** The smallest {@link #typescriptMaxMemory} kept, in MiB (0 aside): below it tsserver cannot load its types. */
+    public static final int TYPESCRIPT_MIN_MEMORY = 1024;
+
+    /** The largest {@link #typescriptMaxMemory} kept, in MiB. */
+    public static final int TYPESCRIPT_MAX_MEMORY = 65536;
+
+    /** tsserver's heap limit in MiB, 0 for Node's default; a stored value out of range reads as the nearest kept. */
+    public int getTypescriptMaxMemory() {
+        return typescriptMaxMemory <= 0
+                ? 0
+                : Math.clamp(typescriptMaxMemory, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
+    }
+
+    /** Sets tsserver's heap limit in MiB: 0 or less is Node's default, else it is kept within the range. */
+    public void setTypescriptMaxMemory(int mib) {
+        this.typescriptMaxMemory = mib <= 0 ? 0 : Math.clamp(mib, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
+    }
+
     /** The {@link #jsFormatter} values, the default first. */
     public static final List<String> JS_FORMATTERS = List.of("auto", "prettier", "biome", "server");
 
@@ -1962,6 +1993,45 @@ public class Settings {
 
     public void setMcpAllowedCommands(List<String> mcpAllowedCommands) {
         this.mcpAllowedCommands = mcpAllowedCommands == null ? new ArrayList<>() : mcpAllowedCommands;
+    }
+
+    public Map<String, List<String>> getAgentAllowRules() {
+        if (agentAllowRules == null) {
+            agentAllowRules = new LinkedHashMap<>();
+        }
+        return agentAllowRules;
+    }
+
+    public void setAgentAllowRules(Map<String, List<String>> agentAllowRules) {
+        this.agentAllowRules = agentAllowRules == null ? new LinkedHashMap<>() : new LinkedHashMap<>(agentAllowRules);
+    }
+
+    /** Whether rule {@code rule} was answered "Always allow" in the project keyed {@code project}. */
+    public boolean agentAlwaysAllows(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        return rules != null && rules.contains(rule);
+    }
+
+    /** Records "Always allow in this project" for {@code rule}. False when it was already kept. */
+    public boolean addAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().computeIfAbsent(project, k -> new ArrayList<>());
+        if (rules.contains(rule)) {
+            return false;
+        }
+        rules.add(rule);
+        return true;
+    }
+
+    /** Takes back {@code rule} in {@code project}; a project left with none is dropped. False when it was not kept. */
+    public boolean removeAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        if (rules == null || !rules.remove(rule)) {
+            return false;
+        }
+        if (rules.isEmpty()) {
+            getAgentAllowRules().remove(project);
+        }
+        return true;
     }
 
     /** Whether an MCP agent may run command {@code id} without being asked first. */

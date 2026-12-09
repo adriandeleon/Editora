@@ -70,6 +70,7 @@ final class AgentPanelView implements TranscriptView {
                     summary.setFiles(fileChanges(f.files()));
                 }
             }
+            case TranscriptEvent.Rewound r -> panel.appendLine(r.note()); // the panel has no Rewind (ade-transcript.md)
             case TranscriptEvent.Cleared c -> {
                 cards.clear();
                 summaries.clear();

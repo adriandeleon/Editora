@@ -456,13 +456,30 @@ session start uses (so no session can start on a half-deleted cache), skips it w
 another process holds the Eclipse lock, deletes the rest with their failure markers, and reports the count and
 bytes freed. It works with LSP off, and leaves remote hosts' `jdtls-workspaces` alone.
 
+Every local jdtls also gets jdtls's shared library index, `-Djdt.core.sharedIndexLocation=<config>/jdtls-shared-index`
+(`JdtlsWorkspaces.sharedIndexFolder`, the sibling of the workspace base, so a test config dir keeps its own).
+`JavaServerEnvironment.withSharedIndex` adds it as `--jvm-arg=` on the jdtls launcher or as `-D` on a `java`
+command. It leaves a wrapper script alone, and a command or `JDK_JAVA_OPTIONS` that already sets it. A remote,
+container or WSL jdtls never gets it. Library indexes (the JDK's alone is 41 MB) then live once, not in every
+workspace: a new worktree's `-data` is 18 MB instead of 153 MB. Concurrent fills were measured safe
+(docs/ade-lsp-memory-2026-12.md). The clear-caches command deletes the shared folder only after a sweep that kept
+nothing, with no claim of this process and no workspace directory left, all under the lock
+`claimUsableJdtlsWorkspaceName` takes, so no start can begin filling it mid-delete. Otherwise it counts it as kept.
+Settings export skips it like `jdtls-workspaces/`.
+
 ### Heavy-server slots (ADE)
 
-Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 2.0 GB indexing, ~150
+Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 1.6 GB indexing on G1, ~150
 CPU-seconds), and five indexing together each took 2–3× longer. `LspSlots` caps them per process, from
-[ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md#implemented): jdtls, Kotlin and Metals are heavy;
-`clamp(floor(RAM / 8 GB), 1, 6)` of them may run at once (RAM rounded up to a multiple of 4 GiB), and 1–3 may do
-their first index at once by RAM and cores. Every other server, and one whose tools run elsewhere, never waits.
+[ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md#implemented): jdtls, Kotlin and Metals are heavy, and so is
+pyright on a project of `LspSlots.LARGE_PYTHON_FILES` (2,000) Python files or more (`PythonProjectSize`, pyright's
+default excludes). As many of them may run at once as fit a quarter of RAM in the worst case (`LspSlots.liveCap`: the
+cold-index cap of them at `INDEXING_MIB`, the rest at `RUNNING_MIB`, one Gradle daemon; at most 6, so 1 / 2 / 5 / 6 at
+8 / 16 / 32 / 64 GB, RAM rounded up to a multiple of 4 GiB), and 1–3 may do their first index at once by RAM and
+cores. A tsserver whose heap was raised above Node's default (`typescriptMaxMemory`, `LspSlots.heavyWhenRaised`)
+takes `LspSlots.weightOf(heap)` slots, its share of the quarter of RAM (`ceil(heap × liveCap / budget)`, 1 to
+`liveCap`); it waits in the same FIFO line and never takes an index permit. Every other server (TypeScript on Node's
+default heap included), a pyright on a smaller project, and one whose tools run elsewhere, never waits.
 
 - `LspManager.admitStart` gates the start task on `startExec`, after the session is made and cached: documents queue
   on a waiting session as on one still starting. Over a cap the task parks; its status bar says
@@ -473,7 +490,11 @@ their first index at once by RAM and cores. Every other server, and one whose to
   a joined window takes none, and eviction, shutdown, restart or a crash gives it back.
 - A jdtls with a saved index in its workspace (`savedIndexNames.txt`) starts warm and takes no index permit. A cold
   one holds its permit until it is initialized, ready and quiet for `LspSlots.INDEX_QUIET` (3 s), or silent with work
-  open for `INDEX_STALL` (30 s).
+  open for `INDEX_STALL` (30 s). A large project's pyright takes a slot but never an index permit (`coldStart`): its
+  memory comes from the first workspace-wide request, not from its start.
+- `LspSlots.heavy` is the always-heavy set; `mayBeHeavy` adds pyright, and is what the join status, the eviction
+  timer and `evictIdleHeavy` check (they also need the session to hold a ticket). The Python file count runs in
+  `admitStart` on the start thread; `setLargePythonFilesForTest` lowers the threshold for tests.
 - When a start waits for a slot, `LspManager.evictIdleHeavy` stops at once the least recently idle heavy server that
   every holder has an eviction timer for (`SessionTable.pendingEvictions`) and that had no request within the grace (an
   agent still asking a folder's server is using it), instead of after the 3-minute grace.
@@ -564,6 +585,15 @@ or inherited JVM environment explicitly sets it. Wire ordering alone does not aw
 jobs; the option prevents completion/resolve from reading an older working copy. The server waits
 internally while FX remains asynchronous, at some cost in server latency;
 [Java interactive editing](java-editing.md) has the remaining same-file import conflict.
+
+The same `JavaServerEnvironment.OPTIONS` give jdtls its heap and collector: `-Xmx2G -Xms100m` (vscode-java's) and,
+since 2026-12-09, `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:MaxHeapFreeRatio=50` instead of ParallelGC. On this
+repository a cold index peaked at 1.2–1.6 GB instead of 1.9–2.0 GB, in the same time and for no more CPU
+([G1 for jdtls](../ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)). Each option is left out when the
+command or an inherited `JDK_JAVA_OPTIONS`/`JAVA_TOOL_OPTIONS`/`_JAVA_OPTIONS` already sets it; a collector of the
+user's own (`-XX:+Use…`) also keeps out G1's tuning, and a `MinHeapFreeRatio` or `MaxHeapFreeRatio` of theirs keeps
+out ours, since a minimum above our maximum would stop the JVM. Only the join option goes through the environment
+for an unrecognized wrapper: heap and GC flags there would reach every debuggee.
 
 - **Completion** fires on the server's advertised trigger characters, not just `.` — `triggerCharsOf`
   reads `completionProvider.triggerCharacters` from the cached capabilities (so `<` triggers HTML, `:`
@@ -1157,6 +1187,23 @@ registry), the session pushes `javascript`/`typescript` inlay-hint and code-lens
 share one session rooted at `<config>/lsp/loose-files`, with no separate syntax server; the server gives each
 file an inferred project of its own because none lies under that root. The server's PATH starts with the bin
 folder of the Node.js `NodeRuntimes` resolves.
+
+**tsserver's heap and its out-of-memory abort.** `typescriptMaxMemory` (0 = Node's default, else 1,024–65,536 MB) goes
+out as `initializationOptions.maxTsServerMemory`, which typescript-language-server passes to tsserver as
+`--max-old-space-size`; a change restarts the TypeScript servers (`LspManager.setTypeScriptStart`). A project bigger
+than the heap (VS Code's repository at 4 GB) makes the semantic tsserver abort within a minute. typescript-language-
+server 5.3 logs "[tsserver] Exited. Code: null. Signal: SIGABRT" and stays alive with no semantic server, so
+`TypeScriptQuirks` ends the session on that line. `TypeScriptServer.tsserverOutOfMemory` tells an out-of-memory abort
+(SIGABRT, exit code 134, 0xC0000409 on Windows, or V8's "heap out of memory" / "Reached heap limit" lines, which
+`ServerQuirks.onStderr` sees on the server's own stderr) from any other death, and marks the session
+(`LanguageServerSession.markOutOfMemory`) before it ends. `LspManager.dropSession` then disposes it without the crash
+path and calls `setOnOutOfMemory`'s handler instead of `onSessionCrashed`, so it is never auto-restarted.
+`LspCoordinator.onOutOfMemory` start-blocks the root, quiets its tabs, says "TypeScript ran out of memory on <folder>
+(4 GB heap)" in the error line, Doctor and Settings (`failingServers`), and `TypeScriptMemoryOffer` offers twice the
+heap, at most half the RAM (`TypeScriptServer.raisedMemory`), once per root and window. Accepted, the setting is saved
+and applied in every window (`Ops.settingsApplied`); the changed `troubleSignature` lifts the block. Tests:
+`TypeScriptOutOfMemoryFxTest` (`OutOfMemoryLanguageServerMain` stands in for the server), `TypeScriptServerTest`,
+`LspCoordinatorCommandsFxTest`.
 
 **The XML server (lemminx) is one process per window.** `XmlServer.sharedRoot` roots every XML file outside the
 open project at the same `<config>/lsp/loose-files`, markers or not, since lemminx keeps no project model (a folder

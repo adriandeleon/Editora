@@ -1,0 +1,1064 @@
+package com.editora.ui;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.agent.AcpJson;
+import com.editora.editor.ControlNames;
+import com.editora.editor.PressableBox;
+import com.editora.editor.UiZoom;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The two cards of a turn in the ADE transcript (docs/ade-transcript.md, "The task list and the wrap-up card"), and
+ * the state behind both:
+ *
+ * <ul>
+ *   <li>The <b>task list</b> ({@link #taskCard()}), pinned above the transcript's scrolling list: the turn's live plan,
+ *       "Tasks · 2 of 4", a progress bar and one row per task (☐ ◐ ☑, each with its status colour too), open while
+ *       tasks are left and folded to its line when the turn ends. While the agent's plan waits for the user ({@link
+ *       AdePlanApproval}) it offers Implement, Approve only, Reject (with an optional comment for the agent) and Open
+ *       plan. It shows only while the turn has a plan.
+ *   <li>The <b>wrap-up card</b> ({@link #wrapUp()}), the last entry of the transcript once a turn ends: how it ended,
+ *       its tasks, the files it changed (they fold under it), and at most one question and two buttons ({@link
+ *       Asker}). The transcript adds it as the turn ends and takes it away as the next one starts; the turn's line of
+ *       history stays.
+ * </ul>
+ *
+ * <p>Neither does work for the transcript's reply and thought chunks, and while the task list is folded or hidden a
+ * new plan only updates its head line: the task rows are built when they show ({@link #rowBuilds()}). FX thread.
+ */
+final class AdeTurnCards {
+
+    private static final PseudoClass DONE_ALL = PseudoClass.getPseudoClass("complete");
+    private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
+
+    /** What the turn's cards show: no card, the task list working, a plan waiting, or the turn's wrap-up. */
+    enum State {
+        HIDDEN,
+        WORKING,
+        PLAN,
+        DONE
+    }
+
+    /**
+     * One recap button: its label and what it does. A null {@code run} is shown as text, not as a button: what the
+     * agent offered that Editora will not run ({@link AdeRecapAsker}). {@code help} is its accessible help, or null.
+     */
+    record Action(
+            String label, @Nullable Runnable run, @Nullable String help) {
+        Action(String label, Runnable run) {
+            this(label, run, null);
+        }
+
+        /** Shown as text, never run, with {@code help} saying why. */
+        static Action text(String label, String help) {
+            return new Action(label, null, help);
+        }
+    }
+
+    /** What the recap asks and offers: at most one question, at most two buttons, the first the main one. */
+    record Ask(@Nullable String question, List<Action> actions) {
+        static final Ask NONE = new Ask(null, List.of());
+
+        Ask {
+            actions = List.copyOf(actions);
+            if (actions.size() > 2) {
+                throw new IllegalArgumentException("a recap offers at most two buttons");
+            }
+        }
+    }
+
+    /**
+     * What a turn that ended did, for the recap line and for the {@link Asker}: whether it failed, its tasks done of
+     * all, the files it changed with their lines added and removed (0 until counted), what the wrap-up's actions do
+     * (null when it changed no file), and a note about the plan the user answered (null for none).
+     */
+    record Recap(
+            boolean failed,
+            int tasksDone,
+            int tasks,
+            int files,
+            int added,
+            int removed,
+            TranscriptEvent.@Nullable TurnActions actions,
+            @Nullable String note) {}
+
+    /**
+     * The question and buttons of a recap: the hook M5 fills (docs/ade-plan.md, item 8 of the UX comparison). It is
+     * asked once per recap that changes, never per transcript event.
+     */
+    interface Asker {
+        Ask ask(Recap recap);
+    }
+
+    /** Until M5: Review and Undo when the turn changed files (the wrap-up card's own two), no question. */
+    static final Asker WRAP_UP = recap -> {
+        TranscriptEvent.TurnActions a = recap.actions();
+        return a == null
+                ? Ask.NONE
+                : new Ask(
+                        null,
+                        List.of(
+                                new Action(tr("agent.summary.review"), a.review()),
+                                new Action(tr("agent.summary.undo"), a.undo())));
+    };
+
+    /** What the plan actions do to the chat's agent; the ADE gives one per chat it shows. */
+    interface PlanHost {
+        /** The modes the agent offers (empty: none). */
+        List<AcpJson.ModeInfo> modes();
+
+        /** The mode the agent is in, or null when unknown. */
+        @Nullable
+        String modeId();
+
+        /** Switches the agent to {@code mode}, then runs {@code then} once the agent took it (not when it refused). */
+        void switchMode(AcpJson.ModeInfo mode, Runnable then);
+
+        /** Sends {@code prompt} to the agent: now, or as the turn that runs ends. */
+        void sendAfterTurn(String prompt);
+
+        /** Stops the turn that runs. */
+        void stopTurn();
+
+        /** Shows the Plan pane. */
+        void openPlan();
+
+        /** A host with no agent behind it: no modes, and every action does nothing. */
+        PlanHost NONE = new PlanHost() {
+            @Override
+            public List<AcpJson.ModeInfo> modes() {
+                return List.of();
+            }
+
+            @Override
+            public @Nullable String modeId() {
+                return null;
+            }
+
+            @Override
+            public void switchMode(AcpJson.ModeInfo mode, Runnable then) {}
+
+            @Override
+            public void sendAfterTurn(String prompt) {}
+
+            @Override
+            public void stopTurn() {}
+
+            @Override
+            public void openPlan() {}
+        };
+    }
+
+    private final TranscriptModel model;
+    private final Supplier<PlanHost> host;
+    private final LongSupplier clock;
+    private final Consumer<AcpJson.Location> onOpen;
+    private Asker asker = WRAP_UP;
+    private Runnable onWrapUp = () -> {};
+
+    // The task list, pinned above the transcript.
+    private final VBox taskCard = new VBox();
+    private final PressableBox toggle = new PressableBox(() -> {});
+    private final Label chevron = new Label();
+    private final Label glyph = new Label();
+    private final Label title = new Label();
+    private final ProgressBar progress = new ProgressBar(0);
+    private final VBox rows = new VBox();
+    private final Button implement = new Button(tr("ade.plan.implement"));
+    private final Button approveOnly = new Button(tr("ade.plan.approveOnly"));
+    private final Button reject = new Button(tr("ade.plan.reject"));
+    private final Button openPlan = new Button(tr("ade.plan.openPlan"));
+    private final FlowPane planActions = new FlowPane();
+    private final Label whyDisabled = new Label();
+    private final TextField comment = new TextField();
+    private final Button rejectSend = new Button(tr("ade.plan.rejectSend"));
+    private final Button rejectCancel = new Button(tr("dialog.cancel"));
+    private final HBox rejectRow;
+
+    // The wrap-up card, the transcript's last entry once the turn ended.
+    private final VBox wrapUp = new VBox();
+    private final PressableBox wrapToggle = new PressableBox(() -> {});
+    private final Label wrapChevron = new Label();
+    private final Label wrapGlyph = new Label();
+    private final Label wrapTitle = new Label();
+    private final HBox countBadges = new HBox();
+    private final FlowPane files = new FlowPane();
+    private final Label question = new Label();
+    private final HBox askButtons = new HBox();
+
+    private List<AcpJson.PlanEntry> plan = List.of();
+    private boolean busy;
+    /** A turn began in what this saw (a prompt), so a recap has something to say. */
+    private boolean turnSeen;
+
+    private boolean failed;
+    private AdePlanApproval.@Nullable Waiting waiting;
+    /** When the plan began to wait here ({@link #clock}): an action before the grace period is a stray click. */
+    private long waitingSince;
+    /** This turn's end was looked at for a plan mode. */
+    private boolean endSeen;
+
+    /** The user pressed Reject: the comment field shows. */
+    private boolean rejecting;
+
+    private @Nullable String note;
+    private long summaryId = -1;
+    private int fileCount;
+    private TranscriptEvent.@Nullable TurnActions summaryActions;
+    private List<TranscriptEvent.FileChange> changed = List.of();
+    /** The user opened (true) or folded (false) the task list; null: it follows its state. Held until that changes. */
+    private @Nullable Boolean userOpen;
+    /** The user opened the wrap-up card's files; folded again by the next turn. */
+    private boolean filesOpen;
+
+    /** The state last shown: a new state folds or opens the task list as that state does, whatever was chosen. */
+    private State shownState = State.HIDDEN;
+    /** The task rows no longer show {@link #plan}: rebuilt when they next show. */
+    private boolean rowsStale = true;
+    /** The file rows no longer show {@link #changed}: rebuilt when they next show. */
+    private boolean filesStale = true;
+    /** Whether the wrap-up card was shown at the last refresh: the transcript is told when that changes. */
+    private boolean wrapUpShown;
+
+    private @Nullable Recap askedFor;
+    /** What the wrap-up card's buttons run, in order: what the recap commands press (KBD-01). */
+    private List<Runnable> askRuns = List.of();
+    /** Runs after each {@link #refresh}: the transcript tells the window its card commands may have changed. */
+    private Runnable onChange = () -> {};
+
+    private int rowBuilds;
+    private int asks;
+
+    AdeTurnCards(
+            TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
+        this.model = model;
+        this.host = host;
+        this.clock = clock;
+        this.onOpen = onOpen;
+
+        taskCard.getStyleClass().addAll("ade-box", "ade-task-card");
+        UiZoom.spacing(taskCard, 4);
+        taskCard.setAccessibleRole(AccessibleRole.PARENT);
+        taskCard.setAccessibleText(tr("ade.tasks.name"));
+        head(toggle, chevron, glyph, title);
+        progress.getStyleClass().add("ade-plan-progress");
+        UiZoom.prefWidth(progress, 120);
+        progress.setMinWidth(Region.USE_PREF_SIZE);
+        toggle.getChildren().add(progress);
+        toggle.setAction(this::toggleOpen);
+
+        rows.getStyleClass().add("ade-box-rows");
+        UiZoom.spacing(rows, 2);
+
+        implement.getStyleClass().addAll("small", "accent");
+        implement.setOnAction(e -> implement());
+        approveOnly.getStyleClass().add("small");
+        approveOnly.setOnAction(e -> approveOnly());
+        reject.getStyleClass().add("small");
+        reject.setOnAction(e -> startReject());
+        openPlan.getStyleClass().addAll("small", "flat");
+        openPlan.setOnAction(e -> openPlan());
+        for (Button b : List.of(implement, approveOnly, reject, openPlan)) {
+            b.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        whyDisabled.getStyleClass().add("ade-box-why");
+        whyDisabled.setWrapText(true);
+        planActions.getChildren().addAll(implement, approveOnly, reject, openPlan, whyDisabled);
+        planActions.setHgap(UiZoom.px(6));
+        planActions.setVgap(UiZoom.px(4));
+        planActions.getStyleClass().add("ade-box-actions");
+
+        comment.setPromptText(tr("ade.plan.rejectComment"));
+        comment.setAccessibleText(tr("ade.plan.rejectComment"));
+        HBox.setHgrow(comment, Priority.ALWAYS);
+        comment.setOnAction(e -> reject(comment.getText())); // Enter
+        comment.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                cancelReject();
+                e.consume();
+            }
+        });
+        rejectSend.getStyleClass().addAll("small", "danger");
+        rejectSend.setOnAction(e -> reject(comment.getText()));
+        rejectCancel.getStyleClass().add("small");
+        rejectCancel.setOnAction(e -> cancelReject());
+        rejectSend.setMinWidth(Region.USE_PREF_SIZE);
+        rejectCancel.setMinWidth(Region.USE_PREF_SIZE);
+        rejectRow = UiZoom.spacing(new HBox(comment, rejectSend, rejectCancel), 6);
+        rejectRow.setAlignment(Pos.CENTER_LEFT);
+        taskCard.getChildren().addAll(toggle, rows, planActions, rejectRow);
+
+        wrapUp.getStyleClass().addAll("ade-box", "ade-wrapup-card");
+        UiZoom.spacing(wrapUp, 4);
+        wrapUp.setAccessibleRole(AccessibleRole.PARENT);
+        wrapUp.setAccessibleText(tr("ade.wrapUp.name"));
+        head(wrapToggle, wrapChevron, wrapGlyph, wrapTitle);
+        UiZoom.spacing(countBadges, 4);
+        countBadges.setAlignment(Pos.CENTER_LEFT);
+        countBadges.setMinWidth(Region.USE_PREF_SIZE);
+        wrapToggle.getChildren().add(countBadges);
+        wrapToggle.setAction(this::toggleFiles);
+        files.getStyleClass().add("ade-box-files");
+        files.setHgap(UiZoom.px(10));
+        files.setVgap(UiZoom.px(2));
+        question.getStyleClass().add("ade-box-question");
+        question.setWrapText(true);
+        question.setMinWidth(0);
+        askButtons.getStyleClass().add("ade-box-ask");
+        askButtons.setAlignment(Pos.CENTER_LEFT);
+        UiZoom.spacing(askButtons, 6);
+        wrapUp.getChildren().addAll(wrapToggle, files, askButtons);
+
+        refresh();
+    }
+
+    /** Lays out a card's head: the chevron, the state's glyph and the title, as one button that folds the card. */
+    private static void head(PressableBox head, Label chevron, Label glyph, Label title) {
+        chevron.getStyleClass().add("agent-tool-chevron");
+        chevron.setMinWidth(Region.USE_PREF_SIZE);
+        glyph.getStyleClass().add("ade-box-glyph");
+        glyph.setMinWidth(Region.USE_PREF_SIZE);
+        title.getStyleClass().add("ade-box-title");
+        title.setMinWidth(0);
+        head.getChildren().addAll(chevron, glyph, title);
+        head.getStyleClass().add("ade-box-head");
+        head.setAlignment(Pos.CENTER_LEFT);
+        head.setMinWidth(0);
+        head.setMaxWidth(Double.MAX_VALUE);
+        UiZoom.spacing(head, 6);
+    }
+
+    /** The task list, pinned above the transcript; not managed while it has nothing to show. */
+    VBox taskCard() {
+        return taskCard;
+    }
+
+    /** The wrap-up card, which the transcript shows as its last entry while {@link #wrapUpShown()}. */
+    VBox wrapUp() {
+        return wrapUp;
+    }
+
+    /** Sets what runs after the cards show a change: what their commands can act on may have changed. */
+    void setOnChange(Runnable r) {
+        this.onChange = r;
+    }
+
+    /** Runs {@code r} each time the wrap-up card comes or goes ({@link #wrapUpShown()} changed). */
+    void setOnWrapUp(Runnable r) {
+        this.onWrapUp = r;
+    }
+
+    /** Replaces the hook that gives a recap its question and buttons (M5). */
+    void setAsker(Asker asker) {
+        this.asker = asker;
+        askedFor = null;
+        refresh();
+    }
+
+    // --- what the transcript tells it ------------------------------------------------------------------------
+
+    /** A prompt started a turn: the last turn's plan, wrap-up and answer go. */
+    void turnStarted() {
+        plan = List.of();
+        turnSeen = true;
+        endSeen = false;
+        failed = false;
+        waiting = null;
+        rejecting = false;
+        note = null;
+        summaryId = -1;
+        fileCount = 0;
+        summaryActions = null;
+        changed = List.of();
+        userOpen = null;
+        filesOpen = false;
+        rowsStale = true;
+        filesStale = true;
+        refresh();
+    }
+
+    /** The turn's plan, a full replacement of the one before (empty: none). */
+    void setPlan(List<AcpJson.PlanEntry> entries) {
+        if (entries.isEmpty() || plan.isEmpty()) {
+            userOpen = null; // a new plan follows its state again
+        }
+        plan = List.copyOf(entries);
+        rowsStale = true;
+        refresh();
+    }
+
+    /**
+     * A turn started or ended. As one ends, a plan mode the agent stays in means its plan waits: looked at once per
+     * turn, so a plan rejected with no comment does not come back when the end of the turn is said again.
+     */
+    void setBusy(boolean on) {
+        busy = on;
+        if (on) {
+            // A new turn's recap is asked for afresh at its end, even when its counts equal the last one's: the
+            // agent's offer is in its reply, which the recap does not hold.
+            askedFor = null;
+        }
+        if (!on && !endSeen && waiting == null && turnSeen && !failed) {
+            endSeen = true;
+            PlanHost h = host.get();
+            AdePlanApproval.InPlanMode inPlan = AdePlanApproval.afterTurn(h.modes(), h.modeId());
+            if (inPlan != null) {
+                startWaiting(inPlan);
+            }
+        }
+        refresh();
+    }
+
+    /** The agent's mode changed: a plan waiting for its plan mode to be left no longer waits once it was. */
+    void modeChanged() {
+        if (waiting instanceof AdePlanApproval.InPlanMode) {
+            PlanHost h = host.get();
+            if (AdePlanApproval.afterTurn(h.modes(), h.modeId()) == null) {
+                waiting = null;
+                rejecting = false;
+                refresh();
+            }
+        }
+    }
+
+    /** Permission request {@code id} came: a request to leave plan mode makes the plan wait. */
+    void permission(long id, AcpJson.PermissionRequest request) {
+        if (AdePlanApproval.isPlanRequest(request)) {
+            startWaiting(new AdePlanApproval.Asked(id, request));
+            refresh();
+        }
+    }
+
+    /** Permission request {@code id} was answered, here or anywhere, or ended unanswered. */
+    void permissionSettled(long id) {
+        if (waiting instanceof AdePlanApproval.Asked asked && asked.id() == id) {
+            waiting = null;
+            rejecting = false;
+            refresh();
+        }
+    }
+
+    /**
+     * The turn failed. Live, its end ({@link #setBusy}) comes first and, in plan mode, starts the plan's wait: a failed
+     * turn has no plan to approve, so that wait is dropped (review round 2, A3).
+     */
+    void failed() {
+        failed = true;
+        if (waiting instanceof AdePlanApproval.InPlanMode) {
+            waiting = null;
+            rejecting = false;
+        }
+        refresh();
+    }
+
+    /** The turn changed {@code count} files; {@code actions} are the wrap-up's. */
+    void summary(long id, int count, TranscriptEvent.TurnActions actions) {
+        summaryId = id;
+        fileCount = count;
+        summaryActions = actions;
+        changed = List.of();
+        filesStale = true;
+        refresh();
+    }
+
+    /** The per-file line counts of summary {@code id}, once worked out. */
+    void files(long id, List<TranscriptEvent.FileChange> files) {
+        if (id != summaryId) {
+            return;
+        }
+        changed = List.copyOf(files);
+        filesStale = true;
+        Recap counted = recap(0, 0);
+        countBadges.getChildren().setAll(AgentDiffView.counts(counted.added(), counted.removed()));
+        refresh();
+    }
+
+    /** The chat was emptied. */
+    void clear() {
+        turnStarted();
+        turnSeen = false;
+        busy = false;
+        refresh();
+    }
+
+    private void startWaiting(AdePlanApproval.Waiting w) {
+        waiting = w;
+        waitingSince = clock.getAsLong();
+        rejecting = false;
+        userOpen = null;
+    }
+    // --- the plan actions --------------------------------------------------------------------------------------
+
+    /**
+     * Implement: approves the plan and has the agent carry it out, in its implementing mode. A request is answered
+     * with its allow option; a plan mode is left for {@link AdePlanApproval#implementMode} and "Implement the plan."
+     * is sent. False when no plan waits, there is nothing to switch to, or the plan has shown too briefly.
+     */
+    boolean implement() {
+        AdePlanApproval.Waiting w = waiting;
+        if (w == null || !armed()) {
+            return false;
+        }
+        switch (w) {
+            case AdePlanApproval.Asked asked -> {
+                AcpJson.PermissionOption allow =
+                        AdePlanApproval.approveOption(asked.request().options());
+                return allow != null && model.settlePermission(asked.id(), allow.optionId());
+            }
+            case AdePlanApproval.InPlanMode inPlan -> {
+                AcpJson.ModeInfo to = inPlan.implement();
+                if (to == null) {
+                    return false;
+                }
+                PlanHost h = host.get();
+                waiting = null;
+                h.switchMode(to, () -> h.sendAfterTurn(tr("ade.plan.implementPrompt")));
+                refresh();
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Approve only: approves the plan without starting the work. A plan mode is left for the implementing mode and
+     * nothing is sent. A request is answered with its allow option and the turn is then stopped, since an agent that
+     * asks mid-turn goes on with the work as soon as it is allowed.
+     */
+    boolean approveOnly() {
+        AdePlanApproval.Waiting w = waiting;
+        if (w == null || !armed()) {
+            return false;
+        }
+        switch (w) {
+            case AdePlanApproval.Asked asked -> {
+                AcpJson.PermissionOption allow =
+                        AdePlanApproval.approveOption(asked.request().options());
+                if (allow == null) {
+                    return false;
+                }
+                note = tr("ade.box.approved");
+                if (!model.settlePermission(asked.id(), allow.optionId())) {
+                    note = null;
+                    return false;
+                }
+                host.get().stopTurn();
+                refresh();
+                return true;
+            }
+            case AdePlanApproval.InPlanMode inPlan -> {
+                AcpJson.ModeInfo to = inPlan.implement();
+                if (to == null) {
+                    return false;
+                }
+                waiting = null;
+                note = tr("ade.box.approved");
+                host.get().switchMode(to, () -> {});
+                refresh();
+                return true;
+            }
+        }
+    }
+
+    /** Reject: shows the field for an optional comment, focused. */
+    void startReject() {
+        if (waiting == null) {
+            return;
+        }
+        rejecting = true;
+        refresh();
+        comment.requestFocus();
+    }
+
+    private void cancelReject() {
+        rejecting = false;
+        comment.clear();
+        refresh();
+        reject.requestFocus();
+    }
+
+    /**
+     * Rejects the plan: the agent keeps planning. A request is answered with its reject option; a plan mode is kept.
+     * A comment that is not blank goes to the agent as a prompt, as soon as the turn running ends.
+     */
+    boolean reject(String text) {
+        AdePlanApproval.Waiting w = waiting;
+        if (w == null || !armed()) {
+            return false;
+        }
+        String said = text.strip();
+        String rejected = tr("ade.box.rejected");
+        switch (w) {
+            case AdePlanApproval.Asked asked -> {
+                AcpJson.PermissionOption no =
+                        AdePlanApproval.rejectOption(asked.request().options());
+                if (no == null) {
+                    return false;
+                }
+                note = rejected;
+                if (!model.settlePermission(asked.id(), no.optionId())) {
+                    note = null;
+                    return false;
+                }
+            }
+            case AdePlanApproval.InPlanMode _ -> {
+                waiting = null;
+                note = rejected;
+            }
+        }
+        rejecting = false;
+        comment.clear();
+        if (!said.isEmpty()) {
+            host.get().sendAfterTurn(tr("ade.plan.rejectPrompt", said));
+        }
+        refresh();
+        return true;
+    }
+
+    /** Open plan: shows the Plan pane. */
+    void openPlan() {
+        host.get().openPlan();
+    }
+
+    // --- the cards' commands (KBD-01: every button is a command too, docs/ade-transcript.md) ---------------------
+
+    /** Whether a plan waits for the user: what Implement, Approve only, Reject and Open plan act on. */
+    boolean planWaits() {
+        return waiting != null;
+    }
+
+    /** The Reject command: shows the comment field, focused, as the button does. False when no plan waits. */
+    boolean rejectFromCommand() {
+        if (waiting == null) {
+            return false;
+        }
+        startReject();
+        return true;
+    }
+
+    /** What the wrap-up card's Review and Undo do, or null while it does not show or its turn changed no file. */
+    TranscriptEvent.@Nullable TurnActions turnActions() {
+        return wrapUpShown() ? summaryActions : null;
+    }
+
+    /** How many buttons the wrap-up card shows now: what the recap commands can press. */
+    int recapButtons() {
+        return wrapUpShown() ? askRuns.size() : 0;
+    }
+
+    /** Presses the wrap-up card's button {@code index} (0 the first); false when it has none there. */
+    boolean pressRecapButton(int index) {
+        if (index < 0 || index >= recapButtons()) {
+            return false;
+        }
+        askRuns.get(index).run();
+        return true;
+    }
+
+    /** Whether the plan has shown long enough for an action on it to count (as the permission card's grace). */
+    private boolean armed() {
+        return clock.getAsLong() - waitingSince > AgentCoordinator.PERMISSION_GRACE_NANOS;
+    }
+
+    // --- showing it --------------------------------------------------------------------------------------------
+
+    /** What the cards show now. */
+    State state() {
+        if (waiting != null) {
+            return State.PLAN;
+        }
+        if (busy) {
+            return plan.isEmpty() ? State.HIDDEN : State.WORKING;
+        }
+        return turnSeen || !plan.isEmpty() ? State.DONE : State.HIDDEN;
+    }
+
+    /** Whether the task list shows: the turn has a plan, or one waits for the user. */
+    boolean taskCardShown() {
+        return waiting != null || !plan.isEmpty();
+    }
+
+    /** Whether the wrap-up card shows: a turn ended and no plan waits. */
+    boolean wrapUpShown() {
+        return state() == State.DONE;
+    }
+
+    /** Whether the task list's rows show. */
+    boolean open() {
+        if (plan.isEmpty()) {
+            return false;
+        }
+        if (userOpen != null) {
+            return userOpen;
+        }
+        return switch (state()) {
+            case WORKING -> done() < plan.size();
+            case PLAN -> true;
+            case DONE, HIDDEN -> false; // done: its line
+        };
+    }
+
+    /** Whether the wrap-up card's files show. */
+    boolean filesOpen() {
+        return filesOpen && !changed.isEmpty();
+    }
+
+    private void toggleOpen() {
+        if (!plan.isEmpty()) {
+            userOpen = !open();
+            refresh();
+        }
+    }
+
+    private void toggleFiles() {
+        if (!changed.isEmpty()) {
+            filesOpen = !filesOpen;
+            refresh();
+        }
+    }
+
+    private int done() {
+        return AdePlanPane.done(plan);
+    }
+
+    private void refresh() {
+        State state = state();
+        if (state != shownState) {
+            shownState = state;
+            userOpen = null;
+        }
+        showTaskCard(state);
+        boolean wrap = state == State.DONE;
+        showWrapUp(wrap);
+        if (wrap != wrapUpShown) {
+            wrapUpShown = wrap;
+            onWrapUp.run();
+        }
+        onChange.run();
+    }
+
+    private void showTaskCard(State state) {
+        boolean show = taskCardShown();
+        taskCard.setVisible(show);
+        taskCard.setManaged(show);
+        if (!show) {
+            return; // hidden: nothing else is worked out
+        }
+        int total = plan.size();
+        int done = done();
+        boolean open = open();
+        boolean planShown = state == State.PLAN;
+        title.setText(
+                planShown
+                        ? total == 0 ? tr("ade.box.planReady") : tr("ade.box.planReady.tasks", total)
+                        : tr("ade.plan.title", done, total));
+        glyph.setText(planShown ? "◇" : total > 0 && done == total ? "☑" : "◐");
+        taskCard.pseudoClassStateChanged(DONE_ALL, !planShown && state == State.DONE);
+        boolean showProgress = !planShown && total > 0;
+        progress.setVisible(showProgress);
+        progress.setManaged(showProgress);
+        progress.setProgress(total == 0 ? 0 : (double) done / total);
+        chevron.setText(total > 0 ? (open ? "▾" : "▸") : "");
+        toggle.setAccessibleText(title.getText());
+        toggle.setAccessibleHelp(total > 0 ? tr(open ? "ade.box.fold" : "ade.box.unfold") : null);
+
+        rows.setVisible(open);
+        rows.setManaged(open);
+        if (open && rowsStale) {
+            buildRows();
+        }
+        planActions.setVisible(planShown && !rejecting);
+        planActions.setManaged(planShown && !rejecting);
+        rejectRow.setVisible(planShown && rejecting);
+        rejectRow.setManaged(planShown && rejecting);
+        if (planShown) {
+            showPlanActions();
+        }
+    }
+
+    private void showWrapUp(boolean show) {
+        if (!show) {
+            showAsk(null);
+            return; // not in the transcript: nothing else is worked out
+        }
+        int total = plan.size();
+        int done = done();
+        wrapTitle.setText(wrapUpText(done, total));
+        wrapGlyph.setText(failed ? "✗" : "✓");
+        wrapUp.pseudoClassStateChanged(DONE_ALL, !failed);
+        wrapUp.pseudoClassStateChanged(FAILED, failed);
+        boolean badges = !changed.isEmpty();
+        countBadges.setVisible(badges);
+        countBadges.setManaged(badges);
+        boolean open = filesOpen();
+        wrapChevron.setText(changed.isEmpty() ? "" : open ? "▾" : "▸");
+        wrapToggle.setAccessibleText(wrapTitle.getText());
+        wrapToggle.setAccessibleHelp(changed.isEmpty() ? null : tr(open ? "ade.box.fold" : "ade.box.unfoldFiles"));
+        files.setVisible(open);
+        files.setManaged(open);
+        if (open && filesStale) {
+            buildFiles();
+        }
+        showAsk(recap(done, total));
+    }
+
+    private String wrapUpText(int done, int total) {
+        List<String> parts = new ArrayList<>();
+        parts.add(tr(failed ? "ade.box.failed" : "ade.box.done"));
+        if (total > 0) {
+            parts.add(tr("ade.box.tasks", done, total));
+        }
+        if (summaryActions != null) {
+            parts.add(tr("agent.summary.files", fileCount));
+        }
+        if (note != null) {
+            parts.add(note);
+        }
+        return String.join(" · ", parts);
+    }
+
+    private void buildRows() {
+        rowsStale = false;
+        rowBuilds++;
+        rows.getChildren().clear();
+        for (AcpJson.PlanEntry e : ListCap.head(plan, AgentPanel.MAX_PLAN_ENTRIES)) {
+            String status = AdePlanPane.status(e);
+            Label row = new Label(AgentPanel.glyphFor(status) + " " + e.content());
+            row.getStyleClass().addAll("ade-plan-row", "plan-entry-" + status);
+            row.setWrapText(true);
+            row.setAccessibleText(AdePlanPane.spoken(e));
+            rows.getChildren().add(row);
+        }
+        Label more = ListCap.label(plan.size(), AgentPanel.MAX_PLAN_ENTRIES, "plan-entry-more");
+        if (more != null) {
+            rows.getChildren().add(more);
+        }
+    }
+
+    private void buildFiles() {
+        filesStale = false;
+        files.getChildren().clear();
+        for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changed)) {
+            files.getChildren().add(AgentTurnSummary.fileRow(c, onOpen));
+        }
+    }
+
+    private void showPlanActions() {
+        AdePlanApproval.Waiting w = waiting;
+        boolean canApprove;
+        boolean canReject;
+        switch (w) {
+            case AdePlanApproval.Asked asked -> {
+                canApprove = AdePlanApproval.approveOption(asked.request().options()) != null;
+                canReject = AdePlanApproval.rejectOption(asked.request().options()) != null;
+            }
+            case AdePlanApproval.InPlanMode inPlan -> {
+                canApprove = inPlan.implement() != null;
+                canReject = true;
+            }
+            case null -> {
+                canApprove = false;
+                canReject = false;
+            }
+        }
+        implement.setDisable(!canApprove);
+        approveOnly.setDisable(!canApprove);
+        reject.setDisable(!canReject);
+        // A disabled button hears no hover, so the reason is a line beside the buttons as well as their help (KBD-04).
+        String reason = canApprove ? null : tr("ade.box.noImplementMode");
+        implement.setAccessibleHelp(reason);
+        approveOnly.setAccessibleHelp(reason);
+        whyDisabled.setText(reason == null ? "" : reason);
+        whyDisabled.setVisible(reason != null);
+        whyDisabled.setManaged(reason != null);
+    }
+
+    private Recap recap(int done, int total) {
+        int added = 0;
+        int removed = 0;
+        for (TranscriptEvent.FileChange c : changed) {
+            added += c.added();
+            removed += c.removed();
+        }
+        return new Recap(failed, done, total, fileCount, added, removed, summaryActions, note);
+    }
+
+    /** Shows {@code recap}'s question and buttons, asking the {@link Asker} only when the recap changed. */
+    private void showAsk(@Nullable Recap recap) {
+        if (recap == null) {
+            askedFor = null;
+            askRuns = List.of();
+            askButtons.getChildren().clear();
+            askButtons.setVisible(false);
+            askButtons.setManaged(false);
+            return;
+        }
+        if (recap.equals(askedFor)) {
+            return;
+        }
+        askedFor = recap;
+        asks++;
+        Ask ask = asker.ask(recap);
+        List<Node> nodes = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        String q = ask.question();
+        if (q != null && !q.isBlank()) {
+            question.setText(q);
+            nodes.add(question);
+        }
+        boolean first = true;
+        for (Action a : ask.actions()) {
+            Runnable run = a.run();
+            if (run == null) { // offered, not run: its label as text, with why
+                Label text = new Label(a.label());
+                text.getStyleClass().add("ade-box-offered");
+                if (a.help() != null) {
+                    text.setAccessibleHelp(a.help());
+                    ControlNames.tip(text, a.help());
+                }
+                nodes.add(text);
+                continue;
+            }
+            Button b = new Button(a.label());
+            b.getStyleClass().add("small");
+            if (first) {
+                b.getStyleClass().add("accent");
+                first = false;
+            }
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            if (a.help() != null) {
+                b.setAccessibleHelp(a.help());
+            }
+            b.setOnAction(e -> run.run());
+            nodes.add(b);
+            runs.add(run);
+        }
+        askRuns = List.copyOf(runs);
+        askButtons.getChildren().setAll(nodes);
+        // A question wraps on a narrow column; the buttons keep their width.
+        HBox.setHgrow(question, Priority.SOMETIMES);
+        askButtons.setVisible(!nodes.isEmpty());
+        askButtons.setManaged(!nodes.isEmpty());
+    }
+
+    // --- tests ------------------------------------------------------------------------------------------------
+
+    /** The task list's head line (tests). */
+    String titleText() {
+        return title.getText();
+    }
+
+    /** The wrap-up card's head line (tests). */
+    String wrapUpText() {
+        return wrapTitle.getText();
+    }
+
+    /** Times the task rows were built (tests: none while folded or hidden). */
+    int rowBuilds() {
+        return rowBuilds;
+    }
+
+    /** Times the {@link Asker} was asked (tests). */
+    int asks() {
+        return asks;
+    }
+
+    /** The task rows' texts, as last built (tests). */
+    List<String> rowTexts() {
+        List<String> out = new ArrayList<>();
+        for (Node n : rows.getChildren()) {
+            if (n instanceof Label l) {
+                out.add(l.getText());
+            }
+        }
+        return out;
+    }
+
+    /** The recap buttons shown (tests). */
+    List<Button> askButtons() {
+        List<Button> out = new ArrayList<>();
+        for (Node n : askButtons.getChildren()) {
+            if (n instanceof Button b) {
+                out.add(b);
+            }
+        }
+        return out;
+    }
+
+    /** The recap items shown as text, not as buttons: offered, not run (tests). */
+    List<String> askOffered() {
+        List<String> out = new ArrayList<>();
+        for (Node n : askButtons.getChildren()) {
+            if (n instanceof Label l && n != question) {
+                out.add(l.getText());
+            }
+        }
+        return out;
+    }
+
+    /** The question shown, or null (tests). */
+    @Nullable
+    String questionText() {
+        return askButtons.getChildren().contains(question) ? question.getText() : null;
+    }
+
+    AdePlanApproval.@Nullable Waiting waiting() {
+        return waiting;
+    }
+
+    PressableBox toggle() {
+        return toggle;
+    }
+
+    PressableBox wrapUpToggle() {
+        return wrapToggle;
+    }
+
+    Button implementButton() {
+        return implement;
+    }
+
+    Button approveOnlyButton() {
+        return approveOnly;
+    }
+
+    Button rejectButton() {
+        return reject;
+    }
+
+    Button openPlanButton() {
+        return openPlan;
+    }
+
+    TextField commentField() {
+        return comment;
+    }
+
+    boolean rejecting() {
+        return rejecting;
+    }
+}
