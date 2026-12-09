@@ -261,10 +261,14 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         refresh.setOnAction(e -> load());
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox top = UiZoom.spacing(new HBox(bar, turnBox, gap, send, refresh), 6);
-        top.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(summary, Priority.ALWAYS);
+        // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
+        HBox tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
+        tools.setAlignment(Pos.CENTER_LEFT);
         bar.setMinWidth(0);
         turnBox.setMinWidth(0);
+        summary.setMinWidth(0);
+        summary.setMaxWidth(Double.MAX_VALUE);
         summary.getStyleClass().add("ade-diff-summary");
         summary.setWrapText(true);
         placeholder.getStyleClass().add("ade-placeholder");
@@ -286,7 +290,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 RowMenus.row(SEND_COMMENTS, null, this::sendComments),
                 RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         VBox.setVgrow(list, Priority.ALWAYS);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(top, summary, list), 0, 12, 12, 12), 8);
+        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list), 0, 12, 12, 12), 8);
         root.getStyleClass().add("ade-diff-pane");
         settle.setOnFinished(e -> load());
         show(List.of(), tr("ade.diff.noSession"), "");
@@ -507,7 +511,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 return;
             }
             GitService.ChangesBase against = s.kind() == Kind.BRANCH && r != null
-                    ? new GitService.ChangesBase(base(r), true)
+                    ? new GitService.ChangesBase(base(r), true, true) // what went back to the base is left out
                     : GitService.ChangesBase.HEAD;
             AgentSession reader = c.session();
             Set<String> kept = Set.copyOf(keptBranch.getOrDefault(chatKey(c), Set.of()));

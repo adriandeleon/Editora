@@ -9,7 +9,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Labeled;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
@@ -19,6 +21,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
+import com.editora.config.AdeWindowState;
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewThread;
 import com.editora.git.GitChanges;
@@ -355,6 +358,8 @@ class AdeDiffPaneFxTest {
             assertEquals(AdeDiffPane.Kind.BRANCH, pane.scope().kind(), "a worktree's branch first");
             assertTrue(pane.scopeBar().segment(ReviewScope.BRANCH).isSelected());
             assertEquals(List.of(dir + "@main"), host.asked);
+            // M6 smoke S12: what a squash or cherry-pick took back to main is not listed again
+            assertTrue(host.bases.getLast().skipLanded(), "files main already has are left out");
             press(pane, KeyCode.DOWN, true);
             press(pane, KeyCode.K, false);
             AdeDiffPane.HunkRow row = (AdeDiffPane.HunkRow) pane.rows().get(1);
@@ -405,6 +410,75 @@ class AdeDiffPaneFxTest {
         session.writeTextFile(b.toString(), "B\n");
         assertNotNull(FxTestSupport.callOnFx(session::endTurn));
         return b;
+    }
+
+    /** A worktree chat in Git with one branch hunk, in a scene with the app's styles at the default pane width. */
+    private AdeDiffPane styledWorktreePane() throws Exception {
+        Files.createDirectories(dir.resolve(".git")); // every scope offered
+        host.result = new GitChanges.Result(GitChanges.parse("""
+                        diff --git a/a.txt b/a.txt
+                        --- a/a.txt
+                        +++ b/a.txt
+                        @@ -1,3 +1,3 @@
+                         one
+                        -two
+                        +TWO
+                         three
+                        """), false, "");
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> {
+            AdeDiffPane p = new AdeDiffPane(host);
+            Scene scene = new Scene(p.view(), AdeWindowState.DEFAULT_PANE_WIDTH, 640);
+            scene.getStylesheets()
+                    .addAll(
+                            AdeDiffPane.class
+                                    .getResource("/com/editora/styles/ui-font.css")
+                                    .toExternalForm(),
+                            AdeDiffPane.class
+                                    .getResource("/com/editora/styles/app.css")
+                                    .toExternalForm());
+            p.followChat(context(record));
+            return p;
+        });
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
+        return pane;
+    }
+
+    /** M6 smoke S4: at the default pane width the toolbar read "Last t…", "Since rev…", "Bra…", "Send Com…". */
+    @Test
+    void theToolbarIsDrawnWholeAtTheDefaultPaneWidth() throws Exception {
+        AdeDiffPane pane = styledWorktreePane();
+        FxTestSupport.runOnFx(() -> {
+            pane.view().applyCss();
+            pane.view().layout();
+            List<Labeled> shown = new ArrayList<>();
+            for (ReviewScope s : ReviewScope.values()) {
+                shown.add(pane.scopeBar().segment(s));
+            }
+            shown.add(pane.sendButton());
+            for (Labeled l : shown) {
+                assertTrue(l.isVisible(), l.getText() + " shown");
+                assertTrue(
+                        l.getWidth() >= l.prefWidth(-1) - 0.5,
+                        l.getText() + " is cut short: " + l.getWidth() + " < " + l.prefWidth(-1));
+                Node at = l;
+                double right = at.localToScene(at.getLayoutBounds()).getMaxX();
+                assertTrue(right <= AdeWindowState.DEFAULT_PANE_WIDTH, l.getText() + " inside the pane: " + right);
+            }
+        });
+    }
+
+    /** M6 Pauta P3 (ACC-01): the sweep reaches the Diff pane's scope switch, Send, Refresh and its row marks. */
+    @Test
+    void everyControlOfTheDiffPaneHasAName() throws Exception {
+        AdeDiffPane pane = styledWorktreePane();
+        AccessibleNames names = new AccessibleNames();
+        FxTestSupport.runOnFx(() -> names.scene(pane.view().getScene(), "the ADE Diff pane"));
+        assertTrue(
+                names.controls >= 9,
+                "segments, Send, Refresh, the list, Mark as Reviewed, Keep, Undo: " + names.controls);
+        assertEquals(Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
     }
 
     @Test
@@ -600,6 +674,7 @@ class AdeDiffPaneFxTest {
 
         final List<String> opened = new ArrayList<>();
         final List<String> asked = new ArrayList<>();
+        final List<GitService.ChangesBase> bases = new ArrayList<>();
         GitChanges.Result result = new GitChanges.Result(List.of(), false, "");
 
         @Nullable
@@ -619,6 +694,7 @@ class AdeDiffPaneFxTest {
         @Override
         public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
             asked.add(folder + "@" + base.ref() + (base.sinceFork() ? "" : "!"));
+            bases.add(base);
             done.accept(result);
         }
 
