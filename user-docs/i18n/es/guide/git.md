@@ -38,7 +38,7 @@ inactiva.
 
 En el historial de Git de un archivo, haz doble clic en un commit o pulsa Enter para abrir lo que ese
 commit cambió en el archivo. **Comparar con el árbol de trabajo** en el menú de la fila
-abre en su lugar la comparación editable: el visor de diferencias completo, con los controles de línea,
+abre en su lugar la comparación editable: el visor de diff completo, con los controles de línea,
 bloque, archivo entero, Resultado, Deshacer y Guardar. Consulta
 [Historial de Git de un archivo](#git-history-of-one-file). Las revisiones que Editora registra
 por su cuenta en cada guardado son una función aparte,
@@ -77,7 +77,7 @@ todo el historial) y una opción para clonar los submódulos. El destino puede e
 `~` o ser relativo; las carpetas superiores que falten se crean, y se acepta una carpeta
 vacía existente.
 
-**Git: inicializar repositorio…** (`git.init`) crea un repositorio en una carpeta que
+**Git: Inicializar repositorio…** (`git.init`) crea un repositorio en una carpeta que
 elijas. Una carpeta que ya está dentro de un repositorio de Git se rechaza, y la
 barra de estado nombra el repositorio al que pertenece, así que nunca se crea un repositorio
 dentro de otro por accidente.
@@ -93,7 +93,7 @@ inusuales, y las entradas en conflicto siguen visibles mientras una fusión no e
 Las modificaciones del historial y las actualizaciones también vuelven a validar el archivo activo y el estado del
 árbol de trabajo antes de aplicar su resultado.
 
-Editora usa el `git` de tu `PATH`; **Git: establecer el comando git**
+Editora usa el `git` de tu `PATH`; **Git: Establecer el comando git**
 (`git.setCommand`) o el campo **Comando git** de Ajustes → Control de versiones →
 Git lo apuntan a otro sitio, y un valor vacío vuelve al del `PATH`. La
 fila **Detectado** de esa página muestra la versión encontrada o, cuando no se ejecuta nada en
@@ -104,17 +104,17 @@ automático** de la página aparecen atenuadas; la ruta del comando sigue siendo
 ### Credenciales
 
 Editora nunca pide por sí mismo una contraseña, la frase de contraseña de una clave ni la confirmación
-de una clave de host, y los comandos de Git nunca abren un editor externo ni esperan en una
+de una clave de host, y los comandos de Git nunca abren un editor externo ni esperan en un
 terminal: un comando que necesitaría una respuesta escrita allí falla en su lugar con el motivo
 de Git. Configura antes la autenticación fuera de Editora: un asistente de credenciales para los remotos
-HTTPS, un agente SSH que tenga tu clave y una conexión desde una terminal para que la
+HTTPS, un agente SSH que tenga tu clave y una conexión desde un terminal para que la
 clave del host sea conocida. Un programa askpass gráfico (`SSH_ASKPASS`) sigue preguntando en su
 propia ventana cuando clonas, haces fetch, pull o push. Cuando un remoto se niega a iniciar tu
 sesión, el error dice qué hay que configurar.
 
 Los commits y las etiquetas firmados (`commit.gpgSign`, `tag.gpgSign`) necesitan un pinentry
 gráfico, como pinentry-gnome3, pinentry-qt o pinentry-mac. Un pinentry solo de terminal
-(pinentry-curses o pinentry-tty) puede preguntar en la terminal desde la que se inició gpg-agent,
+(pinentry-curses o pinentry-tty) puede preguntar en el terminal desde el que se inició gpg-agent,
 donde nadie está mirando, y entonces el commit espera hasta que se agota el
 tiempo.
 
@@ -232,13 +232,13 @@ push forzado siempre usa `--force-with-lease` (y `--force-if-includes` con Git
 se ha movido desde tu último fetch, o si un fetch en segundo plano trajo commits
 que nunca tuviste en local.
 
-Clonar, fetch, pull y push nunca esperan una respuesta en una terminal, y en
+Clonar, fetch, pull y push nunca esperan una respuesta en un terminal, y en
 Linux Git se ejecuta sin terminal de control. Cuando hay un programa askpass gráfico
 configurado (`SSH_ASKPASS`, con una pantalla en Linux), ssh pide en su ventana la frase de contraseña de una clave o
 la confirmación de una clave de host nueva. Si no, ssh se ejecuta en modo por lotes, salvo que configures un
 comando ssh propio (`core.sshCommand` o `GIT_SSH_COMMAND`): una clave de host que
 aún no se conoce, o una clave cuya frase de contraseña no está en tu agente ssh, falla de
-inmediato con el mensaje de ssh («Host key verification failed.»): conéctate una vez desde una
+inmediato con el mensaje de ssh («Host key verification failed.»): conéctate una vez desde un
 terminal, o añade la clave a tu agente, y vuelve a intentarlo. En Windows, el modo por lotes
 usa el ssh que viene con Git for Windows. Un remoto cuyas refspecs de push
 (`remote.<name>.push`) envían todas `HEAD`, como la `HEAD:refs/for/main` de Gerrit,
@@ -452,7 +452,7 @@ herramientas Historial de Git bajo una etiqueta **Historial de Git: nombre**. Ta
 árbol Proyecto y en **Git ▸ Historial y blame**.
 
 - **Enter** o un doble clic sobre un commit abre lo que cambió en ese archivo.
-  El menú de la fila empieza con **Mostrar diferencias** y **Comparar con el árbol de trabajo**,
+  El menú de la fila empieza con **Mostrar el diff** y **Comparar con el árbol de trabajo**,
   y sigue teniendo **Revisar commit** para el commit entero.
 - La **✕** de la etiqueta, o Escape en la lista de commits, vuelve al historial de la rama.
 - **Cargar más** sigue por todo el historial del archivo, una página de 200
@@ -580,7 +580,7 @@ pull y push. Cada comando es el propio `git` del host, ejecutado por la misma co
 SSH con las credenciales del host (sus claves SSH y sus asistentes de credenciales);
 nada pregunta, así que un remoto HTTPS que necesita contraseña falla en lugar de
 pedirla. Para usar un `git` distinto del que hay en el `PATH` del host, establece
-**Git** para ese host en Ajustes → Remoto; *Git: establecer el comando git* es solo para esta
+**Git** para ese host en Ajustes → Remoto; *Git: Establecer el comando git* es solo para esta
 máquina.
 
 Un proyecto remoto puede contener otros repositorios: un repositorio anidado, un submódulo
@@ -608,7 +608,7 @@ Algunos comandos de Git se ejecutan sin que los pidas: el estado, el diff del ma
 y las lecturas del contenido de archivos ocurren a medida que abres archivos y cambias de pestaña. Editora ejecuta
 esas lecturas en segundo plano de forma que la propia configuración de un repositorio no pueda iniciar un
 programa a través de ellas. `core.fsmonitor` y los hooks se anulan, los controladores externos de diff
-y de textconv se desactivan, y Git nunca espera en una pregunta de la terminal.
+y de textconv se desactivan, y Git nunca espera en una pregunta del terminal.
 A un clon parcial también se le indica que no descargue bajo demanda los objetos que faltan; eso requiere
 Git 2.45 o posterior (o una versión de mantenimiento 2.39.4–2.44.1), y las versiones anteriores
 lo ignoran.
@@ -621,7 +621,7 @@ los de tu propia configuración de Git (Git LFS, por ejemplo) se ejecutan como s
 carpeta de confianza se ejecutan todos los filtros.
 
 Los comandos que inicias tú (commit, checkout, pull, push y el resto) no
-tienen restricciones, así que tus hooks se ejecutan como en una terminal. Un nombre de revisión
+tienen restricciones, así que tus hooks se ejecutan como en un terminal. Un nombre de revisión
 que empieza por `-` se rechaza en lugar de pasarse a Git, donde se
 leería como una opción.
 

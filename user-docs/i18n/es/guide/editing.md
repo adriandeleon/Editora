@@ -194,7 +194,7 @@ Un archivo que mezcla tabulaciones y espacios de una forma que Python rechaza co
 lo muestra en la barra de estado: el segmento de sangría dice `Tab 4 · mixed indent` en
 el color de advertencia, y su descripción emergente nombra la línea que hay que corregir.
 
-**Edición: Restringir a la función** (`C-x n d`) en un archivo Python restringe al `def`
+**Editar: Restringir a la función** (`C-x n d`) en un archivo Python restringe al `def`
 o `class` más interior alrededor del cursor, con sus decoradores, como hace python-mode de Emacs.
 **Ir: Inicio de la definición** e **Ir: Fin de la definición** (`C-M-a`, `C-M-e`) usan la
 misma regla.
@@ -406,7 +406,7 @@ de una selección la deja como está.
 La **navegación por subpalabras** mueve y borra por partes de camelCase y snake_case:
 recorrer `getUserName` se detiene en `get`, `User`, `Name`, y los acrónimos se separan
 correctamente (`HTMLParser` da `HTML` y `Parser`). No tienen tecla predeterminada, así que
-asígnalas desde Ajustes → Atajos de teclado si quieres el `Ctrl+Alt+←/→` de VS Code.
+asígnalas desde Ajustes → Mapas de teclado si quieres el `Ctrl+Alt+←/→` de VS Code.
 
 **Convertir sangría** reescribe el espacio en blanco *inicial* de todo el archivo entre
 tabulaciones y espacios. La alineación dentro de una línea y el contenido de las cadenas se dejan como están, y
@@ -473,7 +473,7 @@ Consulta [La herencia de Emacs](/features/emacs-heritage) para el recorrido comp
 El **kill ring** guarda los últimos 120 cortes, y los cortes consecutivos se acumulan en
 una sola entrada, así que `C-k C-k C-k` y luego `C-y` restaura las tres líneas. Los cortes se siguen
 escribiendo en el portapapeles del sistema, y el texto copiado en otra aplicación tiene prioridad sobre
-una entrada antigua del anillo. *Edición: Pegar desde el kill ring…*
+una entrada antigua del anillo. *Editar: Pegar desde el kill ring…*
 elige directamente una entrada más antigua. El anillo es de cada ventana y dura lo que la sesión.
 
 El **anillo de marcas** es de cada búfer. `C-SPC` registra el sitio, `C-x C-SPC` vuelve
@@ -607,8 +607,8 @@ Abrir un archivo **binario** (un ejecutable, un archivo comprimido, un `.class`,
 volcado de solo lectura `offset | hex | ASCII` en lugar de texto ilegible. Los PDF y las imágenes
 son la excepción: se abren en sus propios visores de páginas e imágenes. Los binarios
 se detectan por su contenido, y los archivos grandes muestran su primer tramo con una
-nota de truncado. *Ver: abrir como hexadecimal* (`view.openAsHex`) fuerza a abrir en hexadecimal los
-bytes de cualquier archivo, y *Ver: abrir como texto* vuelve atrás.
+nota de truncado. *Ver: Abrir como hexadecimal* (`view.openAsHex`) fuerza a abrir en hexadecimal los
+bytes de cualquier archivo, y *Ver: Abrir como texto* vuelve atrás.
 
 El menú contextual del volcado tiene **Copiar** y **Seleccionar todo**, y Editar → Copiar y
 Seleccionar todo, con sus teclas, actúan sobre él mientras tiene el teclado. Su pestaña es una

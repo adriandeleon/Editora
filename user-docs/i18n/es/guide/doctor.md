@@ -26,7 +26,7 @@ y los complementos que no se pudieron cargar o iniciar.
 Empieza aquí cuando algo que debería funcionar no funciona: responde de una
 pasada a "¿está instalada la herramienta, es la versión que creo y está Editora
 mirando la correcta?". Para ver qué están haciendo ahora esas herramientas y
-cuánto cuestan, abre [Actividad](/docs/activity). **Copiar informe** pone el
+cuánto cuestan, abre [Actividad](/docs/activity). **Copiar el informe** pone el
 informe completo en el portapapeles, listo para pegarlo en un informe de error.
 
 ![La pestaña de Doctor desplazada hasta Herramientas de compilación: Maven, npm, Cargo, la cadena de herramientas de Go, Clojure CLI, Leiningen y jkit 0.4.0 en OK y otras cinco sin instalar; IA y agentes desactivado con Activar; las demás secciones plegadas en una línea OK cada una](/screenshots/docs/doctor.png "Doctor pone primero lo que requiere atención y pliega las secciones en las que todo está OK.")
@@ -47,10 +47,10 @@ bien, la fila lleva un consejo en lenguaje llano y su solución: **Instalar…**
 (el instalador integrado), **Activar** para una función desactivada, **Cómo
 instalar** y **Ajustes…**, que lleva directamente a la página adecuada. Mientras
 se descarga una instalación, la línea de estado indica cuánto ha llegado;
-**Instalar: cancelar** (`install.cancel`) la detiene, y una descarga que no
+**Instalar: Cancelar** (`install.cancel`) la detiene, y una descarga que no
 envía nada durante un minuto se abandona. Detrás de un proxy, las descargas
 pasan por el que indica `HTTPS_PROXY`. Todas las comprobaciones se ejecutan
-fuera del hilo de la interfaz, y solo cuando abres o actualizas la pantalla.
+fuera del hilo de la interfaz, y solo cuando abres la pantalla o vuelves a comprobarla.
 
 Los botones de una fila también son comandos, que actúan sobre la fila en la
 que está el teclado: **Doctor: Instalar o actualizar la herramienta de la
@@ -199,10 +199,10 @@ vscode-langservers-extracted se instala con npm en `plugins/lsp/web` dentro de
 la carpeta de configuración de Editora, en la versión 4.10.0. Para una copia
 tuya, Doctor lee la versión de su `package.json`.
 
-## Buscar versiones nuevas
+## Buscar versiones más recientes
 
 Editora instala muchos otros servidores y herramientas en su última versión,
-así que no hay versión probada con la que comparar. **Buscar versiones nuevas**,
+así que no hay versión probada con la que comparar. **Buscar versiones más recientes**,
 en la cabecera de Doctor, pregunta dónde se publica cada uno (npm, el proxy de
 módulos de Go, GitHub y HashiCorp) cuál es su última versión. Cubre Pyright,
 los servidores de YAML, Dockerfile, TOML y Astro, gopls, clangd,
@@ -213,7 +213,7 @@ Editora lo instala en la versión 5.3.0 con TypeScript 5.9.3 (consulta
 **Instalar…** sustituye la copia propia de Editora cuando es más antigua.
 
 No se consulta nada hasta que pulsas el botón: abrir Doctor o pulsar
-**Actualizar** nunca busca versiones nuevas. Después, la barra de estado dice
+**Volver a comprobar** nunca busca versiones más recientes. Después, la barra de estado dice
 lo que encontró la comprobación: versiones nuevas de algunos de tus servidores
 de lenguaje y herramientas, que todos están en su última versión, o que
 algunos no se pudieron comprobar (cuando no tienes conexión, por ejemplo).
@@ -222,7 +222,7 @@ Una fila con una versión nueva pasa a **Actualizaciones disponibles**, debajo
 de **Requiere atención**, y el resumen enlaza con ella. La fila sigue en OK,
 dice qué versión está instalada y cuál es la última, y tiene un botón
 **Actualizar…** que instala la última versión. Editora conserva lo que encontró
-la comprobación hasta que cierras la ventana, así que al volver a actualizar la pantalla el
+la comprobación hasta que cierras la ventana, así que al volver a comprobar la pantalla el
 grupo sigue apareciendo.
 
 Los servidores y herramientas de versión fija [de arriba](#update-for-servers-older-than-editoras)

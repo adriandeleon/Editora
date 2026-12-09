@@ -31,13 +31,13 @@ seu código é coletado. Isto é tudo o que o próprio Editora envia pela rede:
   que você está, com as suas credenciais do `gh` e só para o GitHub. Desligue
   **GitHub** nas configurações para parar isso.
 - **Coisas que uma pasta em que você confiou pede.** Depois que você
-  [confia numa pasta](/docs/trusted-folders), o build Maven ou Gradle dela e os
+  [confia em uma pasta](/docs/trusted-folders), o build Maven ou Gradle dela e os
   servidores de linguagem que o carregam baixam as dependências do projeto, e o
   servidor XML busca os esquemas que um arquivo indica
   (Configurações → LSP → XML: *Baixar esquemas*).
 - **Coisas em que você clica.** Instalar um servidor de linguagem ou um
-  depurador, **Procurar versões novas** do Doctor, **Atualizar versões** do Maven,
-  imagens remotas numa visualização de Markdown (ela pergunta antes), o registro
+  depurador, **Procurar versões mais recentes** do Doctor, **Atualizar versões** do Maven,
+  imagens remotas em uma visualização de Markdown (ela pergunta antes), o registro
   de plugins e qualquer coisa que você execute.
 - **Os recursos de IA**, que vêm desligados por padrão. Se você os ligar, o texto
   sobre o qual você age é enviado para o endpoint que você configurar (um modelo
@@ -52,7 +52,7 @@ instrução de desativar a telemetria deles (`DOTNET_CLI_TELEMETRY_OPTOUT=1`,
 qualquer outra ferramenta mantém as próprias configurações.
 
 A [Sincronização de configurações](/docs/settings-sync), também desligada por
-padrão, envia os seus trechos, abreviações, modelos, dicionário e os atalhos que
+padrão, envia os seus trechos, abreviaturas, modelos, dicionário e os atalhos que
 você alterou para um repositório Git que você indica e que é seu, e para nenhum
 outro lugar.
 
@@ -74,7 +74,7 @@ JDK 25. Um programa de arquivo único cujo `main` é `public` roda no JDK 11 ou
 mais novo; um arquivo-fonte compacto (um `void main` de nível superior) ou um
 `main` que não é `public` precisa do JDK 25. Um projeto pode indicar o seu próprio
 JDK (em `.jkit.toml`, `.sdkmanrc` e semelhantes); caso contrário, o Editora usa o
-**JDK predefinido** em **Configurações → Ferramentas de compilação**, senão o
+**JDK padrão** em **Configurações → Ferramentas de compilação**, senão o
 `java` do seu `PATH`. Veja
 [Executar programas](/docs/run-debug#running-files) e
 [O JDK do projeto](/docs/build-tools#the-projects-jdk-maven-gradle-sbt-and-graalvm).
@@ -119,7 +119,7 @@ registrada no [Histórico local](/docs/local-history).
 
 Sim, com a [Sincronização de configurações](/docs/settings-sync) (Beta,
 desligada por padrão). Ela mantém iguais em todos os computadores os trechos, as
-abreviações, os modelos, o seu dicionário pessoal e os atalhos que você alterou
+abreviaturas, os modelos, o seu dicionário pessoal e os atalhos que você alterou
 (em todos os mapas de teclas), por meio de um repositório Git privado que é seu.
 Qual mapa de teclas você usa não é sincronizado, e nem as suas outras
 preferências, macros e temas; para levá-los, copie a
@@ -165,7 +165,7 @@ a maior parte já está aqui, e [a herança do Emacs](/features/emacs-heritage)
 lista o que foi mantido e o que deliberadamente não foi.
 
 Se não é, escolha CUA, Sublime Text, VS Code ou IntelliJ IDEA em
-**Configurações → Atalhos de teclado** e você nunca vai encontrar um atalho
+**Configurações → Mapas de teclas** e você nunca vai encontrar um atalho
 `C-x`. Não há Elisp, e todo comando pode ser encontrado pelo nome na paleta, em
 vez de ser algo que você precisa saber de antemão. Para edição modal, ligue o
 [Modo Vim](/docs/vim).
@@ -173,13 +173,13 @@ vez de ser algo que você precisa saber de antemão. Para edição modal, ligue 
 ## Como ele se compara ao VS Code ou ao IntelliJ?
 
 Há uma página para isso: [como o Editora se compara](/compare). Ela traz medições
-de inicialização feitas numa só máquina com um só método, onde cada editor é mais
+de inicialização feitas em uma só máquina com um só método, onde cada editor é mais
 forte, e uma seção sobre quando o Editora provavelmente é a escolha errada para
 você.
 
 ## Posso reassociar teclas ou usar outro mapa de teclas?
 
-Sim. Em **Configurações → Atalhos de teclado** você pode alternar entre Emacs
+Sim. Em **Configurações → Mapas de teclas** você pode alternar entre Emacs
 (padrão), CUA, Sublime Text, VS Code e IntelliJ IDEA, e reassociar qualquer
 comando com o editor integrado. As alterações valem na hora e são salvas em
 `settings.json`. Veja [Mapas de teclas e atalhos](/docs/keymaps).
@@ -194,7 +194,7 @@ plugins em que confia. Veja [Plugins](/docs/plugins).
 
 ## Onde ficam as minhas configurações e como as redefino?
 
-Numa pasta de configuração (`~/.editora/` por padrão). O caminho atual dela está
+Em uma pasta de configuração (`~/.editora/` por padrão). O caminho atual dela está
 em **Sobre o Editora**. Você pode exportá-la ou redefinir os padrões em
 **Configurações → Avançado**, e usar uma configuração descartável com `--dev` ou
 `--config-dir`. Uma redefinição primeiro salva as preferências anteriores como
@@ -204,7 +204,7 @@ em **Sobre o Editora**. Você pode exportá-la ou redefinir os padrões em
 ## Ele demora para iniciar? É um aplicativo Java.
 
 Essa é a suposição comum, então aqui estão medições, feitas no Editora 0.22.0 em
-outubro de 2026. Num MacBook Pro de 14 polegadas com Apple M5, abrindo um único
+outubro de 2026. Em um MacBook Pro de 14 polegadas com Apple M5, abrindo um único
 arquivo, o Editora tinha a janela aberta em
 cerca de 0,52 segundo, contra 0,59 do VS Code e 2,2 do IntelliJ IDEA. Abrindo a
 pasta de um projeto real, levou cerca de 0,58 segundo, contra 0,66 do VS Code e
@@ -239,7 +239,7 @@ motor de navegador dentro. O JavaFX é o que torna possível essa base de códig
 
 O que isso custa, sem rodeios:
 
-- **Memória.** Cerca de 600 MB com a página de boas-vindas aberta, e mais num
+- **Memória.** Cerca de 600 MB com a página de boas-vindas aberta, e mais em um
   projeto grande. Um servidor de linguagem como o jdtls é uma segunda JVM com o
   seu próprio heap. Um editor em código nativo usa menos.
 - **Inicialização.** Uma JVM inicia mais devagar que código nativo. Os builds

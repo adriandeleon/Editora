@@ -173,7 +173,7 @@ selecionado. **Remover** pergunta
 A opção **Autenticação** do formulário decide o que o login pode usar:
 
 - **Automático (como o ssh)**, o padrão, faz o login como o `ssh` faz: primeiro as
-  chaves que o seu [agente SSH](#ssh-agent) guarda, depois as chaves `IdentityFile`
+  chaves que o seu [agente SSH](#ssh-agent) armazena, depois as chaves `IdentityFile`
   que o `~/.ssh/config` nomeia para o host, depois as chaves padrão em `~/.ssh` que
   existem (`id_ed25519`, `id_ecdsa`, `id_rsa`, a menos que a configuração diga
   `IdentitiesOnly yes`), e então uma senha ou as perguntas do próprio
@@ -197,7 +197,7 @@ também funciona um servidor que oferece só uma chave de host ed25519.
 O que um login precisa é pedido em um diálogo **Iniciar sessão**, no momento em
 que o servidor ou a chave precisa, como o `ssh` pergunta no terminal:
 
-- **Palavra-passe de** *user@host*, quando o servidor quer uma senha.
+- **Senha de** *user@host*, quando o servidor quer uma senha.
 - **Frase-passe da chave** *arquivo*, só quando uma chave se revela
   criptografada e está prestes a ser usada.
 - As perguntas do próprio servidor, como um código 2FA ou de uso único ou uma
@@ -206,7 +206,7 @@ que o servidor ou a chave precisa, como o `ssh` pergunta no terminal:
   mostrada.
 
 Uma resposta que não é aceita é pedida de novo, e o diálogo diz **Não foi
-aceite. Tenta novamente.** Só a mesma pergunta feita de novo conta como nova
+aceito. Tente novamente.** Só a mesma pergunta feita de novo conta como nova
 tentativa: um servidor que pergunta em rodadas (uma senha, depois um código)
 mostra a pergunta do código como uma nova. Uma senha e a frase secreta de cada
 chave têm três tentativas. Cancelar uma frase secreta pula essa chave e o login
@@ -222,11 +222,11 @@ login, então um código lido em um celular não faz a conexão expirar.
 
 ### Agente SSH
 
-Um login Automático usa as chaves que o seu agente SSH guarda, antes de
+Um login Automático usa as chaves que o seu agente SSH armazena, antes de
 qualquer arquivo de chave:
 `ssh-agent`, 1Password, Secretive, gpg-agent ou o agente OpenSSH do Windows.
 Assim, uma chave em uma chave de segurança (FIDO) ou em um smartcard, ou uma
-guardada em um gerenciador de senhas, faz o login, e uma chave que o agente
+armazenada em um gerenciador de senhas, faz o login, e uma chave que o agente
 desbloqueou não precisa de frase secreta. Esperar o toque em uma chave de
 segurança ou a aprovação de um gerenciador de senhas não faz o login expirar.
 
@@ -271,8 +271,8 @@ antiga
 ## O que funciona remotamente, e o que não
 
 Os recursos de arquivo sempre funcionam em uma pasta remota: edição, realce,
-localizar e substituir, Localizar nos arquivos, marcadores, notas, visualização
-e PDF ou impressão. Os arquivos recentes guardam os arquivos remotos e os
+localizar e substituir, Localizar em arquivos, marcadores, notas, visualização
+e PDF ou impressão. Os arquivos recentes mantêm os arquivos remotos e os
 reabrem assim que a conexão está aberta.
 
 Tudo o que executa um programa precisa da permissão do host para executar
@@ -326,10 +326,10 @@ de linguagem Java, o plugin java-debug e as classes compiladas para depuração)
 
 | Recurso | Em um host que pode executar comandos |
 | --- | --- |
-| [Git](/docs/git) | Estado, barras de alteração, log, blame, preparação (também de blocos isolados), commit, ramos, stashes, fetch / pull / push, clone e init, tudo pelo `git` do host com as credenciais do host. O fetch automático funciona como em um repositório local. O blame usa o `.git-blame-ignore-revs` do repositório, e as ações do Git da árvore do projeto em um repositório aninhado, submódulo ou worktree agem sobre esse repositório. |
+| [Git](/docs/git) | Status, barras de alteração, log, blame, preparação (também de blocos isolados), commit, ramos, stashes, fetch / pull / push, clone e init, tudo pelo `git` do host com as credenciais do host. O fetch automático funciona como em um repositório local. O blame usa o `.git-blame-ignore-revs` do repositório, e as ações do Git da árvore do projeto em um repositório aninhado, submódulo ou worktree agem sobre esse repositório. |
 | [GitHub](/docs/github) | O próprio `gh` do host, autenticado lá. Os links abrem no seu navegador local. |
-| [Localizar nos arquivos](/docs/navigation#find-in-files) | O ripgrep do host pesquisa a pasta com um único comando, quando *Usar ripgrep quando disponível* está ligado e o host tem `rg`. Caso contrário, cada arquivo é lido por SFTP. |
-| Arquivos de [Procurar em todo o lado](/docs/navigation#search-everywhere) | O host lista os arquivos do projeto, pulando os ignorados como em um projeto local. Não há símbolos para um projeto remoto. |
+| [Localizar em arquivos](/docs/navigation#find-in-files) | O ripgrep do host pesquisa a pasta com um único comando, quando *Usar ripgrep quando disponível* está ligado e o host tem `rg`. Caso contrário, cada arquivo é lido por SFTP. |
+| Arquivos de [Pesquisar em todos os lugares](/docs/navigation#search-everywhere) | O host lista os arquivos do projeto, pulando os ignorados como em um projeto local. Não há símbolos para um projeto remoto. |
 | [Execução, builds e testes](/docs/run-debug#running-on-a-remote-host) | Executar em um arquivo (um script de shell sob o interpretador que o seu shebang nomeia no host, um script Python sob a venv do projeto no host), uma classe principal, configurações de script / make / npm, com saída, entrada e Parar como localmente; e builds e execuções de testes do Maven, Gradle, npm, Cargo e Go, com saída e Parar (o console Saída não aceita entrada). A build Maven de uma classe principal roda no host e é transmitida para o console Executar. |
 | [Servidores de linguagem](/docs/lsp) | Cada servidor roda no host: autocompletar, hover, diagnósticos, ir para a definição, renomear e o resto. Em uma pasta em que você não confia, os servidores que carregam a build do projeto esperam, como localmente ([detalhes](/docs/lsp#servers-that-load-a-projects-build)). |
 | [Depuração](/docs/debugging) | Python (debugpy), JavaScript (vscode-js-debug) e Java (java-debug no `jdtls` do host). |
@@ -353,7 +353,7 @@ e nenhum interpretador foi escolhido para ele; deixado em branco, o `python3` do
 executa os arquivos Python (a ordem completa está em
 [Executar em um host remoto](/docs/run-debug#running-on-a-remote-host)).
 As configurações que nomeiam programas nesta máquina, como o seu comando Git
-local ou o JDK predefinido, nunca são enviadas a um host.
+local ou o JDK padrão, nunca são enviadas a um host.
 
 Os comandos rodam com o ambiente de login da conta: o `PATH` e a localidade do seu
 shell de login, e cada variável que o seu perfil de login (`~/.bash_profile`,
@@ -385,7 +385,7 @@ permita:
 
 Os comandos remotos funcionam com servidores **OpenSSH**, no Linux e no macOS
 (onde o Login remoto é um deles), e com o **dropbear**. O shell de login da
-conta tem de ser um shell POSIX (`sh`, `bash`, `dash`, `zsh`); hosts Windows e
+conta precisa ser um shell POSIX (`sh`, `bash`, `dash`, `zsh`); hosts Windows e
 shells de login fish ou csh não são suportados. Parar encerra um programa junto
 com tudo o que ele iniciou (no dropbear, quando o host tem `setsid`), e uma
 conexão perdida também o encerra no host.
@@ -400,7 +400,7 @@ conexão perdida também o encerra no host.
   o grava.
 - **Salvar como** em uma aba remota grava uma **cópia local**, e a aba passa a
   ser esse arquivo local. Isso também funciona depois que a conexão caiu, então
-  o trabalho remoto não salvo sempre pode ser guardado.
+  o trabalho remoto não salvo sempre pode ser preservado.
 - Um arquivo remoto segue o [`.editorconfig`](/docs/editorconfig) acima dele no
   host, charset incluído, como um arquivo local. Sem um, um arquivo em uma
   codificação diferente de UTF-8 precisa ter a sua
@@ -410,7 +410,7 @@ conexão perdida também o encerra no host.
 - Um arquivo Markdown remoto é verificado pela
   [configuração do markdownlint](/docs/markdown#project-configuration) acima
   dele no host, como um arquivo local. O que as pastas de um host contêm é
-  guardado por um minuto; uma configuração salva no Editora vale na hora.
+  mantido em cache por um minuto; uma configuração salva no Editora vale na hora.
 
 As notas pessoais de um arquivo remoto são armazenadas sob o caminho pelo qual
 você o abriu, não o destino de um link simbólico, então um arquivo aberto por um
@@ -454,7 +454,7 @@ comandos mudam de lugar.
   deste projeto em um contêiner…** (`container.attach`) lista os contêineres em
   execução, e o que você escolher é lembrado para a pasta do projeto.
 
-De qualquer forma, uma das montagens (bind mounts) do contêiner tem de cobrir a
+De qualquer forma, uma das montagens (bind mounts) do contêiner precisa cobrir a
 pasta do projeto; um volume nomeado não conta. Escolha um que não a cubra, e o
 Editora diz que o contêiner não está em execução ou não monta a pasta. O comando
 funciona na janela de um
@@ -509,11 +509,11 @@ pasta local.
 As ferramentas são as que o `PATH` do contêiner encontra; os comandos de ferramentas por host
 em **Configurações → Remoto → Este host** pertencem aos sites SSH salvos. As
 configurações que nomeiam programas nesta máquina, como o seu comando Git local
-ou o JDK predefinido, não são usadas em um projeto cujas ferramentas rodam em um
+ou o JDK padrão, não são usadas em um projeto cujas ferramentas rodam em um
 contêiner.
 
 Tudo o que lê os arquivos funciona sobre eles aqui, como em qualquer projeto
-local: a edição, a pesquisa (Localizar nos arquivos usa o ripgrep desta
+local: a edição, a pesquisa (Localizar em arquivos usa o ripgrep desta
 máquina), o Histórico local e a vigilância de alterações externas, já que uma
 pasta montada é da própria máquina.
 
@@ -583,7 +583,7 @@ distribuição e a pasta, e diz que o Editora guarda arquivos de trabalho em
 **Contêineres: Executar as ferramentas deste projeto aqui** (`container.detach`) desfaz a
 resposta, e as ferramentas voltam a rodar no Windows. Como nos contêineres, o
 interruptor
-[Executar comandos no host remoto](#allowing-a-host-to-run-commands) tem de
+[Executar comandos no host remoto](#allowing-a-host-to-run-commands) precisa
 estar ligado.
 
 ### Dentro da distribuição

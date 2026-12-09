@@ -128,7 +128,7 @@ los tuyos; el cambio se escribe en `.editora/settings.json`. En **Todos los proy
 que fija el proyecto dice «Sustituido por este proyecto», y en **Este proyecto** dice
 «Fijado para este proyecto» y ofrece **Usar mi ajuste**.
 
-**Proyecto: editar los ajustes del proyecto…** (`project.editSettings`) crea el archivo
+**Proyecto: Editar los ajustes del proyecto…** (`project.editSettings`) crea el archivo
 con un ejemplo y lo abre. La apariencia, el mapa de teclado y las fuentes siguen siendo personales,
 porque descargar un repositorio no debería reorganizar el editor de otra persona.
 La lista completa, las claves del archivo y las reglas de confianza están en
@@ -144,7 +144,7 @@ se recuerda y se restaura en el siguiente arranque. Con los proyectos desactivad
 Editora se queda en una sola ventana.
 
 Todo lo que hay en una ventana actúa sobre el proyecto de esa ventana, sea cual sea la ventana que usaste
-por última vez: Git, *Proyecto: editar los ajustes del proyecto…*, exportar e importar configuraciones
+por última vez: Git, *Proyecto: Editar los ajustes del proyecto…*, exportar e importar configuraciones
 de ejecución, dónde se ofrece un archivo nuevo y dónde empieza el buscador de archivos, el
 `${projectName}` de una plantilla, las variables de fragmentos como `$WORKSPACE_FOLDER`, la
 carpeta de trabajo del agente de IA y la búsqueda de los archivos de una traza de pila. Un archivo
@@ -166,7 +166,7 @@ y desaparece cuando se cierra.
 Las pestañas de imagen, de PDF y hexadecimales son pestañas como cualquier otra: su menú contextual tiene
 Cerrar, Cerrar otras pestañas, Cerrar todas las pestañas, Cerrar pestañas sin modificar, Cerrar pestañas a la
 izquierda y a la derecha, Mostrar en el mapa, Mostrar en el explorador de archivos, Abrir terminal aquí,
-Copiar ruta y Fijar pestaña, y una fijación se conserva tras un reinicio. Unas diferencias, la revisión
+Copiar ruta y Fijar pestaña, y una fijación se conserva tras un reinicio. Un diff, la revisión
 de una pull request, una vista previa de Markdown, un terminal movido al editor, Bienvenido y Doctor
 también tienen las filas de Cerrar, después de las suyas propias. La información emergente de una pestaña es la ruta completa del archivo
 y, debajo, su estado de Git («Git: modificado», «Git: sin seguimiento»), y las pestañas de imagen, de PDF
@@ -185,7 +185,7 @@ durante esta sesión. Un archivo eliminado desde entonces se omite, y un archivo
 simplemente recibe el foco. Cuenta las pestañas que cierras tú (el comando
 de cerrar, *Cerrar otras pestañas* y los demás cierres del menú de pestañas, o la **×** de una pestaña), no las
 que se van cuando se cierra una ventana o cambias de proyecto, y solo recupera
-archivos, no pestañas de diferencias ni de vista previa; una pestaña de imagen, de PDF o hexadecimal vuelve en el
+archivos, no pestañas de diff ni de vista previa; una pestaña de imagen, de PDF o hexadecimal vuelve en el
 visor en el que estaba. Es `Ctrl+Shift+T` (`⇧⌘T` en macOS) en
 los mapas de teclado VS Code, Sublime Text y CUA, y está en el menú **Archivo**
 bajo Abrir proyecto. El `Ctrl+Shift+T` de IntelliJ IDEA sigue siendo Ir a la prueba, así que ahí,
@@ -270,7 +270,7 @@ La ventana de herramientas **Información del archivo** (`tool.fileInformation`)
 codificación del archivo.
 
 Ninguno de los tres tiene una tecla predeterminada ni un sitio en el menú **Archivo**; llega a ellos
-desde la barra de estado o la paleta, y asígnales teclas en Ajustes → Atajos de teclado si
+desde la barra de estado o la paleta, y asígnales teclas en Ajustes → Mapas de teclado si
 los usas a menudo.
 
 ## Detección de cambios externos
@@ -301,5 +301,5 @@ porque Windows no puede vigilar el recurso compartido `\\wsl.localhost`.
 ## Más sobre el espacio de trabajo
 
 - [Disposición, ventanas y modos de enfoque](/docs/workspace-layout): grupos de editores y dos vistas de un archivo, la disposición de las ventanas de herramientas, la página de bienvenida, los modos de enfoque Zen e interfaz simple, y el marco de la ventana y la barra de herramientas.
-- [Historial local](/docs/local-history): cada guardado conservado en tu máquina, con etiquetas, diferencias frente al texto actual, restaurar una versión o un archivo eliminado, y sus límites.
+- [Historial local](/docs/local-history): cada guardado conservado en tu máquina, con etiquetas, diffs frente al texto actual, restaurar una versión o un archivo eliminado, y sus límites.
 - [Carpetas de confianza](/docs/trusted-folders): lo que Editora pregunta antes de ejecutar el propio código de una carpeta: compilaciones, servidores de lenguaje que cargan la compilación de un proyecto y esquemas que descarga.

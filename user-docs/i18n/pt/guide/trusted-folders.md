@@ -86,7 +86,7 @@ próprio projeto Maven de um pom. Ele pergunta antes, com Cancelar como padrão,
 e cobre os builds também. Revogar a pasta os desativa de novo.
 
 Revise ou revogue a confiança em **Configurações → Avançado → Pastas
-fidedignas**, com o botão **Revogar** no cabeçalho da janela do Maven ou do
+confiáveis**, com o botão **Revogar** no cabeçalho da janela do Maven ou do
 Gradle (que mostra *Confiável* ou *Ainda sem confiança*), ou pela paleta com
 `workspace.manageTrust` e `workspace.revokeTrust`. Revogar uma pasta que ainda
 está coberta por uma pasta-mãe confiável avisa isso, em vez de anunciar uma

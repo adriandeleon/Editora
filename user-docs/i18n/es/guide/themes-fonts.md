@@ -46,7 +46,7 @@ los pasan por alto.
 
 ![El selector Establecer tema de la app sobre el editor: un campo de filtro encima de una lista que empieza por Editora Light, Editora Dark, Primer, Nord, Cupertino, Dracula y los temas Army y Autumn](/screenshots/docs/theme-picker.png "Establecer tema de la app lista todos los temas; escribe para filtrar.")
 
-La [terminal](/docs/terminal#colors-and-font) también sigue el tema del editor,
+El [terminal](/docs/terminal#colors-and-font) también sigue el tema del editor,
 salvo que le des un esquema de colores propio en **Ajustes → Terminal →
 Tema**.
 
@@ -64,7 +64,7 @@ tema en lugar de ser valores fijos que solo encajan con un fondo:
 | Azul lavanda | Un atajo de teclado, y nunca otra cosa que un atajo de teclado |
 
 Las etiquetas de teclas (en la paleta de comandos, la página de bienvenida, los menús, y la página
-Atajos de teclado y los campos de atajos de la ventana de Ajustes) toman sus colores del
+Mapas de teclado y los campos de atajos de la ventana de Ajustes) toman sus colores del
 tema de la aplicación, sea cual sea el tema del editor, así que se leen bien con todos los
 temas incluidos.
 

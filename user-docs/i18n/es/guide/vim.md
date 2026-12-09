@@ -18,9 +18,9 @@ falle o se comporte de forma distinta a Vim.
 
 - En la tarjeta del primer inicio de la página de bienvenida, elige **Vim**. Eso activa el modo Vim
   sobre el mapa de teclado de VS Code.
-- O activa **Ajustes → Atajos de teclado → Vim → Modo Vim**, sobre el mapa de teclado que esté
+- O activa **Ajustes → Mapas de teclado → Vim → Modo Vim**, sobre el mapa de teclado que esté
   seleccionado encima.
-- O ejecuta **Mapa de teclado: Activar o desactivar el modo Vim (Alfa)** (`vim.toggleVimMode`) desde la paleta.
+- O ejecuta **Mapa de teclado: Alternar el modo Vim (Alfa)** (`vim.toggleVimMode`) desde la paleta.
 
 Mientras está activado, el extremo izquierdo de la barra de estado muestra el modo (`NORMAL`,
 `INSERT`, `VISUAL`, …), la orden que llevas a medio escribir y
@@ -29,7 +29,7 @@ carácter en el que está. Haz clic en el modo para abrir los ajustes de Vim.
 
 El modo Vim funciona en el texto del editor activo, en las dos mitades de una división,
 en los propios campos de texto de Editora (consulta [Campos de texto](#text-fields)) y en las listas y los árboles de las
-ventanas de herramientas (consulta [Ventanas de herramientas](#tool-windows)). La terminal y las
+ventanas de herramientas (consulta [Ventanas de herramientas](#tool-windows)). El terminal y las
 tarjetas del Mapa del proyecto conservan sus propias teclas. En un documento de solo
 lectura puedes moverte, pero no cambiarlo.
 
@@ -180,7 +180,7 @@ Las órdenes de vim-surround vienen incorporadas (`:set nosurround` las desactiv
 `Ctrl+W` seguido de `s` o `v` divide el editor, `w`, `p` o `h j k l`
 pasa a la otra mitad, `q` o `c` cierra la división y `o` deja solo esta.
 `Ctrl+W` es de Editora en el modo normal hasta que se la das a Vim en
-**Ajustes → Atajos de teclado → Vim**.
+**Ajustes → Mapas de teclado → Vim**.
 
 ## Varios cursores
 
@@ -257,7 +257,7 @@ que los activan.
 
 Algunas teclas Control significan una cosa para Vim y otra para tu mapa de teclado: `Ctrl+D`
 desplaza en Vim y añade la siguiente coincidencia en VS Code, `Ctrl+P` sube en Vim y
-abre archivos en la mayoría de los editores. **Ajustes → Atajos de teclado → Vim** lista todas las teclas
+abre archivos en la mayoría de los editores. **Ajustes → Mapas de teclado → Vim** lista todas las teclas
 Control que conoce el modo Vim, para el modo normal y para el modo de inserción, y te deja dar cada
 una a Vim o a Editora; **Mapa de teclado: Asignar tecla Control de Vim…** (`vim.setControlKey`)
 hace lo mismo desde la paleta. Una tecla dada a Editora hace lo que le asigne el mapa de teclado

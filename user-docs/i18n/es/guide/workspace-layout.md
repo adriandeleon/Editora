@@ -20,7 +20,7 @@ prueba junto a lo que prueba.
 | Enfocar el siguiente grupo | `view.focusNextGroup` | (paleta) |
 | Unir todos los grupos en uno | `view.unsplitEditorGroups` | (paleta) |
 
-Los cinco se pueden asignar en Ajustes → Atajos de teclado como cualquier otro comando.
+Los cinco se pueden asignar en Ajustes → Mapas de teclado como cualquier otro comando.
 
 - Las divisiones **se anidan**, así que una pareja lado a lado puede contener una pareja apilada y puedes
   construir una disposición en forma de L. Dividir dos veces en la **misma** dirección ensancha la
@@ -102,7 +102,7 @@ barra de estado en lugar de abrirse. Una ventana que está en pantalla se oculta
 comando de ventana de herramientas (Historial de Git y los de las herramientas de compilación incluidos) oculta su ventana cuando
 se ejecuta de nuevo. La descripción emergente de un botón sigue el título de su ventana.
 
-**Ajustes → Paneles** enumera las ventanas bajo **Izquierda**, **Derecha** y
+**Ajustes → Ventanas de herramientas** enumera las ventanas bajo **Izquierda**, **Derecha** y
 **Abajo**, en el orden en que están sus botones en cada franja. Cada fila tiene un
 interruptor que muestra u oculta el botón de la franja de la ventana, el lado en el que se acopla
 y ▲ ▼ para moverla un puesto entre los botones visibles de ese lado; la lista
@@ -115,7 +115,7 @@ la cambia. Su botón **Restaurar diseño predeterminado** devuelve cada ventana 
 lado, visible u oculta como en una instalación nueva, en el orden predeterminado; pregunta
 antes salvo que la disposición ya sea la predeterminada.
 
-![Ajustes en la página Paneles: una fila Disposición con Restaurar diseño predeterminado y, después, las ventanas enumeradas bajo Izquierda y Derecha, cada fila con un interruptor, un menú de lado y flechas arriba y abajo](/screenshots/docs/settings-tool-windows.png "Ajustes → Paneles: muestra u oculta el botón de cada ventana, elige su lado y ordena las franjas.")
+![Ajustes en la página Ventanas de herramientas: una fila Disposición con Restaurar diseño predeterminado y, después, las ventanas enumeradas bajo Izquierda y Derecha, cada fila con un interruptor, un menú de lado y flechas arriba y abajo](/screenshots/docs/settings-tool-windows.png "Ajustes → Ventanas de herramientas: muestra u oculta el botón de cada ventana, elige su lado y ordena las franjas.")
 
 ## La página de bienvenida
 
@@ -202,7 +202,7 @@ bienvenida) con sus atajos.
 Cada fila de elementos de la ventana se puede ocultar por separado en **Ajustes → Interfaz →
 Elementos de la ventana**: la barra de menús, la barra de herramientas, la barra de estado, la barra de pestañas, la ruta de navegación y la
 franja de ventanas de herramientas. (Ocultar la franja de herramientas oculta el botón de todas las ventanas de herramientas,
-diga lo que diga la página Paneles; las ventanas se siguen abriendo con sus
+diga lo que diga la página Ventanas de herramientas; las ventanas se siguen abriendo con sus
 atajos de teclado y la paleta).
 
 **Combinar la barra de menús con la barra de título** va un paso más allá: la ventana se dibuja

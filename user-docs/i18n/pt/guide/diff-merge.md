@@ -34,7 +34,7 @@ Os outros mapas de teclas não associam nenhum destes por padrão; a
 
 Quando um arquivo está aberto, o seu texto ao vivo (talvez não salvo) é usado
 como o lado de trabalho. Um arquivo `.patch`/`.diff` unificado abre como uma
-única revisão de vários arquivos navegável, com estado e estatísticas por
+única revisão de vários arquivos navegável, com status e estatísticas por
 arquivo, e cada bloco traz os números de linha que o seu cabeçalho indica, então
 um bloco na linha 500 é numerado a partir de 500 e o intervalo entre dois blocos
 fica visível. As revisões do Git oferecem a mesma navegação por todos os
@@ -107,7 +107,7 @@ da revisão ao servidor de linguagem do seu arquivo como um documento
 temporário, ao lado do arquivo mas nunca gravado no disco, faz a pergunta e o
 fecha de novo. Uma definição dentro da revisão leva o cursor do diff até lá;
 uma definição em outro lugar abre como de costume. O servidor de linguagem do
-arquivo tem de estar em execução (abra o arquivo uma vez, se não estiver), e uma
+arquivo precisa estar em execução (abra o arquivo uma vez, se não estiver), e uma
 revisão grande demais para ele não é enviada. A maioria dos servidores responde
 para um documento assim. O servidor Java só responde em uma pasta em que você
 confia, onde carrega a sua build; nas demais, vê cada arquivo isoladamente. O gopls o lê como parte do pacote do arquivo, então por um momento
@@ -198,7 +198,7 @@ continua resolvido. Quando não consegue saber o que você quer, na maioria das
 vezes porque o arquivo não tem mais marcadores e já parece resolvido, ele
 pergunta: **Começar pelas versões do Git** mostra todos os conflitos de novo, e
 aplicar esse resultado substitui o que o arquivo contém; **Usar os marcadores
-do ficheiro** é oferecido quando o arquivo ainda tem marcadores; Cancelar deixa
+do arquivo** é oferecido quando o arquivo ainda tem marcadores; Cancelar deixa
 o arquivo como está.
 
 Quando o arquivo é um dos arquivos em conflito do repositório e o resultado não

@@ -94,15 +94,15 @@ los vuelve a mostrar, atenuados, y **Ocultar archivos generados** los oculta de 
 que solo contiene archivos generados los muestra todos. Cuando la revisión tiene más de un
 tipo, un pequeño encabezado marca dónde empieza cada tipo.
 
-**Diff: pedir al agente un recorrido por la revisión** envía las diferencias de la revisión, en ese
+**Diff: Pedir al agente un recorrido por la revisión** envía los diffs de la revisión, en ese
 orden, al [Agente de IA](/docs/ai) y le pregunta qué hace el cambio, dónde es
 más probable que esté mal y en qué orden leerlo. Se le pide al agente que no
 cambie ningún archivo. Cuando el Agente de IA está desactivado pero las Acciones de IA están activadas, el mismo
 recorrido lo escriben las Acciones de IA; con ambos desactivados, la barra de estado
-dice qué activar. Se envían hasta 80.000 caracteres de diferencias; el prompt dice
+dice qué activar. Se envían hasta 80.000 caracteres de diff; el prompt dice
 cuántos archivos quedaron fuera.
 
-**Diff: recorrido por la revisión con acciones de IA** siempre usa las Acciones de IA (el
+**Diff: Recorrido por la revisión con acciones de IA** siempre usa las Acciones de IA (el
 proveedor y el modelo de Ajustes → Acciones de IA): el recorrido se va escribiendo en una nueva
 pestaña `walkthrough.md` que se muestra como vista previa de Markdown, como **IA: Explicar
 selección**, y termina con el proveedor y el modelo que lo escribieron.
@@ -112,7 +112,7 @@ selección**, y termina con el proveedor y el modelo que lo escribieron.
 Una revisión de varios archivos (**Revisar cambios de trabajo**, **Revisar cambios
 preparados**, un stash o dos revisiones) tiene una casilla junto a cada archivo para marcarlo como visto,
 y cuenta los archivos vistos hasta el momento. Marcar el archivo que estás leyendo pasa
-al siguiente que no has visto. **Diff: marcar archivo de la revisión como visto**
+al siguiente que no has visto. **Diff: Marcar archivo de la revisión como visto**
 hace lo mismo desde el teclado.
 
 Las marcas se guardan por repositorio en la carpeta de configuración de Editora, nunca en el
@@ -122,7 +122,7 @@ desde que lo marcaste vuelve a aparecer como no visto. Para las pull requests, c
 
 ## La ventana Comentarios de revisión
 
-**Ventana: Comentarios de revisión** (`tool.reviews`) enumera los hilos del
+**Ventana de herramientas: Comentarios de revisión** (`tool.reviews`) enumera los hilos del
 repositorio del archivo activo, por archivo. Escribe para filtrar por ruta, texto o autor.
 **Resueltos y descartados** muestra también esos. **Enter** o un doble clic abre
 un hilo en sus líneas con su tarjeta, **Delete** lo elimina, y el menú de cada fila
@@ -154,7 +154,7 @@ graves primero. El menú de cada fila, como la tarjeta, tiene:
 | Fila | Qué hace |
 | --- | --- |
 | **Corregir con el agente** | Envía al panel del [Agente de IA](/docs/ai#ai-agent) qué corregir: el archivo y sus líneas tal como están ahora, cada comentario y la sugerencia si la hay. Resuelve el hilo una vez hecho. |
-| **Copiar instrucción de corrección** | Copia el mismo texto, para pegarlo en un agente en una terminal, como Claude Code. Incluye el id del hilo, para que un agente con las herramientas MCP de Editora pueda resolver el hilo por sí mismo. |
+| **Copiar instrucción de corrección** | Copia el mismo texto, para pegarlo en un agente en un terminal, como Claude Code. Incluye el id del hilo, para que un agente con las herramientas MCP de Editora pueda resolver el hilo por sí mismo. |
 | **Descartar…** | Cierra el hallazgo con tu motivo. |
 
 **Corregir hilo de revisión con el agente** (`review.fixWithAgent`) y **Copiar instrucción

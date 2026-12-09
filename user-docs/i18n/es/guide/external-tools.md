@@ -56,7 +56,7 @@ de él.
 ## Ejecución
 
 Cada herramienta que defines se convierte en su propio comando de la paleta (al que puedes asignar una tecla en
-[Ajustes → Atajos de teclado](/docs/keymaps)). También están **Herramientas externas: Ejecutar…**
+[Ajustes → Mapas de teclado](/docs/keymaps)). También están **Herramientas externas: Ejecutar…**
 (`externalTool.run`, un selector) y **Reejecutar última** (`externalTool.rerunLast`).
 Las herramientas se ejecutan fuera del hilo de la interfaz, una herramienta que sigue en marcha a los 2 minutos se detiene,
 y la salida de consola aparece en la

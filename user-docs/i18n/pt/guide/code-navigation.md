@@ -1,6 +1,6 @@
 ---
 title: Navegação no código
-description: "O índice de símbolos do projeto, o deslocamento fixo, Espreitar definição, abas de visualização, arquivos relacionados e saltos sem perder o seu lugar."
+description: "O índice de símbolos do projeto, o deslocamento fixo, Espiar definição, abas de visualização, arquivos relacionados e saltos sem perder o seu lugar."
 source: edbc2620efc9
 ---
 
@@ -19,7 +19,7 @@ Para seletores, busca e pesquisa no projeto inteiro, veja
 método ou uma função em qualquer lugar do projeto **sem nenhum servidor de
 linguagem instalado**. O Editora traz o seu próprio leitor de declarações, então
 o comando funciona já na primeira execução e em toda linguagem que tem gramática
-mas não tem servidor. Um projeto numa [pasta remota](/docs/remote) não tem símbolos.
+mas não tem servidor. Um projeto em uma [pasta remota](/docs/remote) não tem símbolos.
 
 ![O seletor Ir para símbolo do projeto listando classes e métodos cujos nomes correspondem a Keymap, cada um com o seu arquivo e linha](/screenshots/features/code-navigation.png "Ir para símbolo do projeto, sem nenhum servidor de linguagem em execução.")
 
@@ -55,7 +55,7 @@ então `Point.norm` e o `norm` de outra classe são distinguidos. Um `def` ou
 `class` dentro de uma string ou docstring é ignorado.
 
 O mesmo índice sustenta as metades de arquivos e de símbolos de
-[Procurar em todo o lado](/docs/navigation#search-everywhere),
+[Pesquisar em todos os lugares](/docs/navigation#search-everywhere),
 [Ir para arquivo relacionado](#go-to-related-file) e
 [Ir para a definição sem servidor de linguagem](#go-to-definition-without-a-language-server).
 
@@ -63,7 +63,7 @@ O mesmo índice sustenta as metades de arquivos e de símbolos de
 
 O índice **não** é construído quando um projeto é aberto, porque percorrer todos
 os arquivos é trabalho desperdiçado se você nunca pedir um símbolo. A primeira
-consulta faz a varredura. Ela leva menos de um segundo num projeto de 650
+consulta faz a varredura. Ela leva menos de um segundo em um projeto de 650
 arquivos e é anunciada na barra de status, para não parecer um travamento. Depois
 disso o índice é incremental: salvar um arquivo reanalisa só esse arquivo, a
 partir do texto que já está na memória.
@@ -75,12 +75,12 @@ alteração (muitos arquivos de uma vez, por exemplo), o índice é marcado como
 desatualizado e a próxima consulta percorre o projeto de novo. **Reconstruir o
 índice de símbolos** (`index.rebuild`) força essa varredura.
 
-Ele respeita o seu `.gitignore` da mesma forma que Localizar nos arquivos e a
+Ele respeita o seu `.gitignore` da mesma forma que Localizar em arquivos e a
 árvore do projeto, ignora `node_modules` mesmo sem um `.gitignore` (veja
-[Localizar nos arquivos](/docs/navigation#find-in-files)),
+[Localizar em arquivos](/docs/navigation#find-in-files)),
 ignora arquivos acima de 2 MB e tem um limite de 20.000 arquivos e 400.000
 símbolos, para que não possa crescer sem limite em segundo plano. Com **Excluir
-da pesquisa os ficheiros e pastas do .gitignore** desligado, `node_modules`
+da pesquisa os arquivos e pastas do .gitignore** desligado, `node_modules`
 também é percorrido, mas só depois dos arquivos do próprio projeto, então um
 `node_modules` grande não consegue encher o índice e deixar o seu código de fora.
 
@@ -115,10 +115,10 @@ uma variável local ou um vínculo de `catch` vai para a sua declaração na fun
 ou no bloco que o contém, e um nome importado para a sua linha de `import`, em vez
 de para um nome de nível superior que por acaso seja igual (veja
 [Realce, autocompletar e ortografia](/docs/languages#javascript-and-typescript)). Nas
-outras linguagens o comando ainda precisa de um servidor. Ctrl+clique num nome
+outras linguagens o comando ainda precisa de um servidor. Ctrl+clique em um nome
 também precisa de um servidor em execução.
 
-Numa página HTML, Ir para a definição e Ctrl/Cmd-clique num `href` ou `src`
+Em uma página HTML, Ir para a definição e Ctrl/Cmd-clique em um `href` ou `src`
 abrem o arquivo que o link indica, no elemento que o seu `#fragment` indica, com
 ou sem servidor; veja [Seguir links](/docs/html#following-links).
 
@@ -127,14 +127,14 @@ o símbolo sob o mouse fica sublinhado e o ponteiro vira uma mão quando Ir para
 definição consegue levar você a algum lugar a partir dali, ou seja, um símbolo que
 o servidor de linguagem resolve, ou o `href` ou `src` de uma página HTML. Clique
 para ir até lá; solte a tecla e o sublinhado desaparece. Nada é sublinhado onde um
-clique não encontraria nada, nem num arquivo Markdown (os seus links já têm
-estilo de link) ou num arquivo aberto no modo de arquivo grande.
+clique não encontraria nada, nem em um arquivo Markdown (os seus links já têm
+estilo de link) ou em um arquivo aberto no modo de arquivo grande.
 
 ## Deslocamento fixo
 
 O **deslocamento fixo** fixa os cabeçalhos dos escopos que envolvem o código
 acima da área visível, então, no fundo de um método longo, você ainda vê a
-classe, o método e o bloco a que ele pertence. Clicar numa linha fixada salta
+classe, o método e o bloco a que ele pertence. Clicar em uma linha fixada salta
 para esse cabeçalho. Os cabeçalhos são os blocos que se dobram, então em Python
 eles vêm da indentação e não precisam de servidor de linguagem.
 
@@ -155,9 +155,9 @@ alinhado com as linhas abaixo dele. Ele vem ligado por padrão, e desligado no
 trabalho por área visível. Alterne-o em **Configurações → Editor → Exibição** ou
 com `view.toggleStickyScroll`.
 
-## Espreitar definição
+## Espiar definição
 
-**LSP: Espreitar definição** (`lsp.peekDefinition`) mostra uma definição *sobre*
+**LSP: Espiar definição** (`lsp.peekDefinition`) mostra uma definição *sobre*
 o editor e deixa o seu lugar, a posição de rolagem e o número de abas como
 estavam.
 
@@ -171,12 +171,12 @@ completo, em vez de informar uma falha.
 
 Precisa de um [servidor de linguagem](/docs/lsp) para o arquivo.
 
-![Uma janela de espiar sobre Main.java mostrando o método checkout de Shelf.java na linha 39, com a linha da definição realçada entre as linhas ao redor e "Enter para abrir · Esc para fechar" embaixo](/screenshots/docs/peek-definition.png "Espreitar definição numa chamada a checkout: o corpo do método, lido sem sair de Main.java.")
+![Uma janela de espiar sobre Main.java mostrando o método checkout de Shelf.java na linha 39, com a linha da definição realçada entre as linhas ao redor e "Enter para abrir · Esc para fechar" embaixo](/screenshots/docs/peek-definition.png "Espiar definição numa chamada a checkout: o corpo do método, lido sem sair de Main.java.")
 
-## Ir para a definição numa divisão
+## Ir para a definição em uma divisão
 
-**LSP: Ir para a definição numa divisão** (`lsp.gotoDefinitionInSplit`) coloca a
-definição num novo [grupo de editores](/docs/workspace-layout#editor-groups-two-files-at-once) e deixa a
+**LSP: Ir para a definição em uma divisão** (`lsp.gotoDefinitionInSplit`) coloca a
+definição em um novo [grupo de editores](/docs/workspace-layout#editor-groups-two-files-at-once) e deixa a
 origem onde estava, então a chamada e a coisa chamada ficam juntas na tela.
 
 Uma definição no *mesmo arquivo* salta sem dividir: só há uma aba, então a
@@ -201,7 +201,7 @@ outra coisa. Um arquivo com alterações não salvas também nunca é reaproveit
 
 ## Ir para arquivo relacionado
 
-**Ir: Ficheiro relacionado** (`nav.relatedFile`) junta um arquivo à sua
+**Ir: Arquivo relacionado** (`nav.relatedFile`) junta um arquivo à sua
 contraparte: um teste e a classe que ele testa, um cabeçalho e a sua
 implementação, um componente e a sua folha de estilos. Funciona nos dois
 sentidos, e a partir de um teste a classe testada é oferecida primeiro. Ele fica
@@ -249,7 +249,7 @@ pasta onde o Maven e o Gradle procuram, e o abre.
 
 Um salto (Ir para a definição, um clique em Estrutura, um resultado de
 pesquisa) rola para o lado até a coluna do alvo, além de até a sua linha, então a
-linha nunca é mostrada com o início cortado e um alvo bem adiante numa linha
+linha nunca é mostrada com o início cortado e um alvo bem adiante em uma linha
 longa fica na tela.
 
 Três coisas funcionam juntas aqui, e cada uma está documentada onde vive:
@@ -260,12 +260,12 @@ Três coisas funcionam juntas aqui, e cada uma está documentada onde vive:
   sessão com a linha em que você estava, e mostra uma prévia enquanto você o
   percorre com as setas.
 - [**Marcadores**](/docs/bookmarks-notes) marcam lugares aos quais você quer
-  voltar de propósito, e um **mnemônico** transforma um deles num único atalho.
+  voltar de propósito, e um **mnemônico** transforma um deles em um único atalho.
 
 Todo mapa de teclas associa Voltar e Avançar; os marcadores têm atalhos padrão
-só no mapa de teclas do Emacs. Espreitar definição está associado no
+só no mapa de teclas do Emacs. Espiar definição está associado no
 [mapa de teclas do IntelliJ](/docs/keymaps#java-chords) (`Ctrl+Shift+I`) e no mapa
-de teclas do VS Code (`Alt+F12`), e Ficheiro relacionado no IntelliJ
+de teclas do VS Code (`Alt+F12`), e Arquivo relacionado no IntelliJ
 (`Ctrl+Shift+T`) e no Emacs (`C-c S-t`). Ir para símbolo do projeto, Locais
-recentes e Ir para a definição numa divisão não têm atalho padrão. Associe os que
-você usa em **Configurações → Atalhos de teclado**.
+recentes e Ir para a definição em uma divisão não têm atalho padrão. Associe os que
+você usa em **Configurações → Mapas de teclas**.

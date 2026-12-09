@@ -17,7 +17,7 @@ ativado por padrão.
   duas vezes em um resultado para ir até ele.
 - Em uma janela de projeto, a janela de ferramentas varre a árvore do projeto,
   além de qualquer arquivo aberto fora dela. Ela ignora o que o `.gitignore` exclui, e toda
-  pasta `node_modules`, enquanto **Excluir da pesquisa os ficheiros e pastas do
+  pasta `node_modules`, enquanto **Excluir da pesquisa os arquivos e pastas do
   .gitignore** estiver ativado (Configurações → Pesquisa).
 - Na janela **Sem projeto**, a janela de ferramentas lista só a aba atual e
   acompanha suas edições. Ela fica oculta, botão da faixa lateral incluído,
@@ -63,7 +63,7 @@ tem sua própria cor, definida em **Configurações → TODO → Cores das parte
 `todo.setPartColor`.
 
 O seletor **Agrupar por** da janela de ferramentas agrupa as ocorrências por
-**Ficheiro**, **Prioridade**, **Etiqueta** ou **Palavra-chave**. Clique com o
+**Arquivo**, **Prioridade**, **Etiqueta** ou **Palavra-chave**. Clique com o
 botão direito em uma ocorrência para editá-la no seu código-fonte:
 **Marcar como concluído** reescreve a palavra-chave como `DONE` (**Reabrir** desfaz isso),
 **Prioridade** define ou remove a prioridade, e **Editar descrição…** altera o

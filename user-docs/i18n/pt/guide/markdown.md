@@ -29,7 +29,7 @@ partir de um controle flutuante no canto superior direito do editor:
 
 Um arquivo abre na exibição em que foi mostrado pela última vez. Um arquivo sem
 exibição lembrada, e um novo buffer Markdown sem título, abrem na exibição
-padrão definida em **Configurações → Markdown** (*Abrir ficheiros Markdown em*,
+padrão definida em **Configurações → Markdown** (*Abrir arquivos Markdown em*,
 Editor por padrão).
 
 No modo Dividido, os dois painéis ficam no mesmo bloco enquanto você rola
@@ -155,7 +155,7 @@ A visualização também pode ficar em uma aba própria:
 
 Uma aba de visualização segue o arquivo Markdown ativo (o cabeçalho dela diz *Seguindo*)
 até você fixá-la no arquivo que ela mostra (*Fixada*). *Markdown: abrir visualização ao
-lado* também está no menu **Ver**.
+lado* também está no menu **Exibir**.
 
 ### Imagens remotas
 
@@ -261,7 +261,7 @@ pasta do documento recebe um link para onde está, em vez de ser copiada.
 
 Quando um documento é salvo, uma imagem colada ou solta durante esta sessão que
 o documento não menciona mais é movida para a lixeira (*Mover para o lixo ao
-guardar as imagens coladas não usadas*, ativado por padrão).
+salvar as imagens coladas não usadas*, ativado por padrão).
 
 Uma colagem comum transforma em Markdown o HTML copiado que contém uma tabela,
 um link, uma lista ou um título; *Markdown: Colar como Markdown* faz o mesmo
@@ -274,7 +274,7 @@ documento insere um link.
 
 Nos arquivos Markdown e de texto simples, a barra de status mostra a **contagem
 de palavras** e um **tempo de leitura** estimado (a 200 palavras por minuto),
-ou os da seleção quando há uma. Desative isso com *Mostrar a contagem de palavras na barra de estado* em
+ou os da seleção quando há uma. Desative isso com *Mostrar a contagem de palavras na barra de status* em
 **Configurações → Editor → Exibição** (ou `view.toggleStatusBarWordCount`).
 
 O **modo máquina de escrever** (`view.toggleTypewriterMode`, na mesma página de
@@ -401,7 +401,7 @@ Os nomes ignoram maiúsculas e minúsculas, e a extensão de um arquivo Markdown
 opcional. Os wiki links podem ser seguidos a partir do código-fonte e da
 visualização, são completados depois de `[[`, são reescritos quando uma nota é
 renomeada e são verificados pelo lint (`LINK003`). Desative-os com
-**Ligações wiki** em Configurações → Markdown (ou com *Ver: Alternar ligações wiki de Markdown*).
+**Ligações wiki** em Configurações → Markdown (ou com *Exibir: Alternar ligações wiki de Markdown*).
 
 ### Backlinks
 
@@ -416,7 +416,7 @@ projeto que apontam para o arquivo ativo, agrupados por arquivo.
 Renomear ou mover um arquivo no projeto oferece atualizar os links Markdown que
 apontam para ele, e os links relativos do próprio documento movido. Links
 embutidos e de referência, caminhos HTML `src` / `href` e wiki links são todos reescritos. *Atualizar
-ligações quando um ficheiro é renomeado ou movido*, em Configurações → Markdown, escolhe **Perguntar sempre**
+ligações quando um arquivo é renomeado ou movido*, em Configurações → Markdown, escolhe **Perguntar sempre**
 (o padrão), **Sempre** ou **Nunca**.
 
 O Editora mantém um índice dos links do projeto enquanto ele está aberto, então
@@ -487,7 +487,7 @@ front matter YAML ou TOML.
 
 Cada regra tem uma **gravidade** (Aviso por padrão, ou Erro ou Sugestão),
 definida ao lado dela em Configurações → Markdown → Linting ou com **Markdown Lint: Definir
-a gravidade de uma regra…** (`markdownLint.setRuleSeverity`). **Corrigir problemas de lint ao guardar** aplica as
+a gravidade de uma regra…** (`markdownLint.setRuleSeverity`). **Corrigir problemas de lint ao salvar** aplica as
 correções seguras sempre que um arquivo Markdown é salvo.
 
 ### Agir sobre um problema
@@ -569,11 +569,11 @@ já que o `npx` baixaria um pacote ausente. Ele procura uma instalação global
 (ao lado do Node.js definido nas Configurações, do `node` no seu `PATH` ou do seu
 prefixo do npm), um `maid` no seu `PATH` que seja esse pacote, e o cache do próprio `npx`.
 Um caminho do `maid` definido por você é executado para verificá-lo. Sob cada
-caminho, uma linha **Detetado** diz se a ferramenta está lá, por exemplo
+caminho, uma linha **Detectado** diz se a ferramenta está lá, por exemplo
 *mmdc: encontrado (/usr/local/bin/mmdc)* ou
 *maid: encontrado (0.0.29 · /usr/local/lib/node_modules/@probelabs/maid)*. Sem o
 maid, os arquivos Mermaid não passam por lint; os diagramas continuam sendo
-renderizados. O Editora guarda essa resposta até um caminho mudar, então,
+renderizados. O Editora mantém essa resposta até um caminho mudar, então,
 depois de instalar uma ferramenta em um terminal, pressione
 **Verificar de novo**.
 
@@ -604,7 +604,7 @@ arquivo Markdown para um **arquivo `.html` independente** com *Arquivo:
 Exportar pré-visualização para HTML…*, que abre o resultado em uma nova aba, ou para **MS Word
 (`.docx`)** e **OpenDocument Text (`.odt`)** com *Arquivo: Exportar pré-visualização para
 Word (.docx)…* e *Arquivo: Exportar pré-visualização para OpenDocument (.odt)…*. Todos eles
-estão no menu **Ficheiro ▸ Exportar**. Títulos, estilos, listas, tabelas,
+estão no menu **Arquivo ▸ Exportar**. Títulos, estilos, listas, tabelas,
 código, matemática, diagramas Mermaid e imagens são todos mantidos. Ou imprima
 qualquer um deles, com uma visualização página a página antes (o que você vê
 na visualização é o que é impresso). Os PDFs e as impressões são sempre em tema
@@ -679,18 +679,18 @@ exceto um único bloco que não pode ser dividido, como uma imagem grande demais
 | **Edição** | | |
 | Mostrar a barra de formatação na seleção | Ativado | `markdown.toggleFormatBar` |
 | Pasta para imagens coladas | assets | `markdown.setAssetsFolder` |
-| Nome de ficheiro para imagens coladas | pasted-image | `markdown.setImageName` |
+| Nome de arquivo para imagens coladas | pasted-image | `markdown.setImageName` |
 | Pedir o texto alternativo ao colar uma imagem | Desativado | `view.toggleMarkdownImageAltPrompt` |
-| Mover para o lixo ao guardar as imagens coladas não usadas | Ativado | `view.toggleMarkdownTrashUnusedImages` |
+| Mover para o lixo ao salvar as imagens coladas não usadas | Ativado | `view.toggleMarkdownTrashUnusedImages` |
 | Níveis do índice | 1–6 | *Markdown: Definir o nível superior do índice…* / *Definir o nível mais profundo do índice…* |
 | Omitir o título do documento no índice | Desativado | `view.toggleMarkdownTocSkipTitle` |
 | Numerar o índice | Desativado | `view.toggleMarkdownTocOrdered` |
-| Atualizar o índice ao guardar | Desativado | `view.toggleMarkdownTocOnSave` |
+| Atualizar o índice ao salvar | Desativado | `view.toggleMarkdownTocOnSave` |
 | Tipografia inteligente | Desativado | `view.toggleMarkdownSmartTypography` |
 | Ligações wiki | Ativado | `view.toggleMarkdownWikiLinks` |
-| Atualizar ligações quando um ficheiro é renomeado ou movido | Perguntar sempre | `markdown.setUpdateLinksOnRename` |
+| Atualizar ligações quando um arquivo é renomeado ou movido | Perguntar sempre | `markdown.setUpdateLinksOnRename` |
 | **Pré-visualização e PDF** | | |
-| Abrir ficheiros Markdown em | Editor | `markdown.setDefaultViewMode` |
+| Abrir arquivos Markdown em | Editor | `markdown.setDefaultViewMode` |
 | Tamanho da letra da pré-visualização (pixels; 0 é o tamanho embutido) | 0 | `markdown.setPreviewFontSize` |
 | Largura do texto da pré-visualização (pixels; 0 é a largura embutida) | 0 | `markdown.setPreviewWidth` |
 | Deslocar o editor e a pré-visualização em conjunto | Ativado | `view.toggleMarkdownScrollSync` |
@@ -703,10 +703,10 @@ exceto um único bloco que não pode ser dividido, como uma imagem grande demais
 | Realçar o código no HTML exportado | Ativado | `view.toggleHtmlExportHighlightCode` |
 | **Linting** | | |
 | Analisar arquivos Markdown | Ativado | `view.toggleMarkdownLint` |
-| Corrigir problemas de lint ao guardar | Desativado | `view.toggleMarkdownLintFixOnSave` |
+| Corrigir problemas de lint ao salvar | Desativado | `view.toggleMarkdownLintFixOnSave` |
 | Cada regra: ativada ou desativada, e a gravidade dela | Veja [Regras de lint](#lint-rules) | `markdownLint.toggleRule` |
 
 O nome de arquivo das imagens coladas é dado sem extensão e pode usar `{name}`
 (o nome do documento), `{date}` e `{time}`; um número é acrescentado quando o nome já
 está em uso. **Configurações → Editor → Exibição** contém *Mostrar a contagem
-de palavras na barra de estado* (ativado) e *Modo máquina de escrever* (desativado), que também se aplicam ao Markdown.
+de palavras na barra de status* (ativado) e *Modo máquina de escrever* (desativado), que também se aplicam ao Markdown.

@@ -302,7 +302,7 @@ O Editora vem com cinco mapas de teclas: **Emacs** (o padrão), **CUA**,
 **Sublime Text**, **VS Code** e **IntelliJ IDEA**. A página de boas-vindas
 pergunta qual na primeira execução. Para mudar depois: abra Configurações (a
 engrenagem na barra de ferramentas, ou "Configurações" na paleta), vá até
-**Atalhos de teclado** e escolha um. A mudança é imediata, e todos os atalhos
+**Mapas de teclas** e escolha um. A mudança é imediata, e todos os atalhos
 exibidos nos menus, nas dicas e na paleta acompanham. Veja
 [Mapas de teclas e atalhos](/docs/keymaps).
 
@@ -328,7 +328,7 @@ O Editora é feito para o teclado. Estes atalhos colocam você em movimento:
 | Ir para um símbolo no arquivo | `M-g i` | `Ctrl+Shift+O` |
 | Alternar entre arquivos abertos | `C-x b` | (paleta) |
 | Procurar no arquivo atual | `C-s` | `Ctrl+F` |
-| Procurar em todo o lado | `M-S-x` | `Ctrl+Shift+E` |
+| Pesquisar em todos os lugares | `M-S-x` | `Ctrl+Shift+E` |
 | Alternar um marcador | `C-c m` | (paleta) |
 | Abrir as Configurações | (paleta) | `Ctrl+,` |
 
@@ -344,11 +344,11 @@ pelo caminho. A lista completa fica nas páginas [Comandos](/commands) e
 ![A paleta de comandos sobre um arquivo Java com fold digitado: View: Fold, Fold All, Toggle Fold e Fold Level 1 a 5, cada um com seu atalho, a descrição da linha destacada embaixo e uma linha de dica com as teclas](/screenshots/docs/command-palette.png "Digite algumas letras na paleta e os comandos correspondentes aparecem com suas teclas.")
 
 Se você ainda não sabe *qual* seletor contém o comando, o arquivo ou o símbolo
-que você quer, execute **Procurar em todo o lado** e digite o nome. Veja
+que você quer, execute **Pesquisar em todos os lugares** e digite o nome. Veja
 [Navegação e pesquisa](/docs/navigation#search-everywhere).
 
-Se você prefere explorar a lembrar, também há uma **barra de menus** (Ficheiro /
-Editar / Procurar / Ver / Navegar / Código / Executar / Git / Ferramentas /
+Se você prefere explorar a lembrar, também há uma **barra de menus** (Arquivo /
+Editar / Procurar / Exibir / Navegar / Código / Executar / Git / Ferramentas /
 Janela / Ajuda) construída sobre os mesmos comandos, com cada item mostrando seu
 atalho atual. O menu **Ajuda** leva à documentação da versão que você está
 usando e tem **Atalhos de teclado** (as teclas de todos os comandos,
@@ -374,7 +374,7 @@ menus é a do sistema, e ali a linha fica apenas desativada.)
   cinco fontes incluídas estão nos seletores. Veja
   [Temas e fontes](/docs/themes-fonts).
 - **Mapa de teclas**: troque de mapa de teclas na hora em
-  **Configurações → Atalhos de teclado**, ou reatribua comandos individuais. Veja
+  **Configurações → Mapas de teclas**, ou reatribua comandos individuais. Veja
   [Mapas de teclas e atalhos](/docs/keymaps).
 - **Projetos**: ativados por padrão. *Projeto: Abrir pasta…* (`C-x C-p` no mapa
   de teclas Emacs) abre uma pasta como espaço de trabalho, cada uma em sua
@@ -389,7 +389,7 @@ acessam a rede. Ative os que quiser nas Configurações:
 - **[Plugins](/docs/plugins)**.
 - **[Assistência de IA](/docs/ai)** e o **[Servidor MCP](/docs/mcp)**.
 - **[Sincronização de configurações](/docs/settings-sync)**, para compartilhar
-  trechos, abreviações, modelos, seu dicionário e os atalhos que você alterou
+  trechos, abreviaturas, modelos, seu dicionário e os atalhos que você alterou
   entre computadores (o mapa de teclas que você usa não é sincronizado).
 
 **Ligados, mas adormecidos até que sua ferramenta esteja instalada** é o grupo

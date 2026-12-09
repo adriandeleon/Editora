@@ -163,7 +163,7 @@ configuração do editor.
 - **Problemas.** Enquanto um servidor de linguagem está em execução para o
   arquivo, um cartão sublinha os erros e avisos como faz o editor, e a sua linha
   de status os conta; um cartão de declaração mostra só os da sua declaração.
-  Pouse o mouse sobre o texto para ver os problemas ali e, sobre um nome, a
+  Passe o mouse sobre o texto para ver os problemas ali e, sobre um nome, a
   documentação dele.
 - **Movimentação.** As teclas do seu mapa de teclas movem o cursor do cartão,
   nunca o do editor. Ir para a linha (`nav.goToLine`) abre uma pequena barra sob
@@ -213,7 +213,7 @@ em um `pom.xml`, fica acinzentada, e a dica dela diz por quê.
 ## Seguir o código
 
 A navegação de código do editor funciona dentro dos cartões do mapa e responde
-com cartões ao lado deles, sem sair do mapa: Ir para a definição (e Espreitar
+com cartões ao lado deles, sem sair do mapa: Ir para a definição (e Espiar
 definição), Ir para a declaração, Ir para a definição do tipo, Ir para a
 implementação, Ir para o supermétodo, Localizar utilizações, Hierarquia de
 chamadas e Hierarquia de tipos.
@@ -278,7 +278,7 @@ servidor de linguagem, com o número de pontos de chamada na sua aresta.
   por uma aresta que diz como: *chama*, *referência* ou *por nome*. Cada um abre
   na chamada ou no uso, com o nome selecionado.
 - Até seis abrem (dois a menos que ⋯ → **Máximo de cartões abertos**), o código mais próximo da declaração primeiro e os testes por último, e um
-  chip **+N mais** no cartão guarda o resto. Quando os cartões fixados não
+  chip **+N mais** no cartão reúne o resto. Quando os cartões fixados não
   deixam espaço, os lugares que sobram também vão para o chip, e a linha de
   status avisa isso.
 - Fechar o cartão de onde você perguntou fecha os cartões que ele abriu, exceto
@@ -304,7 +304,7 @@ Mostrar todos os lugares* (`projectMap.allPlaces`) abre a lista pelo teclado.
   Git**, o [log do Git](/docs/git#git-log) dessa pasta.
 - **Localizar na pasta…**, no menu de uma pasta, pesquisa o texto da pasta no
   mapa (veja [Pesquisar no mapa](/docs/project-map#searching-the-map)); na árvore
-  do projeto, abre [Localizar nos arquivos](/docs/navigation#find-in-files) nessa
+  do projeto, abre [Localizar em arquivos](/docs/navigation#find-in-files) nessa
   pasta.
 
 ## Hierarquias e o Grafo de símbolos

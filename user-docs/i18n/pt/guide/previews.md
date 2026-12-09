@@ -7,7 +7,7 @@ source: 67fdd1b02919
 Muitos tipos de arquivo ganham a mesma visualização de 3 modos (Editor /
 Dividido / Visualização) que o Markdown, transformando dados e configurações
 brutos em algo legível. Todas vêm **ativadas por padrão**, e cada tipo de
-visualização tem sua própria opção no cartão **Pré-visualizações de ficheiros**
+visualização tem sua própria opção no cartão **Pré-visualizações de arquivos**
 de **Configurações → Editor**.
 
 Qualquer que seja o arquivo, os mesmos dois comandos alternam a exibição: **`view.togglePreview`**
@@ -89,7 +89,7 @@ Qualquer arquivo chamado `pom.xml` ou `*.pom` se qualifica, além de qualquer
 coisa que pareça um pom, então um `pom-template.xml` ou um `effective-pom.xml` ganha a mesma exibição.
 **`pom.toggleView`**, ou **Mostrar como árvore XML** no menu do botão direito
 da visualização, alterna para a renderização XML padrão e volta. Configurações
-→ Editor → Pré-visualizações de ficheiros desativa o resumo por completo.
+→ Editor → Pré-visualizações de arquivos desativa o resumo por completo.
 
 Os poms também têm um [submenu Maven](/docs/maven#the-maven-submenu) no menu
 do botão direito.
@@ -166,7 +166,7 @@ PDF como um arquivo Markdown.
 Um notebook no nbformat 3 ou anterior, ou um que não seja JSON válido, mostra
 por que não pode ser lido. Desative a visualização com **Pré-visualização de
 notebooks Jupyter (células e saídas)** no cartão **Pré-visualizações de
-ficheiros**; o notebook passa então a ter a árvore JSON.
+arquivos**; o notebook passa então a ter a árvore JSON.
 
 ## Visualizadores
 

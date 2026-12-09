@@ -18,7 +18,7 @@ isto seja verdade:
 2. O `gh` está no seu `PATH` (ou a localização dele está definida em **Comando / caminho do gh** nessa
    página das Configurações, ou com **GitHub: Definir o comando gh…**, `github.setCommand`;
    um caminho com espaços funciona). Quando nada é executado no caminho que você definiu, a
-   linha **Detetado** da página diz **Nenhum gh em** esse caminho.
+   linha **Detectado** da página diz **Nenhum gh em** esse caminho.
 3. O `gh` está autenticado (`gh auth status`).
 4. Um dos remotos do repositório aponta para um host do GitHub.
 5. O repositório tem um pull request, uma issue ou uma execução de workflow abertos.
@@ -168,7 +168,7 @@ GitHub. A linha de resumo da aba de revisão conta as conversas abertas e as res
 
 Para comentar em linhas, ponha o cursor nelas (ou selecione um intervalo) em qualquer um dos lados
 e execute **Adicionar comentário de revisão** (`review.addComment`), ou clique em **Comentar aqui**
-no cartão de uma linha. O comentário é um **rascunho**: fica guardado na aba de revisão, não é
+no cartão de uma linha. O comentário é um **rascunho**: fica salvo na aba de revisão, não é
 enviado. Um bloco `suggestion` dentro dele vira uma alteração sugerida do GitHub. Os rascunhos são
 marcados como as conversas, e o cartão deles permite editá-los ou excluí-los. **Enviar
 revisão…** envia todos com a revisão, como comentários de linha dela, para o commit
@@ -227,12 +227,12 @@ O formulário parte do que o ramo contém:
 - Se o repositório tiver um **modelo de pull request**, o modelo vira a
   descrição em vez disso.
 - **Do ramo** mostra o ramo de onde o pull request vem.
-- **Branch base** é um seletor que lista os ramos do remoto, com o
+- **Ramo base** é um seletor que lista os ramos do remoto, com o
   ramo padrão do repositório selecionado. Você também pode digitar o nome de um ramo; deixá-lo
   em branco usa o ramo padrão.
 - **Revisores**, **Responsaveis** e **Etiquetas** aceitam valores separados por vírgulas, e
   **Criar como rascunho** abre o pull request como rascunho.
-- Quando o ramo não tem upstream, ou está à frente dele, uma caixa de seleção **Enviar primeiro o branch …
+- Quando o ramo não tem upstream, ou está à frente dele, uma caixa de seleção **Enviar primeiro o ramo …
   para origin** é oferecida, já marcada, para que o pull request
   inclua os seus commits mais recentes.
 
@@ -290,7 +290,7 @@ As execuções não têm nenhum dos dois controles, e as notificações têm só
 busca de novo a lista mostrada.
 
 Uma lista mostra os primeiros 50 pull requests, issues ou notificações, ou as primeiras 30 execuções. Quando
-há mais, a última linha diz *A mostrar os primeiros N — carregar mais*; ativá-la
+há mais, a última linha diz *Mostrando os primeiros N — carregar mais*; ativá-la
 busca o próximo lote.
 
 ### Filtro e teclas
@@ -438,7 +438,7 @@ vêm primeiro, depois as pendentes. Cada linha mostra o estado da verificação,
 o workflow dela, com:
 
 - **Abrir**, que abre essa verificação no GitHub.
-- **Ver registo da falha**, em um job do GitHub Actions com falha, que carrega o log na
+- **Ver registro da falha**, em um job do GitHub Actions com falha, que carrega o log na
   aba **CI** como descrito em [Ler uma execução de CI com
   falha](#reading-a-failed-ci-run). Uma verificação informada por um serviço externo não tem
   log que o `gh` possa buscar, então oferece só o link.

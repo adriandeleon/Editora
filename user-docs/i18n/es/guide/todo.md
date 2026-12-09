@@ -31,7 +31,7 @@ Configura los patrones en **Ajustes → TODO → Resaltado de TODO**. Cada fila 
 una casilla de activación, un nombre, una expresión regular, un selector de color, **Aa** (distinguir mayúsculas) y un
 botón para quitarla. Se incluyen seis de forma predeterminada, cada uno con su propio color: **TODO**,
 **FIXME**, **HACK**, **NOTE**, **XXX** y **DONE**. Añade uno rápido desde la
-paleta con **TODO: añadir patrón…** (`todo.addPattern`).
+paleta con **TODO: Añadir patrón…** (`todo.addPattern`).
 
 - **Añadir patrón** añade una fila vacía con el cursor en su nombre. Escribe un nombre
   como `BUG` y la expresión regular se rellena como `\bBUG\b`, el nombre como palabra completa.
@@ -80,4 +80,4 @@ El resaltado se ejecuta fuera del hilo de la interfaz y con retardo, y el examen
 perezoso (solo cuando la ventana de herramientas está abierta o se actualiza), así que sigue siendo barato.
 Sin proyecto, `tool.todo` y `todo.refresh` en una pestaña sin TODO lo indican
 en la barra de estado en lugar de abrir una ventana vacía. Usa
-*Ver: alternar resaltado de TODO* para desactivarlo.
+*Ver: Alternar resaltado de TODO* para desactivarlo.

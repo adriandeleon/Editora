@@ -41,7 +41,7 @@ selectores anuncian su fila seleccionada de la misma forma.
 
 La paleta también llega a todos los ajustes. La mayoría de las páginas de ajustes tienen un comando que
 enumera los ajustes de la página con sus valores y cambia el que elijas, como
-**Terminal: Cambiar un ajuste…** o **Depuración: Cambiar un ajuste…**; consulta
+**Terminal: Cambiar un ajuste…** o **Depurar: Cambiar un ajuste…**; consulta
 [La ventana de ajustes](/docs/configuration#the-settings-window).
 
 ![La paleta de comandos sobre un archivo Java con fold escrito: Ver: Plegar, Plegar todo, Alternar plegado y Plegar nivel 1 a 5, cada uno con su combinación, la descripción de la fila resaltada debajo y una línea de ayuda que nombra las teclas](/screenshots/docs/command-palette.png "La paleta después de escribir fold: cada comando que coincide, su tecla y lo que hace el resaltado.")
@@ -241,7 +241,7 @@ abiertos, enumerados en el orden de las pestañas con la pestaña actual presele
 las flechas recorren la lista, soltar Ctrl o pulsar Enter cambia de pestaña,
 y `C-g` o Esc cancela. La combinación es la del mapa de teclado Emacs; los demás mapas de teclado
 dejan el comando sin asignar, así que ejecútalo desde la paleta o asígnale una tecla en
-Ajustes → Atajos de teclado.
+Ajustes → Mapas de teclado.
 
 **Búfer: Siguiente** (`buffer.next`) y **Búfer: Anterior** (`buffer.previous`)
 pasan a la pestaña siguiente o anterior a la seleccionada, volviendo al principio en los extremos.
@@ -253,10 +253,10 @@ Ambos están en el menú **Ventana** y no tienen tecla hasta que les asignes una
 escribes (de forma incremental), resalta todas las coincidencias y muestra un recuento «{n} de {total}».
 Repetir `C-s` / `C-r` pasa a la coincidencia siguiente o anterior, y lo mismo hacen
 Enter y Shift+Enter en el campo de búsqueda; `C-g` cierra la barra. Los interruptores de mayúsculas, regex y palabra completa están en la barra, junto con
-**`AB`** (conservar mayúsculas y minúsculas) y **`Sel`** (buscar en la selección); un botón de borrar (`✕`)
+**`AB`** (conservar mayúsculas) y **`Sel`** (buscar en la selección); un botón de borrar (`✕`)
 vacía un campo con un clic.
 
-**Conservar mayúsculas y minúsculas** adapta cada sustitución al uso de mayúsculas del texto que reemplaza, así que
+**Conservar mayúsculas** adapta cada sustitución al uso de mayúsculas del texto que reemplaza, así que
 reemplazar `foo` por `bar` reescribe `FOO` como `BAR` y `Foo` como `Bar` en lugar de
 pasarlo todo a minúsculas. `snake_case` y `kebab-case` se adaptan por
 segmento. **Buscar en la selección** se activa automáticamente cuando abres la barra
@@ -280,8 +280,8 @@ reemplazo con confirmación, y el reemplazo propio de la barra de búsqueda sigu
 barra y en la paleta.
 
 Los interruptores de la barra de búsqueda también son comandos, así que una tecla propia puede alternarlos:
-**Buscar: activar o desactivar Coincidir mayúsculas y minúsculas**, **Buscar: activar o desactivar Expresión regular**, **Buscar: activar o desactivar
-Palabra completa**, **Buscar: activar o desactivar Conservar mayúsculas** y **Buscar: activar o desactivar En la selección**.
+**Buscar: Alternar Coincidir mayúsculas y minúsculas**, **Buscar: Alternar Expresión regular**, **Buscar: Alternar
+Palabra completa**, **Buscar: Alternar Conservar mayúsculas** y **Buscar: Alternar En la selección**.
 **Editar: Vaciar el campo de búsqueda** (`edit.clearSearchField`) vacía el campo de búsqueda o de
 filtro en el que está el teclado, como hace su `✕`.
 
@@ -301,7 +301,7 @@ o ejecuta el comando propio de la consola desde la paleta:
 | Resultados de pruebas | `test.findInOutput` |
 | Registro de la aplicación | `debugLog.find` |
 
-Ninguno tiene una tecla predeterminada; asígnales una en Ajustes → Atajos de teclado. Cada uno
+Ninguno tiene una tecla predeterminada; asígnales una en Ajustes → Mapas de teclado. Cada uno
 muestra su panel y abre la barra. La barra busca a medida que escribes, empezando desde
 donde estaba el cursor al abrirse, resalta todas las coincidencias y muestra un recuento.
 Enter va a la coincidencia siguiente y Shift+Enter a la anterior, volviendo al principio,
@@ -312,7 +312,7 @@ terminal también, pulsar Buscar mientras su barra está abierta va a la coincid
 
 ## Occur
 
-**Edición: Ocurrencias…** (`edit.occur`; `M-s o` en el mapa de teclado Emacs) es **Buscar ▸ Listar
+**Editar: Ocurrencias…** (`edit.occur`; `M-s o` en el mapa de teclado Emacs) es **Buscar ▸ Listar
 líneas coincidentes…** en la barra de menús. Enumera cada línea del búfer actual que coincide con una
 expresión regular en un selector de teclado, y elegir una salta a ella. Es la
 contrapartida limitada al búfer de Buscar en archivos, y el filtro propio del selector acota
@@ -329,8 +329,8 @@ agrupan por archivo; Enter o doble clic salta a una coincidencia. Mayúsculas, r
 palabra completa también se aplican aquí. El menú contextual de una coincidencia (o la tecla Menu, o
 Shift+F10) tiene **Abrir** y **Copiar**, y la tecla Copiar de tu mapa de teclado copia la
 línea de la coincidencia seleccionada, o la ruta del encabezado de un archivo. Como comandos son
-**Buscar en archivos: abrir coincidencia** (`searchResults.openSelected`) y
-**Buscar en archivos: copiar línea** (`searchResults.copySelected`).
+**Buscar en archivos: Abrir coincidencia** (`searchResults.openSelected`) y
+**Buscar en archivos: Copiar línea** (`searchResults.copySelected`).
 
 ![La ventana de herramientas Buscar en archivos junto a un archivo Java: la consulta discountFor, los interruptores de mayúsculas, regex y palabra completa, los campos de reemplazo, inclusión y exclusión, y luego 4 coincidencias en 4 archivos agrupadas bajo Pricing.java, Shelf.java, ShelfTest.java y README.md](/screenshots/docs/find-in-files.png "Buscar en archivos: coincidencias agrupadas por archivo, con una insignia de ripgrep cuando hizo la búsqueda.")
 
@@ -394,7 +394,7 @@ en él:
 todo lo anidado dentro de ella, y desplegar recursivamente muestra todo el subárbol.
 Los tres comandos **Ir al pliegue …** mueven el cursor a la cabecera de un pliegue, mostrándola
 antes si está oculta. Ninguno tiene una tecla predeterminada; asígnalas desde
-Ajustes → Atajos de teclado.
+Ajustes → Mapas de teclado.
 
 ### Pliegues propios
 
@@ -475,5 +475,5 @@ y ambos están en el menú **Ventana**:
 ## Cerrar ventanas de herramientas
 
 `M-g` cierra una ventana de herramientas con el foco (cualquiera de ellas) y devuelve el foco al
-editor. *Vista: cerrar ventana de herramientas actual* (`view.closeFocusedToolWindow`,
+editor. *Ver: Cerrar ventana de herramientas actual* (`view.closeFocusedToolWindow`,
 `C-x 0`) hace lo mismo como un comando normal.
