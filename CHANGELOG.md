@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A click on a terminal gives it the keyboard.** The terminal's tab bar took the focus back from every press inside
+  it, so after a click the cursor stayed hollow and what you typed went nowhere. Only the keyboard (the Terminal toggle,
+  or cycling the regions) focused it.
 - **Packaged builds format dates and numbers in your language.** The runtime image left out the JDK's locale data,
   so every language showed dates as "2026 Dec 8". It now carries the data for each interface language (about 1 MB).
 - **Go to File keeps its `#` when you type at once.** On the first Go to File in a window, the search field selected
