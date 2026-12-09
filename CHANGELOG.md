@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own chord, and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you,
   finishes or fails: each off, only when you are not looking at that session (the default), or always
   ([docs/ade-sessions.md](docs/ade-sessions.md#attention)).
+  While any ADE session or IDE agent works, Editora keeps the machine from going to sleep (a logind inhibitor lock on
+  Linux, a power assertion on macOS, `SetThreadExecutionState` on Windows), and lets it sleep again when the last one
+  stops; the display may still turn off ([docs/ade-sessions.md](docs/ade-sessions.md#keeping-the-machine-awake)).
   The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
   **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
   **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by

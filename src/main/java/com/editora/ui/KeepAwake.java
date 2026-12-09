@@ -3,14 +3,17 @@ package com.editora.ui;
 import java.util.HashSet;
 import java.util.Set;
 
+import com.editora.power.SleepInhibitor;
+
 /**
  * Keeps the machine awake while any agent session works (docs/ade-plan.md, UX item 14). Every place that runs a turn
  * says so here; the {@link #inhibitor} is asked to hold the machine awake when the first turn starts and to let it go
  * when the last one ends.
  *
- * <p>Editora has no way yet to ask the OS for that, so the inhibitor does nothing: docs/ade-sessions.md ("Keeping the
- * machine awake") says what each platform needs (an {@code org.freedesktop.login1} inhibitor lock on Linux,
- * {@code IOPMAssertionCreateWithName} on macOS, {@code SetThreadExecutionState} on Windows). FX thread.
+ * <p>The inhibitor is the OS's ({@link SleepInhibitor#forCurrentOs}): a logind inhibitor lock on Linux, an IOKit
+ * power assertion on macOS, {@code SetThreadExecutionState} on Windows (docs/ade-sessions.md, "Keeping the machine
+ * awake"). It returns at once and never throws: the OS call runs on its own thread, and a failed one holds nothing.
+ * FX thread.
  */
 final class KeepAwake {
 
@@ -22,8 +25,8 @@ final class KeepAwake {
         void hold(boolean awake);
     }
 
-    /** The platform's inhibitor; none yet (see the class comment). A test swaps it to see the calls. */
-    static Inhibitor inhibitor = awake -> {};
+    /** The platform's inhibitor (see the class comment). A test swaps it to see the calls. */
+    static Inhibitor inhibitor = SleepInhibitor.forCurrentOs()::hold;
 
     private static final Set<Object> WORKING = new HashSet<>();
     private static boolean held;
