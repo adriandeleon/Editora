@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -13,6 +14,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
+import com.editora.git.GitService;
 import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,16 +47,27 @@ class SettingsGitPageFxTest {
             FxTestSupport.runOnFx(() -> w.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             TextField path = SettingsRig.control(w, "gitPathField");
             Label status = SettingsRig.control(w, "gitStatusLabel");
-            FxTestSupport.runOnFx(() -> {
-                path.setText("/nonexistent/editora-test/git");
-                path.fireEvent(new ActionEvent());
-            });
-            String expected = tr("settings.git.notFoundAt", "/nonexistent/editora-test/git");
-            Await.until(() -> expected.equals(onFx(status::getText)), "the status " + expected);
-            assertEquals(expected, FxTestSupport.callOnFx(status::getText));
-            CheckBox git = SettingsRig.control(w, "gitCheck");
-            assertFalse(git.isDisabled(), "the switch can still be turned off");
-            FxTestSupport.runOnFx(() -> path.setText("")); // leave the fixture's real git alone
+            try {
+                FxTestSupport.runOnFx(() -> {
+                    path.setText("/nonexistent/editora-test/git");
+                    path.fireEvent(new ActionEvent());
+                });
+                String expected = tr("settings.git.notFoundAt", "/nonexistent/editora-test/git");
+                Await.until(() -> expected.equals(onFx(status::getText)), "the status " + expected);
+                assertEquals(expected, FxTestSupport.callOnFx(status::getText));
+                CheckBox git = SettingsRig.control(w, "gitCheck");
+                assertFalse(git.isDisabled(), "the switch can still be turned off");
+            } finally {
+                // Committed, not only typed: the git command is app-wide (GitService.GIT_CMD), and a bad one left
+                // behind made every later git test in this JVM fail (AdePrServicesFxTest, 2026-12-09).
+                FxTestSupport.runOnFx(() -> {
+                    path.setText("");
+                    path.fireEvent(new ActionEvent());
+                });
+            }
+            assertTrue(
+                    GitService.runBackground(Path.of("."), false, "--version").ok(),
+                    "the real git is back for the tests that run after this one");
         }
     }
 
