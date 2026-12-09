@@ -243,7 +243,7 @@ session would write its log twice and show two different transcripts (ADE review
 | `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 (⌘⌥1 … 8, Emacs `C-M-1` … `8`) |
 | `agent.permission.allow`, `.allowAlways`, `.reject` | Ctrl+Alt+Y, Ctrl+Alt+Shift+Y, Ctrl+Alt+X (the IDE's too) |
 | `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
-| `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`), and Emacs `C-h b` |
+| `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`); no `C-h b`, since the pickers keep `C-h` for their docs key |
 | `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
 
 The chords are the tables in [ade-ui-design.md](ade-ui-design.md) ("Keyboard"), in all nine keymaps. Two rows of

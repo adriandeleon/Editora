@@ -425,7 +425,7 @@ Sublime Text keymaps match CUA except where noted.
 | Previous / next chat | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
 | Next / previous region | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
 | Command palette | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
-| Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `C-h b` |
+| Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
 | Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
 | First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
 | Diff, Plan, Tasks, Terminal, Files, Run / Test, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |

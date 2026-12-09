@@ -288,6 +288,5 @@
   "C-6": "ade.goToSession6",
   "C-7": "ade.goToSession7",
   "C-8": "ade.goToSession8",
-  "C-9": "ade.goToSession9",
-  "C-h b": "help.keyboardShortcuts"
+  "C-9": "ade.goToSession9"
 }

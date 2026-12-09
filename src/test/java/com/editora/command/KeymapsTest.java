@@ -583,7 +583,11 @@ class KeymapsTest {
         assertEquals("tool.project", ideaMac.get("Cmd-1"));
         assertEquals("ade.goToSession1", ideaMac.get("C-1"));
         Map<String, String> emacs = load("/com/editora/keymaps/emacs.json");
-        assertEquals("help.keyboardShortcuts", emacs.get("C-h b"), "describe-bindings");
+        assertEquals("edit.toggleComment", emacs.get("M-;"), "M-; lists the keys in the ADE (AdeController)");
+        // C-h stays free in Emacs: the pickers' own "docs" key (PickerKeys.freeChord) falls back to F1 otherwise.
+        assertTrue(
+                emacs.keySet().stream().noneMatch(chord -> chord.equals("C-h") || chord.startsWith("C-h ")),
+                "no Emacs binding takes C-h");
         assertEquals("ade.nextWaiting", emacs.get("C-M-w"));
     }
 }
