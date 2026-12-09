@@ -33,6 +33,7 @@ import jdk.jfr.Configuration;
 import jdk.jfr.Recording;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -189,6 +190,11 @@ class PerfBudgetFxTest {
             FxTestSupport.runOnFx(() -> fireRaw(b.getFocusedArea(), ch));
         }
         settle(3000);
+        // Measured before the JIT has compiled what the keys run, the allocation is the compiler's backlog, not the
+        // editor's: interpreted or C1 code has no escape analysis. C1 alone measured 3.3 MB a key for these 2.0, and
+        // a full test run on a loaded 24-core machine 9.6 MB, with the headless pixel copy (pixelCopyKbPerFrame)
+        // still uncompiled at 38 MB a frame after 500 keys: C2's queue, starved of CPU, had not reached them.
+        boolean jitCaughtUp = awaitJitCaughtUp(b, label);
 
         int keys = 200;
         AtomicInteger pulses = pulseCounter();
@@ -228,7 +234,68 @@ class PerfBudgetFxTest {
                         + " an unmanaged layout root, as SteadyLabelBox does for Ln/Col: fix that, do not raise this)",
                 rootLayoutsPerKey,
                 TYPING_ROOT_LAYOUTS_PER_KEY);
+        Assumptions.assumeTrue(
+                jitCaughtUp,
+                "the JIT never caught up with the typing (see the " + label + ".jit line): the FX thread's allocation"
+                        + " measured " + allocKbPerKey + " KB a key, the compiler's backlog rather than the editor's");
         assertWithin("KB the FX thread allocates per keystroke", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
+    }
+
+    /** How long {@link #awaitJitCaughtUp} types more warm-up keys for, at most. */
+    private static final long JIT_WAIT_NANOS = 120_000_000_000L;
+
+    /**
+     * KB a frame's headless pixel copy allocates at most once C2 has compiled it: measured 0, and up to 56 just after
+     * it was compiled; uncompiled, 38,000.
+     */
+    private static final double COMPILED_PIXEL_COPY_KB_PER_FRAME = 1024;
+
+    /** Checks in a row with nothing queued after which C2 is taken to have compiled what the typing runs. */
+    private static final int JIT_EMPTY_CHECKS = 5;
+
+    /**
+     * Types more warm-up keys, 30 at a time and taken out again so the measured line stays as it was, until the JIT
+     * has caught up with them: nothing waits in its compile queues ({@link JitState}), and the headless pixel copy,
+     * the hottest loop on the FX thread, is compiled. Usually at once. The pixel copy alone may stay slow with the
+     * queues empty: in a JVM that ran other classes first (a full {@code ./mvnw test}), another byte order seen by
+     * {@code asIntBuffer} keeps C2 from removing its allocation (docs/performance.md), and that cost is taken out of the
+     * measurement, so {@link #JIT_EMPTY_CHECKS} empty checks in a row end the wait too. True when the JIT caught up;
+     * false when this JVM never compiles with C2 (C1 only, a full code cache) or the queues did not drain in time.
+     */
+    private boolean awaitJitCaughtUp(EditorBuffer b, String label) throws Exception {
+        long start = System.nanoTime();
+        int rounds = 0;
+        int empty = 0;
+        while (true) {
+            JitState jit = JitState.now();
+            double copy = pixelCopyKbPerFrame();
+            empty = jit.caughtUp() ? empty + 1 : 0;
+            if (rounds == 0) {
+                System.out.printf("PERF-BUDGET %s.jit_first %s pixel_copy_kb_per_frame=%.1f%n", label, jit, copy);
+            }
+            boolean compiled = jit.caughtUp() && copy <= COMPILED_PIXEL_COPY_KB_PER_FRAME;
+            // Without C2 (-XX:TieredStopAtLevel=1) nothing will change: no use waiting.
+            if (compiled
+                    || empty >= JIT_EMPTY_CHECKS
+                    || !jit.optimizing()
+                    || System.nanoTime() - start > JIT_WAIT_NANOS) {
+                report(label + ".jit_wait_rounds", rounds, Double.NaN);
+                System.out.printf("PERF-BUDGET %s.jit %s pixel_copy_kb_per_frame=%.1f%n", label, jit, copy);
+                return jit.caughtUp();
+            }
+            int round = 30;
+            for (int i = 0; i < round; i++) {
+                char ch = (i % 9 == 8) ? ' ' : (char) ('a' + (i % 26));
+                FxTestSupport.runOnFx(() -> fireRaw(b.getFocusedArea(), ch));
+                OnFx.pulses(1);
+            }
+            FxTestSupport.runOnFx(() -> {
+                CodeArea a = b.getFocusedArea();
+                a.deleteText(a.getCaretPosition() - round, a.getCaretPosition());
+            });
+            settle(500);
+            rounds++;
+        }
     }
 
     // ---------------------------------------------------------------- idle

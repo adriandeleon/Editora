@@ -39,6 +39,9 @@ class FindInFilesFocusFxTest {
 
             // A node has the focus only while its window does, and on macOS the window gets it a moment later.
             awaitFx("the window focused", () -> c.stage.isFocused(), c);
+            // openAndNavigate puts the cursor in the file once its text has loaded, off the FX thread. On a loaded
+            // machine that landed after the second press below and took the cursor back out of the query field.
+            awaitFx("the file opened and navigated", () -> navigated(c), c);
 
             FxTestSupport.runOnFxUnchecked(toEditor);
             FxTestSupport.runOnFxUnchecked(press);
@@ -56,6 +59,15 @@ class FindInFilesFocusFxTest {
                     () -> search.panel().getScene() == null || !search.panel().isVisible(),
                     c);
         }
+    }
+
+    /**
+     * Whether the opened file's text has landed. Its queued navigation, which focuses the editor, runs in the same FX
+     * turn that takes the buffer off the loading list ({@code WindowFileOpens.clearLoading}), so it has run too.
+     */
+    static boolean navigated(MainController c) {
+        var b = c.activeBuffer();
+        return b != null && !b.isLoading() && !c.fileWorkflows.loadingBuffers.contains(b);
     }
 
     /** Waits up to 10 s for {@code condition} (read on the FX thread); a failure names the window's focus. */
