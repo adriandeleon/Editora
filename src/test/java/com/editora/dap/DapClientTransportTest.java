@@ -1,6 +1,9 @@
 package com.editora.dap;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -9,10 +12,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
@@ -21,6 +27,7 @@ import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +54,50 @@ class DapClientTransportTest {
         @Override
         public void onError(String message) {}
     };
+
+    /**
+     * A session disposed while {@link DapClient#connectStreams} wires it (the session stopped, the window closed, as
+     * JvmAttachFxTest's teardown can): the shut-down executor refuses the transport's watcher. That is a cancellation,
+     * as a dispose before the wiring is, not a "Failed to wire" warning with a RejectedExecutionException's stack.
+     */
+    @Test
+    void aSessionDisposedWhileItsStreamsAreWiredIsCancelledWithoutAWarning() throws Exception {
+        DapClient client = new DapClient(NO_HOST);
+        PipedOutputStream adapterSide = new PipedOutputStream();
+        PipedInputStream fromAdapter = new PipedInputStream(adapterSide);
+        AtomicBoolean closed = new AtomicBoolean();
+        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
+        Logger log = Logger.getLogger(DapClient.class.getName());
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord r) {
+                if (r.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(r);
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        log.addHandler(capture);
+        try {
+            client.setBeforeWatchForTest(client::dispose);
+            CompletableFuture<?> connected =
+                    client.connectStreams(fromAdapter, OutputStream.nullOutputStream(), () -> closed.set(true), "test");
+            // A cancellation, as a dispose before the wiring gives (get throws it as it is, not wrapped).
+            assertThrows(
+                    CancellationException.class, () -> connected.get(10, TimeUnit.SECONDS), "cancelled, not failed");
+            assertEquals(List.of(), warnings.stream().map(LogRecord::getMessage).toList());
+            assertTrue(closed.get(), "the transport is closed with the session");
+        } finally {
+            log.removeHandler(capture);
+            client.dispose();
+            adapterSide.close();
+        }
+    }
 
     /**
      * An adapter that accepted the connection and then reads nothing — paused in its own debugger, or

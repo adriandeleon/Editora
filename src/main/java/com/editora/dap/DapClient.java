@@ -1244,7 +1244,12 @@ public final class DapClient implements IDebugProtocolClient {
                     this, quietOnClose(fromAdapter), orderedWriter(toAdapter), executor, c -> c);
             server = launcher.getRemoteProxy();
             endpoint = launcher.getRemoteEndpoint();
-            watchTransport(launcher.startListening());
+            Future<Void> listening = launcher.startListening();
+            Runnable hook = beforeWatchForTest;
+            if (hook != null) {
+                hook.run(); // tests: a dispose that lands between the listener and its watcher
+            }
+            watchTransport(listening);
             return timed(server.initialize(initArgs(adapterId, false, runsDebuggee)))
                     .thenApply(c -> {
                         this.capabilities = c;
@@ -1481,6 +1486,14 @@ public final class DapClient implements IDebugProtocolClient {
     /** Treats this session's adapter as remote (tests: the fake adapter listens on loopback). */
     void setRemoteTransportForTest(boolean remote) {
         this.remoteTransport = remote;
+    }
+
+    /** Run by {@link #connectStreams} after the listener starts, before its watcher is queued; tests only. */
+    private volatile @Nullable Runnable beforeWatchForTest;
+
+    /** Makes {@link #connectStreams} run {@code hook} between starting the listener and watching it (tests). */
+    void setBeforeWatchForTest(@Nullable Runnable hook) {
+        this.beforeWatchForTest = hook;
     }
 
     /** Requests that ran out of {@link #requestWait} since the adapter last answered one. */
