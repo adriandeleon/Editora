@@ -2099,6 +2099,52 @@ public class WindowManager {
         }
     }
 
+    /**
+     * Shows the IDE window on {@code folder} as {@link #showIde} does (opened when none is) and hands it to
+     * {@code then} once it is on screen: an ADE side pane's "open in the IDE" (docs/ade-side-panes.md). Without
+     * Projects, or with no folder, it is the IDE window used last, else the no-project window. {@code then} is not run
+     * when no window could be built. FX thread.
+     */
+    void inIdeOn(@Nullable Path folder, Consumer<MainController> then) {
+        if (folder != null && shared.getSettings().isProjectSupport()) {
+            Path root = folder.toAbsolutePath().normalize();
+            String name = root.getFileName() == null
+                    ? root.toString()
+                    : root.getFileName().toString();
+            Project p = projects().createOrGet(name, root);
+            shared.saveProjectsQueued();
+            openOrFocus(p, holder -> {
+                if (holder != null) {
+                    then.accept(holder.controller());
+                }
+            });
+            return;
+        }
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last != null) {
+            focus(last.stage());
+            then.accept(last.controller());
+            return;
+        }
+        openOrFocus(null, holder -> {
+            if (holder != null) {
+                then.accept(holder.controller());
+            }
+        });
+    }
+
+    /** Whether an IDE window is open on {@code folder} as its project. FX thread. */
+    boolean ideWindowOn(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        for (Holder holder : windows) {
+            Path root = holder.controller().windowProjectRoot();
+            if (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private @Nullable Holder findHolderOf(MainController controller) {
         for (Holder h : windows) {
             if (h.controller() == controller) {

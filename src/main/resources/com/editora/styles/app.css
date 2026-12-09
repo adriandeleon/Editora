@@ -7880,6 +7880,33 @@
 .ade-center { -fx-background-color: -color-bg-default; }
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
    colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
+/* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */
+.ade-diff-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-diff-list .list-cell { -fx-background-color: transparent; -fx-padding: 2 4 2 4; }
+.ade-diff-list .list-cell:filled:selected .agent-diff { -fx-border-color: -state-accent; }
+.ade-diff-list .list-cell:filled:selected .ade-diff-file { -fx-text-fill: -state-accent; }
+.ade-diff-summary { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-diff-file { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-diff-detail { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-diff-hunk-head { -fx-padding: 2 6 2 6; }
+.ade-diff-hunk-line { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-diff-kept { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; -fx-font-weight: bold; }
+.ade-diff-pane .agent-diff {
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 4;
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 4;
+}
+.ade-diff-pane .agent-diff-line {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 0.85em;
+    -fx-padding: 0 6 0 6;
+    -fx-text-fill: -color-fg-default;
+}
+.ade-diff-pane .agent-diff-line.added { -fx-background-color: -state-green-bg; }
+/* A removed line is not "broken": neutral, as in the diff viewer (ICON-18). */
+.ade-diff-pane .agent-diff-line.removed { -fx-background-color: -color-neutral-subtle; }
+.ade-diff-pane .agent-diff-more { -fx-text-fill: -color-fg-muted; -fx-padding: 2 6 2 6; }
 .ade-plan-list,
 .ade-tasks-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .ade-plan-list .list-cell,
@@ -7906,6 +7933,37 @@
 .ade-tasks-head.ade-tasks-working { -fx-text-fill: -state-accent; }
 .ade-tasks-entries { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-pane-stripe { -fx-padding: 8 0 8 0; }
+/* The folder panes (docs/ade-side-panes.md): Terminal, Files, Run / Test, Problems. Every status is a glyph of its own
+   shape and a word as well as a colour (ACC-05). */
+.ade-folder-pane-where { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-folder-pane-note { -fx-font-size: 0.9em; }
+.ade-run-list,
+.ade-problems-list,
+.ade-files-tree { -fx-background-color: transparent; -fx-background-insets: 0; }
+.ade-run-list .list-cell,
+.ade-problems-list .list-cell { -fx-background-color: transparent; -fx-padding: 3 4 3 4; }
+.ade-run-list .list-cell:filled:selected,
+.ade-problems-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
+.ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
+.ade-run-summary.ade-run-passed { -fx-text-fill: -state-green; }
+.ade-test-glyph,
+.ade-problem-glyph,
+.ade-file-mark { -fx-font-weight: bold; }
+.ade-test-failed .ade-test-glyph,
+.ade-test-error .ade-test-glyph,
+.ade-problem-error .ade-problem-glyph { -fx-text-fill: -state-red; }
+.ade-test-passed .ade-test-glyph { -fx-text-fill: -state-green; }
+.ade-test-running .ade-test-glyph { -fx-text-fill: -state-accent; }
+.ade-test-skipped .ade-test-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-problem-warning .ade-problem-glyph { -fx-text-fill: -state-amber; }
+.ade-problem-where { -fx-font-weight: bold; }
+.ade-file-touched .ade-file-mark,
+.ade-dir-touched .ade-file-mark { -fx-text-fill: -state-accent; }
+.ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-file-viewer,
+.ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 0.9em; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 /* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */

@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.editora.text.LspDiagnostic;
@@ -22,6 +23,27 @@ public final class ProjectDiagnostics {
     private final Map<Path, List<LspDiagnostic>> byFile = new ConcurrentHashMap<>();
     private final AtomicLong version = new AtomicLong();
     private final Map<Path, Long> fileVersions = new ConcurrentHashMap<>();
+    private final List<Runnable> watchers = new CopyOnWriteArrayList<>();
+
+    /**
+     * Has {@code onChange} hear every report (and the clear when the manager closes), on the thread that made it. It
+     * only notes the change: a reader asks {@link #of} or {@link #all} later. Running the returned handle stops it.
+     */
+    public Runnable watch(Runnable onChange) {
+        watchers.add(onChange);
+        return () -> watchers.remove(onChange);
+    }
+
+    /** How many {@link #watch} watchers there are (tests: a hidden pane leaves none). */
+    public int watcherCount() {
+        return watchers.size();
+    }
+
+    private void changed() {
+        for (Runnable watcher : watchers) {
+            watcher.run();
+        }
+    }
 
     /** Records {@code diagnostics} for {@code file}; an empty list clears it. Bumps {@link #version}. */
     public void accept(Path file, List<LspDiagnostic> diagnostics) {
@@ -32,6 +54,7 @@ public final class ProjectDiagnostics {
             byFile.put(key, List.copyOf(diagnostics));
         }
         fileVersions.put(key, version.incrementAndGet());
+        changed();
     }
 
     /** The diagnostics of {@code file}, empty when there are none. */
@@ -84,5 +107,6 @@ public final class ProjectDiagnostics {
         byFile.clear();
         fileVersions.clear();
         version.incrementAndGet();
+        changed();
     }
 }

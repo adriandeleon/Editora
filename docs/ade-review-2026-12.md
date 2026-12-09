@@ -18,7 +18,7 @@ shared language servers, and nulls NullAway was told to ignore.
 | S1 | Medium | `AdeSessions.open` with the agent switched off | yes |
 | M1 | Medium | `AdeSessions` given-up turns | yes |
 | M2 | Medium | `AdeSessions` composer busy for IDE chats | yes |
-| L1–L13 | Low | below | no (L1–L11 and L13 fixed by #2192; L12 dead code removed there) |
+| L1–L13 | Low | below | no (L1–L11 and L13 fixed by #2192; L12 left on purpose) |
 | O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172; O1 by #2180; O5, O6 by #2192) |
 
 ## High
@@ -101,7 +101,7 @@ shared language servers, and nulls NullAway was told to ignore.
 ## Low (not fixed here)
 
 All thirteen were checked again on `feat/ade` after #2182 and all still applied. #2192 fixed each one; every fix
-has a regression test that fails before it. L12 is dead code, so its removal has no test.
+has a regression test that fails before it. L12 is left on purpose.
 
 | Id | Status | Test |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ has a regression test that fails before it. L12 is dead code, so its removal has
 | L9 | Fixed in #2192: `Lease.services()` throws once the lease is released | `ProjectServicesRegistryTest.aReleasedLeaseHandsOutNoServices` |
 | L10 | Fixed in #2192: `dispose` drops the queued agent updates. The queued runnables stay: each checks the session id, and a start's completion must still run | `AgentInboxFxTest.aNewSessionNeverShowsTheOldReplysTailThatWasStillQueued` |
 | L11 | Fixed in #2192: `Busy(false)` is added before the permissions are cancelled | `AgentInboxFxTest.aPermissionCancelledAsTheTurnEndsReportsNoWorkAfterIt` |
-| L12 | Removed in #2192: `others`, `startSession()` and the loop in `shutdown`. Its only caller was `AgentTwoSessionsFxTest`, which now runs its two chats on two coordinators | None: no behaviour changes |
+| L12 | Left on purpose: still no caller in `src/main`, but it is the tests' way to run a second chat on a window's place (`AgentTwoSessionsFxTest`, and since #2189 `AgentChangeSetsPerChatFxTest` and `AdeDiffPaneFxTest`). Its Javadoc says "only tests" | None |
 | L13 | Fixed in #2192: `WindowManager.onWindowClosed` tells the ADE, which drops the chats shown from that window and shows the chat as it now is | `AdeSessionsFxTest.closingTheIdeWindowLetsGoOfTheChatTheAdeShowedFromIt` |
 
 The findings as first written:

@@ -246,7 +246,27 @@ that only its own session drives the panel, the menu and the status bar.
 
 The ADE window runs its chats on sessions of its own, each bound to an `AdeChatPlace` (`AdeSessions`), not on a
 window's coordinator. Each runs its own agent and keeps its own record of what that agent read; it ends when the ADE
-archives, deletes or replaces it, or when the ADE window closes. Test: `AgentTwoSessionsFxTest`.
+archives, deletes or replaces it, or when the ADE window closes. `startSession()` starts another chat on a window's
+place, which no panel shows, ended with the window (`shutdown`); only tests use it now (ADE review 2026-12, L12).
+
+Every chat in a window shares that window's buffers. Project services (ADE M2) take over the window's part. Test:
+`AgentTwoSessionsFxTest`.
+
+### Change sets per chat
+
+Each session owns its turn change sets (`AgentSession.changes()`), and with them its turns, its Keep/Undo state and
+its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-per-chat)):
+
+- The window's AI Agent panel session is built with the window's own `AgentChangeSets` (`Ops.agentChanges`), which
+  MCP edits, terminal turns and the gutter review share. The IDE panel works as before.
+- Every other session (every ADE chat, and `startSession()`) gets change sets of its own. Undoing a turn in one chat
+  leaves another chat's files and turns alone.
+- `AgentSession.beginTurn()` / `endTurn()` record the turn; `endTurn()` adds the turn summary to the session's own
+  transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeSessions.send` for an ADE chat.
+- `AgentSession.putBack(file, expected, text)` puts text back as one undoable edit in an open buffer, or a
+  conditional write with a Local History copy for a closed file. The ADE's turn Undo and Diff pane use it.
+
+Test: `AgentChangeSetsPerChatFxTest`.
 
 ## The session catalog
 

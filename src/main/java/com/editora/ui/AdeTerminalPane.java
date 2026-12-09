@@ -1,0 +1,167 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+import javafx.application.Platform;
+import javafx.scene.AccessibleRole;
+import javafx.scene.control.Label;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.terminal.LinkActions;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE's Terminal pane (docs/ade-side-panes.md): a terminal in the folder the shown chat works in, made of the IDE's
+ * own Terminal tool window content ({@link TerminalPanel}): tabs, find, links, the keyboard rules. One per folder: a
+ * chat's terminal is kept while a live chat works in its folder, so switching chats and back finds the shell as it was;
+ * {@link #retain} ends the others' shells. Open in IDE shows the Terminal tool window of the IDE window on the folder.
+ *
+ * <p>A hidden pane draws nothing: its terminal is out of the scene. Its shell runs on, as a hidden IDE terminal's
+ * does. FX thread.
+ */
+final class AdeTerminalPane extends AdeFolderPane {
+
+    /** Each folder's terminal, by its normalized absolute path. */
+    private final Map<Path, TerminalPanel> terminals = new LinkedHashMap<>();
+
+    private final Label placeholder = new Label();
+    private Region body;
+
+    AdeTerminalPane(AdePaneHost host) {
+        super(host, tr("ade.terminalPane.openTip"));
+        placeholder.getStyleClass().add("ade-placeholder");
+        placeholder.setWrapText(true);
+        placeholder.setFocusTraversable(true);
+        placeholder.setAccessibleRole(AccessibleRole.TEXT);
+        body = placeholder;
+        root.getChildren().add(body);
+        enter();
+    }
+
+    @Override
+    void leave() {
+        show(placeholder); // the terminal leaves the scene and stays for the chat
+    }
+
+    @Override
+    void enter() {
+        Path f = folder;
+        if (f == null) {
+            placeholder.setText(emptyText());
+            show(placeholder);
+            return;
+        }
+        show(terminals.computeIfAbsent(f, this::open));
+    }
+
+    private void show(Region next) {
+        if (body == next) {
+            return;
+        }
+        root.getChildren().remove(body);
+        body = next;
+        VBox.setVgrow(next, Priority.ALWAYS);
+        root.getChildren().add(next);
+    }
+
+    /** A terminal for {@code dir}: its first shell starts as it reaches the scene, without the keyboard. */
+    private TerminalPanel open(Path dir) {
+        TerminalPanel panel = new TerminalPanel(host.shells(), host::confirmClose, () -> dir);
+        panel.getStyleClass().add("ade-terminal");
+        panel.setAccessibleText(tr("ade.terminalPane.name", dir.toString()));
+        panel.apply(host.terminalConfig());
+        panel.usePalette(host.terminalPalette());
+        panel.setTargetLabel(TerminalCoordinator::targetLabel);
+        panel.setShellPaths(TerminalCoordinator::shellPathsFor);
+        panel.setRemotePrograms(TerminalCoordinator::remotePrograms);
+        panel.setOnError(this::showNote);
+        panel.setLinkActions(new LinkActions() {
+            @Override
+            public void openUrl(String url) {
+                host.openUrl(url);
+            }
+
+            @Override
+            public void openFile(Path file, int line, int column) {
+                host.openInIde(dir, file, Math.max(0, line));
+            }
+        });
+        // As the IDE's: a terminal that reaches the scene with no shell starts one, so the pane gives a prompt.
+        panel.sceneProperty().addListener((o, was, scene) -> {
+            if (scene != null && !panel.hasTerminals()) {
+                Platform.runLater(() -> {
+                    if (!panel.hasTerminals() && terminals.get(dir) == panel && panel.getScene() != null) {
+                        panel.newTerminalQuietly();
+                    }
+                });
+            }
+        });
+        return panel;
+    }
+
+    @Override
+    public void retain(Set<Path> folders) {
+        Iterator<Map.Entry<Path, TerminalPanel>> it = terminals.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Path, TerminalPanel> e = it.next();
+            if (!folders.contains(e.getKey()) && !e.getKey().equals(folder)) {
+                it.remove();
+                if (body == e.getValue()) {
+                    show(placeholder);
+                }
+                e.getValue().shutdown(); // no live chat works there any more
+            }
+        }
+    }
+
+    @Override
+    public void dispose() {
+        follow(null, null);
+        for (TerminalPanel panel : terminals.values()) {
+            panel.shutdown();
+        }
+        terminals.clear();
+    }
+
+    @Override
+    public void focus() {
+        Path f = folder;
+        TerminalPanel panel = f == null ? null : terminals.get(f);
+        if (panel != null && body == panel) {
+            panel.focusActive();
+        } else {
+            placeholder.requestFocus();
+        }
+    }
+
+    @Override
+    void openInIde() {
+        Path f = folder;
+        if (f != null) {
+            host.showInIde(f, AdePaneHost.TERMINAL);
+        }
+    }
+
+    /** The terminals kept, by folder (tests). */
+    Map<Path, TerminalPanel> terminals() {
+        return terminals;
+    }
+
+    /** The terminal on screen, or null (tests). */
+    @Nullable
+    TerminalPanel shownTerminal() {
+        return body instanceof TerminalPanel panel ? panel : null;
+    }
+
+    String placeholderText() {
+        return placeholder.getText();
+    }
+}

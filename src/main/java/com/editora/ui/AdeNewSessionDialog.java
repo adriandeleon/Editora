@@ -27,22 +27,59 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The ADE's New session dialog (docs/ade-ui-design.md, screen 5): the project folder the chat works in, the agent it
- * talks to, and an optional first prompt, sent as the chat starts. Enter starts, Esc cancels. The worktree switch,
- * model and approval mode of the design come with milestone M5. FX thread.
+ * The ADE's New session dialog (docs/ade-ui-design.md, screen 5): the project folder the chat works in, whether it
+ * gets a worktree of its own, the agent it talks to, and an optional first prompt, sent as the chat starts. Enter
+ * starts, Esc cancels, Space flips the worktree switch when it has the focus (KBD-18).
+ *
+ * <p>The worktree row ({@link AdeWorktreeChoice}) shows only for a folder in a Git repository, set as the project's
+ * last session chose, on for a project with none (decision 3 of docs/ade-plan.md): the chat then works on a branch
+ * {@code agent/<name>} of its own, cut from the base (docs/ade-worktrees.md). The name comes from the first prompt
+ * unless one is typed; the base is the branch the project has checked out unless one is typed. The model and approval
+ * mode of the design are not here yet. FX thread.
  */
 final class AdeNewSessionDialog {
 
-    /** What the user asked for: {@code folder} null for a chat with no project (it gets a private folder). */
-    record Request(@Nullable Path folder, AcpAgentRegistry.AgentDef agent, String prompt) {}
+    /**
+     * What the user asked for: {@code folder} null for a chat with no project (it gets a private folder);
+     * {@code worktree} whether the chat gets a worktree of its own, on {@code agent/<branchName>} ({@code branchName}
+     * blank: named from the prompt), cut from {@code baseBranch} (blank: the branch the project has checked out).
+     */
+    record Request(
+            @Nullable Path folder,
+            AcpAgentRegistry.AgentDef agent,
+            String prompt,
+            boolean worktree,
+            String branchName,
+            String baseBranch) {
+
+        /** A chat in {@code folder} itself, with no worktree of its own. */
+        Request(@Nullable Path folder, AcpAgentRegistry.AgentDef agent, String prompt) {
+            this(folder, agent, prompt, false, "", "");
+        }
+
+        /** A chat with a worktree (or not) cut from the branch the project has checked out. */
+        Request(
+                @Nullable Path folder,
+                AcpAgentRegistry.AgentDef agent,
+                String prompt,
+                boolean worktree,
+                String branchName) {
+            this(folder, agent, prompt, worktree, branchName, "");
+        }
+    }
 
     private AdeNewSessionDialog() {}
 
     /**
      * Asks, over {@code owner}, for a new chat: {@code folders} are offered (the first is preselected; none means no
-     * project), {@code agent} is preselected. Empty when cancelled.
+     * project), {@code agent} is preselected; {@code remembered} gives the worktree row of a project as its sessions
+     * left it. Empty when cancelled.
      */
-    static Optional<Request> ask(@Nullable Window owner, List<Path> folders, AcpAgentRegistry.AgentDef agent) {
+    static Optional<Request> ask(
+            @Nullable Window owner,
+            List<Path> folders,
+            AcpAgentRegistry.AgentDef agent,
+            java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered) {
         Dialog<Request> dialog = Dialogs.styled(new Dialog<>());
         if (owner != null) {
             dialog.initOwner(owner);
@@ -51,95 +88,125 @@ final class AdeNewSessionDialog {
         dialog.setHeaderText(null);
         ButtonType start = new ButtonType(tr("ade.newSession.start"), ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(start, Dialogs.cancel());
-
-        ComboBox<String> folder = new ComboBox<>();
-        folder.setEditable(true);
-        folder.setPromptText(tr("ade.newSession.noProject"));
-        for (Path p : folders) {
-            folder.getItems().add(p.toString());
-        }
-        if (!folders.isEmpty()) {
-            folder.setValue(folders.get(0).toString());
-            folder.getEditor().setText(folder.getValue()); // what Start reads, before the box is ever drawn
-        }
-        folder.setMaxWidth(Double.MAX_VALUE);
-        folder.setAccessibleText(tr("ade.newSession.project"));
-        Button browse = new Button(tr("ade.newSession.browse"));
-        browse.setOnAction(e -> {
-            DirectoryChooser chooser = new DirectoryChooser();
-            chooser.setTitle(tr("ade.newSession.project"));
-            File picked = chooser.showDialog(dialog.getDialogPane().getScene().getWindow());
-            if (picked != null) {
-                folder.setValue(picked.getAbsolutePath());
-            }
-        });
-        HBox folderRow = UiZoom.spacing(new HBox(folder, browse), 6);
-        HBox.setHgrow(folder, Priority.ALWAYS);
-
-        ComboBox<AcpAgentRegistry.AgentDef> agents = new ComboBox<>();
-        agents.getItems().setAll(AcpAgentRegistry.all());
-        agents.setValue(agent);
-        agents.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(AcpAgentRegistry.@Nullable AgentDef def) {
-                return def == null ? "" : def.displayName();
-            }
-
-            @Override
-            public AcpAgentRegistry.@Nullable AgentDef fromString(String text) {
-                return null;
-            }
-        });
-        agents.setMaxWidth(Double.MAX_VALUE);
-        agents.setAccessibleText(tr("ade.newSession.agent"));
-
-        TextArea prompt = new TextArea();
-        prompt.setPromptText(tr("ade.newSession.promptHint"));
-        prompt.setPrefRowCount(4);
-        prompt.setWrapText(true);
-        prompt.setAccessibleText(tr("ade.newSession.prompt"));
-
-        // A typed path that is not a folder is said at once and Start waits: it never becomes a private folder without
-        // a word (ADE review 2026-12, L5).
-        Label notAFolder = new Label();
-        notAFolder.getStyleClass().add("ade-new-session-error");
-        notAFolder.setWrapText(true);
-        notAFolder.managedProperty().bind(notAFolder.visibleProperty());
-        Runnable check = () -> {
-            String typed = folder.getEditor().getText();
-            boolean bad = !isFolderOrBlank(typed);
-            notAFolder.setText(bad ? tr("ade.newSession.notAFolder", typed.strip()) : "");
-            notAFolder.setVisible(bad);
-            dialog.getDialogPane().lookupButton(start).setDisable(bad);
-        };
-        folder.getEditor().textProperty().addListener((o, was, now) -> check.run());
-        folder.valueProperty().addListener((o, was, now) -> check.run());
-
-        GridPane grid = Dialogs.labelColumn(new GridPane());
-        grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
-        grid.add(notAFolder, 1, 1);
-        grid.addRow(2, label(tr("ade.newSession.agent"), agents), agents);
-        grid.addRow(3, label(tr("ade.newSession.prompt"), prompt), prompt);
-        GridPane.setHgrow(folderRow, Priority.ALWAYS);
-        GridPane.setHgrow(agents, Priority.ALWAYS);
-        GridPane.setHgrow(prompt, Priority.ALWAYS);
-        UiZoom.gaps(grid, 10, 8);
-        UiZoom.prefWidth(grid, 520);
-        dialog.getDialogPane().setContent(grid);
-        dialog.setOnShown(e -> folder.requestFocus());
-        check.run();
-
+        Form form = new Form(
+                folders,
+                agent,
+                remembered,
+                () -> dialog.getDialogPane().getScene().getWindow());
+        dialog.getDialogPane().setContent(form.grid);
+        dialog.setOnShown(e -> form.folder.requestFocus());
+        dialog.getDialogPane().lookupButton(start).disableProperty().bind(form.notAFolder.visibleProperty());
         dialog.setResultConverter(button -> {
-            if (button != start || !isFolderOrBlank(folder.getEditor().getText())) {
+            if (button != start || !isFolderOrBlank(form.folder.getEditor().getText())) {
                 return null; // cancelled, or Start pressed past its disabled state: nothing starts
             }
-            AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
-            return new Request(
-                    folderOf(folder.getEditor().getText()),
-                    def,
-                    prompt.getText().strip());
+            return form.request();
         });
         return Dialogs.showAndWait(dialog);
+    }
+
+    /** The dialog's fields, and the request they make: built apart from the dialog, so a test can fill them. */
+    static final class Form {
+        final GridPane grid = Dialogs.labelColumn(new GridPane());
+        final ComboBox<String> folder = new ComboBox<>();
+        final ComboBox<AcpAgentRegistry.AgentDef> agents = new ComboBox<>();
+        final TextArea prompt = new TextArea();
+        /** Says a typed path is not a folder; shown, it disables Start (ADE review 2026-12, L5). */
+        final Label notAFolder = new Label();
+        /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
+        final AdeWorktreeChoice tree;
+
+        private final AcpAgentRegistry.AgentDef agent;
+
+        Form(
+                List<Path> folders,
+                AcpAgentRegistry.AgentDef agent,
+                java.util.function.Function<Path, AdeWorktreeChoice.Remembered> remembered,
+                java.util.function.Supplier<Window> owner) {
+            this.tree = new AdeWorktreeChoice(remembered);
+            this.agent = agent;
+            folder.setEditable(true);
+            folder.setPromptText(tr("ade.newSession.noProject"));
+            for (Path p : folders) {
+                folder.getItems().add(p.toString());
+            }
+            if (!folders.isEmpty()) {
+                folder.setValue(folders.get(0).toString());
+                folder.getEditor().setText(folder.getValue()); // what Start reads, before the box is ever drawn
+            }
+            folder.setMaxWidth(Double.MAX_VALUE);
+            folder.setAccessibleText(tr("ade.newSession.project"));
+            Button browse = new Button(tr("ade.newSession.browse"));
+            browse.setOnAction(e -> {
+                DirectoryChooser chooser = new DirectoryChooser();
+                chooser.setTitle(tr("ade.newSession.project"));
+                File picked = chooser.showDialog(owner.get());
+                if (picked != null) {
+                    folder.setValue(picked.getAbsolutePath());
+                }
+            });
+            HBox folderRow = UiZoom.spacing(new HBox(folder, browse), 6);
+            HBox.setHgrow(folder, Priority.ALWAYS);
+
+            agents.getItems().setAll(AcpAgentRegistry.all());
+            agents.setValue(agent);
+            agents.setConverter(new StringConverter<>() {
+                @Override
+                public String toString(AcpAgentRegistry.@Nullable AgentDef def) {
+                    return def == null ? "" : def.displayName();
+                }
+
+                @Override
+                public AcpAgentRegistry.@Nullable AgentDef fromString(String text) {
+                    return null;
+                }
+            });
+            agents.setMaxWidth(Double.MAX_VALUE);
+            agents.setAccessibleText(tr("ade.newSession.agent"));
+
+            prompt.setPromptText(tr("ade.newSession.promptHint"));
+            prompt.setPrefRowCount(4);
+            prompt.setWrapText(true);
+            prompt.setAccessibleText(tr("ade.newSession.prompt"));
+
+            Label treeLabel = label(tr("ade.newSession.worktree"), tree.worktree);
+            treeLabel.visibleProperty().bind(tree.row.visibleProperty());
+            treeLabel.managedProperty().bind(tree.row.managedProperty());
+            // A typed path that is not a folder is said at once and Start waits: it never becomes a private folder
+            // without a word (ADE review 2026-12, L5).
+            notAFolder.getStyleClass().add("ade-new-session-error");
+            notAFolder.setWrapText(true);
+            notAFolder.managedProperty().bind(notAFolder.visibleProperty());
+            Runnable gitOnly = () -> {
+                String typed = folder.getEditor().getText();
+                boolean bad = !isFolderOrBlank(typed);
+                notAFolder.setText(bad ? tr("ade.newSession.notAFolder", typed.strip()) : "");
+                notAFolder.setVisible(bad);
+                tree.folder(folderOf(typed));
+            };
+            folder.getEditor().textProperty().addListener((o, was, now) -> gitOnly.run());
+            folder.valueProperty().addListener((o, was, now) -> gitOnly.run());
+            gitOnly.run();
+
+            grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
+            grid.add(notAFolder, 1, 1);
+            grid.addRow(2, treeLabel, tree.row);
+            grid.addRow(3, label(tr("ade.newSession.agent"), agents), agents);
+            grid.addRow(4, label(tr("ade.newSession.prompt"), prompt), prompt);
+            GridPane.setHgrow(folderRow, Priority.ALWAYS);
+            GridPane.setHgrow(agents, Priority.ALWAYS);
+            GridPane.setHgrow(prompt, Priority.ALWAYS);
+            UiZoom.gaps(grid, 10, 8);
+            UiZoom.prefWidth(grid, 520);
+        }
+
+        /** What the fields ask for: a worktree only for a folder in a Git repository, with the switch on. */
+        Request request() {
+            AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
+            Path picked = folderOf(folder.getEditor().getText());
+            return new Request(
+                    picked, def, prompt.getText().strip(), tree.wanted(picked), tree.branchName(), tree.baseBranch());
+        }
     }
 
     /** Whether {@code text} names a folder, or nothing (no project). Pure but for the disk check. */
