@@ -811,7 +811,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         Path folder = made.place == null ? null : made.place.folder();
-        if (folder != null && !shared.getTrustStore().isTrusted(folder) && !trust(folder)) {
+        if (folder != null && !trustFor(record.id(), folder)) {
             session.transcript().add(new TranscriptEvent.Line(tr("status.agent.untrusted", folder.toString())));
             return;
         }
@@ -1034,7 +1034,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         Path folder = chat.place == null ? null : chat.place.folder();
-        if (!session.isLive() && folder != null && !trust(folder)) {
+        if (!session.isLive() && folder != null && !trustFor(chat.id, folder)) {
             echo.say(tr("status.agent.untrusted", folder.toString()));
             giveBack(chat, text);
             return;
@@ -1713,6 +1713,22 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
         return shared.documentWrites().begin(file);
+    }
+
+    /**
+     * {@link #trust} for chat {@code id}: while the question is open the sidebar lists the chat as waiting on you, not
+     * under Done (M6 check S9). The dialog is modal, so the mark lives in the list, never in the catalog.
+     */
+    private boolean trustFor(String id, Path folder) {
+        if (shared.getTrustStore().isTrusted(folder)) {
+            return true;
+        }
+        list.setAsking(Set.of(id));
+        try {
+            return trust(folder);
+        } finally {
+            list.setAsking(Set.of());
+        }
     }
 
     @Override

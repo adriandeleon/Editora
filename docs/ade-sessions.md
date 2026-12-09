@@ -72,13 +72,16 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 
 ## The sidebar
 
-- Two groupings (decision 8 in [ade-plan.md](ade-plan.md)), switched by the button by the heading or
+- Two groupings (decision 8 in [ade-plan.md](ade-plan.md)), switched by the sort icon by the heading (its tooltip and
+  accessible name say the grouping and what a press does; a text button cut the header short, M6 check S4) or
   `ade.toggleSort`, and kept in the settings (`adeSidebarSort`, every ADE window and the next launch):
   - **By project**, the default (adl, 2026-12-09): one heading per project folder, the folder used last first. A
     value the setting does not know reads as project.
   - **By status**: **Needs you**, **Working**, **Ready to merge**, **Done**, in that order, each heading shown only
     when it has chats (`AdeSessionList.lifecycleOf`). Needs you is NEEDS_YOU and FAILED (a failed turn wants a look
-    too); Done is DONE and IDLE.
+    too); Done is DONE and IDLE. A chat whose folder's trust question is open counts as Needs you, and its row
+    shows ! (`AdeSessionList.setAsking`, M6 check S9): the question is a modal dialog, so the mark is the list's,
+    never written to the catalog.
 - **Ready to merge** is derived, not a status: DONE plus a worktree branch with commits its base does not have
   (`git rev-list --count <branch> --not <base>`, `AdeWorktrees.unmerged`). `AdeReadyToMerge` asks git off the FX
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
@@ -87,7 +90,10 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 - In a group, pinned chats come first, then the newest.
 - Each row shows the title and a status glyph. Each state has its own glyph, so the state does not rely on colour
   alone: ◌ working, ! needs you, ✓ done, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
-  and the agent. An unread chat is bold.
+  and the agent. An unread chat is bold, and its accessible text says "unread" (`ade.session.accessibleUnread`, M6
+  check P6, Pauta ACC-02); pinned is said with the second line.
+- Typing a character in the list moves it and the focus to the filter (KEY_TYPED, so each key lands once; on
+  KEY_PRESSED the first key came out twice, M6 check S14).
 - The filter matches the title, folder or branch, in any case. Typing a letter in the list moves to the filter.
   A chat the filter (or the archived view) hides stays shown in the middle column, and is selected again when the
   list shows it. Only a chat that leaves the catalog clears the middle column.
@@ -279,7 +285,11 @@ row of the list's right-click menu is tagged with the command that does the same
   - an IDE chat added to the catalog once, and the sidebar's menu on it;
   - an untrusted folder's question, and a failed turn.
 - `AdeSessionListFxTest`: grouping by project and by lifecycle (Ready to merge included), pinned first, the filter,
-  the archived view, glyphs, the second line, the sort button and the setting's values.
+  the archived view, glyphs, the second line, the sort button and the setting's values; M6 checks: a chat asking for
+  trust under Needs you (S9), "unread" in a row's accessible text (P6), type-to-filter typed through the list with
+  each key once (S14). `AdePautaChromeFxTest.theSidebarHeaderFitsItsDefaultWidth`: the header in a real ADE window,
+  nothing cut short, the sort toggle an icon with a name (S4). `AdeSessionsFxTest`: the untrusted-folder test checks
+  the chat shows as waiting on you while the trust question is open (S9).
 - `AdeReadyToMergeFxTest`: a done worktree chat with unmerged commits is ready; git asked once per state, again on a
   record change or a refresh after 30 s; a git failure is not ready. `AdeWorktreesTest`: `unmerged` on a real
   repository.

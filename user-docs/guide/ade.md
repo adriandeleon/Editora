@@ -136,12 +136,15 @@ decline. A chat with no title takes one from its first prompt.
 
 ### The sidebar
 
-The button at the top of the list says how it is grouped; press it to switch,
-or use **Session: Group by Status or Project**. Editora remembers the choice.
+The sort button at the top of the list (its tooltip says how the list is
+grouped) switches the grouping, as does **Session: Group by Status or
+Project**. Editora remembers the choice. Start typing in the list to filter
+it.
 
 - **By project** (the default): each project has a heading; the project used
   last comes first.
-- **By status**: **Needs you** (waiting on your answer, or failed),
+- **By status**: **Needs you** (waiting on your answer, on a folder you have
+  not trusted yet, or failed),
   **Working**, **Ready to merge** and **Done**, in that order. A chat is ready
   to merge when its turn is done and its worktree branch has commits its base
   branch does not have; Editora checks that in the background when a turn ends,
