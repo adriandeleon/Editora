@@ -39,15 +39,15 @@ class AdeAttentionPolicyTest {
         assertEquals(Settings.ADE_NOTIFY_NOT_VIEWING, s.getAdeNotifyDone());
         assertEquals(Settings.ADE_NOTIFY_NOT_VIEWING, s.getAdeNotifyFailed());
         assertTrue(s.isAdeAutoAdvance());
-        assertEquals(Settings.ADE_SORT_STATUS, s.getAdeSidebarSort());
+        assertEquals(Settings.ADE_SORT_PROJECT, s.getAdeSidebarSort(), "grouped by project unless asked");
         s.setAdeNotifyDone("loudly");
         assertEquals(Settings.ADE_NOTIFY_NOT_VIEWING, s.getAdeNotifyDone(), "a hand edit's typo");
         s.setAdeNotifyFailed(Settings.ADE_NOTIFY_ALWAYS);
         assertEquals(Settings.ADE_NOTIFY_ALWAYS, s.getAdeNotifyFailed());
-        s.setAdeSidebarSort("project");
-        assertEquals(Settings.ADE_SORT_PROJECT, s.getAdeSidebarSort());
-        s.setAdeSidebarSort("mood");
+        s.setAdeSidebarSort("status");
         assertEquals(Settings.ADE_SORT_STATUS, s.getAdeSidebarSort());
+        s.setAdeSidebarSort("mood");
+        assertEquals(Settings.ADE_SORT_PROJECT, s.getAdeSidebarSort());
     }
 
     @Test

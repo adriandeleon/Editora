@@ -207,8 +207,8 @@ class AdeSessionListFxTest {
     void theSortSettingIsReadLeniently() {
         assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of("project"));
         assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of("status"));
-        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of(null));
-        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of("by-mood"));
+        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of(null), "project is the default");
+        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of("by-mood"));
         assertEquals("project", AdeSessionList.Sort.PROJECT.id());
     }
 

@@ -139,13 +139,13 @@ decline. A chat with no title takes one from its first prompt.
 The button at the top of the list says how it is grouped; press it to switch,
 or use **Session: Group by Status or Project**. Editora remembers the choice.
 
-- **By status** (the default): **Needs you** (waiting on your answer, or
-  failed), **Working**, **Ready to merge** and **Done**, in that order. A chat
-  is ready to merge when its turn is done and its worktree branch has commits
-  its base branch does not have; Editora checks that in the background when a
-  turn ends, and again when you come back to the window.
-- **By project**: each project has a heading; the project used last comes
-  first.
+- **By project** (the default): each project has a heading; the project used
+  last comes first.
+- **By status**: **Needs you** (waiting on your answer, or failed),
+  **Working**, **Ready to merge** and **Done**, in that order. A chat is ready
+  to merge when its turn is done and its worktree branch has commits its base
+  branch does not have; Editora checks that in the background when a turn ends,
+  and again when you come back to the window.
 
 In a group, pinned chats come first, then the newest. Each row shows the chat's title and
 its state, and a second line with **Pinned**, the branch, how long ago it was

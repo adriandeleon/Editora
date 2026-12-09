@@ -538,7 +538,8 @@ public enum ConfigSchema {
                     // v209→210: + agentAllowRules ({}) — the AI agent's requests answered "Always allow in this
                     // project", by project folder (docs/subsystems/ai.md). Additive: absent is none kept.
                     Map.entry(209, (Migration) ConfigMigrations::identity),
-                    // v210→211: + adeSidebarSort ("status"), adeAutoAdvance (true), adeNotifyNeedsYou / adeNotifyDone /
+                    // v210→211: + adeSidebarSort ("project"), adeAutoAdvance (true), adeNotifyNeedsYou / adeNotifyDone
+                    // /
                     // adeNotifyFailed ("notViewing") — the ADE sidebar's grouping, auto-advance and notifications
                     // (docs/ade-sessions.md). Additive: absent is the default.
                     Map.entry(210, (Migration) ConfigMigrations::identity)),

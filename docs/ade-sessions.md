@@ -74,10 +74,11 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 
 - Two groupings (decision 8 in [ade-plan.md](ade-plan.md)), switched by the button by the heading or
   `ade.toggleSort`, and kept in the settings (`adeSidebarSort`, every ADE window and the next launch):
-  - **By status**, the default: **Needs you**, **Working**, **Ready to merge**, **Done**, in that order, each heading
-    shown only when it has chats (`AdeSessionList.lifecycleOf`). Needs you is NEEDS_YOU and FAILED (a failed turn
-    wants a look too); Done is DONE and IDLE.
-  - **By project**: one heading per project folder, the folder used last first.
+  - **By project**, the default (adl, 2026-12-09): one heading per project folder, the folder used last first. A
+    value the setting does not know reads as project.
+  - **By status**: **Needs you**, **Working**, **Ready to merge**, **Done**, in that order, each heading shown only
+    when it has chats (`AdeSessionList.lifecycleOf`). Needs you is NEEDS_YOU and FAILED (a failed turn wants a look
+    too); Done is DONE and IDLE.
 - **Ready to merge** is derived, not a status: DONE plus a worktree branch with commits its base does not have
   (`git rev-list --count <branch> --not <base>`, `AdeWorktrees.unmerged`). `AdeReadyToMerge` asks git off the FX
   thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,

@@ -208,7 +208,7 @@ level, gated on `apiVersion`).
 7. The IDE panel's Chats list shows the same session catalog.
 8. Sidebar lifecycle groups (2026-12-08, from the UX comparison): keep the status enum and derive "Ready to merge"
    from `DONE` plus unmerged commits. Sorted by status, the sidebar groups sessions as Needs you, Working, Ready to
-   merge and Done; otherwise by project.
+   merge and Done; otherwise by project. Project is the default (adl, 2026-12-09); status is one click away.
 
 The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sharpened four:
 

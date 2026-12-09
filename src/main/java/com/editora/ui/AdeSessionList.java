@@ -92,9 +92,9 @@ final class AdeSessionList extends VBox {
             return name().toLowerCase(Locale.ROOT);
         }
 
-        /** The sort a setting names; {@link #STATUS} for anything else. Pure. */
+        /** The sort a setting names; {@link #PROJECT} (the default) for anything else. Pure. */
         static Sort of(@Nullable String id) {
-            return "project".equals(id) ? PROJECT : STATUS;
+            return "status".equals(id) ? STATUS : PROJECT;
         }
     }
 
