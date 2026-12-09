@@ -152,11 +152,11 @@ class AdeTranscriptFxTest {
             String line = textOf(entries.get(7).node);
             assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
 
-            // The plan, live in the end-of-transcript box, and the working row.
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.WORKING, box.state());
+            // The plan, live in the pinned task list, and the working row.
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.WORKING, box.state());
             assertEquals(tr("ade.plan.title", 1, 2), box.titleText());
-            assertTrue(box.isVisible() && box.open(), "open while the turn works");
+            assertTrue(box.taskCard().isVisible() && box.open(), "open while the turn works");
             assertTrue(view.busyShown());
             assertTrue(view.permissionPending());
         });
@@ -164,9 +164,10 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.busyShown());
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.DONE, box.state());
-            assertFalse(box.open(), "the box folds to one line once the turn ends");
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertFalse(box.open(), "the task list folds to its line once the turn ends");
+            assertTrue(view.wrapUpLast(), "the wrap-up card ends the transcript");
             // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
@@ -192,12 +193,14 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(2, view.entries().size());
+            assertEquals(3, view.entries().size(), "the prompt, the reply and the turn's wrap-up card");
+            assertInstanceOf(AdeTranscriptEntry.WrapUp.class, view.entries().getLast());
             AdeTranscriptEntry.Reply reply =
-                    (AdeTranscriptEntry.Reply) view.entries().getLast();
+                    (AdeTranscriptEntry.Reply) view.entries().get(1);
             assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
             model.add(new TranscriptEvent.AgentText("Next."));
-            assertEquals(3, view.entries().size());
+            assertEquals(4, view.entries().size());
+            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2), "above the wrap-up card");
         });
     }
 
@@ -284,6 +287,74 @@ class AdeTranscriptFxTest {
             model.add(new TranscriptEvent.ToolCall(call("t1", "Read again", "pending")));
             assertEquals(1, view.entries().size(), "the old call's id starts a new entry after a clear");
         });
+    }
+
+    /**
+     * MENU-09 (Pauta 6.2.0): the prompt cards take no focus, so the Menu key and Shift+F10 on the transcript open the
+     * newest prompt's menu (Rewind to here) under its card; a right-click off the cards opens none.
+     */
+    @Test
+    void theMenuKeyOnTheTranscriptOpensTheNewestPromptsMenuUnderItsCard() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model);
+        List<Integer> rewound = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> {
+            view.setOnRewind(rewound::add);
+            for (String p : List.of("One", "Two", "Three")) {
+                model.add(new TranscriptEvent.UserPrompt(p, null, false));
+                model.add(new TranscriptEvent.AgentText("Reply to " + p));
+            }
+        });
+        awaitBuilt(view);
+        FxTestSupport.runOnFx(() -> {
+            view.applyCss();
+            view.layout();
+            Node scroll = FxTestSupport.field(view, "scroll");
+            javafx.geometry.Bounds whole = scroll.localToScreen(scroll.getBoundsInLocal());
+            scroll.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                    javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                    5,
+                    5,
+                    whole.getMinX() + 5,
+                    whole.getMaxY() - 5,
+                    false,
+                    null));
+            assertNull(showingMenu(), "a right-click off the cards opens no menu");
+
+            scroll.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                    javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                    scroll.getLayoutBounds().getWidth() / 2,
+                    scroll.getLayoutBounds().getHeight() / 2,
+                    whole.getCenterX(),
+                    whole.getCenterY(),
+                    true,
+                    null));
+            javafx.scene.control.ContextMenu menu = showingMenu();
+            assertTrue(menu != null, "the keyboard opened a prompt's menu");
+            Node newest = view.entries().stream()
+                    .filter(e -> e instanceof AdeTranscriptEntry.Prompt)
+                    .reduce((a, b) -> b)
+                    .orElseThrow()
+                    .node;
+            javafx.geometry.Bounds card = newest.localToScreen(newest.getBoundsInLocal());
+            assertEquals(card.getMaxY(), menu.getAnchorY(), 1.0, "under the newest prompt's card");
+            assertEquals(tr("ade.rewind.menu"), menu.getItems().get(0).getText());
+            // MENU-15: the row rewinds this prompt; the Rewind command opens a picker, so its chord is not this row's.
+            assertNull(com.editora.editor.MenuChords.commandOf(menu.getItems().get(0)), "no other action's chord");
+            menu.getItems().get(0).fire();
+            menu.hide();
+            assertEquals(List.of(3), rewound, "Rewind to here acts on that prompt");
+        });
+    }
+
+    /** The context menu showing, if any. */
+    private static javafx.scene.control.@org.jspecify.annotations.Nullable ContextMenu showingMenu() {
+        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+            if (w instanceof javafx.scene.control.ContextMenu m && m.isShowing()) {
+                return m;
+            }
+        }
+        return null;
     }
 
     @Test

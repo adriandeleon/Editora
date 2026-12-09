@@ -43,8 +43,8 @@ milestones and the decisions below.
 | Session = git worktree | Take; default on for Git projects, shown as a choice in the composer |
 | Transcript with collapsible tool calls and inline permission prompts | Take; reuse the agent panel's cells |
 | Composer with project, model, permission-mode pickers, attachments | Take; agent, model, approval mode, @-mentions |
-| Task list under the message | Take, merged with the wrap-up box into one end-of-transcript box; fed by ACP plan updates |
-| Wrap-up box (recap, one question, buttons) | Take, as the same box: live plan while the agent works, recap when the turn ends |
+| Task list under the message | Take, pinned over the transcript (adl 2026-12-09: two cells, not one box); fed by ACP plan updates |
+| Wrap-up box (recap, one question, buttons) | Take, as a wrap-up card that ends the transcript when the turn ends |
 | Side panes (diff, plan, tasks, terminal, preview, files) | Adapt: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR |
 | Split view | Take |
 | Side sessions reporting back | Later; needs agent-to-agent plumbing |
@@ -93,7 +93,7 @@ IDE window (exists)  <-- linked -->  ADE window (new)
 
 ## Window design
 
-Three columns: sessions sidebar, transcript (with session header, end-of-transcript box and composer), one side
+Three columns: sessions sidebar, transcript (with session header, pinned task list, wrap-up card and composer), one side
 pane at a time (Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual
 design is in [ade-ui-design.md](ade-ui-design.md).
 
@@ -106,8 +106,10 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08:
   Push, Open PR.
 - **Approval cards.** A scope menu: Once, This session, Always; for a command, a suggested prefix ("commands starting
   with `mvn`"); for an edit, a preview of the change. ↑ ↓ Enter Esc work on the card.
-- **End-of-transcript box.** The agent's live plan while it works, the recap with at most one question and two
-  buttons when the turn ends. It replaces a pinned task list plus a separate wrap-up card.
+- **Task list and wrap-up card.** The comparison proposed one end-of-transcript box: the live plan while the agent
+  works, and the recap with at most one question and two buttons when the turn ends. It was built (PR #2194). On
+  2026-12-09 adl chose the design's two cells instead: the task list pinned over the transcript, and a wrap-up card
+  as the transcript's last entry ([ade-transcript.md](ade-transcript.md)).
 - **Composer.** A visible choice of where the session runs: Project folder or New worktree, plus the base branch,
   remembered per project (decision 3). Alt+Enter sends and keeps focus in the composer.
 - **Rewind to here** on a user message: Revert Turn plus Local History, files only.
@@ -160,18 +162,19 @@ Each milestone lands as one or more PRs against `feat/ade`.
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
 - **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups; PR #2206), 5 (session header), 6
-  (approval card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194,
-  [ade-transcript.md](ade-transcript.md); its recap buttons stay M5's) and 16 (keyboard: the design's chords in
-  every keymap, Ctrl+1…9, Ctrl+/; PR #2206), as follow-up PRs against `feat/ade`.
+  (approval card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, split back into a pinned task
+  list and a wrap-up card on 2026-12-09, [ade-transcript.md](ade-transcript.md); its recap buttons stay M5's) and 16
+  (keyboard: the design's chords in every keymap, Ctrl+1…9, Ctrl+/; PR #2206), as follow-up PRs against `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
 - **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
   back: Merge, Cherry-pick, Push), 7 (send all review comments with one key; built, in PR #2199), 9 (plan card actions:
-  Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here).
-- **M5:** items 2 (next session needing you, auto-advance; PR #2206), 8 (recap buttons), 10 (Hand off), 11 (worktree
-  cap and snapshots; built, in PR #2199), 13 (notification toggles: off, when not viewing, always; PR #2206) and 14
-  (keep the machine awake: the hook in PR #2206; the OS calls, a logind inhibitor lock, an IOKit assertion and
-  `SetThreadExecutionState`, in `power/SleepInhibitor`).
+  Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind and recap buttons
+  PR).
+- **M5:** items 2 (next session needing you, auto-advance; PR #2206), 8 (recap buttons; built, in the Rewind and recap
+  buttons PR), 10 (Hand off), 11 (worktree cap and snapshots; built, in PR #2199), 13 (notification toggles: off, when
+  not viewing, always; PR #2206) and 14 (keep the machine awake: the hook in PR #2206; the OS calls, a logind inhibitor
+  lock, an IOKit assertion and `SetThreadExecutionState`, in `power/SleepInhibitor`, PR #2225).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 

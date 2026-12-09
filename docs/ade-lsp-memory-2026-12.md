@@ -39,11 +39,11 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   There it is pinned against Node's 4 GB heap. Five at once held **17–20 GB**. First diagnostics stay at 2–3 s.
 - **G1 lowers jdtls's peak by about 0.6 GB (measured 2026-12-09).** With `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
   -XX:MaxHeapFreeRatio=50` a cold index peaked at **1.2–1.6 GB** instead of 1.9–2.0 GB, in the same time and for no
-  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four. Details are
-  in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
+  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four (a large
+  pyright takes one of those slots). Details are in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
   slot that never waits for an index permit. TypeScript stays outside on Node's default heap; a tsserver given a larger
-  heap counts by its heap. Allow **1 / 2 / 4 / 6** live heavy servers at
+  heap counts by its heap on a project of 2,000 TypeScript / JavaScript files or more. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
   and above. Keep the 3-minute idle grace, and when the cap is reached, evict the least recently used idle server
   at once. Details are in [Recommendations](#recommendations).
@@ -432,7 +432,8 @@ the ratio: a minimum above 50 beside our maximum would stop the JVM. The indexin
 ### What counts against the cap
 
 **One heavy slot is one live jdtls on a non-trivial project.** Budget it at 1.3 GB while it runs and 2.0 GB
-while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine when any imported project uses Gradle.
+while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine
+when any imported project uses Gradle.
 
 - **pyright on a large project is one slot** (measured 2026-12-09, [Large projects](#large-projects-measured-2026-12-09)).
   The first workspace-wide request leaves it holding 1.5 GB on Django and 3.3–3.9 GB on Home Assistant, and ADE
@@ -472,7 +473,10 @@ free slot"). It should not start and then thrash.
 itself: the most servers, at most 6, for which the cold-index cap of them indexing (1.6 GB each), the rest running
 (1.3 GB each) and one Gradle daemon (0.7 GB) fit in a quarter of RAM. That keeps 1 / 2 / 6 at 8 / 16 / 64 GB and
 gives the 32 GB tier a fifth server: 3 × 1.3 + 2 × 1.6 + 0.7 = 7.8 GB of its 8 GB, where a sixth would need
-9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4.
+9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4. A large pyright is one of these slots, budgeted as a running
+server (1.3 GB) because it never takes an index permit. After a workspace-wide request it can hold more (1.5 GB on
+Django, 3.3–3.9 GB on Home Assistant), so a 32 GB machine whose three running slots are large pyrights can pass its
+quarter: the slot bounds how many there are, not what each one holds.
 
 **Queue cold indexing.** With one cold index at a time, the second worktree's jdtls does its 67 s after the
 first one finishes. Five servers started at once each took 2.2–3.1× longer, so queuing finishes the last one at
@@ -505,7 +509,7 @@ daemons.
    ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
 3. ~~Measure pyright and tsserver on large projects~~: done on 2026-12-09
    ([Large projects](#large-projects-measured-2026-12-09)). pyright counts from 2,000 Python files; TypeScript does
-   not count.
+   not count on Node's default heap, and with a raised heap counts from 2,000 files.
 4. **Say when tsserver runs out of memory, instead of restarting it.** On a project bigger than Node's 4 GB default
    heap the semantic tsserver aborts ("[tsserver] Exited. Code: null. Signal: SIGABRT") within a minute. Editora
    restarts it twice and then reports "keeps crashing" with no reason, after three 4.6 GB bursts. Recognize the
@@ -529,13 +533,14 @@ jdtls).
   (`PythonProjectSize`) follows pyright's default excludes (hidden folders, `node_modules`, `__pycache__`,
   `site-packages`, any folder with a `pyvenv.cfg`), stops at the threshold, and gives up after 50,000 entries. It
   runs on the start thread, once per start: 8–18 ms on Home Assistant and Django, 0.1 s on VS Code's 30,000-file
-  tree, at most about 0.3 s at the entry limit (a home folder). A large project's pyright takes a slot but never an index permit, and its
-  waiting line names Python ("pyright: Python is waiting for a free slot …"). Every other server (TypeScript
+  tree, at most about 0.3 s at the entry limit (a home folder). A large project's pyright takes a slot but never an
+  index permit, and its waiting line names Python ("pyright: Python is waiting for a free slot …"). Every other server (TypeScript
   included), a pyright on a smaller project, and a server whose tools run on another machine (a remote host, a
   container, WSL), never waits.
 - **Caps** as recommended: `liveCap = clamp(floor(RAM / 8 GB), 1, 6)` and the cold-index cap from RAM and cores.
   Since 2026-12-09 the live cap is the worst case that fits a quarter of RAM, with jdtls on G1
   (`LspSlots.RUNNING_MIB` 1.3 GB, `INDEXING_MIB` 1.6 GB, `GRADLE_MIB` 0.7 GB): 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
+  A large pyright fills one of those slots at the running budget.
   The RAM is the size the machine is sold with: what the OS reports, rounded up to a multiple of 4 GiB, because a
   16 GB laptop reports 15.3–15.9 GiB and the plain formula gave it one slot. Cores are hardware threads
   (`availableProcessors`). Both are internal constants; the doc asks for no setting.
@@ -589,7 +594,18 @@ jdtls).
   never waits, and one with a raised heap takes `ceil(heap × liveCap / budget)` slots, where the budget is the quarter
   of RAM the caps are built from. At 32 GB (5 slots in 8 GB) an 8 GB heap takes all five, so it waits for the other
   heavy servers; at 64 GB (6 slots in 16 GB) it takes three. A weighted server waits in the same FIFO line and never
-  takes an index permit. The waiting line names TypeScript. Tests: `TypeScriptOutOfMemoryFxTest` (a fake
+  takes an index permit. The waiting line names TypeScript.
+  **Only a large project's tsserver is weighted** (follow-up, 2026-12-09): the heap is one setting for every project,
+  and a small program never fills it, so a raised tsserver counts only on a root of `LspSlots.LARGE_TYPESCRIPT_FILES`
+  (2,000) TypeScript / JavaScript files or more (`TypeScriptProjectSize`); below that it never waits, as on Node's
+  default heap. The two measurements put the program at about 0.56 MB a file over a 0.35 GB base (Playwright: 1,422
+  files, 1.15 GB; VS Code: 12,622 files, 7.5 GB), so it fills one slot's worth (1.6 GB at 32 GB) near 2,200 files; the
+  threshold is pyright's, rounded down to that. The count takes `.ts .tsx .mts .cts .js .jsx .mjs .cjs` (declaration
+  files included) and skips hidden folders, `node_modules`, `bower_components`, `jspm_packages` (tsconfig's default
+  excludes) and `dist` / `out` (the same program again, built). Counted that way Playwright has 1,621 files (light)
+  and VS Code 16,819. It shares pyright's walk (`SourceCount`: it stops at the threshold, and after 50,000 entries)
+  and runs on the start thread only when the heap is raised. Tests: `TypeScriptProjectSizeTest`, `LspSlotsFxTest`.
+  Tests: `TypeScriptOutOfMemoryFxTest` (a fake
   typescript-language-server that logs the abort or prints V8's line and exits 134; no restart, and the setting
   reaches `initialize`), `TypeScriptServerTest`, `LspSlotsTest`, `LspSlotsFxTest`, `LspCoordinatorCommandsFxTest`.
   typescript-language-server 5.3 itself stays alive after a SIGABRT (its exit code is null); the restart loop was
@@ -597,8 +613,9 @@ jdtls).
 
 ### Not built here
 
-- **TypeScript weight by project size:** a raised heap counts in full even on a small project that never fills it.
-  Counting only the projects that need it (as pyright counts Python files) is a possible follow-up.
+- **TypeScript weight by expected size:** a large project's raised tsserver counts its whole heap, though a
+  3,000-file program holds about 2 GB of an 8 GB heap. Weighting by the smaller of the heap and the estimate would
+  need more than two measured projects.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
   clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).

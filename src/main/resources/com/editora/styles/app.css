@@ -6274,6 +6274,10 @@
     -fx-padding: 8 12 8 12;
     -fx-translate-y: 4;
 }
+/* A prompt that Rewind to here took back: muted, with its chip ("↶ Rewound") saying so in words as well. */
+.ade-transcript .ade-prompt.ade-rewound { -fx-border-style: segments(4, 3); -fx-opacity: 0.75; }
+.ade-transcript .ade-prompt.ade-rewound .agent-user-text { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-rewound-chip { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-transcript .ade-reply .markdown-preview-wrap { -fx-padding: 4 2 4 2; -fx-background-color: transparent; }
 .ade-transcript .ade-reply .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
 .ade-transcript .ade-reply-plain { -fx-text-fill: -color-fg-default; -fx-padding: 4 2 4 2; }
@@ -6287,23 +6291,32 @@
 .ade-transcript .ade-tool:hover { -fx-background-color: -color-bg-subtle; }
 .ade-transcript .ade-line { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-tool-line { -fx-padding: 0 0 0 10; }
-/* A turn that changed files, as one line of history; its recap and buttons are the end-of-transcript box's. */
+/* A turn that changed files, as one line of history; its recap and buttons are the wrap-up card's. */
 .ade-transcript .ade-wrapup-line { -fx-padding: 0 0 0 10; }
 .ade-transcript .ade-wrapup-count { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-empty-lead { -fx-text-fill: -color-fg-muted; -fx-text-alignment: center; }
-/* The end-of-transcript box, above the composer: the live plan, a plan waiting for approval, or the recap. Accent
-   while it works or waits; muted once the turn is done; the danger colour when it failed. The glyph's shape says the
-   state as well as its colour. */
-.ade-transcript .ade-box {
+/* The turn's two cards. The task list is pinned over the transcript: the live plan, or a plan waiting for approval.
+   The wrap-up card ends the transcript once the turn is over: the recap, a question and its buttons. Accent while a
+   turn works or waits; muted once it is done, since a finished turn proves nothing (ICON-18: green only says
+   verified); the danger colour when it failed. The glyph's shape says the state as well as its colour (ACC-05). */
+.ade-transcript .ade-box { -fx-padding: 6 16 6 16; }
+.ade-transcript .ade-task-card {
     -fx-background-color: -color-bg-subtle;
-    -fx-border-color: -color-border-muted transparent transparent transparent;
-    -fx-padding: 6 16 6 16;
+    -fx-border-color: transparent transparent -color-border-muted transparent;
 }
+.ade-transcript .ade-wrapup-card {
+    -fx-background-color: -color-bg-subtle;
+    -fx-background-radius: 6;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 6;
+    -fx-padding: 8 12 8 12;
+}
+.ade-transcript .ade-box-ask { -fx-padding: 2 0 0 20; }
 .ade-transcript .ade-box-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-transcript .ade-box-glyph { -fx-font-weight: bold; -fx-text-fill: -state-accent; }
 .ade-transcript .ade-box:complete .ade-box-title { -fx-text-fill: -color-fg-muted; -fx-font-weight: normal; }
-.ade-transcript .ade-box:complete .ade-box-glyph { -fx-text-fill: -state-green; }
+.ade-transcript .ade-box:complete .ade-box-glyph { -fx-text-fill: -color-fg-muted; }
 .ade-transcript .ade-box:failed .ade-box-glyph,
 .ade-transcript .ade-box:failed .ade-box-title { -fx-text-fill: -state-red; }
 .ade-transcript .ade-box-head:focused { -fx-background-color: -color-bg-default; -fx-background-radius: 4; }
@@ -6312,6 +6325,8 @@
 .ade-transcript .ade-box-files { -fx-padding: 0 0 0 20; }
 .ade-transcript .ade-box-actions { -fx-padding: 2 0 0 20; }
 .ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
+/* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
+.ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
 .ade-transcript .ade-plan-progress { -fx-pref-height: 6; }
 .ade-transcript .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
 /* While a turn works: the accent spinner and "Working…" under the last entry. */

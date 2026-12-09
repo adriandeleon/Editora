@@ -461,7 +461,8 @@ public final class LspManager {
 
     /**
      * tsserver's heap limit in MiB (Settings; 0 = Node's default), sent as {@code maxTsServerMemory}. Above Node's
-     * default a local TypeScript server counts as heavy, by its heap ({@link LspSlots#heavyWhenRaised}).
+     * default a local TypeScript server on a large project counts as heavy, by its heap
+     * ({@link LspSlots#heavyWhenRaised}, {@link LspSlots#LARGE_TYPESCRIPT_FILES}).
      */
     private volatile int typeScriptMaxMemory;
 
@@ -3580,13 +3581,22 @@ public final class LspManager {
         largePythonFiles = files;
     }
 
+    /** How many TypeScript files make a raised tsserver heavy ({@link LspSlots#LARGE_TYPESCRIPT_FILES}; tests set a few). */
+    private volatile int largeTypeScriptFiles = LspSlots.LARGE_TYPESCRIPT_FILES;
+
+    /** TEST SEAM — how many TypeScript files make a raised tsserver heavy. */
+    void setLargeTypeScriptFilesForTest(int files) {
+        largeTypeScriptFiles = files;
+    }
+
     /**
      * Whether {@code session}'s start may go on now. A light server, a pyright on a project below
      * {@link LspSlots#LARGE_PYTHON_FILES} Python files, or a server whose tools run on another machine, always may. A
      * heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so, and
      * {@code resume} runs once it has one (on the thread that freed it). Any thread but the FX thread: a pyright start
      * counts the project's Python files. A TypeScript server is heavy only with {@code tsMemory} (its heap limit in MiB,
-     * 0 = Node's default) above Node's default, and then takes as many slots as that heap fills of the budget.
+     * 0 = Node's default) above Node's default on a project of {@link LspSlots#LARGE_TYPESCRIPT_FILES} files or more,
+     * and then takes as many slots as that heap fills of the budget.
      */
     private boolean admitStart(LanguageServerSession session, Path root, int tsMemory, Runnable resume) {
         String serverId = session.serverId();
@@ -3596,6 +3606,9 @@ public final class LspManager {
         if (LspSlots.heavyWhenRaised(serverId)
                 && TypeScriptServer.heapMib(tsMemory) <= TypeScriptServer.NODE_DEFAULT_HEAP_MIB) {
             return true; // tsserver on Node's heap: 1.15 GB on a 1,400-file monorepo, and a larger project aborts
+        }
+        if (LspSlots.heavyWhenRaised(serverId) && !TypeScriptProjectSize.large(root, largeTypeScriptFiles)) {
+            return true; // a small program never fills the heap it was given (1.15 GB on Playwright's 1,422 files)
         }
         if (LspSlots.heavyWhenLarge(serverId) && !PythonProjectSize.large(root, largePythonFiles)) {
             return true; // a pyright on a small project: it stays near half a gigabyte whatever it is asked

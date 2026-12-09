@@ -468,9 +468,11 @@ default excludes). As many of them may run at once as fit a quarter of RAM in th
 cold-index cap of them at `INDEXING_MIB`, the rest at `RUNNING_MIB`, one Gradle daemon; at most 6, so 1 / 2 / 5 / 6 at
 8 / 16 / 32 / 64 GB, RAM rounded up to a multiple of 4 GiB), and 1–3 may do their first index at once by RAM and
 cores. A tsserver whose heap was raised above Node's default (`typescriptMaxMemory`, `LspSlots.heavyWhenRaised`)
-takes `LspSlots.weightOf(heap)` slots, its share of the quarter of RAM (`ceil(heap × liveCap / budget)`, 1 to
-`liveCap`); it waits in the same FIFO line and never takes an index permit. Every other server (TypeScript on Node's
-default heap included), a pyright on a smaller project, and one whose tools run elsewhere, never waits.
+takes `LspSlots.weightOf(heap)` slots on a root of `LspSlots.LARGE_TYPESCRIPT_FILES` (2,000) TypeScript / JavaScript
+files or more (`TypeScriptProjectSize`, without packages, `dist`, `out` and hidden folders), its share of the quarter of
+RAM (`ceil(heap × liveCap / budget)`, 1 to `liveCap`); below that it never waits. A weighted one waits in the same FIFO line and never takes an index permit. Every other server (TypeScript on Node's
+default heap or on a smaller project included), a pyright on a smaller project, and one whose tools run elsewhere,
+never waits.
 
 - `LspManager.admitStart` gates the start task on `startExec`, after the session is made and cached: documents queue
   on a waiting session as on one still starting. Over a cap the task parks; its status bar says

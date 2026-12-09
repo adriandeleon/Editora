@@ -32,9 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent changed marked ✎ and a read-only viewer, the folder's last **Run / Test**, live, and the **Problems** of the
   files the agent changed. Each follows the chat shown, and opens what it shows in the IDE window on that folder
   ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
-  One box under the transcript shows the agent's plan as it works and a one-line recap when the turn ends. When the
-  agent's plan waits for you, it offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
+  The agent's task list is pinned over the transcript as it works, and a wrap-up card ends the transcript with the
+  turn's recap. When the agent's plan waits for you, the task list offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
   **Open plan**, and a comment written on the Plan pane goes to the agent ([docs/ade-transcript.md](docs/ade-transcript.md)).
+  Each of those buttons, the recap's buttons and a failed turn's **Retry** is also a command in the palette and the
+  Session menu, grayed with its reason while its card is not shown.
+  **Rewind to Here** on a prompt puts back the files that prompt and every later one changed, after listing them; a
+  file edited since comes back from Local History. The prompt returns to the composer, and the agent's next prompt
+  says what was put back, since an agent cannot forget turns. An agent can end its reply with a question and up to
+  two buttons for the recap: a reply to send, or a side pane to show; any other command is shown, never run.
   The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
   menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
@@ -59,6 +65,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
   snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
   makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  The **PR** pane shows the chat's pull request, read through `gh` or `glab` as the IDE's GitHub and GitLab windows
+  read it: its state, its checks and the review comments, unresolved first (Enter opens a comment's line in the IDE,
+  **Open in IDE** the pull request's review). Before there is one, it shows the branch against its base, whether it
+  is pushed, and **Open PR…**, which drafts the title and description from the chat's title and last recap, and
+  pushes and opens the pull request only once you confirm. A banner over the transcript shows the pull request's
+  state and checks, read again only while the window has the focus and less often the longer nothing changes. When a
+  check failed, **Fix checks** drafts a prompt naming the failed checks with the end of their logs, and never sends
+  it. A chat whose pull request is merged is archived, with Undo, and its worktree stays
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md#the-pr-pane)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
@@ -413,9 +428,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
   each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
   "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
-  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). A server
-  given a larger heap counts against the heavy-server cap by its size, so it waits for room rather than pushing the
-  machine into swap ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). On a project
+  of 2,000 TypeScript and JavaScript files or more, a server given a larger heap counts against the heavy-server cap
+  by its size, so it waits for room rather than pushing the machine into swap; a smaller project, which never fills
+  that heap, starts at once ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
 - **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
   resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
