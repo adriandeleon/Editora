@@ -40,13 +40,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
+  **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
+  **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
+  file and line, and marks them sent (not resolved) ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
+  A project keeps at most 15 session worktrees: past that, New Session offers to remove the oldest finished ones,
+  never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
+  snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
+  makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
   A line over the transcript says where the chat works: the project, the base branch → the worktree's branch and
   **+N −M** against the base, or the project and its branch for a chat in the project folder. The branch opens that
   folder in the IDE, **Review** opens the Diff pane, and its **Branch** menu takes the work back: **Merge into
   Base** (a merge commit or a squash, the choice remembered), **Cherry-pick onto Base** or **Push**, each asked
   first. A merge or cherry-pick is refused while the base has uncommitted changes or the change would conflict, so
-  the base is never left half merged; the chat is then marked merged and the worktree's removal offered. **Hand Off to Worktree** and
-  **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
+  the base is never left half merged; the chat is then marked merged and the worktree's removal offered.
+  **Hand Off to Worktree** and **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
   in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
@@ -365,6 +373,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
+- **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
+  `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or
+  agent worktree adds about 18 MB instead of 153 MB. Servers on remote hosts, in containers and in WSL are unchanged.
+  **LSP: Clear Java Index Caches** also clears the shared folder, but only when no Java server is running
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#shared-library-index-under-concurrency-measured-2026-12-09)).
+
+- **jdtls uses less memory while it indexes.** The Java language server now runs on the G1 collector, which gives free
+  memory back, instead of ParallelGC, which filled its 2 GB limit on every cold index. On Editora's own repository a
+  first index peaks at 1.3–1.6 GB instead of 1.9 GB, in the same time and for no more CPU, and three indexing at
+  once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
+  instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.
@@ -384,6 +405,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Settings' help links follow the sections to their new pages.
 
 ### Fixed
+
+- **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
+  default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
+  each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
+  "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
+  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). A server
+  given a larger heap counts against the heavy-server cap by its size, so it waits for room rather than pushing the
+  machine into swap ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
 - **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
   resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's

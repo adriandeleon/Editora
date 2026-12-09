@@ -90,7 +90,7 @@ public final class ConfigExporter {
      *       hundreds of megabytes of binaries built for this machine's OS, which another one could not run.
      *       They are the folders {@link PluginInstaller#isReservedId} keeps plugins out of; a plugin the user
      *       installed, {@code plugins/<id>/}, is kept;
-     *   <li>{@code jdtls-workspaces/} — the Java language server's index cache;
+     *   <li>{@code jdtls-workspaces/} and {@code jdtls-shared-index/} — the Java language server's index caches;
      *   <li>{@code history/} — Local History: the index and a copy of every recorded revision of the user's
      *       <em>files</em>, from every project. That is their work, not their configuration, it can be many
      *       times the size of everything else, and an export is the thing people hand to someone else;
@@ -148,6 +148,7 @@ public final class ConfigExporter {
     private static boolean includedConfig(String relative) {
         if (inBuiltInToolFolder(relative)
                 || relative.startsWith("jdtls-workspaces/")
+                || relative.startsWith("jdtls-shared-index/")
                 || relative.startsWith("history/")
                 || relative.startsWith("sync/")
                 || relative.startsWith(EncryptedFileStore.DIR + "/") // the AI keys, encrypted

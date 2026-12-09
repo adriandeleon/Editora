@@ -30,6 +30,9 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 | `AdePr` | `com.editora.ui` | Pure: the branch, forge and status records, the draft, the Fix checks prompt, the poll schedule |
 | `AdePrHost` | `com.editora.ui` | What the PR parts need from git and the Forge layer; tests hand in a fake forge |
 | `AdePrServices` | `com.editora.ui` | The app's `AdePrHost`: git, the folder's `GitService` for the push, a `GitHubService` per forge |
+| `AdeReviewed` | `com.editora.ui` | Pure: a file's key and text fingerprint for Mark as reviewed, and when a mark is stale |
+| `AdeReviewComments` | `com.editora.ui` | Pure: which review comments wait to be sent, and the one prompt that sends them |
+| `AdeReviewThreads` | `com.editora.ui` | The review comments of a chat's repository, read off the FX thread from the IDE's review store |
 | `AdeFolderPane` | `com.editora.ui` | The base of the four folder panes: head line, Open in IDE, coalesced redraws |
 | `AdePaneHost` | `com.editora.ui` | What the folder panes need from the app: leases, the IDE window on a folder, shells |
 | `AdePaneServices` | `com.editora.ui` | The app's `AdePaneHost` |
@@ -172,15 +175,26 @@ visible rows, because the newest row's Working/Stopped state follows the turn. `
 
 ## The Diff pane
 
-The Diff pane shows what the shown chat changed. A box at its top picks the scope:
+The Diff pane shows what the shown chat changed. The IDE's scope switch (`ReviewScopeBar`, the segments of the AI
+Agent panel's review) has the pane's top row to itself, so all four segments are drawn whole at the default pane
+width (M6 smoke S4). The row under it holds the turn box, the summary, **Send Comments** and Refresh. Branch and
+Uncommitted show only when the chat has them; Since review and Last turn are always there, grayed until the chat has
+a turn:
 
 - **Branch** (first, for a chat in a worktree of its own): the worktree against where its branch left its base,
-  committed and uncommitted (`GitService.workingChanges` with `ChangesBase(base, true)`, the merge-base). New files
-  count. A binary or too-long file gets a note, not hunks.
-- **Agent changes not kept yet**: what the chat's agent wrote that you have not kept, from the chat's own change sets
-  (`AgentChangeSets.sinceReview`, [ade-worktrees.md](ade-worktrees.md#change-sets-per-chat)). A file put back or kept
-  whole leaves the list.
-- **Turn N**: the same, for the files turn N wrote. A turn summary's **Review** opens the pane on its turn.
+  committed and uncommitted (`GitService.workingChanges` with `ChangesBase(base, true, true)`, the merge-base). New
+  files count. A tracked file whose text the base's tip already has is left out (`skipLanded`): after a squash or a
+  cherry-pick into the base, the merge-base does not move, but what went back is not listed again (M6 smoke S12). A binary or too-long file gets a note, not hunks. So does a change at the end of a file with no final line
+  end, which the pane cannot apply Keep or Undo to: Enter on the file opens it in the IDE (round-2 review D3).
+- **Uncommitted** (for a chat whose folder is in a Git repository): the folder's changes against `HEAD`, staged or
+  not, new files included.
+- **Since review**: what the chat's agent wrote that you have not kept, every turn together, from the chat's own change
+  sets (`AgentChangeSets.sinceReview`, [ade-worktrees.md](ade-worktrees.md#change-sets-per-chat)). A file put back or
+  kept whole leaves the list.
+- **Last turn**: the same, for the files one turn wrote. With two or more turns, a box beside the switch picks the
+  turn, newest first. A turn summary's **Review** opens the pane on its turn.
+
+A chat shown in the pane starts on its first scope. A reading of a scope keeps the scope while turns end.
 
 Each file gets a head row (its name, `+N −M`, which turns wrote it, "new" or "deleted") and one row per hunk. A hunk
 row reuses the AI Agent panel's diff lines (`AgentDiffView.text`, the `agent-diff-line` styles): context, removed and
@@ -200,6 +214,40 @@ added lines, at most 120 a hunk, then a count. The pane lists at most 500 hunks 
 
 After a Keep or an Undo the next hunk is selected, so K K K walks the list.
 
+### Mark as reviewed
+
+**R** (or the file row's **Mark as Reviewed** button) marks the selected file as reviewed: its hunks fold away, its
+head row says **Reviewed**, and the summary counts it. R again, or **Not Reviewed**, unmarks it.
+
+- The mark is stored in the chat's session record (`SessionRecord.reviewedFiles`), through the catalog's ordered write
+  chain (`SharedConfig.sessionCatalog(Consumer)`), so it lasts across windows and restarts. A chat with no record
+  (the IDE's) keeps its marks for the window.
+- Each mark is the file's path, relative to the chat's folder, and a fingerprint of the text you reviewed
+  (`AdeReviewed.fingerprint`: SHA-256 of the text with LF line ends; an open buffer's text when the chat's session
+  reads one, else the disk's). A file over 16 MiB is fingerprinted by size and time.
+- **A file that changes again is unreviewed.** Each reading compares the fingerprints; a stale mark is dropped from
+  the record and the file's hunks show again. A file that is no longer in the list keeps its mark until it changes.
+- Marks belong to the chat, not to the scope: a file marked in Branch is reviewed in Since review too, while its text
+  is the same.
+
+Marking changes no file and no Git state. Keep is still the way to take an agent hunk into the review baseline.
+
+### Send all review comments
+
+The **Send Comments** button at the top counts the open review comments on the chat's files, and **S** in the list (or
+the command) sends them:
+
+- The comments are the IDE's review comments (`ReviewStorage`, [subsystems/code-review.md](subsystems/code-review.md) for the
+  store): every open thread with a comment on a file inside the chat's folder, read off the FX thread.
+- They go to the agent as **one prompt**, through the composer (`AdeSessions.sendFromPane`), so the transcript shows
+  it. One comment is sent as the IDE's own fix prompt (`ReviewCoordinator.fixPrompt`). Several start with how many
+  comments on how many files, then a `# path` heading per file and a `## Line N (comment i of n)` heading per
+  comment, ordered by line, each with its fix prompt and code.
+- Sent comments are marked **sent**, not resolved: the count drops, and a comment that gets a reply or an edit counts
+  again. Resolving stays with you, in the IDE.
+- While the agent works, nothing is sent and the echo says to send when its turn ends. When the composer will not
+  send (no session yet), the prompt stays in the composer.
+
 ### Keys
 
 In the list (TABS-17):
@@ -208,16 +256,19 @@ In the list (TABS-17):
 | --- | --- |
 | K | Keep the selected hunk (a kept branch hunk: unkeep it) |
 | U | Undo the selected hunk |
+| R | Mark the selected file as reviewed, or to review again |
+| S | Send all review comments on the chat's files |
 | Alt+↓ / Alt+↑ | The next / previous hunk, wrapping at the ends |
 | Enter | Open the hunk's first changed line (a file row: the file) in the IDE |
-| Shift+F10, Menu | The row menu: Keep Hunk, Undo Hunk, Open in IDE |
+| Shift+F10, Menu | The row menu: Keep Hunk, Undo Hunk, Mark File as Reviewed, Send All Review Comments, Open in IDE |
 
-The same actions are commands (`ade.diff.keepHunk`, `ade.diff.undoHunk`, `ade.diff.nextHunk`,
-`ade.diff.previousHunk`, `ade.diff.openInIde`, `ade.diff.refresh`); each acts on the Diff pane while it shows. Like
+The same actions are commands (`ade.diff.keepHunk`, `ade.diff.undoHunk`, `ade.diff.markReviewed`,
+`ade.diff.sendComments`, `ade.diff.nextHunk`, `ade.diff.previousHunk`, `ade.diff.openInIde`, `ade.diff.refresh`); each acts on the Diff pane while it shows. Like
 the other ADE-only commands they have no default chord.
 
 A hunk row's accessible text names the file, the line, what was added and removed, and the keys. A file row's names
-the file and its counts.
+the file, its counts, whether it is reviewed, and the R key. The Send Comments button's accessible text says how many
+comments wait and names the S key.
 
 ### When it reads
 
@@ -229,6 +280,10 @@ Each reading runs off the FX thread (`OffFx`, site `AdeDiffPane.read`) and is nu
 replaced, or one for a chat that is no longer shown, is dropped when it comes back (PERF-03). A branch reading takes
 a lease on the worktree folder's project services (`ProjectServicesRegistry.acquire(folder, "ade:diff")`) for the one
 `git diff` and closes it when the answer comes.
+
+Marks add one fingerprint per listed file to a reading, in the same off-FX pass that reads the file's text for the
+hunks. The comment count reads the review store once per reading, off the FX thread; the store is the IDE's, loaded
+once per repository.
 
 ## Following a chat's folder
 
@@ -428,6 +483,12 @@ The rule: **a pane that is not visible does no work per event.**
 | `TranscriptModelTest` | One `PlanRun` per turn, `arrived` kept and `updated` moved, empty plans ignored, the bound, `clear()` |
 | `AcpJsonTest` | A plan entry's `priority` is parsed, and is empty (never null) when absent |
 | `AdeDiffPaneFxTest` | Agent changes per file and hunk, with turns; Alt+↓/↑ wrap and Enter opens the line; K keeps one hunk and leaves the other; U undoes one hunk in the file and the echo's Undo puts it back; a hunk the file no longer has is not undone; a worktree's branch first, K folds a hunk; a hidden pane listens to nothing and reads nothing, a shown one reads as turns end |
+| `AdeDiffPaneFxTest` (item 3, 7) | The scope switch offers Branch, Uncommitted, Since review and Last turn with its turn box, and each reads its own changes; R marks a file reviewed in the record, folds its hunks, and a change makes it unreviewed and drops the mark; a mark in the record shows when the chat is shown again; S sends every open comment as one prompt grouped by file and line, marks them sent not resolved; a reply makes a comment wait again; a send the window refuses marks nothing; the Branch scope asks to leave out what its base has (S12); the toolbar is drawn whole at the default pane width (S4); every control, row mark included, has an accessible name (P3) |
+| `AdeReviewedTest` | Fingerprints ignore line ends; keys relative to the chat's folder; a mark holds while the text is the one marked |
+| `AdeReviewCommentsTest` | Only open comments on the folder's files wait, until sent as they are; several comments make one prompt grouped by file and ordered by line |
+| `AdeWorktreeSessionsFxTest` | In the real window: the Diff pane sends review comments through the composer, the transcript shows them, and reviewed files are kept in the catalog |
+| `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
+| `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |
@@ -553,8 +614,8 @@ way is not archived again for the rest of the window's life.
 - Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker
   yet.
 - The Files viewer has no syntax colouring.
-- In the Diff pane: review comments, Mark as reviewed, and a scope switch that reuses `ReviewScopeBar` (M4 item 3).
-  Kept branch hunks are not stored.
+- In the Diff pane: adding a review comment from a hunk (comments are added in the IDE). Kept branch hunks, and
+  which comments were sent, are not stored: a new window counts every open comment again.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
 - A stripe spinner while a pane has work under way (TABS-22). Plan and Tasks have none.
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.

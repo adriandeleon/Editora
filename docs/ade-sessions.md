@@ -100,11 +100,10 @@ One line over the shown chat's transcript (`AdeSessionHeader`):
 
 - **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
   added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
-  branch scope (`GitService.workingChanges` with `ChangesBase(base, true)`), so the numbers match what Review shows.
-  After a squash or a cherry-pick the branch's commits are still not in the base as commits, though their changes
-  are, so the counts are then read against the branch's commit that went back (`SessionRecord.mergedHead`,
-  `ChangesBase(head, false)`): `+0 −0` until there is new work (`AdeSessionHeader.countedFrom`). After a merge commit
-  the base has the branch, and the fork point moves by itself.
+  branch scope (`GitService.workingChanges`), so the numbers match what Review shows.
+  Both read with `skipLanded` (`ChangesBase(base, true, true)`, `AdeSessionHeader.countedFrom`): after a squash or a
+  cherry-pick the branch's commits are still not in the base as commits, though their changes are, so a file whose
+  text the base's tip already has is left out: `+0 −0` until there is new work (M6 smoke S12).
 - **A project-folder session**: the project's name and its current branch, nothing more.
 
 The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**

@@ -252,8 +252,11 @@ class AdeWindowFxTest {
         // Windows at 200 % lays the split out narrower than the window first, then grows it: the columns used to
         // keep the fractions of the narrow width (a 45 % sidebar beside a transcript a few words wide).
         FxTestSupport.runOnFx(() -> ade.stage().setWidth(700));
-        FxTestSupport.awaitFxCondition(
-                () -> ((Region) ade.stage().getScene().getRoot()).getWidth() < 710, "the window narrowed");
+        // Wait for the narrow layout itself, not just the window's width: the test used to widen the window again
+        // before the split had laid its columns out narrow, and then passed whatever the widening did. Once the
+        // columns were laid out narrow, the skin's resize pass gave all the growth to the transcript and the pane
+        // stayed 316 wide.
+        FxTestSupport.awaitFxCondition(() -> columnWidths(ade)[1] < 400, "the columns laid out narrow");
         FxTestSupport.runOnFx(() -> ade.stage().setWidth(1280));
         awaitColumns(ade, 260, 480, "the saved widths once the window is wide again");
     }

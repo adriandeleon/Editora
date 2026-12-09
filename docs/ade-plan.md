@@ -164,11 +164,12 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
   its recap buttons stay M5's) and 16 (keyboard), as follow-up PRs against `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
-- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed), 4 (local ways back: Merge,
-  Cherry-pick, Push; built, in PR #2204), 7 (send all review comments with one key), 9 (plan card actions: Implement, Approve only,
-  Reject, Open plan; PR #2194) and 12 (Rewind to here).
-- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off; built, in PR #2204), 11 (worktree cap and
-  snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
+- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
+  back: Merge, Cherry-pick, Push; built, in PR #2204), 7 (send all review comments with one key; built, in PR #2199), 9
+  (plan card actions: Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here).
+- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off; built, in PR #2204), 11
+  (worktree cap and snapshots; built, in PR #2199), 13 (notification toggles: off, when not viewing, always) and 14
+  (keep the machine awake).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 

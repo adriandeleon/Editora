@@ -40,8 +40,8 @@ import static com.editora.i18n.Messages.tr;
  * <p>The counts are read off the FX thread through the folder's own Git ({@link Host#changes}): when a chat is shown,
  * when its turn ends ({@link #refresh}), and once after files change ({@link #changedSoon}, which waits for a quiet
  * moment, so a burst of writes reads once). Never per transcript event. A read that answers for a chat no longer
- * shown is dropped. After a squash or cherry-pick they count from the branch's commit that went back, so what is
- * already in the base is not counted again ({@link #countedFrom}).
+ * shown is dropped. They are the Diff pane's Branch scope's numbers: a file whose text the base already has is left
+ * out, so what a squash or cherry-pick took back is not counted again ({@link #countedFrom}).
  *
  * <p>When the header is narrow (a split view's side, a small window) it gives way in {@link #giveWay} order — the
  * merged note, the counts, the base, Review (into the Branch menu), the project — and the branch, its main fact,
@@ -157,8 +157,7 @@ final class AdeSessionHeader extends HBox {
                 && shown.id().equals(was.id())
                 && java.util.Objects.equals(at, folder)
                 && java.util.Objects.equals(shown.worktreeFolder(), was.worktreeFolder())
-                && java.util.Objects.equals(shown.baseBranch(), was.baseBranch())
-                && java.util.Objects.equals(countedFrom(shown), countedFrom(was));
+                && java.util.Objects.equals(shown.baseBranch(), was.baseBranch());
         record = shown;
         folder = at;
         boolean on = shown != null;
@@ -323,20 +322,16 @@ final class AdeSessionHeader extends HBox {
     }
 
     /**
-     * What {@code r}'s counts are read against: the commit where its branch left the base; after a squash or a
-     * cherry-pick, the branch's commit that went back, whose changes the base has now, though not as its commits.
-     * Null for a chat in its project folder or with no base. Pure.
+     * What {@code r}'s counts are read against, as the Diff pane's Branch scope reads them: the commit where its branch
+     * left the base, leaving out a file whose text the base's tip already has. After a squash or a cherry-pick the
+     * branch's commits are still not in the base, though their changes are: those are not counted again (M6 smoke
+     * S12). Null for a chat in its project folder or with no base. Pure.
      */
     static GitService.@Nullable ChangesBase countedFrom(SessionRecord r) {
         if (!inWorktree(r) || r.baseBranch() == null || r.baseBranch().isBlank()) {
             return null;
         }
-        SessionRecord.WayBack way = r.wayBack();
-        String head = r.mergedHead();
-        if (way != null && way != SessionRecord.WayBack.MERGE && head != null && !head.isBlank()) {
-            return new GitService.ChangesBase(head, false);
-        }
-        return new GitService.ChangesBase(r.baseBranch(), true);
+        return new GitService.ChangesBase(r.baseBranch(), true, true);
     }
 
     /** The header's accessible text: where the chat works, and the counts once read (the counts take no focus). */

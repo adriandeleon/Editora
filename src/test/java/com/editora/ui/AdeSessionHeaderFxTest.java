@@ -462,6 +462,15 @@ class AdeSessionHeaderFxTest {
                         .equals(fx.windowManager.ade().echoActionText())),
                 "the worktree's removal is offered");
         assertTrue(Files.exists(tree), "and not done without asking");
+        // Merge rehearsal 2026-12-09 (#2199 × #2204): the removal took the chat, live again in the project folder, for
+        // one that came back to its worktree (W2) and never removed it.
+        Confirm.answerWith(q -> true);
+        try {
+            FxTestSupport.runOnFx(() -> fx.windowManager.ade().fireEchoAction());
+            Await.until(() -> !Files.exists(tree), "removed once agreed");
+        } finally {
+            Confirm.answerWith(null);
+        }
     }
 
     /**

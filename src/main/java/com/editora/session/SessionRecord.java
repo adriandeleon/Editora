@@ -1,6 +1,7 @@
 package com.editora.session;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -33,6 +34,15 @@ import org.jspecify.annotations.Nullable;
  * @param lastRecap the recap of the chat's last wrap-up, if any
  * @param prNumber the pull request the chat opened, or 0
  * @param forge the forge that pull request is on ({@code github}, {@code gitlab}), if any
+ * @param reviewedFiles the files marked as reviewed in the ADE's Diff pane: each file's path (relative to the chat's
+ *     folder, forward slashes) to the fingerprint of its text when it was marked ({@code AdeReviewed}). A file whose
+ *     text changes since is no longer reviewed. Never null; empty for none
+ * @param worktreeSnapshot the ref ({@code refs/editora/snapshots/<id>}) that keeps the chat's worktree as it was
+ *     when the worktree was removed, uncommitted and new files included; reopening the chat makes the worktree again
+ *     from it. Null when there is none
+ * @param baseTyped the user typed {@code baseBranch} in the New session dialog; false when it was left blank and is
+ *     the branch (or commit) the project had checked out then. Only a typed base is offered again for the project's
+ *     next session (ADE review round 2, W5)
  * @param merged how the worktree's branch went back into its base from the ADE ({@code merge}, {@code squash} or
  *     {@code cherry-pick}, {@link WayBack}); null while it has not. "Ready to merge" no longer applies to a chat whose
  *     branch is still at {@code mergedHead}
@@ -58,6 +68,9 @@ public record SessionRecord(
         @Nullable String lastRecap,
         int prNumber,
         @Nullable String forge,
+        Map<String, String> reviewedFiles,
+        @Nullable String worktreeSnapshot,
+        boolean baseTyped,
         @Nullable String merged,
         @Nullable String mergedHead) {
 
@@ -100,6 +113,10 @@ public record SessionRecord(
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(status, "status");
         prNumber = Math.max(0, prNumber);
+        reviewedFiles = reviewedFiles == null ? Map.of() : Map.copyOf(reviewedFiles);
+        if (worktreeSnapshot != null && worktreeSnapshot.isBlank()) {
+            worktreeSnapshot = null;
+        }
     }
 
     /** True when {@code id} can name a chat: a file-name-safe token, and not the catalog's own index. */
@@ -134,6 +151,9 @@ public record SessionRecord(
                 null,
                 0,
                 null,
+                Map.of(),
+                null,
+                false,
                 null,
                 null);
     }
@@ -159,6 +179,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -184,6 +207,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -209,6 +235,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -235,6 +264,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -260,6 +292,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -285,6 +320,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -310,6 +348,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -335,6 +376,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -361,6 +405,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -386,6 +433,9 @@ public record SessionRecord(
                 value,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 merged,
                 mergedHead);
     }
@@ -412,6 +462,96 @@ public record SessionRecord(
                 lastRecap,
                 number,
                 newForge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead);
+    }
+
+    /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
+    public SessionRecord withReviewedFiles(Map<String, String> value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                value,
+                worktreeSnapshot,
+                baseTyped,
+                merged,
+                mergedHead);
+    }
+
+    /** The ref that keeps the removed worktree's state; null for none. */
+    public SessionRecord withWorktreeSnapshot(@Nullable String value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                value,
+                baseTyped,
+                merged,
+                mergedHead);
+    }
+
+    /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
+    public SessionRecord withBaseTyped(boolean value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                value,
                 merged,
                 mergedHead);
     }
@@ -441,6 +581,9 @@ public record SessionRecord(
                 lastRecap,
                 prNumber,
                 forge,
+                reviewedFiles,
+                worktreeSnapshot,
+                baseTyped,
                 way == null ? null : way.id(),
                 way == null ? null : head);
     }

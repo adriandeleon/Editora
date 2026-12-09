@@ -29,9 +29,11 @@ The name is empty by default (named from the first prompt); the base is empty by
 checked out). Both are disabled while the switch is off.
 
 **Remembered per project.** When the folder changes, the row is set as the project's newest session left it: the
-switch on if that session had a worktree (or its branch was kept after one), and its base. A project with no session
-yet gets the switch on and no base (decision 3). This needs no store of its own: the catalog already records each
-session's `worktreeFolder`, `branch` and `baseBranch` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
+switch on if that session had a worktree (or its branch was kept after one), and its base when the user typed it. A
+base left blank is not offered again: it was the branch checked out then, and the next session should come from the
+one checked out next time (`baseTyped` false). A project with no session yet gets the switch on and no base
+(decision 3). This needs no store of its own: the catalog already records each session's `worktreeFolder`, `branch`,
+`baseBranch` and `baseTyped` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
 its own, so the composer can hold the same one when its "Project folder / New worktree" choice arrives.
 
 With the switch on, `AdeSessions.start` hands the request to
@@ -56,8 +58,9 @@ When it is made, the window:
 
 - trusts the worktree when the project is trusted, so the agent is not asked about it a second time
   (`TrustStore.trust`, then `broadcastTrustChanged`);
-- records `worktreeFolder`, `branch` and `baseBranch` in the session's `SessionRecord`, with `projectFolder` still the
-  project, so the sidebar groups the chat under its project;
+- records `worktreeFolder`, `branch` and `baseBranch` (the base resolved; `baseTyped` says whether it was typed) in
+  the session's `SessionRecord`, with `projectFolder` still the project, so the sidebar groups the chat under its
+  project;
 - starts the chat in the worktree. Its `AdeChatPlace` folder is the worktree, so the chat gets that folder's own
   project services (M2, decision 2).
 
@@ -70,7 +73,7 @@ When it is made, the window:
 | The repository has no commit | Red echo: "The repository has no commit yet to cut the session's branch from", with **Start without a worktree** |
 | The name typed is taken (a branch, or a folder) | Red echo naming the branch, with **Start without a worktree**. Nothing is made |
 | `git worktree add` says the branch exists (a race) | The same as a taken name |
-| `git worktree add` fails another way | Red echo with git's own words, with **Start without a worktree** |
+| `git worktree add` fails another way | Red echo with git's own words, with **Start without a worktree**. Git makes the branch before it checks out the files, so a failed checkout (disk full, a path too long) leaves `agent/<name>`: it is deleted when it is still at the base and no worktree has it, so a retry can use the same name. A branch someone made meanwhile at another commit stays |
 | The project has uncommitted changes | Not a failure. The worktree starts from the last commit; the transcript's first line says how many changes it does not have, and on which branch they stay |
 
 The red echo is logged in the Message Log (WIN-16). Nothing is recorded and no chat starts until you choose
@@ -84,32 +87,122 @@ state off the FX thread (`AdeWorktrees.state`):
 - **uncommitted**: changed, staged or new files (`git status --porcelain`);
 - **unpushed**: commits of the branch that no remote branch and not the base have (`git rev-list --count <branch>
   --not --remotes <base>`);
+- **loose** and **off its branch**: commits the worktree's HEAD has that no branch and no remote has (`git rev-list
+  --count HEAD --not --branches --remotes`), and whether HEAD is the session's branch at all (`git symbolic-ref
+  HEAD`). An agent that ran `git checkout --detach` and committed leaves its work only there (round-2 review W1);
 - **unknown** when git cannot say. Unknown counts as not clean.
+
+Back on the FX thread, two things git cannot see are added (`AdeWorktreeFlow.Uses`, from `AdeSessions`):
+
+- **unsaved**: files under the worktree that an IDE window holds with unsaved edits (W4). The question names up to five;
+- **an IDE window** open on the worktree.
 
 Then it asks (`Confirm.ask`). Cancel is always the default button (CONF-02/03/13/14).
 
 - **Clean**: it asks whether to remove the worktree, says it has no uncommitted or unpushed work, and that its branch
   goes too. The button is **Remove Worktree**.
 - **Holds work**: the question names the folder, the branch, and what goes: the uncommitted files, the unpushed
-  commits, or both. The red button is **Delete Worktree**.
+  commits, a HEAD off the branch with its loose commits, unsaved IDE edits, an IDE window open on it. The red button is
+  **Delete Worktree**.
 - **Gone**: the folder was removed outside Editora. No question; the record drops the folder.
+
+Before it asks, and again after **Yes**, it checks that the chat has not come back (round-2 review W2): archiving
+shows Undo at once, and `git status` can take seconds, so you may have undone the archive and opened the chat before
+the question shows. When this window holds the chat again, or another chat works in that folder, nothing is removed
+and the echo says the worktree is kept for it. Once the removal starts, the echo says so, and the archive's Undo is no
+longer offered.
 
 On **No**, the worktree stays and the echo says so. On **Yes**:
 
+- The worktree's state is saved first, as a snapshot ref (see [Snapshots](#snapshots)). When the snapshot cannot be
+  saved, nothing is removed and the echo says why.
 - `git worktree remove` runs from the main working tree, because git will not remove the tree it runs in. It runs with
   `--force` only when the worktree had uncommitted files (or an unknown state), and only after the question.
-- `git branch -D` runs only when no commit is only on the branch, and only for an `agent/…` branch. A branch with
-  commits of its own is kept, and the echo says so.
-- The record keeps `branch` and `baseBranch` and drops `worktreeFolder`.
+- `git branch -D` runs only when no commit is only on the branch, the worktree's HEAD was on it, and only for an
+  `agent/…` branch. A branch with commits of its own, or one the worktree had moved off, is kept, and the echo says so.
+- The record keeps `branch` and `baseBranch`, drops `worktreeFolder`, and records the snapshot ref in
+  `worktreeSnapshot`. When the removal fails, the snapshot ref is deleted again and the record is unchanged.
+- Deleting a chat says where the snapshot is (`ade.worktree.snapshotKept`), since a deleted session cannot be reopened.
 
-Before `git worktree remove`, the flow runs its `beforeRemoval` hook off the FX thread, with the worktree still there.
-It does nothing yet. The snapshot ref of M5 item 11 (`worktreeSnapshot`) goes there. A throw stops the removal and the
-echo area says why.
+All of this runs off the FX thread (`AdeWorktreeFlow.removeNow`). Between the snapshot and the removal the flow runs
+its `beforeRemoval` hook, a test seam, with the worktree still there. A throw stops the removal, drops the snapshot,
+and the echo area says why.
 
 Archiving keeps its **Undo** in the echo area: when you keep the worktree, the echo says so with the same Undo link.
 
 Undo of an archive (the echo's link) brings the chat back. A worktree removed by then stays removed; its branch
 stays when it had commits.
+
+## Snapshots
+
+Before any worktree removal (archive, delete, or the cap), `AdeWorktreeSnapshots.save` keeps the worktree's whole
+state in one commit, the way `git stash` does, but never on the shared stash stack:
+
+1. The index commit: `git write-tree` of the worktree's own index, as a commit whose parent is `HEAD`.
+2. The tree commit: a temporary index (`GIT_INDEX_FILE` in a temporary folder) is filled with `read-tree HEAD` and
+   `add -A -- .`, then written. It holds tracked changes, staged or not, and untracked files. Ignored files are not
+   kept. The worktree's own index and files are not touched.
+3. `git commit-tree` makes the snapshot commit from that tree, with `HEAD` as first parent and the index commit as
+   second, under Editora's own identity, so a repository with no `user.name` still works. Its message names the
+   session, branch, base and worktree folder.
+4. `git update-ref refs/editora/snapshots/<session id>` points at it. Refs under `refs/editora/` are not branches or
+   tags: `git log --all` shows them, `git gc` keeps them, and `git push` does not send them.
+
+Opening an archived session whose record has a snapshot and no worktree (`AdeSessions.open`) makes the worktree again
+off the FX thread (`AdeWorktreeSnapshots.restore`):
+
+1. The ref is checked: under `refs/editora/snapshots/`, a safe revision, and a commit.
+2. The branch, base and folder come from the snapshot's message, else from the record.
+3. `git worktree add` checks out the branch again, or makes it at the snapshot's first parent when it was deleted.
+   When the branch is there but its tip is not that parent (HEAD had been detached or moved), the worktree is made
+   with `--detach` at the parent, so HEAD and its loose commits come back where they were and the branch is left alone
+   (W1).
+4. `git restore --source=<snapshot> --worktree -- .` brings back the files, and `git restore --source=<snapshot>^2
+   --staged -- .` the staged state.
+5. The ref is deleted and the record gets its folder back (`worktreeSnapshot` cleared). The folder is trusted when the
+   project is.
+
+| What happens | What the window does |
+| --- | --- |
+| The snapshot cannot be saved (git error, not a repository) | Nothing is removed. Red echo: "The worktree's snapshot could not be saved, so it was not removed" with git's words |
+| The removal fails after the snapshot | The snapshot ref is deleted; red echo with git's words; the record is unchanged |
+| The snapshot ref is gone or not Editora's | Red echo, with **Open in the project folder** |
+| Something is already in the worktree's folder | Red echo naming it, with **Open in the project folder**. Nothing is made and the snapshot is kept |
+| `git worktree add` or `git restore` fails | The half-made worktree is removed, a branch the restore made is deleted, and the snapshot is kept. Red echo with **Open in the project folder** |
+
+**Open in the project folder** opens the chat without its worktree, in the project folder, for the rest of the
+window's life. The snapshot stays, so the next window tries again.
+
+### A worktree removed with no snapshot
+
+A record can name a branch (or a base) and no worktree folder with no snapshot: the folder was removed outside
+Editora, or before snapshots. Such a chat's history is about the worktree, so opening it never resumes it in the
+project folder by itself (round-2 review W3). `AdeWorktreeFlow.remake` asks first:
+
+- **Make Worktree**: `git worktree add` of the branch, in the folder its name gives (`AdeWorktreeSnapshots.remake`);
+  the record gets the folder back and the chat opens there.
+- **Cancel**: the session is not opened. The echo offers **Open in the project folder**, the explicit choice.
+- The branch is gone, the folder is taken, or git fails: a red echo with **Open in the project folder**.
+
+## The cap
+
+A project holds at most `AdeWorktreeCap.CAP` (15) session worktrees. When a new session with a worktree would go over
+(`AdeWorktreeCap.over`), the window asks before it starts the session:
+
+- The question lists the sessions whose worktrees it would remove, oldest (`updatedAt`) first, as many as it takes to
+  get back to the cap. The button is **Remove Worktrees**; Cancel is the default.
+- Only sessions that are archived, idle or done are offered. A pinned session, or one that is running (live in a
+  window, working, or needing you), is never offered.
+- Nor is one whose chat this window holds again, or whose worktree has unsaved IDE edits (W2, W4).
+- On **Yes**, each worktree is removed the way archiving removes it: snapshot first, then `git worktree remove`
+  (`--force` only for uncommitted files, which the snapshot holds), and the branch deleted only when no commit is only
+  on it. Reopening the session makes its worktree again from the snapshot.
+- On **No**, nothing is removed, the session still starts, and the echo says how far over the cap the project is.
+- When every other worktree is pinned or running, there is no question; the session starts and the echo says why
+  nothing was offered.
+
+The cap counts records of the project with a worktree folder, so a worktree removed outside Editora still counts until
+its record is opened or archived.
 
 ## Change sets per chat
 
@@ -231,7 +324,9 @@ went.
 
 - The dialog's Git check is a few `stat` calls per edit of the folder field. It starts no process.
 - All git runs off the FX thread (`OffFx`, sites `AdeWorktreeFlow.git`, `AdeTurnActions.read` and
-  `AdeWaysBackFlow.git`).
+  `AdeWaysBackFlow.git`). The snapshot is about eight git runs, once per removal; the restore about six, once per
+  reopened archived session.
+- The cap check is a pass over the catalog's records when a session starts. It starts no process.
 - Ways back and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
   tree until the last step.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
@@ -241,14 +336,16 @@ went.
 
 | Test | What it covers |
 | --- | --- |
-| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; no `--force`, no loss; unknown state |
-| `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, folders compared normalized |
-| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted; a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes |
+| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a failed checkout leaves no branch behind, but a branch made meanwhile elsewhere stays; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
+| `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, a base left blank is not offered again (W5), folders compared normalized |
+| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted, a blank base not remembered and a typed one remembered (W5); a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4) |
+| `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot; commits on a detached HEAD survive the removal and come back as HEAD, the branch untouched (W1) |
+| `AdeWorktreeCapTest` | Under or at the cap asks nothing; over it, the oldest archived, idle or done sessions, just enough of them; never a pinned or running one; other projects and records without a worktree not counted |
 | `AdeWaysBackTest` | Against real repositories: a merge commit into a base not checked out; a squash into a checked-out base, untracked files included; uncommitted files committed first; a cherry-pick keeps authors and skips an empty pick; a conflict refused for both, leaving no `MERGE_HEAD` or `CHERRY_PICK_HEAD` and the base clean; a dirty base checkout refused only on shared files; nothing to bring back, already merged, no base; the base moved between plan and land; push to a temporary bare remote |
 | `AdeHandOffTest` | To a worktree: the changes move and no stash entry is left; an `agent/…` branch and a non-repository refused. Back: commits and uncommitted files arrive unstaged; a dirty project folder and a conflict refused, the folder untouched |
 | `AdeWaysBackGitFailureTest` | Every git command of a merge, squash, cherry-pick, push plan and both Hand offs fails in turn: nothing throws, a way back that did not land leaves the base, its checkout and the repository as they were, and a Hand off that did not finish loses no change |
 | `AdeWaysBackFlowFxTest` | The flow with a recording host: a refusal, Cancel, a land failing after the worktree's files were committed, a git that throws, a failed push or commit before it, a second run while one runs, the Hand off flows' refusals, Cancel and failures; the question's words and the remembered merge style |
-| `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; a recap reply pressed during a hand off waits in the composer; an agent that cannot move refused, its Branch menu row grayed with why; the Session menu grays the ways back that cannot act; after a squash the counts start again from the commit that went back and the note is muted; a narrow header keeps the branch and its menu, Review moving into the menu; no git on the FX thread |
+| `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; a recap reply pressed during a hand off waits in the composer; an agent that cannot move refused, its Branch menu row grayed with why; the Session menu grays the ways back that cannot act; after a squash the counts leave out what the base has and the note is muted; a narrow header keeps the branch and its menu, Review moving into the menu; no git on the FX thread |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 
 ## Not done here
@@ -256,7 +353,8 @@ went.
 - The composer's own "Project folder / New worktree" choice (decision 3, as sharpened by the UX comparison). The
   control (`AdeWorktreeChoice`) and the per-project memory are here; the composer does not hold it yet.
 - The base is typed, not picked from a list of branches.
-- The worktree cap per project, and the snapshot ref itself (M5 item 11). The `beforeRemoval` hook is where it goes.
+- The cap is a constant, not a setting.
+- Old snapshot refs of deleted sessions are not pruned. `git update-ref -d refs/editora/snapshots/<id>` removes one.
 - A merge that needs conflict resolution: the ways back refuse and say to merge the base into the branch first.
 - Rebase onto the base, and pulling the base into the branch.
 - Hand off of an ACP agent's session that already started: its agent would not find it in the new folder.
