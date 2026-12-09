@@ -81,6 +81,29 @@ class AdePautaChromeFxTest {
         return FxTestSupport.callOnFx(() -> fx.windowManager.ade());
     }
 
+    /**
+     * M6 check S4: at the sidebar's default width the header read "Sess…", "By st…", "New ses…". The sort toggle is
+     * an icon now, named by its tooltip and accessible text.
+     */
+    @Test
+    void theSidebarHeaderFitsItsDefaultWidth() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Scene scene = ade.stage().getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            javafx.scene.control.Button sort = (javafx.scene.control.Button) scene.lookup(".ade-session-sort");
+            java.util.List<String> cut = new java.util.ArrayList<>();
+            for (javafx.scene.Node n : sort.getParent().lookupAll(".text")) {
+                if (n instanceof javafx.scene.text.Text t && t.getText().endsWith("…")) {
+                    cut.add(t.getText());
+                }
+            }
+            assertEquals(java.util.List.of(), cut, "nothing in the sidebar's header is cut short");
+            assertTrue(sort.getGraphic() != null && !sort.getAccessibleText().isBlank(), "an icon, named");
+        });
+    }
+
     @Test
     void theCommandPaletteOpensOnItsChordAndListsQuit() throws Exception {
         AdeController ade = openAde();

@@ -470,6 +470,11 @@ public class KeyDispatcher {
             return;
         }
 
+        if (commandId != null && registry.get(commandId).isEmpty() && !offersHandledCommands(event.getTarget())) {
+            // A command this window does not have (the ADE's in an IDE window, an IDE one in the ADE): the chord is
+            // unbound here, so the key goes on to what is focused rather than vanish (docs/ade-sessions.md, "Keys").
+            commandId = null;
+        }
         if (commandId != null) {
             event.consume();
             consumedPress = true; // set before run(): a modal command defers the paired KEY_TYPED
@@ -800,6 +805,16 @@ public class KeyDispatcher {
      * {@code false}, or the key never arrives.
      */
     public static final String HANDLED_COMMANDS = "editora.handlesCommands";
+
+    /** Whether a component from {@code target} up runs commands of its own ({@link #HANDLED_COMMANDS}). */
+    private static boolean offersHandledCommands(EventTarget target) {
+        for (Node node = target instanceof Node n ? n : null; node != null; node = node.getParent()) {
+            if (node.hasProperties() && node.getProperties().get(HANDLED_COMMANDS) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static boolean handledByFocusOwner(EventTarget target, String commandId) {
         Node node = target instanceof Node n ? n : null;

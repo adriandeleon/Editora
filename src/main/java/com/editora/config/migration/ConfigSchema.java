@@ -541,7 +541,11 @@ public enum ConfigSchema {
                     // v210→211: + typescriptMaxMemory (0 = Node's default) — tsserver's heap limit in MiB, raised for
                     // a project too large for Node's 4 GB (docs/ade-lsp-memory-2026-12.md). Additive: absent is the
                     // default, as every start was before.
-                    Map.entry(210, (Migration) ConfigMigrations::identity)),
+                    Map.entry(210, (Migration) ConfigMigrations::identity),
+                    // v211→212: + adeSidebarSort ("project"), adeAutoAdvance (true), adeNotifyNeedsYou /
+                    // adeNotifyDone / adeNotifyFailed ("notViewing") — the ADE sidebar's grouping, auto-advance and
+                    // notifications (docs/ade-sessions.md). Additive: absent is the default.
+                    Map.entry(211, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

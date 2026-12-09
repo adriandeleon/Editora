@@ -185,6 +185,9 @@ class AdeSidebarKeysFxTest {
 
             TextField filter = FxTestSupport.field(sidebar, "filter");
             Event.fireEvent(list, key(KeyCode.S, "s", false));
+            assertEquals("", filter.getText(), "the press alone types nothing: its KEY_TYPED does (M6 check S14)");
+            Event.fireEvent(
+                    list, new KeyEvent(KeyEvent.KEY_TYPED, "s", "", KeyCode.UNDEFINED, false, false, false, false));
             assertEquals("s", filter.getText(), "a letter goes to the filter");
             filter.setText("second");
             assertEquals(2, sidebar.rows().size(), "beta's heading and the one chat that matches");
