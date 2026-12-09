@@ -230,6 +230,64 @@ class LspSlotsFxTest {
         assertTrue(m.hasSessionForTest("java", a.getParent()));
     }
 
+    /** A Python project of {@code files} modules, with one of them open; returns that one. */
+    private Path pythonProject(String name, int files) throws Exception {
+        Path root = Files.createDirectories(dir.resolve(name));
+        Files.writeString(root.resolve("pyproject.toml"), "[project]\nname = \"" + name + "\"\n");
+        for (int i = 1; i < files; i++) {
+            Files.writeString(root.resolve("m" + i + ".py"), "x = " + i + "\n");
+        }
+        return Files.writeString(root.resolve("main.py"), "x = 0\n");
+    }
+
+    private LspManager pythonManager(LspSlots slots) {
+        LspManager m = manager(slots);
+        m.configure(true, Map.of("java", "jdtls", "python", "pyright-langserver --stdio"));
+        m.setLargePythonFilesForTest(3);
+        return m;
+    }
+
+    @Test
+    void aPyrightOnALargeProjectWaitsForASlotAndSaysPython() throws Exception {
+        LspSlots slots = slots(1, 1);
+        LspManager first = pythonManager(slots);
+        LspManager second = pythonManager(slots);
+        Path a = project("a");
+        first.openDocument(a, a.getParent(), "java", "class A {}");
+
+        Path small = pythonProject("small", 2);
+        second.openDocument(small, small.getParent(), "python", "x = 0\n");
+        assertEquals(2, started.size(), "a small project's pyright never waits");
+
+        Path large = pythonProject("large", 3);
+        second.openDocument(large, large.getParent(), "python", "x = 0\n");
+        assertEquals(2, started.size(), "a large project's pyright waits for the jdtls's slot");
+        String waiting = Messages.tr("lsp.status.waitingForSlot", "Python", 1, 1);
+        awaitFx(() -> statuses.contains(LspManager.SLOT_WAIT_STATUS + ":" + waiting), "the waiting line: " + statuses);
+
+        first.shutdownAll();
+
+        assertEquals(3, started.size(), "it starts once the slot is free");
+        assertTrue(startedFor(started.subList(2, 3), large));
+        assertEquals(1, slots.live());
+    }
+
+    @Test
+    void aPyrightOnALargeProjectTakesNoIndexPermit() throws Exception {
+        LspSlots slots = slots(2, 1);
+        LspManager m = pythonManager(slots);
+        Path a = project("a");
+        m.openDocument(a, a.getParent(), "java", "class A {}");
+        assertEquals(1, slots.indexing(), "the jdtls indexes from cold");
+
+        Path large = pythonProject("large", 3);
+        m.openDocument(large, large.getParent(), "python", "x = 0\n");
+
+        assertEquals(2, started.size(), "pyright has no index to queue behind another project's");
+        assertEquals(2, slots.live());
+        assertEquals(1, slots.indexing());
+    }
+
     @Test
     void lightServersNeverWait() throws Exception {
         LspSlots slots = slots(1, 1);
@@ -242,7 +300,7 @@ class LspSlotsFxTest {
             Path py = Files.writeString(root.resolve("m.py"), "x = 1\n");
             m.openDocument(py, root, "python", "x = 1\n");
         }
-        assertEquals(4, started.size(), "pyright stays outside the heavy cap");
+        assertEquals(4, started.size(), "pyright on a small project stays outside the heavy cap");
         assertEquals(1, slots.live());
     }
 }

@@ -422,7 +422,10 @@ three-minute grace period so reopening a file keeps the server warm.
 
 **The big servers take turns.** jdtls (Java), the Kotlin server and Metals
 (Scala) take a gigabyte or two each, and indexing a large project keeps several
-cores busy for a minute. However many windows and agent worktrees you have
+cores busy for a minute. pyright (Python) joins them on a large project (2,000
+Python files or more): searching the whole project (Go to Symbol in Workspace,
+Find References, an agent's symbol search) makes it read every file, and it
+then holds 1.5–4 GB. However many windows and agent worktrees you have
 open, Editora runs at most one to six of them at once, by your computer's
 memory (one at 8 GB, two at 16 GB, four at 32 GB, six at 64 GB or more), and
 lets at most one to three index a project from scratch at once (more with 32 GB
@@ -431,7 +434,8 @@ and 8 cores). A server over the limit waits, and the status bar says so
 A server whose files are all closed is stopped at once to make room, instead
 of after its grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
-Other servers (TypeScript, Python, XML, …) never wait.
+Other servers (TypeScript, XML, …), and pyright on a smaller project, never
+wait. pyright never waits for another project's indexing, only for a slot.
 
 **Two windows on one project share its language servers.** The second window
 joins the servers the first one runs, so a Java project isn't imported twice and
