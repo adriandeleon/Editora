@@ -110,6 +110,9 @@ final class HttpVariableHints {
         if (buffer == null || !buffer.isHttpFile()) {
             return;
         }
+        if (worker.isShutdown()) {
+            return; // the window closed: an env-file answer that lands after it has no marks to refresh
+        }
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer);
         Path dir = folderOf(buffer);
@@ -129,11 +132,15 @@ final class HttpVariableHints {
         definers.remove(buffer);
     }
 
+    /** Stops the worker (window close); later refreshes and checks are ignored. FX thread, as they are. */
     void shutdown() {
         worker.shutdownNow();
     }
 
     private void check(EditorBuffer buffer, String text, Consumer<List<MarkdownLint.Diagnostic>> done) {
+        if (worker.isShutdown()) {
+            return; // the window closed: a settled edit of a buffer being torn down is not checked
+        }
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer); // as last read: no file access here
         Path dir = folderOf(buffer);

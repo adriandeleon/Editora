@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -122,6 +123,30 @@ class HttpVariableHintsFxTest {
 
         FxTestSupport.runOnFx(() -> coordinator.chooseEnvironment(b, "prod"));
         await(() -> b.httpVariableDiagnostics().size() == 2);
+    }
+
+    /**
+     * The env-file reader is shared by every window: a read asked for just before a window closes answers after it.
+     * That answer used to reach the closed window's stopped {@code {{variable}}} worker, a RejectedExecutionException
+     * logged as "Exception in Async Thread" on the FX thread (full test runs).
+     */
+    @Test
+    void anEnvFileAnswerThatLandsAfterTheWindowClosedIsDropped(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("http-client.env.json"), "{\"dev\":{\"host\":\"http://h\"}}");
+        EditorBuffer b = open(root.resolve("a.http"), "GET {{host}}/x\n");
+        AtomicInteger heard = new AtomicInteger();
+        FxTestSupport.runOnFx(() -> {
+            coordinator.setEnvironmentListener(buffer -> {
+                heard.incrementAndGet();
+                hints.refresh(buffer);
+            });
+            coordinator.refreshEnvironments(b); // read off the FX thread, answered on it
+            hints.shutdown(); // the window closes before the answer
+            coordinator.shutdown();
+        });
+        HttpEnvCache.awaitIdleForTest();
+        assertEquals(0, heard.get(), "a closed window's coordinator drops the late answer");
+        FxTestSupport.runOnFx(() -> hints.refresh(b)); // and stopped hints ignore a refresh instead of throwing
     }
 
     private static final class Host extends CoordinatorHostStub {

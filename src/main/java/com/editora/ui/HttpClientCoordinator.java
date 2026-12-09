@@ -1195,7 +1195,7 @@ final class HttpClientCoordinator {
         }
         Path file = buffer.getPath();
         envCache.refresh(file, ops.projectRoot(), read -> {
-            if (panelFor(buffer) != p || !Objects.equals(file, buffer.getPath())) {
+            if (stopped || panelFor(buffer) != p || !Objects.equals(file, buffer.getPath())) {
                 return; // closed, switched off or saved elsewhere meanwhile (a newer refresh follows a Save As)
             }
             environmentNames.put(buffer, read.files().names());
@@ -1621,8 +1621,15 @@ final class HttpClientCoordinator {
         }
     }
 
+    /**
+     * Set by {@link #shutdown}: the env-file reader is shared by every window, so a read asked for just before this
+     * window closed answers after it; that answer is dropped instead of reaching the window's stopped workers.
+     */
+    private boolean stopped;
+
     /** Stops the HTTP-client worker thread (window close). */
     public void shutdown() {
+        stopped = true;
         service.shutdown();
     }
 }

@@ -1251,6 +1251,11 @@ public final class DapClient implements IDebugProtocolClient {
                         return c;
                     });
         } catch (Exception e) {
+            if (disposed) {
+                // Disposed while wiring (the session stopped, the window closed): its executor refused the listener.
+                // A cancellation, as before the wiring started, not a failure worth a stack trace in the log.
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
+            }
             LOG.log(Level.WARNING, "Failed to wire an in-process debug adapter", e);
             return CompletableFuture.failedFuture(e);
         }

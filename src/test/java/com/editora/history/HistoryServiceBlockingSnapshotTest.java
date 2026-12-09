@@ -2,7 +2,13 @@ package com.editora.history;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import com.editora.config.HistoryRevision;
 import org.junit.jupiter.api.Test;
@@ -90,8 +96,31 @@ class HistoryServiceBlockingSnapshotTest {
         HistoryService service = new HistoryService(new HistoryBlobStore(dir.resolve("blobs")));
         service.shutdown();
         AtomicReference<HistoryService.SnapshotOutcome> seen = new AtomicReference<>();
-        service.snapshotBlocking(dir.resolve("f"), "text", "LABEL", "x", 1L, 10_000, seen::set);
+        List<LogRecord> warnings = new CopyOnWriteArrayList<>();
+        Logger log = Logger.getLogger(HistoryService.class.getName());
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord r) {
+                if (r.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(r);
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        log.addHandler(capture);
+        try {
+            service.snapshotBlocking(dir.resolve("f"), "text", "LABEL", "x", 1L, 10_000, seen::set);
+        } finally {
+            log.removeHandler(capture);
+        }
         assertFalse(seen.get().successful());
         assertNull(seen.get().revision());
+        // Closing is not a failure: no warning with a RejectedExecutionException's stack in the log (full test runs).
+        assertEquals(List.of(), warnings.stream().map(LogRecord::getMessage).toList());
     }
 }

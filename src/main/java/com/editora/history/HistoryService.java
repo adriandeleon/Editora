@@ -248,7 +248,11 @@ public final class HistoryService {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             written.cancel(false);
-        } catch (RejectedExecutionException | ExecutionException | TimeoutException failure) {
+        } catch (RejectedExecutionException shutDown) {
+            // The window or the app is closing: no revision, as snapshotWithOutcome reports it, and no stack trace
+            // for a state that is expected rather than a failure.
+            LOG.fine(() -> "History is shut down; no revision recorded for " + file);
+        } catch (ExecutionException | TimeoutException failure) {
             LOG.log(Level.WARNING, "Failed to record a history revision for " + file, failure);
             if (written != null) {
                 written.cancel(false); // not started yet: do not write it after the caller gave up
