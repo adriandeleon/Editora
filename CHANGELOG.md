@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The sidebar's sort button groups sessions by status (**Needs you**, **Working**, **Ready to merge**, **Done**) or
   by project, and remembers the choice; Ready to merge is a finished session whose worktree branch has commits its
   base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session waiting on
-  you, and after you answer a permission card the ADE moves on to the next one (Settings → AI Agent → ADE turns it
+  you, and after you answer a permission card the ADE moves on to the next one (Settings → AI Agent → ADE sessions turns it
   off). Ctrl+1…9 (⌘1…9) open the Nth session in the sidebar, every side pane and approval answer has its own chord,
   and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you, finishes or
   fails: each off, only when you are not looking at that session (the default), or always
