@@ -44,6 +44,10 @@ final class AdeWindows {
             return;
         }
         Stage onto = stage != null ? stage : new Stage();
+        // The menu bar in the title bar on Windows and Linux, as the IDE window's (WIN-03); before the stage shows.
+        if (!windows.decoratedForTest && AdeChrome.extendedWindow(shared.getSettings())) {
+            AdeChrome.extend(onto);
+        }
         window = AdeController.open(new Host(), shared, keymap, onto, project, WindowManager::loadAppIcons);
     }
 
@@ -61,6 +65,14 @@ final class AdeWindows {
         shown = then;
     }
 
+    /** Settings were applied (a keymap, locale or theme change): the open window reads them again. */
+    void settingsApplied() {
+        AdeController open = window;
+        if (open != null) {
+            open.settingsApplied();
+        }
+    }
+
     /** At a quit: the open window's state is queued for the config writer, which the exit waits for. */
     void saveForQuit() {
         AdeController open = window;
@@ -74,6 +86,11 @@ final class AdeWindows {
         @Override
         public void showIde(@Nullable Path project) {
             windows.showIde(project);
+        }
+
+        @Override
+        public String uiZoom(int direction) {
+            return windows.uiZoomFromAde(direction);
         }
 
         @Override

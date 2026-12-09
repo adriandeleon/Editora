@@ -82,6 +82,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final String TOGGLE_PIN = "ade.togglePin";
     static final String TOGGLE_UNREAD = "ade.toggleUnread";
     static final String DELETE_SESSION = "ade.deleteSession";
+    static final String SHOW_ARCHIVED = "ade.showArchived";
+    /** The composer's Send, a command as the IDE's agent panel's is (KBD-01). */
+    static final String SEND = "agent.send";
+
     static final String ALLOW = "agent.permission.allow";
     static final String ALLOW_ALWAYS = "agent.permission.allowAlways";
     static final String REJECT = "agent.permission.reject";
@@ -191,7 +195,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 .whenComplete((opened, failure) -> Platform.runLater(() -> {
                     if (failure != null) {
                         LOG.log(Level.WARNING, "The session catalog could not be opened", failure);
-                        echo.say(tr("ade.catalog.failed"));
+                        echo.error(tr("ade.catalog.failed"));
                         return;
                     }
                     adopt(opened);
@@ -261,6 +265,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(TOGGLE_PIN, () -> onSelected(SessionCatalogActions.PIN)));
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
+        registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
+        registry.register(Command.of(SEND, composer::submit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
@@ -287,6 +293,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         rows.add(TOGGLE_UNREAD);
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
+        rows.add(SHOW_ARCHIVED);
         rows.add(null);
         rows.add(PREVIOUS_CHAT);
         rows.add(NEXT_CHAT);
@@ -815,7 +822,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                         String message =
                                 String.valueOf(AgentCoordinator.rootCause(error).getMessage());
                         transcript.add(new TranscriptEvent.Failure(message, () -> send(text)));
-                        echo.say(tr("status.agent.failed", message));
+                        echo.error(tr("status.agent.failed", message));
                         ended = SessionRecord.Status.FAILED;
                     } else if ("cancelled".equals(stopReason)) {
                         transcript.add(new TranscriptEvent.Line(tr("agent.turnCancelled")));
@@ -1048,7 +1055,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     public void show(AgentSession session, boolean ask) {
         Chat chat = chatOf(session);
         if (ask && chat != null && !chat.id.equals(shownId)) {
-            record(chat.id).ifPresent(r -> echo.say(tr("ade.session.needsYou", titleOf(r))));
+            record(chat.id).ifPresent(r -> echo.warn(tr("ade.session.needsYou", titleOf(r))));
         }
     }
 

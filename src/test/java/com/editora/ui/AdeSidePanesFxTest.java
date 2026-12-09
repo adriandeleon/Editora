@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
-import javafx.scene.control.MenuItem;
 import javafx.scene.layout.Region;
 
 import com.editora.ade.AdeController;
@@ -175,12 +175,18 @@ class AdeSidePanesFxTest {
             MenuBar bar = (MenuBar) ade().stage().getScene().getRoot().lookup(".ade-menu-bar");
             assertNotNull(bar);
             Menu window = bar.getMenus().getLast();
+            if (window.getOnShowing() != null) {
+                window.getOnShowing().handle(new Event(Menu.ON_SHOWING)); // what opening it does: rows built
+            }
             Menu panes = window.getItems().stream()
                     .filter(i -> i instanceof Menu m && m.getText().equals(tr("ade.menu.panes")))
                     .map(Menu.class::cast)
                     .findFirst()
                     .orElseThrow();
-            List<String> rows = panes.getItems().stream().map(MenuItem::getText).toList();
+            // A row's title, without the chord the shared menu bar lays out beside it (MENU-02).
+            List<String> rows = panes.getItems().stream()
+                    .map(i -> MainMenuBar.displayTextOf(i).split(" {3}")[0])
+                    .toList();
             assertEquals(
                     AdeWindowState.PANES.stream().map(p -> tr("ade.pane." + p)).toList(), rows);
             panes.getItems().get(1).fire();

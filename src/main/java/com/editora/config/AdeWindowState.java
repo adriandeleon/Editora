@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class AdeWindowState {
 
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     /** The window's size when nothing was saved, and the bounds a saved size is clamped to. */
     public static final double DEFAULT_WIDTH = 1280;
@@ -55,6 +55,8 @@ public class AdeWindowState {
     public boolean sidebarVisible = true;
     public double paneWidth = DEFAULT_PANE_WIDTH;
     public boolean paneVisible = true;
+    /** Whether the status bar, and its echo area, shows (WIN-01: on by default, the user may hide it). */
+    public boolean statusBarVisible = true;
     /** The side pane last shown: one of {@link #PANES}. */
     public String pane = PANES.get(0);
 

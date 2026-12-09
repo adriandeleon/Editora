@@ -1,0 +1,269 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.event.Event;
+import javafx.scene.Scene;
+import javafx.scene.control.CustomMenuItem;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.ade.AdeController;
+import com.editora.command.KeymapManager;
+import com.editora.config.AdeWindowState;
+import com.editora.config.Settings;
+import com.editora.editor.UiZoom;
+import com.editora.testkit.Await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE window against the Pauta 6.2.0 rules its audit found unmet (docs/ade-pauta-audit-2026-12.md): the Command
+ * Palette and its chord (KBD-05, WIN-14), the echo area's Message Log (WIN-16, DIAG-01), the UI zoom's commands
+ * (WIN-12), a status bar the user may hide (WIN-01), menu-bar rows that are command rows with their chords
+ * (MENU-01, MENU-02), and a name for every control (ACC-01).
+ */
+@Tag("fx")
+class AdePautaChromeFxTest {
+
+    @TempDir
+    Path dir;
+
+    private FxWindowFixture fx;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (fx != null) {
+            FxTestSupport.runOnFx(() -> {
+                AdeController ade = fx.windowManager.ade();
+                if (ade != null) {
+                    ade.close();
+                }
+                Themes.applyUiZoom(Settings.DEFAULT_UI_ZOOM); // the zoom is the app's, not one window's
+            });
+            fx.dispose();
+        }
+    }
+
+    private AdeController openAde() throws Exception {
+        fx = FxWindowFixture.create(
+                dir.resolve("config"), shared -> shared.getSettings().setKeymap("cua"));
+        FxTestSupport.runOnFx(() -> fx.controller.registry.run("window.openAde"));
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
+                                && fx.windowManager.ade().isBuilt());
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the ADE window built");
+        return FxTestSupport.callOnFx(() -> fx.windowManager.ade());
+    }
+
+    @Test
+    void theCommandPaletteOpensOnItsChordAndListsQuit() throws Exception {
+        AdeController ade = openAde();
+        boolean mac = KeymapManager.isMac();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(ade.registry().get("app.quit").isPresent(), "Quit is a command of the window (WIN-14)");
+            assertTrue(ade.registry().get("palette.show").isPresent(), "the palette is a command (PAL-01)");
+            assertFalse(ade.paletteShown());
+            // Ctrl+Shift+P in the CUA keymap (Cmd+Shift+P on macOS): KBD-05.
+            Scene scene = ade.stage().getScene();
+            Event.fireEvent(
+                    scene.getRoot(), new KeyEvent(KeyEvent.KEY_PRESSED, "p", "p", KeyCode.P, true, !mac, false, mac));
+            assertTrue(ade.paletteShown(), "the palette opened on its chord");
+            ade.registry().run("palette.show");
+            assertFalse(ade.paletteShown(), "the command closes it again");
+        });
+    }
+
+    @Test
+    void theComposersSendAndTheShowArchivedBoxAreCommands() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(ade.registry().get("agent.send").isPresent(), "Send is a command (KBD-01)");
+            AdeSessionList list = FxTestSupport.field((AdeSessions) ade.content(), "list");
+            assertFalse(list.showsArchived());
+            ade.registry().run("ade.showArchived");
+            assertTrue(list.showsArchived(), "the command ticks the Show archived box (KBD-01)");
+            ade.registry().run("ade.showArchived");
+            assertFalse(list.showsArchived());
+        });
+    }
+
+    @Test
+    void theEchoAreaOpensTheMessageLogAndKeepsEveryMessage() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            ade.registry().run("ade.renameSession"); // nothing selected: the window says so in its echo area
+            assertEquals(
+                    com.editora.i18n.Messages.tr("ade.session.noneSelected"),
+                    ade.echoText(),
+                    "the content's message is in the echo area");
+            assertEquals(ade.echoText(), ade.messages().getFirst().text(), "and in the Message Log");
+            assertFalse(ade.messageLogShown());
+            ade.registry().run("view.messageLog"); // what a click on the echo area runs
+            assertTrue(ade.messageLogShown(), "the Message Log opened (WIN-16, DIAG-01)");
+            ade.registry().run("view.messageLog");
+            assertFalse(ade.messageLogShown());
+        });
+    }
+
+    @Test
+    void anErrorIsRedAndAWarningAmberInTheEchoArea() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeChrome.EchoArea echo = new AdeChrome.EchoArea(() -> {}, () -> null);
+            echo.say("plain");
+            assertFalse(echo.node().getStyleClass().contains("status-echo-error"));
+            echo.say("it broke", MessageLog.Severity.ERROR);
+            assertTrue(echo.node().getStyleClass().contains("status-echo-error"), "an error is red (WIN-16)");
+            echo.say("careful", MessageLog.Severity.WARN);
+            assertTrue(echo.node().getStyleClass().contains("status-echo-warn"), "a warning is amber");
+            assertFalse(echo.node().getStyleClass().contains("status-echo-error"), "and no longer red");
+            assertEquals(
+                    List.of("careful", "it broke", "plain"),
+                    echo.entries().stream().map(MessageLog.Entry::text).toList(),
+                    "every message is kept, newest first");
+        });
+    }
+
+    @Test
+    void theUiZoomHasItsThreeCommandsInTheAdeAndIsSaved() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            Settings settings = fx.shared.getSettings();
+            assertEquals(Settings.DEFAULT_UI_ZOOM, settings.getUiZoom());
+            ade.registry().run("view.uiZoomIn");
+            assertEquals(Settings.DEFAULT_UI_ZOOM + UiZoom.STEP, settings.getUiZoom(), "zoomed in (WIN-12)");
+            assertEquals(settings.getUiZoom(), UiZoom.percent(), "and applied at once");
+            ade.registry().run("view.uiZoomOut");
+            assertEquals(Settings.DEFAULT_UI_ZOOM, settings.getUiZoom(), "zoomed out");
+            ade.registry().run("view.uiZoomIn");
+            ade.registry().run("view.uiZoomReset");
+            assertEquals(Settings.DEFAULT_UI_ZOOM, settings.getUiZoom(), "back to the default");
+        });
+    }
+
+    @Test
+    void theStatusBarCanBeHiddenAndStaysHidden() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(ade.statusBarShown(), "shown by default (WIN-01)");
+            ade.registry().run("view.toggleStatusBar");
+            assertFalse(ade.statusBarShown(), "the user may hide it");
+            ade.close();
+        });
+        assertTrue(fx.shared.flushWrites());
+        assertFalse(fx.shared.readAdeState().statusBarVisible, "the choice is kept in ade-state.json");
+        assertTrue(new AdeWindowState().statusBarVisible, "a new state shows it");
+        // The next ADE window opens with it hidden.
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
+                                && fx.windowManager.ade().isBuilt());
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the ADE window opened again");
+        FxTestSupport.runOnFx(() -> assertFalse(fx.windowManager.ade().statusBarShown()));
+    }
+
+    @Test
+    void everyMenuBarRowIsACommandRowWithItsChord() throws Exception {
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
+            assertNotNull(bar, "the window has a menu bar");
+            List<String> ids = new ArrayList<>();
+            for (Menu menu : bar.getMenus()) {
+                if (menu.getOnShowing() != null) {
+                    menu.getOnShowing().handle(new Event(Menu.ON_SHOWING)); // what opening it does: rows built
+                }
+                for (MenuItem item : menu.getItems()) {
+                    if (item instanceof SeparatorMenuItem) {
+                        continue;
+                    }
+                    if (item instanceof Menu submenu) { // Window's Side Panes: its rows are command rows too
+                        for (MenuItem row : submenu.getItems()) {
+                            assertTrue(row instanceof CustomMenuItem, "a submenu row lays out its chord (MENU-02)");
+                            ids.add(MainMenuBar.displayTextOf(row));
+                        }
+                        continue;
+                    }
+                    assertTrue(item instanceof CustomMenuItem, "an in-window row lays out its chord (MENU-02)");
+                    assertEquals(null, item.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
+                    ids.add(MainMenuBar.displayTextOf(item));
+                }
+            }
+            String quit = MainMenuBar.displayTextOf(rowTitled(bar, "Quit"));
+            assertTrue(quit.startsWith("Quit"), quit);
+            String chord = fx.windowManager.chordOf("window.openAde");
+            assertNotNull(chord);
+            assertTrue(
+                    MainMenuBar.displayTextOf(rowTitled(bar, "Show IDE Window")).endsWith(chord),
+                    "Show IDE Window shows the chord that shows the IDE (MENU-15)");
+            assertTrue(ids.size() > 10, "every menu has its rows: " + ids);
+        });
+    }
+
+    private static MenuItem rowTitled(MenuBar bar, String title) {
+        for (Menu menu : bar.getMenus()) {
+            for (MenuItem item : menu.getItems()) {
+                if (MainMenuBar.displayTextOf(item).startsWith(title)) {
+                    return item;
+                }
+            }
+        }
+        throw new AssertionError("no row titled " + title);
+    }
+
+    @Test
+    void everyControlOfTheAdeWindowHasAName() throws Exception {
+        AdeController ade = openAde();
+        AccessibleNames names = new AccessibleNames();
+        FxTestSupport.runOnFx(() -> {
+            Scene scene = ade.stage().getScene();
+            names.scene(scene, "the ADE window");
+            MenuBar bar = (MenuBar) scene.lookup(".ade-menu-bar");
+            for (Menu menu : bar.getMenus()) {
+                if (menu.getOnShowing() != null) {
+                    menu.getOnShowing().handle(new Event(Menu.ON_SHOWING));
+                }
+                names.rows(menu.getItems(), "the ADE menu bar");
+            }
+            ade.registry().run("palette.show");
+            names.scene(scene, "the ADE window's Command Palette");
+            ade.registry().run("palette.show");
+            ade.registry().run("view.messageLog");
+            names.scene(scene, "the ADE window's Message Log");
+            ade.registry().run("view.messageLog");
+        });
+        assertTrue(names.controls > 5, "the walk found the window's controls: " + names.controls);
+        assertEquals(java.util.Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
+    }
+}

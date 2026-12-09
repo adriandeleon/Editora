@@ -20,6 +20,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -154,8 +155,12 @@ final class AdeSessionList extends VBox {
             }
         });
         ContextMenu menu = new ContextMenu();
+        // JavaFX shows no menu that has no rows yet (ContextMenu.show returns at once), so the rows are made as the
+        // menu is asked for, before the list shows it; an empty menu filled only on showing never opened.
+        list.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> fillMenu(menu));
         menu.setOnShowing(e -> fillMenu(menu));
         list.setContextMenu(menu);
+        RowContextMenu.anchor(list, menu); // the Menu key and Shift+F10 open it at the selected row (MENU-09)
         VBox.setVgrow(list, Priority.ALWAYS);
 
         archived.getStyleClass().add("ade-show-archived");
@@ -164,6 +169,11 @@ final class AdeSessionList extends VBox {
         getChildren().addAll(top, filter, list, archived);
         UiZoom.spacing(this, 6);
         UiZoom.padding(this, 8);
+    }
+
+    /** Shows the archived chats too, or hides them again: the Show archived box, as {@code ade.showArchived}. */
+    void toggleArchived() {
+        archived.setSelected(!archived.isSelected());
     }
 
     /** Shows {@code all}, the catalog's chats as they are now, keeping the selection. */

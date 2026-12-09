@@ -2194,6 +2194,29 @@ public class WindowManager {
         Platform.exit();
     }
 
+    /**
+     * The ADE's UI zoom commands (WIN-12): the zoom of every window, saved with the settings, as the IDE's own
+     * commands set it. Answers what the ADE's echo area says.
+     */
+    String uiZoomFromAde(int direction) {
+        Settings s = shared.getSettings();
+        int now = s.getUiZoom();
+        int next = WindowViewModes.nextUiZoom(now, direction);
+        if (next == now) {
+            return WindowViewModes.uiZoomUnchanged(now, direction);
+        }
+        s.setUiZoom(next);
+        shared.saveSettings();
+        Themes.applyUiZoom(next);
+        for (Holder h : windows) {
+            SettingsWindow open = h.controller().settingsWindow;
+            if (open != null) {
+                open.syncAll(); // an open Settings window shows the new zoom
+            }
+        }
+        return Messages.tr("status.uiZoom", next);
+    }
+
     /** At a quit: the ADE window, if open, queues its state for the config writer, which the exit waits for. */
     private void saveAdeForQuit() {
         AdeWindows a = adeWindows;
@@ -2455,6 +2478,10 @@ public class WindowManager {
             }
         }
         MacAppMenu.refresh(); // Settings' chord in macOS's application menu follows the keymap (WIN-15)
+        AdeWindows ade = adeWindows;
+        if (ade != null) {
+            ade.settingsApplied(); // the ADE window's menu, palette and tooltips follow the keymap and theme too
+        }
         shared.markSettingsApplied();
     }
 

@@ -153,6 +153,9 @@ final class MainMenuBar {
 
     private final Consumer<String> run;
 
+    /** The menus this bar shows when they are not the IDE's ({@link MenuBarModel#menus}); null for the IDE's. */
+    private final @Nullable List<MenuBarModel.MenuSpec> table;
+
     /** Which table is currently built — the full menu, or Simple UI mode's reduced one. */
     private boolean simple;
 
@@ -165,6 +168,22 @@ final class MainMenuBar {
             Supplier<Chrome.PaletteGates> gates,
             Supplier<Chrome.PaletteContext> context,
             Consumer<String> run) {
+        this(registry, chordsByCommand, gates, context, run, null);
+    }
+
+    /**
+     * A bar built from {@code table} rather than the IDE window's {@link MenuBarModel}: the ADE window's menus
+     * (docs/ade-ui-design.md), whose rows are commands of its own registry. Laid out, titled, chorded and gated as
+     * the IDE's bar is (MENU-01, MENU-02, Pauta 6.2.0); Simple mode and the AI menu do not apply to it.
+     */
+    MainMenuBar(
+            CommandRegistry registry,
+            Supplier<Map<String, String>> chordsByCommand,
+            Supplier<Chrome.PaletteGates> gates,
+            Supplier<Chrome.PaletteContext> context,
+            Consumer<String> run,
+            @Nullable List<MenuBarModel.MenuSpec> table) {
+        this.table = table;
         this.registry = registry;
         this.chordsByCommand = chordsByCommand;
         this.gates = gates;
@@ -199,7 +218,8 @@ final class MainMenuBar {
         menuGroups.clear();
         unbuilt.clear();
         commandIds.clear();
-        for (MenuBarModel.MenuSpec spec : MenuBarModel.menus(simple, ai)) {
+        List<MenuBarModel.MenuSpec> fixed = table;
+        for (MenuBarModel.MenuSpec spec : fixed != null ? fixed : MenuBarModel.menus(simple, ai)) {
             for (String entry : spec.allEntries()) {
                 if (!MenuBarModel.SEPARATOR.equals(entry)) {
                     commandIds.add(entry);

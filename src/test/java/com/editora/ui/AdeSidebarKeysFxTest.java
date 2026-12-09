@@ -265,4 +265,59 @@ class AdeSidebarKeysFxTest {
             assertEquals(1, sent.size(), "Ctrl+Enter is left to the keymap");
         });
     }
+    /**
+     * MENU-05 and MENU-09 (Pauta 6.2.0): a right-click opens a row's menu, and the Menu key and Shift+F10 open the
+     * selected row's menu under that row, not in the middle of the list.
+     */
+    @Test
+    void theMenuKeyOpensTheSelectedRowsMenuAtThatRow() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdeSessionList sidebar = new AdeSessionList(new Recorded(), "Ctrl+Shift+U");
+            ListView<AdeSessionList.Row> list = FxTestSupport.field(sidebar, "list");
+            List<SessionRecord> all = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                all.add(chat("/src/alpha", "chat " + i, i));
+            }
+            sidebar.setRecords(all);
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            try {
+                stage.setScene(new javafx.scene.Scene(sidebar, 300, 600));
+                stage.show();
+                sidebar.applyCss();
+                sidebar.layout();
+                assertTrue(sidebar.select(all.get(9).id()));
+                javafx.geometry.Bounds row = RowContextMenu.selectedRowOnScreen(list);
+                javafx.geometry.Bounds whole = list.localToScreen(list.getBoundsInLocal());
+                list.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                        list.getWidth() / 2,
+                        list.getHeight() / 2,
+                        whole.getCenterX(),
+                        whole.getCenterY(),
+                        true,
+                        null));
+                ContextMenu menu = list.getContextMenu();
+                assertTrue(menu.isShowing(), "the keyboard opened the row menu");
+                assertEquals(row.getMaxY(), menu.getAnchorY(), 1.0, "under the selected row");
+                assertTrue(Math.abs(whole.getCenterY() - menu.getAnchorY()) > 5, "not in the middle of the list");
+                menu.hide();
+
+                // A right-click opens it too: the rows are made before JavaFX shows it, which it never does for a
+                // menu with none.
+                list.fireEvent(new javafx.scene.input.ContextMenuEvent(
+                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                        10,
+                        10,
+                        whole.getMinX() + 10,
+                        whole.getMinY() + 10,
+                        false,
+                        null));
+                assertTrue(menu.isShowing(), "a right-click opened the row menu (MENU-05)");
+                assertFalse(menu.getItems().isEmpty());
+                menu.hide();
+            } finally {
+                stage.hide();
+            }
+        });
+    }
 }
