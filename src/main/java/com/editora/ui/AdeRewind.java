@@ -379,7 +379,10 @@ final class AdeRewind {
         if (plan.steps().isEmpty()) {
             message.append(tr("ade.rewind.noFiles"));
         } else {
-            message.append(tr("ade.rewind.files", plan.changing().size())).append('\n');
+            int changing = plan.changing().size();
+            // With none put back, the list is of files left as they are: not introduced as files put back.
+            message.append(changing == 0 ? tr("ade.rewind.filesKept") : tr("ade.rewind.files", changing))
+                    .append('\n');
             int shown = 0;
             for (Step s : plan.steps()) {
                 if (shown++ == LISTED) {
