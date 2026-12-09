@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Packaged builds format dates and numbers in your language.** The runtime image left out the JDK's locale data,
   so every language showed dates as "2026 Dec 8". It now carries the data for each interface language (about 1 MB).
+- **Go to File keeps its `#` when you type at once.** On the first Go to File in a window, the search field selected
+  its `#` for a moment after it opened, so a name typed straight after the shortcut could replace it and search
+  everything instead of only files.
 - **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
   the family prefix was left in place for scripts with vowel signs and for languages without spaces.
 
