@@ -1,14 +1,14 @@
 # ADE side panes
 
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
-from a stripe of eight pane buttons. Six panes work:
+from a stripe of eight pane buttons. Seven panes work:
 
 - **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
+- **Diff**, which came with the worktrees of milestone M5 ([ade-worktrees.md](ade-worktrees.md));
 - **Terminal**, **Files**, **Run / Test** and **Problems** (the second part of M4), which follow the folder the shown
   chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
 
-**Diff** waits on M5 (a worktree and a change set per session) and **PR** on M6. Both still say they arrive in a later
-build.
+**PR** waits on M6 and still says it arrives in a later build.
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -19,7 +19,9 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 | `AdePane` | `com.editora.ui` | One pane: its view, `follow(model)`, `focus()` |
 | `AdePlanPane` | `com.editora.ui` | The shown chat's current plan, live |
 | `AdeTasksPane` | `com.editora.ui` | The shown chat's task lists, newest first |
-| `AdePanes.Later` | `com.editora.ui` | The placeholder for Diff and PR |
+| `AdeDiffPane` | `com.editora.ui` | The shown chat's changes, file by file and hunk by hunk, with Keep and Undo per hunk |
+| `AdeHunks` | `com.editora.ui` | Pure: a file's hunks, and what Keep and Undo of one hunk make of its text |
+| `AdePanes.Later` | `com.editora.ui` | The placeholder for PR |
 | `AdeFolderPane` | `com.editora.ui` | The base of the four folder panes: head line, Open in IDE, coalesced redraws |
 | `AdePaneHost` | `com.editora.ui` | What the folder panes need from the app: leases, the IDE window on a folder, shells |
 | `AdePaneServices` | `com.editora.ui` | The app's `AdePaneHost` |
@@ -41,9 +43,11 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
   transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
   `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
-- **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.follow(model, folder)` with the
-  shown chat's `TranscriptModel` and the folder it works in (its worktree, else its project) when it shows a chat. It
-  calls `follow(null)` when it shows a closed chat, the empty state, or the window closes.
+- **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.followChat(context)` with the shown
+  chat when it shows one, and `follow(null)` when it shows a closed chat, the empty state, or the window closes. An
+  `AdePane.Context` is the chat's `TranscriptModel` plus what a pane may need beyond it: the folder it works in (its
+  worktree, else its project), its `AgentSession` and its `SessionRecord`. Plan and Tasks use only the transcript; the
+  folder panes use the transcript and the folder; the Diff pane uses all of it.
 - **Only the pane on screen listens.** `AdePanes` passes the model on to the pane on screen and nothing else. When the
   pane changes, the old pane gets `follow(null)` and the new one `follow(model)`. When the column hides, the pane gets
   `follow(null)`. `follow` detaches the pane from the model it had before it attaches to the new one, so a chat that is
@@ -146,10 +150,72 @@ list change. After that, a `Plan` event moves the newest run to the top. If the 
 replaced in place; otherwise a new row is added on top, and the oldest is dropped past the bound. `Busy` refreshes the
 visible rows, because the newest row's Working/Stopped state follows the turn. `Cleared` empties the list.
 
+## The Diff pane
+
+The Diff pane shows what the shown chat changed. A box at its top picks the scope:
+
+- **Branch** (first, for a chat in a worktree of its own): the worktree against where its branch left its base,
+  committed and uncommitted (`GitService.workingChanges` with `ChangesBase(base, true)`, the merge-base). New files
+  count. A binary or too-long file gets a note, not hunks.
+- **Agent changes not kept yet**: what the chat's agent wrote that you have not kept, from the chat's own change sets
+  (`AgentChangeSets.sinceReview`, [ade-worktrees.md](ade-worktrees.md#change-sets-per-chat)). A file put back or kept
+  whole leaves the list.
+- **Turn N**: the same, for the files turn N wrote. A turn summary's **Review** opens the pane on its turn.
+
+Each file gets a head row (its name, `+N −M`, which turns wrote it, "new" or "deleted") and one row per hunk. A hunk
+row reuses the AI Agent panel's diff lines (`AgentDiffView.text`, the `agent-diff-line` styles): context, removed and
+added lines, at most 120 a hunk, then a count. The pane lists at most 500 hunks and says how many more there are.
+
+### Keep and Undo
+
+- **Keep** on an agent hunk takes it into what you reviewed: the file's review baseline gets that hunk
+  (`AdeHunks.apply`, then `AgentChangeSets.keep`). The other hunks of the file stay to review. Keep changes no file.
+- **Keep** on a branch hunk folds it as kept, for this window. It is a reading aid, not a Git change; Keep again
+  unfolds it.
+- **Undo** puts the hunk's old lines back in the file (`AdeHunks.revert`), through the chat's `AgentSession.putBack`:
+  one undoable edit in an open buffer, or a Local History copy and a conditional write for a closed file
+  ([ade-worktrees.md](ade-worktrees.md#change-sets-per-chat)). The file is read again off the FX thread first; if it
+  no longer has the hunk's lines where the hunk says, nothing changes and the echo says so. A done Undo is offered
+  back in the echo area (**Undo**, CONF-01).
+
+After a Keep or an Undo the next hunk is selected, so K K K walks the list.
+
+### Keys
+
+In the list (TABS-17):
+
+| Key | Does |
+| --- | --- |
+| K | Keep the selected hunk (a kept branch hunk: unkeep it) |
+| U | Undo the selected hunk |
+| Alt+↓ / Alt+↑ | The next / previous hunk, wrapping at the ends |
+| Enter | Open the hunk's first changed line (a file row: the file) in the IDE |
+| Shift+F10, Menu | The row menu: Keep Hunk, Undo Hunk, Open in IDE |
+
+The same actions are commands (`ade.diff.keepHunk`, `ade.diff.undoHunk`, `ade.diff.nextHunk`,
+`ade.diff.previousHunk`, `ade.diff.openInIde`, `ade.diff.refresh`); each acts on the Diff pane while it shows. Like
+the other ADE-only commands they have no default chord.
+
+A hunk row's accessible text names the file, the line, what was added and removed, and the keys. A file row's names
+the file and its counts.
+
+### When it reads
+
+The pane works only while it shows. Hidden, it is attached to no transcript and reads nothing. Shown, it reads its
+scope once when it starts to follow a chat, then again 400 ms after the chat's turn ends, a tool call or a turn
+summary arrives, or the transcript is cleared. Reply and thought chunks change no file and start nothing.
+
+Each reading runs off the FX thread (`OffFx`, site `AdeDiffPane.read`) and is numbered. A reading that a newer one
+replaced, or one for a chat that is no longer shown, is dropped when it comes back (PERF-03). A branch reading takes
+a lease on the worktree folder's project services (`ProjectServicesRegistry.acquire(folder, "ade:diff")`) for the one
+`git diff` and closes it when the answer comes.
+
 ## Following a chat's folder
 
-The four folder panes extend `AdeFolderPane`. `AdePane` has a second `follow(model, folder)` with a default that
-follows the model alone, so Plan, Tasks and a pane that needs no folder are unchanged. A folder pane overrides it:
+The four folder panes extend `AdeFolderPane`. `AdePane.followChat(context)` has a default that calls
+`follow(model, folder)` with the chat's transcript and folder, and that one has a default that follows the model alone.
+So Plan, Tasks and any pane that needs no folder are unchanged, and the Diff pane overrides `followChat` for the rest of
+the context. A folder pane overrides `follow(model, folder)`:
 
 - `leave()` lets go of the chat's transcript, the folder's watchers and the lease it took;
 - `enter()` takes them again for the new chat and folder, and draws.
@@ -335,6 +401,8 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdeSidePanesFxTest` | The `tool.ade*` commands show, hide and focus panes, and `ade-state.json` keeps the choice; a hidden column stays hidden on reopen; Window ▸ Side Panes; the region cycle reaches and skips the pane; the pane follows the chat the sidebar shows |
 | `TranscriptModelTest` | One `PlanRun` per turn, `arrived` kept and `updated` moved, empty plans ignored, the bound, `clear()` |
 | `AcpJsonTest` | A plan entry's `priority` is parsed, and is empty (never null) when absent |
+| `AdeDiffPaneFxTest` | Agent changes per file and hunk, with turns; Alt+↓/↑ wrap and Enter opens the line; K keeps one hunk and leaves the other; U undoes one hunk in the file and the echo's Undo puts it back; a hunk the file no longer has is not undone; a worktree's branch first, K folds a hunk; a hidden pane listens to nothing and reads nothing, a shown one reads as turns end |
+| `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |
 
@@ -343,7 +411,7 @@ the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
 
 ## Not done here
 
-- Diff waits on M5 (a worktree and a change set per session), PR on M6.
+- PR waits on M6.
 - The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
   a running one.
 - Closing the ADE window does not ask about programs still running in a pane's terminal, as the IDE does for its own.
@@ -352,6 +420,8 @@ the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
 - Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker
   yet.
 - The Files viewer has no syntax colouring.
+- In the Diff pane: review comments, Mark as reviewed, and a scope switch that reuses `ReviewScopeBar` (M4 item 3).
+  Kept branch hunks are not stored.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
 - A stripe spinner while a pane has work under way (TABS-22). Plan and Tasks have none.
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.

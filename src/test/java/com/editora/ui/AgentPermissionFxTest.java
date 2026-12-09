@@ -269,7 +269,7 @@ class AgentPermissionFxTest {
         }
     }
 
-    static final class Ops implements AgentCoordinator.Ops {
+    static class Ops implements AgentCoordinator.Ops {
         @Override
         public boolean trustForAgent(Path root) {
             return true;

@@ -25,8 +25,9 @@ import org.jspecify.annotations.Nullable;
  * Where an ADE chat runs: an {@link AgentSession.Place} with no IDE window behind it (docs/ade-sessions.md). The
  * chat's agent works in its folder and reads and writes the disk there, with the rules every chat has: a file an
  * IDE window shows is read from and written to that window's buffer, and a closed file is copied to Local History
- * ({@link AdeHistoryRecorder}) before it changes. What only a window has — tabs, the project tree, the Editora MCP
- * the agent's change sets, the editor's state — is absent; the
+ * ({@link AdeHistoryRecorder}) before it changes. The chat keeps its own change sets ({@link AgentSession#changes}):
+ * a turn summary's Keep All, Undo and Save All work here ({@link AdeTurnActions}), and Review shows the Diff pane.
+ * What only a window has — tabs, the project tree, the editor's state — is absent; the
  * Editora Agent's tools reach the folder through its windowless bridge (ADE M2, {@link Owner#folderBridge}).
  *
  * <p>Its {@link Owner} is the ADE's session list, which shows the chat and keeps the catalog. FX thread unless said.
@@ -89,6 +90,17 @@ final class AdeChatPlace implements AgentSession.Place {
          */
         default @Nullable FolderBridge folderBridge(Path folder, String holder) {
             return null;
+        }
+
+        /**
+         * Shows the Diff pane on {@code session}'s agent changes: those of {@code turn}, or every one you have not
+         * kept (null).
+         */
+        default void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {}
+
+        /** Saves {@code buffer} in the IDE window that holds it; completes with whether it was written. */
+        default CompletableFuture<Boolean> saveInIde(EditorBuffer buffer) {
+            return CompletableFuture.completedFuture(false);
         }
 
         /** The chat's agent session {@code acpSessionId} exists: the catalog records it. */
@@ -416,6 +428,45 @@ final class AdeChatPlace implements AgentSession.Place {
             AgentSession s = session;
             if (s != null) {
                 owner.remember(s, sessionId, cwd, candidateLabel, agentId);
+            }
+        }
+
+        // A turn summary's buttons: the chat's own change sets, with no diff viewer (docs/ade-worktrees.md).
+
+        @Override
+        public void keepTurn(AgentChangeSets.Turn turn) {
+            AgentSession s = session;
+            if (s != null) {
+                AdeTurnActions.keep(s, turn, owner::status);
+            }
+        }
+
+        @Override
+        public void revertTurn(AgentChangeSets.Turn turn) {
+            AgentSession s = session;
+            if (s != null) {
+                AdeTurnActions.revert(s, turn, owner.window(), owner::status);
+            }
+        }
+
+        @Override
+        public void saveTurn(AgentChangeSets.Turn turn) {
+            AdeTurnActions.save(turn, owner::openBuffer, owner::saveInIde, owner::status);
+        }
+
+        @Override
+        public void reviewTurn(AgentChangeSets.Turn turn) {
+            AgentSession s = session;
+            if (s != null) {
+                owner.reviewChanges(s, turn);
+            }
+        }
+
+        @Override
+        public void reviewFile(Path file) {
+            AgentSession s = session;
+            if (s != null) {
+                owner.reviewChanges(s, null);
             }
         }
 

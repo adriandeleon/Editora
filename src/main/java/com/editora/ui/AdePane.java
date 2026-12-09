@@ -5,6 +5,7 @@ import java.util.Set;
 
 import javafx.scene.layout.Region;
 
+import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptModel;
 import org.jspecify.annotations.Nullable;
 
@@ -14,6 +15,23 @@ import org.jspecify.annotations.Nullable;
  * watches nothing, and does no work per transcript event.
  */
 interface AdePane {
+
+    /**
+     * What a pane may know of the chat shown beyond its transcript: the folder it works in (its worktree when it has
+     * one, else its project; null for none), the session that runs it (here, or the IDE window's), and its catalog
+     * record.
+     */
+    record Context(
+            TranscriptModel transcript,
+            @Nullable Path folder,
+            @Nullable AgentSession session,
+            @Nullable SessionRecord record) {
+
+        /** A chat known only by its transcript. */
+        static Context of(TranscriptModel transcript) {
+            return new Context(transcript, null, null, null);
+        }
+    }
 
     /** What the pane shows; built once, kept while the window lives. */
     Region view();
@@ -40,11 +58,20 @@ interface AdePane {
      */
     default void retain(Set<Path> folders) {}
 
+    /**
+     * Follows {@code chat} (null: none), with the same rule as {@link #follow(TranscriptModel)}. The default follows
+     * its transcript and folder ({@link #follow(TranscriptModel, Path)}); a pane that needs more than that (the Diff
+     * pane: the session's worktree and change sets) overrides this one.
+     */
+    default void followChat(@Nullable Context chat) {
+        follow(chat == null ? null : chat.transcript(), chat == null ? null : chat.folder());
+    }
+
     /** Moves the keyboard focus into the pane. */
     void focus();
 
     /** The window closed: the pane follows nothing and ends what it keeps (shells). */
     default void dispose() {
-        follow(null, null);
+        followChat(null);
     }
 }

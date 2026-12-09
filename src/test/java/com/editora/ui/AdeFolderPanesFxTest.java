@@ -594,6 +594,27 @@ class AdeFolderPanesFxTest {
     }
 
     @Test
+    void aChatsContextReachesTheFolderPanesWithItsFolderNormalized() throws Exception {
+        Files.writeString(one.resolve("A.java"), "class A {}\n");
+        TranscriptModel chat = new TranscriptModel();
+        FxTestSupport.runOnFx(() -> {
+            AdePanes panes = panes();
+            panes.show("files");
+            panes.followChat(new AdePane.Context(chat, one.resolve("src/.."), null, null));
+            AdeFilesPane pane = (AdeFilesPane) panes.pane("files");
+            assertEquals(one.toAbsolutePath().normalize(), panes.folder(), "the context's folder, normalized");
+            assertEquals(one.toAbsolutePath().normalize(), pane.folder, "reaches the folder pane");
+            assertEquals(1, chat.viewCount(), "with its transcript");
+            panes.follow(chat);
+            assertEquals(
+                    one.toAbsolutePath().normalize(), panes.folder(), "the same chat by its transcript alone keeps it");
+            panes.followChat(null);
+            assertNull(pane.folder);
+            assertEquals(0, chat.viewCount());
+        });
+    }
+
+    @Test
     void aPaneShownAndFocusedInOneEventTakesTheFocus() throws Exception {
         Files.writeString(one.resolve("A.java"), "class A {}\n");
         TranscriptModel chat = new TranscriptModel();
