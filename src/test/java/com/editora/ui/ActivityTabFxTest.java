@@ -115,6 +115,32 @@ class ActivityTabFxTest {
     }
 
     @Test
+    void everyFilledCellHasANameForAScreenReader() throws Exception {
+        // A group row and a task leave PID, CPU and Memory blank; a blank filled cell read as nothing
+        // (NamedControlsSweepFxTest).
+        FxWindowFixture fx = FxWindowFixture.create();
+        try {
+            ActivityCoordinator activity = FxTestSupport.field(fx.controller, "activityCoordinator");
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            FxTestSupport.runOnFx(() -> registry.run("view.activity"));
+            ActivityPane pane = FxTestSupport.callOnFx(activity::pane);
+            ActivitySnapshot snapshot = ActivitySampler.forThisProcess().sample();
+            FxTestSupport.runOnFx(() -> activity.apply(snapshot));
+
+            AccessibleNames names = new AccessibleNames();
+            FxTestSupport.runOnFx(() -> names.scene(pane.getScene(), "Activity"));
+            assertTrue(names.controls > 0);
+            assertEquals(
+                    java.util.List.of(),
+                    names.unnamed().keySet().stream()
+                            .filter(k -> k.contains("activity"))
+                            .toList());
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    @Test
     void theStatusBarBusyIndicatorOpensActivity() throws Exception {
         FxWindowFixture fx = FxWindowFixture.create();
         try {

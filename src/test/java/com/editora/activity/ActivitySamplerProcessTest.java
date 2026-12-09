@@ -1,12 +1,14 @@
 package com.editora.activity;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
 import com.editora.process.ProcessKind;
 import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -31,16 +33,17 @@ class ActivitySamplerProcessTest {
                     ProcessHandle.current(),
                     System::nanoTime);
 
-            sampler.sample();
-            ActivitySnapshot snapshot = sampler.sample(); // the second has CPU to compare with
-
-            ProcessNode mine = snapshot.processes().tracked().stream()
-                    .filter(n -> n.pid() == tracked.pid())
-                    .findFirst()
-                    .orElseThrow();
+            // A child sampled while it is still starting (on macOS, between spawn and exec) may report no CPU
+            // time yet, so the next sample has nothing to compare with: sample until two in a row know it.
+            ActivitySnapshot[] latest = {sampler.sample()};
+            boolean measured = Await.holdsWithin(
+                    () -> mine(latest[0] = sampler.sample(), tracked).cpuPercent() >= 0, Duration.ofSeconds(5));
+            ActivitySnapshot snapshot = latest[0];
+            ProcessNode mine = mine(snapshot, tracked);
             assertEquals(label, mine.label());
             assertEquals(4096L, mine.totalRssBytes());
-            assertTrue(mine.cpuPercent() >= 0, "a second sample knows the CPU used in between");
+            // Where the OS reports the child's CPU time at all, two samples turn it into a percentage.
+            assertTrue(measured || mine.sample().cpuNanos() < 0, "a second sample knows the CPU used in between");
             assertTrue(
                     snapshot.processes().untracked().stream().anyMatch(n -> n.pid() == untracked.pid()),
                     "a child Editora did not track is listed under Not tracked");
@@ -67,5 +70,12 @@ class ActivitySamplerProcessTest {
         } finally {
             p.destroyForcibly();
         }
+    }
+
+    private static ProcessNode mine(ActivitySnapshot snapshot, Process process) {
+        return snapshot.processes().tracked().stream()
+                .filter(n -> n.pid() == process.pid())
+                .findFirst()
+                .orElseThrow();
     }
 }

@@ -20,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeTableCell;
 import javafx.scene.control.TreeTableColumn;
 import javafx.scene.control.TreeTableView;
 import javafx.scene.layout.BorderPane;
@@ -209,6 +210,7 @@ final class ActivityPane extends BorderPane implements TabContent {
             String title, Function<ActivityRows.Row, String> value, double width) {
         TreeTableColumn<ActivityRows.Row, String> c = new TreeTableColumn<>(title);
         c.setSortable(false); // the groups keep their order; each group is busiest first
+        c.setCellFactory(col -> new ActivityCell());
         c.setCellValueFactory(cell -> {
             TreeItem<ActivityRows.Row> item = cell.getValue();
             ActivityRows.Row row = item == null ? null : item.getValue();
@@ -216,6 +218,25 @@ final class ActivityPane extends BorderPane implements TabContent {
         });
         UiZoom.follow(table, c, () -> c.setPrefWidth(UiZoom.px(width))); // keyed: one follower per column
         return c;
+    }
+
+    /**
+     * A cell that a screen reader can always name: a blank one (a group row's other columns, a task's PID) reads as
+     * its row's name rather than as nothing (NamedControlsSweepFxTest).
+     */
+    private static final class ActivityCell extends TreeTableCell<ActivityRows.Row, String> {
+        @Override
+        protected void updateItem(@Nullable String item, boolean empty) {
+            super.updateItem(item, empty);
+            setText(empty || item == null ? null : item);
+            if (empty || item != null && !item.isBlank()) {
+                setAccessibleText(null);
+                return;
+            }
+            ActivityRows.Row row = getTableRow() == null ? null : getTableRow().getItem();
+            String column = getTableColumn() == null ? "" : getTableColumn().getText();
+            setAccessibleText(row != null ? row.name() + ", " + column : column);
+        }
     }
 
     private static Label figure() {

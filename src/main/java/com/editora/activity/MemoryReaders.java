@@ -16,8 +16,9 @@ import com.editora.Os;
 import com.editora.process.ProcessRunner;
 
 /**
- * The {@link MemoryReader} for each OS, with no new dependency: {@code /proc} on Linux, one {@code ps} for every
- * pid on macOS, and a native call on Windows ({@link WindowsMemory}) with {@code tasklist} behind it.
+ * The {@link MemoryReader} for each OS, with no new dependency and no program started per sample: {@code /proc} on
+ * Linux, and a native call on macOS ({@link MacMemory}) and Windows ({@link WindowsMemory}), with one {@code ps} or
+ * {@code tasklist} per sample behind each for when the call cannot be bound.
  */
 public final class MemoryReaders {
 
@@ -34,7 +35,7 @@ public final class MemoryReaders {
             return MemoryReaders::fromProc;
         }
         if (Os.isMac()) {
-            return MemoryReaders::fromPs;
+            return MacMemory.reader(MemoryReaders::fromPs);
         }
         if (Os.isWindows()) {
             return WindowsMemory.reader();

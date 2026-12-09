@@ -156,7 +156,7 @@ No new dependency: OSHI would pull in JNA, which the r/java review wants gone.
 | OS | Reader | Cost |
 |---|---|---|
 | Linux | `/proc/<pid>/statm` (resident pages × page size) | one small file read per PID |
-| macOS | one `ps -o pid=,rss= -p <pids>` for all PIDs at once | one fork per sample |
+| macOS | `proc_pidinfo(PROC_PIDTASKINFO)` through FFM (`MacMemory`); one `ps -o pid=,rss= -p <pids>` if it cannot bind | no program started per sample |
 | Windows | FFM call to `K32GetProcessMemoryInfo`; fall back to `tasklist /fo csv` | one native call per PID |
 
 Readers run off the FX thread. If a reader fails, the cell shows "—"; it never shows an error dialog.
