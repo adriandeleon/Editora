@@ -20,6 +20,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -227,6 +228,11 @@ public final class AdeController {
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
     private @Nullable Panes panes;
+    /**
+     * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
+     * split's width changes: on Windows at 200 % the split is first laid out narrower than the window it ends up in.
+     */
+    private boolean dividerMoved;
     /** The state the window was built from; what is not measured from the window is written back as read. */
     private AdeWindowState state = new AdeWindowState();
 
@@ -333,16 +339,29 @@ public final class AdeController {
         Panes sides = filled.panes();
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
-        SplitPane split = new SplitPane(sessions, transcript, pane);
+        // A hidden column is out of the split: an unmanaged item would still have its slot and its divider.
+        SplitPane split = new SplitPane(transcript);
+        if (read.sidebarVisible) {
+            split.getItems().addFirst(sessions);
+        }
+        if (read.paneVisible) {
+            split.getItems().add(pane);
+        }
         split.getStyleClass().add("ade-columns");
         SplitPane.setResizableWithParent(sessions, false);
         SplitPane.setResizableWithParent(pane, false);
         sessions.setMinWidth(UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH));
         pane.setMinWidth(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH));
-        sessions.setVisible(read.sidebarVisible);
-        sessions.setManaged(read.sidebarVisible);
-        pane.setVisible(read.paneVisible);
-        pane.setManaged(read.paneVisible);
+        split.widthProperty().addListener((o, was, now) -> {
+            if (!dividerMoved) {
+                applyDividers();
+            }
+        });
+        split.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (onDivider(e.getTarget())) {
+                dividerMoved = true;
+            }
+        });
         this.columns = split;
         this.sidebar = sessions;
         this.sidePane = pane;
@@ -409,17 +428,55 @@ public final class AdeController {
         });
         stage.show();
         built = true;
-        // The divider positions are fractions of the width the split has once it is laid out.
-        split.setDividerPositions(dividers(split.getWidth() > 0 ? split.getWidth() : stage.getWidth(), read));
+        applyDividers();
         host.shown(this);
     }
 
-    /** The two divider positions that give the sidebar and the pane their saved widths in {@code width}. Pure. */
-    static double[] dividers(double width, AdeWindowState s) {
-        double w = Math.max(1, width);
-        double left = Math.min(0.45, UiZoom.px(s.sidebarWidth) / w);
-        double right = Math.max(left + 0.1, 1 - UiZoom.px(s.paneWidth) / w);
-        return new double[] {left, Math.min(0.95, right)};
+    /** Sets the dividers so the shown side columns have the widths in {@link #state}, at the split's width now. */
+    private void applyDividers() {
+        SplitPane split = columns;
+        if (split == null || split.getWidth() <= 0) {
+            return;
+        }
+        double size = split.getWidth()
+                - split.getInsets().getLeft()
+                - split.getInsets().getRight();
+        Node divider = split.lookup(".split-pane-divider");
+        double dividerWidth = 0;
+        if (divider instanceof Region r) {
+            r.applyCss(); // a divider the skin has just made (the sidebar shown again) has no padding yet
+            dividerWidth = r.prefWidth(-1);
+        }
+        split.setDividerPositions(dividers(size, dividerWidth, state));
+    }
+
+    /**
+     * The divider positions that give the shown side columns of {@code s} their widths in a split whose content is
+     * {@code size} wide, with dividers {@code divider} wide: none, one, or two. A position is where the divider's
+     * centre goes (JavaFX's SplitPane), so the column before it ends half a divider earlier. Pure.
+     */
+    static double[] dividers(double size, double divider, AdeWindowState s) {
+        double w = Math.max(1, size);
+        double half = Math.max(0, divider) / 2;
+        double left = s.sidebarVisible ? Math.min(0.45, (UiZoom.px(s.sidebarWidth) + half) / w) : 0;
+        double right = Math.min(0.95, Math.max(left + 0.1, 1 - (UiZoom.px(s.paneWidth) + half) / w));
+        if (s.sidebarVisible && s.paneVisible) {
+            return new double[] {left, right};
+        }
+        if (s.sidebarVisible) {
+            return new double[] {left};
+        }
+        return s.paneVisible ? new double[] {right} : new double[0];
+    }
+
+    /** Whether {@code target} is a split pane's divider, or inside one. */
+    private static boolean onDivider(@Nullable Object target) {
+        for (Node n = target instanceof Node node ? node : null; n != null; n = n.getParent()) {
+            if (n.getStyleClass().contains("split-pane-divider")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The header bar: the window's title and project, the Alpha pill, and Show IDE window (WIN-03). */
@@ -611,7 +668,7 @@ public final class AdeController {
         projectLabel.setText(name == null ? "" : name);
         Content filled = content;
         String chat = filled == null ? "" : filled.title().get();
-        headerTitle.setText(chat == null || chat.isEmpty() ? "" : "· " + chat);
+        headerTitle.setText(headerChat(name, chat));
         if (chat != null && !chat.isEmpty()) {
             stage.setTitle(tr("ade.windowTitle.project", chat));
         } else {
@@ -619,32 +676,64 @@ public final class AdeController {
         }
     }
 
+    /** The header's chat title after the project name: "· chat" beside a project, "chat" alone, "" for none. Pure. */
+    static String headerChat(@Nullable String project, @Nullable String chat) {
+        if (chat == null || chat.isEmpty()) {
+            return "";
+        }
+        return project == null || project.isEmpty() ? chat : "· " + chat;
+    }
+
     /**
      * Puts the window where it was: the saved place when it is still on a screen, else centred on the primary
-     * screen. Maximized when it was.
+     * screen. Maximized when it was. It never comes out larger than its screen: a saved size grows with the UI zoom.
      */
     private void place(AdeWindowState s) {
-        stage.setWidth(UiZoom.px(s.width));
-        stage.setHeight(UiZoom.px(s.height));
         Double x = s.x;
         Double y = s.y;
-        if (x != null && y != null && onSomeScreen(x, y)) {
-            stage.setX(x);
-            stage.setY(y);
-        } else {
+        Rectangle2D saved = x != null && y != null ? screenAt(x, y) : null;
+        double[] at = fit(
+                UiZoom.px(s.width),
+                UiZoom.px(s.height),
+                saved != null ? x : null,
+                saved != null ? y : null,
+                saved != null ? saved : Screen.getPrimary().getVisualBounds());
+        stage.setWidth(at[0]);
+        stage.setHeight(at[1]);
+        if (Double.isNaN(at[2])) {
             stage.centerOnScreen();
+        } else {
+            stage.setX(at[2]);
+            stage.setY(at[3]);
         }
         stage.setMaximized(s.maximized);
     }
 
-    private static boolean onSomeScreen(double x, double y) {
+    /**
+     * The window's width, height, x and y: no larger than {@code visual}, and moved back inside it when its saved
+     * place ({@code x}, {@code y}) would put part of it off the edge. x and y are NaN when it has no place (centred).
+     * Pure.
+     */
+    static double[] fit(double width, double height, @Nullable Double x, @Nullable Double y, Rectangle2D visual) {
+        double w = Math.min(width, visual.getWidth());
+        double h = Math.min(height, visual.getHeight());
+        if (x == null || y == null) {
+            return new double[] {w, h, Double.NaN, Double.NaN};
+        }
+        double left = Math.max(visual.getMinX(), Math.min(x, visual.getMaxX() - w));
+        double top = Math.max(visual.getMinY(), Math.min(y, visual.getMaxY() - h));
+        return new double[] {w, h, left, top};
+    }
+
+    /** The visual bounds of the screen whose area has ({@code x}, {@code y}) near its title bar, or null for none. */
+    private static @Nullable Rectangle2D screenAt(double x, double y) {
         for (Screen screen : Screen.getScreens()) {
             Rectangle2D b = screen.getVisualBounds();
             if (b.contains(x + 40, y + 20)) { // its title bar can be grabbed there
-                return true;
+                return b;
             }
         }
-        return false;
+        return null;
     }
 
     /** What the window looks like now, as {@code ade-state.json} keeps it. */
@@ -668,12 +757,8 @@ public final class AdeController {
             s.width = stage.getWidth() / zoom;
             s.height = stage.getHeight() / zoom;
         }
-        Region left = sidebar;
-        Region right = sidePane;
-        s.sidebarWidth =
-                left != null && left.isVisible() && left.getWidth() > 0 ? left.getWidth() / zoom : state.sidebarWidth;
-        s.paneWidth =
-                right != null && right.isVisible() && right.getWidth() > 0 ? right.getWidth() / zoom : state.paneWidth;
+        s.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        s.paneWidth = shownWidth(sidePane, state.paneWidth);
         return s.sanitize();
     }
 
@@ -775,23 +860,47 @@ public final class AdeController {
         };
     }
 
-    /** Shows or hides the sessions sidebar; the choice is kept in {@code ade-state.json}. */
+    /** {@code column}'s width in unzoomed pixels while it is in the split, else {@code otherwise}. */
+    private double shownWidth(@Nullable Region column, double otherwise) {
+        SplitPane split = columns;
+        if (column == null || split == null || !split.getItems().contains(column) || column.getWidth() <= 0) {
+            return otherwise;
+        }
+        return column.getWidth() / UiZoom.px(1);
+    }
+
+    /**
+     * Shows or hides the sessions sidebar; the choice is kept in {@code ade-state.json}. A hidden sidebar leaves the
+     * split, so the transcript takes its room.
+     */
     void toggleSidebar() {
         Region left = sidebar;
         SplitPane split = columns;
         if (left == null || split == null) {
             return;
         }
-        boolean show = !left.isVisible();
-        double[] at = split.getDividerPositions();
-        left.setVisible(show);
-        left.setManaged(show);
-        state.sidebarVisible = show;
+        // The columns keep the widths they have now, dragged or not.
+        state.sidebarWidth = shownWidth(left, state.sidebarWidth);
+        state.paneWidth = shownWidth(sidePane, state.paneWidth);
+        boolean show = !split.getItems().contains(left);
         if (show) {
-            split.setDividerPositions(dividers(split.getWidth(), state));
-        } else if (at.length > 0) {
-            state.sidebarWidth = Math.max(AdeWindowState.MIN_SIDEBAR_WIDTH, left.getWidth() / UiZoom.px(1));
+            split.getItems().addFirst(left);
+        } else {
+            split.getItems().remove(left);
         }
+        state.sidebarVisible = show;
+        applyDividers();
+    }
+
+    /** Whether the sessions sidebar is shown. */
+    public boolean sidebarShown() {
+        return inColumns(sidebar);
+    }
+
+    /** Whether {@code column} is one of the split's columns now (a hidden one is out of the split). */
+    private boolean inColumns(@Nullable Region column) {
+        SplitPane split = columns;
+        return split != null && column != null && split.getItems().contains(column);
     }
 
     /**
@@ -806,35 +915,35 @@ public final class AdeController {
         if (column == null || split == null || sides == null || !AdeWindowState.PANES.contains(pane)) {
             return;
         }
-        if (column.isVisible() && pane.equals(state.pane)) {
+        boolean shown = split.getItems().contains(column);
+        // The columns keep the widths they have now, dragged or not.
+        state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+        state.paneWidth = shownWidth(column, state.paneWidth);
+        if (shown && pane.equals(state.pane)) {
             boolean focused = contains(column, focusOwner());
-            state.paneWidth = Math.max(AdeWindowState.MIN_PANE_WIDTH, column.getWidth() / UiZoom.px(1));
-            column.setVisible(false);
-            column.setManaged(false);
+            split.getItems().remove(column); // out of the split, so the transcript takes its room
             state.paneVisible = false;
             sides.show(null);
+            applyDividers();
             Content filled = content;
             if (focused && filled != null) {
                 focusInto(filled.center());
             }
             return;
         }
-        boolean wasHidden = !column.isVisible();
         state.pane = pane;
         state.paneVisible = true;
-        column.setVisible(true);
-        column.setManaged(true);
-        sides.show(pane);
-        if (wasHidden) {
-            split.setDividerPositions(dividers(split.getWidth(), state));
+        if (!shown) {
+            split.getItems().add(column);
+            applyDividers();
         }
+        sides.show(pane);
         sides.focus();
     }
 
     /** The side pane on screen, or {@code null} when the column is hidden. */
     public @Nullable String paneShown() {
-        Region column = sidePane;
-        return column != null && column.isVisible() ? state.pane : null;
+        return inColumns(sidePane) ? state.pane : null;
     }
 
     /**
@@ -844,7 +953,7 @@ public final class AdeController {
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
         for (Region r : new Region[] {sidebar, content == null ? null : content.center(), sidePane}) {
-            if (r != null && r.isVisible()) {
+            if (r != null && r.isVisible() && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }

@@ -4,6 +4,7 @@
 # A node built from panes or labels that acts as a button is a PressableLabel / PressableBox / PressablePane
 # (com.editora.editor.Pressable) and needs no line here. A new handler on anything else needs one: a Control
 # (its own role and keys), or the command or key that does the same, or why it is no action (a drag, a raise).
+com/editora/ade/AdeController.java	split	addEventFilter	the ADE's columns (a SplitPane): a press on a divider only notes that the user is resizing; no action of its own
 com/editora/editor/BufferInlays.java	a	addEventFilter	the editor (a CodeArea) or a console: a code lens click; the keyboard runs the lens action through lsp.codeActions
 com/editora/editor/DefinitionLinks.java	view	addEventFilter	the editor (a CodeArea): a press ends the Ctrl/Cmd-hover underline and does nothing else; Ctrl/Cmd-click's jump is lsp.gotoDefinition from the keyboard
 com/editora/editor/completion/BufferCompletion.java	a	addEventFilter	the editor (a CodeArea) or a console: a press dismisses the code-action popup; not an action of its own

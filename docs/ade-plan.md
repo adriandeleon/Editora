@@ -178,5 +178,7 @@ level, gated on `apiVersion`).
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
 - [ade-side-panes.md](ade-side-panes.md) — M4 first part: the side pane host, the stripe, the `tool.ade*` commands,
   and the Plan and Tasks panes.
+- [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
+  "smoke green"): results per platform, the fixes, and the open findings.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.
