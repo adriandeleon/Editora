@@ -4880,6 +4880,20 @@ public final class GitService {
     }
 
     /**
+     * {@link #runBackground(Path, boolean, String...)} with {@code env} added to the background environment: for a
+     * command that must work on an index of its own ({@code GIT_INDEX_FILE}) or name its own author, as the ADE's
+     * worktree snapshots do (docs/ade-worktrees.md). Never on the FX thread.
+     */
+    public static ProcessRunner.Result runBackground(Path dir, boolean slow, Map<String, String> env, String... args) {
+        if (env.isEmpty()) {
+            return runBackground(dir, slow, args);
+        }
+        Map<String, String> all = new LinkedHashMap<>(READ_ENV);
+        all.putAll(env);
+        return completeOrFailed(ProcessRunner.run(dir, slow ? MUTATION : QUICK, backgroundArgv(dir, args), all));
+    }
+
+    /**
      * A background read: hardened argv ({@link #backgroundArgv}), never logged, never prompting. Output that
      * did not fit the capture is a failure ({@link #completeOrFailed}).
      */

@@ -192,6 +192,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
+        this.reviews = new AdeReviewThreads(shared);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         center.getStyleClass().add("ade-center");
@@ -625,8 +626,34 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     // --- opening, starting, sending ------------------------------------------------------------------------------
 
-    /** Opens {@code record}: shown when it runs; else its agent session resumes here (a new one if it never ran). */
+    /** Sessions opened in their project folder after their worktree could not be made again (this window). */
+    private final Set<String> openedWithoutWorktree = new HashSet<>();
+
+    /**
+     * Opens {@code record}: shown when it runs; else its agent session resumes here (a new one if it never ran). A
+     * session whose worktree was removed into a snapshot gets it made again first (docs/ade-worktrees.md).
+     */
     void open(SessionRecord record) {
+        if (current(record) == null
+                && record.worktreeSnapshot() != null
+                && !AdeWorktreeCap.hasWorktree(record)
+                && !openedWithoutWorktree.contains(record.id())) {
+            worktrees.restore(
+                    record,
+                    restored -> {
+                        update(
+                                record.id(),
+                                r -> r.withWorktree(restored.worktreeFolder(), restored.branch(), restored.baseBranch())
+                                        .withWorktreeSnapshot(null));
+                        records = withRecord(records, restored);
+                        open(restored);
+                    },
+                    () -> {
+                        openedWithoutWorktree.add(record.id());
+                        open(record);
+                    });
+            return;
+        }
         Chat chat = current(record);
         if (chat != null && !needsResume(chat, record)) {
             showChat(chat, record);
@@ -735,16 +762,43 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     void start(AdeNewSessionDialog.Request request) {
         Path folder = request.folder();
         if (request.worktree() && folder != null) {
-            worktrees.create(
+            Runnable create = () -> worktrees.create(
                     folder,
                     request.prompt(),
                     request.branchName(),
                     request.baseBranch(),
                     made -> startIn(request, made),
                     () -> startIn(request, null));
+            AdeWorktreeCap.Over over = AdeWorktreeCap.over(records, folder, liveIds(), AdeWorktreeCap.CAP);
+            if (over == null) {
+                create.run();
+            } else {
+                worktrees.makeRoom(over, this::worktreeChanged, create);
+            }
             return;
         }
         startIn(request, null);
+    }
+
+    /** The ids of the chats whose agent runs in a window (here, or an IDE window's): never offered by the cap. */
+    private Set<String> liveIds() {
+        Set<String> out = new HashSet<>();
+        chats.forEach((id, c) -> {
+            if (c.ide != null
+                    || (c.session != null
+                            && (c.session.isLive() || c.session.transcript().busy()))) {
+                out.add(id);
+            }
+        });
+        return out;
+    }
+
+    /** Records a session's worktree as {@code changed} has it (removed into a snapshot, or gone). */
+    private void worktreeChanged(SessionRecord changed) {
+        update(
+                changed.id(),
+                r -> r.withWorktree(changed.worktreeFolder(), changed.branch(), changed.baseBranch())
+                        .withWorktreeSnapshot(changed.worktreeSnapshot()));
     }
 
     /** {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself). */
@@ -987,9 +1041,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             echo.sayWithAction(tr("ade.session.archived", titleOf(record)), tr("ade.undo"), undo);
             worktrees.offerRemoval(
                     record,
-                    changed -> update(
-                            record.id(),
-                            r -> r.withWorktree(changed.worktreeFolder(), changed.branch(), changed.baseBranch())),
+                    this::worktreeChanged,
                     kept -> echo.sayWithAction(kept, tr("ade.undo"), undo)); // the archive's Undo stays offered
         } else {
             echo.say(tr("ade.session.unarchived", titleOf(record)));
@@ -1018,8 +1070,17 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         panes.chatsChanged();
         shared.sessionCatalog(c -> c.delete(record.id()));
-        // The chat is gone: only its worktree is left to decide.
-        worktrees.offerRemoval(record, changed -> {}, kept -> echo.say(kept));
+        // The chat is gone: only its worktree is left to decide. Its snapshot stays in the repository, named in the
+        // echo area, for work you want back by hand.
+        worktrees.offerRemoval(
+                record,
+                changed -> {
+                    String ref = changed.worktreeSnapshot();
+                    if (ref != null) {
+                        echo.say(tr("ade.worktree.snapshotKept", ref));
+                    }
+                },
+                kept -> echo.say(kept));
     }
 
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
@@ -1061,21 +1122,71 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
             @Override
             public void changes(
-                    Path folder, String base, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                    Path folder,
+                    com.editora.git.GitService.ChangesBase base,
+                    java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
                 ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
-                lease.services()
-                        .git()
-                        .workingChanges(folder, new com.editora.git.GitService.ChangesBase(base, true), result -> {
-                            lease.close();
-                            done.accept(result);
-                        });
+                lease.services().git().workingChanges(folder, base, result -> {
+                    lease.close();
+                    done.accept(result);
+                });
             }
 
             @Override
             public AdeController.Echo echo() {
                 return echo;
             }
+
+            @Override
+            public void update(String recordId, UnaryOperator<SessionRecord> change) {
+                AdeSessions.this.update(recordId, change);
+            }
+
+            @Override
+            public void reviewThreads(
+                    Path folder,
+                    java.util.function.BiConsumer<@Nullable Path, List<com.editora.config.ReviewThread>> done) {
+                reviews.threads(folder, done);
+            }
+
+            @Override
+            public boolean send(String prompt) {
+                return sendFromPane(prompt);
+            }
         };
+    }
+
+    /** The review threads as the IDE keeps them, for the Diff pane's Send comments. */
+    private final AdeReviewThreads reviews;
+
+    /**
+     * Sends {@code prompt} from a side pane to the chat shown, as the composer's Send does; false, having said why,
+     * when it cannot go now: no chat, or a turn running (the agent takes one prompt at a time).
+     */
+    boolean sendFromPane(String prompt) {
+        String id = shownId;
+        Chat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return false;
+        }
+        if (chat.transcript().busy()) {
+            echo.say(tr("ade.diff.sendBusy"));
+            return false;
+        }
+        String draft = composer.text();
+        send(prompt);
+        if (!composer.text().equals(prompt)) {
+            return true;
+        }
+        // Not sent (the agent is off, the folder untrusted, the chat resuming): send left it in the composer. A draft
+        // you were writing comes back; else the prompt waits there for Send.
+        if (!draft.isBlank()) {
+            composer.setText(draft);
+        } else {
+            echo.say(tr("ade.diff.sendInComposer"));
+        }
+        return false;
     }
 
     @Override
@@ -1274,6 +1385,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Nullable
     SessionCatalog catalog() {
         return catalog;
+    }
+
+    /** The catalog's records as this window last heard them. */
+    List<SessionRecord> records() {
+        return records;
     }
 
     /** Runs {@code then} after every catalog change queued so far is written. */

@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
@@ -13,7 +16,12 @@ import javafx.scene.input.KeyEvent;
 import com.editora.ade.AdeController;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.command.KeymapManager;
+import com.editora.config.ReviewAuthor;
+import com.editora.config.ReviewThread;
 import com.editora.git.GitChanges;
+import com.editora.git.GitService;
+import com.editora.review.ReviewAnchors;
+import com.editora.review.ReviewThreads;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
@@ -107,10 +115,14 @@ class AdeDiffPaneFxTest {
             assertEquals(2, head.added());
             assertEquals(1, head.removed());
             assertEquals(tr("ade.diff.turn", "1"), head.detail());
-            assertEquals(AdeDiffPane.Kind.AGENT, pane.scopeBox().getValue().kind());
-            assertEquals(2, pane.scopeBox().getItems().size(), "agent changes, then turn 1");
-            assertEquals(
-                    AdeDiffPane.Kind.TURN, pane.scopeBox().getItems().get(1).kind());
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+            assertTrue(pane.scopeBar().segment(ReviewScope.SINCE_REVIEW).isSelected(), "Since review shows");
+            assertTrue(!pane.scopeBar().segment(ReviewScope.LAST_TURN).isDisabled(), "Last turn has turn 1");
+            assertTrue(
+                    !pane.scopeBar().segment(ReviewScope.BRANCH).isVisible()
+                            && !pane.scopeBar().segment(ReviewScope.UNCOMMITTED).isVisible(),
+                    "no Git: no Git scopes");
+            assertTrue(!pane.turnBox().isVisible(), "one turn: nothing to pick");
         });
     }
 
@@ -146,8 +158,8 @@ class AdeDiffPaneFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeDiffPane.register(registry, () -> pane);
             pane.review(1);
-            assertEquals(AdeDiffPane.Kind.TURN, pane.scopeBox().getValue().kind());
-            assertEquals(1, pane.scopeBox().getValue().turn());
+            assertEquals(AdeDiffPane.Kind.TURN, pane.scope().kind());
+            assertEquals(1, pane.scope().turn());
         });
         FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "turn 1's hunks");
         FxTestSupport.runOnFx(() -> {
@@ -164,7 +176,7 @@ class AdeDiffPaneFxTest {
             assertEquals(tr("ade.diff.noHunk"), host.said);
             registry.run(AdeDiffPane.REFRESH);
             pane.review(null);
-            assertEquals(AdeDiffPane.Kind.AGENT, pane.scopeBox().getValue().kind());
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
             pane.followChat(null);
             assertEquals(tr("ade.diff.noSession"), pane.placeholderText());
             assertTrue(pane.rows().isEmpty());
@@ -268,7 +280,8 @@ class AdeDiffPaneFxTest {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
         FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the branch's hunk listed");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(AdeDiffPane.Kind.BRANCH, pane.scopeBox().getValue().kind(), "a worktree's branch first");
+            assertEquals(AdeDiffPane.Kind.BRANCH, pane.scope().kind(), "a worktree's branch first");
+            assertTrue(pane.scopeBar().segment(ReviewScope.BRANCH).isSelected());
             assertEquals(List.of(dir + "@main"), host.asked);
             press(pane, KeyCode.DOWN, true);
             press(pane, KeyCode.K, false);
@@ -305,8 +318,214 @@ class AdeDiffPaneFxTest {
         FxTestSupport.awaitFxCondition(() -> pane.readings() > read + 1, "shown again, it reads as turns end");
     }
 
+    private static List<AdeDiffPane.FileRow> files(AdeDiffPane pane) {
+        return pane.rows().stream()
+                .filter(r -> r instanceof AdeDiffPane.FileRow)
+                .map(r -> (AdeDiffPane.FileRow) r)
+                .toList();
+    }
+
+    /** A second turn that writes {@code b.txt}. */
+    private Path secondTurn() throws Exception {
+        Path b = Files.writeString(dir.resolve("b.txt"), "b\n");
+        FxTestSupport.runOnFx(session::beginTurn);
+        session.readTextFile(b.toString(), null, null);
+        session.writeTextFile(b.toString(), "B\n");
+        assertNotNull(FxTestSupport.callOnFx(session::endTurn));
+        return b;
+    }
+
+    @Test
+    void theScopeSwitchShowsTheBranchUncommittedChangesEveryTurnOrOneTurn() throws Exception {
+        Files.createDirectories(dir.resolve(".git")); // a folder in Git: the Uncommitted scope is offered
+        secondTurn();
+        SessionRecord record =
+                SessionRecord.create("claude", dir.toString(), "x", 1L).withWorktree(dir.toString(), "agent/x", "main");
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> host.asked.contains(dir + "@main"), "the branch read first");
+        FxTestSupport.runOnFx(() -> {
+            ReviewScopeBar bar = pane.scopeBar();
+            for (ReviewScope s : ReviewScope.values()) {
+                assertTrue(bar.segment(s).isVisible() && !bar.segment(s).isDisabled(), s + " offered");
+            }
+            bar.segment(ReviewScope.UNCOMMITTED).fire();
+            assertEquals(AdeDiffPane.Kind.UNCOMMITTED, pane.scope().kind());
+            assertTrue(bar.segment(ReviewScope.UNCOMMITTED).isSelected(), "the segment stays selected");
+            assertTrue(host.asked.contains(dir + "@HEAD!"), "the folder against its last commit");
+            bar.segment(ReviewScope.SINCE_REVIEW).fire();
+            assertEquals(AdeDiffPane.Kind.AGENT, pane.scope().kind());
+            assertTrue(!pane.turnBox().isVisible());
+        });
+        FxTestSupport.awaitFxCondition(() -> files(pane).size() == 2, "every turn's files");
+        FxTestSupport.runOnFx(() -> {
+            pane.scopeBar().segment(ReviewScope.LAST_TURN).fire();
+            assertEquals(AdeDiffPane.Kind.TURN, pane.scope().kind());
+            assertEquals(2, pane.scope().turn(), "the last turn");
+            assertTrue(pane.turnBox().isVisible(), "two turns: the box picks one");
+            assertEquals(2, pane.turnBox().getItems().size());
+        });
+        FxTestSupport.awaitFxCondition(
+                () -> files(pane).size() == 1 && files(pane).get(0).name().equals("b.txt"), "turn 2 wrote b.txt");
+        FxTestSupport.runOnFx(
+                () -> pane.turnBox().setValue(pane.turnBox().getItems().get(1)));
+        FxTestSupport.awaitFxCondition(
+                () -> files(pane).size() == 1 && files(pane).get(0).name().equals("a.txt"), "turn 1 wrote a.txt");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, pane.scope().turn());
+            pane.scopeBar().segment(ReviewScope.LAST_TURN).fire();
+            assertEquals(1, pane.scope().turn(), "Last turn again keeps the turn picked");
+            pane.review(null);
+            assertTrue(pane.scopeBar().segment(ReviewScope.SINCE_REVIEW).isSelected(), "a review moves the switch");
+        });
+    }
+
+    @Test
+    void rMarksAFileReviewedInTheRecordAndAChangeMakesItUnreviewed() throws Exception {
+        host.record = SessionRecord.create("claude", dir.toString(), "x", 1L);
+        SessionRecord shown = host.record;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(shown));
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(1); // a hunk: R marks its file
+            press(pane, KeyCode.R, false);
+            AdeDiffPane.FileRow head = files(pane).get(0);
+            assertTrue(head.reviewed());
+            assertEquals(0, hunks(pane), "its hunks fold away");
+            assertEquals(Map.of("a.txt", AdeReviewed.fingerprint(NOW)), host.record.reviewedFiles(), "in the record");
+            assertEquals(tr("ade.diff.markedReviewed", "a.txt"), host.said);
+            assertEquals(tr("ade.diff.summaryAllReviewed", 1), AdeDiffPane.summaryOf(pane.rows()));
+            assertEquals(tr("ade.diff.fileSpokenReviewed", "a.txt", 2, 1), AdeDiffPane.spoken(head));
+        });
+        FxTestSupport.runOnFx(
+                () -> pane.scopeBar().segment(ReviewScope.LAST_TURN).fire());
+        FxTestSupport.awaitFxCondition(
+                () -> pane.scope().kind() == AdeDiffPane.Kind.TURN && pane.readings() > 2 && hunks(pane) == 0,
+                "reviewed in every scope");
+        FxTestSupport.runOnFx(() -> assertTrue(files(pane).get(0).reviewed()));
+
+        Files.writeString(file, NOW + "ten\n"); // changed again
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "changed again: its hunks are back");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(!files(pane).get(0).reviewed(), "no longer reviewed");
+            assertEquals(Map.of(), host.record.reviewedFiles(), "the stale mark is dropped from the record");
+            pane.list().getSelectionModel().select(0);
+            press(pane, KeyCode.R, false);
+            assertTrue(files(pane).get(0).reviewed());
+            press(pane, KeyCode.R, false);
+            assertTrue(!files(pane).get(0).reviewed(), "R again: to review again");
+            assertEquals(Map.of(), host.record.reviewedFiles());
+            assertEquals(tr("ade.diff.unmarkedReviewed", "a.txt"), host.said);
+            pane.list().getSelectionModel().clearSelection();
+            press(pane, KeyCode.R, false);
+            assertEquals(tr("ade.diff.noFile"), host.said, "nothing selected: it says so");
+        });
+    }
+
+    @Test
+    void aFileMarkedInTheRecordShowsReviewedWhenTheChatIsShownAgain() throws Exception {
+        SessionRecord record = SessionRecord.create("claude", dir.toString(), "x", 1L)
+                .withReviewedFiles(Map.of("a.txt", AdeReviewed.fingerprint(NOW)));
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(record));
+        FxTestSupport.awaitFxCondition(() -> files(pane).size() == 1, "the file listed");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(files(pane).get(0).reviewed());
+            assertEquals(0, hunks(pane));
+            com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+            AdeDiffPane.register(registry, () -> pane);
+            pane.list().getSelectionModel().select(0);
+            registry.run(AdeDiffPane.MARK_REVIEWED);
+            assertTrue(!files(pane).get(0).reviewed(), "the command does what R does");
+        });
+    }
+
+    private long clock = 500;
+
+    private List<ReviewThread> comment(List<ReviewThread> all, int line, String body) {
+        return new ReviewThreads(() -> clock++)
+                .start(
+                        all,
+                        ReviewThreads.Start.onFile("a.txt", ReviewAnchors.capture(NOW, line, line)),
+                        ReviewAuthor.user(),
+                        body,
+                        null);
+    }
+
+    @Test
+    void sSendsEveryOpenCommentAsOnePromptAndMarksThemSentNotResolved() throws Exception {
+        host.root = dir;
+        List<ReviewThread> two = comment(comment(List.of(), 8, "why nine?"), 1, "TWO is loud");
+        host.threads = two;
+        AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 2, "two comments wait");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.sendCount", 2), pane.sendButton().getText());
+            assertEquals(tr("ade.diff.sendSpoken", 2), pane.sendButton().getAccessibleText());
+            press(pane, KeyCode.S, false);
+        });
+        FxTestSupport.awaitFxCondition(() -> host.prompts.size() == 1, "sent as one prompt");
+        String prompt = host.prompts.get(0);
+        assertTrue(prompt.contains("\n# a.txt\n"), prompt);
+        assertTrue(prompt.indexOf("## Line 2 (comment 1 of 2)") < prompt.indexOf("## Line 9 (comment 2 of 2)"), prompt);
+        assertTrue(prompt.indexOf("TWO is loud") < prompt.indexOf("why nine?"), "by line");
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 0, "marked sent");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.commentsSent", 2), host.said);
+            assertTrue(pane.sendButton().isDisabled());
+            assertTrue(host.threads.stream().allMatch(ReviewThread::open), "sent, not resolved");
+            press(pane, KeyCode.S, false);
+            assertEquals(tr("ade.diff.noComments"), host.said, "nothing left to send");
+        });
+
+        // A reply makes a thread wait again; a send the window refuses marks nothing.
+        host.threads =
+                new ReviewThreads(() -> clock++).reply(two, two.get(0).id(), ReviewAuthor.user(), "still?", null);
+        host.accept = false;
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 1, "the changed thread waits again");
+        FxTestSupport.runOnFx(() -> press(pane, KeyCode.S, false));
+        FxTestSupport.awaitFxCondition(() -> host.refused == 1, "the window refused it");
+        FxTestSupport.runOnFx(pane::load);
+        FxTestSupport.awaitFxCondition(() -> pane.waitingComments() == 1, "still waiting");
+        assertEquals(1, host.prompts.size());
+    }
+
     /** The window's side, as the pane sees it. FX thread. */
     private static final class FakeHost implements AdeDiffPane.Host, AdeController.Echo {
+        @Nullable
+        SessionRecord record;
+
+        @Nullable
+        Path root;
+
+        List<ReviewThread> threads = List.of();
+        final List<String> prompts = new ArrayList<>();
+        boolean accept = true;
+        int refused;
+
+        @Override
+        public void update(String recordId, UnaryOperator<SessionRecord> change) {
+            SessionRecord r = record;
+            if (r != null && r.id().equals(recordId)) {
+                record = change.apply(r);
+            }
+        }
+
+        @Override
+        public void reviewThreads(Path folder, BiConsumer<@Nullable Path, List<ReviewThread>> done) {
+            done.accept(root, threads);
+        }
+
+        @Override
+        public boolean send(String prompt) {
+            if (!accept) {
+                refused++;
+                return false;
+            }
+            prompts.add(prompt);
+            return true;
+        }
+
         final List<String> opened = new ArrayList<>();
         final List<String> asked = new ArrayList<>();
         GitChanges.Result result = new GitChanges.Result(List.of(), false, "");
@@ -326,8 +545,8 @@ class AdeDiffPaneFxTest {
         }
 
         @Override
-        public void changes(Path folder, String base, Consumer<GitChanges.Result> done) {
-            asked.add(folder + "@" + base);
+        public void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done) {
+            asked.add(folder + "@" + base.ref() + (base.sinceFork() ? "" : "!"));
             done.accept(result);
         }
 

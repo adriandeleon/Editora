@@ -31,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * An ADE session's worktree (docs/ade-worktrees.md, decision 3): the New session dialog offers it for a Git project
  * only, on by default; a chat started with it works in its own worktree on {@code agent/<name>}, recorded in the
  * catalog; a name that is taken offers to start without one; archiving asks before removing a worktree that holds
- * work, and removes a clean one with its branch.
+ * work, and removes a clean one with its branch; a removed worktree is kept in a snapshot and made again when its
+ * session is opened; a session over the cap asks before removing the oldest worktrees that are done with.
  */
 @Tag("fx")
 class AdeWorktreeSessionsFxTest {
@@ -301,6 +302,210 @@ class AdeWorktreeSessionsFxTest {
         assertEquals(List.of(r.id() + " true true"), ran, "the hook ran once, with the worktree still there");
         assertTrue(Files.isDirectory(tree), "kept");
         assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
+    }
+
+    @Test
+    void archivingKeepsTheWorktreeInASnapshotAndOpeningTheSessionMakesItAgain() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "snapshot work #echo", "back");
+        Path tree = Path.of(r.worktreeFolder());
+        Files.writeString(tree.resolve("a.txt"), "edited by the agent\n", StandardCharsets.UTF_8);
+        Files.writeString(tree.resolve("new.txt"), "new\n", StandardCharsets.UTF_8);
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return true;
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(() -> !Files.exists(tree), "the worktree removed");
+        assertEquals(
+                tr("ade.worktree.remove.uncommitted", tree.toString(), "agent/back", 2),
+                asked.get(0).message());
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeSnapshot() != null), "the snapshot recorded");
+        SessionRecord archived = recordOf(sessions, r.id());
+        assertNull(archived.worktreeFolder());
+        assertEquals(AdeWorktreeSnapshots.ref(r.id()), archived.worktreeSnapshot());
+
+        FxTestSupport.runOnFx(() -> sessions.open(archived));
+        Await.until(
+                () -> onFx(() -> recordOf(sessions, r.id()).worktreeFolder() != null
+                        && recordOf(sessions, r.id()).worktreeSnapshot() == null),
+                "reopened: the worktree is made again and recorded");
+        assertEquals("edited by the agent\n", Files.readString(tree.resolve("a.txt")), "its uncommitted work back");
+        assertEquals("new\n", Files.readString(tree.resolve("new.txt")), "and its new file");
+        Await.until(() -> onFx(() -> r.id().equals(sessions.shownId())), "the session shown");
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions.Chat chat = sessions.chat(r.id());
+            assertNotNull(chat);
+            assertEquals(tree, chat.place.folder(), "the chat runs in its worktree again");
+        });
+    }
+
+    @Test
+    void aSnapshotThatCannotBeRestoredOffersToOpenInTheProjectFolder() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord lost = SessionRecord.create("claude", project.toString(), "lost", 1L)
+                .withWorktree(null, "agent/lost", "main")
+                .withWorktreeSnapshot(AdeWorktreeSnapshots.ref("lost"));
+        fx.shared.sessionCatalog(c -> c.add(lost)).get();
+        FxTestSupport.runOnFx(() -> sessions.open(lost));
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.openWithout")
+                        .equals(fx.windowManager.ade().echoActionText())),
+                "the echo area offers the project folder");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(
+                    tr("ade.worktree.restore.noSnapshot"),
+                    fx.windowManager.ade().echoText());
+            assertNull(sessions.chat(lost.id()), "nothing opened yet");
+            fx.windowManager.ade().fireEchoAction();
+            AdeSessions.Chat chat = sessions.chat(lost.id());
+            assertNotNull(chat, "opened");
+            assertEquals(project, chat.place.folder(), "in the project folder");
+        });
+    }
+
+    /** A session of the project that holds a worktree (a folder that is not there: the cap only counts records). */
+    private SessionRecord holding(String name, long updated, SessionRecord.Status status) {
+        return SessionRecord.create("claude", project.toString(), name, updated)
+                .withWorktree(dir.resolve("gone-" + name).toString(), "agent/" + name, "main")
+                .withStatus(status);
+    }
+
+    @Test
+    void aSessionOverTheCapAsksToRemoveTheOldestDoneWorktreesNeverPinnedOrRunningOnes() throws Exception {
+        AdeSessions sessions = openAde();
+        List<SessionRecord> fifteen = new ArrayList<>();
+        fifteen.add(holding("pinned", 1, SessionRecord.Status.DONE).withPinned(true));
+        fifteen.add(holding("working", 2, SessionRecord.Status.WORKING));
+        fifteen.add(holding("archived", 3, SessionRecord.Status.FAILED).withArchived(true));
+        fifteen.add(holding("done", 4, SessionRecord.Status.DONE));
+        for (int i = 0; i < 11; i++) {
+            fifteen.add(holding("later" + i, 100 + i, SessionRecord.Status.IDLE));
+        }
+        for (SessionRecord r : fifteen) {
+            fx.shared.sessionCatalog(c -> c.add(r)).get();
+        }
+        Await.until(() -> onFx(() -> sessions.records().size() == 15), "the window heard them");
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return q.title().equals(tr("ade.worktree.cap.title"));
+        });
+
+        SessionRecord made = startInWorktree(sessions, "one more #echo", "more");
+
+        assertEquals(1, asked.size(), "asked once");
+        AdeWorktreeCap.Over over = new AdeWorktreeCap.Over(16, List.of(fifteen.get(2)));
+        assertEquals(AdeWorktreeFlow.capQuestion(over).message(), asked.get(0).message(), "the oldest done with");
+        assertNotNull(made.worktreeFolder(), "the new session still gets its worktree");
+        Await.until(
+                () -> onFx(() -> recordOf(sessions, fifteen.get(2).id()).worktreeFolder() == null),
+                "the oldest session done with lost its worktree");
+        assertNotNull(recordOf(sessions, fifteen.get(0).id()).worktreeFolder(), "pinned: never, though older");
+        assertNotNull(recordOf(sessions, fifteen.get(1).id()).worktreeFolder(), "running: never, though older");
+        assertNotNull(recordOf(sessions, fifteen.get(3).id()).worktreeFolder(), "only as many as the cap needs");
+    }
+
+    @Test
+    void sayingNoToTheCapRemovesNothingAndStillStartsTheSession() throws Exception {
+        AdeSessions sessions = openAde();
+        List<SessionRecord> fifteen = new ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            fifteen.add(holding("s" + i, 10 + i, SessionRecord.Status.DONE));
+        }
+        for (SessionRecord r : fifteen) {
+            fx.shared.sessionCatalog(c -> c.add(r)).get();
+        }
+        Await.until(() -> onFx(() -> sessions.records().size() == 15), "the window heard them");
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+
+        SessionRecord made = startInWorktree(sessions, "over anyway #echo", "anyway");
+
+        assertEquals(1, asked.size());
+        assertEquals(tr("ade.worktree.cap.action"), asked.get(0).action());
+        assertNotNull(made.worktreeFolder(), "the cap asks; it does not refuse a session");
+        for (SessionRecord r : fifteen) {
+            assertNotNull(recordOf(sessions, r.id()).worktreeFolder(), "nothing removed without a yes");
+        }
+    }
+
+    @Test
+    void theDiffPaneSendsReviewCommentsThroughTheComposerAndKeepsReviewedFilesInTheCatalog() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "review me #echo", "review");
+        Path tree = Path.of(r.worktreeFolder());
+        AdeSessions.Chat chat = FxTestSupport.callOnFx(() -> sessions.chat(r.id()));
+        assertNotNull(chat);
+        Await.until(() -> onFx(() -> !chat.transcript().busy()), "the first turn ended");
+        Files.writeString(tree.resolve("a.txt"), "a\nb\n", StandardCharsets.UTF_8);
+        String text = Files.readString(tree.resolve("a.txt"));
+        fx.shared.setReviewThreads(
+                com.editora.review.ReviewKeys.repoKey(tree),
+                com.editora.review.ReviewThreads.now()
+                        .start(
+                                List.of(),
+                                com.editora.review.ReviewThreads.Start.onFile(
+                                        "a.txt", com.editora.review.ReviewAnchors.capture(text, 1, 1)),
+                                com.editora.config.ReviewAuthor.user(),
+                                "b needs a test",
+                                null));
+        FxTestSupport.runOnFx(() -> sessions.sidePanes().show("diff"));
+        AdeDiffPane pane =
+                FxTestSupport.callOnFx(() -> (AdeDiffPane) sessions.sidePanes().pane("diff"));
+        assertNotNull(pane);
+        Await.until(() -> onFx(() -> pane.waitingComments() == 1), "the comment counted");
+
+        // With the agent off, nothing is sent: the prompt waits in the composer, and nothing is marked sent.
+        fx.shared.getSettings().setAgentSupport(false);
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS));
+        Await.until(() -> onFx(() -> sessions.composer().text().contains("b needs a test")), "held in the composer");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(tr("ade.diff.sendInComposer"), fx.windowManager.ade().echoText());
+            assertEquals(1, pane.waitingComments(), "not marked sent");
+            sessions.composer().setText("my draft");
+            fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
+        });
+        Await.until(() -> onFx(() -> "my draft".equals(sessions.composer().text())), "a draft is kept, not replaced");
+
+        fx.shared.getSettings().setAgentSupport(true);
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("");
+            fx.windowManager.ade().registry().run(AdeDiffPane.SEND_COMMENTS);
+        });
+        Await.until(
+                () -> onFx(() -> chat.transcript().entries().stream()
+                        .anyMatch(e -> e instanceof com.editora.session.TranscriptEvent.UserPrompt p
+                                && p.text().contains("b needs a test"))),
+                "sent as the chat's prompt, shown in its transcript");
+        Await.until(() -> onFx(() -> pane.waitingComments() == 0), "marked sent");
+        assertTrue(
+                fx.shared
+                        .reviewThreads(com.editora.review.ReviewKeys.repoKey(tree))
+                        .get(0)
+                        .open(),
+                "not resolved");
+
+        // R on the branch's file: the mark reaches the catalog.
+        Await.until(() -> onFx(() -> !chat.transcript().busy()), "the turn ended");
+        FxTestSupport.runOnFx(pane::load);
+        Await.until(
+                () -> onFx(() -> pane.rows().stream().anyMatch(row -> row instanceof AdeDiffPane.FileRow)),
+                "a.txt listed against the base");
+        FxTestSupport.runOnFx(() -> {
+            pane.list().getSelectionModel().select(0);
+            fx.windowManager.ade().registry().run(AdeDiffPane.MARK_REVIEWED);
+        });
+        Await.until(
+                () -> onFx(() -> recordOf(sessions, r.id()).reviewedFiles().containsKey("a.txt")),
+                "Mark as reviewed is kept in the session's record");
     }
 
     private static String git(Path dir, String... args) throws Exception {

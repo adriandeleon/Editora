@@ -115,6 +115,8 @@ final class LegacySessionImport {
                 millis,
                 null,
                 0,
+                null,
+                java.util.Map.of(),
                 null);
     }
 }
