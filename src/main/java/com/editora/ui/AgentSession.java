@@ -122,6 +122,9 @@ final class AgentSession implements AcpClient.Host {
     /** What this chat has shown; every view of it draws from this. */
     private final TranscriptModel transcript = new TranscriptModel();
 
+    /** The answers to permission requests kept for this agent session ("Allow for this session"). FX thread. */
+    private final AgentPermissionGrants grants = new AgentPermissionGrants();
+
     private volatile @Nullable AcpClient client;
     private volatile @Nullable String sessionId;
     private volatile List<AcpJson.ModelInfo> models = List.of();
@@ -818,6 +821,7 @@ final class AgentSession implements AcpClient.Host {
             sessionId = null;
             sessionFolder = null;
             sessionProject = null;
+            grants.clear(); // "Allow for this session" ends with the session
             // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
             // 2026-11-29, finding 30).
             served.clear();
@@ -1023,15 +1027,26 @@ final class AgentSession implements AcpClient.Host {
     /**
      * Asks in the transcript, not in a dialog: the window stays usable while the request waits, and the keys the user
      * is typing go on to where they were typing. The panel opens, without taking the focus, so the request is seen,
-     * and the status line says one waits.
+     * and the status line says one waits. The card offers how long the answer lasts (once, this session, always in
+     * the project); a request a kept answer covers is allowed unasked ({@link AgentPermissionGrants}).
      */
     @Override
     public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
+            Path folder = sessionFolder;
+            Path project = sessionProject;
+            AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(
+                    request, folder == null ? project : folder, project, place.writeProtectedDir());
+            String kept = grants.allowedByRule(asked, host.settings());
+            if (kept != null) {
+                f.complete(kept);
+                return;
+            }
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
-            transcript.askPermission(request, answer -> {
+            transcript.askPermission(asked.shown(), chosen -> {
+                String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);
                 if (transcript.busy()) {
                     place.activity(this, tr("statusbar.agent.working"), false);
@@ -1082,6 +1097,7 @@ final class AgentSession implements AcpClient.Host {
         sessionId = null;
         sessionFolder = null;
         sessionProject = null;
+        grants.clear(); // "Allow for this session" ends with the session
         served.clear(); // the next agent process has read nothing yet
         models = List.of();
         modes = List.of();

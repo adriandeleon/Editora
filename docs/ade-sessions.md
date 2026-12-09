@@ -95,7 +95,11 @@ with the composer under it.
   or IDLE (stopped). A chat that is not shown when its turn ends is marked unread.
 - A link in the transcript opens the file in an IDE window for its project (`WindowManager.openInIde`), opening
   one if needed.
-- **Allow**, **Allow always** and **Reject** answer the shown chat's pending permission.
+- **Allow**, **Allow for This Session** and **Reject** answer the shown chat's pending permission. The card is the
+  IDE's, with its scope menu (Allow once, Allow for this session, Always allow in this project; a suggested command
+  prefix; a compact preview of a change; ↑ ↓ Enter Esc): see "Permissions" in
+  [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
+  in the same project share the project's "Always" rules.
 
 ## New session
 
