@@ -19,7 +19,7 @@ build notes for each part are in the milestone docs it links to.
 | [ade-side-panes.md](../ade-side-panes.md) | The pane host, the stripe, the `tool.ade*` commands, the panes |
 | [ade-worktrees.md](../ade-worktrees.md) | A worktree per session (making, failure paths, removal) and each chat's own change sets |
 | [ade-m2-project-services.md](../ade-m2-project-services.md) | Per-folder project services: design, decisions, what was built |
-| [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the proposed caps |
+| [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md) | What language servers cost per worktree, and the caps built from it (`LspSlots`) |
 | [ai.md](ai.md) | The transcript model, `AgentSession` and the session catalog, from the IDE's side |
 | [ade-review-2026-12.md](../ade-review-2026-12.md), [ade-smoke-2026-12.md](../ade-smoke-2026-12.md), [ade-pauta-audit-2026-12.md](../ade-pauta-audit-2026-12.md) | The correctness review, the first platform smoke test, the Pauta audit |
 
@@ -208,6 +208,10 @@ placeholder (`AdePanes.Later`) until then. Current state: [ade-side-panes.md](..
   - When the last lease closes, the set waits `IDLE_CLOSE` (10 minutes) before it closes; an `acquire` in that time
     cancels the close.
   - Language servers stop on their own 3 minutes after their last document closes, while leases are still held.
+  - Heavy language servers (jdtls, Kotlin, Metals) share one cap for the whole process, every window's and every
+    folder's managers alike (`LspSlots`): 1–6 run at once and 1–3 index from scratch at once, by RAM and cores. One
+    over the cap waits in line with a status line, and an idle one is stopped at once to make room
+    ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
   - `closeAll()` runs at quit.
 - **`ade-state.json`** is read off the FX thread before the window is built and written atomically (`ConfigWriter`).
 
@@ -229,6 +233,7 @@ placeholder (`AdePanes.Later`) until then. Current state: [ade-side-panes.md](..
 | The IDE's Chats list and the ADE's sidebar show the same catalog. | `AgentChatsCatalogFxTest`, `CatalogChatsTest`, `AgentLatestChatTest` |
 | A folder has one set of services. A window adopts the set a session holds, and joins its language servers. | `ProjectServicesRegistryTest`, `ProjectServicesGitFxTest`, `LspSharedLocalServerFxTest`, `ProjectServicesLspFxTest` |
 | A chat's lease is taken once and released when its agent ends. | `AdeSessionsFxTest` |
+| At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |
@@ -243,8 +248,7 @@ These parts are not on `feat/ade` yet, or not finished. Each milestone doc says 
   - the composer's "Project folder / New worktree" choice, and Hand off;
   - the per-project worktree cap and snapshots (the removal hook is ready);
   - attention: next session needing you, notifications, badges;
-  - idle release of agents;
-  - the language-server cap from [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md).
+  - idle release of agents.
 
 - **M3 follow-ups from the UX comparison:**
   - lifecycle groups in the sidebar;
