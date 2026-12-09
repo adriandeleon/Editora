@@ -50,7 +50,7 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeTurnBox extends VBox {
 
-    private static final PseudoClass DONE_ALL = PseudoClass.getPseudoClass("done");
+    private static final PseudoClass DONE_ALL = PseudoClass.getPseudoClass("complete");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
 
     /** What the box shows. */
