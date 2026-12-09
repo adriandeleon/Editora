@@ -62,8 +62,9 @@ panel, `AcpFsGuard`, permissions and change sets are the ones every agent uses.
   not tools yet.
 - Run and test (milestone 5): `RunTools` (`run_shell`, `run_tests`, `test_results`), kind `execute` except
   `test_results`, so Plan mode leaves them out. Both runners ask through `Tool.Context.allowAction`; the
-  "allow for this chat" key of a shell command is its program plus a plain subcommand (`RunTools.permissionKey`),
-  or its whole text when it chains, pipes, redirects or substitutes. `Tool.Context.saveEdits` saves the open
+  "allow for this chat" key of a shell command is its program plus a plain subcommand (`RunTools.permissionKey`,
+  which is `PermissionScopes.commandKey`), or its whole text when it has no safe prefix. `run_shell` names the
+  command in its request's `rawInput`, so the card offers the scope menu ("Permissions" below). `Tool.Context.saveEdits` saves the open
   buffers the chat wrote (`Session.unsaved`) before either runs. `run_shell` uses `bash -c` (else `sh -c`;
   `cmd /c` on Windows) in the chat folder, input closed, `TERM=dumb` and pagers off, a timeout (120 s default,
   600 s at most), output kept as its first 4,000 and last 16,000 characters; Stop or the timeout kills the
@@ -220,6 +221,54 @@ A permission request is the model's: `askPermission` shows it in every view, the
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end
 of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unanswered. Tests: `TranscriptModelTest`,
 `AgentTwoViewsFxTest`.
+
+## Permissions: the approval card's scopes
+
+Every agent's permission request (the Editora Agent, the Claude Code CLI agent, an external ACP agent) is drawn by
+`AgentPermissionCard`, in the IDE panel and the ADE transcript alike. `AgentSession.requestPermission` decides how it
+is asked, through `AgentPermissionGrants` (one per session) and the pure `com.editora.agent.PermissionScopes`:
+
+- **The scope menu.** When an answer may be remembered, the agent's options are replaced by Allow once, Allow for
+  this session, Always allow in this project, then the agent's own rejects as they were (`withScopes`). The two
+  scoped allows are editor-side ids (`editora.scope.session`, `editora.scope.always`); the agent is always sent its
+  own one-time allow (`resolve`), and the editor remembers the rest. A request with no one-time allow, or whose
+  options already use those ids, keeps the agent's options. Under the answers a line says what a remembered answer
+  covers.
+- **What is remembered (a rule key, matched exactly).** A command (`rawInput.command`; the Editora Agent's
+  `run_shell` sends it) is `shell:<program> <subcommand>` (`PermissionScopes.commandKey`, which `RunTools`'
+  "Allow for this chat" uses too). There is no prefix, so the key is `shell=<whole text>`, kept for the session
+  only, when the second word is a flag, a path or an assignment; when the program runs code, other commands or
+  another machine (any `*sh`, `cmd`, `pwsh`, interpreters, `env`, `xargs`, `sudo`, `find`, `ssh`, …); when the
+  subcommand runs its argument or sets up what later runs (`exec`, `run`, `x`, `dlx`, `shell`, `config`, `alias`,
+  …); and when the text has any of ``; & | < > ` $ ( ) \`` or a line break. A change (`edit`, `delete`, `move`, or
+  a diff) is `edit:project`, offered only when every file it names passes `AcpFsGuard.checkWrite` for the chat's
+  folder: inside it, not through a link, not in `.git`/`.editora`, not in the editor's own configuration
+  directory. Anything else is `ask:<kind>:<title>`, for the session only; an `execute` request that names no
+  command gets no rule (one generic title could hide any command).
+- **This session.** `AgentPermissionGrants` keeps the session's rules in memory; a later request with the same key
+  is answered with the agent's one-time allow and no card. They end when the agent process exits or the session is
+  disposed, and a session never sees another's.
+- **Always.** Offered only for a command prefix or a change, only with a project, and, for a change, only when every
+  file is inside the project itself (a chat's folder may be a worktree beside it). It is kept in
+  `Settings.agentAllowRules` (project folder `PathKeys.key` → rule keys; schema v210), beside the MCP
+  `mcpAllowedCommands`, never in the project (which the agent can write); it is a `ConfigImport` security key, so an
+  imported zip never brings one. The rule is checked against each new request, so a kept `edit:project` never
+  covers a file outside the project or in the editor's configuration. **Settings → AI Agent → Always-allowed
+  requests** (`AgentRulesEditor`) lists them; Remove (the button, the right-click menu or the list's Remove key) takes one back.
+- **Denies are not remembered.** No reject is kept by the editor. Esc, **Agent: Reject** and the ADE's Reject send
+  the agent's one-time reject; when it offers only a standing one they end the request unanswered rather than send
+  it. A standing reject goes only when the user picks it. With no rule (a change outside the folder), the card also
+  drops the agent's own standing allow.
+- **Keys.** The card never takes the focus. Once Tab reaches its answers, ↑ and ↓ move between them, Enter answers
+  with the focused one and Esc denies; the grace period applies to keys too. **Agent: Allow for This Session**
+  (`agent.permission.allowAlways`) answers the session scope; no command answers "Always". Each answer is a named
+  button; the scoped ones carry what they cover as accessible help.
+- **Preview.** A change shows its first `PREVIEW_LINES` (12) diff lines (`AgentDiffView.wrapped`) and **Show the
+  whole change** for the rest.
+
+Tests: `PermissionScopesTest` (prefixes and the dangerous cases, rules, menu), `AgentPermissionGrantsTest` (scope
+semantics, no leak between sessions, Always outside the project), `AgentApprovalScopesFxTest` (keys, accessible
+names, preview, a session rule end to end), `AgentRulesEditorFxTest`, `AgentPermissionFxTest`.
 
 ## The agent session
 

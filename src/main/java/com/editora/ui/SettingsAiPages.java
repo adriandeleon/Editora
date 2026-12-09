@@ -370,6 +370,13 @@ final class SettingsAiPages {
         return p;
     }
 
+    private static final String RULE_KEYWORDS =
+            "ai agent permission permissions always allow allowed rules approval approve revoke remove forget command"
+                    + " prefix edits project";
+
+    /** The "Always allow" rules on the AI Agent page; null until the page is built. */
+    private @Nullable AgentRulesEditor agentRules;
+
     VBox agentPage() {
         VBox p = w.page(tr("settings.cat.agent"), tr("settings.agent.subtitle"));
         w.dependsOn(p, aiMasterCheck);
@@ -409,6 +416,11 @@ final class SettingsAiPages {
                 Settings::isAgentNotify,
                 Settings::setAgentNotify,
                 "ai agent chat notification notify desktop toast worktree window finished waiting permission");
+        // What the agent may do unasked in a project: the "Always allow in this project" answers, to take back.
+        Card rules = w.card(p, tr("settings.agent.rules.title"));
+        agentRules = new AgentRulesEditor(config::getSettings, w::apply);
+        w.cardRow(rules, Category.AGENT, wrappedNote("settings.agent.rules.hint"), RULE_KEYWORDS);
+        w.cardRow(rules, Category.AGENT, agentRules, RULE_KEYWORDS);
         Card editora = w.card(p, tr("settings.agent.editora.title"));
         SettingsDependents.bind(aiMasterCheck.selectedProperty(), editora.box());
         String keys = "ai agent editora harness model provider deepseek openrouter lm studio ";
@@ -992,6 +1004,9 @@ final class SettingsAiPages {
         }
         refreshAgentClientStatus();
         agentIncludeContextCheck.setSelected(settings.isAgentIncludeContext());
+        if (agentRules != null) {
+            agentRules.sync(); // a request answered "Always" since the page was built
+        }
         editoraProviderCombo.setValue(
                 com.editora.ai.AgentProviders.from(settings.getAgentProvider()).id());
         syncEditoraPrompts();
