@@ -302,8 +302,17 @@ public class App extends Application {
         WindowManager windows = new WindowManager(shared, keymap, getHostServices(), boot.plugins());
         windowManager = windows;
         WindowManager.DiffUiRequest diffUi = diffUiArg(rawArgs);
+        LaunchWindows open = launchWindows(rawArgs, settings.getStartWith());
         if (diffUi != null) {
             windows.launchDiffUi(stage, diffUi);
+            if (open.ade()) {
+                windows.openAde(adeProject(rawArgs)); // --ade --diff-ui: the ADE beside the diff
+            }
+        } else if (!open.ide()) {
+            // The ADE only (--ade, or "Start with" ADE): built on the primary stage once its state is read. No IDE
+            // window is built, so none of the IDE's session is read; the ADE's classes load only now.
+            windows.onAdeShown(shown -> SaveBackupRecovery.offerAtStartup(shared, shown));
+            windows.openAde(stage, adeProject(rawArgs));
         } else {
             // Its session is already parsed (and, for the project window the launch will focus, that
             // project's); neither is re-read on FX.
@@ -321,6 +330,9 @@ public class App extends Application {
             applyAgentRequest(windows, rawArgs, Path.of("").toAbsolutePath());
             // A save that was killed while overwriting a file in place left the previous bytes in a backup.
             SaveBackupRecovery.offerAtStartup(shared, stage);
+            if (open.ade()) {
+                windows.openAde(adeProject(rawArgs)); // "Start with" Both, or --ade with files: beside the IDE
+            }
         }
         // The bundled families the first frame did not need: parsed on a daemon thread once a frame has
         // painted, so the font picker and a font-setting change find them registered (they wait if not).
@@ -382,6 +394,18 @@ public class App extends Application {
      * having drifted is exactly the bug class that produced "opens the file but reports it failed" before.
      */
     private static void openForwardedLaunch(WindowManager windows, SharedConfig shared, List<String> args) {
+        if (adeFlag(args)) {
+            try {
+                // A second `editora --ade [--project X]`: the ADE window, opened or brought forward (CLI-07). Its
+                // files, if it named any, still open in the IDE; "Start with" is for a start, not a hand-off.
+                windows.openAde(adeProject(args));
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Could not open the ADE for a forwarded launch", e);
+            }
+            if (!explicitIdeRequest(args)) {
+                return;
+            }
+        }
         openForwardedFiles(windows, shared, args);
         try {
             // Its paths were made absolute by the forwarding process (forwardArgs), so the cwd here is not used.
@@ -627,9 +651,7 @@ public class App extends Application {
         // one from before that (still running across an upgrade) would acknowledge it and show nothing.
         boolean filesOnly = !fileTargets(argList).isEmpty() && projectArg(argList) == null;
         // A new buffer or a diff window is asked of a running editor only if it says it opens them.
-        SingleInstance.Needs needs = newFileArg(argList) != null || diffUiFlag(argList)
-                ? SingleInstance.Needs.NEW_WINDOWS
-                : filesOnly ? SingleInstance.Needs.FILES : SingleInstance.Needs.ANY;
+        SingleInstance.Needs needs = forwardNeeds(argList, filesOnly);
         // The config prefetch starts before the single-instance probe so the two overlap: a stale endpoint
         // (a crash left the file behind, and something else now holds the port) costs the probe up to its
         // connect timeout. Only the read-only warm-up runs meanwhile; the load itself waits at loadGate,
@@ -881,6 +903,9 @@ public class App extends Application {
      * when that window is the default one (its session is the bootstrap's) or has no session file yet.
      */
     private static @Nullable ConfigManager prefetchProjectWindow(SharedConfig shared, List<String> args) {
+        if (!launchWindows(args, shared.getSettings().getStartWith()).ide()) {
+            return null; // the launch opens only the ADE: no IDE window's session to read
+        }
         boolean single = singleWindowArg(args) != null;
         Path stateFile = WindowManager.primaryWindowStateFile(shared, projectArg(args), single);
         if (stateFile == null) {
@@ -966,6 +991,8 @@ public class App extends Application {
                                         files open beside it (with a project, e.g. editora --agent .)
                   --prompt[=]<text>     Send <text> to the AI Agent once the window is open (implies --agent)
                   --resume              Reopen the project's last AI Agent chat (implies --agent)
+                  --ade                 Open the ADE, the agent sessions window (alpha), instead of the
+                                        IDE; with --project, on that project. Files given open in the IDE
                   --disable-plugins     Start with every plugin switched off (session only): a way out
                                         of a plugin that hangs or breaks Editora at startup
                   --report              Write a problem report (system details and the last two session
@@ -1096,6 +1123,9 @@ public class App extends Application {
         if (agentFlag(args)) {
             out.add("--agent");
         }
+        if (adeFlag(args)) {
+            out.add("--ade");
+        }
         if (resumeFlag(args)) {
             out.add("--resume");
         }
@@ -1122,6 +1152,66 @@ public class App extends Application {
             out.add(cwd.resolve(t.file()).normalize() + position);
         }
         return out;
+    }
+
+    /** {@code --ade}: open the ADE window instead of the IDE (docs/ade-launch.md). */
+    static boolean adeFlag(List<String> args) {
+        return args != null && options(args).contains("--ade");
+    }
+
+    /**
+     * Whether the launch asks for something only the IDE window shows: files, a new buffer, a diff, a single named
+     * window or the AI Agent. Such a launch opens the IDE whatever "Start with" says, and {@code --ade} opens the ADE
+     * beside it.
+     */
+    static boolean explicitIdeRequest(List<String> args) {
+        return !fileTargets(args).isEmpty()
+                || newFileArg(args) != null
+                || diffUiFlag(args)
+                || singleWindowArg(args) != null
+                || agentRequested(args);
+    }
+
+    /** Which windows a launch opens: the IDE (its usual windows), the ADE window, or both. */
+    record LaunchWindows(boolean ide, boolean ade) {}
+
+    /**
+     * The windows a launch with {@code args} opens, given the "Start with" setting {@code startWith}
+     * ({@link Settings#getStartWith}). {@code --ade} opens the ADE whatever the setting says, and the IDE only for
+     * what only it shows ({@link #explicitIdeRequest}); without it, the setting decides, and such a request adds the
+     * IDE to an ADE-only start. A standalone diff ({@code --diff-ui}) opens the ADE only when {@code --ade} asks. Pure.
+     */
+    static LaunchWindows launchWindows(List<String> args, String startWith) {
+        boolean explicitIde = explicitIdeRequest(args);
+        if (adeFlag(args)) {
+            return new LaunchWindows(explicitIde, true);
+        }
+        if (diffUiFlag(args) || singleWindowArg(args) != null) {
+            return new LaunchWindows(true, false); // a window of its own, as asked: no second window beside it
+        }
+        boolean ide = explicitIde || !Settings.START_WITH_ADE.equals(startWith);
+        boolean ade = Settings.START_WITH_ADE.equals(startWith) || Settings.START_WITH_BOTH.equals(startWith);
+        return new LaunchWindows(ide, ade);
+    }
+
+    /** The folder the ADE opens on: {@code --project}'s, made absolute; {@code null} when none was given. */
+    static @Nullable Path adeProject(List<String> args) {
+        String project = projectArg(args);
+        return project == null ? null : Path.of(project).toAbsolutePath().normalize();
+    }
+
+    /**
+     * What a running editor must understand to be handed this launch ({@code ipc.SingleInstance}): an older one
+     * would acknowledge an {@code --ade} launch and open no ADE, so it is handed only to one that says it opens one.
+     */
+    static SingleInstance.Needs forwardNeeds(List<String> args, boolean filesOnly) {
+        if (adeFlag(args)) {
+            return SingleInstance.Needs.ADE;
+        }
+        if (newFileArg(args) != null || diffUiFlag(args)) {
+            return SingleInstance.Needs.NEW_WINDOWS;
+        }
+        return filesOnly ? SingleInstance.Needs.FILES : SingleInstance.Needs.ANY;
     }
 
     /** True if {@code --agent} is present: open the AI Agent in the agent layout. */
@@ -1383,6 +1473,7 @@ public class App extends Application {
             "--simple",
             "--agent",
             "--resume",
+            "--ade",
             "--disable-plugins",
             "--diff-ui",
             "--no-session",

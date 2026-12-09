@@ -429,6 +429,9 @@ public class SettingsWindow {
     private @Nullable Label encryptionGpgStatus;
     private CheckBox encryptionIncludeSelfCheck;
     private ComboBox<String> encryptionPromptCombo;
+    /** "Start with": which window a launch opens (IDE, ADE or both; docs/ade-launch.md). */
+    private ComboBox<String> startWithCombo;
+
     private CheckBox encryptionLspCheck;
     /** Bumped per gpg probe, so a slow answer for a path the user has since changed is dropped. */
     private int encryptionProbeGen;
@@ -1569,6 +1572,26 @@ public class SettingsWindow {
                 apply();
             }
         });
+        startWithCombo = new ComboBox<>();
+        startWithCombo.getItems().setAll(Settings.START_WITH_CHOICES);
+        startWithCombo.setId("settings-start-with");
+        startWithCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String id) {
+                return id == null ? "" : tr("settings.startWith." + id);
+            }
+
+            @Override
+            public String fromString(String text) {
+                return text;
+            }
+        });
+        startWithCombo.valueProperty().addListener((obs, was, now) -> {
+            if (now != null && !now.equals(config.getSettings().getStartWith())) {
+                config.getSettings().setStartWith(now);
+                apply();
+            }
+        });
         encryptionLspCheck = new CheckBox(tr("settings.encryption.lsp"));
         encryptionLspCheck.selectedProperty().addListener((obs, was, now) -> {
             config.getSettings().setEncryptionLanguageServers(now);
@@ -2648,6 +2671,14 @@ public class SettingsWindow {
                 crashRecoveryCheck,
                 tr("settings.crashRecovery.note"),
                 "crash recovery unsaved edits restore backup hot exit power loss kill");
+        Card startup = card(p, tr("settings.section.startup"));
+        controlRow(
+                startup,
+                Category.WORKSPACE,
+                tr("settings.startWith"),
+                tr("settings.startWith.desc"),
+                startWithCombo,
+                "start with startup launch window ide ade agentic sessions both open");
         Card history = card(p, tr("settings.section.localHistory"));
         checkRow(
                 history,
@@ -4774,6 +4805,7 @@ public class SettingsWindow {
             encryptionGpgPathField.setText(settings.getEncryptionGpgPath());
             encryptionIncludeSelfCheck.setSelected(settings.isEncryptionIncludeSelf());
             encryptionPromptCombo.setValue(settings.getEncryptionPassphrasePrompt());
+            startWithCombo.setValue(settings.getStartWith());
             encryptionLspCheck.setSelected(settings.isEncryptionLanguageServers());
             refreshEncryptionStatus();
             ripgrepCheck.setSelected(settings.isRipgrepSearch());

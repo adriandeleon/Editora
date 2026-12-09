@@ -145,6 +145,34 @@ class SingleInstanceTest {
     }
 
     @Test
+    void anAdeLaunchIsOnlySentToARunningBuildThatOpensTheAde(@TempDir Path dir) throws Exception {
+        SingleInstance.Result primary = SingleInstance.start(dir, List.of(), true);
+        try {
+            awaitServing(primary);
+            CopyOnWriteArrayList<List<String>> received = new CopyOnWriteArrayList<>();
+            primary.instance().setListener(received::add);
+            List<String> ade = List.of("--ade", "--project=/work/alpha");
+
+            // This build says it opens the ADE (CLI-07): the launch is handed over with its arguments.
+            SingleInstance.Result sent = SingleInstance.start(dir, ade, true, SingleInstance.Needs.ADE);
+            assertTrue(sent.forwarded());
+            assertTrue(waitFor(() -> !received.isEmpty()));
+            assertEquals(List.of(ade), List.copyOf(received));
+
+            // A build from before the ADE, still running across an upgrade, would open no ADE: not sent. Its
+            // --new-file and --diff-ui launches still are, since the ADE has a key of its own in the endpoint.
+            Path endpoint = dir.resolve(SingleInstance.ENDPOINT_FILE);
+            Files.writeString(endpoint, Files.readString(endpoint).replace("windows=ade", "windows="));
+            SingleInstance.Result held = SingleInstance.start(dir, ade, true, SingleInstance.Needs.ADE);
+            assertEquals(SingleInstance.Role.STANDALONE, held.role(), "it starts its own editor, as before");
+            assertTrue(SingleInstance.start(dir, List.of("--new-file"), true, SingleInstance.Needs.NEW_WINDOWS)
+                    .forwarded());
+        } finally {
+            close(primary);
+        }
+    }
+
+    @Test
     void aLaunchWithNothingToOpenIsNotSentToARunningBuildThatWouldIgnoreIt(@TempDir Path dir) throws Exception {
         // An older build still running across an upgrade: it only knows "open these files".
         SingleInstance.Result primary = SingleInstance.start(dir, List.of(), true);

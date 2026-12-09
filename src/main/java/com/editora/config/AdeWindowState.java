@@ -1,0 +1,95 @@
+package com.editora.config;
+
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The ADE window's own state, kept in {@code ade-state.json} beside the IDE's session files (docs/ade-launch.md):
+ * where the window was and how big, and the widths of its sessions sidebar and side pane. Read when the ADE window
+ * opens (never at an IDE-only launch), written when it closes and at a quit. Schema-versioned through
+ * {@link com.editora.config.migration.ConfigSchema#ADE_STATE}; {@link #sanitize} clamps a hand-edited file into
+ * values the window can use (SET-09, SET-11, Pauta 6.2.0).
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class AdeWindowState {
+
+    public static final int SCHEMA_VERSION = 1;
+
+    /** The window's size when nothing was saved, and the bounds a saved size is clamped to. */
+    public static final double DEFAULT_WIDTH = 1280;
+
+    public static final double DEFAULT_HEIGHT = 800;
+    public static final double MIN_WIDTH = 640;
+    public static final double MIN_HEIGHT = 400;
+    public static final double MAX_SIZE = 20_000;
+
+    /** The sessions sidebar's width (ade-ui-design.md: 260 px), and its bounds. */
+    public static final double DEFAULT_SIDEBAR_WIDTH = 260;
+
+    public static final double MIN_SIDEBAR_WIDTH = 160;
+    public static final double MAX_SIDEBAR_WIDTH = 520;
+
+    /** The side pane's width (ade-ui-design.md: 420–560 px), and its bounds. */
+    public static final double DEFAULT_PANE_WIDTH = 480;
+
+    public static final double MIN_PANE_WIDTH = 280;
+    public static final double MAX_PANE_WIDTH = 900;
+
+    /** The side panes, in stripe order (ade-ui-design.md); {@link #pane} is one of them. */
+    public static final List<String> PANES =
+            List.of("diff", "plan", "tasks", "terminal", "files", "runTest", "problems", "pr");
+
+    public int schemaVersion = SCHEMA_VERSION;
+
+    /** The window's top-left corner; {@code null} until it has been placed (the window is then centred). */
+    public @Nullable Double x;
+
+    public @Nullable Double y;
+    public double width = DEFAULT_WIDTH;
+    public double height = DEFAULT_HEIGHT;
+    public boolean maximized;
+
+    public double sidebarWidth = DEFAULT_SIDEBAR_WIDTH;
+    public boolean sidebarVisible = true;
+    public double paneWidth = DEFAULT_PANE_WIDTH;
+    public boolean paneVisible = true;
+    /** The side pane last shown: one of {@link #PANES}. */
+    public String pane = PANES.get(0);
+
+    /**
+     * Brings every value into the range the window can use: a size or width outside its bounds is clamped, a
+     * position that is not a finite number is dropped (the window is centred), an unknown pane is the first.
+     * Called after every read.
+     */
+    public AdeWindowState sanitize() {
+        schemaVersion = SCHEMA_VERSION;
+        x = finiteOrNull(x);
+        y = finiteOrNull(y);
+        if (x == null || y == null) {
+            x = null;
+            y = null;
+        }
+        width = clamp(width, MIN_WIDTH, MAX_SIZE, DEFAULT_WIDTH);
+        height = clamp(height, MIN_HEIGHT, MAX_SIZE, DEFAULT_HEIGHT);
+        sidebarWidth = clamp(sidebarWidth, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH);
+        paneWidth = clamp(paneWidth, MIN_PANE_WIDTH, MAX_PANE_WIDTH, DEFAULT_PANE_WIDTH);
+        if (pane == null || !PANES.contains(pane)) {
+            pane = PANES.get(0);
+        }
+        return this;
+    }
+
+    private static @Nullable Double finiteOrNull(@Nullable Double value) {
+        return value == null || !Double.isFinite(value) ? null : value;
+    }
+
+    /** {@code value} inside {@code [min, max]}; {@code fallback} when it is not a number. Pure. */
+    static double clamp(double value, double min, double max, double fallback) {
+        if (!Double.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+}

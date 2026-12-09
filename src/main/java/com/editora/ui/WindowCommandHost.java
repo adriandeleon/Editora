@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -141,6 +142,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     @Override
     public @Nullable WindowManager windowManager() {
         return mc.windowManager;
+    }
+
+    @Override
+    public @Nullable Path windowProjectRoot() {
+        return mc.windowProjectRoot();
     }
 
     @Override

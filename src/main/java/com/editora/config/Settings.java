@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 208;
+    public static final int SCHEMA_VERSION = 209;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -646,6 +646,11 @@ public class Settings {
     private String encryptionDefaultKey = "";
     /** Who asks for a secret key's passphrase: {@code "agent"} (gpg-agent's pinentry) or {@code "editora"}. */
     private String encryptionPassphrasePrompt = PASSPHRASE_PROMPT_AGENT;
+    /**
+     * Which window a launch opens when its command line does not say: {@link #START_WITH_IDE} (the editor),
+     * {@link #START_WITH_ADE} (the agent sessions window, alpha) or {@link #START_WITH_BOTH}. See docs/ade-launch.md.
+     */
+    private String startWith = START_WITH_IDE;
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
@@ -4149,6 +4154,31 @@ public class Settings {
         this.encryptionPassphrasePrompt = PASSPHRASE_PROMPT_EDITORA.equals(encryptionPassphrasePrompt)
                 ? PASSPHRASE_PROMPT_EDITORA
                 : PASSPHRASE_PROMPT_AGENT;
+    }
+
+    /** "Start with": the IDE window only (the default, and what every launch did before the ADE). */
+    public static final String START_WITH_IDE = "ide";
+    /** "Start with": the ADE window only. */
+    public static final String START_WITH_ADE = "ade";
+    /** "Start with": the IDE window and the ADE window. */
+    public static final String START_WITH_BOTH = "both";
+    /** The "Start with" values, in the order the Settings row and the palette list them. */
+    public static final List<String> START_WITH_CHOICES = List.of(START_WITH_IDE, START_WITH_ADE, START_WITH_BOTH);
+
+    /** Which window a launch opens when its command line does not say: one of {@link #START_WITH_CHOICES}. */
+    public String getStartWith() {
+        return startWithOf(startWith);
+    }
+
+    /** Sets "Start with"; anything but {@code "ade"} or {@code "both"} (a hand edit, a typo) is the IDE. */
+    public void setStartWith(@Nullable String startWith) {
+        this.startWith = startWithOf(startWith);
+    }
+
+    /** {@code value} as a "Start with" value: one of {@link #START_WITH_CHOICES}, the IDE when it is none. Pure. */
+    static String startWithOf(@Nullable String value) {
+        String v = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+        return START_WITH_CHOICES.contains(v) ? v : START_WITH_IDE;
     }
 
     public boolean isEncryptionLanguageServers() {

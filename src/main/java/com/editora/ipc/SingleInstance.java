@@ -66,6 +66,15 @@ public final class SingleInstance implements AutoCloseable {
 
     private static final String OPENS_NEW_WINDOWS = "newFile,diffUi";
 
+    /**
+     * Endpoint-file key and value: this instance opens a forwarded {@code --ade} (docs/ade-launch.md). A key of its
+     * own rather than a third word in {@link #OPENS}: a build from before it compares that value whole, and would then
+     * stop handing this instance its {@code --new-file} and {@code --diff-ui} launches.
+     */
+    private static final String WINDOWS = "windows";
+
+    private static final String WINDOWS_ADE = "ade";
+
     /** What a running instance has to understand to be handed a launch, least first. */
     public enum Needs {
         /** "Open these files": every instance understands it. */
@@ -73,7 +82,9 @@ public final class SingleInstance implements AutoCloseable {
         /** A launch with nothing to open, or one that names a project. */
         ANY,
         /** A new buffer or a standalone diff window ({@code --new-file}, {@code --diff-ui}). */
-        NEW_WINDOWS
+        NEW_WINDOWS,
+        /** The ADE window ({@code --ade}). */
+        ADE
     }
 
     /** How long to wait for the running instance: generous enough for a busy FX thread, short enough that a
@@ -260,6 +271,7 @@ public final class SingleInstance implements AutoCloseable {
             props.setProperty("pid", String.valueOf(ProcessHandle.current().pid()));
             props.setProperty("accepts", ACCEPTS_ANY); // see start(…, filesOnly)
             props.setProperty(OPENS, OPENS_NEW_WINDOWS); // see start(…, Needs)
+            props.setProperty(WINDOWS, WINDOWS_ADE); // see start(…, Needs)
             // The token is a credential for "make this editor open files", so it gets the same owner-only
             // treatment as everything else derived from the config dir.
             ConfigWriter.createOwnerOnly(tmp);
@@ -451,7 +463,8 @@ public final class SingleInstance implements AutoCloseable {
     }
 
     /** The endpoint file's contents; {@code null} from {@link #read} when absent or unusable. */
-    private record Endpoint(int port, String token, boolean acceptsAnyLaunch, boolean opensNewWindows) {
+    private record Endpoint(
+            int port, String token, boolean acceptsAnyLaunch, boolean opensNewWindows, boolean opensAde) {
 
         /** Whether the instance behind this endpoint understands a launch that needs {@code needs}. */
         boolean handles(Needs needs) {
@@ -459,6 +472,7 @@ public final class SingleInstance implements AutoCloseable {
                 case FILES -> true;
                 case ANY -> acceptsAnyLaunch;
                 case NEW_WINDOWS -> acceptsAnyLaunch && opensNewWindows;
+                case ADE -> acceptsAnyLaunch && opensAde;
             };
         }
     }
@@ -486,7 +500,8 @@ public final class SingleInstance implements AutoCloseable {
                     port,
                     token,
                     ACCEPTS_ANY.equals(props.getProperty("accepts")),
-                    OPENS_NEW_WINDOWS.equals(props.getProperty(OPENS)));
+                    OPENS_NEW_WINDOWS.equals(props.getProperty(OPENS)),
+                    WINDOWS_ADE.equals(props.getProperty(WINDOWS)));
         } catch (NumberFormatException e) {
             return null;
         }

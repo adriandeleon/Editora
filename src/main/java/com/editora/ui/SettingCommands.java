@@ -759,6 +759,14 @@ final class SettingCommands {
                 new Entry("editor.changePdfSetting", pdf()),
                 new Entry("markdownLint.setRuleSeverity", lintSeverities()),
                 new Entry(
+                        "window.setStartWith",
+                        List.of(choice(
+                                key("settings.startWith"),
+                                Settings.START_WITH_CHOICES,
+                                "settings.startWith.",
+                                Settings::getStartWith,
+                                Settings::setStartWith))),
+                new Entry(
                         "view.toggleWordWrapProse",
                         List.of(flag("settings.wordWrapProse", Settings::isWordWrapProse, Settings::setWordWrapProse))),
                 new Entry(

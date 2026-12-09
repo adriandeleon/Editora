@@ -32,6 +32,7 @@
   "C-x S-,": "view.resizeHorizontalToolWindowLess",
   "C-x f": "view.maximizeToolWindow",
   "C-x 5 2": "window.new",
+  "C-x 5 a": "window.openAde",
   "f3": "macro.startRecording",
   "f4": "macro.stopRecording",
   "C-x e": "macro.replayLast",

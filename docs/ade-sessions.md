@@ -1,0 +1,140 @@
+# ADE sessions: sidebar, transcript, composer
+
+The second half of milestone M3 in [ade-plan.md](ade-plan.md). The launch half ([ade-launch.md](ade-launch.md))
+made an empty ADE window. This half fills it with agent chats. A chat can be created, run, resumed, renamed, pinned,
+archived and deleted with only the ADE open. A chat that an IDE window runs is shown live in the ADE from that
+window's own session.
+
+The design is in [ade-ui-design.md](ade-ui-design.md). The pieces are in `com.editora.ui`, because `AgentSession`
+and `AgentCoordinator` are package-private there.
+
+| Class | What it is |
+| --- | --- |
+| `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog wiring, the commands |
+| `AdeSessionList` | The sidebar: chats grouped by project folder, a filter, the archived view |
+| `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
+| `AdeNewSessionDialog` | New session: folder, agent, first prompt |
+| `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
+| `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
+
+`AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
+column, a title, the commands, the Session menu rows, `mayClose()` and `dispose()`. `AdeWindows.Host.content()`
+builds the `AdeSessions`. That keeps every `com.editora.ade` reference in `AdeWindows`, as
+[ade-launch.md](ade-launch.md) requires (`AdeClassesNotLoadedTest`).
+
+## The catalog is the list
+
+The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `SharedConfig.sessionCatalog()` opens
+it once, off the FX thread, and caches it. `AdeSessions` observes it, so a change from any window shows in every
+ADE window.
+
+All catalog writes run on one daemon thread (`ade-session-catalog`), in order. The FX thread never waits for the
+disk.
+
+The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` still writes `agent-sessions.json` for
+the IDE's Chats list. It now also finds the catalog record with that ACP session id and touches it, or adds one.
+A chat in a private folder is stored with an empty folder and shows under **No project**.
+
+## The sidebar
+
+- One heading per project folder. The folder used last comes first.
+- In a group, pinned chats come first, then the newest.
+- Each row shows the title and a status glyph. Each state has its own glyph, so the state does not rely on colour
+  alone: ◌ working, ! needs you, ✓ done, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
+  and the agent. An unread chat is bold.
+- The filter matches the title, folder or branch, in any case. Typing a letter in the list moves to the filter.
+- **Show archived** swaps the list to the archived chats.
+- Keys: Enter opens, F2 renames, Delete or Backspace archives (or deletes an archived chat), and Up/Down skip the
+  headings. The context menu has the same actions plus Pin and Mark unread.
+
+Selecting a chat never starts an agent. A chat with no live session shows its title and an **Open** button. Open
+(or Enter) resumes it with `AgentSession.resume`. The folder's trust prompt comes first, as in the IDE.
+
+## The transcript and the composer
+
+A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) over the chat's `TranscriptModel`,
+with the composer under it.
+
+- Enter sends. Shift+Enter adds a line. Esc stops a running turn.
+- The first prompt titles an untitled chat.
+- While a turn runs, the record is WORKING. A permission request makes it NEEDS_YOU. The turn ends as DONE, FAILED
+  or IDLE (stopped). A chat that is not shown when its turn ends is marked unread.
+- A link in the transcript opens the file in an IDE window for its project (`WindowManager.openInIde`), opening
+  one if needed.
+- **Allow**, **Allow always** and **Reject** answer the shown chat's pending permission.
+
+## New session
+
+**New Session** (`agent.newSession`, the IDE's chord) asks for:
+
+- a folder: the window's project, the open IDE projects and recent chat folders are offered, and Browse picks
+  another;
+- the agent;
+- an optional first prompt.
+
+It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
+private folder, as the IDE does.
+
+## A chat with no IDE window
+
+`AdeChatPlace` gives an `AgentSession` what a window would, without one:
+
+- Settings, the echo area, dialogs and the trust prompt come from the ADE window.
+- The project root is the chat's folder.
+- A file the agent touches that is open in an IDE window is that window's buffer (`WindowManager.bufferAnywhere`).
+  An unmodified tab is reloaded after the write. A closed file is read and written on disk.
+- Before the agent writes a closed file, `AdeHistoryRecorder` copies the old text into Local History and saves it
+  to disk. Then the write goes ahead. This is the same durable rule as the IDE's (`HistoryCoordinator`): fold,
+  prune, the project budget, and no copy of an encrypted file. IDE windows refresh their history views.
+- `.editorconfig` charsets apply when EditorConfig support is on.
+
+Not in the ADE until M2 ([ade-m2-project-services.md](ade-m2-project-services.md)): the agent's Editora MCP tools,
+LSP, Git, attachments and the chat's prompt history. Worktree and model choices in New session wait for M5.
+
+## One chat in both windows
+
+When an IDE window runs a chat live, the ADE shows it from that window's `AgentCoordinator`. The same
+`TranscriptModel` drives both views, and a prompt typed in the ADE goes through `coordinator.sendPrompt`. There is
+one agent process, not two. The match is by ACP session id (`WindowManager.liveIdeChat`).
+
+## Closing and archiving
+
+- Archive ends the chat's agent and hides the chat. The echo area offers **Undo**.
+- Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
+- Closing the ADE with turns running asks first. Quit ends every chat's agent without asking, as the IDE does.
+
+## Commands and keys
+
+| Command | Default keys |
+| --- | --- |
+| `agent.newSession` | The IDE's New Session chord |
+| `agent.focusChat`, `agent.previousChat`, `agent.nextChat`, `agent.stop` | The IDE's chords |
+| `agent.toggleChats` | Toggles the sidebar |
+| `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
+| `ade.archiveSession`, `ade.deleteSession`, `ade.togglePin`, `ade.toggleUnread` | None yet |
+
+The `ade.*` commands are registered only in the ADE window. Each row of the list's right-click menu is tagged with
+the command that does the same (MENU-05). `CommandSweepFxTest` requires every keymap chord to
+name a command registered in an IDE window, so they get default chords once the sweep knows about ADE-only
+commands.
+
+## Tests
+
+- `AdeSessionsFxTest`, with the fake ACP agent:
+  - a chat run with only the ADE open, and its record;
+  - a write to a closed file kept in Local History first, with no IDE window;
+  - archive and Undo;
+  - resume in a new ADE window;
+  - an IDE window's live chat shown from that window's session;
+  - the session commands (pin, unread, rename, next/previous, delete of a live chat);
+  - New session through its dialog;
+  - closing with a turn running, and Stop;
+  - the windowless place's host and ops;
+  - an IDE chat added to the catalog once, and the sidebar's menu on it;
+  - an untrusted folder's question, and a failed turn.
+- `AdeSessionListFxTest`: grouping, pinned first, the filter, the archived view, glyphs, the second line.
+- `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
+- `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
+  Local History off.
+
+Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.

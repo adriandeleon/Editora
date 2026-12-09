@@ -896,6 +896,7 @@ final class MenuBarModel {
                         "menubar.window",
                         List.of(
                                 "window.new",
+                                "window.openAde",
                                 "window.other",
                                 "window.otherReverse",
                                 SEPARATOR,

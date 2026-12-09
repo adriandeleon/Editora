@@ -48,11 +48,14 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import com.editora.Os;
+import com.editora.ade.AdeController;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.ProjectSettings;
@@ -1946,14 +1949,220 @@ public class WindowManager {
         controller.disposePlugins(); // stop() the window's plugins
         windows.remove(holder);
         transientWindows.remove(holder.key);
-        if (windows.isEmpty()) {
+        if (windows.isEmpty() && !adeOpen()) {
             pluginManager.closeAll(); // last window gone — close every plugin class loader, freeing jar handles (#442)
             // Closed before the rest of the restore set was built: that is a quit, not a request to see the
             // other windows. They stay in the saved open set (reconcileOpenSet never writes an empty one)
             // with their sessions untouched, and come back next launch.
             pendingRestore.clear();
         }
+        // With an ADE window open, closing the last IDE window is not a quit: the app runs on in the ADE, which
+        // can show an IDE window again. The saved open set keeps the windows open before (reconcileOpenSet does
+        // not write an empty set), so a later launch that starts with the IDE restores them.
         openSetReconcile.playFromStart();
+    }
+
+    // --- the ADE window (docs/ade-launch.md) ---
+
+    /**
+     * The ADE window's side of this manager, made when the first ADE window is asked for. Everything that names a
+     * {@code com.editora.ade} type lives in that class, so a launch that opens only the IDE never loads one (the
+     * verifier loads an interface a method here hands a class to, which is why not even the host is here).
+     */
+    private @Nullable AdeWindows adeWindows;
+
+    /**
+     * Run when the last window of either kind has closed: the app quits (docs/ade-launch.md). JavaFX's implicit
+     * exit does the same for the last IDE window; this makes the ADE's side of the rule explicit. A test seam.
+     */
+    Runnable lastWindowClosed = Platform::exit;
+
+    private AdeWindows adeWindows() {
+        AdeWindows a = adeWindows;
+        if (a == null) {
+            a = new AdeWindows(this, shared, keymap);
+            adeWindows = a;
+        }
+        return a;
+    }
+
+    /**
+     * Opens the ADE window, or brings the open one to the front (on {@code project}, when given): {@code window.openAde}
+     * in an IDE window, a forwarded {@code editora --ade}, and "Start with" ADE or Both.
+     */
+    public void openAde(@Nullable Path project) {
+        openAde(null, project);
+    }
+
+    /**
+     * As {@link #openAde(Path)}, on {@code stage} when one is given: a launch that opens only the ADE builds it on the
+     * primary stage, as an IDE launch builds its first window there.
+     */
+    public void openAde(@Nullable Stage stage, @Nullable Path project) {
+        adeWindows().open(stage, project);
+    }
+
+    /** The open ADE window, or {@code null}. */
+    public @Nullable AdeController ade() {
+        AdeWindows a = adeWindows;
+        return a == null ? null : a.window();
+    }
+
+    /** Whether an ADE window is open. */
+    private boolean adeOpen() {
+        AdeWindows a = adeWindows;
+        return a != null && a.isOpen();
+    }
+
+    /** Sets what runs once the ADE window is on screen: a launch that opens only the ADE offers its recovery there. */
+    public void onAdeShown(Consumer<Stage> then) {
+        adeWindows().onShown(then);
+    }
+
+    /**
+     * The ADE's Show IDE window: the window on {@code project} (opened when Projects are on and none is), else the
+     * IDE window used last, else the no-project window.
+     */
+    void showIde(@Nullable Path project) {
+        if (project != null && shared.getSettings().isProjectSupport()) {
+            Path root = project.toAbsolutePath().normalize();
+            String name = root.getFileName() == null
+                    ? root.toString()
+                    : root.getFileName().toString();
+            Project p = projects().createOrGet(name, root);
+            shared.saveProjectsQueued();
+            openOrFocus(p);
+            return;
+        }
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last != null) {
+            focus(last.stage());
+        } else {
+            openOrFocusGlobal();
+        }
+    }
+
+    private @Nullable Holder findHolderOf(MainController controller) {
+        for (Holder h : windows) {
+            if (h.controller() == controller) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The buffer an IDE window holds {@code file} in (the same file by its canonical path), or {@code null}: where an
+     * ADE chat's agent reads and writes a file a window shows. FX thread.
+     */
+    @Nullable
+    EditorBuffer bufferAnywhere(Path file) {
+        Path key = MainController.canonicalPath(file);
+        for (EditorBuffer other : buffersAtOrUnder(file)) {
+            Path path = other.getPath();
+            if (path != null && !other.isDisposed() && PathKeys.samePath(MainController.canonicalPath(path), key)) {
+                return other;
+            }
+        }
+        return null;
+    }
+
+    /** {@code file} changed on disk under an ADE chat: an IDE window's clean buffer of it reloads. FX thread. */
+    void reloadUnmodifiedAnywhere(Path file) {
+        EditorBuffer buffer = bufferAnywhere(file);
+        if (buffer == null || buffer.isDirty()) {
+            return; // not open, or unsaved text: the window's external-change check asks, as for any other change
+        }
+        for (Holder holder : List.copyOf(windows)) {
+            MainController owner = holder.controller();
+            if (owner.holdsBufferLocal(buffer)) {
+                owner.fileWorkflows.reloadFromDisk(
+                        owner.tabFor(buffer), buffer, HistoryRevision.REASON_AGENT, applied -> {});
+                return;
+            }
+        }
+    }
+
+    /**
+     * Opens {@code file} in the IDE for the ADE (a link in a chat): in the window of the project that holds it, else
+     * the one used last, else a new one; at {@code line} (1-based) when it is above 0. FX thread.
+     */
+    void openInIde(Path file, int line) {
+        Path project = null;
+        for (Project p : projects().list()) {
+            Path root = p.rootPath();
+            if (root != null && file.toAbsolutePath().normalize().startsWith(root)) {
+                project = root;
+                break;
+            }
+        }
+        showIde(project);
+        MainController target = lastFocused != null && findHolderOf(lastFocused) != null
+                ? lastFocused
+                : windows.isEmpty() ? null : windows.get(windows.size() - 1).controller();
+        if (target != null) {
+            target.openAndNavigate(file, Math.max(1, line));
+        }
+    }
+
+    /**
+     * The chat an IDE window's AI Agent panel runs as agent session {@code acpSessionId}, live, with the window that
+     * runs it; {@code null} when no window does. The ADE shows such a chat from the window's own session, so one chat
+     * is never run by two agents. FX thread.
+     */
+    @Nullable
+    AgentCoordinator liveIdeChat(String acpSessionId) {
+        for (Holder holder : windows) {
+            AgentCoordinator coordinator = holder.controller().agentCoordinator;
+            AgentSession session = coordinator.session();
+            if (acpSessionId.equals(session.sessionId()) && session.isLive()) {
+                return coordinator;
+            }
+        }
+        return null;
+    }
+
+    /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
+    void openUrlFromAde(String url) {
+        ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});
+    }
+
+    /**
+     * The ADE's Quit: an IDE window's own {@code app.quit} when one is open (one question, then each window's
+     * unsaved files, the ADE's state saved with them), else the ADE's state saved and the app ended.
+     */
+    void quitFromAde() {
+        Holder target = focusedHolder();
+        if (target != null) {
+            target.controller().registry.run("app.quit");
+            return;
+        }
+        saveAdeForQuit();
+        Platform.exit();
+    }
+
+    /** At a quit: the ADE window, if open, queues its state for the config writer, which the exit waits for. */
+    private void saveAdeForQuit() {
+        AdeWindows a = adeWindows;
+        if (a != null) {
+            a.saveForQuit();
+        }
+    }
+
+    /** The ADE window was closed. With no IDE window open (or coming), that was the last window: quit. */
+    void adeClosed() {
+        if (quitsWhenWindowCloses(windows.size(), adeOpen(), restorePending())) {
+            pluginManager.closeAll();
+            lastWindowClosed.run();
+        }
+    }
+
+    /**
+     * Whether the app quits now that a window has closed: when no IDE window and no ADE window is left, and no
+     * IDE window is still waiting to be built. The rule for both kinds of window (docs/ade-launch.md). Pure.
+     */
+    static boolean quitsWhenWindowCloses(int ideWindows, boolean adeOpen, boolean idePending) {
+        return ideWindows == 0 && !adeOpen && !idePending;
     }
 
     /** Every window's terminals that are running something, for the quit question. */
@@ -1976,6 +2185,7 @@ public class WindowManager {
         if (target != null) {
             target.controller().registry.run(commandId);
         } else if ("app.quit".equals(commandId)) {
+            saveAdeForQuit();
             Platform.exit();
         }
     }
@@ -2060,6 +2270,7 @@ public class WindowManager {
                         .log(Level.WARNING, "disposeWindow failed during quit", t);
             }
         }
+        saveAdeForQuit(); // Platform.exit fires no close request: the ADE window keeps its state here
         pluginManager.closeAll();
         projectServices.closeAll(); // the folder services agent sessions held: their servers stop with the app
         return true;
@@ -2365,6 +2576,15 @@ public class WindowManager {
     private boolean localHistoryBroadcastQueued;
     /** The one window whose changes the queued broadcast carries; {@code null} once a second one made some. */
     private @Nullable MainController localHistoryOrigin;
+
+    /** An ADE chat filed a Local History copy: every IDE window showing history refreshes. FX thread. */
+    void localHistoryChangedFromAde() {
+        for (Holder h : new ArrayList<>(windows)) {
+            if (h.stage().isShowing()) {
+                h.controller().localHistoryChanged();
+            }
+        }
+    }
 
     /**
      * Local History's index is one shared object, and each window's panel lists a file from it. A window that
@@ -2986,7 +3206,7 @@ public class WindowManager {
     }
 
     /** Adds the app icon (multiple sizes) so it shows in the title bar, dock, and taskbar. */
-    private static void loadAppIcons(Stage stage) {
+    static void loadAppIcons(Stage stage) {
         for (int size : AppIcons.WINDOW_SIZES) {
             Image icon = AppIcons.icon(size); // read for the first window, kept for the rest
             if (icon != null) {
