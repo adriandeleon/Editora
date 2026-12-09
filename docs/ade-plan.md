@@ -151,7 +151,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | Merged (#2153) |
 | M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | Merged (#2159) |
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Merged (#2161 catalog; Chats list reads it: #2172) |
-| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 in PR #2174 (test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Left: startup A/B on an app image |
+| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 merged (#2174: test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged under Xvfb; results in the M2 doc). Left: a clean tab-open re-run (+5–6 % under load, not on M2's path), startup A/B on an app image |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
 | M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems in PR #2190, which carries #2189 |
 | M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191) |
@@ -160,13 +160,13 @@ Each milestone lands as one or more PRs against `feat/ade`.
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
 - **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header), 6 (approval
-  card scope menu; built, in PR #2193), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against
-  `feat/ade`.
+  card scope menu; built, in PR #2193), 8 (end-of-transcript box: PR #2194, [ade-transcript.md](ade-transcript.md);
+  its recap buttons stay M5's) and 16 (keyboard), as follow-up PRs against `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
 - **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed; built, in PR #2199), 4 (local ways
   back: Merge, Cherry-pick, Push), 7 (send all review comments with one key; built, in PR #2199), 9 (plan card actions:
-  Implement, Approve only, Reject, Open plan) and 12 (Rewind to here).
+  Implement, Approve only, Reject, Open plan; PR #2194) and 12 (Rewind to here).
 - **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
   snapshots; built, in PR #2199), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine
   awake).

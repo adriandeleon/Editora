@@ -1,0 +1,491 @@
+---
+title: ADE (agent sessions)
+description: A second Editora window built around agent sessions — a list of chats across projects, each in a Git worktree of its own, with its plan, diff, terminal, files, tests and problems beside the transcript.
+category: Integrations
+order: 2
+alpha: true
+---
+
+The **ADE** (agentic development environment) is a second kind of Editora
+window, made for running coding agents. Where the IDE window is built around
+your files, the ADE is built around **sessions**: one list of agent chats
+across all your projects, the open chat's transcript in the middle, and one
+side pane with what that chat is doing — its plan, its changes, a terminal in
+its folder, its tests and its problems.
+
+It runs the same agents as the [AI Agent](/docs/ai#ai-agent) panel, in the same
+Editora, over the same chats. It is **alpha**: the header says so, and parts
+listed under [Not there yet](#not-there-yet) are still to come.
+
+## When to use it
+
+| Use the AI Agent panel in an IDE window when… | Use the ADE when… |
+| --- | --- |
+| you work on the code yourself and ask the agent for help on the side | the agent does the work and you watch, answer and review |
+| one chat at a time is enough | several chats run at once, in one project or several |
+| you want the agent's edits in your open buffers right away | each chat should work on a branch of its own, away from your files |
+| you need the debugger, Spring tools or edit proposals in the chat | you mostly read transcripts, answer approvals and keep or undo hunks |
+
+You can use both. A chat started in one shows in the other, and opening a file
+from the ADE takes you to an IDE window.
+
+## Before you start
+
+The ADE runs the agent you set up for the AI Agent panel:
+
+1. Turn on **Enable AI** and the **AI Agent** in **Settings → AI** (see
+   [Turning it on](/docs/ai#turning-it-on)).
+2. Install an ACP agent and check its command under **Settings → AI Agent**.
+
+While AI or the agent is off, the ADE opens but starts no agent. Opening or
+sending to a chat says *AI Agent is disabled (enable it in Settings → AI
+Agent)*.
+
+## Opening the ADE
+
+There is one ADE window per Editora. Open it any of these ways:
+
+- From an IDE window: **Window → Open ADE** (`window.openAde`),
+  `Ctrl+Alt+A` (`⌥⌘A` on a Mac, `C-x 5 a` in the Emacs keymap). It opens on
+  that window's project, or comes to the front if it is already open.
+- From the command line: `editora --ade` opens the ADE alone, and
+  `editora --ade --project DIR` opens it on a project. Files you name on the
+  same command line open in an IDE window beside it. A second `editora --ade`
+  while Editora runs brings the open ADE forward.
+- At every start: **Settings → Workspace → Startup → Start with** picks what a
+  plain `editora` launch opens: **IDE** (the default), **ADE (alpha)** or
+  **Both**. **Window: Start With…** (`window.setStartWith`) sets it from the
+  command palette. `editora --ade` opens the ADE whatever this says.
+
+### Going back to the IDE
+
+The ADE's header has a **Show IDE window** button, and **Window → Show IDE
+Window** does the same. So does the chord that opened the ADE: `Ctrl+Alt+A`
+flips between the two windows. It shows the IDE window of the ADE's project
+when [Projects](/docs/workspace) are on, else the IDE window you used last,
+else a new one.
+
+### How the two windows relate
+
+- **One list of chats.** The ADE's sidebar and the IDE panel's
+  [Chats](/docs/ai#chats) list are the same list. A chat added, renamed,
+  archived or deleted in one shows in the other at once.
+- **One agent per chat.** A chat an IDE window runs shows live in the ADE:
+  both show the same transcript, and a prompt typed in either goes to the same
+  agent. Reopening, in the IDE, a chat that the ADE runs brings the ADE forward
+  on that chat instead of starting a second agent.
+- **Files open in the IDE.** A file link in the transcript, and **Open in IDE**
+  in the side panes, open the file in the IDE window for its folder, opening
+  one if needed.
+- **Edits meet your buffers.** When the agent changes a file you have open in
+  an IDE window, the change goes into that window's buffer, undoable. A file
+  that is not open is written on disk, with a [Local History](/docs/local-history)
+  copy taken first.
+- **Quitting.** Editora quits when the last window of either kind closes:
+  closing the last IDE window leaves the ADE running, and closing the ADE with
+  no IDE window open quits. **File → Quit** asks about unsaved files in IDE
+  windows as usual. Closing the ADE while chats are working asks first (**Close
+  and stop**); the chats stay in the list.
+
+The ADE remembers its size, place, column widths and the side pane you left
+open.
+
+## The window
+
+- **The sessions sidebar** on the left lists every chat, grouped by project.
+  **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
+- **The transcript** in the middle shows the open chat, with the composer
+  under it.
+- **The side pane** on the right shows one pane at a time, chosen from the
+  stripe of buttons at the window's right edge.
+- **The header** carries the menus (File, Session, View, Window), the title,
+  the **Alpha** pill and **Show IDE window**. On a Mac the menus are on the
+  system menu bar.
+- **The status bar** shows messages on its left, in amber when a chat waits on
+  you and in red for an error. **View → Message Log** keeps them all.
+
+**View → Command Palette** (`Ctrl+Shift+P`, `⇧⌘P` on a Mac, `M-x` in Emacs)
+lists the ADE's commands. `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in
+Emacs) move the focus between the sidebar, the transcript and the side pane.
+
+## Sessions
+
+A session is one agent chat: its transcript, its agent and the folder it works
+in.
+
+### Starting one
+
+Press **New session** in the sidebar, or `Ctrl+Shift+U` (**Agent: New
+Session**). The dialog asks for:
+
+- **Project folder**: the ADE's project, your open IDE projects and the
+  folders of recent chats are offered; **Browse…** picks another. Leave it
+  empty for a private, empty folder that only this chat uses.
+- **Own worktree**: whether the chat gets a Git worktree of its own (see
+  [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
+- **Agent**: one of the agents set up in **Settings → AI Agent**.
+- **First prompt** (optional): sent as the session starts.
+
+Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
+Editora asks you to trust it first, as the IDE does; nothing starts if you
+decline. A chat with no title takes one from its first prompt.
+
+### The sidebar
+
+Each project has a heading; the project used last comes first. In a project,
+pinned chats come first, then the newest. Each row shows the chat's title and
+its state, and a second line with **Pinned**, the branch, how long ago it was
+used and the agent. A bold title means something happened you have not seen.
+
+| Glyph | State |
+| --- | --- |
+| ◌ | Working: a turn is running |
+| ! | Waiting on you: the agent asked for permission |
+| ✓ | Done: the last turn finished |
+| ⊗ | Failed: the last turn ended in an error |
+| (none) | Idle, or stopped |
+
+Each state has its own shape, so you never need the colour to tell them apart.
+When a chat starts waiting on you, the status bar says *“title” is waiting on
+you*.
+
+**Filter sessions** at the top matches titles, folders and branches. Typing a
+letter in the list goes to the filter. **Show archived** switches the list to
+your archived chats.
+
+### Opening and resuming
+
+Selecting a chat shows its transcript but never starts its agent. A chat whose
+agent is not running shows its title and an **Open** button: **Open** (or
+Enter) resumes it, which starts the agent's process again. How much of the
+earlier conversation comes back depends on the agent.
+
+**Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
+`Ctrl+Shift+[`) move through the list.
+
+### Renaming, pinning, archiving, deleting
+
+Right-click a chat, or use the **Session** menu, which acts on the chat selected
+in the list:
+
+| Action | Command | In the list |
+| --- | --- | --- |
+| Rename | **Session: Rename…** | F2 |
+| Pin, or unpin | **Session: Pin or Unpin** | |
+| Mark read, or unread to come back to it | **Session: Mark Read or Unread** | |
+| Archive: the agent stops and the chat leaves the list | **Session: Archive** | Delete or Backspace |
+| Bring an archived chat back | **Session: Archive**, or **Bring back** on its menu | |
+| Delete from the list, after asking | **Session: Delete…** | Delete or Backspace on an archived chat |
+
+Archiving offers **Undo** in the status bar. Deleting cannot be undone; the
+agent's own session files stay where the agent keeps them. If the chat has a
+worktree, archiving or deleting it also asks about the worktree (see
+[Removing a worktree](#removing-a-worktree)).
+
+## Worktrees
+
+On a project in a Git repository, a new session works in a **Git worktree of
+its own** by default: a separate checkout of the repository, on a new branch,
+so the agent's changes stay away from your working copy and from other chats.
+
+In the New session dialog:
+
+- **Own worktree** is the switch. A project's first session has it on; after
+  that it starts as the project's last session left it.
+- **Branch name** follows a fixed `agent/` prefix. Leave it empty and the
+  branch is named from the first prompt (`agent/fix-login`, then
+  `agent/fix-login-2` if that is taken). A name you type that a branch already
+  has is refused.
+- **Base branch** (after **from**) is where the branch starts. Empty means the
+  branch your project has checked out; you can type another branch or a commit.
+
+The worktree's folder is made **beside the repository**, named
+`<repository>-agent-<name>`, the same place the IDE's
+[worktree chats](/docs/ai#chats-in-worktrees-of-their-own) use. The chat is
+listed under its project, and its row shows the branch. The worktree is
+trusted when the project is.
+
+The worktree starts from the last commit. If your project has uncommitted
+changes, the chat's first line says how many it does not have and where they
+stay.
+
+If the worktree cannot be made (the base is not a branch or commit, the
+repository has no commit yet, the name is taken, or Git fails), the status bar
+says why, in red, and nothing starts until you choose **Start without a
+worktree**, which starts the same chat in the project folder.
+
+Turn **Own worktree** off to have the agent work in the project folder itself.
+
+### Removing a worktree
+
+When you archive or delete a chat that has a worktree, Editora checks what the
+worktree holds and asks. **Cancel** is always the default.
+
+- **Nothing to lose** (no uncommitted changes, no commits only on its branch):
+  **Remove Worktree** removes the folder and its branch.
+- **It holds work**: the question names the folder and branch and says what
+  would go — uncommitted changes, commits no remote has, or both. **Delete
+  Worktree** removes the folder and, with it, the uncommitted changes. A
+  branch with commits of its own is always kept.
+
+Answer no and the worktree stays. Undo of an archive brings the chat back, but
+not a worktree removed by then.
+
+## The composer
+
+The prompt box under the transcript:
+
+| Key | Does |
+| --- | --- |
+| Enter | Send the prompt (**Send**) |
+| Shift+Enter | A new line |
+| Esc | Stop the running turn (**Stop**) |
+
+`Ctrl+Shift+J` (**Agent: Go to the Chat**) puts the focus in the composer from
+anywhere in the window. When the chat runs in an IDE window, the composer says
+so, and what you send goes to that window's agent.
+
+In the transcript, Page Up and Page Down scroll, and `Ctrl+Home` and
+`Ctrl+End` (`⌘` on a Mac) go to the start and the end. Scrolling up stops the
+transcript following new text; going back to the end, or sending a prompt,
+starts it again.
+
+While a turn runs, the agent's current task list is pinned over the transcript
+(*Tasks · 2 of 4*). Each turn that changed files ends with a summary: **Keep
+All** marks every file as reviewed, **Review** opens the [Diff](#diff) pane on
+that turn, **Undo** puts the turn's files back (after asking, and naming later
+turns that changed the same files), and **Save All** saves the files an IDE
+window has open with unsaved changes.
+
+## Approvals
+
+When the agent wants to run a command, change a file or use a tool that needs
+permission, the chat shows **!** and the transcript shows the same permission
+card as the IDE panel. Pick how long the answer lasts:
+
+- **Allow once**: this request only.
+- **Allow for this session**: until this chat's agent session ends (its agent
+  exits, you archive the chat, or you close the window). Other chats still ask.
+- **Always allow in this project**: for every chat in this project, in the ADE
+  and in IDE windows alike.
+
+For a command, a remembered answer covers the program and its subcommand
+(allowing `git status` does not allow `git push`); the card says what it
+covers. Reject, or Esc on the card, denies this once. The card's rules are the
+same as in the IDE: see the [AI Agent](/docs/ai#ai-agent) page.
+
+**Agent: Allow**, **Agent: Allow for This Session** and **Agent: Reject**, from
+the command palette, answer the open chat's oldest waiting request. A request
+answered in one window shows as answered in the other.
+
+To take an "Always" answer back, open **Settings → AI Agent → Always-allowed
+requests** (from an IDE window) and **Remove** it; the agent asks again.
+
+## Side panes
+
+The stripe at the window's right edge has a button per pane. Press one to show
+that pane and move into it; press it again to hide the column and go back to
+the transcript. **Window → Side Panes** and the command palette (**Side Pane:
+Diff**, **Side Pane: Plan**, …) do the same. The panes follow the chat open in
+the transcript; the folder panes follow the folder it works in (its worktree,
+else its project).
+
+A pane that is hidden does no work, so having many chats costs nothing extra
+in the panes you are not looking at. Shift+F10 or the Menu key opens a row's
+menu in every pane.
+
+### Plan
+
+The open chat's current plan: *2 of 5 done* with a progress bar, then one row
+per task with ☐ to do, ◐ in progress or ☑ done, and the agent's priority
+(High, Medium, Low) when it sent one. A new prompt empties it until the agent
+sends that turn's plan. **Plan: Copy Task** (also your Copy chord) and **Plan:
+Copy Plan** copy as a Markdown checklist.
+
+### Tasks
+
+Every task list the agent has sent in this session, newest first: when it
+arrived, how far it got (◐ **Working**, ☑ **Finished**, ◌ **Stopped** with tasks
+left), *N of M done*, and its first tasks. **Tasks: Copy Task List** copies the
+selected one.
+
+### Diff
+
+What the open chat changed, file by file and hunk by hunk. The box at the top
+picks what to compare:
+
+- **the branch** (first, for a chat in a worktree): the worktree against the
+  point where its branch left its base, committed and uncommitted, new files
+  included;
+- **Agent changes not kept yet**: what the agent wrote that you have not kept;
+- **a turn**: what that turn wrote. A turn summary's **Review** opens this.
+
+Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
+its lines.
+
+#### Keep and Undo
+
+- **Keep** (`K`) on an agent hunk marks it reviewed: it leaves the list, and
+  the file's other hunks stay. Keep changes no file.
+- **Keep** on a branch hunk folds it as kept, while the window is open — a
+  reading aid, not a Git change. `K` again unfolds it.
+- **Undo** (`U`) puts the hunk's old lines back in the file: one undoable edit
+  in an open buffer, or a write with a Local History copy first for a closed
+  file. The status bar offers **Undo** to bring the hunk back. If the file has
+  changed since the pane read it, nothing changes and the status bar says so.
+
+After Keep or Undo the next hunk is selected, so `K K K` walks the list.
+
+| Key | Does |
+| --- | --- |
+| K | Keep the hunk (a kept branch hunk: unkeep it) |
+| U | Undo the hunk |
+| Alt+↓ / Alt+↑ | Next / previous hunk, wrapping at the ends |
+| Enter | Open the hunk's first changed line in the IDE (on a file row: the file) |
+
+The same actions are **Diff: Keep Hunk**, **Diff: Undo Hunk**, **Diff: Next
+Hunk**, **Diff: Previous Hunk**, **Diff: Open in IDE** and **Diff: Refresh**.
+
+### Terminal
+
+A terminal in the chat's folder: the IDE's own terminal, with its tabs, **+**
+for another shell, find, links and settings. Each folder keeps its terminal
+while a chat works there, so switching chats and back finds your shell as you
+left it; the shells end when no chat works in that folder any more, or when
+the window closes. A folder on another machine (SSH, WSL, a container) gets its
+shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. **Open in IDE**
+shows the IDE window's own Terminal on that folder.
+
+### Files
+
+A read-only tree of the folder over a read-only viewer of the selected file.
+Files the agent changed in this chat are marked ✎, and folders holding one •.
+Enter or a double-click opens a file in the IDE (at the viewer's caret line
+when the viewer shows that file).
+**Files: Refresh** reads the tree and viewer again. `.git` is left out.
+
+### Run / Test
+
+The last test run in the folder, live: ◐ Running, ✔ Passed or ✖ Failed with
+the counts, then one row per test, failures first, and the selected test's
+failure under the list. These are the runs the agent starts with no IDE window
+on the folder. When an IDE window has the folder open, the agent's runs go to
+that window's Test Results instead, and the pane says so. Enter opens a test's
+source in the IDE.
+
+### Problems
+
+What the language servers report about the files this chat changed, errors
+first: *Errors 0, warnings 1, other 0, in the files this chat changed (1)*.
+Enter or a double-click opens the line in the IDE. When an IDE window has the
+folder open, its own Problems window has the report, and the pane says so.
+
+### PR
+
+Coming: the chat's pull request and its checks. The pane says so for now.
+
+## Keyboard reference
+
+The ADE uses your [keymap](/docs/keymaps). The chords below are the CUA keymap's
+(Ctrl becomes ⌘ on a Mac) and the Emacs keymap's; the IntelliJ IDEA, VS Code and
+Sublime Text keymaps match CUA except where noted.
+
+| Action | Command | CUA | Mac | Emacs |
+| --- | --- | --- | --- | --- |
+| Open the ADE / Show IDE window | `window.openAde` | `Ctrl+Alt+A` | `⌥⌘A` | `C-x 5 a` |
+| New session | `agent.newSession` | `Ctrl+Shift+U` | `⇧⌘U` | `C-S-u` |
+| Focus the composer | `agent.focusChat` | `Ctrl+Shift+J` | `⇧⌘J` | `C-S-j` |
+| Show or hide the sidebar | `agent.toggleChats` | `Ctrl+Shift+.` | `⇧⌘.` | `C-S-.` |
+| Previous / next chat | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
+| Next / previous region | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
+| Command palette | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
+
+In the Sublime Text keymap on Linux and Windows, previous and next chat are
+`Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is
+`Ctrl+Shift+A`, and VS Code's also opens on F1.
+
+The ADE's own commands — the **Session** commands, the side panes, **Agent:
+Allow** and the other answers, **Agent: Stop** — have no default chord yet:
+reach them from the menus, the stripe, the row menus and the command palette.
+
+Keys inside a focused list or field:
+
+| Where | Keys |
+| --- | --- |
+| Sessions list | Enter opens, F2 renames, Delete or Backspace archives (deletes an archived chat), ↑ ↓ skip the headings, typing goes to the filter, Shift+F10 or the Menu key opens the row menu |
+| Composer | Enter sends, Shift+Enter adds a line, Esc stops |
+| Diff pane | K keeps, U undoes, Alt+↓ / Alt+↑ next / previous hunk, Enter opens in the IDE |
+| Transcript | Page Up / Page Down, Ctrl+Home / Ctrl+End; Enter or Space opens a tool call |
+| Permission card | ↑ ↓ choose, Enter answers, Esc denies |
+| New session dialog | Space or Enter flips the **Own worktree** switch |
+
+## What needs an IDE window
+
+The ADE is for running and reviewing agents. For these, use an IDE window
+(**Show IDE window**):
+
+- **Editing files yourself.** The Files pane and the Diff pane only read and
+  keep or undo; every **Open in IDE** goes to an IDE window.
+- **Settings**, including keymaps and the always-allowed requests.
+- **The agent's window-only tools.** A chat with no IDE window on its folder
+  can read, search, edit, use Git, the language servers, Local History, review
+  comments and run tests, but is not offered debugging, the Spring Boot tools,
+  edit proposals or showing a file. Open the folder in an IDE window to give
+  the agent those.
+- **Program runs and test results for a folder an IDE window has open.** The
+  Run / Test and Problems panes show only what runs without a window.
+- **Picking a model or mode, attachments and prompt history.** The ADE's
+  composer has none of these yet; a chat uses the agent's defaults. The IDE
+  panel has them.
+
+## Not there yet
+
+The ADE is alpha. These are coming:
+
+- one box at the end of the transcript with the turn's recap and next step, and
+  actions on the plan card;
+- the PR pane;
+- review comments and **Mark as reviewed** in the Diff pane, and branch hunks
+  kept between sessions;
+- choosing between the project folder and a new worktree in the composer
+  itself, and a branch list for the base;
+- default chords for the ADE's own commands;
+- a keymap choice on the first start when the ADE is the only window;
+- going to the next chat that waits on you, and desktop notifications.
+
+## Troubleshooting
+
+**Nothing happens when I open or send to a chat.** The status bar says *AI
+Agent is disabled*: turn on **Enable AI** and the **AI Agent** in
+[Settings → AI](/docs/ai#turning-it-on), from an IDE window.
+
+**The agent did not start: the folder is not trusted.** You declined the trust
+question. Open the chat again and trust the folder, or trust it in
+[Trusted folders](/docs/trusted-folders).
+
+**The IDE says the chat is "Already running elsewhere".** The ADE (or another
+IDE window) runs that chat, and Editora brought it forward instead of starting
+a second agent. Use it there, or stop it there first.
+
+**A resumed chat shows no earlier turns.** Some agents do not send the old
+conversation back when a chat resumes. New prompts still work, and the agent
+still has its context.
+
+**The worktree could not be made.** Read the red message in the status bar or
+**View → Message Log**: a base that names no branch, a repository with no
+commit yet, or a branch name already in use. Fix the field and start again, or
+choose **Start without a worktree**.
+
+**Undo in the Diff pane did nothing.** The file changed since the pane read it.
+The status bar says so; look at the hunk again, or use **Diff: Refresh**.
+
+**The keys shown are Emacs keys.** Editora starts with the Emacs keymap until
+you choose another on the IDE's Welcome page or in **Settings → Keymaps**. If
+the ADE is the only window, open an IDE window (`C-x 5 a`) to pick one.
+
+**The window is blank until I click (Windows).** Seen once when another window
+covered the ADE as it started. Click the window; if it happens again, please
+[report it](/docs/troubleshooting).
+
+**The menus show "Toggle Chats List".** That is the sidebar's command, named
+after the IDE panel's Chats list; it shows and hides the sessions sidebar.

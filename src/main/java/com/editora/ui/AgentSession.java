@@ -248,6 +248,12 @@ final class AgentSession implements AcpClient.Host {
         return modes;
     }
 
+    /** The mode the session is in, or null when the agent named none. */
+    @Nullable
+    String modeId() {
+        return currentModeId;
+    }
+
     /** The slash commands the agent offers. FX thread. */
     List<AcpJson.AvailableCommand> agentCommands() {
         return agentCommands;
@@ -281,10 +287,12 @@ final class AgentSession implements AcpClient.Host {
     /** Shows a turn running or ended, and tells the place. FX thread. */
     void busy(boolean busy) {
         place.show(this, false);
-        if (!busy) {
-            transcript.cancelPermissions(); // nothing waits for an answer once the turn is over
-        }
         transcript.add(new TranscriptEvent.Busy(busy));
+        if (!busy) {
+            // Nothing waits for an answer once the turn is over. After Busy(false): an answer's callback reads the
+            // transcript busy to report "working", which a turn that ended is not (ADE review 2026-12, L11).
+            transcript.cancelPermissions();
+        }
         place.busyChanged(this);
     }
 
@@ -430,6 +438,11 @@ final class AgentSession implements AcpClient.Host {
 
     /** Switches the running session's mode. */
     void setMode(AcpJson.ModeInfo mode) {
+        setMode(mode, () -> {});
+    }
+
+    /** Switches the running session's mode, then runs {@code then} on the FX thread once the agent took it. */
+    void setMode(AcpJson.ModeInfo mode, Runnable then) {
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
@@ -440,6 +453,7 @@ final class AgentSession implements AcpClient.Host {
                     if (err == null) {
                         currentModeId = mode.id();
                         transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
+                        then.run();
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -450,9 +464,10 @@ final class AgentSession implements AcpClient.Host {
 
     /**
      * Reopens chat {@code entry} in a fresh agent: ends the live session, spawns the entry's agent and drives
-     * {@code session/resume}. An agent that replays the chat as updates (the Editora Agent does) refills the
-     * transcript, prompts included. {@code done} runs on the FX thread after the replayed updates, with the failure or
-     * null; it does not run for a resume given up for a later choice. FX thread.
+     * {@code session/load} or {@code session/resume} ({@link com.editora.agent.AcpClient#resumeSession}). An agent
+     * that replays the chat as updates (a load does; the Editora Agent and the Claude CLI wrapper do either way)
+     * refills the transcript, prompts included. {@code done} runs on the FX thread after the replayed updates, with
+     * the failure or null; it does not run for a resume given up for a later choice. FX thread.
      */
     void resume(AgentSessionHistory.Entry entry, Consumer<@Nullable Throwable> done) {
         // A chat with no folder is stored with a blank one (a private folder is not kept). Path.of("") would be the
@@ -1237,6 +1252,10 @@ final class AgentSession implements AcpClient.Host {
         agentCommands = List.of();
         place.activity(this, null, false);
         generation.incrementAndGet();
+        // What the old agent wrote and no drain has applied yet goes with it: a drain already scheduled would add the
+        // old reply's tail after a New Session cleared the transcript (ADE review 2026-12, L10). The queued
+        // Runnables stay: each checks the session id, and a start's completion must still run.
+        inbox.removeIf(e -> e instanceof AcpJson.Update);
         AcpClient c = client;
         client = null;
         sessionId = null;

@@ -70,6 +70,8 @@ final class AdePanes implements AdeController.Panes {
     private @Nullable String shown;
     private AdePane.@Nullable Context chat;
     private boolean disposed;
+    /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
+    private Consumer<String> planComments = prompt -> {};
 
     /** Panes with no folder services, IDE or shells (tests of the Plan and Tasks panes). */
     AdePanes(KeymapManager keymap) {
@@ -208,6 +210,11 @@ final class AdePanes implements AdeController.Panes {
         return pane == null ? null : built.get(pane);
     }
 
+    /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
+    void setPlanComments(Consumer<String> comments) {
+        this.planComments = comments;
+    }
+
     /** The chat shown changed, with no folder (tests of the Plan and Tasks panes). */
     void follow(@Nullable TranscriptModel next) {
         AdePane.Context was = chat;
@@ -322,7 +329,7 @@ final class AdePanes implements AdeController.Panes {
         AdeDiffPane.Host diff = diffHost;
         return switch (pane) {
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
-            case "plan" -> new AdePlanPane();
+            case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "tasks" -> new AdeTasksPane();
             case "terminal" -> new AdeTerminalPane(host);
             case "files" -> new AdeFilesPane(host);

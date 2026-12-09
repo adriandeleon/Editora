@@ -8,6 +8,8 @@ beta: true
 
 Editora has optional AI, **off by default** and yours to configure. It
 comes in two parts: quick one-shot actions, and a full embedded agent.
+To run several agent chats side by side, each in a worktree of its own, there
+is also the [ADE](/docs/ade), a window built around agent sessions (alpha).
 
 ## Turning it on
 
@@ -542,7 +544,9 @@ Session**).
 The column shows by itself when the panel is wide, as in the
 [agent layout](#agent-layout); the clock button in the panel's header (or
 **Agent: Toggle Chats List**) shows or hides it, and that choice then sticks.
-The newest 40 chats are kept.
+The newest 40 chats are kept. The [ADE](/docs/ade) window's sessions
+sidebar is the same list: a chat added, renamed or deleted in either shows in
+both.
 
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`, `Cmd` on a Mac; `Ctrl+Alt+Shift+]` and `[` in the Sublime keymap
@@ -891,6 +895,9 @@ is never sent: AI actions refuse it, and the agent's editor context leaves its
 selection out.
 
 ## Related
+
+For a window built around agent sessions rather than files, with a worktree,
+a diff and a terminal per chat, see the [ADE](/docs/ade).
 
 For letting an external agent drive Editora (rather than Editora calling a
 model), see the [MCP server](/docs/mcp).

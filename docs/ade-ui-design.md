@@ -232,6 +232,8 @@ for every Editora change still hold too.
    (`docs/ade-ux-comparison-2026-12.md`, [PR 2155](https://github.com/adriandeleon/Editora/pull/2155)) suggests one box at the end of the transcript, as Claude Code
    does: a live plan while working, and the recap and buttons at the end. This design keeps the two cells,
    because the task list stays in view while the transcript scrolls. Either fits the same data.
+   **Settled 2026-12-08: one box** ([ade-transcript.md](ade-transcript.md), The end-of-transcript box). It sits
+   under the transcript, outside its scrolling list and above the composer, so the plan stays in view as well.
 2. **Group the sidebar by project or by state?** This design groups by project folder. Waiting sessions come
    first in their group and show in the header count, and Ctrl+Alt+W jumps to them. The comparison suggests a
    "Needs you" group on top, then Working, Ready to merge, and Done.
