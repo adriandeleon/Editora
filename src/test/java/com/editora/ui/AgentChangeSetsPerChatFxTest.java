@@ -107,6 +107,41 @@ class AgentChangeSetsPerChatFxTest {
     }
 
     @Test
+    void anUndoThatCannotPutAFileBackSaysWhichFile() throws Exception {
+        // ADE review round 2, D2: a file the Undo could not write was dropped from the status, which read as done.
+        Host host = new Host();
+        host.settings.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+        AgentCoordinator coordinator = new AgentCoordinator(host, new AgentPermissionFxTest.Ops());
+        Path locked = Files.createDirectories(dir.resolve("locked"));
+        Path b = locked.resolve("b.txt");
+        try {
+            AgentSession chat = FxTestSupport.callOnFx(coordinator::startSession);
+            Path a = Files.writeString(dir.resolve("a.txt"), "a0\n");
+            Files.writeString(b, "b0\n");
+            FxTestSupport.runOnFx(chat::beginTurn);
+            chat.readTextFile(a.toString(), null, null);
+            chat.writeTextFile(a.toString(), "a1\n");
+            chat.readTextFile(b.toString(), null, null);
+            chat.writeTextFile(b.toString(), "b1\n");
+            AgentChangeSets.Turn turn = FxTestSupport.callOnFx(chat::endTurn);
+            assertNotNull(turn);
+            assertTrue(b.toFile().setWritable(false) && locked.toFile().setWritable(false), "made read-only");
+
+            Confirm.answerWith(q -> true);
+            List<String> status = new ArrayList<>();
+            FxTestSupport.runOnFx(() -> AdeTurnActions.revert(chat, turn, null, status::add));
+            FxTestSupport.awaitFxCondition(() -> !status.isEmpty(), "the undo to finish");
+            assertEquals("a0\n", Files.readString(a));
+            assertEquals("b1\n", Files.readString(b), "not put back");
+            assertTrue(status.getFirst().contains("b.txt"), "the status names the file left as it was: " + status);
+        } finally {
+            locked.toFile().setWritable(true);
+            b.toFile().setWritable(true);
+            FxTestSupport.runOnFx(coordinator::shutdown);
+        }
+    }
+
+    @Test
     void theIdePanelsChatKeepsTheWindowsChangeRecord() throws Exception {
         AgentChangeSets window = new AgentChangeSets(System::currentTimeMillis);
         Host host = new Host();

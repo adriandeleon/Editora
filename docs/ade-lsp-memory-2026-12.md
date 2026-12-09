@@ -1,4 +1,4 @@
-# ADE: language-server cost per worktree (measured 2026-12-08)
+# ADE: language-server cost per worktree (measured 2026-12-08 and 2026-12-09)
 
 The ADE profile gives each agent session on a Git project its own worktree, and milestone M2 makes project
 services per folder, so every worktree can get its own language servers. The plan promises lazy start, idle
@@ -6,7 +6,9 @@ shutdown and a cap on concurrent heavy servers. This page supplies the numbers b
 and five servers cost, what a restart after idle shutdown costs, and what can be shared between worktrees of one
 repository.
 
-Nothing was built. The servers were started the way Editora starts them, by a small LSP client outside Editora.
+The servers were started the way Editora starts them, by a small LSP client outside Editora. The caps built from
+these numbers are described in [Implemented](#implemented). TypeScript and pyright on large projects were measured a
+day later, in [Large projects](#large-projects-measured-2026-12-09).
 
 ## Results in short
 
@@ -23,13 +25,22 @@ Nothing was built. The servers were started the way Editora starts them, by a sm
   re-indexed from scratch, in the same time as a cold start. jdtls's **shared library index**
   (`-Djdt.core.sharedIndexLocation`) cuts disk per worktree from **153 MB to 18 MB**, but saves only about 10% of
   the indexing time. The Maven local repository (`~/.m2`) is already shared and adds nothing per worktree.
-- **TypeScript and Python are light.** On the samples, typescript-language-server used ~565 MB (one ~1.1 GB on a
-  medium Astro site) and pyright ~160–180 MB. Both produced diagnostics in under 1.3 s, even five at once.
+- **TypeScript stays light up to a large monorepo, and past that it fails.** typescript-language-server used ~565 MB
+  on the samples, 1.1 GB on a medium Astro site and **1.15 GB on Playwright** (1,422 files, 20 packages). Diagnostics
+  came in 2–4 s, even five at once. On **VS Code** (12,622 files in one program) the semantic tsserver reaches Node's
+  4 GB default heap in 20–60 s and aborts, with no diagnostics at all. Five at once peaked at **22.9 GB** on all 12
+  cores, for nothing. With an 8 GB heap it works, but settles at 7.7 GB.
+- **pyright is small until something searches the whole project.** With a file open, or after a completion, it
+  holds **0.4–0.5 GB** even on Home Assistant (21,000 files). The first workspace-wide request (Go to Symbol in
+  Workspace, Find References, an agent's symbol search, Problems → Whole project) makes it parse every file and keep
+  them: **1.5 GB on Django** (2,900 files; 2.9 GB checking the whole project), **3.3–3.9 GB on Home Assistant**.
+  There it is pinned against Node's 4 GB heap. Five at once held **17–20 GB**. First diagnostics stay at 2–3 s.
 - **G1 lowers jdtls's peak by about 0.6 GB (measured 2026-12-09).** With `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
   -XX:MaxHeapFreeRatio=50` a cold index peaked at **1.2–1.6 GB** instead of 1.9–2.0 GB, in the same time and for no
-  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four. Details are
-  in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
-- **Recommendation:** count only jdtls against the cap. Allow **1 / 2 / 4 / 6** live heavy servers at
+  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four (a large
+  pyright takes one of those slots). Details are in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
+- **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
+  slot that never waits for an index permit. TypeScript stays outside. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
   and above. Keep the 3-minute idle grace, and when the cap is reached, evict the least recently used idle server
   at once. Details are in [Recommendations](#recommendations).
@@ -44,7 +55,7 @@ Nothing was built. The servers were started the way Editora starts them, by a sm
 | TypeScript | typescript-language-server 5.3.0, TypeScript 6.0.3 (samples) / 5.9.3 (editora-website) |
 | Python | pyright 1.1.414 (`pyright-langserver --stdio`) |
 | Java project | this repository at `d5cf37a2f` (`origin/feat/ade`): one Maven root plus 4 nested Maven and 3 Gradle samples, all of which jdtls imports |
-| TS / Python projects | `samples/debug/node` (6 `.ts` files), `samples/debug/python` (4 `.py` files); also `~/src/adl/editora-website` (81 source files plus `node_modules`) as a medium TypeScript data point |
+| TS / Python projects | `samples/debug/node` (6 `.ts` files), `samples/debug/python` (4 `.py` files); also `~/src/adl/editora-website` (81 source files plus `node_modules`) as a medium TypeScript data point. The large projects are in [Large projects](#large-projects-measured-2026-12-09) |
 
 **The launch command is the same as Editora's.** jdtls ran as Editora's
 `JavaServerEnvironment.configure` builds the command: the launcher script with
@@ -81,7 +92,7 @@ inside the run-to-run noise.
   jdtls runs gave first diagnostics in 5.0–8.1 s and index ready in 66–70 s.
 - The 12-thread cap means that five concurrent servers were CPU-bound. On an 8-core laptop the slowdown will be
   worse.
-- The TypeScript and Python samples are tiny. pyright on a large project was not measured.
+- The TypeScript and Python samples are tiny. The large projects were measured separately, on 2026-12-09.
 
 ## jdtls: 1, 3 and 5 worktrees at once (cold)
 
@@ -142,9 +153,121 @@ tsserver and the typings installer (~100 MB). On editora-website these took 64, 
 is mostly fixed per server, so five servers on a tiny project still take 2.8 GB. On a real project the semantic
 tsserver grows with the program, and it kept polling at about 0.09 cores while idle.
 
-**pyright was the cheapest server measured**, but these samples say nothing about a large Python project.
+**pyright was the cheapest server measured on the samples.** On a large project that changes, as the next section
+shows.
 
 Neither server writes a per-workspace index to disk.
+
+### Large projects (measured 2026-12-09)
+
+| Project | Size | Setup |
+| --- | --- | --- |
+| VS Code (`microsoft/vscode` at `2db3061a`) | 12,622 `.ts` files in `src/`, one program (`src/tsconfig.json`); a pnpm workspace of 72 packages | root dependencies only (`pnpm install --filter code-oss-dev`). Its `typescript` is the TypeScript 6 package, which ships no `tsserver.js`, so Editora names the one beside typescript-language-server (6.0.3) |
+| Playwright (`microsoft/playwright` at `01d957d`) | 1,422 `.ts`/`.tsx` files in 20 packages, one `tsconfig.json` with path aliases | `npm ci`; its own TypeScript 6.0.3, as for a trusted folder |
+| Home Assistant (`home-assistant/core` at `1628ac9e`) | 21,164 `.py` files | a venv with its 50 core requirements (101 packages) on Python 3.13; the integrations' own libraries not installed |
+| Django (`django/django` at `772fe0a`) | 2,943 `.py` files | a venv with Django (editable), asgiref and sqlparse |
+
+The clones were shallow, outside the repository, with one `git worktree` per server. `node_modules` and the venvs
+were shared, as worktrees of one checkout would share them. Each server got Editora's settings:
+
+- typescript-language-server: `tsserver.path`, automatic type acquisition off (so no typings installer runs), and
+  inlay hints and code lenses off (the defaults).
+- pyright: `disablePullDiagnostics`, `autoImportCompletions` and `autoSearchPaths` on, `python.pythonPath` set to the
+  venv, and `diagnosticMode` `openFilesOnly`. `workspace` (Problems → Whole project) was run separately.
+
+The client was the one above, with one change. After the first diagnostics, the jdtls method sends
+`workspace/symbol`. For pyright that request turned out to be what makes it large, so pyright ran with four
+follow-ups:
+
+- nothing;
+- an auto-import completion typed at the end of the open file;
+- Find References on a widely used class (`HomeAssistant`, `QuerySet`);
+- `workspace/symbol`.
+
+"Busy until" is the start of the first 10 s window under 0.2 cores. The light servers poll, so jdtls's 0.05 was too
+strict. The idle window was 60 s. RSS is the whole process tree. CPU-seconds are per server, up to the end of the
+idle window, or up to the crash for a tsserver that died. Load1 is the machine's 1-minute load when the step
+started. Each batch waited for load1 under 4 for 3 minutes. Within a batch, though, a step starts 20 s after the
+previous one, so its load includes the servers that just ended.
+
+**typescript-language-server** (open file `textModel.ts` / `page.ts`, then `workspace/symbol`)
+
+| Project | Worktrees | First diagnostics (s) | Busy until (s) | Peak RSS per server | Settled RSS per server (semantic tsserver) | Concurrent peak | Settled total | CPU-s per server | Peak cores (10 s) | Load1 at start |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Playwright | 1 | 2.2 | 5 | 1.15 GB | 1.15 GB (0.87) | 1.1 GB | 1.1 GB | 5 | 0.4 | 1.6 |
+| | 3 | 2.9–3.0 | 5 | 1.15–1.16 GB | 1.15–1.16 GB (0.86–0.88) | 3.5 GB | 3.5 GB | 7 | 1.8 | 1.4 |
+| | 5 | 4.0–4.1 | 6–7 | 1.15–1.16 GB | 1.15–1.16 GB (0.87) | 5.8 GB | 5.8 GB | 9 | 3.8 | 1.3 |
+| VS Code | 1 | none: tsserver died at 18 s | — | 4.65 GB | 0.07 GB (dead) | 4.6 GB | 0.1 GB | 56 | 3.8 | 4.3 |
+| | 3 | none: died at 34–35 s | — | 4.58 GB | 0.07 GB (dead) | **13.7 GB** | 0.2 GB | 97–104 | **11.9** | 4.6 |
+| | 5 | none: died at 53–59 s | — | 4.58 GB | 0.07 GB (dead) | **22.9 GB** | 0.3 GB | 112–129 | **12.1** | 4.9 |
+| VS Code, `maxTsServerMemory` 8192 | 1 | 23.2 | 29 | 7.75 GB | **7.75 GB (7.47)** | 7.7 GB | 7.7 GB | 56 | 2.6 | 10.7 ¹ |
+
+¹ Right after the five-server VS Code run, whose servers had just ended. The memory figures do not depend on load.
+
+- **A large monorepo that fits is light.** Playwright's server takes 1.15 GB, most of it at the first diagnostics
+  (1.1 GB at 2 s). Neither `workspace/symbol` nor a completion added anything measurable (with a completion:
+  1.16 GB). Five at once stretch first diagnostics from 2.2 s to 4 s and use 3.8 cores for a few seconds. It is
+  idle at 0.00 cores.
+- **VS Code does not fit in Node's default heap.** Editora sends no `maxTsServerMemory`, so the semantic tsserver
+  gets Node's default limit (4,288 MB here). VS Code's own scripts run their builds with `--max-old-space-size=8192`.
+  The tsserver grows to 4.3 GB in 18 s and aborts with SIGABRT. typescript-language-server logs "[tsserver] Exited.
+  Code: null. Signal: SIGABRT", and its syntax server goes with it. No diagnostics ever arrive. Editora reads that
+  line as a crash (`TypeScriptQuirks.onLogMessage`) and restarts the server twice (`MAX_AUTO_RESTARTS`) before
+  showing "keeps crashing", with no reason. So one worktree costs three 4.6 GB bursts of about a minute and ~150
+  CPU-seconds, and then has no TypeScript support. Three or five worktrees at once fill all 12 cores and peak at
+  13.7 and 22.9 GB.
+- **With an 8 GB heap VS Code works, but costs 7.7 GB per worktree.** First diagnostics come in 23 s and the
+  server is idle after that. That is four 2 GB slots' worth, for one worktree.
+
+**pyright** (open file `homeassistant/core.py` / `django/db/models/query.py`)
+
+| Project, follow-up | Worktrees | First diagnostics (s) | Busy until (s) | Peak RSS per server | Settled RSS per server | Concurrent peak | Settled total | CPU-s per server | Peak cores (10 s) | Load1 at start |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Home Assistant, nothing | 1 | 2.0 | 4 | 0.47 GB | 0.47 GB | 0.5 GB | 0.5 GB | 3 | 0.3 | 1.3 |
+| | 3 | 2.6–2.7 | 5 | 0.47 GB | 0.47 GB | 1.4 GB | 1.4 GB | 4–5 | 1.2 | 1.1 |
+| | 5 | 3.1 | 5–6 | 0.47–0.48 GB | 0.47–0.48 GB | 2.4 GB | 2.4 GB | 5 | 2.2 | 1.2 |
+| Home Assistant, completion | 1 | 2.0 | 4 | 0.51 GB | 0.51 GB | 0.5 GB | 0.5 GB | 4 | 0.3 | 1.2 |
+| | 3 | 2.4 | 5 | 0.50–0.51 GB | 0.50–0.51 GB | 1.5 GB | 1.5 GB | 5 | 1.3 | 1.4 |
+| | 5 | 3.1–3.2 | 5–6 | 0.51–0.52 GB | 0.51–0.52 GB | 2.6 GB | 2.6 GB | 6 | 2.7 | 1.2 |
+| Home Assistant, Find References | 1 | 2.0 | 30 | 4.02 GB | **3.33 GB** | 4.0 GB | 3.3 GB | 58 | 2.3 | 1.4 |
+| | 3 | 2.4–2.5 | 42 | 3.97–4.06 GB | 3.27–3.32 GB | 11.8 GB | 9.9 GB | 83–84 | 7.9 | 1.6 |
+| | 5 | 3.1 | 57–59 | 4.00–4.08 GB | 3.28–3.40 GB | **19.7 GB** | **16.7 GB** | 101–105 | **10.8** | 2.0 |
+| Home Assistant, `workspace/symbol` | 1 | 2.1 | 33 | 4.08 GB | **3.85 GB** | 4.1 GB | 3.9 GB | 67 | 2.4 | 1.4 |
+| | 3 | 2.4–2.6 | 46–47 | 3.99–4.03 GB | 3.85–3.86 GB | 11.7 GB | 11.6 GB | 98–101 | 8.0 | 1.9 |
+| | 5 | 3.0–3.3 | 61–65 | 4.04–4.07 GB | 3.84–3.90 GB | **19.7 GB** | **19.4 GB** | 118–120 | **10.9** | 2.4 |
+| Home Assistant, Whole project | 1 | 2.0 | 398 | 4.16 GB | **3.88 GB** | 4.2 GB | 3.9 GB | **652** | 2.6 | 2.1 |
+| | 3 | 2.5 | 530–542 | 4.16–4.21 GB | 3.87–4.03 GB | 12.3 GB | 11.9 GB | 869–913 | 7.4 | 2.0 |
+| | 5 | 3.1–3.2 | 733–746 | 4.11–4.16 GB | 3.87–4.04 GB | **20.3 GB** | **19.8 GB** | **1,120–1,176** | 9.9 | 2.4 |
+| Django, nothing | 1 | 1.4 | 4 | 0.38 GB | 0.38 GB | 0.4 GB | 0.4 GB | 3 | 0.2 | 1.5 |
+| Django, completion | 1 | 1.4 | 4 | 0.42 GB | 0.42 GB | 0.4 GB | 0.4 GB | 3 | 0.3 | 1.2 |
+| Django, Find References (`QuerySet`) | 1 | 1.4 | 4 | 0.66 GB | 0.66 GB | 0.7 GB | 0.7 GB | 4 | 0.3 | 2.8 |
+| Django, `workspace/symbol` | 1 | 1.6 | 7 | 1.50 GB | **1.50 GB** | 1.5 GB | 1.5 GB | 8 | 0.8 | 1.7 |
+| | 3 | 1.8–1.9 | 7 | 1.49–1.50 GB | 1.49–1.50 GB | 4.5 GB | 4.5 GB | 10–11 | 3.0 | 1.4 |
+| | 5 | 2.4–2.5 | 10 | 1.50–1.52 GB | 1.50–1.52 GB | 7.5 GB | 7.5 GB | 13 | 6.1 | 1.7 |
+| Django, Whole project | 1 | 1.4 | 26 | 2.93 GB | **2.93 GB** | 2.9 GB | 2.9 GB | 40 | 1.7 | 1.3 |
+| | 3 | 1.8–1.9 | 33 | 2.90–2.94 GB | 2.90–2.94 GB | 8.8 GB | 8.8 GB | 51 | 5.4 | 1.5 |
+| | 5 | 2.3–2.5 | 45–47 | 2.86–2.92 GB | 2.86–2.89 GB | 14.4 GB | 14.4 GB | 67–71 | 8.5 | 1.7 |
+
+- **What pyright holds depends on what it has been asked, not on what is open.** With one file open it parses that
+  file and its imports: 0.47 GB on Home Assistant, 0.38 GB on Django. An auto-import completion barely changes
+  that. The first request that needs the whole project makes it parse and bind every file of the root, and it
+  keeps them. Go to Symbol in Workspace (`workspace/symbol`) does that, and so does Find References on a name that
+  most files use (references are pre-filtered by text, so `QuerySet` on Django touched fewer files: 0.66 GB). So do
+  Problems → Whole project and an agent's MCP `workspace_symbols` or `lsp_references`. The memory stays until the
+  server stops.
+- **On a large project that is more than a jdtls.** Django keeps 1.5 GB, and Home Assistant 3.3–3.9 GB. On Home
+  Assistant pyright reaches Node's 4,288 MB heap. It logs "Emptying type cache to avoid heap overflow. Used 3682MB
+  out of 4288MB" and parses on. A larger project therefore costs about the same 4 GB, not more.
+- **The CPU is moderate and diagnostics do not suffer.** A workspace-wide parse of Home Assistant takes 60–120
+  CPU-seconds, and five at once use 10.9 of the 12 cores for about a minute. First diagnostics still come in
+  2–3 s, because pyright answers the open file before it parses the rest.
+- **Problems → Whole project is the most expensive mode.** pyright then checks every file, not only parses it, and
+  publishes diagnostics for all of them (21,170 files on Home Assistant). Django holds 2.9 GB instead of 1.5 GB.
+  Home Assistant holds the same ~3.9 GB at the heap ceiling, but works for 6.6 minutes and 650 CPU-seconds, and five
+  at once for 12 minutes at 9.9 cores. In ADE the headless folder managers keep it off (`HeadlessLspSetup`); only a
+  window whose Problems view is set to the whole project turns it on.
+- **Memory follows the file count.** At ~0.16 GB plus ~0.45 MB a file (Django), a workspace-wide parse holds
+  about 1 GB at 2,000 files and 1.5 GB at 3,000. Home Assistant's 21,000 files hit the heap ceiling.
 
 ## Restart after idle shutdown, and sharing between worktrees
 
@@ -270,11 +393,22 @@ the ratio: a minimum above 50 beside our maximum would stop the JVM. The indexin
 ### What counts against the cap
 
 **One heavy slot is one live jdtls on a non-trivial project.** Budget it at 1.3 GB while it runs and 2.0 GB
-while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine when any imported project uses Gradle.
+while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine
+when any imported project uses Gradle.
 
-- **typescript-language-server and pyright stay outside the heavy cap.** Give them the same idle shutdown. If
-  a later measurement on a large TypeScript monorepo shows the semantic tsserver above about 1.5 GB, count it as
-  half a slot.
+- **pyright on a large project is one slot** (measured 2026-12-09, [Large projects](#large-projects-measured-2026-12-09)).
+  The first workspace-wide request leaves it holding 1.5 GB on Django and 3.3–3.9 GB on Home Assistant, and ADE
+  agents make such requests all the time (`workspace_symbols`, `lsp_references`). Count it from **2,000 Python
+  files** in its root, where that parse holds about 1 GB. Below that it stays near half a gigabyte whatever it is
+  asked, and it must not wait behind a jdtls on an 8 GB machine. A full slot rather than half: at 1.5–4 GB it costs
+  as much as a running jdtls or more, and whole slots keep the counting and the "2 of 2" status line exact. It never
+  takes a cold-index permit. Its first diagnostics come in 2–3 s even five at once, and its parse happens later, on
+  the first request that needs it, so a permit would only delay the diagnostics.
+- **typescript-language-server stays outside the heavy cap.** A large monorepo that fits in Node's default heap
+  costs 1.15 GB (Playwright) and almost no CPU. A project that does not fit (VS Code) gains nothing from a slot: its
+  tsserver aborts at 4.3 GB whatever the cap, and Editora restarts it twice. That needs its own fix (below). If
+  Editora ever passes a larger `maxTsServerMemory`, a server with that heap must count as heavy: VS Code then settles
+  at 7.7 GB, four slots' worth.
 - **Other JVM servers** (Kotlin, Metals, lemminx for `pom.xml`) were not measured. Until they are, treat Kotlin
   and Metals as heavy and lemminx as light.
 
@@ -300,7 +434,10 @@ free slot"). It should not start and then thrash.
 itself: the most servers, at most 6, for which the cold-index cap of them indexing (1.6 GB each), the rest running
 (1.3 GB each) and one Gradle daemon (0.7 GB) fit in a quarter of RAM. That keeps 1 / 2 / 6 at 8 / 16 / 64 GB and
 gives the 32 GB tier a fifth server: 3 × 1.3 + 2 × 1.6 + 0.7 = 7.8 GB of its 8 GB, where a sixth would need
-9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4.
+9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4. A large pyright is one of these slots, budgeted as a running
+server (1.3 GB) because it never takes an index permit. After a workspace-wide request it can hold more (1.5 GB on
+Django, 3.3–3.9 GB on Home Assistant), so a 32 GB machine whose three running slots are large pyrights can pass its
+quarter: the slot bounds how many there are, not what each one holds.
 
 **Queue cold indexing.** With one cold index at a time, the second worktree's jdtls does its 67 s after the
 first one finishes. Five servers started at once each took 2.2–3.1× longer, so queuing finishes the last one at
@@ -329,9 +466,16 @@ daemons.
 2. **Measure G1 for jdtls** across a few runs and under concurrency. If a peak 650 MB lower per server holds,
    the 32 GB tier could take one more live server. Done on 2026-12-09: it held, and it is built
    ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
-3. **Measure pyright and tsserver on large projects** before deciding they never count against the cap.
+3. ~~Measure pyright and tsserver on large projects~~: done on 2026-12-09
+   ([Large projects](#large-projects-measured-2026-12-09)). pyright counts from 2,000 Python files; TypeScript does
+   not count.
+4. **Say when tsserver runs out of memory, instead of restarting it.** On a project bigger than Node's 4 GB default
+   heap the semantic tsserver aborts ("[tsserver] Exited. Code: null. Signal: SIGABRT") within a minute. Editora
+   restarts it twice and then reports "keeps crashing" with no reason, after three 4.6 GB bursts. Recognize the
+   abort, skip the auto-restarts, and name the cause, with a way to raise `maxTsServerMemory` for that project. A
+   server with a raised heap then has to count as heavy, by its heap (2 GB a slot).
 
-Items 1 and 3 were not built here.
+Item 1 was not built here; item 4 is open.
 
 ## Implemented
 
@@ -342,11 +486,19 @@ jdtls).
 - **One set of slots per process.** `LspSlots.machine()` is shared by every window's `LspManager` and every headless
   one a folder's `ProjectServices` holds. It is made at the first heavy server's start, never at launch, so a
   session with no Java project reads no memory size and starts no timer.
-- **Heavy servers:** jdtls, Kotlin and Metals (`LspSlots.heavy`). Every other server, and a server whose tools run on
-  another machine (a remote host, a container, WSL), never waits.
+- **Heavy servers:** jdtls, Kotlin and Metals (`LspSlots.heavy`), and pyright on a project of
+  `LspSlots.LARGE_PYTHON_FILES` (2,000) Python files or more (`LspSlots.heavyWhenLarge`, added 2026-12-09). The count
+  (`PythonProjectSize`) follows pyright's default excludes (hidden folders, `node_modules`, `__pycache__`,
+  `site-packages`, any folder with a `pyvenv.cfg`), stops at the threshold, and gives up after 50,000 entries. It
+  runs on the start thread, once per start: 8–18 ms on Home Assistant and Django, 0.1 s on VS Code's 30,000-file
+  tree, at most about 0.3 s at the entry limit (a home folder). A large project's pyright takes a slot but never an
+  index permit, and its waiting line names Python ("pyright: Python is waiting for a free slot …"). Every other server (TypeScript
+  included), a pyright on a smaller project, and a server whose tools run on another machine (a remote host, a
+  container, WSL), never waits.
 - **Caps** as recommended: `liveCap = clamp(floor(RAM / 8 GB), 1, 6)` and the cold-index cap from RAM and cores.
   Since 2026-12-09 the live cap is the worst case that fits a quarter of RAM, with jdtls on G1
   (`LspSlots.RUNNING_MIB` 1.3 GB, `INDEXING_MIB` 1.6 GB, `GRADLE_MIB` 0.7 GB): 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
+  A large pyright fills one of those slots at the running budget.
   The RAM is the size the machine is sold with: what the OS reports, rounded up to a multiple of 4 GiB, because a
   16 GB laptop reports 15.3–15.9 GiB and the plain formula gave it one slot. Cores are hardware threads
   (`availableProcessors`). Both are internal constants; the doc asks for no setting.
@@ -377,7 +529,8 @@ jdtls).
 
 - **Cheap win 1, the shared library index** (`-Djdt.core.sharedIndexLocation`): two jdtls filling it at once was not
   tested, and from 32 GB two cold indexes may run together. Test that first.
-- **Cheap win 3, pyright and tsserver on large projects:** a measurement.
+- **tsserver out of memory** (cheap win 4): an abort at Node's heap limit is restarted twice and reported without a
+  reason.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
   clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).

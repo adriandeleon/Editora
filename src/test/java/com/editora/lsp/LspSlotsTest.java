@@ -79,6 +79,34 @@ class LspSlotsTest {
         assertEquals(3, LspSlots.liveCap(24 * GIB, 8));
     }
 
+    /**
+     * A large pyright is one of the same slots: on 32 GB two jdtls index and three pyright fill the five, each pyright
+     * budgeted as a running server ({@link LspSlots#RUNNING_MIB}) since it never takes an index permit, and a sixth
+     * heavy server of either kind waits.
+     */
+    @Test
+    void aLargePyrightFillsASlotOfTheWorstCaseBudget() {
+        LspSlots s = LspSlots.forMachine(32 * GIB, 8, () -> time.now, time::schedule);
+        assertEquals(LspSlots.Wait.NONE, s.admit("j1", "java", true, () -> {}));
+        assertEquals(LspSlots.Wait.NONE, s.admit("j2", "java", true, () -> {}));
+        for (String py : List.of("p1", "p2", "p3")) {
+            assertEquals(LspSlots.Wait.NONE, s.admit(py, "python", false, () -> {}), py);
+        }
+        assertEquals(5, s.live());
+        assertEquals(2, s.indexing(), "the pyrights hold no index permit");
+        long quarter32 = 32 * 1024 / 4;
+        assertTrue(3 * LspSlots.RUNNING_MIB + 2 * LspSlots.INDEXING_MIB + LspSlots.GRADLE_MIB <= quarter32);
+        assertEquals(LspSlots.Wait.SLOT, s.admit("p4", "python", false, () -> {}));
+        assertEquals(LspSlots.Wait.SLOT, s.admit("j3", "java", false, () -> {}));
+
+        List<String> resumed = new ArrayList<>();
+        s.released("p4");
+        s.released("j3");
+        s.admit("j3", "java", false, () -> resumed.add("j3"));
+        s.released("p1");
+        assertEquals(List.of("j3"), resumed, "a freed pyright slot goes to the next heavy server, a jdtls too");
+    }
+
     @Test
     void reportedRamBelowTheSoldSizeKeepsItsTier() {
         // what a 16 GB laptop with an integrated GPU reports; floor(0.25 × 15.3 / 2) would give it one slot
@@ -101,14 +129,23 @@ class LspSlotsTest {
     }
 
     @Test
-    void onlyJdtlsKotlinAndMetalsAreHeavy() {
+    void onlyJdtlsKotlinAndMetalsAreHeavyAndPyrightOnALargeProject() {
         assertTrue(LspSlots.heavy("java"));
         assertTrue(LspSlots.heavy("kotlin"));
         assertTrue(LspSlots.heavy("scala"));
         for (String light : List.of("typescript", "python", "xml", "maven-pom", "go", "spring-boot")) {
-            assertFalse(LspSlots.heavy(light), light + " stays outside the cap");
+            assertFalse(LspSlots.heavy(light), light + " is not heavy on every project");
         }
+        assertTrue(LspSlots.heavyWhenLarge("python"), "pyright counts on a large project");
+        assertTrue(LspSlots.mayBeHeavy("python"));
+        assertTrue(LspSlots.mayBeHeavy("java"));
+        for (String light : List.of("typescript", "xml", "go")) {
+            assertFalse(LspSlots.mayBeHeavy(light), light + " stays outside the cap");
+        }
+        assertFalse(LspSlots.heavyWhenLarge("java"));
         assertEquals("Java", LspSlots.languageName("java"));
+        assertEquals("Python", LspSlots.languageName("python"));
+        assertEquals("typescript", LspSlots.languageName("typescript"));
     }
 
     @Test

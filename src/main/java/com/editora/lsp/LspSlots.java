@@ -24,10 +24,13 @@ import java.util.logging.Logger;
  *
  * <ul>
  *   <li><b>Heavy</b> is jdtls (1.3 GB running, 1.6 GB indexing on G1), and Kotlin and Metals until they are
- *       measured. Everything else (TypeScript, pyright, lemminx, …) is outside the cap and never waits here.
+ *       measured. pyright is heavy on a large project ({@link #LARGE_PYTHON_FILES} Python files or more): the first
+ *       workspace-wide request makes it parse every file, and it keeps that memory (1.5 GB on Django, 3.9 GB on Home
+ *       Assistant, measured 2026-12-09). It takes a slot but never an index permit: its first diagnostics come in 2–3 s
+ *       even five at once. Everything else (TypeScript, lemminx, …) is outside the cap and never waits here.
  *   <li><b>Live cap</b>: the most heavy servers, at most 6, whose worst case fits in a quarter of RAM: the cold-index
- *       cap of them indexing, the rest running, and one Gradle daemon ({@link #liveCap}). 1 / 2 / 5 / 6 at
- *       8 / 16 / 32 / 64 GB.
+ *       cap of them indexing, the rest running (a large pyright among them), and one Gradle daemon ({@link #liveCap}).
+ *       1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
  *   <li><b>Cold indexes at once</b>: 1 below 32 GB or below 8 cores, 3 at 64 GB or more with 16 or more cores, else 2.
  *       Five jdtls indexing together each took 2.2–3.1× longer and gave their first diagnostics 5–9× later; in a
  *       queue the first one is ready in its own 67 s.
@@ -64,6 +67,15 @@ final class LspSlots {
     private static final Map<String, String> HEAVY =
             Map.of(LspServerRegistry.JAVA_SERVER_ID, "Java", "kotlin", "Kotlin", "scala", "Scala");
 
+    /** The servers that are heavy only on a large project ({@link PythonProjectSize}), with their language. */
+    private static final Map<String, String> HEAVY_WHEN_LARGE = Map.of(LspManager.PYTHON_SERVER_ID, "Python");
+
+    /**
+     * How many Python files make pyright count as heavy. Its workspace-wide parse holds about 1 GB at this size, 1.5 GB
+     * on Django (2,900 files) and 3.9 GB on Home Assistant (21,000); with only a file open it stays near 0.5 GB.
+     */
+    static final int LARGE_PYTHON_FILES = 2_000;
+
     /** Why a start does not go on now. */
     enum Wait {
         /** It goes on: a slot (and an index permit, when cold) is its own. */
@@ -80,14 +92,25 @@ final class LspSlots {
         void schedule(Runnable task, long delayNanos);
     }
 
-    /** Whether {@code serverId} counts against the caps. Pure. */
+    /** Whether {@code serverId} counts against the caps on any project. Pure. */
     static boolean heavy(String serverId) {
         return HEAVY.containsKey(serverId);
     }
 
-    /** The language a heavy server's waiting line names ("Java"), or the server id for any other. Pure. */
+    /** Whether {@code serverId} counts against the caps on a large project only (pyright). Pure. */
+    static boolean heavyWhenLarge(String serverId) {
+        return HEAVY_WHEN_LARGE.containsKey(serverId);
+    }
+
+    /** Whether a {@code serverId} server may hold or wait for a slot: {@link #heavy} or {@link #heavyWhenLarge}. Pure. */
+    static boolean mayBeHeavy(String serverId) {
+        return heavy(serverId) || heavyWhenLarge(serverId);
+    }
+
+    /** The language a heavy server's waiting line names ("Java", "Python"), or the server id for any other. Pure. */
     static String languageName(String serverId) {
-        return HEAVY.getOrDefault(serverId, serverId);
+        String name = HEAVY.get(serverId);
+        return name != null ? name : HEAVY_WHEN_LARGE.getOrDefault(serverId, serverId);
     }
 
     /**
@@ -104,8 +127,10 @@ final class LspSlots {
     }
 
     /**
-     * What one jdtls is budgeted while it runs, in MiB: on G1 it settles at 1.1–1.2 GB after a cold index and at
-     * 1.0–1.1 GB after a warm restart.
+     * What one heavy server is budgeted while it runs, in MiB: on G1 a jdtls settles at 1.1–1.2 GB after a cold index
+     * and at 1.0–1.1 GB after a warm restart. A large pyright never takes an index permit, so the worst case counts it
+     * here too, though after a workspace-wide request it can hold more (1.5 GB on Django, 3.3–3.9 GB on Home
+     * Assistant): its slot bounds how many there are, not what each holds.
      */
     static final long RUNNING_MIB = 1300;
 
@@ -122,7 +147,8 @@ final class LspSlots {
     /**
      * How many heavy servers may run at once: the most, from 1 to {@link #MAX_LIVE}, whose worst case fits in a quarter
      * of RAM — as many of them indexing as {@link #coldIndexCap} lets ({@link #INDEXING_MIB} each), the rest running
-     * ({@link #RUNNING_MIB}), plus one Gradle daemon. 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
+     * ({@link #RUNNING_MIB}), plus one Gradle daemon. jdtls, Kotlin, Metals and a large pyright share these slots.
+     * 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
      */
     static int liveCap(long ramBytes, int cores) {
         long budget = nominalGib(ramBytes) * 1024 / 4;
