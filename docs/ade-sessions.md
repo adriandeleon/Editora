@@ -120,7 +120,7 @@ The counts are read off the FX thread through the folder's project services, nev
   no longer shown is dropped (a generation counter).
 
 The header is part of the transcript's region: the region cycle (`window.other`) enters the transcript itself
-(`Content.centerEntry`), and Shift+Tab from there reaches the header.
+(`Content.centerEntry`), not the header.
 
 The header has a slot on the right for the PR state (`AdeSessionHeader.prSlot()`), and the centre column's top is a
 `VBox` that holds the header, so a PR and checks banner goes under it in the same box.
