@@ -186,6 +186,19 @@ A button's accessible help says what it does: "Sends "…" as your next prompt" 
   Approve only, Reject and Open plan are buttons in the Tab order, named by their text; a disabled one says why on a line beside
   them and in its accessible help (KBD-04). Reject's comment field is named; Enter sends, Esc goes back to the buttons.
 - The state is never colour alone (ACC-05): each state has its own glyph (◐ ◇ ☑ ✓ ✗) and each task its own (☐ ◐ ☑).
+- Every button on the cards is a command too (KBD-01; the M6 audit's P1, 2026-12-09), with no default chord:
+
+  | Command | Runs | Session menu |
+  | --- | --- | --- |
+  | `ade.plan.implement`, `ade.plan.approveOnly`, `ade.plan.reject`, `ade.plan.open` | Implement, Approve only, Reject (the comment field, focused) and Open plan | yes |
+  | `ade.turn.review`, `ade.turn.undo` | The wrap-up card's Review and Undo, from the turn's `TurnActions`, whatever the `Asker` drew | yes |
+  | `ade.turn.retry` | The last turn's failure's Retry, once; the next turn drops it | yes |
+  | `ade.recap.first`, `ade.recap.second` | The wrap-up card's first and second button, the agent's own included | palette only |
+
+  Each acts only while its card shows. Otherwise its menu row and its palette line are grayed and say why
+  (`AdeController.Content.unavailable`, KBD-04), and running it says the same in the echo area. The transcript tells
+  the window when what they can act on changes (`AdeTranscript.setOnAvailabilityChanged`, a few times per turn), so
+  the menu bar reads its rows again even where a menu opens without telling (the macOS system bar).
 
 ### Tests
 
@@ -193,6 +206,7 @@ A button's accessible help says what it does: "Sends "…" as your next prompt" 
 | --- | --- |
 | `AdeTurnCardsFxTest` | Where each card shows (the task list pinned over the flow; the wrap-up card the last entry, above-it lines, gone with the next turn, after a replay, after a clear); the states as a turn runs, ends, fails and clears; the live plan; folding; the recap's files, Review and Undo, the `Asker` hook and its two-button limit; no rows built or asks while folded or hidden; Implement, Approve only, Reject with a comment and Open plan for a plan request and for a plan mode; the grace period; no safe mode to implement in; an agent with neither; names and focus |
 | `AdePlanActionsFxTest` | Against `FakeAcpAgent` in the ADE window: Implement leaves a plan mode and the agent gets "Implement the plan." in Code; a Claude Code style request rejected with a comment, then implemented; Open plan shows the plan's text; a Plan pane comment about the selected task reaches the agent; the region cycle reaches the task list, and the transcript's stop never lands in it |
+| `AdeCardCommandsFxTest` | Every card button is a registered command with a Session menu row (the recap buttons palette-only), grayed with its reason while its card does not show; Implement, Approve only, Reject, Open plan, Review and Retry run from their commands; Retry is the last turn's only |
 | `AdePlanApprovalTest` | Which requests and modes are a plan waiting, and which answer and mode each action picks |
 
 `FakeAcpAgent` has a `plan` scenario (a plan mode, the session in it; each prompt echoed with the mode) and a

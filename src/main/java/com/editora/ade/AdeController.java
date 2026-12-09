@@ -128,6 +128,18 @@ public final class AdeController {
             return null;
         }
 
+        /**
+         * Why command {@code id} cannot run now, as a message key, or null when it can or is not the content's. The
+         * Session menu grays its row and the palette its line, each saying why (KBD-04): the commands of the
+         * transcript's cards, which act only while their card shows (KBD-01).
+         */
+        default @Nullable String unavailable(String id) {
+            return null;
+        }
+
+        /** Sets what runs when an answer of {@link #unavailable} may have changed: the menu bar reads them again. */
+        default void setOnAvailabilityChanged(Runnable changed) {}
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
@@ -402,9 +414,11 @@ public final class AdeController {
         AdeChrome.Menus bar = AdeChrome.menus(
                 registry,
                 AdeChrome.chordsWithAliases(keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE)),
-                menuDefs(filled));
+                menuDefs(filled),
+                filled::unavailable);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
+        filled.setOnAvailabilityChanged(bar::refreshEnablement);
         HBox header = header();
         BorderPane root = new BorderPane(split);
         root.setRight(stripe);
@@ -419,7 +433,12 @@ public final class AdeController {
         root.getStyleClass().add("ade-window");
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
-        CommandPalette commands = new CommandPalette(registry, keymap);
+        // A card's command is grayed while its card does not show, saying why (KBD-04).
+        CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
+        commands.setDisabledReason(c -> {
+            String key = filled.unavailable(c.id());
+            return key == null ? null : tr(key);
+        });
         commands.setOverlayHost(overlay);
         this.palette = commands;
 

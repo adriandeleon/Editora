@@ -362,10 +362,32 @@ abstract sealed class AdeTranscriptEntry {
         final String message;
         final @Nullable Runnable retry;
         boolean retried;
+        /** Its Retry button while built: the command disables it as the button does. */
+        private @Nullable Button retryButton;
 
         Failure(String message, @Nullable Runnable retry) {
             this.message = capped(message);
             this.retry = retry;
+        }
+
+        /** Whether Retry can still run: the turn offered one and it was not pressed yet. */
+        boolean canRetry() {
+            return retry != null && !retried;
+        }
+
+        /** Retries the turn once, from the button or the Retry command; false when it cannot. */
+        boolean retry() {
+            Runnable again = retry;
+            if (again == null || retried) {
+                return false;
+            }
+            retried = true;
+            Button shown = retryButton;
+            if (shown != null) {
+                shown.setDisable(true);
+            }
+            again.run();
+            return true;
         }
 
         @Override
@@ -382,16 +404,12 @@ abstract sealed class AdeTranscriptEntry {
             text.getStyleClass().add("agent-error-text");
             VBox card = UiZoom.spacing(new VBox(head, text), 4);
             card.getStyleClass().addAll("agent-error", "ade-failure");
-            Runnable again = retry;
-            if (again != null) {
+            if (retry != null) {
                 Button button = new Button(tr("agent.error.retry"));
                 button.getStyleClass().add("small");
                 button.setDisable(retried);
-                button.setOnAction(e -> {
-                    retried = true;
-                    button.setDisable(true);
-                    again.run();
-                });
+                button.setOnAction(e -> retry());
+                retryButton = button;
                 card.getChildren().add(button);
             }
             return card;

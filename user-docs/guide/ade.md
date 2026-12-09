@@ -291,6 +291,14 @@ When a turn ends, a wrap-up card ends the transcript: whether the turn
 finished, its tasks, and the files it changed. When the turn changed files, it
 also has **Review** and **Undo**. The next prompt takes the card away.
 
+Every button on the task list and the wrap-up card is also a command in the
+Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
+Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
+Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
+has **Press the Recap's First Button** and **Second Button**. They have no keys
+of their own; you can give them some in your [keymap](/docs/keymaps). While a
+card is not shown, its commands are grayed and say why.
+
 An agent can offer a question and up to two buttons of its own instead. It
 does this by ending its reply with a comment the transcript does not show:
 

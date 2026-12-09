@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
@@ -99,6 +100,27 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final String FIX_CHECKS = "ade.pr.fixChecks";
     /** Reads the shown chat's branch and pull request again. */
     static final String REFRESH_PR = "ade.pr.refresh";
+
+    // The task list's and the wrap-up card's buttons, as commands (KBD-01; docs/ade-transcript.md, "Keyboard and
+    // access"). No default chords. Each acts only while its card shows, and its menu row and palette line say why not.
+    /** Implement, on the plan that waits. */
+    static final String IMPLEMENT_PLAN = "ade.plan.implement";
+    /** Approve only, on the plan that waits. */
+    static final String APPROVE_PLAN = "ade.plan.approveOnly";
+    /** Reject, on the plan that waits: the comment field shows, focused. */
+    static final String REJECT_PLAN = "ade.plan.reject";
+    /** Open plan, on the plan that waits. */
+    static final String OPEN_PLAN = "ade.plan.open";
+    /** The wrap-up card's Review: the Diff pane on the last turn. */
+    static final String REVIEW_TURN = "ade.turn.review";
+    /** The wrap-up card's Undo: the last turn's files put back, after asking. */
+    static final String UNDO_TURN = "ade.turn.undo";
+    /** A failed turn's Retry. */
+    static final String RETRY_TURN = "ade.turn.retry";
+    /** The wrap-up card's first button, whatever it offers (the agent's own, AdeRecapAsker). */
+    static final String RECAP_FIRST = "ade.recap.first";
+    /** The wrap-up card's second button. */
+    static final String RECAP_SECOND = "ade.recap.second";
 
     /** Test seam: builds the window's {@link AdePrHost} instead of the app's (a fake forge). */
     static @Nullable Function<WindowManager, AdePrHost> prHostForTest;
@@ -347,6 +369,69 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }));
         registry.register(Command.of(FIX_CHECKS, this::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
+        cardCommand(registry, IMPLEMENT_PLAN, t -> t.turnCards().implement());
+        cardCommand(registry, APPROVE_PLAN, t -> t.turnCards().approveOnly());
+        cardCommand(registry, REJECT_PLAN, t -> t.turnCards().rejectFromCommand());
+        cardCommand(registry, OPEN_PLAN, t -> {
+            t.turnCards().openPlan();
+            return true;
+        });
+        cardCommand(registry, REVIEW_TURN, t -> runTurnAction(t, TranscriptEvent.TurnActions::review));
+        cardCommand(registry, UNDO_TURN, t -> runTurnAction(t, TranscriptEvent.TurnActions::undo));
+        cardCommand(registry, RETRY_TURN, AdeTranscript::retry);
+        cardCommand(registry, RECAP_FIRST, t -> t.turnCards().pressRecapButton(0));
+        cardCommand(registry, RECAP_SECOND, t -> t.turnCards().pressRecapButton(1));
+    }
+
+    /**
+     * Registers a card command: {@code run} on the shown chat's transcript while {@link #unavailable} has no reason
+     * against it, the reason in the echo area otherwise. {@code run} returns false when it did nothing (a plan that
+     * has shown too briefly, or one with no mode to carry it out in).
+     */
+    private void cardCommand(CommandRegistry registry, String id, Predicate<AdeTranscript> run) {
+        registry.register(Command.of(id, () -> {
+            AdeTranscript shown = view;
+            String why = unavailable(id);
+            if (shown == null || why != null) {
+                echo.say(tr(why != null ? why : "ade.session.noneOpen"));
+            } else if (!run.test(shown)) {
+                echo.say(tr("ade.cards.notNow"));
+            }
+        }));
+    }
+
+    /** Runs one of the wrap-up card's {@code TurnActions}; false when it shows none. */
+    private static boolean runTurnAction(AdeTranscript shown, Function<TranscriptEvent.TurnActions, Runnable> action) {
+        TranscriptEvent.TurnActions actions = shown.turnCards().turnActions();
+        if (actions == null) {
+            return false;
+        }
+        action.apply(actions).run();
+        return true;
+    }
+
+    @Override
+    public @Nullable String unavailable(String id) {
+        AdeTranscript shown = view;
+        AdeTurnCards cards = shown == null ? null : shown.turnCards();
+        return switch (id) {
+            case IMPLEMENT_PLAN, APPROVE_PLAN, REJECT_PLAN, OPEN_PLAN ->
+                cards != null && cards.planWaits() ? null : "ade.cards.why.noPlan";
+            case REVIEW_TURN, UNDO_TURN ->
+                cards != null && cards.turnActions() != null ? null : "ade.cards.why.noFiles";
+            case RECAP_FIRST -> cards != null && cards.recapButtons() >= 1 ? null : "ade.cards.why.noButton";
+            case RECAP_SECOND -> cards != null && cards.recapButtons() >= 2 ? null : "ade.cards.why.noButton";
+            case RETRY_TURN -> shown != null && shown.canRetry() ? null : "ade.cards.why.noRetry";
+            default -> null;
+        };
+    }
+
+    /** Told when what the card commands can act on may have changed: the window's menu bar reads it again. */
+    private Runnable availabilityChanged = () -> {};
+
+    @Override
+    public void setOnAvailabilityChanged(Runnable changed) {
+        this.availabilityChanged = changed;
     }
 
     @Override
@@ -371,6 +456,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
+        rows.add(null);
+        rows.add(IMPLEMENT_PLAN);
+        rows.add(APPROVE_PLAN);
+        rows.add(REJECT_PLAN);
+        rows.add(OPEN_PLAN);
+        rows.add(null);
+        rows.add(REVIEW_TURN);
+        rows.add(UNDO_TURN);
+        rows.add(RETRY_TURN);
         rows.add(null);
         rows.add(OPEN_PR);
         rows.add(FIX_CHECKS);
@@ -595,9 +689,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         transcript.setPlanHost(new ChatPlanHost(chat));
         transcript.setOnRewind(turn -> rewind(chat, turn));
         transcript.turnCards().setAsker(new AdeRecapAsker(new ChatRecapHost(chat)));
+        transcript.setOnAvailabilityChanged(() -> {
+            if (view == transcript) {
+                availabilityChanged.run();
+            }
+        });
         transcript.attach();
         VBox.setVgrow(transcript, Priority.ALWAYS);
         view = transcript;
+        availabilityChanged.run();
         shownId = chat.id;
         composer.setBusy(chat.transcript().busy());
         composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
@@ -716,6 +816,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (old != null) {
             old.detach();
             view = null;
+            availabilityChanged.run();
         }
         panes.follow(null);
         prWatch.follow(null, null);

@@ -246,6 +246,11 @@ final class AdeTurnCards {
     private boolean wrapUpShown;
 
     private @Nullable Recap askedFor;
+    /** What the wrap-up card's buttons run, in order: what the recap commands press (KBD-01). */
+    private List<Runnable> askRuns = List.of();
+    /** Runs after each {@link #refresh}: the transcript tells the window its card commands may have changed. */
+    private Runnable onChange = () -> {};
+
     private int rowBuilds;
     private int asks;
 
@@ -356,6 +361,11 @@ final class AdeTurnCards {
     /** The wrap-up card, which the transcript shows as its last entry while {@link #wrapUpShown()}. */
     VBox wrapUp() {
         return wrapUp;
+    }
+
+    /** Sets what runs after the cards show a change: what their commands can act on may have changed. */
+    void setOnChange(Runnable r) {
+        this.onChange = r;
     }
 
     /** Runs {@code r} each time the wrap-up card comes or goes ({@link #wrapUpShown()} changed). */
@@ -634,6 +644,41 @@ final class AdeTurnCards {
         host.get().openPlan();
     }
 
+    // --- the cards' commands (KBD-01: every button is a command too, docs/ade-transcript.md) ---------------------
+
+    /** Whether a plan waits for the user: what Implement, Approve only, Reject and Open plan act on. */
+    boolean planWaits() {
+        return waiting != null;
+    }
+
+    /** The Reject command: shows the comment field, focused, as the button does. False when no plan waits. */
+    boolean rejectFromCommand() {
+        if (waiting == null) {
+            return false;
+        }
+        startReject();
+        return true;
+    }
+
+    /** What the wrap-up card's Review and Undo do, or null while it does not show or its turn changed no file. */
+    TranscriptEvent.@Nullable TurnActions turnActions() {
+        return wrapUpShown() ? summaryActions : null;
+    }
+
+    /** How many buttons the wrap-up card shows now: what the recap commands can press. */
+    int recapButtons() {
+        return wrapUpShown() ? askRuns.size() : 0;
+    }
+
+    /** Presses the wrap-up card's button {@code index} (0 the first); false when it has none there. */
+    boolean pressRecapButton(int index) {
+        if (index < 0 || index >= recapButtons()) {
+            return false;
+        }
+        askRuns.get(index).run();
+        return true;
+    }
+
     /** Whether the plan has shown long enough for an action on it to count (as the permission card's grace). */
     private boolean armed() {
         return clock.getAsLong() - waitingSince > AgentCoordinator.PERMISSION_GRACE_NANOS;
@@ -713,6 +758,7 @@ final class AdeTurnCards {
             wrapUpShown = wrap;
             onWrapUp.run();
         }
+        onChange.run();
     }
 
     private void showTaskCard(State state) {
@@ -865,6 +911,7 @@ final class AdeTurnCards {
     private void showAsk(@Nullable Recap recap) {
         if (recap == null) {
             askedFor = null;
+            askRuns = List.of();
             askButtons.getChildren().clear();
             askButtons.setVisible(false);
             askButtons.setManaged(false);
@@ -877,6 +924,7 @@ final class AdeTurnCards {
         asks++;
         Ask ask = asker.ask(recap);
         List<Node> nodes = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
         String q = ask.question();
         if (q != null && !q.isBlank()) {
             question.setText(q);
@@ -907,7 +955,9 @@ final class AdeTurnCards {
             }
             b.setOnAction(e -> run.run());
             nodes.add(b);
+            runs.add(run);
         }
+        askRuns = List.copyOf(runs);
         askButtons.getChildren().setAll(nodes);
         // A question wraps on a narrow column; the buttons keep their width.
         HBox.setHgrow(question, Priority.SOMETIMES);
