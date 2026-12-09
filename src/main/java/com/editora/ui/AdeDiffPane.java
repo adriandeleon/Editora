@@ -32,6 +32,7 @@ import javafx.util.StringConverter;
 import com.editora.ade.AdeController;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
 import com.editora.editops.LineEndings;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
@@ -68,6 +69,9 @@ import static com.editora.i18n.Messages.tr;
  * reading a newer one replaced (PERF-03). FX thread.
  */
 final class AdeDiffPane implements AdePane, TranscriptView {
+
+    /** The chords the hunk list keeps from the keymap ({@link KeyDispatcher#CLAIMED_KEYS}): next and previous hunk. */
+    static final Set<String> CLAIMED_KEYS = Set.of("M-down", "M-up");
 
     /** What the pane needs from the window. */
     interface Host {
@@ -180,6 +184,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         list.setAccessibleText(tr("ade.diff.list"));
         list.setCellFactory(v -> new Cell());
         list.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
+        // Alt+Down / Alt+Up are the list's: most keymaps bind them to Move Line, which the window's key dispatcher
+        // would otherwise take before the list sees them.
+        list.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED_KEYS);
         RowMenus.install(
                 list,
                 () -> selectedHunk() != null,
