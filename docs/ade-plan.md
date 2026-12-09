@@ -153,8 +153,8 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Merged (#2161 catalog; Chats list reads it: #2172) |
 | M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 in PR #2174 (test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Left: startup A/B on an app image |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
-| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan and Tasks: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks in PR #2177; the other panes wait on M2 |
-| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Measuring |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks and Diff: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees; Terminal, Files, Run/Test, Problems in their own PR |
+| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; LSP memory measuring |
 | M6 Ship | PR pane, user guide, `docs/subsystems/ade.md`, ADR superseding "no second shell", translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | — |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
@@ -229,8 +229,10 @@ The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sha
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
-- [ade-side-panes.md](ade-side-panes.md) — M4 first part: the side pane host, the stripe, the `tool.ade*` commands,
-  and the Plan and Tasks panes.
+- [ade-side-panes.md](ade-side-panes.md) — M4: the side pane host, the stripe, the `tool.ade*` commands, and the
+  Plan, Tasks and Diff panes.
+- [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's
+  own turn change sets.
 - [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
   "smoke green"): results per platform, the fixes, and the open findings.
 

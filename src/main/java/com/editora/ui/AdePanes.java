@@ -31,8 +31,9 @@ import static com.editora.i18n.Messages.tr;
  * shown ({@link #follow}). Only the pane on screen follows that chat's {@link TranscriptModel}: every other pane, and
  * every pane while the column is hidden, is attached to no model and does no work per transcript event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). Plan and Tasks are real; the others say they arrive in a
- * later build — they need the session's project services (docs/ade-plan.md, M2). FX thread.
+ * <p>A pane is built the first time it shows (PERF-14/15). Diff, Plan and Tasks are real; the others say they arrive
+ * in a later build. A pane that needs more than the transcript (the Diff pane) gets the chat's {@link AdePane.Context}.
+ * FX thread.
  */
 final class AdePanes implements AdeController.Panes {
 
@@ -45,16 +46,25 @@ final class AdePanes implements AdeController.Panes {
     static final String COPY_TASK_LIST = "ade.tasks.copyList";
 
     private final KeymapManager keymap;
+    /** What the Diff pane needs from the window; null builds it as a placeholder (tests of other panes). */
+    private final AdeDiffPane.@Nullable Host diffHost;
+
+    private @Nullable CommandRegistry registry;
     private final BorderPane column = new BorderPane();
     private final Label heading = new Label();
     private final Map<String, AdePane> built = new LinkedHashMap<>();
     private final Map<String, Button> buttons = new LinkedHashMap<>();
     private @Nullable String shown;
-    private @Nullable TranscriptModel model;
+    private AdePane.@Nullable Context chat;
     private boolean disposed;
 
     AdePanes(KeymapManager keymap) {
+        this(keymap, null);
+    }
+
+    AdePanes(KeymapManager keymap, AdeDiffPane.@Nullable Host diffHost) {
         this.keymap = keymap;
+        this.diffHost = diffHost;
         heading.getStyleClass().add("ade-column-title");
         column.setTop(UiZoom.padding(new VBox(heading), 12, 12, 4, 12));
         column.getStyleClass().add("ade-panes");
@@ -108,11 +118,11 @@ final class AdePanes implements AdeController.Panes {
         if (pane == null) {
             return;
         }
-        AdePane now = built.computeIfAbsent(pane, AdePanes::build);
+        AdePane now = built.computeIfAbsent(pane, this::build);
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         column.setCenter(now.view());
-        now.follow(model);
+        now.followChat(chat);
     }
 
     @Override
@@ -126,6 +136,8 @@ final class AdePanes implements AdeController.Panes {
 
     /** Adds the panes' commands to the window's registry: each acts on its pane when that pane shows. */
     void register(CommandRegistry registry) {
+        this.registry = registry;
+        AdeDiffPane.register(registry, () -> shownPane() instanceof AdeDiffPane diff ? diff : null);
         registry.register(Command.of(COPY_TASK, () -> {
             if (shownPane() instanceof AdePlanPane plan) {
                 plan.copySelected();
@@ -150,21 +162,44 @@ final class AdePanes implements AdeController.Panes {
 
     /** The chat shown changed: the pane on screen leaves the old chat's model and follows {@code next} (null: none). */
     void follow(@Nullable TranscriptModel next) {
-        if (disposed || next == model) {
+        AdePane.Context was = chat;
+        if (next != null && was != null && was.transcript() == next) {
             return;
         }
-        model = next;
+        followChat(next == null ? null : AdePane.Context.of(next));
+    }
+
+    /** As {@link #follow(TranscriptModel)}, with what a pane may know of the chat beyond its transcript. */
+    void followChat(AdePane.@Nullable Context next) {
+        if (disposed || java.util.Objects.equals(next, chat)) {
+            return;
+        }
+        chat = next;
         String pane = shown;
         AdePane now = pane == null ? null : built.get(pane);
         if (now != null) {
-            now.follow(next);
+            now.followChat(next);
+        }
+    }
+
+    /**
+     * Shows the Diff pane on the chat's agent changes: turn {@code turn}'s, or all not kept yet (null). It shows the
+     * pane through the window's own command, so the window knows which pane is on screen.
+     */
+    void review(@Nullable Integer turn) {
+        CommandRegistry commands = registry;
+        if (!"diff".equals(shown) && commands != null) {
+            commands.run(AdeController.paneCommand("diff"));
+        }
+        if (shownPane() instanceof AdeDiffPane diff) {
+            diff.review(turn);
         }
     }
 
     /** The window closed: no pane listens to a chat any more. */
     void dispose() {
         disposed = true;
-        model = null;
+        chat = null;
         for (AdePane pane : built.values()) {
             pane.follow(null);
         }
@@ -192,8 +227,10 @@ final class AdePanes implements AdeController.Panes {
         return tr("ade.pane." + pane);
     }
 
-    private static AdePane build(String pane) {
+    private AdePane build(String pane) {
+        AdeDiffPane.Host host = diffHost;
         return switch (pane) {
+            case "diff" -> host != null ? new AdeDiffPane(host) : new Later(pane);
             case "plan" -> new AdePlanPane();
             case "tasks" -> new AdeTasksPane();
             default -> new Later(pane);
