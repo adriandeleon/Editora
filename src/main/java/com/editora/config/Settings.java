@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 209;
+    public static final int SCHEMA_VERSION = 210;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -820,6 +820,13 @@ public class Settings {
     private boolean mcpCommandsNeedApproval = true;
     /** Command ids the user answered "Always Allow" for: an MCP agent runs them without asking. */
     private List<String> mcpAllowedCommands = new ArrayList<>();
+    /**
+     * The AI agent's permission requests the user answered "Always allow in this project", by project folder
+     * ({@link PathKeys#key}): each a rule key of {@code com.editora.agent.PermissionScopes} ({@code shell:git status},
+     * {@code edit:project}). Settings → AI Agent lists them and takes them back. Kept here, in the editor's own
+     * configuration, never in the project, which the agent can write.
+     */
+    private Map<String, List<String>> agentAllowRules = new LinkedHashMap<>();
     /** Experimental: Claude Code may connect to a window as to an IDE (a lock file in ~/.claude/ide). Off. */
     private boolean claudeIdeTrial = false;
     /** Master AI kill switch: off by default. When off, {@link #agentSupport}/{@link #aiSupport} (and
@@ -1962,6 +1969,45 @@ public class Settings {
 
     public void setMcpAllowedCommands(List<String> mcpAllowedCommands) {
         this.mcpAllowedCommands = mcpAllowedCommands == null ? new ArrayList<>() : mcpAllowedCommands;
+    }
+
+    public Map<String, List<String>> getAgentAllowRules() {
+        if (agentAllowRules == null) {
+            agentAllowRules = new LinkedHashMap<>();
+        }
+        return agentAllowRules;
+    }
+
+    public void setAgentAllowRules(Map<String, List<String>> agentAllowRules) {
+        this.agentAllowRules = agentAllowRules == null ? new LinkedHashMap<>() : new LinkedHashMap<>(agentAllowRules);
+    }
+
+    /** Whether rule {@code rule} was answered "Always allow" in the project keyed {@code project}. */
+    public boolean agentAlwaysAllows(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        return rules != null && rules.contains(rule);
+    }
+
+    /** Records "Always allow in this project" for {@code rule}. False when it was already kept. */
+    public boolean addAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().computeIfAbsent(project, k -> new ArrayList<>());
+        if (rules.contains(rule)) {
+            return false;
+        }
+        rules.add(rule);
+        return true;
+    }
+
+    /** Takes back {@code rule} in {@code project}; a project left with none is dropped. False when it was not kept. */
+    public boolean removeAgentAllowRule(String project, String rule) {
+        List<String> rules = getAgentAllowRules().get(project);
+        if (rules == null || !rules.remove(rule)) {
+            return false;
+        }
+        if (rules.isEmpty()) {
+            getAgentAllowRules().remove(project);
+        }
+        return true;
     }
 
     /** Whether an MCP agent may run command {@code id} without being asked first. */

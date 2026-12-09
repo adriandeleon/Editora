@@ -1118,6 +1118,12 @@ public final class EditoraAgent {
 
             @Override
             public void allowAction(String title, String key, String kind) throws Tool.Failure {
+                allowAction(title, key, kind, null);
+            }
+
+            @Override
+            public void allowAction(String title, String key, String kind, @Nullable String command)
+                    throws Tool.Failure {
                 if (s.mode == Mode.PLAN) {
                     throw new Tool.Failure("Plan mode: acting on the editor is off. Say what you would do instead;"
                             + " the user can switch to Edit mode.");
@@ -1125,7 +1131,7 @@ public final class EditoraAgent {
                 if (s.allowedActions.contains(key)) {
                     return;
                 }
-                if (!askPermission(s, turn, title, kind, null, () -> s.allowedActions.add(key))) {
+                if (!askPermission(s, turn, title, kind, null, command, () -> s.allowedActions.add(key))) {
                     throw new Tool.Failure(
                             "The user declined: " + title + ". Do not try it again; ask what they" + " want instead.");
                 }
@@ -1138,7 +1144,8 @@ public final class EditoraAgent {
                                 + " can switch to Edit mode.");
                     case ASK -> {
                         if (!s.changesAllowed
-                                && !askPermission(s, turn, title, "edit", change, () -> s.changesAllowed = true)) {
+                                && !askPermission(
+                                        s, turn, title, "edit", change, null, () -> s.changesAllowed = true)) {
                             throw new Tool.Failure("The user declined: " + title
                                     + ". Do not try it again; ask what they want instead.");
                         }
@@ -1151,16 +1158,25 @@ public final class EditoraAgent {
 
     /**
      * Asks the user (an ACP permission request) whether {@code title} may go ahead; {@code always} runs when they
-     * allow it for the chat. True when allowed.
+     * allow it for the chat. {@code command}, a shell command, is named in the request. True when allowed.
      */
     private boolean askPermission(
-            Session s, ModelClient.Turn turn, String title, String kind, Tool.@Nullable Change change, Runnable always)
+            Session s,
+            ModelClient.Turn turn,
+            String title,
+            String kind,
+            Tool.@Nullable Change change,
+            @Nullable String command,
+            Runnable always)
             throws Tool.Failure {
         ObjectNode params = m.createObjectNode().put("sessionId", s.id);
         ObjectNode call = params.putObject("toolCall")
                 .put("toolCallId", "ask-" + nextRequestId.get())
                 .put("title", title)
                 .put("kind", kind);
+        if (command != null) {
+            call.putObject("rawInput").put("command", command); // the card offers a rule for it
+        }
         if (change != null) {
             call.putArray("locations").addObject().put("path", change.file().toString());
             diffBlock(call.putArray("content"), change);

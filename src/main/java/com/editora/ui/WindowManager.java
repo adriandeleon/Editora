@@ -2002,6 +2002,10 @@ public class WindowManager {
         controller.disposePlugins(); // stop() the window's plugins
         windows.remove(holder);
         transientWindows.remove(holder.key);
+        AdeWindows ade = adeWindows;
+        if (ade != null) {
+            ade.ideWindowClosed(controller.agentCoordinator); // the ADE keeps no closed window reachable (L13)
+        }
         if (windows.isEmpty() && !adeOpen()) {
             pluginManager.closeAll(); // last window gone — close every plugin class loader, freeing jar handles (#442)
             // Closed before the rest of the restore set was built: that is a quit, not a request to see the
@@ -2093,6 +2097,52 @@ public class WindowManager {
         } else {
             openOrFocusGlobal();
         }
+    }
+
+    /**
+     * Shows the IDE window on {@code folder} as {@link #showIde} does (opened when none is) and hands it to
+     * {@code then} once it is on screen: an ADE side pane's "open in the IDE" (docs/ade-side-panes.md). Without
+     * Projects, or with no folder, it is the IDE window used last, else the no-project window. {@code then} is not run
+     * when no window could be built. FX thread.
+     */
+    void inIdeOn(@Nullable Path folder, Consumer<MainController> then) {
+        if (folder != null && shared.getSettings().isProjectSupport()) {
+            Path root = folder.toAbsolutePath().normalize();
+            String name = root.getFileName() == null
+                    ? root.toString()
+                    : root.getFileName().toString();
+            Project p = projects().createOrGet(name, root);
+            shared.saveProjectsQueued();
+            openOrFocus(p, holder -> {
+                if (holder != null) {
+                    then.accept(holder.controller());
+                }
+            });
+            return;
+        }
+        Holder last = lastFocused != null ? findHolderOf(lastFocused) : focusedHolder();
+        if (last != null) {
+            focus(last.stage());
+            then.accept(last.controller());
+            return;
+        }
+        openOrFocus(null, holder -> {
+            if (holder != null) {
+                then.accept(holder.controller());
+            }
+        });
+    }
+
+    /** Whether an IDE window is open on {@code folder} as its project. FX thread. */
+    boolean ideWindowOn(Path folder) {
+        Path key = folder.toAbsolutePath().normalize();
+        for (Holder holder : windows) {
+            Path root = holder.controller().windowProjectRoot();
+            if (root != null && PathKeys.samePath(root.toAbsolutePath().normalize(), key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private @Nullable Holder findHolderOf(MainController controller) {
@@ -2194,6 +2244,27 @@ public class WindowManager {
         }
         AdeWindows a = adeWindows;
         return a != null && a.showLiveChat(acpSessionId);
+    }
+
+    /**
+     * The ADE's first-run keymap question answered (smoke F4): {@code id} becomes the keymap of every window, as the
+     * IDE Welcome page's choice does; {@code null} keeps the one there is. Either way it is not asked again. FX
+     * thread.
+     */
+    void chooseKeymapFromAde(@Nullable String id) {
+        Settings settings = shared.getSettings();
+        settings.setKeymapChosen(true);
+        if (id == null) {
+            shared.saveSettings();
+            broadcastSettingsApplied();
+            return;
+        }
+        KeymapManager.whenParsed(
+                () -> { // the keymaps are parsed off the FX thread (PERF-01): the switch waits
+                    KeymapLayers.switchKeymap(settings, id);
+                    shared.saveSettings();
+                    reloadSharedKeymapParsed();
+                });
     }
 
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */

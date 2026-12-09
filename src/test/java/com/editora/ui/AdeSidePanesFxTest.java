@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 import javafx.event.Event;
@@ -17,6 +18,7 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpJson;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AdeWindowState;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.testkit.Await;
@@ -29,8 +31,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -250,6 +255,99 @@ class AdeSidePanesFxTest {
             sessions.show(sessions.catalog().find(first).orElseThrow());
             assertEquals("stale", pane.plan().getFirst().content(), "back on the first chat, its plan as it is now");
         });
+    }
+
+    @Test
+    void theFolderPanesFollowTheChatsFolderAndOpenItsFilesInTheIdeWindowOnIt() throws Exception {
+        AdeSessions sessions = openAde();
+        Path hello = Files.writeString(project.resolve("Hello.txt"), "hi\n");
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeFiles"));
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        assertEquals(folder, FxTestSupport.callOnFx(() -> sessions.sidePanes().folder()), "the chat's folder");
+        AdeFilesPane pane =
+                FxTestSupport.callOnFx(() -> (AdeFilesPane) sessions.sidePanes().pane("files"));
+        assertNotNull(pane);
+        Await.until(
+                () -> onFx(() -> pane.tree().getRoot() != null
+                        && pane.tree().getRoot().getChildren().stream().anyMatch(c -> hello.equals(c.getValue()))),
+                "the Files pane lists the chat's folder");
+        FxTestSupport.runOnFx(() -> {
+            AdeController ade = ade();
+            Region paneView = sessions.sidePanes().view();
+            for (int i = 0; i < 3 && !inside(paneView, focusOwner()); i++) {
+                ade.registry().run(AdeController.NEXT_REGION);
+            }
+            assertTrue(
+                    inside(paneView, focusOwner()),
+                    "the region cycle still reaches the side pane, not " + focusOwner());
+            assertEquals(tr("ade.pane.files"), paneView.getAccessibleText());
+            for (var c : pane.tree().getRoot().getChildren()) {
+                if (hello.equals(c.getValue())) {
+                    pane.tree().getSelectionModel().select(c);
+                }
+            }
+            ade.registry().run(AdePanes.OPEN_SELECTED);
+        });
+        Await.until(
+                () -> onFx(() -> fx.windowManager.liveControllers().stream().anyMatch(c -> {
+                    Path root = c.windowProjectRoot();
+                    var buffer = c.activeBuffer();
+                    return root != null
+                            && root.toAbsolutePath().normalize().equals(folder)
+                            && buffer != null
+                            && hello.equals(buffer.getPath());
+                })),
+                "the file opens in the IDE window on the chat's folder");
+        assertTrue(FxTestSupport.callOnFx(() -> fx.windowManager.ideWindowOn(folder)));
+    }
+
+    @Test
+    void theAppsPaneHostStartsATerminalInTheChatsFolderAndShowsTheIdesToolWindows() throws Exception {
+        AdeSessions sessions = openAde();
+        startChat(sessions, "look");
+        Path folder = project.toAbsolutePath().normalize();
+        AdePaneHost host = FxTestSupport.callOnFx(() -> sessions.sidePanes().host());
+        assertInstanceOf(AdePaneServices.class, host, "the app's host, not the empty one");
+        assertTrue(
+                host.terminalConfig().ideCommands().containsAll(AdePaneServices.ADE_TERMINAL_COMMANDS),
+                "an ADE terminal lets the region cycle out");
+        assertNotNull(host.terminalPalette());
+        assertTrue(host.liveFolders().contains(folder), "the chat's folder is live");
+        assertSame(host.io(), host.io(), "one reader thread");
+        ProjectServicesRegistry.Lease lease = host.lease(folder);
+        assertNotNull(lease);
+        lease.close();
+
+        // The Terminal pane starts a real shell in the chat's folder through the host.
+        FxTestSupport.runOnFx(() -> ade().registry().run("tool.adeTerminal"));
+        AdeTerminalPane terminal = FxTestSupport.callOnFx(
+                () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
+        Await.until(
+                () -> onFx(() -> terminal.shownTerminal() != null
+                        && terminal.shownTerminal().activeView() != null),
+                "a shell starts in the chat's folder");
+        assertEquals(
+                Set.of(folder),
+                FxTestSupport.callOnFx(() -> terminal.terminals().keySet()));
+
+        // Each Open in IDE target opens its tool window in the IDE window on the folder.
+        assertFalse(FxTestSupport.callOnFx(() -> host.ideWindowOn(folder)));
+        for (String tool :
+                List.of(AdePaneHost.TERMINAL, AdePaneHost.TEST_RESULTS, AdePaneHost.PROBLEMS, AdePaneHost.PROJECT)) {
+            FxTestSupport.runOnFx(() -> host.showInIde(folder, tool));
+            Await.until(
+                    () -> onFx(() -> fx.windowManager.liveControllers().stream().anyMatch(c -> {
+                        ToolWindow tw = switch (tool) {
+                            case AdePaneHost.TERMINAL -> c.terminalToolWindow;
+                            case AdePaneHost.TEST_RESULTS -> c.testResultsToolWindow;
+                            case AdePaneHost.PROBLEMS -> c.problemsToolWindow;
+                            default -> c.projectToolWindow;
+                        };
+                        return host.ideWindowOn(folder) && tw != null && c.toolWindows.isOpen(tw);
+                    })),
+                    tool + " opens in the IDE window on the folder");
+        }
     }
 
     /** Starts a chat in the project through the New session command; returns its record id. */

@@ -36,6 +36,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import com.editora.process.PacedDrain;
 import com.editora.project.AgentFileWrites;
 import com.editora.project.ProjectFileWriter;
@@ -122,6 +123,12 @@ final class AgentSession implements AcpClient.Host {
     /** What this chat has shown; every view of it draws from this. */
     private final TranscriptModel transcript = new TranscriptModel();
 
+    /** The answers to permission requests kept for this agent session ("Allow for this session"). FX thread. */
+    private final AgentPermissionGrants grants = new AgentPermissionGrants();
+
+    /** What this chat's agent changed, turn by turn; null only for a panel's chat in a host with none. */
+    private final @Nullable AgentChangeSets changes;
+
     private volatile @Nullable AcpClient client;
     private volatile @Nullable String sessionId;
     private volatile List<AcpJson.ModelInfo> models = List.of();
@@ -150,13 +157,31 @@ final class AgentSession implements AcpClient.Host {
     /** Whether a reopened chat's transcript is being replayed: its prompts are shown then. FX thread. */
     private boolean replaying;
 
+    /**
+     * A chat with change sets of its own: what its agent changed, turn by turn, its Keep/Undo state and its turn
+     * summaries are this chat's alone (docs/subsystems/ai.md, "Change sets per chat").
+     */
     AgentSession(Place place, AtomicFileWrite.FileOperations documentFiles) {
+        this(place, documentFiles, new AgentChangeSets(System::currentTimeMillis));
+    }
+
+    /**
+     * A chat recording its turns in {@code changes}: the IDE window's AI Agent panel passes the window's change sets,
+     * which its MCP edits, terminal turns and gutter review share; null for a panel whose host keeps none (a test's).
+     */
+    AgentSession(Place place, AtomicFileWrite.FileOperations documentFiles, @Nullable AgentChangeSets changes) {
         this.place = place;
         this.host = place.host();
         this.ops = place.ops();
+        this.changes = changes;
         this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
-        this.closedFiles = new ProjectFileWriter(
-                served,
+        this.closedFiles = writer(served);
+    }
+
+    /** A writer of files no buffer holds that judges staleness by {@code seen}: the agent's, or a put-back's own. */
+    private ProjectFileWriter writer(ServedText seen) {
+        return new ProjectFileWriter(
+                seen,
                 this::recordBeforeWrite,
                 file -> {
                     DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
@@ -223,6 +248,12 @@ final class AgentSession implements AcpClient.Host {
         return modes;
     }
 
+    /** The mode the session is in, or null when the agent named none. */
+    @Nullable
+    String modeId() {
+        return currentModeId;
+    }
+
     /** The slash commands the agent offers. FX thread. */
     List<AcpJson.AvailableCommand> agentCommands() {
         return agentCommands;
@@ -256,10 +287,12 @@ final class AgentSession implements AcpClient.Host {
     /** Shows a turn running or ended, and tells the place. FX thread. */
     void busy(boolean busy) {
         place.show(this, false);
-        if (!busy) {
-            transcript.cancelPermissions(); // nothing waits for an answer once the turn is over
-        }
         transcript.add(new TranscriptEvent.Busy(busy));
+        if (!busy) {
+            // Nothing waits for an answer once the turn is over. After Busy(false): an answer's callback reads the
+            // transcript busy to report "working", which a turn that ended is not (ADE review 2026-12, L11).
+            transcript.cancelPermissions();
+        }
         place.busyChanged(this);
     }
 
@@ -272,6 +305,68 @@ final class AgentSession implements AcpClient.Host {
     }
 
     // --- turns --------------------------------------------------------------------------------------
+
+    /** What this chat's agent changed, turn by turn, and what of it you kept; null only in a host with none. */
+    @Nullable
+    AgentChangeSets changes() {
+        return changes;
+    }
+
+    /** A turn begins (a prompt is about to be sent): the agent's writes from now on are this turn's. FX thread. */
+    void beginTurn() {
+        AgentChangeSets c = changes;
+        if (c != null) {
+            c.beginTurn(agent().displayName());
+        }
+    }
+
+    /**
+     * The turn ended: when its agent changed files, the transcript gets the turn's summary (Keep, Review, Undo, Save)
+     * and the turn is returned; null when it changed none. FX thread.
+     */
+    AgentChangeSets.@Nullable Turn endTurn() {
+        AgentChangeSets c = changes;
+        if (c == null) {
+            return null;
+        }
+        AgentChangeSets.Turn changed = c.endTurn();
+        if (changed != null) {
+            showTurnSummary(c, changed);
+        }
+        return changed;
+    }
+
+    /**
+     * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
+     * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
+     */
+    private void showTurnSummary(AgentChangeSets changes, AgentChangeSets.Turn turn) {
+        Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
+        long summary = transcript.turnSummary(
+                turn.fileCount(),
+                new TranscriptEvent.TurnActions(
+                        AgentCoordinator.turnAction(changes, turn, ops::keepTurn, gone),
+                        AgentCoordinator.turnAction(changes, turn, ops::reviewTurn, gone),
+                        AgentCoordinator.turnAction(changes, turn, ops::revertTurn, gone),
+                        AgentCoordinator.turnAction(changes, turn, ops::saveTurn, gone)));
+        Map<Path, String> open = new java.util.HashMap<>();
+        for (Path file : turn.before().keySet()) {
+            EditorBuffer b = openBuffer(file);
+            if (b != null) {
+                open.put(file, b.getContent());
+            }
+        }
+        OffFx.then(AgentCoordinator.SUMMARY_SITE, () -> AgentCoordinator.fileChanges(turn.before(), open), answer -> {
+            List<AgentTurnSummary.FileChange> files = answer.value();
+            if (files != null) {
+                transcript.turnFiles(
+                        summary,
+                        files.stream()
+                                .map(f -> new TranscriptEvent.FileChange(f.file(), f.created(), f.added(), f.removed()))
+                                .toList());
+            }
+        });
+    }
 
     /**
      * Sends {@code composed} (the prompt as the agent gets it; the caller showed what the user typed): starts the agent
@@ -343,6 +438,11 @@ final class AgentSession implements AcpClient.Host {
 
     /** Switches the running session's mode. */
     void setMode(AcpJson.ModeInfo mode) {
+        setMode(mode, () -> {});
+    }
+
+    /** Switches the running session's mode, then runs {@code then} on the FX thread once the agent took it. */
+    void setMode(AcpJson.ModeInfo mode, Runnable then) {
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
@@ -353,6 +453,7 @@ final class AgentSession implements AcpClient.Host {
                     if (err == null) {
                         currentModeId = mode.id();
                         transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
+                        then.run();
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",
@@ -363,9 +464,10 @@ final class AgentSession implements AcpClient.Host {
 
     /**
      * Reopens chat {@code entry} in a fresh agent: ends the live session, spawns the entry's agent and drives
-     * {@code session/resume}. An agent that replays the chat as updates (the Editora Agent does) refills the
-     * transcript, prompts included. {@code done} runs on the FX thread after the replayed updates, with the failure or
-     * null; it does not run for a resume given up for a later choice. FX thread.
+     * {@code session/load} or {@code session/resume} ({@link com.editora.agent.AcpClient#resumeSession}). An agent
+     * that replays the chat as updates (a load does; the Editora Agent and the Claude CLI wrapper do either way)
+     * refills the transcript, prompts included. {@code done} runs on the FX thread after the replayed updates, with
+     * the failure or null; it does not run for a resume given up for a later choice. FX thread.
      */
     void resume(AgentSessionHistory.Entry entry, Consumer<@Nullable Throwable> done) {
         // A chat with no folder is stored with a blank one (a private folder is not kept). Path.of("") would be the
@@ -607,7 +709,7 @@ final class AgentSession implements AcpClient.Host {
                 previous = plan.existing() != null ? plan.previousText() : null;
                 recordBeforeWrite(file, previous);
             }
-            AgentChangeSets changes = ops.agentChanges();
+            AgentChangeSets changes = this.changes;
             if (changes != null) {
                 changes.beforeAgentWrite(file, previous, false);
             }
@@ -818,6 +920,7 @@ final class AgentSession implements AcpClient.Host {
             sessionId = null;
             sessionFolder = null;
             sessionProject = null;
+            grants.clear(); // "Allow for this session" ends with the session
             // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
             // 2026-11-29, finding 30).
             served.clear();
@@ -848,6 +951,67 @@ final class AgentSession implements AcpClient.Host {
     EditorBuffer openBuffer(Path file) {
         EditorBuffer here = ops.bufferForPath(file.toString());
         return here != null ? here : ops.bufferInAnotherWindow(file);
+    }
+
+    /**
+     * The text of {@code file} as the agent would read it now: its open buffer's (in any window), else the disk's,
+     * decoded the way the editor opens it; null when it does not exist. Remembers nothing for the agent. Off the FX
+     * thread.
+     */
+    @Nullable
+    String textNow(Path file) throws Exception {
+        String open = fxCall(() -> {
+            EditorBuffer b = openBuffer(file);
+            return b == null || b.encryption().isEncrypted() ? null : b.getContent();
+        });
+        if (open != null) {
+            return open;
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        return AgentFileWrites.decode(Files.readAllBytes(file), ops.editorConfigCharset(file));
+    }
+
+    /**
+     * Puts {@code file} back to {@code text} at your asking (Undo of a hunk or of a turn, docs/ade-worktrees.md): in
+     * its open buffer as one undoable edit, else on disk with a Local History copy first, in the file's own encoding
+     * and line endings, and only while it still holds {@code expected} (what you were shown). The agent must read the
+     * file again before it writes it. Completes on the FX thread with null when done, else the reason it was not.
+     * FX thread.
+     */
+    CompletableFuture<@Nullable String> putBack(Path file, String expected, String text) {
+        CompletableFuture<@Nullable String> done = new CompletableFuture<>();
+        String key = PathKeys.key(file);
+        served.forget(key); // what the agent read is no longer what is there
+        EditorBuffer open = openBuffer(file);
+        if (open != null) {
+            if (!LineEndings.toLf(open.getContent()).equals(LineEndings.toLf(expected))) {
+                done.complete(tr("ade.diff.changedSince", String.valueOf(file.getFileName())));
+            } else if (!DiffCoordinator.restore(open, text)) {
+                done.complete(tr("ade.diff.notWritable", String.valueOf(file.getFileName())));
+            } else {
+                done.complete(null);
+            }
+            return done;
+        }
+        place.lifecycle().execute(() -> {
+            String failure = null;
+            try {
+                ServedText shown = new ServedText();
+                shown.served(key, expected);
+                writer(shown)
+                        .write(file, key, text, ops.editorConfigCharset(file), ProjectFileWriter.OpenBuffers.REFUSE);
+            } catch (IOException | RuntimeException e) {
+                failure = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            String reason = failure;
+            Platform.runLater(() -> {
+                ops.reloadUnmodified(file);
+                done.complete(reason);
+            });
+        });
+        return done;
     }
 
     @Override
@@ -951,7 +1115,7 @@ final class AgentSession implements AcpClient.Host {
             com.editora.editor.collab.BufferCollab.byAgent(
                     open, agent().displayName(), () -> open.applyPreparedWholeText(prepared, body));
         }
-        AgentChangeSets changes = ops.agentChanges();
+        AgentChangeSets changes = this.changes;
         if (changes != null && open.getPath() != null) {
             changes.beforeAgentWrite(open.getPath(), was, true); // the turn's change set: what it was, once applied
         }
@@ -972,7 +1136,7 @@ final class AgentSession implements AcpClient.Host {
         AgentFileWrites.Plan plan = written.plan();
         // Kept in the turn once written: a refused or failed write changed nothing, and a new file it refused was
         // reported by Revert as created (MCP review 2026-11-29, finding 29).
-        AgentChangeSets changes = ops.agentChanges();
+        AgentChangeSets changes = this.changes;
         if (changes != null) {
             changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
         }
@@ -1023,15 +1187,26 @@ final class AgentSession implements AcpClient.Host {
     /**
      * Asks in the transcript, not in a dialog: the window stays usable while the request waits, and the keys the user
      * is typing go on to where they were typing. The panel opens, without taking the focus, so the request is seen,
-     * and the status line says one waits.
+     * and the status line says one waits. The card offers how long the answer lasts (once, this session, always in
+     * the project); a request a kept answer covers is allowed unasked ({@link AgentPermissionGrants}).
      */
     @Override
     public CompletableFuture<String> requestPermission(AcpJson.PermissionRequest request) {
         CompletableFuture<String> f = new CompletableFuture<>();
         Platform.runLater(() -> {
             drainInbox(); // the request is asked after the text that led up to it
+            Path folder = sessionFolder;
+            Path project = sessionProject;
+            AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(
+                    request, folder == null ? project : folder, project, place.writeProtectedDir());
+            String kept = grants.allowedByRule(asked, host.settings());
+            if (kept != null) {
+                f.complete(kept);
+                return;
+            }
             place.show(this, true); // asked where the chat shows, built if it was not yet, and seen
-            transcript.askPermission(request, answer -> {
+            transcript.askPermission(asked.shown(), chosen -> {
+                String answer = grants.answered(asked, chosen, host.settings(), host::save);
                 f.complete(answer);
                 if (transcript.busy()) {
                     place.activity(this, tr("statusbar.agent.working"), false);
@@ -1077,11 +1252,16 @@ final class AgentSession implements AcpClient.Host {
         agentCommands = List.of();
         place.activity(this, null, false);
         generation.incrementAndGet();
+        // What the old agent wrote and no drain has applied yet goes with it: a drain already scheduled would add the
+        // old reply's tail after a New Session cleared the transcript (ADE review 2026-12, L10). The queued
+        // Runnables stay: each checks the session id, and a start's completion must still run.
+        inbox.removeIf(e -> e instanceof AcpJson.Update);
         AcpClient c = client;
         client = null;
         sessionId = null;
         sessionFolder = null;
         sessionProject = null;
+        grants.clear(); // "Allow for this session" ends with the session
         served.clear(); // the next agent process has read nothing yet
         models = List.of();
         modes = List.of();

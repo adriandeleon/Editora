@@ -40,6 +40,11 @@ final class AgentDiffView {
         return of(diff, onOpen, null, Integer.MAX_VALUE, true);
     }
 
+    /** As {@link #wrapped(DiffPreview, Consumer)}, showing at most {@code maxLines} of its lines. */
+    static Node wrapped(DiffPreview diff, Consumer<AcpJson.Location> onOpen, int maxLines) {
+        return of(diff, onOpen, null, maxLines, true);
+    }
+
     /**
      * As {@link #of(DiffPreview, Consumer)}, showing at most {@code maxLines} of its lines (the rest counted in "N more
      * lines"), and, when {@code onReview} is given, a link that opens the file's change in the diff viewer.

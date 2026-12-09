@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -23,9 +25,11 @@ import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -33,6 +37,7 @@ import javafx.stage.Window;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -139,7 +144,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private final WindowManager windows;
     private final SharedConfig shared;
     private final KeymapManager keymap;
-    private final @Nullable Path project;
+    /** The window's project, as it is now: a refocus on another project moves it (ADE review 2026-12, L7). */
+    private final Supplier<@Nullable Path> project;
+
     private final AdeHistoryRecorder history;
     private final ExecutorService lifecycle = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ade-agent-lifecycle");
@@ -162,6 +169,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private @Nullable AdeTranscript view;
     /** The side panes: the one on screen follows the chat shown. */
     private final AdePanes panes;
+    /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
+    final AdeWorktreeFlow worktrees;
+
+    private final AdePaneServices paneServices;
 
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
     private AdeController.Echo echo = new AdeController.Echo() {
@@ -173,12 +184,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     };
     private @Nullable Window window;
     private boolean disposed;
+    /** The window's commands, for Open plan; set as the window registers them. */
+    private @Nullable CommandRegistry registry;
 
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
 
-    AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, @Nullable Path project) {
+    AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windows = windows;
         this.shared = shared;
         this.keymap = keymap;
@@ -186,7 +199,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.composer = new AdeComposer(this::send, this::stop);
-        this.panes = new AdePanes(keymap);
+        this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
+        this.panes = new AdePanes(keymap, paneServices, diffHost());
+        panes.setPlanComments(this::commentOnPlan);
+        this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         center.getStyleClass().add("ade-center");
         center.setAccessibleRole(AccessibleRole.PARENT);
         center.setAccessibleText(tr("ade.transcript.title"));
@@ -253,12 +269,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public void register(CommandRegistry registry, AdeController.Echo echoArea) {
         this.echo = echoArea;
+        this.registry = registry;
         registry.register(Command.of(NEW_SESSION, this::newSession));
         registry.register(Command.of(FOCUS_CHAT, this::focusChat));
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
+        registry.register(Command.of(AdePanes.TERMINAL_OUT, this::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
@@ -337,6 +355,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             shown.detach();
         }
         panes.dispose();
+        paneServices.dispose();
         unfollowBusy();
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
@@ -507,6 +526,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             windows.openInIde(file, loc.line() == null ? 0 : loc.line());
         });
         transcript.setOnOpenLink(windows::openUrlFromAde);
+        transcript.setPlanHost(new ChatPlanHost(chat));
         transcript.attach();
         VBox.setVgrow(transcript, Priority.ALWAYS);
         view = transcript;
@@ -515,11 +535,18 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
         center.setCenter(transcript);
         center.setBottom(composer);
-        panes.follow(chat.transcript());
+        panes.followChat(contextOf(chat, record));
         title.set(titleOf(record));
         if (record.unread()) {
             update(record.id(), r -> r.withUnread(false));
         }
+    }
+
+    /** What the side panes know of {@code chat}: its transcript, the folder it works in, its session, its record. */
+    private static AdePane.Context contextOf(Chat chat, SessionRecord record) {
+        AgentSession session = chat.session != null ? chat.session : chat.ide == null ? null : chat.ide.session();
+        Path folder = chat.place != null ? chat.place.folder() : folderOf(record);
+        return new AdePane.Context(chat.transcript(), folder, session, record);
     }
 
     private void showClosed(SessionRecord record) {
@@ -562,12 +589,52 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
         hint.getStyleClass().add("ade-placeholder");
         VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
+        if (!shared.getSettings().isKeymapChosen()) {
+            box.getChildren().add(keymapCard()); // an ADE-only first launch: the IDE's Welcome page never shows
+        }
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("ade-empty");
         UiZoom.padding(box, 24);
         center.setCenter(box);
         center.setBottom(null);
         title.set("");
+    }
+
+    /**
+     * Which keys the user's fingers know, asked once on a first launch, as the IDE's Welcome page asks: a launch that
+     * starts with the ADE alone never shows that page, and the default keymap is Emacs (smoke F4). A button per
+     * keymap, and a link that keeps the active one. Vim mode is the editor's, so it is offered there only.
+     */
+    private Region keymapCard() {
+        Label heading = new Label(tr("welcome.keymapCard.title"));
+        heading.getStyleClass().add("welcome-keymap-title");
+        Label caption = new Label(tr("ade.keymapCard.caption"));
+        caption.getStyleClass().add("ade-placeholder");
+        caption.setWrapText(true);
+        FlowPane choices = new FlowPane(UiZoom.px(8), UiZoom.px(8));
+        choices.setAlignment(Pos.CENTER);
+        for (String id : KeymapManager.AVAILABLE.keySet()) {
+            Button choice = new Button(KeymapManager.displayName(id));
+            choice.getStyleClass().add("welcome-keymap-choice");
+            choice.setUserData(id);
+            choice.setOnAction(e -> windows.chooseKeymapFromAde(id));
+            choices.getChildren().add(choice);
+        }
+        Hyperlink keep = new Hyperlink(tr("welcome.keymapCard.keep", KeymapManager.displayName(keymap.activeName())));
+        keep.setOnAction(e -> windows.chooseKeymapFromAde(null));
+        VBox card = UiZoom.spacing(new VBox(heading, caption, choices, keep), 8);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().addAll("welcome-keymap-card", "ade-keymap-card");
+        UiZoom.maxWidth(card, 560);
+        card.setMinWidth(0); // the card wraps; it never squeezes the side columns of a narrow window
+        return card;
+    }
+
+    @Override
+    public void settingsApplied() {
+        if (!disposed && shownId == null) {
+            showEmpty(); // the New session chord, and the keymap question once it is answered
+        }
     }
 
     private void detachView() {
@@ -664,6 +731,21 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return chat;
     }
 
+    /** The folders the chats this window holds work in, normalized: a side pane's terminal is kept for them. */
+    private Set<Path> liveFolders() {
+        Set<Path> out = new HashSet<>();
+        for (Chat c : chats.values()) {
+            AdeChatPlace place = c.place;
+            Path f = place != null
+                    ? place.folder()
+                    : record(c.id).map(AdeSessions::folderOf).orElse(null);
+            if (f != null) {
+                out.add(f.toAbsolutePath().normalize());
+            }
+        }
+        return out;
+    }
+
     /** The folder a chat works in: its worktree, else its project; null for a chat with no folder. */
     private static @Nullable Path folderOf(SessionRecord r) {
         String folder =
@@ -691,19 +773,44 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 : AdeNewSessionDialog.ask(
                         window,
                         folders,
-                        AcpAgentRegistry.from(shared.getSettings().getAgentClient()));
+                        AcpAgentRegistry.from(shared.getSettings().getAgentClient()),
+                        folder -> AdeWorktreeChoice.remembered(records, folder));
         request.ifPresent(this::start);
     }
 
-    /** Starts the chat {@code request} asks for: recorded in the catalog, shown, and sent its first prompt if any. */
+    /**
+     * Starts the chat {@code request} asks for: in a worktree of its own when it asks for one (made first; when it
+     * cannot be, nothing starts and the echo area offers to start without one), recorded in the catalog, shown, and
+     * sent its first prompt if any.
+     */
     void start(AdeNewSessionDialog.Request request) {
         Path folder = request.folder();
+        if (request.worktree() && folder != null) {
+            worktrees.create(
+                    folder,
+                    request.prompt(),
+                    request.branchName(),
+                    request.baseBranch(),
+                    made -> startIn(request, made),
+                    () -> startIn(request, null));
+            return;
+        }
+        startIn(request, null);
+    }
+
+    /** {@link #start}, in {@code tree} when it was made for the chat (null: in the request's folder itself). */
+    private void startIn(AdeNewSessionDialog.Request request, AdeWorktrees.@Nullable Made tree) {
+        Path folder = tree != null ? tree.folder() : request.folder();
         String prompt = request.prompt();
-        SessionRecord record = SessionRecord.create(
+        SessionRecord created = SessionRecord.create(
                 request.agent().id(),
-                folder == null ? "" : folder.toString(),
-                prompt.isBlank() ? tr("ade.session.untitled") : AgentCoordinator.sessionLabel(prompt),
+                request.folder() == null ? "" : request.folder().toString(),
+                // Blank, not the current language's "Untitled": shown as untitled in any language, and retitled by
+                // the first prompt whatever the language then (ADE review 2026-12, L4).
+                prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
+        SessionRecord record =
+                tree == null ? created : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base());
         SessionCatalog open = catalog;
         if (open == null) {
             return;
@@ -712,6 +819,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         records = withRecord(records, record);
         selectWhenListed = record.id();
         Chat chat = chat(record.id(), folder, request.agent());
+        if (tree != null && tree.baseChanges() > 0 && chat.session != null) {
+            // Not a failure: the worktree starts from the base's last commit, without the project's uncommitted work.
+            chat.session
+                    .transcript()
+                    .add(new TranscriptEvent.Line(
+                            tr("ade.worktree.baseChanges", tree.baseChanges(), tree.base(), tree.branch())));
+        }
         showChat(chat, record);
         list.setRecords(records);
         list.select(record.id());
@@ -732,8 +846,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The folders the New session dialog offers: the window's project, the IDE's open projects, then known ones. */
     List<Path> suggestedFolders() {
         Set<Path> out = new LinkedHashSet<>();
-        if (project != null) {
-            out.add(project);
+        Path windowProject = project.get();
+        if (windowProject != null) {
+            out.add(windowProject);
         }
         for (MainController mc : windows.liveControllers()) {
             Path root = mc.windowProjectRoot();
@@ -759,14 +874,32 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             composer.setText(text);
             return;
         }
+        if (chat.transcript().busy()) {
+            // A Retry on an old failure, past the composer's busy guard: never a second prompt on one agent session
+            // while a turn runs (ADE review 2026-12, L1).
+            echo.say(tr("ade.session.turnRunning"));
+            return;
+        }
+        sendTo(chat, text);
+    }
+
+    /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
+    private void giveBack(Chat chat, String text) {
+        if (chat.id.equals(shownId)) {
+            composer.setText(text);
+        }
+    }
+
+    /** Sends {@code text} to {@code chat}, shown or not (a plan comment sent as its turn ends). FX thread. */
+    private void sendTo(Chat chat, String text) {
         SessionRecord known = record(chat.id).orElse(null);
         AgentCoordinator ide = chat.ide;
         if (ide != null) {
             if (known == null || !runsInIde(ide, known.acpSessionId())) {
                 // The window no longer runs this chat: the prompt is kept, and the chat shown as it now is (H1).
-                composer.setText(text);
+                giveBack(chat, text);
                 chats.remove(chat.id);
-                if (known != null) {
+                if (known != null && chat.id.equals(shownId)) {
                     show(known);
                 }
                 return;
@@ -776,21 +909,23 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         if (known != null && needsResume(chat, known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
-            composer.setText(text);
-            open(known);
+            giveBack(chat, text);
+            if (chat.id.equals(shownId)) {
+                open(known);
+            }
             return;
         }
         AgentSession session = java.util.Objects.requireNonNull(chat.session);
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
             echo.say(tr("status.agent.disabled"));
-            composer.setText(text);
+            giveBack(chat, text);
             return;
         }
         Path folder = chat.place == null ? null : chat.place.folder();
         if (!session.isLive() && folder != null && !trust(folder)) {
             echo.say(tr("status.agent.untrusted", folder.toString()));
-            composer.setText(text);
+            giveBack(chat, text);
             return;
         }
         TranscriptModel transcript = session.transcript();
@@ -801,13 +936,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         update(chat.id, r -> {
             SessionRecord next = r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis());
-            return r.title().equals(tr("ade.session.untitled")) ? next.withTitle(label) : next;
+            return r.title().isBlank() ? next.withTitle(label) : next;
         });
+        session.beginTurn(); // what the agent writes from here on is this turn's, in this chat's own change sets
         session.busy(true);
         session.send(label, text, List.of())
                 .whenComplete((stopReason, error) -> Platform.runLater(() -> {
                     session.drainInbox(); // what the agent wrote before the turn ended is shown before its end
                     session.busy(false);
+                    session.endTurn(); // the turn's summary, when it changed files
                     boolean givenUp = chats.get(chat.id) != chat
                             || (error != null
                                     && AgentCoordinator.rootCause(error) instanceof AgentCoordinator.Abandoned);
@@ -849,6 +986,116 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         } else if (chat.session != null && chat.session.cancel()) {
             echo.say(tr("ade.session.stopping"));
         }
+    }
+
+    // --- plan actions (docs/ade-transcript.md, "Plan actions") ----------------------------------------------------
+
+    /** What the box's plan actions do to {@code chat}'s agent: the one the ADE runs, or the IDE window's. */
+    private final class ChatPlanHost implements AdeTurnBox.PlanHost {
+        private final Chat chat;
+
+        ChatPlanHost(Chat chat) {
+            this.chat = chat;
+        }
+
+        private AgentSession session() {
+            AgentCoordinator ide = chat.ide;
+            return ide != null ? ide.session() : java.util.Objects.requireNonNull(chat.session);
+        }
+
+        @Override
+        public List<AcpJson.ModeInfo> modes() {
+            return session().modes();
+        }
+
+        @Override
+        public @Nullable String modeId() {
+            return session().modeId();
+        }
+
+        @Override
+        public void switchMode(AcpJson.ModeInfo mode, Runnable then) {
+            session().setMode(mode, then);
+        }
+
+        @Override
+        public void sendAfterTurn(String prompt) {
+            AdeSessions.this.sendAfterTurn(chat, prompt);
+        }
+
+        @Override
+        public void stopTurn() {
+            AgentCoordinator ide = chat.ide;
+            if (ide != null) {
+                ide.stopTurn();
+            } else {
+                session().cancel();
+            }
+        }
+
+        @Override
+        public void openPlan() {
+            showPlanPane();
+        }
+    }
+
+    /**
+     * Sends {@code prompt} to {@code chat} now, or once the turn it runs ends: a comment on a plan written while the
+     * agent still works waits for the turn rather than being refused. FX thread.
+     */
+    void sendAfterTurn(Chat chat, String prompt) {
+        TranscriptModel model = chat.transcript();
+        if (!model.busy()) {
+            sendTo(chat, prompt);
+            return;
+        }
+        // The replay as it attaches says the turn runs (the latest Busy only), so the first Busy(false) is its end.
+        TranscriptView once = new TranscriptView() {
+            @Override
+            public void apply(TranscriptEvent event) {
+                if (!(event instanceof TranscriptEvent.Busy busy) || busy.busy()) {
+                    return;
+                }
+                model.detach(this);
+                // After the turn's own end is handled (the status, the composer), not inside the model's broadcast.
+                Platform.runLater(() -> {
+                    if (!disposed && chats.get(chat.id) == chat) {
+                        sendAfterTurn(chat, prompt); // a turn started meanwhile: it waits for that one too
+                    }
+                });
+            }
+        };
+        model.attach(once);
+        echo.say(tr("ade.plan.sendsAfterTurn"));
+    }
+
+    /** A comment written on the Plan pane: sent to the chat shown, as its turn ends if one runs. */
+    private void commentOnPlan(String prompt) {
+        String id = shownId;
+        Chat chat = id == null ? null : chats.get(id);
+        if (chat == null) {
+            echo.say(tr("ade.session.noneOpen"));
+            return;
+        }
+        sendAfterTurn(chat, prompt);
+    }
+
+    /** Open plan: the Plan pane shows, and takes the focus. */
+    private void showPlanPane() {
+        if ("plan".equals(panes.shown())) {
+            panes.focus();
+            return;
+        }
+        CommandRegistry commands = registry;
+        if (commands != null) {
+            commands.run(AdeController.paneCommand("plan"));
+        }
+    }
+
+    @Override
+    public @Nullable Region endBox() {
+        AdeTranscript shown = view;
+        return shown == null ? null : shown.turnBox();
     }
 
     private void focusChat() {
@@ -908,6 +1155,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (open == null) {
             return;
         }
+        if (archived && refusedForIde(record)) {
+            return;
+        }
         if (archived) {
             Chat chat = chats.remove(record.id());
             if (chat != null && chat.session != null) {
@@ -916,13 +1166,18 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (record.id().equals(shownId)) {
                 showEmpty();
             }
+            panes.chatsChanged();
         }
         shared.sessionCatalog(c -> c.archive(record.id(), archived));
         if (archived) {
-            echo.sayWithAction(
-                    tr("ade.session.archived", titleOf(record)),
-                    tr("ade.undo"),
-                    () -> shared.sessionCatalog(c -> c.archive(record.id(), false)));
+            Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
+            echo.sayWithAction(tr("ade.session.archived", titleOf(record)), tr("ade.undo"), undo);
+            worktrees.offerRemoval(
+                    record,
+                    changed -> update(
+                            record.id(),
+                            r -> r.withWorktree(changed.worktreeFolder(), changed.branch(), changed.baseBranch())),
+                    kept -> echo.sayWithAction(kept, tr("ade.undo"), undo)); // the archive's Undo stays offered
         } else {
             echo.say(tr("ade.session.unarchived", titleOf(record)));
         }
@@ -931,7 +1186,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Deletes a chat for good, after asking; a live one's agent ends first. */
     void delete(SessionRecord record) {
         SessionCatalog open = catalog;
-        if (open == null) {
+        if (open == null || refusedForIde(record)) {
             return;
         }
         if (!Confirm.ask(
@@ -948,7 +1203,51 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (record.id().equals(shownId)) {
             showEmpty();
         }
+        panes.chatsChanged();
         shared.sessionCatalog(c -> c.delete(record.id()));
+        // The chat is gone: only its worktree is left to decide.
+        worktrees.offerRemoval(record, changed -> {}, kept -> echo.say(kept));
+    }
+
+    /**
+     * Whether {@code record} is refused an archive or a delete here because an IDE window's AI Agent panel runs it:
+     * the ADE does not own that agent, so the chat would run on with no record (ADE review 2026-12, L3). Says so.
+     */
+    private boolean refusedForIde(SessionRecord record) {
+        Chat chat = current(record);
+        if (chat == null || chat.ide == null) {
+            return false;
+        }
+        echo.say(tr("ade.session.runsInIde", titleOf(record)));
+        return true;
+    }
+
+    /**
+     * An IDE window closed: the chats shown from its AI Agent panel are let go now, not at the next show, so the
+     * ADE keeps no closed window reachable (ADE review 2026-12, L13). The chat shown is shown again as it now is.
+     * FX thread.
+     */
+    void ideWindowClosed(AgentCoordinator ide) {
+        if (disposed) {
+            return;
+        }
+        boolean shownGone = false;
+        for (var it = chats.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Chat> e = it.next();
+            if (e.getValue().ide == ide) {
+                it.remove();
+                shownGone |= e.getKey().equals(shownId);
+            }
+        }
+        String shown = shownId;
+        if (shownGone && shown != null) {
+            Optional<SessionRecord> r = record(shown);
+            if (r.isPresent()) {
+                show(r.get());
+            } else {
+                showEmpty();
+            }
+        }
     }
 
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
@@ -962,6 +1261,49 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             home.close();
             lease.close();
         });
+    }
+
+    @Override
+    public void reviewChanges(AgentSession session, AgentChangeSets.@Nullable Turn turn) {
+        Chat chat = chatOf(session);
+        if (chat != null && chat.id.equals(shownId)) {
+            panes.review(turn == null ? null : turn.number());
+        }
+    }
+
+    @Override
+    public java.util.concurrent.CompletableFuture<Boolean> saveInIde(EditorBuffer buffer) {
+        MainController owner = windows.ownerOf(buffer);
+        return owner == null
+                ? java.util.concurrent.CompletableFuture.completedFuture(false)
+                : owner.fileWorkflows.saveReportingOutcome(buffer);
+    }
+
+    /** What the Diff pane needs from the window: the IDE, a folder's git, the echo area. */
+    private AdeDiffPane.Host diffHost() {
+        return new AdeDiffPane.Host() {
+            @Override
+            public void openInIde(Path file, int line) {
+                windows.openInIde(file, line);
+            }
+
+            @Override
+            public void changes(
+                    Path folder, String base, java.util.function.Consumer<com.editora.git.GitChanges.Result> done) {
+                ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, "ade:diff");
+                lease.services()
+                        .git()
+                        .workingChanges(folder, new com.editora.git.GitService.ChangesBase(base, true), result -> {
+                            lease.close();
+                            done.accept(result);
+                        });
+            }
+
+            @Override
+            public AdeController.Echo echo() {
+                return echo;
+            }
+        };
     }
 
     @Override

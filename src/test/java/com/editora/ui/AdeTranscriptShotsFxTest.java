@@ -18,9 +18,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * Behind {@code -Deditora.test.shots=<dir>}: the ADE transcript in Editora Light and Dark, mid-turn (the task list
- * pinned, tool rows, a permission card, working) and at the end of the turn (the turn summary), as 2x PNGs for
- * {@code docs/ade-transcript.md}.
+ * Behind {@code -Deditora.test.shots=<dir>}: the ADE transcript in Editora Light and Dark, mid-turn (the live plan
+ * in the end-of-transcript box, tool rows, a permission card, working), at the end of the turn (the recap), and with
+ * a plan waiting for approval (the plan actions), as 2x PNGs for {@code docs/ade-transcript.md}.
  */
 @Tag("fx")
 @ExtendWith(OffFxInPlace.class)
@@ -49,6 +49,15 @@ class AdeTranscriptShotsFxTest {
                     FxTestSupport.writeShot(stage.getScene(), out.resolve("ade-transcript-done-" + suffix + ".png"));
                 } finally {
                     FxTestSupport.runOnFx(stage::close);
+                }
+                TranscriptModel planning = new TranscriptModel();
+                FxTestSupport.runOnFx(() -> planning(planning));
+                Stage planStage = FxTestSupport.callOnFx(() -> window(planning));
+                try {
+                    FxTestSupport.writeShot(
+                            planStage.getScene(), out.resolve("ade-transcript-plan-" + suffix + ".png"));
+                } finally {
+                    FxTestSupport.runOnFx(planStage::close);
                 }
             }
         } finally {
@@ -129,6 +138,24 @@ class AdeTranscriptShotsFxTest {
                                 new AcpJson.PermissionOption("reject", "Deny", "reject_once")),
                         null),
                 answer -> {});
+    }
+
+    /** A turn in plan mode whose plan waits: Claude Code's ExitPlanMode request, with the plan as its text. */
+    private static void planning(TranscriptModel model) {
+        model.add(new TranscriptEvent.Busy(true));
+        model.add(new TranscriptEvent.UserPrompt(
+                "Plan how to make the FindBar test stable on CI. Do not change anything yet.", null, false));
+        model.add(new TranscriptEvent.ToolCall(call("p1", "Read FindBarFxTest.java", "read", "completed")));
+        model.add(new TranscriptEvent.ToolCall(call("p2", "Read FindBar.java", "read", "completed")));
+        model.add(new TranscriptEvent.Plan(List.of(
+                new AcpJson.PlanEntry("Wait for the highlight pass in FindBarFxTest", "pending"),
+                new AcpJson.PlanEntry("Add highlightsSettled() to FindBar", "pending"),
+                new AcpJson.PlanEntry("Run the test ten times", "pending"))));
+        model.add(new TranscriptEvent.AgentText(
+                "The test asserts one pulse too early. Here is the plan; nothing changes until you approve it."));
+        String plan = "1. Wait for the highlight pass in FindBarFxTest\n2. Add highlightsSettled() to FindBar\n"
+                + "3. Run the test ten times";
+        model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, plan), answer -> {});
     }
 
     /** The same turn answered and finished: the edit done, the tests run, the summary. */
