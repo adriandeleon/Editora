@@ -472,6 +472,14 @@ public interface McpBridge {
         return out;
     }
 
+    /**
+     * Whether an IDE window answers this bridge: false for a folder no window has open (ADE M2), where the tools that
+     * need a window's tabs, caret, commands, proposals or debugger are hidden from agents. Default: true.
+     */
+    default boolean hasWindow() {
+        return true;
+    }
+
     /** All open buffers, with which one is active. */
     List<OpenFile> listOpenFiles();
 

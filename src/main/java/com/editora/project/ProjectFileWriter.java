@@ -58,6 +58,12 @@ public final class ProjectFileWriter {
 
         /** Reloads the clean buffer of {@code file} from the disk, in every window that has one. FX thread. */
         default void reloadClean(Path file) {}
+
+        /**
+         * {@code file} now holds {@code text} (as the agent was shown it): a windowless language server that has the
+         * document open hears the change. FX thread, after every write.
+         */
+        default void written(Path file, String text) {}
     }
 
     /** Keeps the text a write replaces in Local History, durably, or throws: then nothing is written. */
@@ -169,9 +175,14 @@ public final class ProjectFileWriter {
                     + " was being applied. Read it again and retry.");
         }
         served.served(key, plan.replacementText());
-        if (seen[0] == Held.CLEAN) {
-            fx.execute(() -> buffers.reloadClean(file)); // the tab shows what is now on disk
-        }
+        boolean reload = seen[0] == Held.CLEAN;
+        String text = plan.replacementText();
+        fx.execute(() -> {
+            if (reload) {
+                buffers.reloadClean(file); // the tab shows what is now on disk
+            }
+            buffers.written(file, text);
+        });
         return new Written(plan);
     }
 

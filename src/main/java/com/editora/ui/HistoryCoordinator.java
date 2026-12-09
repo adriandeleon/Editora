@@ -560,7 +560,7 @@ final class HistoryCoordinator {
         return effective != null ? effective : configured; // null only for a null configured policy
     }
 
-    private static HistoryRetention.RetentionPolicy policyOf(int maxPerFile, int maxAgeDays, int maxTotalMb) {
+    static HistoryRetention.RetentionPolicy policyOf(int maxPerFile, int maxAgeDays, int maxTotalMb) {
         long maxAgeMillis = maxAgeDays > 0 ? maxAgeDays * 86_400_000L : 0;
         return new HistoryRetention.RetentionPolicy(
                 maxPerFile, maxAgeMillis, (long) Math.max(0, maxTotalMb) * 1024L * 1024L);
