@@ -447,6 +447,17 @@ session start uses (so no session can start on a half-deleted cache), skips it w
 another process holds the Eclipse lock, deletes the rest with their failure markers, and reports the count and
 bytes freed. It works with LSP off, and leaves remote hosts' `jdtls-workspaces` alone.
 
+Every local jdtls also gets jdtls's shared library index, `-Djdt.core.sharedIndexLocation=<config>/jdtls-shared-index`
+(`JdtlsWorkspaces.sharedIndexFolder`, the sibling of the workspace base, so a test config dir keeps its own).
+`JavaServerEnvironment.withSharedIndex` adds it as `--jvm-arg=` on the jdtls launcher or as `-D` on a `java`
+command. It leaves a wrapper script alone, and a command or `JDK_JAVA_OPTIONS` that already sets it. A remote,
+container or WSL jdtls never gets it. Library indexes (the JDK's alone is 41 MB) then live once, not in every
+workspace: a new worktree's `-data` is 18 MB instead of 153 MB. Concurrent fills were measured safe
+(docs/ade-lsp-memory-2026-12.md). The clear-caches command deletes the shared folder only after a sweep that kept
+nothing, with no claim of this process and no workspace directory left, all under the lock
+`claimUsableJdtlsWorkspaceName` takes, so no start can begin filling it mid-delete. Otherwise it counts it as kept.
+Settings export skips it like `jdtls-workspaces/`.
+
 ### Heavy-server slots (ADE)
 
 Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 2.0 GB indexing, ~150

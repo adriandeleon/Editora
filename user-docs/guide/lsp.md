@@ -464,6 +464,12 @@ index that no running server is using and reports the space it freed; the ones
 in use are kept and counted. jdtls rebuilds a project's index the next time the
 project opens. It works with LSP turned off too.
 
+The indexes of the JDK and of your libraries are kept once for all projects, in
+`jdtls-shared-index` next to `jdtls-workspaces`, so each further project or
+worktree adds only its own sources. The command clears that folder too, but only
+when no Java server is running, in this window or any other Editora; otherwise
+it keeps it and counts it with the ones in use.
+
 A Java file without a `.java` name (an extension-less `java --source 25`
 shebang script, or a file set to Java in the status bar) is shown to jdtls as a
 temporary `.java` copy, since jdtls works only on files named `.java`. It gets
