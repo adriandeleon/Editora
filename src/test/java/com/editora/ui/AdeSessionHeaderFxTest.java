@@ -553,6 +553,37 @@ class AdeSessionHeaderFxTest {
                 tr("status.commandUnavailable", tr("command.ade.session.merge"), tr("ade.back.noWorktree")), echo());
     }
 
+    /**
+     * ACC-01: every control of the header has a name, for a project-folder chat, a worktree chat (with its Branch
+     * menu's rows) and a worktree whose branch is not known; the window's sweep opens no chat, so never meets it.
+     */
+    @Test
+    void everyControlOfTheHeaderHasAName() throws Exception {
+        AdeSessions sessions = openAde();
+        AccessibleNames names = new AccessibleNames();
+        start(sessions, "", false, "");
+        Await.until(() -> onFx(() -> !sessions.header().branchLink().getText().isEmpty()), "the project's branch read");
+        FxTestSupport.runOnFx(() -> {
+            names.scene(sessions.header().getScene(), "the header of a project-folder chat");
+            sessions.header().menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            names.rows(sessions.header().menu().getItems(), "the Branch menu of a project-folder chat");
+        });
+        SessionRecord tree = start(sessions, "named", true, "");
+        FxTestSupport.runOnFx(() -> {
+            names.scene(sessions.header().getScene(), "the header of a worktree chat");
+            sessions.header().menu().getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            names.rows(sessions.header().menu().getItems(), "the Branch menu of a worktree chat");
+            // A worktree whose branch the record does not know: no empty link to tab to.
+            sessions.header()
+                    .show(
+                            tree.withWorktree(tree.worktreeFolder(), null, tree.baseBranch()),
+                            Path.of(java.util.Objects.requireNonNull(tree.worktreeFolder())));
+            names.scene(sessions.header().getScene(), "the header of a worktree with no branch");
+        });
+        assertTrue(names.controls > 5, "the walk found the header's controls: " + names.controls);
+        assertEquals(java.util.Map.of(), names.unnamed(), "every header control has an accessible name (ACC-01)");
+    }
+
     @Test
     void eachCommandSaysWhyWhenItDoesNotApply() throws Exception {
         AdeSessions sessions = openAde();

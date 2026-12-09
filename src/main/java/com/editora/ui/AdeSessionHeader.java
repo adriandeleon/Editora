@@ -188,7 +188,7 @@ final class AdeSessionHeader extends HBox {
             branch.setText(""); // read off the FX thread below
         }
         ControlNames.tip(branch, tr(tree ? "ade.header.branch.tip" : "ade.header.projectBranch.tip"));
-        wantBranch = !branch.getText().isEmpty() || tree;
+        wantBranch = !branch.getText().isEmpty(); // a worktree whose branch is not known shows no empty link (ACC-01)
         SessionRecord.WayBack way = tree ? shown.wayBack() : null;
         merged.setText(
                 way == null ? "" : tr("ade.header.merged." + way.name().toLowerCase(java.util.Locale.ROOT), baseName));
