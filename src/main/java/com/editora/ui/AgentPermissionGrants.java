@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
@@ -60,14 +63,52 @@ final class AgentPermissionGrants {
             @Nullable Path protectedDir) {
         PermissionScopes.Rule rule = PermissionScopes.ruleFor(request, folder, protectedDir);
         // "Always" is kept for the project, and a change it covers must land inside the project itself (a chat's
-        // folder may be a worktree beside it).
+        // folder may be a worktree beside it). A chat whose agent works in another project altogether (one resumed
+        // from "All chats") neither uses this project's rules nor adds to them (ADE review round 2, P6).
         boolean always = rule != null
                 && rule.mayBeAlways()
                 && projectRoot != null
+                && (folder == null || belongsTo(folder, projectRoot))
                 && (rule.kind() != PermissionScopes.Kind.EDIT
                         || PermissionScopes.editsStayInside(request, projectRoot, protectedDir));
         String project = always && projectRoot != null ? PathKeys.key(projectRoot) : null;
         return new Asked(request, PermissionScopes.withScopes(request, rule, always), rule, project);
+    }
+
+    /**
+     * Whether an agent working in {@code folder} works on {@code projectRoot}: the project itself, a folder inside it,
+     * or a Git worktree of its repository (whose {@code .git} file points into the project's {@code .git/worktrees}).
+     * Reads the disk.
+     */
+    static boolean belongsTo(Path folder, Path projectRoot) {
+        Path f = real(folder);
+        Path root = real(projectRoot);
+        if (f.startsWith(root)) {
+            return true;
+        }
+        Path dotGit = f.resolve(".git");
+        if (!Files.isRegularFile(dotGit, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try {
+            String line = Files.readString(dotGit).strip();
+            if (!line.startsWith("gitdir:")) {
+                return false;
+            }
+            Path gitDir = f.resolve(line.substring("gitdir:".length()).strip());
+            return real(gitDir).startsWith(root.resolve(".git").resolve("worktrees"));
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    /** {@code p}'s real path, or its absolute normal form when it cannot be resolved. */
+    private static Path real(Path p) {
+        try {
+            return p.toRealPath();
+        } catch (IOException | RuntimeException e) {
+            return p.toAbsolutePath().normalize();
+        }
     }
 
     /**
