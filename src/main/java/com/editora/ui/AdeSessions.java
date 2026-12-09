@@ -44,6 +44,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -839,6 +840,17 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
+
+    @Override
+    public AdeChatPlace.FolderBridge folderBridge(Path folder, String holder) {
+        // A lease: nothing is built until a tool asks, and the folder's services outlive the chat for a while.
+        ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, holder);
+        WindowlessMcpBridge home = new WindowlessMcpBridge(lease.services(), shared, shared::getSettings);
+        return new AdeChatPlace.FolderBridge(windows.sessionBridge(home), () -> {
+            home.close();
+            lease.close();
+        });
+    }
 
     @Override
     public Settings settings() {

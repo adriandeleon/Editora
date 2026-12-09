@@ -17,6 +17,8 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
+import com.editora.io.AtomicFileWrite;
+import com.editora.mcp.McpBridge;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -481,6 +483,37 @@ class AdeSessionsFxTest {
             ops.setToolWindowAvailable(true);
             ops.refreshProjectTree();
             ops.openBackgroundBuffer(closed);
+        });
+    }
+
+    @Test
+    void aChatsAgentReachesItsFolderThroughTheFoldersServicesAndLetsThemGoWhenItEnds() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            var registry = fx.windowManager.projectServices();
+            int before = registry.leaseCount(project);
+            AdeChatPlace place = new AdeChatPlace(sessions, project);
+            AgentSession chat = place.bind(new AgentSession(place, AtomicFileWrite.systemFileOperations()));
+
+            // ADE M2: the Editora Agent's tools reach the folder through its windowless bridge.
+            McpBridge bridge = place.ops().editorBridge();
+            assertNotNull(bridge, "a chat in a folder has the folder's bridge");
+            assertFalse(bridge.hasWindow(), "so the model is offered no window-only tool");
+            assertEquals(before + 1, registry.leaseCount(project), "the chat holds the folder's services");
+            assertSame(bridge, place.ops().editorBridge(), "one bridge, one lease, for the chat's agent");
+            assertNotNull(registry.live(project));
+
+            chat.dispose(); // Stop, archive, or a new agent: the chat's agent ended
+            assertEquals(before, registry.leaseCount(project), "its lease is gone; the set closes after a while");
+            assertNotNull(place.ops().editorBridge(), "a new agent takes a new lease");
+            assertEquals(before + 1, registry.leaseCount(project));
+            chat.dispose();
+            assertEquals(before, registry.leaseCount(project));
+
+            AdeChatPlace privateFolder = new AdeChatPlace(sessions, null);
+            privateFolder.bind(new AgentSession(privateFolder, AtomicFileWrite.systemFileOperations()));
+            assertNull(privateFolder.ops().editorBridge(), "a chat in a private folder has no folder services");
         });
     }
 

@@ -441,3 +441,124 @@ adl accepted every recommendation below on 2026-12-08.
   between a window's and a headless manager: one process, diagnostics to both, leave, lent + open counts two holders,
   eviction after the last holder; fails before the `shareable` change), `ProjectServicesLspFxTest`,
   `HeadlessLspSetupTest`.
+
+### Step 3: a folder's test runs
+
+- **`project/TestRunTracker`** runs a folder's tests with no window and keeps its last run. `ProjectServices.tests()`
+  builds it on first use (`TestsFactory`); the app's factory gives it a `BuildService`.
+  - **`run(file, line, wholeClass)`** derives the task as `test.runAtCaret`, `test.runClassAtCaret` and `test.run`
+    do, without a caret:
+    - The file is scanned with `JavaTestScanner`, and `JavaTestScanner.targetAt` picks the test at the line.
+    - `TestRunRecognizer.singleTestTask` (or `defaultTestTask` with no file) builds the task.
+    - The tool comes from the folder: Maven, Gradle, Go or Cargo, the first that is on in Settings and has its file.
+  - **Results.** Maven and Gradle read the JUnit XML reports this run wrote; reports that were already there are
+    skipped by mtime. The sweep runs off the FX thread. Go and Cargo results are parsed from the output.
+  - **Refusals:** a run still going, the test runner off, a folder on another machine, no build, no JUnit test at the
+    line, and a line in a Go or Cargo file (those tools run every test).
+- **The report sweep is shared.** `TestRunTracker.reportFiles` is the Tests window's sweep moved here;
+  `TestRunCoordinator.reportFiles` delegates to it.
+- **Not done: the coordinator as a view over the tracker.** The window's `TestRunCoordinator` still keeps its own run.
+  Its run state is mixed with the panel, the debugger attach, Gradle's up-to-date tasks, live polling and pre-seeding.
+  Moving that is a refactor of its own, and nothing in M2 needs it. The windowless run therefore has:
+  - no results while it runs (they arrive at exit);
+  - no pre-seeded list;
+  - no Gradle up-to-date fallback.
+- **Bridge.**
+  - `McpBridge.startTests` and `stopTests` are new. A window refuses them, since it runs tests through its commands.
+  - `WindowlessMcpBridge` answers `startTests`, `testResults` and `lastTestRunStart` from the tracker.
+  - `WindowMcpBridge.summary(TestRun, includePassed)` is the one place a run becomes a `TestSummary`.
+  - `run_tests` calls `startTests` when the bridge has no window, and `stopTests` on timeout or Stop.
+- **Tests:** `TestRunTrackerTest` (6 tests).
+  - Maven at a line: the method filter, and only this run's report.
+  - The whole class, and every test.
+  - A line outside every test.
+  - Go from `-json` output.
+  - The refusals.
+  - A build that never starts.
+
+### Step 4: the windowless writer
+
+- **Moved to `project`:** `ServedText` and `AgentFileWrites`.
+- **`project/ProjectFileWriter`** writes a closed file for an agent with no window:
+  1. It checks the served text (a stale read is refused).
+  2. It keeps a durable Local History copy (`HistoryRecorder`, with a timeout).
+  3. It writes inside a `DocumentWriteSequencer` ticket with `AtomicFileWrite`.
+  4. On the FX thread it tells the buffers: `RELOAD_CLEAN` reloads a clean window buffer and refuses a dirty one;
+     `REFUSE` refuses any open buffer.
+- **`AgentSession.writeClosedFile`** goes through its own `ProjectFileWriter` with `REFUSE`, because a window routes
+  open files to their buffer first.
+- **`ui/WindowlessWriters`** builds a folder's writer from the app's parts:
+  - `SharedConfig`'s Local History bucket for the folder's project, its retention policy and save;
+  - the app-wide write order;
+  - every window's buffers;
+  - the folder's headless language server, told about the new text.
+- **Tests:** `ProjectFileWriterTest` (10 tests).
+
+### Step 5: the windowless bridge and the router
+
+- **`ui/WindowlessMcpBridge`** follows §2 row by row:
+  - **Files and Local History:**
+    - reads come from disk with LF line ends;
+    - edits and replaces go through the folder's writer;
+    - Local History reads come from the shared store;
+    - review threads go through `ReviewStorage`.
+  - **Search, TODOs and Git:** search and TODOs use the bridge's own services, scoped to the folder; `gitStatus` uses
+    the folder's `GitService`.
+  - **Language tools** open the file on the folder's headless manager first. `workspace_symbols` refuses until a file
+    is open (decision 5). `diagnosticsVersion` is 0 until a server reports, as a window answers, so an `edit_file`
+    before the first server started still waits for that server's report.
+  - **Window-only calls:**
+    - tabs, commands, the selection and `open_file` answer empty or refuse;
+    - `propose_edit` is refused (decision 3);
+    - the debug and Spring tools are refused or report inactive (decisions 4 and 6).
+  - `hasWindow()` is false.
+- **`McpWindowRouter`:**
+  - **Routes.** `LiveWindows.routes` adds the live sets that no window's project matches. An external MCP call about a
+    folder that a session holds is answered there instead of opening a window.
+  - **`SessionWindows`.** A session's router has the windowless bridge as `home`. A file a window shows goes to that
+    window. Otherwise the deepest folder wins (decision 2), and the session takes ties. `openProject` throws.
+- **`WindowManager`:**
+  - `sessionBridge(home)` gives a session that router.
+  - `windowlessBridge(services)` caches one bridge per live set for the app's router.
+  - Quit closes the cached bridges.
+- **Tests:**
+  - `WindowlessMcpBridgeFxTest` (10 tests).
+  - `McpWindowlessRoutingFxTest` (2 tests): an external call about a session's folder opens no window, and without
+    the lease a window opens; a shown file goes to its window, and a worktree goes to the session.
+
+### Step 6: the harness with no window
+
+- **Tools.** `Tool.NEEDS_WINDOW` lists the tools that need a window:
+  - `show_file`, `list_commands`, `run_command`, `propose_edit`, `show_on_map`;
+  - the debug tools;
+  - the Spring tools.
+
+  `EditoraAgent` leaves them out of the registry when its bridge has no window.
+- **Prompt.** `SystemPrompt` has a windowless variant. It has no `<editor_state>` and names none of those tools. It
+  says that edits are written to disk at once, each with a Local History copy. A window's prompt is byte-identical to
+  before. `AgentSession` sends no editor state when the bridge has no window.
+- **ADE chats** (`AdeChatPlace`, from M3):
+  - `ops().editorBridge()` returns the folder's bridge: a lease on the folder's services, a `WindowlessMcpBridge`, and
+    `WindowManager.sessionBridge` around it. The bridge is built when the Editora Agent starts.
+  - The new `Place.ended` hook releases the lease when the chat's agent ends (`AgentSession.dispose`: Stop, archive,
+    or a new agent).
+  - A chat in a private folder has no bridge.
+- **Exit test: `WindowlessAgentTurnFxTest`.** An Editora Agent with a `FakeModelServer` works on a folder that no
+  window has. Over two turns:
+  1. `read_file` starts no language server.
+  2. `edit_file` writes to disk with a Local History copy first, and waits for the fake gopls's report.
+  3. `run_tests` runs `go test -json ./...` through the folder's tracker and reads one pass and one fail.
+
+  The model is offered none of the window-only tools. With the old `diagnosticsVersion` (-1 before the first server),
+  `edit_file` said "no errors or warnings" before the server reported, and the test fails.
+- **Also:**
+  - `WindowlessToolsTest`: the filtered registry and the windowless prompt.
+  - `AdeSessionsFxTest`: a chat's lease is taken once, released when its agent ends, and taken again by a new agent.
+
+### Left after M2
+
+- **Two Local History recorders.** M3's `AdeHistoryRecorder` serves an ADE chat's ACP writes through
+  `AgentSession`. Step 4's `HistoryRecorder` with `WindowlessWriters` serves the bridge's writes (a rename,
+  `replaceBuffer`). They do the same thing for the same bucket and should become one.
+- **The Tests window as a view over `TestRunTracker`** (see step 3).
+- **Windowless debugging** (decision 4).

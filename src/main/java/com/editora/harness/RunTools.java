@@ -113,13 +113,13 @@ final class RunTools {
                     String command;
                     @Nullable Path file = null;
                     int line = a.path("line").asInt(0);
+                    boolean whole = a.path("whole_class").asBoolean(false);
                     if (a.hasNonNull("path") && !a.path("path").asText("").isBlank()) {
                         file = ReadTools.path(ctx, a, "path");
                         if (line < 1) {
                             throw new Tool.Failure("Give the line of the test method or class to run (outline gives"
                                     + " it), or leave out path to run all tests.");
                         }
-                        boolean whole = a.path("whole_class").asBoolean(false);
                         command = whole ? "test.runClassAtCaret" : "test.runAtCaret";
                         what = (whole ? "the tests in the class at " : "the test at ") + ReadTools.rel(ctx, file) + ":"
                                 + line;
@@ -131,14 +131,22 @@ final class RunTools {
                     ctx.allowAction("Run " + what, "tests", "execute");
                     String saved = ctx.saveEdits();
                     long before = b.lastTestRunStart();
-                    if (file != null) {
-                        String failed = b.openFile(file.toString(), line, 1);
-                        if (failed != null) {
-                            throw new Tool.Failure(failed);
+                    if (!b.hasWindow()) {
+                        // No window: the folder's own test runs (ADE M2, step 3), with no caret to place.
+                        String refused = b.startTests(file, line, whole);
+                        if (refused != null) {
+                            throw new Tool.Failure(refused);
                         }
-                    }
-                    if (!b.executeCommand(command)) {
-                        throw new Tool.Failure("The editor did not start the tests (" + command + ").");
+                    } else {
+                        if (file != null) {
+                            String failed = b.openFile(file.toString(), line, 1);
+                            if (failed != null) {
+                                throw new Tool.Failure(failed);
+                            }
+                        }
+                        if (!b.executeCommand(command)) {
+                            throw new Tool.Failure("The editor did not start the tests (" + command + ").");
+                        }
                     }
                     long startDeadline = System.currentTimeMillis() + TEST_START_MILLIS;
                     while (b.lastTestRunStart() == before) {
@@ -157,7 +165,11 @@ final class RunTools {
                     McpBridge.TestSummary summary = b.testResults(false);
                     while (summary.running()) {
                         if (ctx.stopped() || System.currentTimeMillis() > deadline) {
-                            b.executeCommand("test.stop");
+                            if (b.hasWindow()) {
+                                b.executeCommand("test.stop");
+                            } else {
+                                b.stopTests();
+                            }
                             throw new Tool.Failure(
                                     ctx.stopped()
                                             ? "Stopped by the user."

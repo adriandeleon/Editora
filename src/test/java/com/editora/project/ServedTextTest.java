@@ -1,4 +1,4 @@
-package com.editora.ui;
+package com.editora.project;
 
 import java.util.WeakHashMap;
 

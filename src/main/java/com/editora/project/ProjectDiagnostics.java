@@ -17,6 +17,7 @@ public final class ProjectDiagnostics {
 
     private final Map<Path, List<LspDiagnostic>> byFile = new ConcurrentHashMap<>();
     private final AtomicLong version = new AtomicLong();
+    private final Map<Path, Long> fileVersions = new ConcurrentHashMap<>();
 
     /** Records {@code diagnostics} for {@code file}; an empty list clears it. Bumps {@link #version}. */
     public void accept(Path file, List<LspDiagnostic> diagnostics) {
@@ -26,7 +27,7 @@ public final class ProjectDiagnostics {
         } else {
             byFile.put(key, List.copyOf(diagnostics));
         }
-        version.incrementAndGet();
+        fileVersions.put(key, version.incrementAndGet());
     }
 
     /** The diagnostics of {@code file}, empty when there are none. */
@@ -44,9 +45,18 @@ public final class ProjectDiagnostics {
         return version.get();
     }
 
+    /**
+     * When {@code file}'s diagnostics last came in, as a {@link #version} stamp; 0 before any did. A tool waits for it
+     * to move after an edit, as a window's {@code diagnosticsVersion} does.
+     */
+    public long version(Path file) {
+        return fileVersions.getOrDefault(file.toAbsolutePath().normalize(), 0L);
+    }
+
     /** Forgets everything (the manager closed). */
     void clear() {
         byFile.clear();
+        fileVersions.clear();
         version.incrementAndGet();
     }
 }

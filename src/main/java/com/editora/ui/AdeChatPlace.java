@@ -17,6 +17,7 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfig;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.mcp.McpBridge;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  * chat's agent works in its folder and reads and writes the disk there, with the rules every chat has: a file an
  * IDE window shows is read from and written to that window's buffer, and a closed file is copied to Local History
  * ({@link AdeHistoryRecorder}) before it changes. What only a window has — tabs, the project tree, the Editora MCP
- * tools, the agent's change sets, the editor's state — is absent until the project services of milestone M2.
+ * the agent's change sets, the editor's state — is absent; the
+ * Editora Agent's tools reach the folder through its windowless bridge (ADE M2, {@link Owner#folderBridge}).
  *
  * <p>Its {@link Owner} is the ADE's session list, which shows the chat and keeps the catalog. FX thread unless said.
  */
@@ -81,12 +83,31 @@ final class AdeChatPlace implements AgentSession.Place {
 
         void activity(AgentSession session, @Nullable String text, boolean needsYou);
 
+        /**
+         * The bridge a chat's agent in {@code folder} talks to (ADE M2 §2a): the folder's services, held until
+         * {@link FolderBridge#close} (the agent ended). Null when there is none.
+         */
+        default @Nullable FolderBridge folderBridge(Path folder, String holder) {
+            return null;
+        }
+
         /** The chat's agent session {@code acpSessionId} exists: the catalog records it. */
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
     }
 
+    /** A folder's bridge and what releases the folder's services when the chat's agent ends. */
+    record FolderBridge(McpBridge bridge, Runnable release) {
+        void close() {
+            release.run();
+        }
+    }
+
     private final Owner owner;
     private final @Nullable Path folder;
+
+    /** The folder's bridge while the chat's agent runs; made when the agent starts. FX thread. */
+    private @Nullable FolderBridge bridge;
+
     private final Host host;
     private final Ops ops;
     private @Nullable AgentSession session;
@@ -160,6 +181,26 @@ final class AdeChatPlace implements AgentSession.Place {
     @Override
     public void activity(AgentSession s, @Nullable String text, boolean needsYou) {
         owner.activity(s, text, needsYou);
+    }
+
+    @Override
+    public void ended(AgentSession s) {
+        FolderBridge held = bridge;
+        bridge = null;
+        if (held != null) {
+            held.close(); // the folder's services close after a while, unless a window or chat holds them
+        }
+    }
+
+    /** The folder's bridge, made the first time the chat's agent asks (it starts). FX thread. */
+    private @Nullable McpBridge folderBridge() {
+        if (bridge == null && folder != null) {
+            AgentSession s = session;
+            bridge = owner.folderBridge(
+                    folder, "ade:" + (s == null ? "chat" : Integer.toHexString(System.identityHashCode(s))));
+        }
+        FolderBridge held = bridge;
+        return held == null ? null : held.bridge();
     }
 
     /** The window services a chat's agent uses: settings, the echo area, dialogs. No editor, no tabs. */
@@ -326,6 +367,11 @@ final class AdeChatPlace implements AgentSession.Place {
         @Override
         public void reloadUnmodified(Path file) {
             owner.reloadUnmodified(file);
+        }
+
+        @Override
+        public @Nullable McpBridge editorBridge() {
+            return folderBridge(); // the folder's services, with no window (ADE M2)
         }
 
         @Override
