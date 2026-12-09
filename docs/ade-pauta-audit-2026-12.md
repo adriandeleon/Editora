@@ -26,6 +26,12 @@ right-click menu), listed under [Follow-ups](#follow-ups). At base 19 SHOULDs fa
 and Message Log templates failed with PAL-01 and DIAG-01 and pass now; the 8 below are left. Limited rows are grouped
 below by the part the window does not have yet (a toolbar, a tool window stripe, tabs).
 
+**Since the audit.** M4 (#2177) merged into `feat/ade` after this audit was taken. It adds the side-pane host, the
+stripe, the `tool.adeDiff` … `tool.adePr` commands (in Window ▸ Side Panes, now on the shared menu bar) and
+`window.other` / `window.otherReverse` over the sidebar, transcript and pane. That work bears on TABS-13, ACC-06 and
+the stripe's TBAR rows, which were not judged again here. The pane commands have no chord in any keymap yet, so
+TABS-13's "bound as the design's table says" is still open.
+
 ## Failed MUSTs
 
 | ID | Base | Now | Evidence at base | Fix in this pull request |

@@ -7872,6 +7872,34 @@
 .ade-status-done { -fx-text-fill: -color-fg-muted; }
 .ade-status-failed { -fx-text-fill: -state-red; }
 .ade-center { -fx-background-color: -color-bg-default; }
+/* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
+   colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
+.ade-plan-list,
+.ade-tasks-list { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.ade-plan-list .list-cell,
+.ade-tasks-list .list-cell { -fx-background-color: transparent; -fx-padding: 4 4 4 4; }
+.ade-plan-list .list-cell:filled:selected,
+.ade-tasks-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-plan-pane-progress { -fx-font-weight: bold; }
+.ade-plan-pane .ade-plan-progress,
+.ade-tasks-pane .ade-plan-progress { -fx-pref-height: 6; }
+.ade-plan-pane .ade-plan-progress > .bar,
+.ade-tasks-pane .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
+.ade-plan-glyph { -fx-font-weight: bold; }
+.ade-plan-priority {
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: -color-border-default;
+    -fx-border-radius: 1em;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 0.85em;
+}
+.ade-plan-priority-high { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-tasks-head { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-tasks-head.ade-tasks-finished,
+.ade-tasks-head.ade-tasks-stopped { -fx-font-weight: normal; }
+.ade-tasks-head.ade-tasks-working { -fx-text-fill: -state-accent; }
+.ade-tasks-entries { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-pane-stripe { -fx-padding: 8 0 8 0; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 .ade-composer {

@@ -1,4 +1,4 @@
-package com.editora.ui;
+package com.editora.project;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import com.editora.agent.AcpFsGuard;
 import com.editora.diff.BinaryDiff;
 import com.editora.editops.LineEndings;
+import com.editora.editorconfig.EditorConfigCharset;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Pure apart from reading the target; unit-tested against a temp directory.
  */
-final class AgentFileWrites {
+public final class AgentFileWrites {
 
     /**
      * A replacement ready to be written.
@@ -35,7 +36,7 @@ final class AgentFileWrites {
      * @param replacement the bytes to write
      * @param replacementText {@code replacement} as a later read will serve it
      */
-    record Plan(
+    public record Plan(
             byte @Nullable [] existing,
             @Nullable String previousText,
             @Nullable String currentText,
@@ -45,8 +46,8 @@ final class AgentFileWrites {
     private AgentFileWrites() {}
 
     /** The text of {@code bytes} as the editor would read the file: BOM, {@code .editorconfig}, UTF-8, stand-in. */
-    static String decode(byte[] bytes, @Nullable String editorConfigCharset) {
-        return HistoryCoordinator.decodeCaptured(bytes, editorConfigCharset);
+    public static String decode(byte[] bytes, @Nullable String editorConfigCharset) {
+        return EditorConfigCharset.decodeLossless(bytes, editorConfigCharset).text();
     }
 
     /**
@@ -54,7 +55,7 @@ final class AgentFileWrites {
      *
      * @param editorConfigCharset the {@code .editorconfig} charset for the file, or {@code null}
      */
-    static Plan plan(Path file, String content, @Nullable String editorConfigCharset) throws IOException {
+    public static Plan plan(Path file, String content, @Nullable String editorConfigCharset) throws IOException {
         String body = content == null ? "" : content;
         byte[] existing = null;
         if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -75,7 +76,7 @@ final class AgentFileWrites {
                         "Refused: " + file + " is not a text file; replacing it with text would" + " destroy it");
             }
         }
-        byte[] replacement = HistoryCoordinator.restoredBytes(body, existing, editorConfigCharset);
+        byte[] replacement = restoredBytes(body, existing, editorConfigCharset);
         String current = existing == null ? null : decode(existing, editorConfigCharset);
         return new Plan(
                 existing,
@@ -83,5 +84,34 @@ final class AgentFileWrites {
                 current,
                 replacement,
                 decode(replacement, editorConfigCharset));
+    }
+
+    /**
+     * The bytes that write {@code text} the way the file at the path is written: its charset (a BOM, else
+     * {@code .editorconfig}, else UTF-8), its byte-order mark and its dominant line terminator. A file that no longer
+     * exists (or has no line break to learn from) keeps the text's own terminators. UTF-8 is used only when the text
+     * has a character the charset cannot hold. Shared with Local History's restore.
+     *
+     * @param existing the bytes currently at the path, or {@code null} when there is no file
+     */
+    public static byte[] restoredBytes(String text, byte @Nullable [] existing, @Nullable String editorConfigCharset) {
+        String name = EditorConfigCharset.resolveName(existing, editorConfigCharset);
+        String body = text;
+        if (existing != null) {
+            EditorConfigCharset.Decoded current = EditorConfigCharset.decodeLossless(existing, editorConfigCharset);
+            name = current.charset();
+            if (current.text().indexOf('\n') >= 0 || current.text().indexOf('\r') >= 0) {
+                body = LineEndings.apply(LineEndings.toLf(text), LineEndings.dominant(current.text()));
+            }
+        }
+        if (!EditorConfigCharset.canEncode(body, name)) {
+            name = EditorConfigCharset.UTF_8;
+        }
+        if (existing != null) {
+            // The mark as the file has it: a BOM-less UTF-16 file (its charset from .editorconfig) used to come
+            // back with one, which every tool that read it without a mark then saw as two stray bytes.
+            return EditorConfigCharset.encode(body, name, EditorConfigCharset.detectByBom(existing) != null);
+        }
+        return EditorConfigCharset.encode(body, name);
     }
 }

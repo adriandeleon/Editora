@@ -71,6 +71,7 @@ import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.git.GitService;
 import com.editora.i18n.Messages;
 import com.editora.maven.ArchetypeCatalog;
+import com.editora.mcp.McpBridge;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
@@ -81,6 +82,7 @@ import com.editora.plugin.RetiredPlugins;
 import com.editora.process.BlockingTasks;
 import com.editora.project.ProjectServices;
 import com.editora.project.ProjectServicesRegistry;
+import com.editora.project.TestRunTracker;
 import com.editora.recovery.RecoveryService;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
@@ -252,8 +254,14 @@ public class WindowManager {
                 c -> scheduleSharedHistoryBroadcast());
         this.settingsSync = new SettingsSync(shared, this);
         HeadlessLspSetup headlessLsp = new HeadlessLspSetup(shared);
+        WindowlessWriters writers = new WindowlessWriters(shared, this);
         this.projectServices = new ProjectServicesRegistry(
-                root -> new ProjectServices(root, GitService::new, headlessLsp),
+                root -> new ProjectServices(
+                        root,
+                        GitService::new,
+                        headlessLsp,
+                        writers,
+                        folder -> new TestRunTracker(folder, TestRunTracker.buildService(), shared::getSettings)),
                 ProjectServicesRegistry.defaultScheduler());
     }
 
@@ -270,6 +278,40 @@ public class WindowManager {
     /** The app's {@link ProjectServicesRegistry}. */
     public ProjectServicesRegistry projectServices() {
         return projectServices;
+    }
+
+    /**
+     * The bridge an agent session working in {@code home}'s folder talks to (ADE M2 §2a): calls go to the window that
+     * shows the file, else to the deepest folder, the session's own taking part; the rest go to {@code home}. It never
+     * opens a window.
+     */
+    public McpBridge sessionBridge(WindowlessMcpBridge home) {
+        return new McpWindowRouter(new McpWindowRouter.SessionWindows(home, this, shared.getConfigDir()));
+    }
+
+    /** The windowless bridge of each live folder set the MCP server answers from (ADE M2 §2a), by set. */
+    private final Map<ProjectServices, WindowlessMcpBridge> windowlessBridges = new IdentityHashMap<>();
+
+    /**
+     * The windowless bridge of {@code services}, made once per set: what an external MCP client's call about a folder
+     * an agent session works in (and no window has) is answered from. A closed set's bridge is closed and dropped.
+     */
+    WindowlessMcpBridge windowlessBridge(ProjectServices services) {
+        List<WindowlessMcpBridge> gone = new ArrayList<>();
+        WindowlessMcpBridge bridge;
+        synchronized (windowlessBridges) {
+            windowlessBridges.entrySet().removeIf(e -> {
+                if (e.getKey().isClosed()) {
+                    gone.add(e.getValue());
+                    return true;
+                }
+                return false;
+            });
+            bridge = windowlessBridges.computeIfAbsent(
+                    services, set -> new WindowlessMcpBridge(set, shared, shared::getSettings));
+        }
+        gone.forEach(WindowlessMcpBridge::close);
+        return bridge;
     }
 
     /**
@@ -1711,6 +1753,17 @@ public class WindowManager {
         }
     }
 
+    /** The window that holds {@code buffer}, or null when none does. */
+    @Nullable
+    MainController ownerOf(EditorBuffer buffer) {
+        for (Holder holder : windows) {
+            if (holder.controller() != null && holder.controller().holdsBufferLocal(buffer)) {
+                return holder.controller();
+            }
+        }
+        return null;
+    }
+
     /** The window whose tab holds {@code buffer}, or {@code fallback} when no live window does. */
     MainController ownerOf(EditorBuffer buffer, MainController fallback) {
         for (Holder holder : windows) {
@@ -2296,6 +2349,12 @@ public class WindowManager {
         saveAdeForQuit(); // Platform.exit fires no close request: the ADE window keeps its state here
         pluginManager.closeAll();
         projectServices.closeAll(); // the folder services agent sessions held: their servers stop with the app
+        List<WindowlessMcpBridge> bridges;
+        synchronized (windowlessBridges) {
+            bridges = List.copyOf(windowlessBridges.values());
+            windowlessBridges.clear();
+        }
+        bridges.forEach(WindowlessMcpBridge::close);
         return true;
     }
 
@@ -2619,7 +2678,7 @@ public class WindowManager {
      * the others went on showing rows that were no longer there — or not the newest — until their tab was
      * switched. Refreshes them, once per pulse.
      */
-    void localHistoryChanged(MainController origin) {
+    void localHistoryChanged(@Nullable MainController origin) {
         if (localHistoryBroadcastQueued) {
             if (origin != localHistoryOrigin) {
                 localHistoryOrigin = null;

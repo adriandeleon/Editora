@@ -10,7 +10,7 @@ The launch half of milestone M3 in [ade-plan.md](ade-plan.md). This part adds a 
 - the Alpha pill in the header.
 
 The sessions half of M3 fills the sidebar and the transcript area: see [ade-sessions.md](ade-sessions.md). The side
-pane is still a placeholder until M4.
+pane column and its stripe are M4: see [ade-side-panes.md](ade-side-panes.md).
 
 ## Command line
 

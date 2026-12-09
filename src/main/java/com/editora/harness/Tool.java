@@ -3,6 +3,7 @@ package com.editora.harness;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import com.editora.mcp.McpBridge;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -32,6 +33,31 @@ public interface Tool {
     String title(JsonNode args);
 
     String run(JsonNode args, Context ctx) throws Failure;
+
+    /**
+     * The tools that act on an IDE window's tabs, caret, commands, proposal pane, debugger, Project Map or Spring Boot
+     * index: hidden from a chat whose folder no window has (ADE M2 §4), because a cheap model retries a tool that
+     * fails. {@code open_project} is not one: it opens a window.
+     */
+    Set<String> NEEDS_WINDOW = Set.of(
+            "show_file",
+            "list_commands",
+            "run_command",
+            "propose_edit",
+            "show_on_map",
+            "debug_test",
+            "debug_state",
+            "evaluate",
+            "debug_step",
+            "debug_stop",
+            "spring_beans",
+            "spring_mappings",
+            "spring_live");
+
+    /** Whether this tool needs an IDE window (see {@link #NEEDS_WINDOW}). */
+    default boolean needsWindow() {
+        return NEEDS_WINDOW.contains(name());
+    }
 
     /** One parameter: its JSON type ({@code string}, {@code integer}, {@code boolean}), whether it is required. */
     record Param(String name, String type, boolean required, String description) {

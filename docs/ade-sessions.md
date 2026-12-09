@@ -122,8 +122,13 @@ private folder, as the IDE does.
   prune, the project budget, and no copy of an encrypted file. IDE windows refresh their history views.
 - `.editorconfig` charsets apply when EditorConfig support is on.
 
-Not in the ADE until M2 ([ade-m2-project-services.md](ade-m2-project-services.md)): the agent's Editora MCP tools,
-LSP, Git, attachments and the chat's prompt history. Worktree and model choices in New session wait for M5.
+With M2 ([ade-m2-project-services.md](ade-m2-project-services.md), step 6), the Editora Agent in a chat's folder
+reaches the folder through its project services. It can use language tools, Git, search, Local History, reviews and
+test runs; a file an IDE window shows still goes to that window. The chat holds the folder's services while its agent
+runs. The window-only tools (`propose_edit`, `show_file`, debugging, Spring) are not offered. A chat in a private
+folder has none of this.
+
+Still missing: attachments and the chat's prompt history. Worktree and model choices in New session wait for M5.
 
 ## One chat in both windows
 

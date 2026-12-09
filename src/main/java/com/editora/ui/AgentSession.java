@@ -19,7 +19,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -38,6 +37,9 @@ import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.io.StagedExport;
 import com.editora.process.PacedDrain;
+import com.editora.project.AgentFileWrites;
+import com.editora.project.ProjectFileWriter;
+import com.editora.project.ServedText;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
 import com.editora.text.EncryptedNames;
@@ -107,6 +109,9 @@ final class AgentSession implements AcpClient.Host {
 
         /** What {@code session}'s agent is doing, for the status bar (null hides it); it waits for you. FX thread. */
         default void activity(AgentSession session, @Nullable String text, boolean needsYou) {}
+
+        /** {@code session}'s agent ended (Stop, archive, a new agent): what the place held for it can go. FX thread. */
+        default void ended(AgentSession session) {}
     }
 
     private final Place place;
@@ -150,6 +155,21 @@ final class AgentSession implements AcpClient.Host {
         this.host = place.host();
         this.ops = place.ops();
         this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
+        this.closedFiles = new ProjectFileWriter(
+                served,
+                this::recordBeforeWrite,
+                file -> {
+                    DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
+                    return shared != null ? shared : localWrites.begin(file);
+                },
+                this.documentFiles,
+                file -> {
+                    EditorBuffer open = openBuffer(file);
+                    return open == null
+                            ? ProjectFileWriter.Held.NONE
+                            : open.isDirty() ? ProjectFileWriter.Held.DIRTY : ProjectFileWriter.Held.CLEAN;
+                },
+                Platform::runLater);
     }
 
     // --- what the chat is ---------------------------------------------------------------------------
@@ -348,7 +368,10 @@ final class AgentSession implements AcpClient.Host {
      * null; it does not run for a resume given up for a later choice. FX thread.
      */
     void resume(AgentSessionHistory.Entry entry, Consumer<@Nullable Throwable> done) {
-        Path cwd = Path.of(entry.cwd());
+        // A chat with no folder is stored with a blank one (a private folder is not kept). Path.of("") would be the
+        // app's own working directory, often the home folder, with no trust asked: it resumes in a new private
+        // folder instead (ADE review 2026-12, R1).
+        Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
         transcript.clear();
         transcript.add(new TranscriptEvent.Title(entry.label()));
@@ -357,7 +380,7 @@ final class AgentSession implements AcpClient.Host {
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
-        boolean privateFolder = entry.cwd().isBlank() || isPrivateFolder(cwd);
+        boolean privateFolder = cwd == null || isPrivateFolder(cwd);
         openSession(
                         privateFolder ? null : cwd,
                         (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
@@ -491,7 +514,11 @@ final class AgentSession implements AcpClient.Host {
                 settings.getAgentApiKey(),
                 settings.getAgentCostCapUsd(),
                 // Read at each prompt: "Include editor context in prompts" governs this agent too.
-                () -> bridge == null || !settings.isAgentIncludeContext() || !contextForNextPrompt
+                // A folder no window has has no editor state (ADE M2 §4).
+                () -> bridge == null
+                                || !bridge.hasWindow()
+                                || !settings.isAgentIncludeContext()
+                                || !contextForNextPrompt
                         ? com.editora.harness.EditorState.NONE
                         : com.editora.harness.EditorState.capture(bridge, cwd),
                 bridge);
@@ -810,6 +837,12 @@ final class AgentSession implements AcpClient.Host {
     /** Orders closed-file writes when the window supplies no app-wide sequencer (tests). */
     private final DocumentWriteSequencer localWrites = new DocumentWriteSequencer();
 
+    /**
+     * Writes a file no buffer holds (ADE M2 §5, shared with a windowless folder's writer): the served-text check, a
+     * Local History copy first, and a conditional write in the path's ticket. A buffer opened meanwhile refuses.
+     */
+    private final ProjectFileWriter closedFiles;
+
     /** FX thread: the buffer holding {@code file} — in this window, else in any other — or null. */
     @Nullable
     EditorBuffer openBuffer(Path file) {
@@ -934,53 +967,15 @@ final class AgentSession implements AcpClient.Host {
      * conditional on the file still being what was snapshotted and on no buffer having opened it meanwhile.
      */
     private void writeClosedFile(Path file, String key, String body) throws Exception {
-        AgentFileWrites.Plan plan = AgentFileWrites.plan(file, body, ops.editorConfigCharset(file));
-        if (plan.existing() != null) {
-            String stale = served.check(key, plan.currentText(), false).refusal(file.toString(), "fs/read_text_file");
-            if (stale != null) {
-                throw new IOException(stale);
-            }
-            recordBeforeWrite(file, plan.previousText());
-        } else if (file.getParent() != null) {
-            documentFiles.createDirectories(file.getParent());
-        }
-        BooleanSupplier stillClosed = () -> {
-            try {
-                return fxCall(() -> openBuffer(file) == null);
-            } catch (Exception e) {
-                return false;
-            }
-        };
-        DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
-        boolean written;
-        try (DocumentWriteSequencer.Ticket ticket = shared != null ? shared : localWrites.begin(file)) {
-            var outcome = ticket.runIfCurrent(() -> plan.existing() != null
-                    ? AtomicFileWrite.replaceIfUnchanged(
-                            file,
-                            plan.existing(),
-                            plan.replacement(),
-                            () -> ticket.isCurrent() && stillClosed.getAsBoolean(),
-                            documentFiles)
-                    : AtomicFileWrite.writeIf(
-                            file,
-                            plan.replacement(),
-                            () -> ticket.isCurrent()
-                                    && !documentFiles.exists(file, LinkOption.NOFOLLOW_LINKS)
-                                    && stillClosed.getAsBoolean(),
-                            documentFiles));
-            written = outcome.executed() && Boolean.TRUE.equals(outcome.value());
-        }
-        if (!written) {
-            throw new IOException("Refused: " + file + " changed, or was opened in the editor, while this write"
-                    + " was being applied. Read it again and retry.");
-        }
+        ProjectFileWriter.Written written =
+                closedFiles.write(file, key, body, ops.editorConfigCharset(file), ProjectFileWriter.OpenBuffers.REFUSE);
+        AgentFileWrites.Plan plan = written.plan();
         // Kept in the turn once written: a refused or failed write changed nothing, and a new file it refused was
         // reported by Revert as created (MCP review 2026-11-29, finding 29).
         AgentChangeSets changes = ops.agentChanges();
         if (changes != null) {
             changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
         }
-        served.served(key, plan.replacementText());
         // No buffer held this path (a brand-new file, or one with no tab) — open it as a background tab so
         // the user actually sees what the agent wrote, instead of it only landing on disk with no visible tab.
         Platform.runLater(() -> {
@@ -1097,6 +1092,7 @@ final class AgentSession implements AcpClient.Host {
         if (c != null) {
             release(c); // its private folder goes with it
         }
+        place.ended(this);
         if (place.shown(this)) {
             busy(false);
             transcript.add(new TranscriptEvent.ModelLabel(null));

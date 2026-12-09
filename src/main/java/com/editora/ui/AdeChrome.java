@@ -35,8 +35,20 @@ public final class AdeChrome {
 
     private AdeChrome() {}
 
-    /** One menu of the bar: its title's catalog key and its rows, command ids with {@code null} for a separator. */
-    public record MenuDef(String titleKey, List<@Nullable String> rows) {}
+    /**
+     * One menu of the bar: its title's catalog key, its rows (command ids, {@code null} for a separator, {@link
+     * #submenu} for where one of {@code submenus} goes) and its submenus, each a {@code MenuDef} with none of its own.
+     */
+    public record MenuDef(String titleKey, List<@Nullable String> rows, List<MenuDef> submenus) {
+        public MenuDef(String titleKey, List<@Nullable String> rows) {
+            this(titleKey, rows, List.of());
+        }
+    }
+
+    /** The row that places the submenu titled {@code titleKey} in its parent's rows. */
+    public static String submenu(String titleKey) {
+        return MenuBarModel.submenu(titleKey);
+    }
 
     /** A menu bar built as the IDE window's is, over its own registry. */
     public static final class Menus {
@@ -75,11 +87,7 @@ public final class AdeChrome {
     public static Menus menus(CommandRegistry registry, Supplier<Map<String, String>> chords, List<MenuDef> menus) {
         List<MenuBarModel.MenuSpec> table = new ArrayList<>();
         for (MenuDef def : menus) {
-            List<String> entries = new ArrayList<>();
-            for (String row : def.rows()) {
-                entries.add(row == null ? MenuBarModel.SEPARATOR : row);
-            }
-            table.add(new MenuBarModel.MenuSpec(def.titleKey(), entries));
+            table.add(spec(def));
         }
         Chrome.PaletteGates gates = WindowGates.allOn();
         return new Menus(new MainMenuBar(
@@ -93,6 +101,19 @@ public final class AdeChrome {
                     }
                 },
                 table));
+    }
+
+    /** {@code def} as the menu bar's model has it. */
+    private static MenuBarModel.MenuSpec spec(MenuDef def) {
+        List<String> entries = new ArrayList<>();
+        for (String row : def.rows()) {
+            entries.add(row == null ? MenuBarModel.SEPARATOR : row);
+        }
+        List<MenuBarModel.MenuSpec> submenus = new ArrayList<>();
+        for (MenuDef sub : def.submenus()) {
+            submenus.add(spec(sub));
+        }
+        return new MenuBarModel.MenuSpec(def.titleKey(), entries, submenus);
     }
 
     /**

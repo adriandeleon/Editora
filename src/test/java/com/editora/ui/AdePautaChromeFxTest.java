@@ -208,6 +208,13 @@ class AdePautaChromeFxTest {
                     if (item instanceof SeparatorMenuItem) {
                         continue;
                     }
+                    if (item instanceof Menu submenu) { // Window's Side Panes: its rows are command rows too
+                        for (MenuItem row : submenu.getItems()) {
+                            assertTrue(row instanceof CustomMenuItem, "a submenu row lays out its chord (MENU-02)");
+                            ids.add(MainMenuBar.displayTextOf(row));
+                        }
+                        continue;
+                    }
                     assertTrue(item instanceof CustomMenuItem, "an in-window row lays out its chord (MENU-02)");
                     assertEquals(null, item.getAccelerator(), "no accelerator on a menu-bar row (MENU-02)");
                     ids.add(MainMenuBar.displayTextOf(item));

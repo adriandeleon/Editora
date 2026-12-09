@@ -582,7 +582,11 @@ class MenuBarModelTest {
     /** A {@code menutitle.<id>} names a command on the menu bar: one for a command no menu shows is left over. */
     @Test
     void everyMenuTitleNamesAMenuRow() throws Exception {
-        List<String> all = MenuBarModel.allCommandIds();
+        List<String> all = new ArrayList<>(MenuBarModel.allCommandIds());
+        // The ADE window's own menu bar names its side panes in Window ▸ Side Panes (AdeController.menuDefs).
+        for (String pane : com.editora.config.AdeWindowState.PANES) {
+            all.add(com.editora.ade.AdeController.paneCommand(pane));
+        }
         List<String> stale = new ArrayList<>();
         for (String key : messages().stringPropertyNames()) {
             if (key.startsWith("menutitle.") && !all.contains(key.substring("menutitle.".length()))) {

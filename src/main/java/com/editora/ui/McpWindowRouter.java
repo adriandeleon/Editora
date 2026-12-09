@@ -19,6 +19,8 @@ import javafx.application.Platform;
 import com.editora.config.Project;
 import com.editora.io.PathContainment;
 import com.editora.mcp.McpBridge;
+import com.editora.project.ProjectServices;
+import com.editora.project.ProjectServicesRegistry;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -330,6 +332,12 @@ final class McpWindowRouter implements McpBridge {
         return forPath(path).documentSymbols(path);
     }
 
+    /** Whether the calls that name no file reach a window: false for an agent session's folder no window has. */
+    @Override
+    public boolean hasWindow() {
+        return windows.home().hasWindow();
+    }
+
     // --- calls about every window -------------------------------------------------------------------
 
     /** Every window's open files, {@code home}'s first (the only ones marked active); a file once. */
@@ -554,6 +562,63 @@ final class McpWindowRouter implements McpBridge {
     /** How long opening a repository's window may take before the call gives up (it still opens). */
     static final long OPEN_WINDOW_MILLIS = 30_000;
 
+    /**
+     * {@link Windows} of an agent session on a folder (ADE M2 §2a): {@code home} is the folder's windowless bridge,
+     * taking part in the depth contest with its folder, and the live windows are the other routes, so a file a window
+     * shows still goes to that window's buffer. A repository no route holds is refused: a session never opens a
+     * window.
+     */
+    static final class SessionWindows implements Windows {
+
+        private final WindowlessMcpBridge home;
+        private final @Nullable WindowManager windowManager;
+        private final @Nullable Path configDirectory;
+
+        SessionWindows(
+                WindowlessMcpBridge home, @Nullable WindowManager windowManager, @Nullable Path configDirectory) {
+            this.home = home;
+            this.windowManager = windowManager;
+            this.configDirectory = configDirectory;
+        }
+
+        @Override
+        public McpBridge home() {
+            return home;
+        }
+
+        @Override
+        public List<Route> routes(@Nullable Path file) {
+            List<Route> out = new ArrayList<>();
+            out.add(new Route(home, home.root(), false, true));
+            WindowManager wm = windowManager;
+            if (wm != null) {
+                WindowMcpBridge.mcpOnFx(() -> {
+                    for (MainController c : wm.liveControllers()) {
+                        out.add(new Route(c, c.windowProjectRoot(), file != null && c.mcpBridge.shows(file), false));
+                    }
+                    return null;
+                });
+            }
+            return out;
+        }
+
+        @Override
+        public @Nullable Path configDirectory() {
+            return configDirectory;
+        }
+
+        @Override
+        public @Nullable McpBridge openProject(Path repo) {
+            throw new IllegalStateException("No IDE window has " + repo + ", and this agent session works in "
+                    + home.root() + ": it opens no windows. Ask the user to open it.");
+        }
+
+        @Override
+        public @Nullable String openLoose(Path file, int line, int col) {
+            return WindowlessMcpBridge.NO_WINDOW;
+        }
+    }
+
     /** {@link Windows} over the app's live windows, {@code home} being the MCP server's owner. */
     static final class LiveWindows implements Windows {
 
@@ -575,8 +640,8 @@ final class McpWindowRouter implements McpBridge {
             return last == null ? home : last;
         }
 
-        @Override
-        public List<Route> routes(@Nullable Path file) {
+        /** The live windows' routes, {@code home} first. */
+        private List<Route> windowRoutes(@Nullable Path file) {
             return WindowMcpBridge.mcpOnFx(() -> {
                 Map<MainController, Boolean> live = new LinkedHashMap<>();
                 live.put(home, true);
@@ -590,6 +655,36 @@ final class McpWindowRouter implements McpBridge {
                         out.add(new Route(c, c.windowProjectRoot(), file != null && c.mcpBridge.shows(file), isHome)));
                 return out;
             });
+        }
+
+        /**
+         * The windows' routes, then one for each folder an agent session works in that no window has as its project
+         * (ADE M2 §2a): a call about a file there is answered from that folder's services, without opening a window.
+         * Not on the FX thread (a folder's key reads the disk).
+         */
+        @Override
+        public List<Route> routes(@Nullable Path file) {
+            List<Route> out = new ArrayList<>(windowRoutes(file));
+            WindowManager wm = home.windowManager;
+            if (wm == null) {
+                return out;
+            }
+            List<ProjectServices> sets = wm.projectServices().liveSets();
+            if (sets.isEmpty()) {
+                return out;
+            }
+            Set<Path> windowFolders = new HashSet<>();
+            for (Route r : out) {
+                if (r.projectRoot() != null) {
+                    windowFolders.add(ProjectServicesRegistry.key(r.projectRoot()));
+                }
+            }
+            for (ProjectServices set : sets) {
+                if (!windowFolders.contains(set.root())) {
+                    out.add(new Route(wm.windowlessBridge(set), set.root(), false, false));
+                }
+            }
+            return out;
         }
 
         @Override
