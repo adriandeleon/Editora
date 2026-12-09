@@ -240,6 +240,11 @@ class KeymapsTest {
     @Test
     void everyChordKeyPartIsProducibleByTheDispatcher() {
         String shiftGlyphs = "?!@#$%^&*()_+{}|:\"<>~";
+        // Every key name chord() can emit: a token naming any other key ("C-S-period" for "C-S-.") never fires.
+        Set<String> names = new TreeSet<>();
+        for (KeyCode code : KeyCode.values()) {
+            names.add(KeyDispatcher.keyName(code));
+        }
         for (String resource : allKeymapResources()) {
             for (String sequence : load(resource).keySet()) {
                 for (String token : sequence.split(" ")) {
@@ -249,6 +254,11 @@ class KeymapsTest {
                             key = key.substring(mod.length());
                         }
                     }
+                    assertTrue(
+                            names.contains(key)
+                                    || key.length() == 1 && Character.isUpperCase(key.charAt(0))
+                                    || key.length() == 1 && shiftGlyphs.indexOf(key.charAt(0)) >= 0,
+                            resource + ": token '" + token + "' names key '" + key + "', which chord() never emits");
                     if (key.length() == 1) {
                         char c = key.charAt(0);
                         assertFalse(

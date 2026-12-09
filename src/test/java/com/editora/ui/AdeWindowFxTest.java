@@ -282,6 +282,20 @@ class AdeWindowFxTest {
     }
 
     @Test
+    void theToggleChatsChordHidesTheSidebar() throws Exception {
+        start();
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+        AdeController ade = awaitAde();
+        FxTestSupport.awaitFxCondition(ade::sidebarShown, "the sidebar shown");
+        // Ctrl+Shift+Period (⌘⇧. on macOS): the keymaps said "C-S-period", a key the dispatcher never names.
+        boolean mac = KeymapManager.isMac();
+        Scene scene = FxTestSupport.callOnFx(() -> ade.stage().getScene());
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
+                scene.getRoot(), new KeyEvent(KeyEvent.KEY_PRESSED, ">", ".", KeyCode.PERIOD, true, !mac, false, mac)));
+        FxTestSupport.awaitFxCondition(() -> !ade.sidebarShown(), "the chord hid the sidebar");
+    }
+
+    @Test
     void aHiddenSidePaneGivesItsRoomToTheTranscript() throws Exception {
         start();
         FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
