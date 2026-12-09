@@ -24,8 +24,10 @@ class JavaServerEnvironmentTest {
 
     /** Every option jdtls gets by default, except those whose prefix is in {@code chosen}. */
     private static List<String> options(String... chosen) {
+        boolean ownCollector = Arrays.stream(chosen).anyMatch(c -> c.startsWith(JavaServerEnvironment.GC_CHOICE));
         return JavaServerEnvironment.OPTIONS.stream()
-                .filter(o -> Arrays.stream(chosen).noneMatch(c -> c.startsWith(o.prefix())))
+                .filter(o -> !(o.gcTuning() && ownCollector))
+                .filter(o -> Arrays.stream(chosen).noneMatch(c -> c.contains(o.prefix())))
                 .map(JavaServerEnvironment.Option::value)
                 .toList();
     }
@@ -170,13 +172,54 @@ class JavaServerEnvironmentTest {
         List<String> command = JavaServerEnvironment.configure("java", List.of(jdtls), env);
         assertTrue(command.contains("--jvm-arg=-Djava.import.generatesMetadataFilesAtProjectRoot=false"));
         assertTrue(command.contains("--jvm-arg=-Xmx2G"));
-        assertTrue(command.contains("--jvm-arg=-XX:+UseParallelGC"));
+        assertTrue(command.contains("--jvm-arg=-XX:+UseG1GC"));
 
         List<String> own = JavaServerEnvironment.configure(
                 "java", List.of(jdtls, "--jvm-arg=-Xmx6G", "--jvm-arg=-XX:+UseZGC"), env);
         assertFalse(own.contains("--jvm-arg=-Xmx2G"));
-        assertFalse(own.contains("--jvm-arg=-XX:+UseParallelGC"));
+        assertFalse(own.contains("--jvm-arg=-XX:+UseG1GC"));
         assertTrue(own.contains("--jvm-arg=-Xmx6G"));
+    }
+
+    /**
+     * jdtls runs on G1 that gives free heap back, not ParallelGC: a cold index of this repository peaked at 1.2–1.6 GB
+     * instead of 1.9 GB per server (docs/ade-lsp-memory-2026-12.md, 2026-12-09). G1's tuning is left out when the
+     * user chose a collector of their own, on the command or in the environment, and the ratio when they chose
+     * either heap-free ratio: their {@code MinHeapFreeRatio=60} beside our maximum of 50 would stop the JVM.
+     */
+    @Test
+    void jdtlsRunsOnG1ThatGivesMemoryBackUnlessTheUserChoseACollector() throws Exception {
+        String jdtls = launcher().toString();
+        var env = new HashMap<String, String>();
+        List<String> g1 = List.of(
+                "--jvm-arg=-XX:+UseG1GC",
+                "--jvm-arg=-XX:G1PeriodicGCInterval=30000",
+                "--jvm-arg=-XX:MaxHeapFreeRatio=50");
+
+        List<String> command = JavaServerEnvironment.configure("java", List.of(jdtls, "-data", "/ws"), env);
+        int at = command.indexOf(g1.get(0));
+        assertTrue(at > 0, "G1 is chosen: " + command);
+        assertEquals(g1, command.subList(at, at + g1.size()));
+        assertTrue(command.stream().noneMatch(a -> a.contains("ParallelGC") || a.contains("GCTimeRatio")));
+
+        List<String> zgc =
+                JavaServerEnvironment.configure("java", List.of(jdtls, "--jvm-arg=-XX:+UseZGC", "-data", "/ws"), env);
+        assertTrue(zgc.stream().noneMatch(g1::contains), "the user's collector gets none of G1's tuning: " + zgc);
+        assertTrue(zgc.contains("--jvm-arg=-Xmx2G"), "the heap cap still comes");
+
+        env.put("JDK_JAVA_OPTIONS", "-XX:+UseParallelGC");
+        List<String> inherited = JavaServerEnvironment.configure("java", List.of(jdtls, "-data", "/ws"), env);
+        assertTrue(inherited.stream().noneMatch(g1::contains), "a collector in the environment wins too: " + inherited);
+
+        env.clear();
+        List<String> ownMin = JavaServerEnvironment.configure(
+                "java", List.of(jdtls, "--jvm-arg=-XX:MinHeapFreeRatio=60", "-data", "/ws"), env);
+        assertTrue(ownMin.contains("--jvm-arg=-XX:+UseG1GC"));
+        assertFalse(ownMin.contains("--jvm-arg=-XX:MaxHeapFreeRatio=50"), "a minimum above 50 would stop the JVM");
+        env.put("JAVA_TOOL_OPTIONS", "-XX:MaxHeapFreeRatio=80");
+        List<String> ownMax = JavaServerEnvironment.configure("java", List.of(jdtls, "-data", "/ws"), env);
+        assertFalse(ownMax.contains("--jvm-arg=-XX:MaxHeapFreeRatio=50"), "the user's own maximum wins");
+        assertTrue(ownMax.contains("--jvm-arg=-XX:G1PeriodicGCInterval=30000"));
     }
 
     /** A wrapper only gets the option jdtls needs through the environment: heap flags would reach debuggees. */

@@ -20,12 +20,14 @@ import java.util.logging.Logger;
  * index at once. One instance is shared by every window's {@link LspManager} and every headless one an ADE folder's
  * services hold, so five agent worktrees on one Java repository do not start five jdtls together.
  *
- * <p>The numbers come from {@code docs/ade-lsp-memory-2026-12.md} (measured 2026-12-08):
+ * <p>The numbers come from {@code docs/ade-lsp-memory-2026-12.md} (measured 2026-12-08, G1 on 2026-12-09):
  *
  * <ul>
- *   <li><b>Heavy</b> is jdtls (1.3 GB running, 2.0 GB indexing), and Kotlin and Metals until they are measured.
- *       Everything else (TypeScript, pyright, lemminx, …) is outside the cap and never waits here.
- *   <li><b>Live cap</b>: {@code clamp(floor(0.25 × RAM / 2 GB), 1, 6)}, so 1 / 2 / 4 / 6 at 8 / 16 / 32 / 64 GB.
+ *   <li><b>Heavy</b> is jdtls (1.3 GB running, 1.6 GB indexing on G1), and Kotlin and Metals until they are
+ *       measured. Everything else (TypeScript, pyright, lemminx, …) is outside the cap and never waits here.
+ *   <li><b>Live cap</b>: the most heavy servers, at most 6, whose worst case fits in a quarter of RAM: the cold-index
+ *       cap of them indexing, the rest running, and one Gradle daemon ({@link #liveCap}). 1 / 2 / 5 / 6 at
+ *       8 / 16 / 32 / 64 GB.
  *   <li><b>Cold indexes at once</b>: 1 below 32 GB or below 8 cores, 3 at 64 GB or more with 16 or more cores, else 2.
  *       Five jdtls indexing together each took 2.2–3.1× longer and gave their first diagnostics 5–9× later; in a
  *       queue the first one is ready in its own 67 s.
@@ -101,10 +103,39 @@ final class LspSlots {
         return (ramBytes + step - 1) / step * 4;
     }
 
-    /** How many heavy servers may run at once: {@code clamp(floor(0.25 × RAM / 2 GB), 1, 6)}. Pure. */
-    static int liveCap(long ramBytes) {
-        long slots = nominalGib(ramBytes) / 8; // a quarter of RAM, 2 GB each
-        return (int) Math.max(1, Math.min(MAX_LIVE, slots));
+    /**
+     * What one jdtls is budgeted while it runs, in MiB: on G1 it settles at 1.1–1.2 GB after a cold index and at
+     * 1.0–1.1 GB after a warm restart.
+     */
+    static final long RUNNING_MIB = 1300;
+
+    /**
+     * What one jdtls is budgeted while it does its cold index, in MiB: on G1 it peaked at 1.2–1.6 GB, most often
+     * 1.3–1.4. ParallelGC filled its 2 GB cap (1.9–2.0 GB), which was the old 2.0 GB budget. Measured 2026-12-09;
+     * {@link JavaServerEnvironment#OPTIONS} chooses G1.
+     */
+    static final long INDEXING_MIB = 1600;
+
+    /** The one Gradle daemon jdtls's Gradle import leaves running on the machine, in MiB (540–700 MB). */
+    static final long GRADLE_MIB = 700;
+
+    /**
+     * How many heavy servers may run at once: the most, from 1 to {@link #MAX_LIVE}, whose worst case fits in a quarter
+     * of RAM — as many of them indexing as {@link #coldIndexCap} lets ({@link #INDEXING_MIB} each), the rest running
+     * ({@link #RUNNING_MIB}), plus one Gradle daemon. 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
+     */
+    static int liveCap(long ramBytes, int cores) {
+        long budget = nominalGib(ramBytes) * 1024 / 4;
+        int indexing = indexingAtOnce(ramBytes, cores);
+        int cap = 1;
+        for (int n = 2; n <= MAX_LIVE; n++) {
+            int cold = Math.min(n, indexing);
+            if ((n - cold) * RUNNING_MIB + cold * INDEXING_MIB + GRADLE_MIB > budget) {
+                break;
+            }
+            cap = n;
+        }
+        return cap;
     }
 
     /**
@@ -113,21 +144,21 @@ final class LspSlots {
      * {@link Runtime#availableProcessors()} does. Pure.
      */
     static int coldIndexCap(long ramBytes, int cores) {
+        return Math.min(indexingAtOnce(ramBytes, cores), liveCap(ramBytes, cores));
+    }
+
+    /** {@link #coldIndexCap} before the live cap bounds it. */
+    private static int indexingAtOnce(long ramBytes, int cores) {
         long gib = nominalGib(ramBytes);
-        int cap;
         if (gib < 32 || cores < 8) {
-            cap = 1;
-        } else if (gib >= 64 && cores >= 16) {
-            cap = 3;
-        } else {
-            cap = 2;
+            return 1;
         }
-        return Math.min(cap, liveCap(ramBytes));
+        return gib >= 64 && cores >= 16 ? 3 : 2;
     }
 
     /** The slots for this machine's RAM and cores, with {@code clock} (nanoseconds) and {@code scheduler}. */
     static LspSlots forMachine(long ramBytes, int cores, LongSupplier clock, Scheduler scheduler) {
-        return new LspSlots(liveCap(ramBytes), coldIndexCap(ramBytes, cores), clock, scheduler);
+        return new LspSlots(liveCap(ramBytes, cores), coldIndexCap(ramBytes, cores), clock, scheduler);
     }
 
     /** Slots that never make anyone wait (tests that are not about the caps). */

@@ -354,6 +354,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
+- **jdtls uses less memory while it indexes.** The Java language server now runs on the G1 collector, which gives free
+  memory back, instead of ParallelGC, which filled its 2 GB limit on every cold index. On Editora's own repository a
+  first index peaks at 1.3–1.6 GB instead of 1.9 GB, in the same time and for no more CPU, and three indexing at
+  once need about 1.8 GB less. A machine with 32 GB of memory can now keep five heavy language servers running
+  instead of four. Your own collector or heap ratio in the server command or `JDK_JAVA_OPTIONS` still wins
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)).
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.
