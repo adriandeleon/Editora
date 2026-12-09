@@ -1,5 +1,7 @@
 package com.editora.session;
 
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -19,10 +21,38 @@ import org.jspecify.annotations.Nullable;
  * <p>A permission request is the session's, not a view's: every view shows it, the first answer from any of them
  * settles it ({@link #settlePermission}), and the others are told it was answered.
  *
+ * <p>The plan is state (only the latest matters to a view), but the model also keeps each turn's last plan, oldest
+ * first ({@link #plans()}), for the ADE's Tasks pane (docs/ade-side-panes.md).
+ *
  * <p>Confined to one thread (the FX thread in the app), like the views it feeds. Memory is bounded: past
- * {@link #MAX_CHARS} characters the oldest entries are no longer replayed to a view that attaches later.
+ * {@link #MAX_CHARS} characters the oldest entries are no longer replayed to a view that attaches later, and past
+ * {@link #MAX_PLANS} turns the oldest plan is dropped.
  */
 public final class TranscriptModel {
+
+    /**
+     * One turn's task list: the plan as the agent last sent it in turn {@code turn}, when its first version arrived and
+     * when it last changed.
+     */
+    public record PlanRun(int turn, Instant arrived, Instant updated, List<AcpJson.PlanEntry> entries) {
+        public PlanRun {
+            entries = List.copyOf(entries);
+        }
+
+        /** Tasks done. */
+        public int done() {
+            int n = 0;
+            for (AcpJson.PlanEntry e : entries) {
+                if ("completed".equals(e.status())) {
+                    n++;
+                }
+            }
+            return n;
+        }
+    }
+
+    /** Turns whose plans are kept, newest; older ones are dropped. */
+    public static final int MAX_PLANS = 100;
 
     /** Characters of entries kept for replay; the AI Agent panel keeps as many on screen. */
     public static final int MAX_CHARS = 1_000_000;
@@ -38,6 +68,22 @@ public final class TranscriptModel {
     private final Map<Long, Consumer<@Nullable String>> pending = new LinkedHashMap<>();
 
     private long nextId = 1;
+
+    private final InstantSource clock;
+    /** Each turn's last plan, oldest first; at most {@link #MAX_PLANS}. */
+    private final Deque<PlanRun> plans = new ArrayDeque<>();
+    /** Prompts seen: the turn a plan belongs to. */
+    private int turn;
+
+    /** A model whose plans are timed by the system clock. */
+    public TranscriptModel() {
+        this(InstantSource.system());
+    }
+
+    /** A model whose plans are timed by {@code clock} (tests). */
+    public TranscriptModel(InstantSource clock) {
+        this.clock = clock;
+    }
 
     /**
      * The whole text of the last entry while reply or thought chunks are still joining it (null otherwise): appended
@@ -94,6 +140,9 @@ public final class TranscriptModel {
         if (event instanceof TranscriptEvent.UserPrompt) {
             // A plan is its turn's: views drop the last one as a prompt starts the next turn, and so does the replay.
             state.remove(TranscriptEvent.Plan.class);
+            turn++;
+        } else if (event instanceof TranscriptEvent.Plan plan && !plan.entries().isEmpty()) {
+            keepPlan(plan.entries());
         }
         broadcast(event);
     }
@@ -154,12 +203,13 @@ public final class TranscriptModel {
     }
 
     /**
-     * Empties the transcript (a new chat): requests still waiting end unanswered, the title goes, and every view
-     * clears. The agent, model, mode, usage and plan stay as they are.
+     * Empties the transcript (a new chat): requests still waiting end unanswered, the title and the kept plans go,
+     * and every view clears. The agent, model, mode, usage and current plan stay as they are.
      */
     public void clear() {
         cancelPermissions();
         entries.clear();
+        plans.clear();
         tail = null;
         entryChars = 0;
         state.put(TranscriptEvent.Title.class, new TranscriptEvent.Title(""));
@@ -176,6 +226,21 @@ public final class TranscriptModel {
         return state.get(TranscriptEvent.Busy.class) instanceof TranscriptEvent.Busy b && b.busy();
     }
 
+    /** Each turn's last plan, oldest first: the task lists this chat's agent has sent, at most {@link #MAX_PLANS}. */
+    public List<PlanRun> plans() {
+        return List.copyOf(plans);
+    }
+
+    /** The turn running or last run: how many prompts this chat has had. */
+    public int turn() {
+        return turn;
+    }
+
+    /** The newest turn's plan, or null when no plan was sent (or the chat was cleared since). */
+    public @Nullable PlanRun lastPlan() {
+        return plans.peekLast();
+    }
+
     /** The entries kept for replay, oldest first (tests). */
     public List<TranscriptEvent> entries() {
         settleTail();
@@ -185,6 +250,21 @@ public final class TranscriptModel {
     /** The current state, one event per kind (tests). */
     public List<TranscriptEvent> state() {
         return List.copyOf(state.values());
+    }
+
+    /** Keeps {@code entries} as this turn's plan: a new run for a new turn, else the turn's run, updated. */
+    private void keepPlan(List<AcpJson.PlanEntry> entries) {
+        Instant now = clock.instant();
+        PlanRun last = plans.peekLast();
+        if (last != null && last.turn() == turn) {
+            plans.pollLast();
+            plans.addLast(new PlanRun(turn, last.arrived(), now, entries));
+            return;
+        }
+        plans.addLast(new PlanRun(turn, now, now, entries));
+        while (plans.size() > MAX_PLANS) {
+            plans.pollFirst();
+        }
     }
 
     private void keep(TranscriptEvent event) {
