@@ -242,7 +242,8 @@ A line over the transcript says where the chat works:
 
 Click the branch to open that folder in an IDE window. **Review** shows the
 chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
-back and Hand off, below.
+back and Hand off, below. When the chat has a pull request, its
+[banner](#pr) sits just under this line.
 
 ### Taking the work back
 
@@ -440,7 +441,33 @@ folder open, its own Problems window has the report, and the pane says so.
 
 ### PR
 
-Coming: the chat's pull request and its checks. The pane says so for now.
+The chat's pull request, read through `gh` (GitHub) or `glab` (GitLab) the same
+way as the IDE's GitHub and GitLab tool windows.
+
+- **No pull request yet:** the chat's branch against its base (*agent/fix →
+  main: ahead 3, behind 1*), whether it is pushed, and **Open PR…**.
+- **A pull request:** its title, state and checks, the checks list (✓ passed,
+  ✗ failed, ○ pending) and the review comments, unresolved first. Enter or a
+  double-click on a comment opens its file at its line in the IDE. Right-click a
+  comment or a check to open or copy it. **Open in IDE** opens the pull request
+  in the IDE's review view.
+
+**Open PR…** (also **Session: Open PR…** in the command palette) drafts
+the title and description from the chat's title and its last recap. You can edit
+both. Nothing is pushed until you confirm. Then it pushes the branch, opens the
+pull request against the base, and the chat remembers it. When something is
+missing (no remote, `gh` not installed, not signed in, nothing to offer), it
+says what.
+
+When a chat has a pull request, a thin banner over the transcript shows its
+state and checks. **Fix checks** appears when a check failed. It puts a message
+in the composer naming the failed checks, with the end of their log, for you to
+read, edit and send. It never sends it. The pull request is read again only
+while the ADE window has the focus and the chat is shown, less and less often
+the longer nothing changes.
+
+When the pull request is merged, the chat is archived, with Undo in the message
+line. Its worktree stays until you remove it.
 
 ## Keyboard reference
 
@@ -502,7 +529,6 @@ The ADE is alpha. These are coming:
 
 - one box at the end of the transcript with the turn's recap and next step, and
   actions on the plan card;
-- the PR pane;
 - review comments and **Mark as reviewed** in the Diff pane, and branch hunks
   kept between sessions;
 - choosing between the project folder and a new worktree in the composer

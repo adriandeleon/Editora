@@ -122,8 +122,10 @@ The counts are read off the FX thread through the folder's project services, nev
 The header is part of the transcript's region: the region cycle (`window.other`) enters the transcript itself
 (`Content.centerEntry`), not the header.
 
-The header has a slot on the right for the PR state (`AdeSessionHeader.prSlot()`), and the centre column's top is a
-`VBox` that holds the header, so a PR and checks banner goes under it in the same box.
+The centre column's top is a `VBox` (`ade-center-top`) that holds the header and, under it, the PR and checks banner
+(`AdePrBanner`, docs/ade-side-panes.md). The banner carries the pull request's state, so the header's slot for it
+(`AdeSessionHeader.prSlot()`, on the right before Review) stays empty: it is kept for a compact chip should the banner
+ever be folded into the header.
 
 ## The transcript and the composer
 

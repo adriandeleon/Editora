@@ -62,7 +62,7 @@ final class AdeSessionHeader extends HBox {
     private final Hyperlink branch = new Hyperlink();
     private final Label counts = new Label();
     private final Label merged = new Label();
-    /** Where the pull request's state goes (filled by the PR watch, docs/ade-side-panes.md). */
+    /** Where a compact pull-request state would go; empty while AdePrBanner, under the header, shows it. */
     private final HBox prSlot = new HBox();
 
     private final Button review = new Button(tr("ade.header.review"));
@@ -316,7 +316,7 @@ final class AdeSessionHeader extends HBox {
         }
     }
 
-    /** Where the pull request's state goes: the PR watch puts its chip here. */
+    /** Where a compact pull-request state would go (empty: the banner under the header shows the state). */
     HBox prSlot() {
         return prSlot;
     }
