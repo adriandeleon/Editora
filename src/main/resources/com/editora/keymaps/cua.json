@@ -99,6 +99,7 @@
   "C-M-u": "ade.toggleUnread",
   "C-M-S-p": "ade.togglePin",
   "C-M-S-a": "ade.archiveSession",
+  "C-M-\\": "ade.toggleSplit",
   "C-1": "ade.goToSession1",
   "C-2": "ade.goToSession2",
   "C-3": "ade.goToSession3",

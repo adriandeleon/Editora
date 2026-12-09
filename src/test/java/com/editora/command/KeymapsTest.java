@@ -540,7 +540,8 @@ class KeymapsTest {
                 "agent.permission.reject",
                 "ade.toggleUnread",
                 "ade.togglePin",
-                "ade.archiveSession"));
+                "ade.archiveSession",
+                "ade.toggleSplit"));
         for (int n = 1; n <= 9; n++) {
             ids.add("ade.goToSession" + n);
         }
@@ -572,12 +573,14 @@ class KeymapsTest {
         assertEquals("agent.permission.allow", cua.get("C-M-y"));
         assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));
         assertEquals("agent.permission.reject", cua.get("C-M-x"));
+        assertEquals("ade.toggleSplit", cua.get("C-M-\\"), "the split view (M6 S8)");
         assertEquals("ade.goToSession1", cua.get("C-1"));
         assertEquals("ade.goToSession9", cua.get("C-9"));
         assertEquals("edit.toggleComment", cua.get("C-/"), "Ctrl+/ lists the keys in the ADE (AdeController)");
         Map<String, String> mac = load("/com/editora/keymaps/cua.mac.json");
         assertEquals("ade.nextWaiting", mac.get("M-Cmd-w"));
         assertEquals("ade.goToSession3", mac.get("Cmd-3"));
+        assertEquals("ade.toggleSplit", mac.get("M-Cmd-\\"));
         // IntelliJ's ⌘1…9 are its tool windows: the sessions take ⌃1…9 there.
         Map<String, String> ideaMac = load("/com/editora/keymaps/intellij.mac.json");
         assertEquals("tool.project", ideaMac.get("Cmd-1"));
@@ -589,5 +592,6 @@ class KeymapsTest {
                 emacs.keySet().stream().noneMatch(chord -> chord.equals("C-h") || chord.startsWith("C-h ")),
                 "no Emacs binding takes C-h");
         assertEquals("ade.nextWaiting", emacs.get("C-M-w"));
+        assertEquals("ade.toggleSplit", emacs.get("C-M-\\"));
     }
 }

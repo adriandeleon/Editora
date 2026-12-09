@@ -102,7 +102,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final int GO_TO_COUNT = 9;
     /** Groups the list by status or by project (decision 8). */
     static final String TOGGLE_SORT = "ade.toggleSort";
-    /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md). No default chord yet. */
+    /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md); Ctrl+Alt+\ by default. */
     static final String TOGGLE_SPLIT = "ade.toggleSplit";
     /** Rewind to here, for the prompt picked (docs/ade-transcript.md); no default chord. */
     static final String REWIND = "ade.rewind";

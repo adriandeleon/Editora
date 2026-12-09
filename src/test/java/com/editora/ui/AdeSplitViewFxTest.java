@@ -368,6 +368,32 @@ class AdeSplitViewFxTest {
         assertEquals(java.util.Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
     }
 
+    /** M6 S8: Ctrl+Alt+\ (⌘⌥\ on macOS) pressed in the window opens and closes the split. */
+    @Test
+    void theSplitChordOpensAndClosesTheSplit() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        startChat(sessions, project, "first #echo");
+        boolean mac = com.editora.command.KeymapManager.isMac();
+        Runnable press = () -> javafx.event.Event.fireEvent(
+                ade().stage().getScene().getRoot(),
+                new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED,
+                        "\\",
+                        "\\",
+                        javafx.scene.input.KeyCode.BACK_SLASH,
+                        false,
+                        !mac,
+                        true,
+                        mac));
+        FxTestSupport.runOnFx(() -> {
+            press.run();
+            assertTrue(sessions.splitOpen(), "the chord opens the split");
+            press.run();
+            assertFalse(sessions.splitOpen(), "and closes it");
+        });
+    }
+
     @Test
     void movingTheFocusToTheOtherSideTellsTheMenuToReadTheCardCommandsAgain() throws Exception {
         start();
