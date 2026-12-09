@@ -728,7 +728,8 @@ public enum ConfigSchema {
     /** Live collaboration: guest SSH keys let in. Failing open to defaults (= none known, none remembered) is safe. */
     COLLAB_KEYS(CollabKeyStore.SCHEMA_VERSION, 1, Map.of()),
     /** The ADE window's size, place and layout ({@code ade-state.json}, docs/ade-launch.md). Defaults are safe. */
-    ADE_STATE(AdeWindowState.SCHEMA_VERSION, 1, Map.of()),
+    // v1 → v2: + statusBarVisible (additive; absent ⇒ shown, as the status bar always was).
+    ADE_STATE(AdeWindowState.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

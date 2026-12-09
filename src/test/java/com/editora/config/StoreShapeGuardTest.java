@@ -87,7 +87,7 @@ class StoreShapeGuardTest {
         PINNED.put(ConfigSchema.TRUST, "1:97df8267c8a7cf79");
         PINNED.put(ConfigSchema.COLLAB_KEYS, "1:df968719e3ae6bd2");
         PINNED.put(ConfigSchema.HTTP_HISTORY, "5:0fa7c56855a1a291");
-        PINNED.put(ConfigSchema.ADE_STATE, "1:cbe8e19b58339796");
+        PINNED.put(ConfigSchema.ADE_STATE, "2:b41370990f1d172b");
     }
 
     @Test

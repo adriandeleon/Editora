@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no IDE window open: an agent's write to a closed file is kept in Local History first. A chat an IDE window
   is running shows live in the ADE from that same session. The agent's Editora tools, LSP and Git come to the ADE
   later ([docs/ade-sessions.md](docs/ade-sessions.md)).
+  The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
+  menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
+  shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
+  Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
+  ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and

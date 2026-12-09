@@ -98,6 +98,27 @@ class AdeWindowStateTest {
     }
 
     @Test
+    void aVersionOneFileReadsWithTheStatusBarShownAndIsWrittenAsVersionTwo() throws Exception {
+        Files.writeString(dir.resolve("ade-state.json"), """
+                {"schemaVersion": 1, "width": 1400, "height": 900}
+                """);
+        ConfigManager manager = new ConfigManager(dir);
+        try {
+            manager.load();
+            AdeWindowState read = manager.shared().readAdeState();
+            assertTrue(read.statusBarVisible, "absent in a v1 file means shown, as it always was");
+            assertEquals(1400, read.width);
+            read.statusBarVisible = false;
+            manager.shared().saveAdeState(read);
+        } finally {
+            assertTrue(manager.shared().shutdown());
+        }
+        String written = Files.readString(dir.resolve("ade-state.json"));
+        assertTrue(written.contains("\"schemaVersion\" : 2"), written);
+        assertTrue(written.contains("\"statusBarVisible\" : false"), written);
+    }
+
+    @Test
     void aFileThatIsNotJsonGivesTheDefaults() throws Exception {
         Files.writeString(dir.resolve("ade-state.json"), "not json at all");
         ConfigManager manager = new ConfigManager(dir);

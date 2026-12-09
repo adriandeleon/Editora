@@ -82,10 +82,15 @@ Show IDE opens or focuses the window that fits:
 The ADE's File menu has Close Window and Quit. Quit runs the IDE's `app.quit` when an IDE window is open, so its
 unsaved-changes prompt still applies.
 
+The ADE's menu bar (File, Session, View, Window) is built by `AdeChrome.menus` on the IDE's `MainMenuBar`, so it
+sits in the title bar when the window is extended (Linux and Windows) and on the system menu bar on macOS. View has
+the Command Palette, Status Bar, Message Log and UI zoom. The echo line is an `AdeChrome.EchoArea`: every message
+also lands in the Message Log. `docs/ade-pauta-audit-2026-12.md` records the window's Pauta audit.
+
 ## `ade-state.json`
 
 The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<config dir>/ade-state.json`
-(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 1).
+(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 2; 1 → 2 added `statusBarVisible`, absent reads as shown).
 
 | Field | Default | Kept within |
 | --- | --- | --- |
@@ -94,6 +99,7 @@ The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<
 | `maximized` | `false` | |
 | `sidebarWidth`, `sidebarVisible` | 260, `true` | 160…520 |
 | `paneWidth`, `paneVisible` | 480, `true` | 280…900 |
+| `statusBarVisible` | `true` | |
 | `pane` | `diff` | one of `diff plan tasks terminal files runTest problems pr` |
 
 When the file is read and written:
