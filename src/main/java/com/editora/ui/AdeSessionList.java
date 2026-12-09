@@ -32,6 +32,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
@@ -51,6 +52,9 @@ import static com.editora.i18n.Messages.tr;
  * asking), the Menu key or Shift+F10 opens the row menu (MENU-09), and typing goes to the filter box. FX thread.
  */
 final class AdeSessionList extends VBox {
+
+    /** The chords the list keeps from the keymap ({@link KeyDispatcher#CLAIMED_KEYS}): F2 renames the chat. */
+    static final Set<String> CLAIMED_KEYS = Set.of("f2");
 
     /** What the list's rows and keys do. */
     interface Actions {
@@ -218,6 +222,9 @@ final class AdeSessionList extends VBox {
             }
         });
         list.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        // F2 renames here, though most keymaps bind it (Rename Symbol, Next Problem): the window's key dispatcher
+        // would otherwise take it before the list sees it.
+        list.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED_KEYS);
         list.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
                 SessionRecord r = selected();

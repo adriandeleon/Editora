@@ -92,6 +92,8 @@ open.
 
 ## The window
 
+![The ADE window: the Sessions sidebar lists five chats under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five chats in two projects. The open one is working in its own worktree, with its plan beside it.")
+
 - **The sessions sidebar** on the left lists every chat, grouped by project.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
 - **The transcript** in the middle shows the open chat, with the composer
@@ -125,6 +127,8 @@ Session**). The dialog asks for:
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
 - **First prompt** (optional): sent as the session starts.
+
+![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
 
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
@@ -349,6 +353,8 @@ picks what to compare:
 Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
 its lines.
 
+![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
+
 #### Keep and Undo
 
 - **Keep** (`K`) on an agent hunk marks it reviewed: it leaves the list, and
@@ -408,7 +414,33 @@ folder open, its own Problems window has the report, and the pane says so.
 
 ### PR
 
-Coming: the chat's pull request and its checks. The pane says so for now.
+The chat's pull request, read through `gh` (GitHub) or `glab` (GitLab) the same
+way as the IDE's GitHub and GitLab tool windows.
+
+- **No pull request yet:** the chat's branch against its base (*agent/fix →
+  main: ahead 3, behind 1*), whether it is pushed, and **Open PR…**.
+- **A pull request:** its title, state and checks, the checks list (✓ passed,
+  ✗ failed, ○ pending) and the review comments, unresolved first. Enter or a
+  double-click on a comment opens its file at its line in the IDE. Right-click a
+  comment or a check to open or copy it. **Open in IDE** opens the pull request
+  in the IDE's review view.
+
+**Open PR…** (also **Session: Open PR…** in the command palette) drafts
+the title and description from the chat's title and its last recap. You can edit
+both. Nothing is pushed until you confirm. Then it pushes the branch, opens the
+pull request against the base, and the chat remembers it. When something is
+missing (no remote, `gh` not installed, not signed in, nothing to offer), it
+says what.
+
+When a chat has a pull request, a thin banner over the transcript shows its
+state and checks. **Fix checks** appears when a check failed. It puts a message
+in the composer naming the failed checks, with the end of their log, for you to
+read, edit and send. It never sends it. The pull request is read again only
+while the ADE window has the focus and the chat is shown, less and less often
+the longer nothing changes.
+
+When the pull request is merged, the chat is archived, with Undo in the message
+line. Its worktree stays until you remove it.
 
 ## Keyboard reference
 
@@ -483,7 +515,6 @@ The ADE is alpha. These are coming:
 
 - one box at the end of the transcript with the turn's recap and next step, and
   actions on the plan card;
-- the PR pane;
 - review comments and **Mark as reviewed** in the Diff pane, and branch hunks
   kept between sessions;
 - choosing between the project folder and a new worktree in the composer

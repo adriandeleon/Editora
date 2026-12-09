@@ -507,7 +507,8 @@ public final class Shoot {
             }
             directives.stream()
                     .filter(d -> d.name().equals("trust"))
-                    .forEach(d -> roots.put(workspace.resolve(d.rest().strip()).toString(), true));
+                    .forEach(d -> roots.put(
+                            workspace.resolve(d.rest().strip()).normalize().toString(), true));
         }
         Map<String, Object> file = new LinkedHashMap<>();
         file.put("schemaVersion", 1);
@@ -623,6 +624,35 @@ public final class Shoot {
         }
         git(workspace, "checkout", "--quiet", "--", ".");
         git(workspace, "clean", "-fdq");
+        removeAgentWorktrees(workspace);
+    }
+
+    /**
+     * The worktrees an ADE script's chats made beside the workspace ({@code Editora-agent-<name>}, on {@code
+     * agent/<name>}) are removed with their branches: the next run makes them again under the same names.
+     */
+    static void removeAgentWorktrees(Path workspace) throws IOException, InterruptedException {
+        Path parent = workspace.getParent();
+        String prefix = workspace.getFileName() + "-agent-";
+        try (Stream<Path> kids = Files.list(parent)) {
+            for (Path kid : kids.filter(k -> k.getFileName().toString().startsWith(prefix)).toList()) {
+                TempDir.delete(kid);
+            }
+        }
+        git(workspace, "worktree", "prune");
+        Process list = new ProcessBuilder(
+                        "git", "-C", workspace.toString(),
+                        "for-each-ref", "--format=%(refname:short)", "refs/heads/agent/")
+                .redirectErrorStream(true)
+                .start();
+        List<String> branches = new String(list.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                .lines()
+                .filter(l -> !l.isBlank())
+                .toList();
+        list.waitFor();
+        for (String branch : branches) {
+            git(workspace, "branch", "--quiet", "-D", branch);
+        }
     }
 
     /** The debug sample's sources carry {@link #SAMPLE_TIME}, whatever the clone or a fixture did to them. */

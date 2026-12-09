@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import com.editora.Os;
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A stand-in ACP agent for tests: a child JVM that speaks the newline-delimited JSON-RPC of the Agent Client
@@ -27,7 +29,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
  * {@link #GATE} in the agent's working folder), {@code plan} (a plan mode among the modes, the session in it; every
- * prompt is answered with {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both).
+ * prompt is answered with {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both), {@code replay <file>} (each
+ * turn is played from a fixture file: see {@link Replay}; the screenshot harness's ADE pictures use it).
  */
 public final class FakeAcpAgent {
 
@@ -44,6 +47,12 @@ public final class FakeAcpAgent {
 
     /** The request id of the plan approval {@code #planask} asks for. */
     private static final long PLAN_REQUEST = 702;
+
+    /** The turns a {@code replay} agent plays; null for every other scenario. */
+    private @Nullable Replay replay;
+
+    /** The folder the session works in, as {@code session/new} named it: a replay's paths are relative to it. */
+    private @Nullable Path sessionCwd;
 
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
@@ -73,21 +82,37 @@ public final class FakeAcpAgent {
         };
     }
 
+    /** A {@code replay} agent for an {@link InProcessAcpTransport}, playing the turns in {@code fixture}. */
+    public static InProcessAcpTransport.Server replayServer(Path fixture) {
+        return (in, output, cwd) -> {
+            FakeAcpAgent agent = new FakeAcpAgent(new PrintStream(output, true, StandardCharsets.UTF_8), cwd);
+            agent.replay = Replay.read(fixture);
+            agent.run("replay", in);
+        };
+    }
+
     /** The command line that runs this class in a child JVM with the test classpath. */
     public static List<String> command(String scenario) {
-        return List.of(
+        return command(scenario, new String[0]);
+    }
+
+    /** {@link #command(String)} with more arguments after the scenario (a {@code replay}'s fixture file). */
+    public static List<String> command(String scenario, String... more) {
+        List<String> out = new java.util.ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
                         .toString(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 FakeAcpAgent.class.getName(),
-                scenario);
+                scenario));
+        out.addAll(List.of(more));
+        return List.copyOf(out);
     }
 
     /** {@link #command} as one quoted string, for a setting that holds a command line. */
-    public static String commandLine(String scenario) {
+    public static String commandLine(String scenario, String... more) {
         StringBuilder sb = new StringBuilder();
-        for (String token : command(scenario)) {
+        for (String token : command(scenario, more)) {
             if (sb.length() > 0) {
                 sb.append(' ');
             }
@@ -123,7 +148,11 @@ public final class FakeAcpAgent {
         }
         System.err.println("fake agent ready"); // an agent's stderr is drained, never parsed
         try {
-            new FakeAcpAgent(System.out, Path.of("").toAbsolutePath()).run(scenario, System.in);
+            FakeAcpAgent agent = new FakeAcpAgent(System.out, Path.of("").toAbsolutePath());
+            if (scenario.equals("replay")) {
+                agent.replay = Replay.read(Path.of(args[1]));
+            }
+            agent.run(scenario, System.in);
         } catch (Died d) {
             System.exit(d.code);
         }
@@ -140,6 +169,14 @@ public final class FakeAcpAgent {
             String method = msg.path("method").asText("");
             JsonNode params = msg.path("params");
             if (method.isEmpty()) {
+                if (replay != null && promptId != null) {
+                    // A replayed turn goes on after the editor's answer, until its next request or its end.
+                    if (replay.answered(this, session, msg)) {
+                        endTurn(promptId, "end_turn");
+                        promptId = null;
+                    }
+                    continue;
+                }
                 // The editor's answer to a request this agent made during a turn: report it and end the turn.
                 if (msg.has("error")) {
                     chunk(
@@ -171,6 +208,9 @@ public final class FakeAcpAgent {
             switch (method) {
                 case "initialize" -> result(id, M.createObjectNode().put("protocolVersion", 1));
                 case "session/new" -> {
+                    if (params.hasNonNull("cwd")) {
+                        sessionCwd = Path.of(params.path("cwd").asText());
+                    }
                     if (scenario.equals("slownew")) {
                         awaitGate(); // an npx adapter that takes its time: the editor may move on meanwhile
                     }
@@ -221,7 +261,11 @@ public final class FakeAcpAgent {
                     if (scenario.equals("plan")) {
                         chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
                     }
-                    if (!prompt(session, id, text)) {
+                    boolean ended = replay != null ? replay.start(this, session, text) : prompt(session, id, text);
+                    if (replay != null && ended) {
+                        endTurn(id, "end_turn");
+                    }
+                    if (!ended) {
                         promptId = id; // answered later: by a cancel, or by the reply to a request of ours
                     }
                 }
@@ -411,6 +455,129 @@ public final class FakeAcpAgent {
             availableModes.addObject().put("id", "plan").put("name", "Plan").put("description", "plans first");
         }
         return info;
+    }
+
+    /**
+     * The turns a {@code replay} agent plays, from a fixture file of JSON lines (blank lines and lines starting with
+     * {@code //} are skipped). {@code {"turn": "<text>"}} starts the turn played for a prompt containing that text;
+     * the lines after it, up to the next turn, are played in order:
+     *
+     * <ul>
+     *   <li>{@code {"update": {...}}}: a {@code session/update} with that update ({@code sessionUpdate} included);
+     *   <li>{@code {"edit": "<path>", "replace": [["<old>", "<new>"], ...]}}: reads the file through the editor
+     *       ({@code fs/read_text_file}), then writes it back with each {@code old} replaced
+     *       ({@code fs/write_text_file}), as an agent's edit tool does; the path is relative to the session's folder;
+     *   <li>{@code {"ask": {"toolCall": {...}, "options": [...]}}}: a {@code session/request_permission}; the turn
+     *       goes on once it is answered;
+     *   <li>{@code {"hold": true}}: the turn stays open (working) until it is cancelled.
+     * </ul>
+     *
+     * A prompt no turn matches is answered at once with nothing.
+     */
+    static final class Replay {
+        private final List<Map.Entry<String, List<JsonNode>>> turns;
+        private final java.util.ArrayDeque<JsonNode> left = new java.util.ArrayDeque<>();
+        private @Nullable JsonNode editing;
+        private long nextRequest = 800;
+
+        private Replay(List<Map.Entry<String, List<JsonNode>>> turns) {
+            this.turns = turns;
+        }
+
+        static Replay read(Path file) throws java.io.IOException {
+            List<Map.Entry<String, List<JsonNode>>> turns = new java.util.ArrayList<>();
+            for (String line : java.nio.file.Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                String t = line.strip();
+                if (t.isEmpty() || t.startsWith("//")) {
+                    continue;
+                }
+                JsonNode item = M.readTree(t);
+                if (item.has("turn")) {
+                    turns.add(Map.entry(item.path("turn").asText(), new java.util.ArrayList<>()));
+                } else if (turns.isEmpty()) {
+                    throw new IllegalArgumentException("a replay line before the first turn: " + t);
+                } else {
+                    turns.get(turns.size() - 1).getValue().add(item);
+                }
+            }
+            return new Replay(turns);
+        }
+
+        /** Starts the turn {@code prompt} matches; true when it already ended. */
+        boolean start(FakeAcpAgent agent, String session, String prompt) {
+            left.clear();
+            editing = null;
+            for (Map.Entry<String, List<JsonNode>> turn : turns) {
+                if (prompt.contains(turn.getKey())) {
+                    left.addAll(turn.getValue());
+                    break;
+                }
+            }
+            return play(agent, session);
+        }
+
+        /** The editor answered our request {@code msg}; true when the turn has ended. */
+        boolean answered(FakeAcpAgent agent, String session, JsonNode msg) {
+            JsonNode edit = editing;
+            if (edit != null) {
+                editing = null;
+                if (msg.has("error")) { // the read was refused: say so, and never write the file empty
+                    agent.chunk(
+                            session, "REPLAY: cannot read " + edit.path("edit").asText());
+                    return play(agent, session);
+                }
+                String text = msg.path("result").path("content").asText("");
+                for (JsonNode pair : edit.path("replace")) {
+                    String old = pair.path(0).asText();
+                    if (!text.contains(old)) {
+                        agent.chunk(
+                                session,
+                                "REPLAY: no \"" + old + "\" in "
+                                        + edit.path("edit").asText());
+                    }
+                    text = text.replace(old, pair.path(1).asText());
+                }
+                ObjectNode p = M.createObjectNode()
+                        .put("sessionId", session)
+                        .put("path", agent.resolve(edit.path("edit").asText()))
+                        .put("content", text);
+                agent.request(nextRequest++, "fs/write_text_file", p);
+                return false;
+            }
+            return play(agent, session);
+        }
+
+        private boolean play(FakeAcpAgent agent, String session) {
+            for (JsonNode item; (item = left.poll()) != null; ) {
+                if (item.has("update")) {
+                    ObjectNode message =
+                            M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
+                    ObjectNode params = message.putObject("params").put("sessionId", session);
+                    params.set("update", item.get("update"));
+                    agent.out.println(message);
+                } else if (item.has("edit")) {
+                    editing = item;
+                    ObjectNode p = M.createObjectNode()
+                            .put("sessionId", session)
+                            .put("path", agent.resolve(item.path("edit").asText()));
+                    agent.request(nextRequest++, "fs/read_text_file", p);
+                    return false;
+                } else if (item.has("ask")) {
+                    ObjectNode p = ((ObjectNode) item.get("ask").deepCopy()).put("sessionId", session);
+                    agent.request(nextRequest++, "session/request_permission", p);
+                    return false;
+                } else if (item.has("hold")) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** {@code path} against the session's folder, as an absolute path. */
+    private String resolve(String path) {
+        Path base = sessionCwd != null ? sessionCwd : workDir;
+        return base.resolve(path).toAbsolutePath().normalize().toString();
     }
 
     private void configUpdate(String session, String model, String mode) {
