@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -266,6 +267,14 @@ final class AdePanes implements AdeController.Panes {
         for (AdePane pane : built.values()) {
             pane.retain(keep);
         }
+    }
+
+    /**
+     * What the Terminal pane's terminals of the folders outside {@code keep} (null: all of them) are running: what
+     * ending them would end, for the question before an archive, a delete, the window's close or a quit (K1).
+     */
+    List<String> busyTerminals(@Nullable Set<Path> keep) {
+        return built.get("terminal") instanceof AdeTerminalPane terminal ? terminal.busyTabs(keep) : List.of();
     }
 
     /**

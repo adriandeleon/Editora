@@ -154,6 +154,9 @@ final class AgentSession implements AcpClient.Host {
     /** The slash commands the agent offers. FX thread. */
     private List<AcpJson.AvailableCommand> agentCommands = List.of();
 
+    /** The agent session a resume under way reopens; null when none is. FX thread. */
+    private @Nullable String resuming;
+
     /** Whether a reopened chat's transcript is being replayed: its prompts are shown then. FX thread. */
     private boolean replaying;
 
@@ -219,6 +222,15 @@ final class AgentSession implements AcpClient.Host {
     boolean isLive() {
         AcpClient c = client;
         return c != null && c.isAlive() && sessionId != null;
+    }
+
+    /**
+     * Whether this session runs agent session {@code acpSessionId} live, or is starting it: a resume of it is under
+     * way, spawning, initializing or loading, when {@link #isLive} is still false. Another window must not resume it
+     * meanwhile: two agents on one session (ADE review 2026-12 round 2, A2). FX thread.
+     */
+    boolean runsOrStarts(String acpSessionId) {
+        return acpSessionId.equals(resuming) || acpSessionId.equals(sessionId) && isLive();
     }
 
     /** The folder the live session runs in, or null without one. */
@@ -484,6 +496,7 @@ final class AgentSession implements AcpClient.Host {
         // folder instead (ADE review 2026-12, R1).
         Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
+        resuming = entry.sessionId();
         if (!keepShown) {
             transcript.clear();
             transcript.add(new TranscriptEvent.Title(entry.label()));
@@ -506,8 +519,12 @@ final class AgentSession implements AcpClient.Host {
                 })
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first
+                    boolean abandoned = error != null && rootCause(error) instanceof AgentCoordinator.Abandoned;
+                    if (!abandoned) {
+                        resuming = null; // live now, or failed (an abandoned one's dispose already cleared it)
+                    }
                     busy(false);
-                    if (error != null && rootCause(error) instanceof AgentCoordinator.Abandoned) {
+                    if (abandoned) {
                         return; // a later choice replaced it: the session that is current now stays
                     }
                     if (error != null) {
@@ -1268,6 +1285,7 @@ final class AgentSession implements AcpClient.Host {
      */
     void dispose() {
         agentCommands = List.of();
+        resuming = null;
         place.activity(this, null, false);
         generation.incrementAndGet();
         // What the old agent wrote and no drain has applied yet goes with it: a drain already scheduled would add the

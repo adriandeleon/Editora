@@ -350,6 +350,72 @@ class AdeSessionsFxTest {
         assertEquals(acp, recordOf(second, id).acpSessionId(), "the catalog keeps the chat's agent session");
     }
 
+    /**
+     * ADE review 2026-12 round 2, A2: a chat whose agent here was gone (a failed resume) was resumed a second time by
+     * Open after an IDE window had resumed it: two agents on one session.
+     */
+    @Test
+    void aChatAnIdeWindowResumedIsShownFromThereAndNotResumedAgain() throws Exception {
+        start();
+        AdeSessions first = openAde();
+        String id = startChat(first, "remember this #echo");
+        awaitStatus(first, id, SessionRecord.Status.DONE);
+        String acp = recordOf(first, id).acpSessionId();
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
+        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+
+        fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
+        AdeSessions second = openAde();
+        Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
+        FxTestSupport.runOnFx(() -> second.open(recordOf(second, id)));
+        Await.until(() -> recordOf(second, id).status() == SessionRecord.Status.FAILED, "the resume failed");
+        Await.until(() -> onFx(() -> !second.chat(id).session.transcript().busy()), "the failed resume settled");
+        AgentSession dead = FxTestSupport.callOnFx(() -> second.chat(id).session);
+
+        fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("ok"));
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        FxTestSupport.runOnFx(() -> ide.resumeLatest(project, null));
+        Await.until(
+                () -> onFx(
+                        () -> ide.session().isLive() && acp.equals(ide.session().sessionId())),
+                "the IDE window resumed the chat");
+        FxTestSupport.runOnFx(() -> {
+            second.open(recordOf(second, id));
+            assertSame(ide, second.chat(id).ide, "shown from the IDE window that runs it");
+            assertTrue(second.chat(id).transcript() == ide.transcript());
+        });
+        assertFalse(
+                Await.holdsWithin(
+                        () -> onFx(() -> dead.isLive() || dead.transcript().busy()), java.time.Duration.ofSeconds(1)),
+                "no second agent on the chat's session");
+    }
+
+    /**
+     * ADE review 2026-12 round 2, A2: while the ADE's resume was starting, an IDE window's resume of the same chat saw
+     * nothing live and started a second agent.
+     */
+    @Test
+    void aChatTheAdeIsResumingCountsAsLiveForAnIdeWindow() throws Exception {
+        start();
+        AdeSessions first = openAde();
+        String id = startChat(first, "remember this #echo");
+        awaitStatus(first, id, SessionRecord.Status.DONE);
+        String acp = recordOf(first, id).acpSessionId();
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().close());
+        Await.until(() -> onFx(() -> fx.windowManager.ade() == null), "the first ADE window closed");
+
+        AdeSessions second = openAde();
+        Await.until(() -> onFx(() -> second.list().select(id)), "the new window lists the chat");
+        FxTestSupport.runOnFx(() -> {
+            second.open(recordOf(second, id));
+            assertFalse(second.chat(id).session.isLive(), "still starting");
+            assertTrue(
+                    fx.windowManager.showLiveChatElsewhere(acp, fx.controller),
+                    "the ADE's starting resume is where the chat runs");
+        });
+        Await.until(() -> onFx(() -> second.chat(id).session.isLive()), "the resume ended");
+    }
+
     /** ADE review 2026-12, M1: archiving a working chat recorded it as failed and hid the Undo link. */
     @Test
     void archivingAWorkingChatLeavesItIdleWithUndo() throws Exception {
@@ -404,6 +470,31 @@ class AdeSessionsFxTest {
                         () -> onFx(() -> replies(ide.transcript()).contains("meant for the old chat")),
                         java.time.Duration.ofSeconds(1)),
                 "the IDE window's new chat never got the old chat's prompt");
+    }
+
+    /**
+     * ADE review 2026-12 round 2, A1: Open on a chat shown from an IDE window that had moved on made the chat here but
+     * left the transcript, Stop and the plan on the IDE window's model ("already shown" compared ids).
+     */
+    @Test
+    void openingAChatTheIdeWindowMovedOnFromShowsItsOwnTranscript() throws Exception {
+        start();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        String id = showIdeChat(ide);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions sessions = (AdeSessions) fx.windowManager.ade().content();
+            int shownViews = ide.transcript().viewCount(); // the IDE window's and the ADE's
+            ide.newSession(); // the IDE window moves on to a new chat
+            sessions.open(recordOf(sessions, id));
+            AdeSessions.Chat own = sessions.chat(id);
+            assertNotNull(own);
+            assertNull(own.ide, "run here now");
+            assertTrue(own.transcript().viewCount() > 0, "the chat's own transcript is on screen");
+            assertEquals(
+                    shownViews - own.transcript().viewCount(),
+                    ide.transcript().viewCount(),
+                    "the ADE's views moved off the IDE window's transcript");
+        });
     }
 
     /** ADE review 2026-12, M2: the composer's Send/Stop did not follow the turns of a chat an IDE window runs. */

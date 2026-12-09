@@ -270,7 +270,8 @@ A terminal in the shown chat's folder. It is the IDE's own Terminal tool window 
 - **One per folder, kept while a chat lives there.** The pane keeps a `TerminalPanel` per folder. Switching to another
   chat shows that folder's terminal; switching back finds the first shell as it was. When a chat is archived or
   deleted, `AdeSessions` calls `AdePanes.chatsChanged()`, and the pane ends the shells of every folder no live chat
-  works in (`retain`). Closing the window ends them all.
+  works in (`retain`). Closing the window ends them all. Before any of these ends a program still running, the window
+  asks, as the IDE does (`AdePanes.busyTerminals`; see [ade-sessions.md](ade-sessions.md), Closing and archiving).
 - **Shells.** `TerminalCoordinator.shellIn` is the IDE's shell start with the window's parts handed in. A folder on
   another machine (SSH, a container, WSL) gets its shell there, as in the IDE. A local folder gets the login shell,
   with the shell-integration scripts when Settings has them on. The font, cursor, scrollback, theme and the other
@@ -418,7 +419,7 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdeDiffPaneFxTest` | Agent changes per file and hunk, with turns; Alt+↓/↑ wrap and Enter opens the line; K keeps one hunk and leaves the other; U undoes one hunk in the file and the echo's Undo puts it back; a hunk the file no longer has is not undone; a worktree's branch first, K folds a hunk; a hidden pane listens to nothing and reads nothing, a shown one reads as turns end |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
-| `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |
+| `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it; a program running in the Terminal pane is asked about before the window closes, Quit, or its chat's archive or delete ends it |
 
 Line coverage of the new ui classes from these tests: `AdePanes` 98 %, `AdePlanPane` 98 %, `AdeTasksPane` 98 %, above
 the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
@@ -428,7 +429,6 @@ the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
 - PR waits on M6.
 - The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
   a running one.
-- Closing the ADE window does not ask about programs still running in a pane's terminal, as the IDE does for its own.
 - With an IDE window open on the folder, Run / Test and Problems show only the windowless runs and diagnostics, and say
   where the rest is. Showing the window's own results here is a follow-up.
 - Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker

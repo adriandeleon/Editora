@@ -97,6 +97,24 @@ final class AdeWindows {
         }
     }
 
+    /** What the open window's side-pane terminals are running, for the quit question (ADE review round 2, K1). */
+    java.util.List<String> busyTerminals() {
+        AdeController open = window;
+        return open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions
+                ? sessions.busyTerminals()
+                : java.util.List.of();
+    }
+
+    /**
+     * Whether a quit with no IDE window may go ahead: the open window asks, as its close does, about turns running
+     * and busy terminals (K1). True when no ADE window is open.
+     */
+    boolean mayQuit() {
+        AdeController open = window;
+        AdeController.Content content = open == null || open.isClosed() ? null : open.content();
+        return content == null || content.mayClose();
+    }
+
     /** At a quit: the open window's state is queued for the config writer, which the exit waits for. */
     void saveForQuit() {
         AdeController open = window;

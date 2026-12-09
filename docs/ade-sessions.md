@@ -227,6 +227,17 @@ The other way round, an IDE window never resumes a chat that runs live somewhere
 
 The IDE then says where the chat runs (`status.agent.runsElsewhere`) and starts nothing. A second agent on one
 session would write its log twice and show two different transcripts (ADE review 2026-12, O1).
+
+"Runs" includes "is starting": `AgentSession.runsOrStarts(acpId)` is true from the moment a resume of that session
+begins (spawn, initialize, load), not only once `isLive()` is. Both directions use it, so Open in the ADE and a resume
+in an IDE window within one start do not both start an agent. And when the ADE's own agent for a chat is gone (a
+failed or declined resume, an agent that ended, an idle release) while an IDE window runs that chat, `current()`
+drops the dead session and shows the chat from that window, so Open never resumes it a second time (ADE review 2026-12
+round 2, A2).
+
+"Already shown" is the `Chat` object, not its id (`shownChat`). A chat shown from an IDE window and then made here,
+after that window moved on, keeps its id; the transcript view, the busy follower and the plan host move to the chat's
+own model (round 2, A1).
 `AdeWindows` keeps every `com.editora.ade` type, so with no ADE window opened nothing of the ADE loads.
 
 ## Closing and archiving
@@ -237,6 +248,12 @@ session would write its log twice and show two different transcripts (ADE review
 - When an IDE window closes, the ADE lets go of the chats it showed from that window at once.
 - Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
 - Closing the ADE with turns running asks first. Quit ends every chat's agent without asking, as the IDE does.
+- Programs running in the Terminal pane are asked about, as the IDE asks about its own terminals, when Settings asks
+  before ending a busy terminal (`terminal.confirmClose`): closing the window (`mayClose`); Quit, whose question lists
+  them with the IDE windows' (`WindowManager.busyTerminals`), and the ADE-only Quit (`AdeWindows.mayQuit`); and
+  archiving or deleting the last chat in a folder, whose terminal goes with it (`mayEndTerminalsOf`). Terminals of a
+  folder another chat works in, or that the pane shows for another chat, stay and are not asked about (ADE review
+  2026-12 round 2, K1).
 
 ## Commands and keys
 
@@ -267,7 +284,10 @@ commands.
   - closing with a turn running, and Stop;
   - the windowless place's host and ops;
   - an IDE chat added to the catalog once, and the sidebar's menu on it;
-  - an untrusted folder's question, and a failed turn.
+  - an untrusted folder's question, and a failed turn;
+  - a chat an IDE window moved on from, opened here: shown from its own model (round 2, A1);
+  - a chat whose agent here failed, resumed by an IDE window: Open shows it from there, with no second agent; a chat
+    the ADE is still resuming counts as live for an IDE window (round 2, A2).
 - `AdeSplitViewFxTest`: the split opened beside a chat, the sidebar filling the focused side, the panes and the title
   following it, each side's composer, closing it; a chat refused on the other side (from the sidebar and from Open);
   the region cycle through both sides; the split, its chats, its focus and its divider restored from

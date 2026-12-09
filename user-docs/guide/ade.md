@@ -394,7 +394,10 @@ A terminal in the chat's folder: the IDE's own terminal, with its tabs, **+**
 for another shell, find, links and settings. Each folder keeps its terminal
 while a chat works there, so switching chats and back finds your shell as you
 left it; the shells end when no chat works in that folder any more, or when
-the window closes. A folder on another machine (SSH, WSL, a container) gets its
+the window closes. When a program still runs in one, Editora asks first,
+before closing the window, quitting, or archiving or deleting the last chat in
+that folder, as it does for the IDE's terminals (Settings → Terminal → **Ask
+before closing a terminal that is running a program**). A folder on another machine (SSH, WSL, a container) gets its
 shell there. `Alt+PgDn` or `Shift+Esc` leaves the terminal. **Open in IDE**
 shows the IDE window's own Terminal on that folder.
 
