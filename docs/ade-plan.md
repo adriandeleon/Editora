@@ -155,7 +155,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
 | M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems in PR #2190, which carries #2189 |
 | M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191) |
-| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane, user guide, translations and website to do |
+| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane with Open PR, the PR and checks banner and archive on merge in a PR against `feat/ade` ([ade-side-panes.md](ade-side-panes.md#the-pr-pane)); user guide, translations and website to do |
 
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
@@ -170,7 +170,7 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
 - **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
   snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
-  auto-archive when a session's PR merges.
+  auto-archive when a session's PR merges. Built, with the PR pane, in a PR against `feat/ade`.
 
 Later: Auto-fix on CI failure, side sessions, a browser preview pane, plugin-contributed ADE panes (additive API
 level, gated on `apiVersion`).

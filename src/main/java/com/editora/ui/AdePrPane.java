@@ -1,0 +1,409 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.github.ChecksParser;
+import com.editora.github.Forge;
+import com.editora.github.PrThreads;
+import com.editora.github.PrViewParser;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptModel;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The ADE's PR pane (docs/ade-side-panes.md, "The PR pane"): the shown chat's branch and pull request, as the window's
+ * {@link AdePrWatch} last read them. With no pull request it shows the branch against its base (commits ahead and
+ * behind, whether it is pushed) and Open PR; with one, its title, state, checks and review comments. Enter on a comment
+ * opens its file at its line in the IDE; Open in IDE opens the pull request in the IDE's review view.
+ *
+ * <p>It listens to the watch only while it is on screen. The watch follows the shown chat whether or not the pane
+ * shows, for the banner over the transcript. FX thread.
+ */
+final class AdePrPane implements AdePane {
+
+    private final AdePrWatch watch;
+    private final AdePrHost host;
+    private final Consumer<AdePrWatch.Snapshot> openPr;
+
+    private final VBox root;
+    private final Label where = new Label();
+    private final Button refresh = new Button();
+    private final Button openInIde = new Button();
+    private final Button open = new Button();
+    private final Label title = new Label();
+    private final Label state = new Label();
+    private final Label branchLine = new Label();
+    private final Label note = new Label();
+    private final Label checksHeading = new Label(tr("ade.pr.checks"));
+    private final ListView<ChecksParser.CheckRun> checks = new ListView<>();
+    private final Label commentsHeading = new Label(tr("ade.pr.comments"));
+    private final ListView<PrThreads.Thread> comments = new ListView<>();
+
+    private @Nullable Runnable unlisten;
+    private AdePrWatch.Snapshot shown = AdePrWatch.Snapshot.NONE;
+
+    /** {@code openPr} runs Open PR for the chat a snapshot shows. */
+    AdePrPane(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> openPr) {
+        this.watch = watch;
+        this.host = host;
+        this.openPr = openPr;
+        where.getStyleClass().add("ade-folder-pane-where");
+        where.setMaxWidth(Double.MAX_VALUE);
+        where.setMinWidth(0);
+        HBox.setHgrow(where, Priority.ALWAYS);
+        button(refresh, "ade.pr.refresh", "ade.pr.refresh.tip", watch::refresh);
+        button(openInIde, "ade.folderPane.openInIde", "ade.pr.openInIde.tip", this::openInIde);
+        button(open, "ade.pr.openPr", "ade.pr.openPr.tip", () -> openPr.accept(shown));
+        open.getStyleClass().add("accent");
+        HBox head = UiZoom.spacing(new HBox(where, refresh, openInIde), 8);
+        head.setAlignment(Pos.CENTER_LEFT);
+        head.getStyleClass().add("ade-folder-pane-head");
+        title.getStyleClass().add("ade-pr-title");
+        for (Label l : List.of(title, state, branchLine, note)) {
+            l.setWrapText(true);
+            l.setFocusTraversable(true); // reachable, so a screen reader reads it
+            l.setAccessibleRole(AccessibleRole.TEXT);
+        }
+        state.getStyleClass().add("ade-pr-state");
+        note.getStyleClass().add("ade-placeholder");
+        checksHeading.getStyleClass().add("ade-pr-heading");
+        commentsHeading.getStyleClass().add("ade-pr-heading");
+        checks.setAccessibleText(tr("ade.pr.checks"));
+        checks.setCellFactory(v -> new CheckCell());
+        checks.setPrefHeight(140);
+        checks.setMinHeight(72); // the comments list takes the slack, not the checks
+        comments.setAccessibleText(tr("ade.pr.comments"));
+        comments.setCellFactory(v -> new CommentCell());
+        comments.setPlaceholder(new Label(tr("ade.pr.comments.none")));
+        comments.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER && comments.getSelectionModel().getSelectedItem() != null) {
+                openSelected();
+                e.consume();
+            }
+        });
+        comments.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                openSelected();
+            }
+        });
+        comments.setPrefHeight(160);
+        RowMenus.install(
+                comments,
+                () -> comments.getSelectionModel().getSelectedItem() != null,
+                RowMenus.row(AdePanes.OPEN_SELECTED, Icons.problems(), this::openSelected),
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyComment));
+        RowMenus.onCopyKey(comments, this::copyComment);
+        RowMenus.install(
+                checks,
+                () -> checks.getSelectionModel().getSelectedItem() != null,
+                RowMenus.row(AdePanes.COPY_SELECTED, "edit.copy", Icons.copy(), this::copyCheck));
+        RowMenus.onCopyKey(checks, this::copyCheck);
+        VBox.setVgrow(comments, Priority.ALWAYS);
+        root = UiZoom.spacing(
+                UiZoom.padding(
+                        new VBox(
+                                head,
+                                note,
+                                title,
+                                state,
+                                branchLine,
+                                open,
+                                checksHeading,
+                                checks,
+                                commentsHeading,
+                                comments),
+                        0,
+                        12,
+                        12,
+                        12),
+                8);
+        root.getStyleClass().addAll("ade-folder-pane", "ade-pr-pane");
+        draw(AdePrWatch.Snapshot.NONE);
+    }
+
+    private static void button(Button b, String text, String tip, Runnable run) {
+        b.setText(tr(text));
+        b.getStyleClass().add("flat");
+        ControlNames.tip(b, tr(tip));
+        b.setAccessibleText(tr(tip));
+        b.setOnAction(e -> run.run());
+    }
+
+    @Override
+    public Region view() {
+        return root;
+    }
+
+    @Override
+    public void follow(@Nullable TranscriptModel model) {
+        Runnable stop = unlisten;
+        unlisten = null;
+        if (stop != null) {
+            stop.run();
+        }
+        if (model == null) {
+            draw(AdePrWatch.Snapshot.NONE);
+            return;
+        }
+        unlisten = watch.listen(this::draw);
+    }
+
+    @Override
+    public void focus() {
+        if (!comments.getItems().isEmpty()) {
+            comments.requestFocus();
+            if (comments.getSelectionModel().isEmpty()) {
+                comments.getSelectionModel().selectFirst();
+            }
+        } else if (open.isVisible()) {
+            open.requestFocus();
+        } else if (!checks.getItems().isEmpty()) {
+            checks.requestFocus();
+        } else {
+            note.requestFocus();
+        }
+    }
+
+    /** Whether the pane listens to the watch now (tests). */
+    boolean listening() {
+        return unlisten != null;
+    }
+
+    /** Opens the pull request in the IDE's review view (Open in IDE). */
+    void openInIde() {
+        Forge forge = shown.forge();
+        Path folder = shown.folder();
+        int number = shown.number();
+        if (forge != null && folder != null && number > 0) {
+            host.openPrInIde(folder, forge, number);
+        }
+    }
+
+    /** Opens the selected comment's file at its line in the IDE (Enter). */
+    void openSelected() {
+        PrThreads.Thread t = comments.getSelectionModel().getSelectedItem();
+        Path folder = shown.folder();
+        AdePr.Branch b = shown.branch();
+        if (t == null || folder == null || t.path().isBlank()) {
+            return;
+        }
+        Path top = b != null && b.top() != null ? b.top() : folder;
+        int line = t.line() > 0 ? t.line() : Math.max(1, t.originalLine());
+        host.openInIde(folder, top.resolve(t.path()).normalize(), line);
+    }
+
+    /** Copies the selected row of the list that has the focus, else the selected comment (Copy). */
+    boolean copySelected() {
+        return checks.isFocused() ? copyCheck() : copyComment();
+    }
+
+    private boolean copyComment() {
+        PrThreads.Thread t = comments.getSelectionModel().getSelectedItem();
+        return t != null && RowMenus.copy(commentText(t));
+    }
+
+    private boolean copyCheck() {
+        ChecksParser.CheckRun r = checks.getSelectionModel().getSelectedItem();
+        return r != null && RowMenus.copy(r.name());
+    }
+
+    private void draw(AdePrWatch.Snapshot s) {
+        shown = s;
+        SessionRecord record = s.record();
+        PrViewParser.PrDetail pr = s.status().pr();
+        Forge forge = s.forge();
+        AdePr.Branch b = s.branch();
+        boolean has = pr != null;
+        where.setText(
+                record == null
+                        ? tr("ade.folderPane.noSession")
+                        : pr != null ? tr("ade.pr.where", AdePr.mark(forge, pr.number())) : branchName(b));
+        openInIde.setDisable(!has);
+        refresh.setDisable(record == null || s.folder() == null);
+        show(title, pr != null ? pr.title() : "");
+        show(state, pr != null ? stateLine(s, pr) : "");
+        show(branchLine, branchText(b));
+        boolean canOpen = record != null && s.folder() != null && !has && record.prNumber() == 0 && !s.reading();
+        open.setVisible(canOpen);
+        open.setManaged(canOpen);
+        show(note, noteText(s));
+        boolean checksShown = has && !s.status().runs().isEmpty();
+        checks.getItems().setAll(has ? s.status().runs() : List.of());
+        visible(checksHeading, checksShown);
+        visible(checks, checksShown);
+        PrThreads.Thread selected = comments.getSelectionModel().getSelectedItem();
+        List<PrThreads.Thread> threads = has ? unresolvedFirst(s.status().threads()) : List.of();
+        comments.getItems().setAll(threads);
+        if (selected != null) {
+            for (PrThreads.Thread t : threads) {
+                if (t.id().equals(selected.id())) {
+                    comments.getSelectionModel().select(t);
+                }
+            }
+        }
+        visible(commentsHeading, has);
+        visible(comments, has);
+    }
+
+    private static List<PrThreads.Thread> unresolvedFirst(List<PrThreads.Thread> threads) {
+        List<PrThreads.Thread> out = new ArrayList<>();
+        threads.stream().filter(t -> !t.resolved()).forEach(out::add);
+        threads.stream().filter(PrThreads.Thread::resolved).forEach(out::add);
+        return out;
+    }
+
+    private static String branchName(AdePr.@Nullable Branch b) {
+        return b == null || b.name().isBlank() ? tr("ade.pr.noBranchYet") : b.name();
+    }
+
+    private static String stateLine(AdePrWatch.Snapshot s, PrViewParser.PrDetail pr) {
+        String checks = AdePr.checksLine(s.status());
+        String word = AdePr.stateWord(pr);
+        return checks.isEmpty() ? word : tr("ade.pr.banner.checks", word, checks);
+    }
+
+    /** The branch against its base, and whether it is pushed. */
+    static String branchText(AdePr.@Nullable Branch b) {
+        if (b == null || !b.error().isEmpty() || b.name().isBlank()) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        if (!b.base().isBlank()) {
+            parts.add(tr("ade.pr.branch.against", b.name(), b.base(), b.ahead(), b.behind()));
+        }
+        if (b.upstream().isBlank()) {
+            parts.add(tr(b.remote().isBlank() ? "ade.pr.branch.noRemote" : "ade.pr.branch.notPushed", b.remote()));
+        } else if (b.unpushed() > 0) {
+            parts.add(tr("ade.pr.branch.unpushed", b.unpushed(), b.upstream()));
+        } else {
+            parts.add(tr("ade.pr.branch.pushed", b.upstream()));
+        }
+        return String.join("\n", parts);
+    }
+
+    private static String noteText(AdePrWatch.Snapshot s) {
+        if (s.record() == null) {
+            return "";
+        }
+        if (s.folder() == null) {
+            return tr("ade.folderPane.noFolder");
+        }
+        if (s.reading() && s.status().pr() == null) {
+            return tr("ade.pr.reading");
+        }
+        AdePr.Branch b = s.branch();
+        if (b != null && !b.error().isEmpty()) {
+            return b.error();
+        }
+        AdePr.Where w = s.where();
+        if (w != null && !w.ready()) {
+            return AdePr.problemText(w);
+        }
+        if (!s.status().error().isEmpty()) {
+            return tr(
+                    "ade.pr.statusFailed",
+                    s.status().error().lines().findFirst().orElse(""));
+        }
+        if (s.status().pr() == null && s.record() != null && s.record().prNumber() == 0) {
+            return tr("ade.pr.none");
+        }
+        return "";
+    }
+
+    private static void show(Label l, String text) {
+        l.setText(text);
+        visible(l, !text.isEmpty());
+    }
+
+    private static void visible(javafx.scene.Node n, boolean on) {
+        n.setVisible(on);
+        n.setManaged(on);
+    }
+
+    /** A check's glyph: its own shape per state, so colour is never the only signal (ACC-05). */
+    static String glyph(@Nullable String bucket) {
+        return switch (bucket == null ? "" : bucket.toLowerCase(Locale.ROOT)) {
+            case "pass" -> "✓";
+            case "fail", "cancel" -> "✗";
+            case "pending" -> "○";
+            default -> "–";
+        };
+    }
+
+    static String bucketWord(@Nullable String bucket) {
+        return switch (bucket == null ? "" : bucket.toLowerCase(Locale.ROOT)) {
+            case "pass" -> tr("ade.pr.check.pass");
+            case "fail" -> tr("ade.pr.check.fail");
+            case "cancel" -> tr("ade.pr.check.cancel");
+            case "pending" -> tr("ade.pr.check.pending");
+            default -> tr("ade.pr.check.skipped");
+        };
+    }
+
+    /** A comment thread in a line: its file and line, then its first comment's author and text. */
+    static String commentText(PrThreads.Thread t) {
+        PrThreads.Comment first = t.comments().isEmpty() ? null : t.comments().get(0);
+        String body =
+                first == null ? "" : first.body().strip().lines().findFirst().orElse("");
+        String author = first == null ? "" : first.author();
+        int line = t.line() > 0 ? t.line() : t.originalLine();
+        String head = tr("ade.pr.comment.where", t.path(), line);
+        String flags = t.resolved() ? tr("ade.pr.comment.resolved") : t.outdated() ? tr("ade.pr.comment.outdated") : "";
+        return tr("ade.pr.comment", head, author, body) + (flags.isEmpty() ? "" : " " + flags);
+    }
+
+    private static final class CheckCell extends ListCell<ChecksParser.CheckRun> {
+        @Override
+        protected void updateItem(ChecksParser.@Nullable CheckRun r, boolean empty) {
+            super.updateItem(r, empty);
+            getStyleClass().removeIf(c -> c.startsWith("ade-check-"));
+            if (empty || r == null) {
+                setText(null);
+                setAccessibleText(null);
+                return;
+            }
+            setText(glyph(r.bucket()) + "  " + r.name());
+            setAccessibleText(tr("ade.pr.check.spoken", bucketWord(r.bucket()), r.name()));
+            getStyleClass()
+                    .add("ade-check-"
+                            + (r.bucket() == null ? "none" : r.bucket().toLowerCase(Locale.ROOT)));
+        }
+    }
+
+    private static final class CommentCell extends ListCell<PrThreads.Thread> {
+        @Override
+        protected void updateItem(PrThreads.@Nullable Thread t, boolean empty) {
+            super.updateItem(t, empty);
+            if (empty || t == null) {
+                setText(null);
+                setAccessibleText(null);
+                return;
+            }
+            setWrapText(true);
+            setPrefWidth(0);
+            setText(commentText(t));
+            setAccessibleText(commentText(t));
+        }
+    }
+}

@@ -94,6 +94,15 @@ final class AdeComposer extends VBox {
         input.positionCaret(text.length());
     }
 
+    /**
+     * Puts a drafted prompt in the field for the user to read and send (Fix checks): after what is written already,
+     * never in its place, and never sent from here.
+     */
+    void draft(String text) {
+        String now = input.getText() == null ? "" : input.getText().strip();
+        setText(now.isEmpty() ? text : now + "\n\n" + text);
+    }
+
     void focusInput() {
         input.requestFocus();
     }
