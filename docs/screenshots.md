@@ -12,7 +12,7 @@ change, run the script again.
 | Script parser | `src/test/java/com/editora/ui/ShotScript.java` | Checks every line of a script before anything runs and fills in `${…}` values. |
 | 2x helper | `FxTestSupport.writeShot` / `snapshotAtShotScale` / `renderAtShotScale` | Sets the window's render scale to 2 (so canvases such as the Project Map and the terminal rasterise at 2x) and snapshots with `Transform.scale(2, 2)`. The harness and the `shot()` helpers of `SplitViewFxTest`, `SplitPaneOverlaysFxTest` and `ColumnRulerPlacementFxTest` all use it. |
 | Runner | `scripts/screenshots/Shoot.java` | A JDK source-launcher script: prepares a clean config folder, a scratch home and a workspace, applies the script's fixtures, and starts the harness once per script and theme. |
-| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `docs10/` (the language pages and the pages that had no picture), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
+| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `docs10/` (the language pages and the pages that had no picture), `docs11/` (the ADE window), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
 
 ## Taking them
 
@@ -105,6 +105,25 @@ takes the scratch home's `~/.ssh/id_ed25519`, a `Host staging` for it in that ho
 folder it opens in `SHOTS_REMOTE_DIR`. A user's own `sshd -f <config>` with its own host key, `UsePAM no` and
 `Subsystem sftp internal-sftp` is enough. Delete the scratch `~/.ssh/known_hosts` before each theme, or the
 host-key question does not come up.
+
+### The ADE window
+
+The ADE's pictures need chats that are actually running, so the harness has its own commands for them.
+`docs11/ade.txt` uses them all.
+
+| Op | Meaning |
+| --- | --- |
+| `fakeagent <fixture>` | before `start`: turns the agent on, with the stand-in test agent (`FakeAcpAgent replay`) in place of Claude Code; each chat's turn is played from the fixture's JSON lines, chosen by its prompt (the format is in `FakeAcpAgent.Replay`) |
+| `ade <folder>` | opens the ADE window on the folder; from then on `shot`, `key` and `winshot` work on it, and the IDE window stays open out of the pictures |
+| `adestart <folder>\|<yes\|no>\|<branch>\|<prompt>` | starts a chat as the New session dialog does: with or without its own worktree, on `agent/<branch>` |
+| `adewait <STATUS> <title regex>` | until that chat is `WORKING`, `NEEDS_YOU`, `DONE`, `IDLE` or `FAILED`, up to 120 s |
+| `adeopen <title regex>`, `adepane <pane>` | shows a chat, or a side pane with the focus in it (`diff`, `plan`, `tasks`, …) |
+| `aderun <command.id>` | an ADE window command, not waited for (`aderun agent.newSession` opens its dialog) |
+
+A fixture's edits go through the editor (`fs/read_text_file`, then `fs/write_text_file`), so they show in the
+Diff pane and the turn summary as an agent's edits would. The worktrees are made beside the workspace
+(`Editora-agent-<name>`); the runner removes them, with their `agent/*` branches, before each script, and
+`#@ trust ..` trusts them.
 
 ## What makes two runs alike
 
