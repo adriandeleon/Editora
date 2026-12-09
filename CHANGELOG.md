@@ -14,11 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
   the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
   translations are machine-made and wait for a native speaker's review.
-- **The user guide in ten more languages (first pages).** The guide's Getting started, Customization, Navigation,
-  Help, Editing, Workspace and Version control pages are translated into German, Spanish, French, Italian, Portuguese,
-  Dutch, Polish, Russian, Simplified Chinese and Hindi, using the interface's own words for menus, commands and
-  settings. The rest follows in two more rounds. Once the website publishes them, Help ▸ Documentation and every Help link open the page in the interface
-  language where it is translated, and in English where it is not yet. The translations are machine-made and wait for
+- **The user guide in ten more languages.** The guide's Getting started, Customization, Navigation, Help, Editing,
+  Workspace, Version control, Code intelligence, Run & debug, Integrations and Tools pages are translated into German,
+  Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Simplified Chinese and Hindi, using the interface's own
+  words for menus, commands and settings. The Languages pages follow in one more round. Once the website publishes
+  them, Help ▸ Documentation and every Help link open the page in the interface language where it is translated, and
+  in English where it is not yet. The translations are machine-made and wait for
   a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every

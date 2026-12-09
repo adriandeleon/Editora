@@ -236,7 +236,7 @@ breakpoints work as anywhere. Enter on code in memory opens it read-only, with
 the text the debugger gives, as [Code without a file](#code-without-a-file)
 describes.
 
-![The Debug: Loaded Sources… list over a paused JavaScript session: shelf.js marked project folder first, then <node_internals>/_http_agent, _http_client, async_hooks, buffer and others, each marked read-only, from the debugger · Skipped by skipFiles](/screenshots/docs/debug-loaded-sources.png "Loaded Sources in a Node.js session: the project's file first, then Node.js's own modules.")
+![The Debug: Loaded Sources… list over a paused JavaScript session: shelf.js marked project folder first, then \<node_internals\>/_http_agent, _http_client, async_hooks, buffer and others, each marked read-only, from the debugger · Skipped by skipFiles](/screenshots/docs/debug-loaded-sources.png "Loaded Sources in a Node.js session: the project's file first, then Node.js's own modules.")
 
 **Debug: Modules…** (`debug.modules`), like Visual Studio's Modules window,
 lists the libraries, assemblies or modules the program has loaded, your code
@@ -269,7 +269,7 @@ it. The tab opens once per
 session; a later stop in the same code brings it to the front. The call stack
 shows such frames like any other, and clicking one opens its code.
 
-![A read-only tab named <eval>/VM46947589 holding the five lines of a report function, line 3 debugger; marked as the current line, and the Debug window with the call stack global.report:3, VM46947589 above <anonymous>:26, shelf.js](/screenshots/docs/debug-eval-source.png "Code run through eval, shown read-only where it stopped.")
+![A read-only tab named \<eval\>/VM46947589 holding the five lines of a report function, line 3 debugger; marked as the current line, and the Debug window with the call stack global.report:3, VM46947589 above \<anonymous\>:26, shelf.js](/screenshots/docs/debug-eval-source.png "Code run through eval, shown read-only where it stopped.")
 
 Breakpoints can be set in that tab. They last for that debug session only:
 they are not saved, and they go when the session ends, because the code exists
