@@ -53,8 +53,8 @@ through Neovim 0.10, and Editora has to end with the same text, caret and mode.
   `f F t T ; ,`, `gg G`, `{ }`, `( )`, `%` (and `50%`), `H M L`, `+ - _`,
   marks with `` ` `` and `'`, and searches with `/`, `?`, `n`, `N`, `*`, `#`.
 - **Text objects:** `iw aw iW aW`, sentences `is as`, paragraphs `ip ap`,
-  brackets `i( a( i[ a[ i{ a{ i< a<` (and `ib`, `iB`), quotes `i" a" i' a' i`
-  a``, and tags `it at`.
+  brackets `i( a( i[ a[ i{ a{ i< a<` (and `ib`, `iB`), quotes
+  `` i" a" i' a' i` a` ``, and tags `it at`.
 - **Edits:** `x X s S C D Y`, `p P gp gP`, `J gJ`, `r`, `~`, `o O`,
   `i a I A gi gI`, `Ctrl+A` / `Ctrl+X` on numbers, `u` and `Ctrl+R`, and `.`.
 - **Visual mode:** every operator, `o` to switch ends, `gv` to select again,

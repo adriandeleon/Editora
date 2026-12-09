@@ -15,6 +15,8 @@ user-docs/
   commands/<id>.md                     English only (see below)
   screenshots/docs/…                   shared by every language
   i18n/<lang>/guide/<slug>.md          one translated page; <lang> is the app's code (zh, not zh-Hans)
+  i18n/<lang>/glossary.md              the language's page titles and sidebar group names
+  i18n/README.md                       the translation rules
 ```
 
 A separate tree, not a suffix such as `git.de.md`, because the website's `SyncDocs` mirrors every `*.md` at the top
@@ -33,7 +35,7 @@ source: 3f9a1c0b2d4e
 
 - `title` and `description` are translated; the same YAML rules hold as for English pages (quote a value with `: `).
 - `category` and `order` are **not** repeated. They come from the English page, so the sidebar has one order in
-  every language; the category names are translated by the website's UI dictionary.
+  every language; the category names come from the language's `glossary.md`.
 - `source` is the first 12 hex digits of the SHA-1 of the English page it was made from (the file's bytes, LF line
   endings, which `.gitattributes` guarantees). The same scheme as the website's `features-i18n`.
 
@@ -113,8 +115,8 @@ The app does not render Markdown; it serves the website's HTML build of the Engl
 - Links inside a translated page (`/docs/git#staging`) go to `/<lang>/docs/git/#staging` when that page is
   translated, to the English page otherwise.
 - A rehype step gives translated headings the English page's ids by position.
-- The sidebar takes `category`/`order` from the English page, titles from the translation, category names from the
-  UI dictionary.
+- The sidebar takes `category`/`order` from the English page, titles from the translation, and the category names
+  from `user-docs/i18n/<lang>/glossary.md` (its *Sidebar groups* table), which the translations use too.
 - `check:i18n` reports missing and stale guide translations next to the feature pages.
 - `build-app-docs.mjs` keeps copying only `/docs/` (English), so the installers do not grow.
 - Pagefind splits its index by `<html lang>`, and search on a translated page already merges the English index.

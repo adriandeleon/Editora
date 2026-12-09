@@ -331,7 +331,14 @@ public final class GuideTranslations {
             if (only != null && !only.equals(lang)) {
                 continue;
             }
-            for (String slug : translated(lang)) {
+            List<String> have = translated(lang);
+            for (String slug : slugs) {
+                if (!have.contains(slug)) {
+                    System.out.println(lang + "/" + slug + ": no translation yet (" + page(lang, slug) + ")");
+                    bad++;
+                }
+            }
+            for (String slug : have) {
                 if (!slugs.isEmpty() && !slugs.contains(slug)) {
                     continue;
                 }

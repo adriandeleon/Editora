@@ -72,6 +72,11 @@ class UserGuideTranslationsTest {
                         Files.readString(I18N.resolve(lang).resolve("guide").resolve(slug + ".md"));
                 Map<String, String> fm = new TreeMap<>();
                 problems.addAll(frontMatter(where, text, fm));
+                String glossaryTitle = glossaryTitles(lang).get(slug);
+                if (glossaryTitle != null && !glossaryTitle.equals(fm.get("title"))) {
+                    problems.add(where + ": title \"" + fm.get("title") + "\" is not the glossary's \"" + glossaryTitle
+                            + "\" (user-docs/i18n/" + lang + "/glossary.md)");
+                }
                 String source = fm.get("source");
                 if (source == null || !source.equals(hash(englishBytes))) {
                     stale.add(where);
@@ -309,6 +314,26 @@ class UserGuideTranslationsTest {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * The page titles of a language's glossary ({@code user-docs/i18n/<lang>/glossary.md}, its table rows
+     * {@code | slug | English title | translated title |}), by slug; empty when it has none.
+     */
+    static Map<String, String> glossaryTitles(String lang) throws IOException {
+        Path glossary = I18N.resolve(lang).resolve("glossary.md");
+        Map<String, String> titles = new TreeMap<>();
+        if (!Files.isRegularFile(glossary)) {
+            return titles;
+        }
+        for (String line : Files.readAllLines(glossary, StandardCharsets.UTF_8)) {
+            String[] cells = line.strip().split("\\s*\\|\\s*", -1);
+            // "| a | b | c |" splits into "", a, b, c, "".
+            if (cells.length == 5 && cells[1].matches("[a-z0-9-]+") && !cells[1].equals("slug")) {
+                titles.put(cells[1], cells[3]);
+            }
+        }
+        return titles;
     }
 
     /** What {@code java scripts/GuideTranslations.java index} writes. */
