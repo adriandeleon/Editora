@@ -134,11 +134,8 @@ final class MainMenuBar {
     /** Sets {@link #MEASURE}'s font: the chrome font at {@code size}, looked up now. */
     private static void measureIn(double size) {
         measureFontLookups++;
-        MEASURE.setFont(Font.font(UI_FONT, size));
+        MEASURE.setFont(Font.font(Fonts.uiFamily(), size));
     }
-
-    /** The chrome font, matching styles/ui-font.css and the theme's 14px root size. */
-    private static final String UI_FONT = "Inter";
 
     private static final double UI_FONT_SIZE = 14;
 

@@ -6,7 +6,7 @@
 
     <groupId>io.github.adriandeleon</groupId>
     <artifactId>editora-http</artifactId>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <name>Editora HTTP</name>
     <description>
         The .http file engine shared by Editora and Arana: parsing, environments, variables, auth,

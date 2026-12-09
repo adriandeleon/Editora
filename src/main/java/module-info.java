@@ -46,6 +46,10 @@ module com.editora {
     requires org.commonmark.ext.heading.anchor; // heading id generation for HTML export
     requires org.commonmark.ext.ins; // ++underline++
     requires java.logging;
+    // Date and number formats for every UI language: java.base carries English alone, so without this a packaged
+    // (jlink) build wrote "2026 Dec 8" in German, Russian or Chinese. The dist build keeps only the UI languages'
+    // locales (--include-locales in pom.xml), which LocaleDataInImageTest holds to Messages.available().
+    requires jdk.localedata;
     // Exports nothing: required so jlink always links the extended charsets (ISO-2022-JP, windows-1255…1258,
     // MacRoman, …) that Reopen / Save with Encoding offer — java.base alone has a smaller set that differs per OS.
     requires jdk.charsets;

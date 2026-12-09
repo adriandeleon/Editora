@@ -34,6 +34,7 @@ class StylesheetBinaryTest {
             "/com/editora/styles/app.css",
             "/com/editora/styles/syntax.css",
             "/com/editora/styles/ui-font.css",
+            "/com/editora/styles/ui-font-hi.css",
             "/com/editora/styles/atlantafx-themes/editora-light.css",
             "/com/editora/styles/atlantafx-themes/editora-dark.css",
             "/com/editora/styles/editor-themes/editora-light.css");
@@ -48,6 +49,7 @@ class StylesheetBinaryTest {
                 "/com/editora/styles/app.css",
                 "/com/editora/styles/syntax.css",
                 "/com/editora/styles/ui-font.css",
+                "/com/editora/styles/ui-font-hi.css",
                 "/com/editora/styles/atlantafx-themes/editora-light.css",
                 "/com/editora/styles/atlantafx-themes/editora-dark.css",
                 "/com/editora/styles/editor-themes/editora-light.css"

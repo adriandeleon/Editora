@@ -45,6 +45,9 @@ public final class Messages {
         LANGUAGES.put("de", "Deutsch");
         LANGUAGES.put("nl", "Nederlands");
         LANGUAGES.put("pl", "Polski");
+        LANGUAGES.put("ru", "Русский");
+        LANGUAGES.put("zh", "简体中文");
+        LANGUAGES.put("hi", "हिन्दी");
     }
 
     private static Map<String, String> base = Map.of();
@@ -152,27 +155,30 @@ public final class Messages {
     }
 
     /**
-     * Formats a catalog {@code pattern} written in {@code lang}. Polish counts have three forms, chosen by the last
-     * digits ("2 pliki", "5 plików", "22 pliki", "12 plików"), which a {@link ChoiceFormat}'s ranges cannot express.
-     * A Polish catalog writes a count as four limbs, {@code 0#…|1#…|2#…|5#…}, and each such choice here sees the
-     * count already mapped to 0, 1, 2 or 5 by {@link #polishPluralLimit}. Other choices, and other languages, are
-     * formatted as written. Pure, for unit testing.
+     * Formats a catalog {@code pattern} written in {@code lang}. Polish and Russian counts have three forms, chosen
+     * by the last digits ("2 pliki", "5 plików", "22 pliki", "12 plików"; "1 файл", "21 файл", "11 файлов"), which
+     * a {@link ChoiceFormat}'s ranges cannot express. Their catalogs write a count as four limbs,
+     * {@code 0#…|1#…|2#…|5#…}, and each such choice here sees the count already mapped to 0, 1, 2 or 5 by {@link
+     * #pluralLimit}. Other choices, and other languages, are formatted as written. Pure, for unit testing.
      */
     public static String format(String pattern, String lang, Locale locale, @Nullable Object... args) {
         MessageFormat mf = new MessageFormat(pattern, locale);
-        if ("pl".equals(lang) && pattern.contains(",choice,")) {
+        if (LAST_DIGIT_PLURALS.contains(lang) && pattern.contains(",choice,")) {
             Format[] formats = mf.getFormats();
             for (int i = 0; i < formats.length; i++) {
-                if (formats[i] instanceof ChoiceFormat choice && isPolishPluralChoice(choice)) {
-                    mf.setFormat(i, new PolishPluralChoice(choice));
+                if (formats[i] instanceof ChoiceFormat choice && isLastDigitPluralChoice(choice)) {
+                    mf.setFormat(i, new LastDigitPluralChoice(choice, lang));
                 }
             }
         }
         return mf.format(args);
     }
 
-    /** True for a choice whose limits are exactly the Polish plural limbs: 1, 2 and 5, and maybe 0. */
-    private static boolean isPolishPluralChoice(ChoiceFormat choice) {
+    /** Languages whose counts take the form their last digits call for: one, few (2–4) and many. */
+    private static final Set<String> LAST_DIGIT_PLURALS = Set.of("pl", "ru");
+
+    /** True for a choice whose limits are exactly the one/few/many limbs: 1, 2 and 5, and maybe 0. */
+    private static boolean isLastDigitPluralChoice(ChoiceFormat choice) {
         double[] limits = choice.getLimits();
         Set<Double> set = new HashSet<>();
         for (double limit : limits) {
@@ -183,10 +189,12 @@ public final class Messages {
     }
 
     /**
-     * The limb a Polish count {@code n} takes: 0 (none, when the choice has a 0 limb), 1, 2 for the "few" form
-     * (ends in 2–4, but not 12–14) or 5 for the "many" form. A fraction or a negative number is left as it is.
+     * The limb a count {@code n} takes in {@code lang} ({@code "pl"} or {@code "ru"}): 0 (none, when the choice has a
+     * 0 limb), 1 for the "one" form, 2 for the "few" form (ends in 2–4, but not 12–14) or 5 for the "many" form.
+     * Polish says "one" for 1 alone ("21 plików"); Russian for every count that ends in 1 but not 11 ("21 файл").
+     * A fraction or a negative number is left as it is.
      */
-    static double polishPluralLimit(double n, boolean hasZeroLimb) {
+    static double pluralLimit(String lang, double n, boolean hasZeroLimb) {
         if (n < 0 || n != Math.rint(n) || n > Long.MAX_VALUE) {
             return n;
         }
@@ -194,30 +202,32 @@ public final class Messages {
         if (v == 0) {
             return hasZeroLimb ? 0 : 5;
         }
-        if (v == 1) {
-            return 1;
-        }
         long lastDigit = v % 10;
         long lastTwo = v % 100;
+        if ("ru".equals(lang) ? lastDigit == 1 && lastTwo != 11 : v == 1) {
+            return 1;
+        }
         return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? 2 : 5;
     }
 
     /**
-     * A choice that maps the count to its Polish limb first. It stays a {@link ChoiceFormat}, because that is what
-     * makes {@link MessageFormat} format a limb's own {@code {0}} with the original arguments.
+     * A choice that maps the count to its one/few/many limb first. It stays a {@link ChoiceFormat}, because that is
+     * what makes {@link MessageFormat} format a limb's own {@code {0}} with the original arguments.
      */
-    private static final class PolishPluralChoice extends ChoiceFormat {
+    private static final class LastDigitPluralChoice extends ChoiceFormat {
         private static final long serialVersionUID = 1L;
         private final boolean hasZeroLimb;
+        private final String lang;
 
-        PolishPluralChoice(ChoiceFormat choice) {
+        LastDigitPluralChoice(ChoiceFormat choice, String lang) {
             super(choice.getLimits(), (String[]) choice.getFormats());
             this.hasZeroLimb = Arrays.stream(choice.getLimits()).anyMatch(l -> l == 0.0);
+            this.lang = lang;
         }
 
         @Override
         public StringBuffer format(double number, StringBuffer toAppendTo, FieldPosition status) {
-            return super.format(polishPluralLimit(number, hasZeroLimb), toAppendTo, status);
+            return super.format(pluralLimit(lang, number, hasZeroLimb), toAppendTo, status);
         }
 
         /** {@link ChoiceFormat} formats a {@code long} without going through the {@code double} overload. */
@@ -228,7 +238,10 @@ public final class Messages {
 
         @Override
         public boolean equals(@Nullable Object obj) {
-            return obj instanceof PolishPluralChoice other && other.hasZeroLimb == hasZeroLimb && super.equals(obj);
+            return obj instanceof LastDigitPluralChoice other
+                    && other.hasZeroLimb == hasZeroLimb
+                    && other.lang.equals(lang)
+                    && super.equals(obj);
         }
 
         @Override

@@ -39,5 +39,22 @@ class FontsTest {
         for (String family : Fonts.BUNDLED) {
             assertTrue(Fonts.firstPaintFamilies(family).contains(family), family + " must be loadable for first paint");
         }
+        assertFalse(Fonts.BUNDLED.contains(Fonts.DEVANAGARI_UI), "the Hindi chrome font is not an editor choice");
+    }
+
+    /**
+     * Hindi tab titles and headings drew as garbage: Inter has no Devanagari, and JavaFX's fallback drew its bold
+     * with another face's glyphs. A Hindi interface uses a bundled face with both scripts; the others keep Inter.
+     */
+    @Test
+    void aHindiInterfaceUsesAFaceWithDevanagariAndTheOthersKeepInter() {
+        assertEquals(Fonts.DEVANAGARI_UI, Fonts.uiFamilyFor("hi"));
+        for (String language : List.of("en", "de", "pl", "ru", "zh")) {
+            assertEquals(Fonts.UI, Fonts.uiFamilyFor(language), language);
+        }
+        for (String face : List.of("Regular", "Bold")) {
+            String file = "/com/editora/fonts/ibm-plex-sans-devanagari/IBMPlexSansDevanagari-" + face + ".ttf";
+            assertTrue(Fonts.class.getResource(file) != null, file + " is bundled");
+        }
     }
 }

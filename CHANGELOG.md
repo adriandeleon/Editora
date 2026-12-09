@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
+  eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
+  use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
+  the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
+  translations are machine-made and wait for a native speaker's review.
+
+### Fixed
+
+- **Packaged builds format dates and numbers in your language.** The runtime image left out the JDK's locale data,
+  so every language showed dates as "2026 Dec 8". It now carries the data for each interface language (about 1 MB).
+- **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
+  the family prefix was left in place for scripts with vowel signs and for languages without spaces.
+
 ## [0.31.0] - 2026-12-08
 
 ### Added

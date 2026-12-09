@@ -204,7 +204,7 @@ What every tab of the strip gets, whatever it shows, comes from `MainController.
 | `text/` | The toolkit-free text model the editor shares with the features that read or change a document: the LSP value types (`LspTextEdit`, `LspDiagnostic`, `SemanticToken`, `OccurrenceSpan`), fold regions (`FoldRegions`), search matching (`SearchMatcher`, `CaseFold`), language detection (`LanguageRegistry`, `ConfigFileType`, `Shebang`, `Modeline`, …) and `EncryptedNames`. Depends on nothing in `editor`, so `lsp`, `search`, `crypto`, `template` and `editops` use it without depending on the editor. |
 | `ui/` | `MainController`, `WindowManager`, `SettingsWindow`, tool-window panels, the in-scene overlays (`OverlayHost`), status bar. |
 | `config/` | `ConfigManager`/`SharedConfig`, `Settings` (JSON — `settings.json`, see ADR 0011), `WorkspaceState` (JSON), the stores, and `config/migration/` (schema versioning). |
-| `i18n/` | `Messages` — the localized catalog (eight languages). |
+| `i18n/` | `Messages` — the localized catalog (eleven languages). |
 | `lsp/` `dap/` | Language Server / Debug Adapter Protocol integration (lsp4j). |
 | `git/` `diff/` | Native-CLI git, the diff/merge viewer. |
 | `search/` `todo/` `snippet/` `template/` `completion/` `pdf/` `print/` `mermaid/` `web/` `macro/` `externaltool/` `logviewer/` `editorconfig/` `vfs/` `plugin/` `run/` | Feature packages, each largely self-contained and wired in `MainController`. |
