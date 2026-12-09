@@ -269,27 +269,35 @@ schema 1 and 2, and a bare array; seconds become milliseconds; a schema 1 entry 
 imported chat's id is derived from its agent session id, and one whose agent session id is already in the catalog is
 skipped, so a second run adds nothing. After a successful import `legacyImported` is stored in the index and later
 runs do nothing. A missing or malformed old file imports nothing, writes nothing, and is tried again next time. The
-old file is never changed, for a downgrade. The Chats column below still reads `AgentSessionHistory`; moving it to the
-catalog, on top of `AgentSession` (M1b), is the next step. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
+old file is never changed, for a downgrade. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
 `SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
-they start: `AgentOpsHost.rememberSession` writes `agent-sessions.json` as before. It then runs one find-or-add task
-on the catalog's ordered chain (`SharedConfig.sessionCatalog(Consumer)`): it finds the record with that agent
-session id and touches it, or adds one (a private folder is stored as `""`). Every catalog write, the IDE's and the
-ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued. The ADE
-window's sidebar is the catalog; see [ade-sessions.md](../ade-sessions.md).
+they start: `AgentOpsHost.rememberSession` runs one find-or-add task on the catalog's ordered chain
+(`SharedConfig.sessionCatalog(Consumer)`): it finds the record with that agent session id and touches it (and, when
+it was remembered in another folder, sets that as its worktree folder), or adds one (a private folder is stored as
+`""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
+IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.
+
+The Chats column lists the catalog too (decision 6 in [ade-plan.md](../ade-plan.md)): `SharedConfig.catalogChats`
+keeps one list for every window, the catalog's chats that are not archived and have an agent session, as
+`AgentSessionHistory.Entry` rows (`CatalogChats.entryOf`: `updatedAt` in seconds; the worktree's folder, else the
+project's). It is taken and observed by a task on the chain, and kept on the FX thread. `agent-sessions.json` is
+still written, as a mirror for a downgrade, but no longer read for a list. The ADE window's sidebar is the same
+catalog; see [ade-sessions.md](../ade-sessions.md#the-ides-chats-list-is-the-same-catalog).
 
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists
 `AgentCoordinator.chatsFor(history, projectRoot)` newest first, filtered by the words of its search field
-(`filter`, pure), the open session marked (`:current`). `wireChats` gives it its rows from
-`Ops.withSessionHistory` (refreshed on every change of that list, on `refreshPanelHeader` and on a project change)
-and its actions: open → `resumeSession`, Rename… → `host.promptText` → `Ops.renameSession`
-(`AgentSessionHistory.rename`), Delete… → an `OverlayInput` confirmation → `Ops.forgetSession`
-(`AgentSessionHistory.remove`) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX thread
-(deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH` (760
-px) until the header's clock (`agent.toggleChats`) is used. `AgentSessionHistory.MAX_ENTRIES` is 40.
+(`filter`, pure), the open session marked (`:current`). A chat with no folder (`""`, a private one) is no project's
+(`AgentCoordinator.folderOf`). `wireChats` gives it its rows from `Ops.withSessionHistory` (in the IDE,
+`SharedConfig.catalogChats`: the session catalog above; refreshed on every change of that list, on
+`refreshPanelHeader` and on a project change) and its actions: open → `resumeSession`, Rename… → `host.promptText` →
+`Ops.renameSession` (the catalog, and the `agent-sessions.json` mirror), Delete… → an `OverlayInput` confirmation →
+`Ops.forgetSession` (the same two) and, for the in-process Editora Agent, `EditoraAgent.deleteChat` off the FX
+thread (deleting the open chat disposes the session first). It shows by itself from `AgentPanel.CHATS_AUTO_WIDTH`
+(760 px) until the header's clock (`agent.toggleChats`) is used. The catalog has no cap; the mirror keeps the 40
+newest (`AgentSessionHistory.MAX_ENTRIES`).
 
 ## Worktree chats
 
