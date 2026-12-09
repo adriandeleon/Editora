@@ -294,7 +294,7 @@ it was remembered in another folder, sets that as its worktree folder), or adds 
 `""`). Rename… and Delete… in the Chats column rename and delete the record the same way. Every catalog write, the
 IDE's and the ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued.
 
-The Chats column lists the catalog too (decision 6 in [ade-plan.md](../ade-plan.md)): `SharedConfig.catalogChats`
+The Chats column lists the catalog too (decision 7 in [ade-plan.md](../ade-plan.md)): `SharedConfig.catalogChats`
 keeps one list for every window, the catalog's chats that are not archived and have an agent session, as
 `AgentSessionHistory.Entry` rows (`CatalogChats.entryOf`: `updatedAt` in seconds; the worktree's folder, else the
 project's). It is taken and observed by a task on the chain, and kept on the FX thread. `agent-sessions.json` is

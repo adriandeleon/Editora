@@ -45,7 +45,7 @@ a private folder is stored with an empty folder and shows under **No project**.
 
 ## The IDE's Chats list is the same catalog
 
-Decision 6 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
+Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
 
 - `SharedConfig.catalogChats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
   chats that are not archived and have an ACP session to resume (`CatalogChats.entriesOf`, pure), most recently
