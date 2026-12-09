@@ -72,7 +72,10 @@ whatever the catalog does).
 
 Language notes:
 - `zh`: Simplified Chinese, full-width punctuation in prose (，。：；（）), a space between Chinese and Latin
-  words or numbers.
+  words or numbers. Bold must touch the text around it the way CommonMark allows: `**设置…**按钮` and
+  `**信任。**项目` render as literal asterisks, because a closing `**` right after punctuation needs a space or
+  punctuation after it. Put sentence punctuation outside (`**信任**。项目`) and a space after a label that ends in
+  punctuation (`**设置…** 按钮`); the same goes for an opening `**` before punctuation (`看 **“设置”**`).
 - `hi`: Hindi in Devanagari; keep technical words in Latin script where the catalog does.
 - `pt`: the catalog mixes European and Brazilian Portuguese; write Brazilian Portuguese prose, but quote UI labels
   exactly as the catalog has them.
