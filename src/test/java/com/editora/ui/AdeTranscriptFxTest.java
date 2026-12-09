@@ -148,14 +148,15 @@ class AdeTranscriptFxTest {
             assertEquals(1, retried.get());
             assertTrue(retry.isDisabled());
 
-            // The turn summary and its actions.
-            Button keepAll = button(entries.get(7).node, tr("agent.summary.keepAll"));
-            keepAll.fire();
-            assertEquals(1, kept.get());
+            // The turn summary: one line of history, its file linked.
+            String line = textOf(entries.get(7).node);
+            assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
 
-            // The plan, pinned over it as a task list, and the working row.
-            assertEquals(tr("ade.plan.title", 1, 2), view.planCard().titleText());
-            assertTrue(view.planCard().isVisible() && view.planCard().open(), "open while the turn works");
+            // The plan, live in the end-of-transcript box, and the working row.
+            AdeTurnBox box = view.turnBox();
+            assertEquals(AdeTurnBox.State.WORKING, box.state());
+            assertEquals(tr("ade.plan.title", 1, 2), box.titleText());
+            assertTrue(box.isVisible() && box.open(), "open while the turn works");
             assertTrue(view.busyShown());
             assertTrue(view.permissionPending());
         });
@@ -163,7 +164,14 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.busyShown());
-            assertFalse(view.planCard().open(), "the task list folds to its head once the turn ends");
+            AdeTurnBox box = view.turnBox();
+            assertEquals(AdeTurnBox.State.DONE, box.state());
+            assertFalse(box.open(), "the box folds to one line once the turn ends");
+            // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
+            assertEquals(
+                    List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
+                    box.askButtons().stream().map(Button::getText).toList());
+            assertEquals(0, kept.get());
         });
     }
 

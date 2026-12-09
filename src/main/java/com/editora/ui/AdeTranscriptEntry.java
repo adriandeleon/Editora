@@ -2,11 +2,15 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -397,7 +401,11 @@ abstract sealed class AdeTranscriptEntry {
         }
     }
 
-    /** The end of a turn that changed files: the turn summary, with Keep All, Save All, Review and Undo. */
+    /**
+     * The end of a turn that changed files, as one line of the transcript's history: "2 files changed", the lines
+     * added and removed, and a link per file. The turn's recap and its buttons are the end-of-transcript box's
+     * ({@link AdeTurnBox}); this line stays when the next turn starts.
+     */
     static final class Summary extends AdeTranscriptEntry {
         final long id;
         final int fileCount;
@@ -414,8 +422,8 @@ abstract sealed class AdeTranscriptEntry {
 
         void files(List<TranscriptEvent.FileChange> changes) {
             files = changes;
-            if (node instanceof VBox card && card.getChildren().getFirst() instanceof AgentTurnSummary summary) {
-                summary.setFiles(AgentPanelView.fileChanges(changes));
+            if (node instanceof FlowPane line) {
+                fill(line, changes);
             }
         }
 
@@ -426,16 +434,41 @@ abstract sealed class AdeTranscriptEntry {
 
         @Override
         Node build(AdeTranscript transcript) {
-            AgentTurnSummary summary = new AgentTurnSummary(
-                            fileCount, actions.keepAll(), actions.review(), actions.undo(), transcript.onOpenLocation())
-                    .withSaveAll(actions.saveAll());
+            FlowPane line = new FlowPane();
+            line.getStyleClass().add("ade-wrapup-line");
+            line.setHgap(UiZoom.px(10));
+            line.setVgap(UiZoom.px(2));
+            line.setAlignment(Pos.CENTER_LEFT);
+            onOpen = transcript.onOpenLocation();
             List<TranscriptEvent.FileChange> changes = files;
-            if (changes != null) {
-                summary.setFiles(AgentPanelView.fileChanges(changes));
+            fill(line, changes == null ? List.of() : changes);
+            return line;
+        }
+
+        /** What a file link does, from the transcript that built the line. */
+        private @Nullable Consumer<AcpJson.Location> onOpen;
+
+        private void fill(FlowPane line, List<TranscriptEvent.FileChange> changes) {
+            Consumer<AcpJson.Location> open = onOpen;
+            int added = 0;
+            int removed = 0;
+            for (TranscriptEvent.FileChange c : changes) {
+                added += c.added();
+                removed += c.removed();
             }
-            VBox card = new VBox(summary);
-            card.getStyleClass().add("ade-wrapup");
-            return card;
+            Label count = new Label("✎ " + tr("agent.summary.files", fileCount));
+            count.getStyleClass().add("ade-wrapup-count");
+            HBox head = UiZoom.spacing(new HBox(count), 4);
+            head.setAlignment(Pos.CENTER_LEFT);
+            if (!changes.isEmpty()) {
+                head.getChildren().addAll(AgentDiffView.counts(added, removed));
+            }
+            line.getChildren().setAll(head);
+            if (open != null) {
+                for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changes)) {
+                    line.getChildren().add(AgentTurnSummary.fileRow(c, open));
+                }
+            }
         }
     }
 }
