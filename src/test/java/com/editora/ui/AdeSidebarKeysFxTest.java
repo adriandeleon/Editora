@@ -156,7 +156,7 @@ class AdeSidebarKeysFxTest {
             filter.setText("second");
             assertEquals(2, sidebar.rows().size(), "beta's heading and the one chat that matches");
             assertNull(sidebar.selected(), "the chat selected is filtered out");
-            assertNull(actions.selected, "and the column clears");
+            assertEquals("third", actions.selected.title(), "but the column keeps showing it (ADE review L2)");
             filter.setText("");
 
             // An archived chat: Delete deletes it for good.

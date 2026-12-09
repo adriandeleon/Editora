@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent changed marked ✎ and a read-only viewer, the folder's last **Run / Test**, live, and the **Problems** of the
   files the agent changed. Each follows the chat shown, and opens what it shows in the IDE window on that folder
   ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
+  One box under the transcript shows the agent's plan as it works and a one-line recap when the turn ends. When the
+  agent's plan waits for you, it offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
+  **Open plan**, and a comment written on the Plan pane goes to the agent ([docs/ade-transcript.md](docs/ade-transcript.md)).
   The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
   menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
@@ -381,6 +384,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
+  resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
+  adapter, for one) is now asked to load it, and replays the chat's prompts and replies.
+- **"1 minute ago", not "1 minutes ago".** The ages in the Chats list and the ADE's sidebar have singular and plural
+  forms in every language, with Polish's three.
 - **AI → Toggle Chats List works from its keys.** Ctrl+Shift+. (⌘⇧. on macOS) showed in the menu but did nothing in
   every keymap; it now shows and hides the Chats list (and the ADE's sessions sidebar).
 - **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second

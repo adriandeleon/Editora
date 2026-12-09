@@ -348,8 +348,9 @@ final class AgentCoordinator implements AcpClient.Host {
     }
 
     /**
-     * Starts another chat in this window, shown by none of its panels: the ADE window shows it (M3). It shares this
-     * window's buffers, file rules and agent settings, and ends with the window ({@link #shutdown}). FX thread.
+     * Starts another chat in this window, shown by none of its panels. It shares this window's buffers, file rules and
+     * agent settings, and ends with the window ({@link #shutdown}). Only tests use it: the ADE runs its chats on its
+     * own places (ADE review 2026-12, L12). FX thread.
      */
     AgentSession startSession() {
         AgentSession other = new AgentSession(place, documentFiles);
