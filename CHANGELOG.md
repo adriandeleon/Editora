@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  A line over the transcript says where the chat works: the project, the base branch → the worktree's branch and
+  **+N −M** against the base, or the project and its branch for a chat in the project folder. The branch opens that
+  folder in the IDE, **Review** opens the Diff pane, and its **Branch** menu takes the work back: **Merge into
+  Base** (a merge commit or a squash, the choice remembered), **Cherry-pick onto Base** or **Push**, each asked
+  first. A merge or cherry-pick is refused while the base has uncommitted changes or the change would conflict, so
+  the base is never left half merged; the chat is then marked merged and the worktree's removal offered. **Hand Off to Worktree** and
+  **Hand Off to Project Folder** move a chat and its uncommitted changes between the two, and its agent carries on
+  in the new folder; going back needs a clean project folder ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and

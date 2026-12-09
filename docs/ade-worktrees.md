@@ -223,7 +223,9 @@ worktree is trusted if the project is.
 `AdeSessions.moveChat` then follows M2 decision 2: the record's folder (`worktreeFolder`, `branch`, `baseBranch`)
 changes through the catalog's ordered chain, the old `AgentSession` is disposed (its `Place` gives back the old
 folder's services), and a new one starts on the new folder, resuming the agent session with the new working folder.
-Prompts typed while it moves are refused, and the transcript gets one line saying where the session went.
+No prompt reaches the agent while it moves: `sendTo`, which every prompt passes (the composer, a recap reply, a plan
+card action), puts the text back in the composer and says why. The transcript gets one line saying where the session
+went.
 
 ## Performance
 
@@ -246,7 +248,7 @@ Prompts typed while it moves are refused, and the transcript gets one line sayin
 | `AdeHandOffTest` | To a worktree: the changes move and no stash entry is left; an `agent/…` branch and a non-repository refused. Back: commits and uncommitted files arrive unstaged; a dirty project folder and a conflict refused, the folder untouched |
 | `AdeWaysBackGitFailureTest` | Every git command of a merge, squash, cherry-pick, push plan and both Hand offs fails in turn: nothing throws, a way back that did not land leaves the base, its checkout and the repository as they were, and a Hand off that did not finish loses no change |
 | `AdeWaysBackFlowFxTest` | The flow with a recording host: a refusal, Cancel, a land failing after the worktree's files were committed, a git that throws, a failed push or commit before it, a second run while one runs, the Hand off flows' refusals, Cancel and failures; the question's words and the remembered merge style |
-| `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; an agent that cannot move refused; no git on the FX thread |
+| `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; a recap reply pressed during a hand off waits in the composer; an agent that cannot move refused; no git on the FX thread |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 
 ## Not done here

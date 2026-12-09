@@ -28,6 +28,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -148,11 +149,14 @@ class AdePrSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withPullRequest(12, "github")));
         Await.until(() -> onFx(() -> sessions.prBanner().isVisible()), "the banner shows the pull request");
         FxTestSupport.runOnFx(() -> {
-            VBox top = (VBox) ((BorderPane) sessions.center()).getTop();
+            // Under the session header (#2204), over the shown chat's transcript; found from the banner up, so a
+            // split view's side (#2207) needs no other form.
+            VBox top = (VBox) sessions.prBanner().getParent();
             assertEquals(
                     List.of(sessions.header(), sessions.prBanner()),
                     List.copyOf(top.getChildren()),
-                    "over the transcript, under the session header");
+                    "under the session header");
+            assertSame(sessions.view(), ((BorderPane) top.getParent()).getCenter(), "over the transcript");
             assertTrue(
                     sessions.prBanner().text().contains("#12"),
                     sessions.prBanner().text());

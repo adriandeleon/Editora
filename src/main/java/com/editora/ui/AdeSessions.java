@@ -992,11 +992,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             composer.setText(text);
             return;
         }
-        if (chat.id.equals(handingOff)) {
-            echo.say(tr("ade.handoff.underWay"));
-            composer.setText(text);
-            return;
-        }
         if (chat.transcript().busy()) {
             // A Retry on an old failure, past the composer's busy guard: never a second prompt on one agent session
             // while a turn runs (ADE review 2026-12, L1).
@@ -1015,6 +1010,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Sends {@code text} to {@code chat}, shown or not (a plan comment sent as its turn ends). FX thread. */
     private void sendTo(Chat chat, String text) {
+        if (chat.id.equals(handingOff)) {
+            // Every prompt comes here, a recap reply and a plan card action too: none reaches the agent a hand off
+            // is about to end (merge rehearsal 2026-12-09); the text waits in the composer.
+            echo.say(tr("ade.handoff.underWay"));
+            giveBack(chat, text);
+            return;
+        }
         SessionRecord known = record(chat.id).orElse(null);
         AgentCoordinator ide = chat.ide;
         if (ide != null) {
@@ -1250,7 +1252,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     // --- the session header, the ways back, Hand off (docs/ade-worktrees.md) -------------------------------------
 
     /** The chat shown and its record, or null with the echo area saying why (none open, or run by an IDE window). */
-    private @Nullable Chat shownChat(boolean ownedHere) {
+    private @Nullable Chat chatToActOn(boolean ownedHere) {
         String id = shownId;
         Chat chat = id == null ? null : chats.get(id);
         if (chat == null || view == null) {
@@ -1268,7 +1270,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Review: the Diff pane, on the chat's branch when it has a worktree (what the header counts). */
     private void reviewSession() {
-        if (shownChat(false) == null) {
+        if (chatToActOn(false) == null) {
             return;
         }
         CommandRegistry commands = registry;
@@ -1280,7 +1282,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** The header's branch: the folder the shown chat works in, as a project in an IDE window. */
     private void openSessionInIde() {
-        Chat chat = shownChat(false);
+        Chat chat = chatToActOn(false);
         if (chat == null) {
             return;
         }
@@ -1294,7 +1296,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** A way back from the shown chat's worktree: refused on a chat with none; asked, then run off the FX thread. */
     private void wayBack(AdeWaysBack.Kind kind) {
-        Chat chat = shownChat(false);
+        Chat chat = chatToActOn(false);
         SessionRecord r = chat == null ? null : record(chat.id).orElse(null);
         if (chat == null || r == null) {
             return;
@@ -1346,7 +1348,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * cannot reopen a chat in another folder — as Move Chat to Worktree is.
      */
     void handOff(boolean toWorktree) {
-        Chat chat = shownChat(true);
+        Chat chat = chatToActOn(true);
         SessionRecord r = chat == null ? null : record(chat.id).orElse(null);
         AgentSession session = chat == null ? null : chat.session;
         if (chat == null || r == null || session == null) {

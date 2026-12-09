@@ -374,6 +374,32 @@ class AdeSessionHeaderFxTest {
         assertTrue(Files.exists(tree), "and not done without asking");
     }
 
+    /**
+     * Merge rehearsal 2026-12-09 (#2204 × #2205): the hand off's "takes no prompt until it has moved" guard was in
+     * send() only, so a recap reply or a plan card action (sendAfterTurn) reached the agent the hand off then ended.
+     */
+    @Test
+    void aRecapReplyPressedDuringAHandOffWaitsInTheComposer() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = start(sessions, "", false, "");
+        Files.writeString(project.resolve("a.txt"), "one\nmine\n");
+        List<Long> sentDuring = new ArrayList<>();
+        FxTestSupport.runOnFx(() -> sessions.waysBack.answer = words -> {
+            AdeSessions.Chat chat = sessions.chat(r.id());
+            sessions.sendAfterTurn(chat, "too soon"); // a recap reply button, pressed while the hand off runs
+            sentDuring.add(chat.transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt p
+                            && p.text().equals("too soon"))
+                    .count());
+            return Optional.of(SessionRecord.WayBack.MERGE);
+        });
+        run(AdeSessions.HAND_OFF_TO_WORKTREE);
+        Await.until(() -> onFx(() -> recordOf(sessions, r.id()).worktreeFolder() != null), "the chat moved");
+        assertEquals(List.of(0L), sentDuring, "no prompt reached the agent the hand off ends");
+        assertEquals(
+                "too soon", FxTestSupport.callOnFx(() -> sessions.composer().text()), "it waits in the composer");
+    }
+
     @Test
     void handOffIsRefusedForAChatWhoseAgentCannotReopenElsewhere() throws Exception {
         AdeSessions sessions = openAde();
