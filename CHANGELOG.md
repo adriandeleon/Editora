@@ -46,6 +46,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  The sidebar groups sessions by project; its sort button switches to grouping by status (**Needs you**, **Working**,
+  **Ready to merge**, **Done**) and remembers the choice; Ready to merge is a finished session whose worktree branch has
+  commits its base lacks. **Go to Next Session Needing You** (Ctrl+Alt+W, ⌥⌘W on macOS) jumps to the next session
+  waiting on you, and after you answer a permission card the ADE moves on to the next one (Settings → AI Agent → ADE
+  sessions turns it off). Ctrl+1…9 (⌘1…9) open the Nth session in the sidebar, every side pane and approval answer has
+  its own chord, and Ctrl+/ lists every key the window has. Desktop notifications tell you when a session needs you,
+  finishes or fails: each off, only when you are not looking at that session (the default), or always
+  ([docs/ade-sessions.md](docs/ade-sessions.md#attention)).
   The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
   **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
   **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
@@ -417,9 +425,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
   each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
   "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
-  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). A server
-  given a larger heap counts against the heavy-server cap by its size, so it waits for room rather than pushing the
-  machine into swap ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). On a project
+  of 2,000 TypeScript and JavaScript files or more, a server given a larger heap counts against the heavy-server cap
+  by its size, so it waits for room rather than pushing the machine into swap; a smaller project, which never fills
+  that heap, starts at once ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
 - **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
   resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's

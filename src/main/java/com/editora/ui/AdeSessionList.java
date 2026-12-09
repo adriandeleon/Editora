@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,7 +44,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE's sessions sidebar (docs/ade-ui-design.md, "Layout"): every chat in the session catalog, grouped by
- * project folder, each row with its status glyph (its own shape and colour, ACC-05), its title — bold while unread —
+ * lifecycle (Needs you, Working, Ready to merge, Done; decision 8 in docs/ade-plan.md) or by project folder, each row with its status glyph (its own shape and colour, ACC-05), its title — bold while unread —
  * and when it was used, by which agent. Pinned chats lead their group. A filter box narrows the list (FIND-03);
  * archived chats show only when asked.
  *
@@ -74,13 +75,59 @@ final class AdeSessionList extends VBox {
         void toggleUnread(SessionRecord record);
 
         void newSession();
+
+        /** The user switched how the list groups its chats: the choice is kept. */
+        default void sortChanged(Sort sort) {}
     }
 
-    /** A row of the list: a project's heading or a chat. */
+    /** How the list groups its chats (decision 8, docs/ade-plan.md). */
+    enum Sort {
+        /** By lifecycle: Needs you, Working, Ready to merge, Done. */
+        STATUS,
+        /** By project folder, the folder used last first. */
+        PROJECT;
+
+        /** The setting's value for this sort. */
+        String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        /** The sort a setting names; {@link #PROJECT} (the default) for anything else. Pure. */
+        static Sort of(@Nullable String id) {
+            return "status".equals(id) ? STATUS : PROJECT;
+        }
+    }
+
+    /** A lifecycle group of the status sort, in the order the list shows them. */
+    enum Lifecycle {
+        /** Waiting on an answer, or failed: either wants you. */
+        NEEDS_YOU("ade.sessions.lifecycle.needsYou"),
+        /** A turn is running. */
+        WORKING("ade.sessions.lifecycle.working"),
+        /** Done, on a worktree branch with commits its base does not have. */
+        READY_TO_MERGE("ade.sessions.lifecycle.readyToMerge"),
+        /** Done, stopped, or not started. */
+        DONE("ade.sessions.lifecycle.done");
+
+        final String key;
+
+        Lifecycle(String key) {
+            this.key = key;
+        }
+    }
+
+    /** A row of the list: a heading (a project's or a lifecycle group's) or a chat. */
     sealed interface Row permits Group, Item {}
 
-    /** A project's heading: {@code folder} as the catalog keeps it, {@code name} as shown. */
-    record Group(String folder, String name) implements Row {}
+    /**
+     * A heading: a project's ({@code folder} as the catalog keeps it, {@code lifecycle} null) or, sorted by status, a
+     * lifecycle group's ({@code folder} empty). {@code name} as shown.
+     */
+    record Group(String folder, String name, @Nullable Lifecycle lifecycle) implements Row {
+        Group(String folder, String name) {
+            this(folder, name, null);
+        }
+    }
 
     /** A chat. */
     record Item(SessionRecord record) implements Row {}
@@ -90,7 +137,14 @@ final class AdeSessionList extends VBox {
     private final ListView<Row> list = new ListView<>();
     private final CheckBox archived = new CheckBox(tr("ade.sessions.showArchived"));
     private final Label empty = new Label(tr("ade.sessions.none"));
+    private final Button sortButton = new Button();
     private List<SessionRecord> records = List.of();
+    private Sort sort = Sort.PROJECT;
+    /** The chats that are ready to merge (done, with unmerged commits), by id: worked out off the FX thread. */
+    private Set<String> readyToMerge = Set.of();
+    /** The chats whose folder's trust question is open: they wait on you though their record says otherwise (S9). */
+    private Set<String> asking = Set.of();
+
     private boolean refilling;
     /**
      * The chat selected before the filter or the archived view hid it: still the chat shown, and selected again once
@@ -116,7 +170,16 @@ final class AdeSessionList extends VBox {
         ControlNames.tip(add, tip);
         add.setAccessibleText(tip);
         add.setOnAction(e -> actions.newSession());
-        HBox top = UiZoom.spacing(new HBox(heading, spacer, add), 6);
+        // An icon, its meaning in the tooltip and accessible name: "By status" beside "Sessions" and "New session"
+        // cut all three short at the sidebar's default width (M6 check S4).
+        sortButton.setGraphic(Icons.sort());
+        sortButton.getStyleClass().addAll("flat", "ade-session-sort");
+        sortButton.setOnAction(e -> {
+            setSort(sort == Sort.STATUS ? Sort.PROJECT : Sort.STATUS);
+            actions.sortChanged(sort);
+        });
+        showSort();
+        HBox top = UiZoom.spacing(new HBox(heading, spacer, sortButton, add), 6);
         top.setAlignment(Pos.CENTER_LEFT);
 
         filter.setPromptText(tr("ade.sessions.filter"));
@@ -164,6 +227,7 @@ final class AdeSessionList extends VBox {
             }
         });
         list.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
+        list.addEventFilter(KeyEvent.KEY_TYPED, this::onTyped);
         // F2 renames here, though most keymaps bind it (Rename Symbol, Next Problem): the window's key dispatcher
         // would otherwise take it before the list sees it.
         list.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED_KEYS);
@@ -195,6 +259,63 @@ final class AdeSessionList extends VBox {
     /** Shows the archived chats too, or hides them again: the Show archived box, as {@code ade.showArchived}. */
     void toggleArchived() {
         archived.setSelected(!archived.isSelected());
+    }
+
+    /** Groups the list by status or by project, keeping the selection. */
+    void setSort(Sort next) {
+        if (next != sort) {
+            sort = next;
+            showSort();
+            refill();
+        }
+    }
+
+    /** How the list groups its chats. */
+    Sort sort() {
+        return sort;
+    }
+
+    /** The sort button says how the list is grouped now; its tooltip and name say what a press does. */
+    private void showSort() {
+        String tip = tr(sort == Sort.STATUS ? "ade.sessions.sort.toProject" : "ade.sessions.sort.toStatus");
+        Icons.name(sortButton, tip);
+    }
+
+    /** The chats that are ready to merge now, by id; the list regroups when the status sort shows them. */
+    void setReadyToMerge(Set<String> ids) {
+        if (!ids.equals(readyToMerge)) {
+            readyToMerge = Set.copyOf(ids);
+            if (sort == Sort.STATUS) {
+                refill();
+            }
+        }
+    }
+
+    /**
+     * The chats waiting on the answer to their folder's trust question, by id. That question is a dialog, not part of
+     * the record, so the list shows them as waiting on you until it is answered (M6 check S9).
+     */
+    void setAsking(Set<String> ids) {
+        if (!ids.equals(asking)) {
+            asking = Set.copyOf(ids);
+            refill();
+        }
+    }
+
+    /** The status a row shows for {@code r}: waiting on you while its trust question is open, else its own. */
+    SessionRecord.Status shownStatus(SessionRecord r) {
+        return asking.contains(r.id()) ? SessionRecord.Status.NEEDS_YOU : r.status();
+    }
+
+    /** The chats shown, in the list's order (headings left out). */
+    List<SessionRecord> shownChats() {
+        List<SessionRecord> out = new ArrayList<>();
+        for (Row row : list.getItems()) {
+            if (row instanceof Item item) {
+                out.add(item.record());
+            }
+        }
+        return out;
     }
 
     /** Shows {@code all}, the catalog's chats as they are now, keeping the selection. */
@@ -274,7 +395,7 @@ final class AdeSessionList extends VBox {
     private void refill() {
         SessionRecord keep = selected();
         String keepId = keep != null ? keep.id() : hiddenSelection;
-        List<Row> rows = rows(records, filter.getText(), archived.isSelected());
+        List<Row> rows = rows(records, filter.getText(), archived.isSelected(), sort, readyToMerge, asking);
         boolean gone = false;
         refilling = true;
         try {
@@ -305,6 +426,62 @@ final class AdeSessionList extends VBox {
      * their group, then the newest. Pure.
      */
     static List<Row> rows(List<SessionRecord> all, @Nullable String filter, boolean withArchived) {
+        return rows(all, filter, withArchived, Sort.PROJECT, Set.of());
+    }
+
+    /**
+     * The rows for {@code all}, grouped by {@code sort}. By project as {@link #rows(List, String, boolean)}; by status
+     * in the lifecycle groups that have chats, in {@link Lifecycle}'s order ({@code ready}: the ids of the chats
+     * ready to merge), with pinned chats first in their group, then the newest. Pure.
+     */
+    static List<Row> rows(
+            List<SessionRecord> all, @Nullable String filter, boolean withArchived, Sort sort, Set<String> ready) {
+        return rows(all, filter, withArchived, sort, ready, Set.of());
+    }
+
+    /** As {@link #rows(List, String, boolean, Sort, Set)}, with {@code asking} in Needs you (see {@link #setAsking}). */
+    static List<Row> rows(
+            List<SessionRecord> all,
+            @Nullable String filter,
+            boolean withArchived,
+            Sort sort,
+            Set<String> ready,
+            Set<String> asking) {
+        if (sort == Sort.PROJECT) {
+            return byProject(all, filter, withArchived);
+        }
+        String needle = filter == null ? "" : filter.strip().toLowerCase(Locale.ROOT);
+        Map<Lifecycle, List<SessionRecord>> groups = new EnumMap<>(Lifecycle.class);
+        for (SessionRecord r : all) {
+            if (r.archived() == withArchived && matches(r, needle)) {
+                Lifecycle stage = asking.contains(r.id()) ? Lifecycle.NEEDS_YOU : lifecycleOf(r, ready);
+                groups.computeIfAbsent(stage, k -> new ArrayList<>()).add(r);
+            }
+        }
+        List<Row> out = new ArrayList<>();
+        groups.forEach((stage, chats) -> {
+            out.add(new Group("", tr(stage.key), stage));
+            chats.sort(
+                    Comparator.comparing((SessionRecord r) -> !r.pinned()).thenComparing(SessionCatalog.RECENT_FIRST));
+            chats.forEach(r -> out.add(new Item(r)));
+        });
+        return out;
+    }
+
+    /**
+     * The lifecycle group {@code r} is in: Needs you while it waits on an answer or failed, Working while a turn runs,
+     * Ready to merge when it is done and {@code ready} has it, else Done. Pure.
+     */
+    static Lifecycle lifecycleOf(SessionRecord r, Set<String> ready) {
+        return switch (r.status()) {
+            case NEEDS_YOU, FAILED -> Lifecycle.NEEDS_YOU;
+            case WORKING -> Lifecycle.WORKING;
+            case DONE -> ready.contains(r.id()) ? Lifecycle.READY_TO_MERGE : Lifecycle.DONE;
+            case IDLE -> Lifecycle.DONE;
+        };
+    }
+
+    private static List<Row> byProject(List<SessionRecord> all, @Nullable String filter, boolean withArchived) {
         String needle = filter == null ? "" : filter.strip().toLowerCase(Locale.ROOT);
         Map<String, List<SessionRecord>> groups = new LinkedHashMap<>();
         List<SessionRecord> sorted = new ArrayList<>(all);
@@ -393,13 +570,29 @@ final class AdeSessionList extends VBox {
         } else if (plain && !e.isShiftDown() && (code == KeyCode.UP || code == KeyCode.DOWN)) {
             move(code == KeyCode.DOWN ? 1 : -1); // over the headings
             e.consume();
-        } else if (plain
-                && !e.getText().isEmpty()
-                && Character.isLetterOrDigit(e.getText().charAt(0))) {
-            filter.requestFocus(); // type-to-filter: the key goes to the filter box
-            filter.appendText(e.getText());
-            e.consume();
         }
+    }
+
+    /**
+     * Type-to-filter: a character typed in the list goes to the filter box, and the focus with it. Done on KEY_TYPED,
+     * not KEY_PRESSED: moved on the press, the focus took the typed event that follows to the filter too, so "smoke"
+     * came out "ssmoke" (M6 check S14).
+     */
+    private void onTyped(KeyEvent e) {
+        String c = e.getCharacter();
+        if (e.isControlDown()
+                || e.isAltDown()
+                || e.isMetaDown()
+                || c.isEmpty()
+                || c.equals(KeyEvent.CHAR_UNDEFINED)
+                || Character.isISOControl(c.charAt(0))
+                || Character.isWhitespace(c.charAt(0))) {
+            return;
+        }
+        filter.requestFocus();
+        filter.appendText(c);
+        filter.end();
+        e.consume();
     }
 
     private void fillMenu(ContextMenu menu) {
@@ -435,7 +628,7 @@ final class AdeSessionList extends VBox {
     }
 
     /** A heading or a chat row. */
-    private static final class Cell extends ListCell<Row> {
+    private final class Cell extends ListCell<Row> {
         private final Label status = new Label();
         private final Label title = new Label();
         private final Label sub = new Label();
@@ -476,15 +669,15 @@ final class AdeSessionList extends VBox {
                 group.setText(g.name());
                 getStyleClass().add("ade-session-group-cell");
                 setGraphic(group);
-                setAccessibleText(tr("ade.sessions.group", g.name()));
+                setAccessibleText(tr(g.lifecycle() == null ? "ade.sessions.group" : "ade.sessions.stage", g.name()));
                 return;
             }
             SessionRecord r = ((Item) item).record();
-            status.setText(glyph(r.status()));
+            SessionRecord.Status shown = shownStatus(r);
+            status.setText(glyph(shown));
             status.getStyleClass().removeIf(c -> c.startsWith("ade-status-"));
             status.getStyleClass()
-                    .add("ade-status-"
-                            + r.status().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+                    .add("ade-status-" + shown.name().toLowerCase(Locale.ROOT).replace('_', '-'));
             title.setText(r.title().isBlank() ? tr("ade.session.untitled") : r.title());
             title.getStyleClass().remove("ade-session-unread");
             if (r.unread()) {
@@ -492,10 +685,11 @@ final class AdeSessionList extends VBox {
             }
             sub.setText(detail(r, System.currentTimeMillis()));
             setGraphic(row);
+            // Unread is said, not only drawn bold; pinned is in the second line (M6 check P6, Pauta ACC-02).
             setAccessibleText(tr(
-                    "ade.session.accessible",
+                    r.unread() ? "ade.session.accessibleUnread" : "ade.session.accessible",
                     title.getText(),
-                    tr("ade.status." + r.status().name().toLowerCase(Locale.ROOT)),
+                    tr("ade.status." + shown.name().toLowerCase(Locale.ROOT)),
                     sub.getText()));
         }
     }

@@ -522,4 +522,72 @@ class KeymapsTest {
             assertTrue(commands.contains("window.otherReverse"), resource + " binds window.otherReverse");
         }
     }
+
+    /** The ADE's commands that every keymap gives a key (docs/ade-ui-design.md, "Keyboard"). */
+    private static List<String> adeCommands() {
+        List<String> ids = new ArrayList<>(List.of(
+                "tool.adeDiff",
+                "tool.adePlan",
+                "tool.adeTasks",
+                "tool.adeTerminal",
+                "tool.adeFiles",
+                "tool.adeRunTest",
+                "tool.adeProblems",
+                "tool.adePr",
+                "ade.nextWaiting",
+                "agent.permission.allow",
+                "agent.permission.allowAlways",
+                "agent.permission.reject",
+                "ade.toggleUnread",
+                "ade.togglePin",
+                "ade.archiveSession"));
+        for (int n = 1; n <= 9; n++) {
+            ids.add("ade.goToSession" + n);
+        }
+        return ids;
+    }
+
+    /**
+     * Every keymap binds the ADE's commands: the side panes, the next session waiting on you, the permission answers,
+     * the session actions and Ctrl+1…9. One chord each, so a press means one thing.
+     */
+    @Test
+    void everyKeymapBindsTheAdeCommands() {
+        for (String resource : allKeymapResources()) {
+            Map<String, String> map = load(resource);
+            for (String id : adeCommands()) {
+                long chords = map.values().stream().filter(id::equals).count();
+                assertEquals(1, chords, resource + " binds " + id + " " + chords + " times");
+            }
+        }
+    }
+
+    /** The ADE's chords are the design's: Ctrl+Alt (⌘⌥ on macOS) plus a key, and Ctrl+1…9 (⌘1…9). */
+    @Test
+    void theAdeChordsAreTheDesignsOnEachPlatform() {
+        Map<String, String> cua = load("/com/editora/keymaps/cua.json");
+        assertEquals("tool.adeDiff", cua.get("C-M-1"));
+        assertEquals("tool.adePr", cua.get("C-M-8"));
+        assertEquals("ade.nextWaiting", cua.get("C-M-w"));
+        assertEquals("agent.permission.allow", cua.get("C-M-y"));
+        assertEquals("agent.permission.allowAlways", cua.get("C-M-S-y"));
+        assertEquals("agent.permission.reject", cua.get("C-M-x"));
+        assertEquals("ade.goToSession1", cua.get("C-1"));
+        assertEquals("ade.goToSession9", cua.get("C-9"));
+        assertEquals("edit.toggleComment", cua.get("C-/"), "Ctrl+/ lists the keys in the ADE (AdeController)");
+        Map<String, String> mac = load("/com/editora/keymaps/cua.mac.json");
+        assertEquals("ade.nextWaiting", mac.get("M-Cmd-w"));
+        assertEquals("ade.goToSession3", mac.get("Cmd-3"));
+        // IntelliJ's ⌘1…9 are its tool windows: the sessions take ⌃1…9 there.
+        Map<String, String> ideaMac = load("/com/editora/keymaps/intellij.mac.json");
+        assertEquals("tool.project", ideaMac.get("Cmd-1"));
+        assertEquals("ade.goToSession1", ideaMac.get("C-1"));
+        Map<String, String> emacs = load("/com/editora/keymaps/emacs.json");
+        assertEquals("edit.toggleComment", emacs.get("M-;"), "M-; lists the keys in the ADE (AdeController)");
+        // C-h stays free in Emacs: the pickers' own "docs" key (PickerKeys.freeChord) falls back to F1 otherwise.
+        assertTrue(
+                emacs.keySet().stream().noneMatch(chord -> chord.equals("C-h") || chord.startsWith("C-h ")),
+                "no Emacs binding takes C-h");
+        assertEquals("ade.nextWaiting", emacs.get("C-M-w"));
+    }
 }
