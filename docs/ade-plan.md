@@ -160,7 +160,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
 - **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header), 6 (approval
-  card scope menu; built, in PR #APPROVAL), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against
+  card scope menu; built, in PR #2193), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against
   `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
