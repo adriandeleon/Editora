@@ -113,7 +113,10 @@ When the file is read and written:
 - **Columns.** The sidebar and side pane widths are pixels, not fractions. The split's dividers are set from them
   whenever the split's width changes, until the user drags a divider (`AdeController.dividers`). A SplitPane
   position is the divider's centre, so the divider's own width is allowed for. On Windows at 200 % the split is
-  first laid out narrower than the window; fractions taken then left a 45 % sidebar.
+  first laid out narrower than the window; fractions taken then left a 45 % sidebar. The dividers are set after the
+  skin's own resize pass (`AdeController.Columns`), which keeps the side columns at the widths they had and gives
+  the change to the transcript, and the split is laid out again with them. Set from a width listener, before that
+  pass, they were overridden: a split laid out narrow kept its narrow side columns once wide again.
 - **Hidden columns.** A hidden sidebar or side pane leaves the split (an unmanaged item would keep its slot and its
   divider) and comes back at its width.
 - **Written.** Atomically (`ConfigWriter`), when the window closes and when the app quits with it open. On a quit,
