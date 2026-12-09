@@ -136,6 +136,17 @@ When an IDE window runs a chat live, the ADE shows it from that window's `AgentC
 `TranscriptModel` drives both views, and a prompt typed in the ADE goes through `coordinator.sendPrompt`. There is
 one agent process, not two. The match is by ACP session id (`WindowManager.liveIdeChat`).
 
+The other way round, an IDE window never resumes a chat that runs live somewhere else. Before
+`AgentCoordinator.resumeSession` starts an agent (from the Chats list, the resume picker or `--resume`), it asks
+`WindowManager.showLiveChatElsewhere(acpId, window)`:
+- another IDE window whose panel runs that session live comes to the front;
+- else the ADE window, through `AdeWindows.showLiveChat`, comes forward showing that chat (`AdeSessions.showLive`,
+  only a chat run by the ADE's own `AgentSession`).
+
+The IDE then says where the chat runs (`status.agent.runsElsewhere`) and starts nothing. A second agent on one
+session would write its log twice and show two different transcripts (ADE review 2026-12, O1).
+`AdeWindows` keeps every `com.editora.ade` type, so with no ADE window opened nothing of the ADE loads.
+
 ## Closing and archiving
 
 - Archive ends the chat's agent and hides the chat. The echo area offers **Undo**.
@@ -183,5 +194,8 @@ commands.
 - `CatalogChatsTest`: the row mapping (milliseconds to seconds, worktree folder, private folder), archived and
   never-run chats left out, and the one shared list following the catalog without events for status changes.
 - `AgentLatestChatTest`: a chat with no folder is no project's, even one opened in the current directory.
+- `AdeChatResumedFromIdeFxTest`: a chat the ADE runs, resumed from the IDE's Chats list and `--resume`, comes
+  forward in the ADE and starts no second agent; a chat another IDE window runs is found there, but not by the
+  window that runs it.
 
 Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.

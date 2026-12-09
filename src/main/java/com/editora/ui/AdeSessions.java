@@ -1098,9 +1098,29 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         long now = System.currentTimeMillis();
         update(chat.id, r -> r.withAcpSessionId(acpSessionId).withUpdatedAt(now));
-        // The IDE's Chats list still reads agent-sessions.json: a chat started here can be resumed there too.
+        // The IDE's Chats list reads the catalog; agent-sessions.json is kept as a mirror for a downgrade.
         shared.agentSessions(
                 h -> h.remember(acpSessionId, cwd, label, Instant.now().getEpochSecond(), agentId));
+    }
+
+    /**
+     * Shows the chat this window runs live as agent session {@code acpSessionId} and returns true; false when none
+     * does (a chat shown from an IDE window's session is that window's, not this one's). An IDE window asks before it
+     * resumes a chat, so one chat is never run by two agents (ADE review 2026-12, O1). FX thread.
+     */
+    boolean showLive(String acpSessionId) {
+        for (Chat c : chats.values()) {
+            AgentSession own = c.session;
+            if (own != null && acpSessionId.equals(own.sessionId()) && own.isLive()) {
+                Optional<SessionRecord> r = record(c.id);
+                if (r.isPresent()) {
+                    showChat(c, r.get());
+                    list.select(c.id);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private @Nullable Chat chatOf(AgentSession session) {

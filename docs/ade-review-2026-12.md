@@ -19,7 +19,7 @@ shared language servers, and nulls NullAway was told to ignore.
 | M1 | Medium | `AdeSessions` given-up turns | yes |
 | M2 | Medium | `AdeSessions` composer busy for IDE chats | yes |
 | L1–L13 | Low | below | no |
-| O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172) |
+| O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172; O1 by #2180) |
 
 ## High
 
@@ -167,7 +167,7 @@ These are in files the sessions running beside this review own. Not changed here
 
 ### IDE Chats list → catalog (`AgentSessionsSidebar`, `AgentOpsHost`, the IDE resume path)
 
-- **O1 (Medium). The IDE can resume a chat the ADE runs: two agents on one ACP session.** `AdeSessions.java:977-979`
+- **O1 (Medium, fixed by #2180). The IDE can resume a chat the ADE runs: two agents on one ACP session.** `AdeSessions.java:977-979`
   writes ADE chats into `agent-sessions.json` on purpose, and `AgentCoordinator.resumeSession` (1017-1040) checks only
   its own session. There is no reverse of `WindowManager.liveIdeChat`. Resuming a live ADE chat from the IDE's Chats
   list starts a second agent process on the same session (for Claude Code, two writers on one session log), and each

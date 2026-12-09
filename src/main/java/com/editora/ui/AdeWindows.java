@@ -61,6 +61,22 @@ final class AdeWindows {
         return open != null && !open.isClosed();
     }
 
+    /**
+     * Brings the ADE window forward on the chat it runs live as agent session {@code acpSessionId} and returns true;
+     * false when the window is not open or runs no such chat. FX thread.
+     */
+    boolean showLiveChat(String acpSessionId) {
+        AdeController open = window;
+        if (open == null || open.isClosed() || !(open.content() instanceof AdeSessions sessions)) {
+            return false;
+        }
+        if (!sessions.showLive(acpSessionId)) {
+            return false;
+        }
+        open.focus(null);
+        return true;
+    }
+
     void onShown(Consumer<Stage> then) {
         shown = then;
     }
