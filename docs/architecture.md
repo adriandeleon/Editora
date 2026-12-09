@@ -98,6 +98,11 @@ windows. See
 [config-and-schema](conventions.md#config-and-schema) for the storage details, and the
 [config subsystem deep-dive](subsystems/config-and-migrations.md) for the full model.
 
+On the `feat/ade` branch a second window kind, the ADE (an agent sessions window, at most one per app), runs in the
+same process over the same `SharedConfig`, the shared session catalog and per-folder project services. It loads
+nothing on an IDE-only launch. See [the ADE subsystem](subsystems/ade.md) and
+[ADR 0022](decisions/0022-ade-window-profile.md).
+
 ```mermaid
 flowchart LR
     subgraph shared["SharedConfig — one instance, shared by reference"]
