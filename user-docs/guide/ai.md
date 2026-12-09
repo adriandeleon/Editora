@@ -181,14 +181,30 @@ the ninth, the [Editora Agent](#editora-agent), is built in.
   or buffer changed since the agent last read it, including text you typed in
   the meantime; the agent is told to read the file again.
 - An action that needs permission is asked in the transcript, as an amber
-  card: what the agent wants to do and, for a change to a file, the lines it
-  would change. Answer with its buttons, or from anywhere with **Agent: Allow**
-  (`agent.permission.allow`), **Agent: Allow Always**
-  (`agent.permission.allowAlways`) or **Agent: Reject**
-  (`agent.permission.reject`). The card never takes the keyboard focus, so
-  what you are typing in the editor stays there, and for a moment after it
-  appears clicks and commands do not answer it. A request still open when the
-  turn ends closes unanswered. The status bar says when one waits.
+  card: what the agent wants to do and, for a change to a file, its first lines
+  (**Show the whole change** shows the rest). Pick how long the answer lasts:
+  **Allow once**, **Allow for this session** (until the agent session ends;
+  other chats still ask) or **Always allow in this project**. A line on the
+  card says what a remembered answer covers: for a command, the program and its
+  subcommand (*commands starting with “git status”*, never `git push`); for a
+  change, changes to files in this project. A command that runs a shell or an
+  interpreter, or that chains, pipes, redirects or substitutes, is remembered
+  for that exact text and only for the session. A change outside the project or
+  into Editora's own settings is asked about every time. Reject, or **Esc**,
+  denies this once; a deny is never remembered unless you pick the agent's own
+  "never" answer.
+- Tab reaches the card's answers; **↑** and **↓** move between them, **Enter**
+  answers and **Esc** denies. From anywhere, **Agent: Allow**
+  (`agent.permission.allow`), **Agent: Allow for This Session**
+  (`agent.permission.allowAlways`) and **Agent: Reject**
+  (`agent.permission.reject`) answer it; "Always" is only ever picked on the
+  card. The card never takes the keyboard focus, so what you are typing in the
+  editor stays there, and for a moment after it appears clicks, keys and
+  commands do not answer it. A request still open when the turn ends closes
+  unanswered. The status bar says when one waits.
+- **Settings → AI Agent → Always-allowed requests** lists every "Always allow
+  in this project" answer with its project; **Remove** (or the row's right-click menu) takes one
+  back, and the agent asks again.
 - In a project folder you have not trusted, the first prompt asks you to
   trust the folder first, as language servers and builds do: an agent may load
   the folder's own settings when it starts (Claude Code runs the hooks in its
@@ -336,9 +352,10 @@ in a terminal.
   Code stays in or falls back to another mode and the Mode list shows the one
   it runs in. The **Model** list is the one Claude Code offers your plan.
 - Each permission Claude Code asks for is the usual permission card, with the
-  diff of an edit. **Allow for this chat** keeps the rule for this chat only; it
-  is never written into your Claude Code settings. The button names the rules
-  it keeps (for example **Allow for this chat: Bash(git log:\*)**); only rules
+  diff of an edit and its scope menu; nothing is written into your Claude Code
+  settings. Where the card has no scope menu, **Allow for this chat** keeps
+  Claude Code's own rule for this chat only, and the button names the rules it
+  keeps (for example **Allow for this chat: Bash(git log:\*)**); only rules
   that allow a tool are kept, never an added folder or a change of mode.
 - Claude Code writes files itself rather than through Editora's buffers. Before
   it changes a file, in any mode, Editora keeps a copy in
@@ -408,13 +425,15 @@ provider's key to another:
   or its own. **run_shell** runs a command line (a build, a script, `git`) in
   the project folder and gets its exit code and output; long output keeps its
   start and end. Both ask first, in every mode, and Plan mode does not offer
-  them. **Allow for this chat** on a command covers the same program and
-  subcommand only (allowing `git status` does not allow `git push`). A command
-  whose second word is not a plain subcommand (a flag, as in
-  `git --no-pager log`, or a path), one that runs a shell, an interpreter or
-  another command (`bash`, `sh`, `python`, `node`, `ruby`, `perl`, `env`,
-  `xargs`, `sudo` and the like), and one that chains, pipes or redirects are
-  allowed for that exact text only.
+  them. **Allow for this session** or **Always allow in this project** on a
+  command covers the same program and subcommand only (allowing `git status`
+  does not allow `git push`). A command whose second word is not a plain
+  subcommand (a flag, as in `git --no-pager log`, or a path), one that runs a
+  shell, an interpreter, another command or another machine (`bash`, `sh`,
+  `python`, `node`, `env`, `xargs`, `sudo`, `ssh` and the like), one whose
+  subcommand runs what follows it (`npm exec`, `uv run`, `docker run`) or sets
+  up what later runs (`git config`), and one that chains, pipes or redirects
+  are allowed for that exact text, for the session only.
   Before either runs, the files the agent edited are saved, so the run sees its
   changes. **Stop** ends a running command (and what it started) or test run.
   In an SSH, WSL or container project, run_shell runs on that host,

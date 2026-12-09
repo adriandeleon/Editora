@@ -43,6 +43,7 @@ import com.editora.completion.CompletionResult;
 import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editops.HtmlLinks;
+import com.editora.i18n.Messages;
 import com.editora.install.JarSignatures;
 import com.editora.install.MavenServerInstall;
 import com.editora.install.NpmServerBins;
@@ -424,6 +425,7 @@ public final class LspManager {
     /** Lets {@code other} share this manager's servers, as two windows do (tests only). */
     void shareServersForTest(LspManager other) {
         other.sharedServers = sharedServers;
+        other.slotsOverride = slotsOverride;
     }
 
     private volatile boolean enabled;
@@ -2587,6 +2589,12 @@ public final class LspManager {
                         () -> Platform.runLater(() -> evictIfIdle(key, session)),
                         idleEvictionGrace.toMillis(),
                         TimeUnit.MILLISECONDS));
+        if (LspSlots.heavy(session.serverId()) && key.equals(primary)) {
+            LspSlots s = slots();
+            if (s.waitingForSlot()) {
+                Platform.runLater(() -> evictIdleHeavy(s)); // a server waits for the slot this one holds
+            }
+        }
     }
 
     /**
@@ -2977,6 +2985,11 @@ public final class LspManager {
         Path watchRoot = session.root();
         String watchServer = session.serverId();
         BlockingTasks.named("lsp-root-watcher").execute(() -> watching.ensureRootWatcher(watchRoot, watchServer));
+        LspSlots.Wait waiting = LspSlots.heavy(session.serverId()) ? slots().waiting(session) : LspSlots.Wait.NONE;
+        if (waiting != LspSlots.Wait.NONE) {
+            // queued for a heavy-server slot by the window that made it: this one is told why nothing starts
+            client.status.accept(SLOT_WAIT_STATUS, waitingText(session.serverId(), waiting, slots()));
+        }
         if (session.isInitialized()) {
             // the project's own problems first, so its verdict can name them
             session.projectDiagnostics().forEach(client.diagnostics::accept);
@@ -3139,7 +3152,11 @@ public final class LspManager {
             // As the production start records it (multi-root joins read it): trusted or not when it started.
             session.setStartTrust(!UntrustedBuilds.gated(serverId) || folderTrust.test(root), false, false);
             watching.ensureRootWatcher(root, serverId);
-            sessionStarterForTest.accept(session); // TEST SEAM (see the field): attach a fake, never fork
+            Consumer<LanguageServerSession> starter = sessionStarterForTest;
+            Runnable fake = () -> starter.accept(session); // TEST SEAM (see the field): attach a fake, never fork
+            if (admitStart(session, root, fake)) {
+                fake.run(); // else it is attached once a slot frees, by whatever freed it
+            }
             return session;
         }
         // Fork + connect + initialize OFF the FX thread (#407): the process fork + PATH scan + ledger write would
@@ -3180,10 +3197,17 @@ public final class LspManager {
         boolean typeAcquisition = typeScriptTypeAcquisition;
         String nodeSetting = nodePathSetting;
         boolean loose = root.toAbsolutePath().normalize().equals(looseRoot);
-        onStartExec(() -> startGuarded(key, session, () -> {
+        Runnable[] startTask = new Runnable[1];
+        startTask[0] = () -> startGuarded(key, session, () -> {
             Runnable probe = startProbeForTest;
             if (probe != null) {
                 probe.run();
+            }
+            if (!admitStart(session, root, () -> resubmitStart(session, startTask[0]))) {
+                if (session.ended()) {
+                    dropSession(key, session); // disposed while it asked: nothing will start it
+                }
+                return; // waits in line for a heavy-server slot: this task runs again when it has one
             }
             awaitPriorExit(key); // a restart: let the server being replaced release what it holds
             String javaPreferredHome = javaPreferredHome(javaJdkSetting);
@@ -3409,7 +3433,8 @@ public final class LspManager {
                     });
                 }
             }
-        }));
+        });
+        onStartExec(startTask[0]);
         return session;
     }
 
@@ -3490,6 +3515,142 @@ public final class LspManager {
     void setSessionStarterForTest(Consumer<LanguageServerSession> starter) {
         this.sessionStarterForTest = starter;
         sharedServers = new ConcurrentHashMap<>(); // no joining another test's server (see shareServersForTest)
+        slotsOverride = LspSlots.unlimited(); // nor waiting behind one (setSlotsForTest puts a test's caps in)
+    }
+
+    // --- Heavy-server slots (ADE, docs/ade-lsp-memory-2026-12.md) --------------------------------------------------
+
+    /** The slots this manager's heavy servers take: the machine's ({@link LspSlots#machine()}) unless a test set some. */
+    private volatile @Nullable LspSlots slotsOverride;
+
+    private LspSlots slots() {
+        LspSlots s = slotsOverride;
+        return s != null ? s : LspSlots.machine();
+    }
+
+    /** TEST SEAM — the slots this manager's heavy servers take (share one instance between a test's managers). */
+    void setSlotsForTest(LspSlots slots) {
+        slotsOverride = slots;
+    }
+
+    /**
+     * Whether {@code session}'s start may go on now. A light server, or one whose tools run on another machine, always
+     * may. A heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so,
+     * and {@code resume} runs once it has one (on the thread that freed it). Any thread.
+     */
+    private boolean admitStart(LanguageServerSession session, Path root, Runnable resume) {
+        String serverId = session.serverId();
+        if (!LspSlots.heavy(serverId) || !shareable(root)) {
+            return true;
+        }
+        LspSlots s = slots();
+        session.setSlotTap(new LanguageServerSession.SlotTap() {
+            @Override
+            public void status() {
+                s.activity(session, session.isInitialized(), session.busy());
+            }
+
+            @Override
+            public void ended() {
+                s.released(session);
+            }
+        });
+        LspSlots.Wait wait = s.admit(session, serverId, coldStart(serverId, root), resume);
+        if (session.ended()) {
+            s.released(session); // disposed while it asked: the tap may have spoken before the ticket existed
+            return false;
+        }
+        if (wait == LspSlots.Wait.NONE) {
+            return true;
+        }
+        session.status(SLOT_WAIT_STATUS, waitingText(serverId, wait, s));
+        if (wait == LspSlots.Wait.SLOT) {
+            Platform.runLater(() -> evictIdleHeavy(s)); // an idle server need not keep its slot from this one
+        }
+        return false;
+    }
+
+    /** The status type of a heavy server waiting for a slot: shown as the server's own line ("jdtls: Java is …"). */
+    static final String SLOT_WAIT_STATUS = "Waiting";
+
+    /** The status-bar line of a {@code serverId} server waiting for {@code wait}. */
+    static String waitingText(String serverId, LspSlots.Wait wait, LspSlots s) {
+        String language = LspSlots.languageName(serverId);
+        return wait == LspSlots.Wait.INDEX
+                ? Messages.tr("lsp.status.waitingForIndex", language)
+                : Messages.tr("lsp.status.waitingForSlot", language, s.live(), s.liveCap());
+    }
+
+    /** A start that waited for a slot runs again on this manager's start thread (unless the window has gone). */
+    private void resubmitStart(LanguageServerSession session, Runnable task) {
+        try {
+            onStartExec(task);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            slots().released(session); // the window closed: nothing will start it
+        }
+    }
+
+    /**
+     * Whether a {@code serverId} server on {@code root} indexes from scratch: a jdtls with no saved index in its
+     * {@code -data} workspace, and any other heavy server (whose caches are not known here). A jdtls restarted on a
+     * warm workspace is ready in about 4 s, so it does not wait behind another project's 67 s cold index. Reads the
+     * disk: start thread.
+     */
+    private boolean coldStart(String serverId, Path root) {
+        Path base = jdtlsWorkspaceBase;
+        if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || base == null) {
+            return true;
+        }
+        return !Files.isRegularFile(base.resolve(LspServerRegistry.workspaceDirName(root))
+                .resolve(".metadata/.plugins/org.eclipse.jdt.core/savedIndexNames.txt"));
+    }
+
+    /**
+     * FX thread: when a heavy server waits for a slot, stops the least recently used heavy server that every window
+     * holding it has let go of (its idle-eviction timer runs in each), at once instead of after the rest of the grace.
+     * It costs that folder about 3 s when it is next needed (a warm restart); the waiting one saves up to 3 minutes.
+     */
+    static void evictIdleHeavy(LspSlots s) {
+        if (!s.waitingForSlot()) {
+            return;
+        }
+        List<LspManager> all;
+        synchronized (MANAGERS) {
+            all = List.copyOf(MANAGERS);
+        }
+        record Vote(LspManager manager, String key, long delayNanos) {}
+        Map<LanguageServerSession, List<Vote>> votes = new java.util.IdentityHashMap<>();
+        for (LspManager m : all) {
+            if (m.closed || m.slots() != s) {
+                continue;
+            }
+            m.table.pendingEvictions().forEach((key, pending) -> {
+                LanguageServerSession session = pending.session();
+                if (LspSlots.heavy(session.serverId()) && key.equals(m.keyOf(session)) && s.admitted(session)) {
+                    votes.computeIfAbsent(session, k -> new ArrayList<>()).add(new Vote(m, key, pending.delayNanos()));
+                }
+            });
+        }
+        List<Vote> oldest = null;
+        LanguageServerSession oldestSession = null;
+        long oldestDelay = Long.MAX_VALUE;
+        for (var e : votes.entrySet()) {
+            if (e.getValue().size() < e.getKey().clientCount()) {
+                continue; // another window still has documents on it
+            }
+            // idle since the last holder let go: the latest of its timers
+            long delay = e.getValue().stream().mapToLong(Vote::delayNanos).max().orElse(Long.MAX_VALUE);
+            if (delay < oldestDelay) {
+                oldest = e.getValue();
+                oldestSession = e.getKey();
+                oldestDelay = delay;
+            }
+        }
+        if (oldest != null && oldestSession != null) {
+            for (Vote v : oldest) {
+                v.manager().evictIfIdle(v.key(), oldestSession); // each window leaves it; the last one stops it
+            }
+        }
     }
 
     /** A server's status, with the id of the server it came from. */

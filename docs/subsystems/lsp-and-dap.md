@@ -447,6 +447,27 @@ session start uses (so no session can start on a half-deleted cache), skips it w
 another process holds the Eclipse lock, deletes the rest with their failure markers, and reports the count and
 bytes freed. It works with LSP off, and leaves remote hosts' `jdtls-workspaces` alone.
 
+### Heavy-server slots (ADE)
+
+Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 2.0 GB indexing, ~150
+CPU-seconds), and five indexing together each took 2–3× longer. `LspSlots` caps them per process, from
+[ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md#implemented): jdtls, Kotlin and Metals are heavy;
+`clamp(floor(RAM / 8 GB), 1, 6)` of them may run at once (RAM rounded up to a multiple of 4 GiB), and 1–3 may do
+their first index at once by RAM and cores. Every other server, and one whose tools run elsewhere, never waits.
+
+- `LspManager.admitStart` gates the start task on `startExec`, after the session is made and cached: documents queue
+  on a waiting session as on one still starting. Over a cap the task parks; its status bar says
+  `lsp.status.waitingForSlot` (or `waitingForIndex`), and `LspSlots` reruns the task on the thread that freed the
+  room. The fake-session path (`setSessionStarterForTest`) is gated the same way; by default it gets
+  `LspSlots.unlimited()`, and `setSlotsForTest` (shared by `shareServersForTest`) puts a test's caps in.
+- The slot is the session's: `LanguageServerSession.SlotTap` reports its statuses and its end (DEAD or DISPOSED), so
+  a joined window takes none, and eviction, shutdown, restart or a crash gives it back.
+- A jdtls with a saved index in its workspace (`savedIndexNames.txt`) starts warm and takes no index permit. A cold
+  one holds its permit until it is initialized, ready and quiet for `LspSlots.INDEX_QUIET` (3 s), or silent with work
+  open for `INDEX_STALL` (30 s).
+- When a start waits for a slot, `LspManager.evictIdleHeavy` stops at once the least recently idle heavy server that
+  every holder has an eviction timer for (`SessionTable.pendingEvictions`), instead of after the 3-minute grace.
+
 ### Diagnostics → overlay, stripe, minimap, Problems
 
 A compact Java file's diagnostics are passed through without a message-based suppression rule. The bundled

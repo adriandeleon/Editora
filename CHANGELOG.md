@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Approval card scopes.** An agent's permission card offers **Allow once**, **Allow for this session** and
+  **Always allow in this project**, and says what a remembered answer covers: a command's program and subcommand
+  (*commands starting with “git status”*; never a shell, `sh -c`, or a command that chains, pipes or substitutes),
+  or changes to files in the project (never outside it, never Editora's own settings). A change shows its first
+  lines with **Show the whole change**. ↑ ↓ move between the answers, Enter answers, Esc denies. **Settings → AI
+  Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
+  Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
+  ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
 - **ADE window (alpha).** `editora --ade [--project DIR]` opens the ADE, Editora's agent sessions window,
   instead of the IDE; **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in Emacs) opens
   it from the IDE, and the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks
@@ -19,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no IDE window open: an agent's write to a closed file is kept in Local History first. A chat an IDE window
   is running shows live in the ADE from that same session. The agent's Editora tools, LSP and Git come to the ADE
   later ([docs/ade-sessions.md](docs/ade-sessions.md)).
+  The right-hand column shows one side pane at a time, from a stripe or **Window → Side Panes**: the chat's **Plan**
+  and **Tasks**, a **Terminal** in the chat's folder (kept while the chat lives), its **Files** with the files the
+  agent changed marked ✎ and a read-only viewer, the folder's last **Run / Test**, live, and the **Problems** of the
+  files the agent changed. Each follows the chat shown, and opens what it shows in the IDE window on that folder
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
+  The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
+  menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
+  shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
+  Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
+  ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
@@ -330,6 +348,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
+  may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
+  cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
+  free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
+  one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.
@@ -350,6 +374,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
+  resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
+  adapter, for one) is now asked to load it, and replays the chat's prompts and replies.
+- **"1 minute ago", not "1 minutes ago".** The ages in the Chats list and the ADE's sidebar have singular and plural
+  forms in every language, with Polish's three.
+- **AI → Toggle Chats List works from its keys.** Ctrl+Shift+. (⌘⇧. on macOS) showed in the menu but did nothing in
+  every keymap; it now shows and hides the Chats list (and the ADE's sessions sidebar).
 - **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second
   word is a flag or a path (`git --no-pager log`, `mvn -f a/pom.xml test`), one that runs a shell, an interpreter or
   another command (`bash -c`, `python x.py`, `node -e`, `env`, `xargs`, `sudo`…), and the debugger's **evaluate** are

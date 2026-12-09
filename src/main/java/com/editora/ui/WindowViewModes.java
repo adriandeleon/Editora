@@ -255,12 +255,9 @@ final class WindowViewModes {
     void uiZoom(int direction) {
         Settings s = mc.config.getSettings();
         int now = s.getUiZoom();
-        int next = direction > 0 ? UiZoom.in(now) : direction < 0 ? UiZoom.out(now) : Settings.DEFAULT_UI_ZOOM;
+        int next = nextUiZoom(now, direction);
         if (next == now) {
-            mc.setStatus(
-                    direction > 0
-                            ? tr("status.uiZoom.largest", now)
-                            : direction < 0 ? tr("status.uiZoom.smallest", now) : tr("status.uiZoom.default"));
+            mc.setStatus(uiZoomUnchanged(now, direction));
             return;
         }
         s.setUiZoom(next);
@@ -270,6 +267,18 @@ final class WindowViewModes {
             mc.settingsWindow.syncAll();
         }
         mc.setStatus(tr("status.uiZoom", next));
+    }
+
+    /** The UI zoom one step from {@code now}: {@code >0} in, {@code <0} out, {@code 0} the default. Pure. */
+    static int nextUiZoom(int now, int direction) {
+        return direction > 0 ? UiZoom.in(now) : direction < 0 ? UiZoom.out(now) : Settings.DEFAULT_UI_ZOOM;
+    }
+
+    /** What the echo area says when a UI zoom step changes nothing: at a bound, or at the default already. */
+    static String uiZoomUnchanged(int now, int direction) {
+        return direction > 0
+                ? tr("status.uiZoom.largest", now)
+                : direction < 0 ? tr("status.uiZoom.smallest", now) : tr("status.uiZoom.default");
     }
 
     /**

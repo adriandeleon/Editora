@@ -534,7 +534,10 @@ public enum ConfigSchema {
                     Map.entry(207, (Migration) ConfigMigrations::identity),
                     // v208→209: + startWith ("ide") — which window a launch opens: the IDE, the ADE or both
                     // (docs/ade-launch.md). Additive: absent is the default, the IDE, as every launch was before.
-                    Map.entry(208, (Migration) ConfigMigrations::identity)),
+                    Map.entry(208, (Migration) ConfigMigrations::identity),
+                    // v209→210: + agentAllowRules ({}) — the AI agent's requests answered "Always allow in this
+                    // project", by project folder (docs/subsystems/ai.md). Additive: absent is none kept.
+                    Map.entry(209, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
@@ -728,7 +731,8 @@ public enum ConfigSchema {
     /** Live collaboration: guest SSH keys let in. Failing open to defaults (= none known, none remembered) is safe. */
     COLLAB_KEYS(CollabKeyStore.SCHEMA_VERSION, 1, Map.of()),
     /** The ADE window's size, place and layout ({@code ade-state.json}, docs/ade-launch.md). Defaults are safe. */
-    ADE_STATE(AdeWindowState.SCHEMA_VERSION, 1, Map.of()),
+    // v1 → v2: + statusBarVisible (additive; absent ⇒ shown, as the status bar always was).
+    ADE_STATE(AdeWindowState.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
     /** One file per {@code .http} file: its chosen environment and last responses (HTTP Client). */
     // v1 → v2: each response gained protocol, charset and `sent` (how the request went out, for Copy as cURL),
     // and the file gained clearedAt — all additive (absent ⇒ unknown / never cleared).

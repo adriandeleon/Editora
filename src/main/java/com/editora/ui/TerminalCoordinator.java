@@ -8,8 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 
 import javafx.application.Platform;
@@ -683,18 +685,45 @@ final class TerminalCoordinator {
      */
     private TerminalConnector.Factory localShell(@Nullable Path directory, String shell) {
         Map<String, String> windowEnv = ops.terminalEnvironment(); // taken here, on the FX thread
+        return localShell(directory, shell, windowEnv, this::localIntegration, host::setStatus);
+    }
+
+    /**
+     * A shell for {@code directory} with no window around it (an ADE side pane's terminal): on its host, container or
+     * WSL distribution when its commands run there, else on this machine with {@code integration}'s scripts.
+     * {@code status} hears, on the FX thread, why an overriding shell was not found.
+     */
+    static TerminalConnector.Factory shellIn(
+            @Nullable Path directory,
+            String shell,
+            Supplier<@Nullable Path> integration,
+            Consumer<@Nullable String> status) {
+        if (directory != null
+                && (!Vfs.isLocal(directory) || !ExecTargets.forPath(directory).isLocal())) {
+            return remoteShell(directory);
+        }
+        return localShell(directory, shell, Map.of(), integration, status);
+    }
+
+    /** {@link #localShell(Path, String)} with its window's parts handed in. */
+    private static TerminalConnector.Factory localShell(
+            @Nullable Path directory,
+            String shell,
+            Map<String, String> windowEnv,
+            Supplier<@Nullable Path> integration,
+            Consumer<@Nullable String> status) {
         return TerminalConnector.Factory.background((columns, rows) -> {
             List<String> command = shell == null || shell.isBlank() ? List.of() : LocalShell.shellCommand(shell);
             String problem = LocalShell.overrideProblem(shell);
             if (problem != null) {
-                Platform.runLater(() -> host.setStatus(tr("terminal.shellNotFound", problem)));
+                Platform.runLater(() -> status.accept(tr("terminal.shellNotFound", problem)));
             }
             LocalPtyConnector connector = LocalShell.start(
                     command,
                     directory == null ? "" : directory.toString(),
                     columns,
                     rows,
-                    localIntegration(),
+                    integration.get(),
                     windowEnv);
             try {
                 ProcessRegistry.track(connector.trackableProcess());

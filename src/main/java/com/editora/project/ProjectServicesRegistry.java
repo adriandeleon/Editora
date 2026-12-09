@@ -52,7 +52,19 @@ public final class ProjectServicesRegistry {
             this.holder = holder;
         }
 
+        /**
+         * The leased set.
+         *
+         * @throws IllegalStateException once the lease is released: the set may be closed, or kept alive by another
+         *     holder, and is no longer this holder's to use
+         */
         public ProjectServices services() {
+            synchronized (ProjectServicesRegistry.this) {
+                if (released) {
+                    throw new IllegalStateException(
+                            "The lease of " + holder + " on " + entry.services.root() + " was released");
+                }
+            }
             return entry.services;
         }
 
@@ -73,6 +85,12 @@ public final class ProjectServicesRegistry {
 
         @Nullable
         Runnable pendingClose;
+
+        /**
+         * Which scheduled idle close may still run: bumped by every acquire and every schedule, so a close task that
+         * was cancelled too late (already waiting for the registry's lock) finds a newer token and does nothing.
+         */
+        long closeToken;
 
         Entry(ProjectServices services) {
             this.services = services;
@@ -128,6 +146,7 @@ public final class ProjectServicesRegistry {
                 entry.pendingClose = null;
                 pending.run();
             }
+            entry.closeToken++;
             Lease lease = new Lease(entry, holder);
             entry.leases.add(lease);
             return lease;
@@ -191,14 +210,15 @@ public final class ProjectServicesRegistry {
             if (!entry.leases.isEmpty() || sets.get(entry.services.root()) != entry) {
                 return;
             }
-            entry.pendingClose = scheduler.schedule(IDLE_CLOSE, () -> idleClose(entry));
+            long token = ++entry.closeToken;
+            entry.pendingClose = scheduler.schedule(IDLE_CLOSE, () -> idleClose(entry, token));
         }
     }
 
-    private void idleClose(Entry entry) {
+    private void idleClose(Entry entry, long token) {
         synchronized (this) {
-            if (!entry.leases.isEmpty() || sets.get(entry.services.root()) != entry) {
-                return; // acquired again, or already gone
+            if (token != entry.closeToken || !entry.leases.isEmpty() || sets.get(entry.services.root()) != entry) {
+                return; // acquired again (and maybe released again: a newer close is due), or already gone
             }
             entry.pendingClose = null;
             sets.remove(entry.services.root());

@@ -10,7 +10,7 @@ The launch half of milestone M3 in [ade-plan.md](ade-plan.md). This part adds a 
 - the Alpha pill in the header.
 
 The sessions half of M3 fills the sidebar and the transcript area: see [ade-sessions.md](ade-sessions.md). The side
-pane is still a placeholder until M4.
+pane column and its stripe are M4: see [ade-side-panes.md](ade-side-panes.md).
 
 ## Command line
 
@@ -82,10 +82,15 @@ Show IDE opens or focuses the window that fits:
 The ADE's File menu has Close Window and Quit. Quit runs the IDE's `app.quit` when an IDE window is open, so its
 unsaved-changes prompt still applies.
 
+The ADE's menu bar (File, Session, View, Window) is built by `AdeChrome.menus` on the IDE's `MainMenuBar`, so it
+sits in the title bar when the window is extended (Linux and Windows) and on the system menu bar on macOS. View has
+the Command Palette, Status Bar, Message Log and UI zoom. The echo line is an `AdeChrome.EchoArea`: every message
+also lands in the Message Log. `docs/ade-pauta-audit-2026-12.md` records the window's Pauta audit.
+
 ## `ade-state.json`
 
 The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<config dir>/ade-state.json`
-(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 1).
+(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 2; 1 → 2 added `statusBarVisible`, absent reads as shown).
 
 | Field | Default | Kept within |
 | --- | --- | --- |
@@ -94,6 +99,7 @@ The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<
 | `maximized` | `false` | |
 | `sidebarWidth`, `sidebarVisible` | 260, `true` | 160…520 |
 | `paneWidth`, `paneVisible` | 480, `true` | 280…900 |
+| `statusBarVisible` | `true` | |
 | `pane` | `diff` | one of `diff plan tasks terminal files runTest problems pr` |
 
 When the file is read and written:
@@ -101,7 +107,15 @@ When the file is read and written:
 - **Read.** Off the FX thread, when the ADE first opens (`SharedConfig.readAdeStateAsync`). A missing file or one
   that is not JSON gives the defaults. Loading never creates the file.
 - **Clamped.** `AdeWindowState.sanitize` clamps every value. A saved position is used only if it still lands on a
-  screen (`place`), so a window saved on a monitor that has since gone opens centred.
+  screen (`place`), so a window saved on a monitor that has since gone opens centred. The window is never larger
+  than that screen's visible area, and is moved back onto it when part of it would be off an edge
+  (`AdeController.fit`): the saved size is in unzoomed pixels, so the UI zoom makes it larger.
+- **Columns.** The sidebar and side pane widths are pixels, not fractions. The split's dividers are set from them
+  whenever the split's width changes, until the user drags a divider (`AdeController.dividers`). A SplitPane
+  position is the divider's centre, so the divider's own width is allowed for. On Windows at 200 % the split is
+  first laid out narrower than the window; fractions taken then left a 45 % sidebar.
+- **Hidden columns.** A hidden sidebar or side pane leaves the split (an unmanaged item would keep its slot and its
+  divider) and comes back at its width.
 - **Written.** Atomically (`ConfigWriter`), when the window closes and when the app quits with it open. On a quit,
   `confirmAndDisposeAllWindows` and the macOS application-menu quit call `saveAdeForQuit`. They have to, because
   `Platform.exit` sends no close request.

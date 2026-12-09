@@ -4,6 +4,7 @@
 # A node built from panes or labels that acts as a button is a PressableLabel / PressableBox / PressablePane
 # (com.editora.editor.Pressable) and needs no line here. A new handler on anything else needs one: a Control
 # (its own role and keys), or the command or key that does the same, or why it is no action (a drag, a raise).
+com/editora/ade/AdeController.java	split	addEventFilter	the ADE's columns (a SplitPane): a press on a divider only notes that the user is resizing; no action of its own
 com/editora/editor/BufferInlays.java	a	addEventFilter	the editor (a CodeArea) or a console: a code lens click; the keyboard runs the lens action through lsp.codeActions
 com/editora/editor/DefinitionLinks.java	view	addEventFilter	the editor (a CodeArea): a press ends the Ctrl/Cmd-hover underline and does nothing else; Ctrl/Cmd-click's jump is lsp.gotoDefinition from the keyboard
 com/editora/editor/completion/BufferCompletion.java	a	addEventFilter	the editor (a CodeArea) or a console: a press dismisses the code-action popup; not an action of its own
@@ -40,6 +41,9 @@ com/editora/editor/structured/PomPreview.java	label	setOnMouseClicked	a pom prev
 com/editora/editor/structured/PomPreview.java	node	setOnMouseClicked	a pom preview link jumps to its line in the XML; pom.toggleView shows the XML, reached with nav.goToLine
 com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a TODO; todo.next does it from the keyboard
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
+com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeProblemsPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a problem, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a test, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeSessionList.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a chat row, or ade.openSession, does what the double-click does)
 com/editora/ui/AdeTranscript.java	scroll	addEventFilter	the ADE transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down, Ctrl+End and the wheel do the same)
 com/editora/ui/AgentPanel.java	transcriptScroll	addEventFilter	the transcript's scroll bar: a release ends the user's own scroll, which decides whether the end is followed; not an action (Page Up/Down and the wheel do the same)

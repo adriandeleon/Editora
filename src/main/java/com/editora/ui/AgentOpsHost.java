@@ -409,6 +409,12 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public boolean showLiveChatElsewhere(String sessionId) {
+        WindowManager windows = mc.windowManager;
+        return windows != null && windows.showLiveChatElsewhere(sessionId, mc);
+    }
+
+    @Override
     public void renameSession(String sessionId, String label) {
         // agent-sessions.json is kept as a mirror for a build without the catalog (docs/ade-sessions.md).
         mc.config.shared().agentSessions(history -> history.rename(sessionId, label));

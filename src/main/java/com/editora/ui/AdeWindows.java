@@ -44,6 +44,10 @@ final class AdeWindows {
             return;
         }
         Stage onto = stage != null ? stage : new Stage();
+        // The menu bar in the title bar on Windows and Linux, as the IDE window's (WIN-03); before the stage shows.
+        if (!windows.decoratedForTest && AdeChrome.extendedWindow(shared.getSettings())) {
+            AdeChrome.extend(onto);
+        }
         window = AdeController.open(new Host(), shared, keymap, onto, project, WindowManager::loadAppIcons);
     }
 
@@ -57,8 +61,40 @@ final class AdeWindows {
         return open != null && !open.isClosed();
     }
 
+    /**
+     * Brings the ADE window forward on the chat it runs live as agent session {@code acpSessionId} and returns true;
+     * false when the window is not open or runs no such chat. FX thread.
+     */
+    boolean showLiveChat(String acpSessionId) {
+        AdeController open = window;
+        if (open == null || open.isClosed() || !(open.content() instanceof AdeSessions sessions)) {
+            return false;
+        }
+        if (!sessions.showLive(acpSessionId)) {
+            return false;
+        }
+        open.focus(null);
+        return true;
+    }
+
+    /** An IDE window closed: the ADE lets go of the chats it showed from {@code ide} (its AI Agent panel). */
+    void ideWindowClosed(AgentCoordinator ide) {
+        AdeController open = window;
+        if (open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions) {
+            sessions.ideWindowClosed(ide);
+        }
+    }
+
     void onShown(Consumer<Stage> then) {
         shown = then;
+    }
+
+    /** Settings were applied (a keymap, locale or theme change): the open window reads them again. */
+    void settingsApplied() {
+        AdeController open = window;
+        if (open != null) {
+            open.settingsApplied();
+        }
     }
 
     /** At a quit: the open window's state is queued for the config writer, which the exit waits for. */
@@ -74,6 +110,11 @@ final class AdeWindows {
         @Override
         public void showIde(@Nullable Path project) {
             windows.showIde(project);
+        }
+
+        @Override
+        public String uiZoom(int direction) {
+            return windows.uiZoomFromAde(direction);
         }
 
         @Override
@@ -96,7 +137,7 @@ final class AdeWindows {
 
         @Override
         public AdeController.Content content(AdeController ade) {
-            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade.project());
+            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade::project);
             sessions.setWindow(ade.stage());
             return sessions;
         }

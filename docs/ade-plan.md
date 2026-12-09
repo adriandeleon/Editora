@@ -31,16 +31,20 @@ layout stay as they are; the ADE is an alternative UI, not a replacement.
 **Non-goals:** replacing the IDE agent panel; a second editor (the ADE shows read-only files and diffs, editing
 opens the IDE); cloud sessions, remote control, scheduled tasks; a web or Electron UI.
 
-## What we take from Claude Code Desktop
+## What we take from other agent UIs
+
+The table covers Claude Code Desktop. [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md) adds OpenAI
+Codex, VS Code's Agents window and JetBrains Air; the items taken from them are placed in the window design, the
+milestones and the decisions below.
 
 | Idea | ADE plan |
 | --- | --- |
 | Sessions sidebar grouped by project, pin, archive, unread | Take, with a status dot per session |
-| Session = git worktree | Take; default on for Git projects |
+| Session = git worktree | Take; default on for Git projects, shown as a choice in the composer |
 | Transcript with collapsible tool calls and inline permission prompts | Take; reuse the agent panel's cells |
 | Composer with project, model, permission-mode pickers, attachments | Take; agent, model, approval mode, @-mentions |
-| Task list under the message | Take; fed by ACP plan updates |
-| Wrap-up box (recap, one question, buttons) | Take; fits the existing review loop |
+| Task list under the message | Take, merged with the wrap-up box into one end-of-transcript box; fed by ACP plan updates |
+| Wrap-up box (recap, one question, buttons) | Take, as the same box: live plan while the agent works, recap when the turn ends |
 | Side panes (diff, plan, tasks, terminal, preview, files) | Adapt: Diff, Plan, Tasks, Terminal, Files, Run/Test, Problems, PR |
 | Split view | Take |
 | Side sessions reporting back | Later; needs agent-to-agent plumbing |
@@ -89,9 +93,25 @@ IDE window (exists)  <-- linked -->  ADE window (new)
 
 ## Window design
 
-Three columns: sessions sidebar, transcript (with task list, wrap-up card and composer), one side pane at a time
-(Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual design is in
-[ade-ui-design.md](ade-ui-design.md).
+Three columns: sessions sidebar, transcript (with session header, end-of-transcript box and composer), one side
+pane at a time (Ctrl+Alt+1…8). Status dots: blue working, amber waiting on you, green done, red failed. The visual
+design is in [ade-ui-design.md](ade-ui-design.md).
+
+Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08:
+
+- **Sidebar.** Grouped by project; sorted by status, it groups sessions as Needs you, Working, Ready to merge and
+  Done (decision 8). One key jumps to the next session waiting on you; after you answer one, focus moves to the next.
+- **Session header.** Project, base branch → worktree branch, +N −M, a Review button and the PR state. Clicking the
+  branch opens the worktree in the IDE. On a worktree session it holds the ways back: Merge into base, Cherry-pick,
+  Push, Open PR.
+- **Approval cards.** A scope menu: Once, This session, Always; for a command, a suggested prefix ("commands starting
+  with `mvn`"); for an edit, a preview of the change. ↑ ↓ Enter Esc work on the card.
+- **End-of-transcript box.** The agent's live plan while it works, the recap with at most one question and two
+  buttons when the turn ends. It replaces a pinned task list plus a separate wrap-up card.
+- **Composer.** A visible choice of where the session runs: Project folder or New worktree, plus the base branch,
+  remembered per project (decision 3). Alt+Enter sends and keeps focus in the composer.
+- **Rewind to here** on a user message: Revert Turn plus Local History, files only.
+- **Keyboard.** Ctrl+1…9 jumps to a session, Ctrl+/ lists every key, Show Every Step toggles verbosity.
 
 | Pane | Shows | Opens in the IDE as |
 | --- | --- | --- |
@@ -108,13 +128,18 @@ Three columns: sessions sidebar, transcript (with task list, wrap-up card and co
 
 `SessionRecord` (pure): `id`, `agentId`, `acpSessionId`, `projectFolder`, `worktreeFolder`, `branch`,
 `baseBranch`, `title`, `status` (`IDLE`, `WORKING`, `NEEDS_YOU`, `DONE`, `FAILED`), `model`, `mode`, `pinned`,
-`archived`, `unread`, `createdAt`, `updatedAt`, `lastRecap`, `prNumber`, `forge`.
+`archived`, `unread`, `createdAt`, `updatedAt`, `lastRecap`, `prNumber`, `forge`, `worktreeSnapshot` (the ref saved
+when the session's worktree is removed, restored on reopen), `reviewedFiles` (files marked as reviewed in the Diff
+pane).
 
 - `sessions/index.json`: all records, no 40-entry cap; archived ones stay until deleted.
 - `sessions/<id>.jsonl`: transcript events, redacted with `SecretRedactor` before writing.
 - `ade-state.json`: ADE window state.
 - A migration imports `agent-sessions.json`; the old file stays readable for a downgrade.
 - One `AcpClient` per live session; idle sessions release their agent and resume from the log.
+- Worktrees: a cap per project (default 15) that never removes pinned or running sessions; a snapshot ref before a
+  worktree is removed. Hand off moves a live session between the project folder and a worktree, both ways (Move
+  Chat to Worktree, #2110, plus the reverse).
 - The IDE panel's Chats list shows the same catalog.
 
 ## Milestones
@@ -126,11 +151,26 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1a Transcript model | `com.editora.session.TranscriptModel`; panel becomes a view (`AgentPanelView`); shared permissions | Agent tests unchanged and green; one chat in two panels (`AgentTwoViewsFxTest`) | Merged (#2153) |
 | M1b Agent session | `AgentSession` out of `AgentCoordinator`: client lifecycle, write rules, N sessions per process | Existing agent tests green; two live sessions in one window (`AgentTwoSessionsFxTest`) | Merged (#2159) |
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Merged (#2161 catalog; Chats list reads it: #2172) |
-| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Merged: steps 1–2 (#2169), steps 3–6 (#2174). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged; tab open +5–6 % under load, not on M2's path, clean re-run left); results in the M2 doc |
+| M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | Steps 1–2 merged (#2169); steps 3–6 merged (#2174: test-run tracker, windowless writer, windowless bridge and router, harness, ADE chats on the folder's services, exit test). Step 7 A/B done 2026-12-08 (no ▲; startup unchanged under Xvfb; results in the M2 doc). Left: a clean tab-open re-run (+5–6 % under load, not on M2's path), startup A/B on an app image |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | Merged (#2163, #2167) |
-| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE | A fix-a-bug loop done from the ADE, reviewed in the IDE | — |
-| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Measuring |
-| M6 Ship | PR pane, user guide, `docs/subsystems/ade.md`, ADR superseding "no second shell", translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | — |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan, Tasks, Diff and the folder panes: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks merged (#2177); Diff pane (Keep/Undo per hunk, K/U/Alt+↓↑/Enter) with M5's worktrees (#2189); Terminal, Files, Run / Test and Problems in PR #2190, which carries #2189 |
+| M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)). Worktree per session and per-chat change sets: [ade-worktrees.md](ade-worktrees.md) | Five sessions on two projects; memory measured | Worktree per session (New session switch with name and base, remembered per project; failure paths; removal asks first) and per-chat change sets in one PR with the Diff pane; memory measured; LSP caps (heavy-server slots, cold-index queue) merged (#2191) |
+| M6 Ship | PR pane, user guide, [`docs/subsystems/ade.md`](subsystems/ade.md), ADR superseding "no second shell" ([0022](decisions/0022-ade-window-profile.md)), translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | ADR and subsystem doc merged (#2187); PR pane, user guide, translations and website to do |
+
+Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
+
+- **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header), 6 (approval
+  card scope menu; built, in PR #2193), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against
+  `feat/ade`.
+- **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
+  asked for it before M4; M4 had started, so it gates M6.
+- **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed), 4 (local ways back: Merge,
+  Cherry-pick, Push), 7 (send all review comments with one key), 9 (plan card actions: Implement, Approve only,
+  Reject, Open plan) and 12 (Rewind to here).
+- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
+  snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
+- **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
+  auto-archive when a session's PR merges.
 
 Later: Auto-fix on CI failure, side sessions, a browser preview pane, plugin-contributed ADE panes (additive API
 level, gated on `apiVersion`).
@@ -164,6 +204,20 @@ level, gated on `apiVersion`).
 5. With no IDE window, edits go to disk with Local History snapshots first.
 6. Milestone PRs go against `feat/ade`; it merges into `master` after the next release.
 7. The IDE panel's Chats list shows the same session catalog.
+8. Sidebar lifecycle groups (2026-12-08, from the UX comparison): keep the status enum and derive "Ready to merge"
+   from `DONE` plus unmerged commits. Sorted by status, the sidebar groups sessions as Needs you, Working, Ready to
+   merge and Done; otherwise by project.
+
+The [UX comparison](ade-ux-comparison-2026-12.md) reversed none of 1–7 and sharpened four:
+
+- **1:** JetBrains withdrew its standalone Air app for an in-IDE workspace, while VS Code added a separate Agents
+  window over shared sessions. The ADE takes VS Code's shape and keeps what made it work: sessions shared with the
+  IDE, and the IDE's diff and inspections one click away. The dogfood check above tests it.
+- **3:** the worktree default stays, but it is a visible choice in the composer, remembered per project. No other
+  product forces worktrees, and Hand off makes the first choice cheap to change.
+- **5:** Air's sessions on projects with no window lose code search, inspections and debugging; M2's exit already
+  requires diagnostics after an edit with no IDE window open.
+- **7:** VS Code's Open in Editor and Open in Agents Window over one session list confirm it.
 
 ## Companion documents
 
@@ -176,5 +230,11 @@ level, gated on `apiVersion`).
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
+- [ade-side-panes.md](ade-side-panes.md) — M4: the side pane host, the stripe, the `tool.ade*` commands, and the
+  Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems panes.
+- [ade-worktrees.md](ade-worktrees.md) — M5: a worktree per session (making, failure paths, removal) and each chat's
+  own turn change sets.
+- [ade-smoke-2026-12.md](ade-smoke-2026-12.md) — the first Linux / Windows smoke test of the ADE (toward M6's
+  "smoke green"): results per platform, the fixes, and the open findings.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.

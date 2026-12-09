@@ -279,6 +279,18 @@ class AcpJsonTest {
     }
 
     @Test
+    void parsesAPlanEntrysPriorityWhenTheAgentSendsOne() throws Exception {
+        AcpJson.Update u = AcpJson.parseUpdate(
+                m.readTree("{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":"
+                        + "[{\"content\":\"fix it\",\"status\":\"pending\",\"priority\":\"high\"},"
+                        + "{\"content\":\"tidy\",\"status\":\"pending\"}]}}"));
+        assertEquals(
+                new AcpJson.PlanEntry("fix it", "pending", "high"),
+                u.planEntries().get(0));
+        assertEquals("", u.planEntries().get(1).priority(), "none sent: empty, never null");
+    }
+
+    @Test
     void nonPlanUpdatesHaveEmptyPlanEntries() throws Exception {
         AcpJson.Update u = AcpJson.parseUpdate(m.readTree("{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":"
                 + "\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"hi\"}}}"));

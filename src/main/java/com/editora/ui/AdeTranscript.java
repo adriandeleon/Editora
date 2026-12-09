@@ -233,6 +233,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.Permission p -> {
                 closeOpen();
                 AdeTranscriptEntry.Permission entry = new AdeTranscriptEntry.Permission(p.id(), p.request());
+                entry.seenAt = permissionClock.getAsLong(); // in a replay: as the chat is shown here
                 permissions.put(p.id(), entry);
                 add(entry);
                 scrollToEnd(); // a request is seen
@@ -615,9 +616,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             if (entry.node instanceof AgentPermissionCard card) {
                 return card.answer(kind);
             }
+            if (permissionClock.getAsLong() - entry.seenAt <= AgentCoordinator.PERMISSION_GRACE_NANOS) {
+                return false; // no card yet, but the same grace period as a card's (ADE review 2026-12, L6)
+            }
             AcpJson.PermissionOption option = AgentPermissionCard.optionOf(entry.request.options(), kind);
             if (option == null && "reject_once".equals(kind)) {
-                option = AgentPermissionCard.optionOf(entry.request.options(), "reject_always");
+                // never the agent's standing reject: a deny is remembered only when the user picks it
+                return model.settlePermission(entry.id, null);
             }
             return option != null && model.settlePermission(entry.id, option.optionId());
         }
