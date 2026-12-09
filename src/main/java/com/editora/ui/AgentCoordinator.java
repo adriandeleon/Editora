@@ -226,7 +226,10 @@ final class AgentCoordinator implements AcpClient.Host {
          *  from {@code candidateLabel}/{@code agentId}; position/timestamp bumped on every call). FX-thread only. */
         void rememberSession(String sessionId, String cwd, String candidateLabel, long updatedAt, String agentId);
 
-        /** The persisted resume history, most-recently-used first (backs the resume picker). */
+        /**
+         * The chats to resume, most-recently-used first: the Chats list, the resume picker and {@code --resume} read
+         * it. In an IDE window, the session catalog's chats that are not archived (docs/ade-sessions.md).
+         */
         ObservableList<AgentSessionHistory.Entry> sessionHistory();
 
         /** The work trees of the repository at {@code root} ({@code git worktree list}), on the FX thread. */
@@ -1001,10 +1004,8 @@ final class AgentCoordinator implements AcpClient.Host {
         Path want = root.toAbsolutePath().normalize();
         AgentSessionHistory.Entry best = null;
         for (AgentSessionHistory.Entry e : history) {
-            Path cwd;
-            try {
-                cwd = Path.of(e.cwd()).toAbsolutePath().normalize();
-            } catch (RuntimeException ex) {
+            Path cwd = folderOf(e);
+            if (cwd == null) {
                 continue;
             }
             if (cwd.equals(want) && (best == null || e.updatedAt() > best.updatedAt())) {
@@ -1064,7 +1065,8 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** Pure: the picker's secondary line for a session — "<relative time> · <home-collapsed cwd>". */
     static String sessionDetail(AgentSessionHistory.Entry entry, long nowSeconds) {
-        return relativeTimeLabel(entry.updatedAt(), nowSeconds) + " · " + homeCollapsed(entry.cwd());
+        String when = relativeTimeLabel(entry.updatedAt(), nowSeconds);
+        return entry.cwd().isBlank() ? when : when + " · " + homeCollapsed(entry.cwd());
     }
 
     /** Pure: localizes a {@link RelativeTime} bucket to an {@code agent.time.*} string. */
@@ -1128,8 +1130,20 @@ final class AgentCoordinator implements AcpClient.Host {
 
     /** The agent worktree chat {@code entry} ran in; null for a chat of this folder's own. */
     private com.editora.git.GitWorktrees.@Nullable Worktree treeOf(AgentSessionHistory.Entry entry) {
+        Path at = folderOf(entry);
+        return at == null ? null : agentTrees.get(at);
+    }
+
+    /**
+     * The folder chat {@code entry} ran in, absolute; null for one with none: a chat that ran in a private folder is
+     * kept with no folder (""), which must not be read as the current directory, and a malformed one. Pure.
+     */
+    static @Nullable Path folderOf(AgentSessionHistory.Entry entry) {
+        if (entry.cwd() == null || entry.cwd().isBlank()) {
+            return null;
+        }
         try {
-            return agentTrees.get(Path.of(entry.cwd()).toAbsolutePath().normalize());
+            return Path.of(entry.cwd()).toAbsolutePath().normalize();
         } catch (RuntimeException notAPath) {
             return null;
         }
@@ -1376,8 +1390,8 @@ final class AgentCoordinator implements AcpClient.Host {
         List<AgentSessionHistory.Entry> out = new ArrayList<>();
         for (AgentSessionHistory.Entry e : history) {
             try {
-                Path at = Path.of(e.cwd()).toAbsolutePath().normalize();
-                if (at.equals(want) || trees.contains(at)) {
+                Path at = folderOf(e);
+                if (at != null && (at.equals(want) || trees.contains(at))) {
                     out.add(e);
                 }
             } catch (RuntimeException notAPath) {

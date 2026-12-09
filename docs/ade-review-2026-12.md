@@ -19,7 +19,7 @@ shared language servers, and nulls NullAway was told to ignore.
 | M1 | Medium | `AdeSessions` given-up turns | yes |
 | M2 | Medium | `AdeSessions` composer busy for IDE chats | yes |
 | L1–L13 | Low | below | no |
-| O1–O6 | Medium/Low | files owned by running sessions | no (for the owning session) |
+| O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172) |
 
 ## High
 
@@ -33,7 +33,8 @@ shared language servers, and nulls NullAway was told to ignore.
   Agent, the Claude CLI wrapper) `fsRoot = ""` resolves against the JVM's working directory: the home folder or `/`
   when Editora was started from the desktop. The agent may then read and write there. A process agent fails at the
   `chdir` instead. This undoes finding 27 of the agent review ("never the home folder").
-- **Fix (done):** `resume` treats a blank cwd as "no folder" and resumes in a new private folder.
+- **Fix (done):** `resume` treats a blank cwd as "no folder" and resumes in a new private folder. #2172 (the Chats
+  list on the catalog) made the same fix at the same line; the merge keeps one null-safe check.
 - **Test:** `AdeSessionsFxTest.aChatWithNoFolderResumesInANewPrivateFolder`.
 
 ### H1. A chat shown from an IDE window keeps receiving prompts after the window moved on
@@ -171,13 +172,13 @@ These are in files the sessions running beside this review own. Not changed here
   its own session. There is no reverse of `WindowManager.liveIdeChat`. Resuming a live ADE chat from the IDE's Chats
   list starts a second agent process on the same session (for Claude Code, two writers on one session log), and each
   window shows a different transcript. Fix: a `WindowManager.liveAdeChat(acpId)`; the IDE shows that chat or refuses.
-- **O2 (Low). Moving a chat to a worktree does not move its record.** `AgentOpsHost.java:440-443` — the found record
+- **O2 (Low, fixed by #2172). Moving a chat to a worktree does not move its record.** `AgentOpsHost.java:440-443` — the found record
   only gets `withUpdatedAt`; it keeps the old project folder, so the ADE lists it there and, with no IDE window running
   it, resumes it in the main checkout. Fix: when the `cwd` differs (and is not private), set the worktree.
-- **O3 (Low). An IDE delete or rename never reaches the catalog.** `AgentOpsHost.java:411-419` — `forgetSession` and
+- **O3 (Low, fixed by #2172). An IDE delete or rename never reaches the catalog.** `AgentOpsHost.java:411-419` — `forgetSession` and
   `renameSession` change only `agent-sessions.json`. A chat deleted in the IDE stays in the ADE and resumes there. Fix:
   mirror both onto the catalog chain.
-- **O4 (Low). IDE chats in a private folder are stored with folder `""`.** `AgentOpsHost.java:438`. R1 makes their
+- **O4 (Low, fixed by #2172). IDE chats in a private folder are stored with folder `""`.** `AgentOpsHost.java:438`. R1 makes their
   resume safe; the Chats list should keep showing them as "No project", not as a folder.
 
 ### M2 steps 3–6 (windowless writer, MCP bridge, harness)

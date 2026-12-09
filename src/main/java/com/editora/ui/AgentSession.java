@@ -358,9 +358,11 @@ final class AgentSession implements AcpClient.Host {
         busy(true);
         replaying = true;
         List<AcpJson.McpServer> tools = ops.editoraTools();
-        // A session that ran in a private folder resumes in a new one: that folder went with it.
+        // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
+        // such a chat with no folder (""), which is not the current directory.
+        boolean privateFolder = cwd == null || isPrivateFolder(cwd);
         openSession(
-                        cwd == null || isPrivateFolder(cwd) ? null : cwd,
+                        privateFolder ? null : cwd,
                         (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
                 .whenComplete((sid, error) -> post((Runnable) () -> {
                     replaying = false; // after the replayed updates, which the inbox applies first

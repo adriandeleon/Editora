@@ -1483,6 +1483,76 @@ public class SharedConfig {
         return sessionCatalog;
     }
 
+    /** The AI Agent panel's Chats rows, kept as the catalog changes; null until first listed. FX thread only. */
+    private javafx.collections.@Nullable ObservableList<AgentSessionHistory.Entry> catalogChats;
+
+    /** What waits on the FX thread for {@link #catalogChats} to be listed, in the order it asked. FX thread only. */
+    private final List<Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>>> waitingForCatalogChats =
+            new ArrayList<>();
+
+    /** The Chats rows once listed by {@link #catalogChats(Consumer)}, else {@code null}. FX thread. */
+    public javafx.collections.@Nullable ObservableList<AgentSessionHistory.Entry> catalogChatsIfListed() {
+        return catalogChats;
+    }
+
+    /**
+     * Hands {@code then}, on the FX thread, the chats the AI Agent panel lists: the session catalog's chats that are
+     * not archived ({@link CatalogChats#entriesOf}), one list for every window, kept current as the catalog changes —
+     * here, in another window or in the ADE. At once when it is listed; else the catalog opens (if nothing opened it
+     * yet) and is listed off the FX thread first, as the old history's first read was (PERF-01, Pauta 6.2.0). Calls
+     * made meanwhile run in the order they were made. A catalog that cannot be opened lists nothing.
+     */
+    public void catalogChats(Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>> then) {
+        javafx.collections.ObservableList<AgentSessionHistory.Entry> listed = catalogChats;
+        if (listed != null && waitingForCatalogChats.isEmpty()) {
+            then.accept(listed);
+            return;
+        }
+        waitingForCatalogChats.add(then);
+        if (waitingForCatalogChats.size() > 1) {
+            return; // the listing is under way
+        }
+        // A task on the catalog chain: every change made through the chain lands either before the first list is
+        // taken or after the observer is in place, and each one's rows reach the FX thread after the first list.
+        sessionCatalog(catalog -> {
+                    catalog.observe(all -> {
+                        List<AgentSessionHistory.Entry> rows = CatalogChats.entriesOf(all);
+                        fxThread.execute(() -> {
+                            javafx.collections.ObservableList<AgentSessionHistory.Entry> shown = catalogChats;
+                            // A chat's status or unread mark changes often and is not in its row: no change, no
+                            // event (each window's Chats list relists its worktrees on one).
+                            if (shown != null && !shown.equals(rows)) {
+                                shown.setAll(rows);
+                            }
+                        });
+                    });
+                    List<AgentSessionHistory.Entry> first = CatalogChats.entriesOf(catalog.list());
+                    fxThread.execute(() -> listCatalogChats(first));
+                })
+                .whenComplete((done, failure) -> {
+                    if (failure != null) {
+                        Logger.getLogger(SharedConfig.class.getName())
+                                .log(Level.WARNING, "The session catalog could not be listed", failure);
+                        fxThread.execute(() -> listCatalogChats(List.of()));
+                    }
+                });
+    }
+
+    /** The Chats rows are listed: kept from now on, and handed to everything that waited. FX thread. */
+    private void listCatalogChats(List<AgentSessionHistory.Entry> first) {
+        javafx.collections.ObservableList<AgentSessionHistory.Entry> list = catalogChats;
+        if (list == null) {
+            list = javafx.collections.FXCollections.observableArrayList(first);
+            catalogChats = list;
+        }
+        List<Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>>> waiting =
+                new ArrayList<>(waitingForCatalogChats);
+        waitingForCatalogChats.clear();
+        for (Consumer<javafx.collections.ObservableList<AgentSessionHistory.Entry>> w : waiting) {
+            w.accept(list);
+        }
+    }
+
     /** The last task on the catalog chain; guarded by {@code this}. */
     private CompletableFuture<?> sessionCatalogTail = CompletableFuture.completedFuture(null);
 
