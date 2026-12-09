@@ -39,8 +39,8 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   There it is pinned against Node's 4 GB heap. Five at once held **17–20 GB**. First diagnostics stay at 2–3 s.
 - **G1 lowers jdtls's peak by about 0.6 GB (measured 2026-12-09).** With `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
   -XX:MaxHeapFreeRatio=50` a cold index peaked at **1.2–1.6 GB** instead of 1.9–2.0 GB, in the same time and for no
-  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four. Details are
-  in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
+  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four (a large
+  pyright takes one of those slots). Details are in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
   slot that never waits for an index permit. TypeScript stays outside on Node's default heap; a tsserver given a larger
   heap counts by its heap. Allow **1 / 2 / 4 / 6** live heavy servers at
@@ -432,7 +432,8 @@ the ratio: a minimum above 50 beside our maximum would stop the JVM. The indexin
 ### What counts against the cap
 
 **One heavy slot is one live jdtls on a non-trivial project.** Budget it at 1.3 GB while it runs and 2.0 GB
-while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine when any imported project uses Gradle.
+while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine
+when any imported project uses Gradle.
 
 - **pyright on a large project is one slot** (measured 2026-12-09, [Large projects](#large-projects-measured-2026-12-09)).
   The first workspace-wide request leaves it holding 1.5 GB on Django and 3.3–3.9 GB on Home Assistant, and ADE
@@ -472,7 +473,10 @@ free slot"). It should not start and then thrash.
 itself: the most servers, at most 6, for which the cold-index cap of them indexing (1.6 GB each), the rest running
 (1.3 GB each) and one Gradle daemon (0.7 GB) fit in a quarter of RAM. That keeps 1 / 2 / 6 at 8 / 16 / 64 GB and
 gives the 32 GB tier a fifth server: 3 × 1.3 + 2 × 1.6 + 0.7 = 7.8 GB of its 8 GB, where a sixth would need
-9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4.
+9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4. A large pyright is one of these slots, budgeted as a running
+server (1.3 GB) because it never takes an index permit. After a workspace-wide request it can hold more (1.5 GB on
+Django, 3.3–3.9 GB on Home Assistant), so a 32 GB machine whose three running slots are large pyrights can pass its
+quarter: the slot bounds how many there are, not what each one holds.
 
 **Queue cold indexing.** With one cold index at a time, the second worktree's jdtls does its 67 s after the
 first one finishes. Five servers started at once each took 2.2–3.1× longer, so queuing finishes the last one at
@@ -529,13 +533,14 @@ jdtls).
   (`PythonProjectSize`) follows pyright's default excludes (hidden folders, `node_modules`, `__pycache__`,
   `site-packages`, any folder with a `pyvenv.cfg`), stops at the threshold, and gives up after 50,000 entries. It
   runs on the start thread, once per start: 8–18 ms on Home Assistant and Django, 0.1 s on VS Code's 30,000-file
-  tree, at most about 0.3 s at the entry limit (a home folder). A large project's pyright takes a slot but never an index permit, and its
-  waiting line names Python ("pyright: Python is waiting for a free slot …"). Every other server (TypeScript
+  tree, at most about 0.3 s at the entry limit (a home folder). A large project's pyright takes a slot but never an
+  index permit, and its waiting line names Python ("pyright: Python is waiting for a free slot …"). Every other server (TypeScript
   included), a pyright on a smaller project, and a server whose tools run on another machine (a remote host, a
   container, WSL), never waits.
 - **Caps** as recommended: `liveCap = clamp(floor(RAM / 8 GB), 1, 6)` and the cold-index cap from RAM and cores.
   Since 2026-12-09 the live cap is the worst case that fits a quarter of RAM, with jdtls on G1
   (`LspSlots.RUNNING_MIB` 1.3 GB, `INDEXING_MIB` 1.6 GB, `GRADLE_MIB` 0.7 GB): 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
+  A large pyright fills one of those slots at the running budget.
   The RAM is the size the machine is sold with: what the OS reports, rounded up to a multiple of 4 GiB, because a
   16 GB laptop reports 15.3–15.9 GiB and the plain formula gave it one slot. Cores are hardware threads
   (`availableProcessors`). Both are internal constants; the doc asks for no setting.

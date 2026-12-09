@@ -32,8 +32,8 @@ import java.util.logging.Logger;
  *       ({@link #weightOf}), since VS Code's repository holds 7.7 GB of an 8 GB heap. Everything else (lemminx, a
  *       tsserver on Node's default heap, …) is outside the cap and never waits here.
  *   <li><b>Live cap</b>: the most heavy servers, at most 6, whose worst case fits in a quarter of RAM: the cold-index
- *       cap of them indexing, the rest running, and one Gradle daemon ({@link #liveCap}). 1 / 2 / 5 / 6 at
- *       8 / 16 / 32 / 64 GB.
+ *       cap of them indexing, the rest running (a large pyright among them), and one Gradle daemon
+ *       ({@link #liveCap}). 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
  *   <li><b>Cold indexes at once</b>: 1 below 32 GB or below 8 cores, 3 at 64 GB or more with 16 or more cores, else 2.
  *       Five jdtls indexing together each took 2.2–3.1× longer and gave their first diagnostics 5–9× later; in a
  *       queue the first one is ready in its own 67 s.
@@ -153,8 +153,10 @@ final class LspSlots {
     }
 
     /**
-     * What one jdtls is budgeted while it runs, in MiB: on G1 it settles at 1.1–1.2 GB after a cold index and at
-     * 1.0–1.1 GB after a warm restart.
+     * What one heavy server is budgeted while it runs, in MiB: on G1 a jdtls settles at 1.1–1.2 GB after a cold index
+     * and at 1.0–1.1 GB after a warm restart. A large pyright never takes an index permit, so the worst case counts it
+     * here too, though after a workspace-wide request it can hold more (1.5 GB on Django, 3.3–3.9 GB on Home
+     * Assistant): its slot bounds how many there are, not what each holds.
      */
     static final long RUNNING_MIB = 1300;
 
@@ -171,7 +173,8 @@ final class LspSlots {
     /**
      * How many heavy servers may run at once: the most, from 1 to {@link #MAX_LIVE}, whose worst case fits in a quarter
      * of RAM — as many of them indexing as {@link #coldIndexCap} lets ({@link #INDEXING_MIB} each), the rest running
-     * ({@link #RUNNING_MIB}), plus one Gradle daemon. 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
+     * ({@link #RUNNING_MIB}), plus one Gradle daemon. jdtls, Kotlin, Metals and a large pyright share these slots.
+     * 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB. Pure.
      */
     static int liveCap(long ramBytes, int cores) {
         long budget = budgetMib(ramBytes);
