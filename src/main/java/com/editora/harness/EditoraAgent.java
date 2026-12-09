@@ -79,7 +79,8 @@ public final class EditoraAgent {
     /** The folder the connection was opened in: a session that names none works here. */
     private Path connectionFolder = Path.of("").toAbsolutePath();
 
-    private final ToolRegistry registry = new ToolRegistry(allTools());
+    /** The tools this agent offers: without the window-only ones when its bridge has no window (ADE M2 §4). */
+    private final ToolRegistry registry;
 
     /** The first wait before a failed request is sent again, doubled each time (a test shortens it). */
     long retryBaseMillis = 1_000;
@@ -88,6 +89,18 @@ public final class EditoraAgent {
 
     /** Hides secrets from all the model is sent: tool results, the editor state, attached files. */
     private final SecretRedactor redactor;
+
+    /** Whether this agent's tools look into an IDE window: false for a folder no window has. */
+    private final boolean hasWindow;
+
+    /** Every tool, or those that work with no window when {@code hasWindow} is false. */
+    static List<Tool> tools(boolean hasWindow) {
+        List<Tool> tools = new ArrayList<>(allTools());
+        if (!hasWindow) {
+            tools.removeIf(Tool::needsWindow);
+        }
+        return tools;
+    }
 
     private static List<Tool> allTools() {
         List<Tool> tools = new ArrayList<>(ReadTools.all());
@@ -170,6 +183,9 @@ public final class EditoraAgent {
 
     EditoraAgent(AgentConfig config, ModelClient client, Supplier<String> os) {
         this.config = config;
+        McpBridge bridge = config.bridge();
+        this.hasWindow = bridge == null || bridge.hasWindow();
+        this.registry = new ToolRegistry(tools(hasWindow));
         this.client = client;
         this.os = os;
         this.store = config.chatsDir() == null ? null : new ChatStore(config.chatsDir());
@@ -290,8 +306,8 @@ public final class EditoraAgent {
         String cwd = params.path("cwd").asText("");
         Path folder =
                 cwd.isBlank() ? connectionFolder : Path.of(cwd).toAbsolutePath().normalize();
-        Session s =
-                new Session(UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get()), config.model());
+        Session s = new Session(
+                UUID.randomUUID().toString(), folder, SystemPrompt.build(folder, os.get(), hasWindow), config.model());
         sessions.put(s.id, s);
         ObjectNode r = m.createObjectNode().put("sessionId", s.id);
         addConfigOptions(r, s);
@@ -320,7 +336,7 @@ public final class EditoraAgent {
         Session s = new Session(
                 saved.id(),
                 folder,
-                SystemPrompt.build(folder, os.get()),
+                SystemPrompt.build(folder, os.get(), hasWindow),
                 saved.model().isBlank() ? config.model() : saved.model());
         Mode mode = Mode.from(saved.mode());
         if (mode != null) {
