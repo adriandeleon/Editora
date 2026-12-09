@@ -103,20 +103,24 @@ final class AdePrBanner extends HBox {
                 ? "merged"
                 : !AdePr.open(pr) ? "closed" : overall.name().toLowerCase(Locale.ROOT);
         getStyleClass().add("ade-pr-banner-" + kind);
-        glyph.setText(
-                switch (kind) {
-                    case "merged" -> "⇄";
-                    case "closed" -> "⊘";
-                    case "fail" -> "✗";
-                    case "pass" -> "✓";
-                    case "pending" -> "○";
-                    default -> "●";
-                });
+        glyph.setText(glyphOf(kind));
         String text = AdePr.bannerLine(s.forge(), s.status());
         line.setText(text);
         line.setAccessibleText(text);
         boolean failing = AdePr.open(pr) && !s.status().failing().isEmpty();
         fix.setVisible(failing);
         fix.setManaged(failing);
+    }
+
+    /** The banner's glyph for its kind (a style-class suffix: merged, closed, fail, pass, pending, none). */
+    static String glyphOf(String kind) {
+        return switch (kind) {
+            case "merged" -> "⇄";
+            case "closed" -> "⊘";
+            case "fail" -> "✗";
+            case "pass" -> "✓";
+            case "pending" -> "○";
+            default -> "●";
+        };
     }
 }
