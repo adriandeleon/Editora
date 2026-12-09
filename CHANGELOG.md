@@ -54,6 +54,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
   snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
   makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
+  The **PR** pane shows the chat's pull request, read through `gh` or `glab` as the IDE's GitHub and GitLab windows
+  read it: its state, its checks and the review comments, unresolved first (Enter opens a comment's line in the IDE,
+  **Open in IDE** the pull request's review). Before there is one, it shows the branch against its base, whether it
+  is pushed, and **Open PR…**, which drafts the title and description from the chat's title and last recap, and
+  pushes and opens the pull request only once you confirm. A banner over the transcript shows the pull request's
+  state and checks, read again only while the window has the focus and less often the longer nothing changes. When a
+  check failed, **Fix checks** drafts a prompt naming the failed checks with the end of their logs, and never sends
+  it. A chat whose pull request is merged is archived, with Undo, and its worktree stays
+  ([docs/ade-side-panes.md](docs/ade-side-panes.md#the-pr-pane)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
