@@ -45,6 +45,10 @@ architecture and contributor guidance; the exhaustive historical notes are prese
 - [subsystems/ai.md](subsystems/ai.md) — AI providers, Codex and LM Studio adapter setup,
   action/session ownership, local inference, credential boundaries, and connectivity checks.
 
+- [subsystems/ade.md](subsystems/ade.md) — the ADE agent sessions window (alpha, `feat/ade`): launch and Start
+  with, `AdeController`/`AdeWindows`, where sessions run, the shared catalog, per-folder project services, side
+  panes, the quit rule, threading, and the invariants and their tests.
+
 - [subsystems/window-coordinators.md](subsystems/window-coordinators.md) — window workflow owners,
   buffer completion, lifecycle boundaries and the production source-size ceiling.
 
@@ -101,7 +105,7 @@ architecture and contributor guidance; the exhaustive historical notes are prese
 - [decisions/](decisions/README.md) — architecture decision records: the *why* behind the
   unusual choices (the RichTextFX fork, native-CLI git, JSON settings, TextMate highlighting,
   in-scene overlays, the headless-AWT guard, multi-window config, feature coordinators, the
-  plugin classloader, the headless test platform).
+  plugin classloader, the headless test platform, the ADE window profile).
 
 ## Build, test, ship
 
