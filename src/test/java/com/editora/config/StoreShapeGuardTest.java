@@ -69,7 +69,7 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
         ROOTS.put(ConfigSchema.ADE_STATE, AdeWindowState.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "209:08923f6494a15a8a");
+        PINNED.put(ConfigSchema.SETTINGS, "210:aadd7e926bfaa481");
         PINNED.put(ConfigSchema.WORKSPACE, "45:0857eecb40e03e36");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "12:9d8d9091fbbd3b8c");

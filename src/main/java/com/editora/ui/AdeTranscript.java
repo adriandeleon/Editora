@@ -617,7 +617,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             }
             AcpJson.PermissionOption option = AgentPermissionCard.optionOf(entry.request.options(), kind);
             if (option == null && "reject_once".equals(kind)) {
-                option = AgentPermissionCard.optionOf(entry.request.options(), "reject_always");
+                // never the agent's standing reject: a deny is remembered only when the user picks it
+                return model.settlePermission(entry.id, null);
             }
             return option != null && model.settlePermission(entry.id, option.optionId());
         }

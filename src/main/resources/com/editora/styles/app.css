@@ -6121,6 +6121,9 @@
 .agent-panel .agent-permission-title { -fx-text-fill: -color-fg-default; }
 .agent-panel .agent-permission-hint { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.85em; }
 .agent-panel .agent-permission-outcome { -fx-text-fill: -color-fg-muted; }
+/* The answers, one under another (the scope menu): left-aligned, full width, ↑ ↓ move between them. */
+.agent-panel .agent-permission-option { -fx-alignment: center-left; }
+.agent-panel .agent-permission-rule { -fx-text-fill: -color-fg-muted; }
 
 /* AI Agent: the bar that ends a turn that changed files. */
 .agent-panel .agent-turn-summary {

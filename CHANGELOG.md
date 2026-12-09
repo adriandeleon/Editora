@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Approval card scopes.** An agent's permission card offers **Allow once**, **Allow for this session** and
+  **Always allow in this project**, and says what a remembered answer covers: a command's program and subcommand
+  (*commands starting with “git status”*; never a shell, `sh -c`, or a command that chains, pipes or substitutes),
+  or changes to files in the project (never outside it, never Editora's own settings). A change shows its first
+  lines with **Show the whole change**. ↑ ↓ move between the answers, Enter answers, Esc denies. **Settings → AI
+  Agent → Always-allowed requests** lists the kept rules and removes them. **Agent: Allow Always** is now **Agent:
+  Allow for This Session**, and Reject no longer sends an agent's standing "never" answer
+  ([docs/subsystems/ai.md](docs/subsystems/ai.md)).
 - **ADE window (alpha).** `editora --ade [--project DIR]` opens the ADE, Editora's agent sessions window,
   instead of the IDE; **Window → Open ADE** (Ctrl+Alt+A, ⌘⌥A on macOS, `C-x 5 a` in Emacs) opens
   it from the IDE, and the same keys or **Show IDE Window** go back. Settings → Workspace → **Start with** picks
