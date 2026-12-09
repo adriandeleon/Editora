@@ -1453,6 +1453,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
 
     @Override
+    public void saveSettings() {
+        shared.saveSettings();
+    }
+
+    @Override
     public AdeChatPlace.FolderBridge folderBridge(Path folder, String holder) {
         // A lease: nothing is built until a tool asks, and the folder's services outlive the chat for a while.
         ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(folder, holder);

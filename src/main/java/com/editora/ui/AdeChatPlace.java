@@ -105,6 +105,12 @@ final class AdeChatPlace implements AgentSession.Place {
 
         /** The chat's agent session {@code acpSessionId} exists: the catalog records it. */
         void remember(AgentSession session, String acpSessionId, String cwd, String label, String agentId);
+
+        /**
+         * Saves the shared settings: an "Always allow in this project" answer changed them. With only the ADE open
+         * nothing else would write them (ADE review round 2, P7).
+         */
+        void saveSettings();
     }
 
     /** A folder's bridge and what releases the folder's services when the chat's agent ends. */
@@ -297,7 +303,9 @@ final class AdeChatPlace implements AgentSession.Place {
         public void requestSave() {}
 
         @Override
-        public void save() {}
+        public void save() {
+            owner.saveSettings(); // an "Always" answer's rule (AgentPermissionGrants.answered)
+        }
 
         @Override
         public void syncSettingsWindow() {}

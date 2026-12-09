@@ -284,6 +284,8 @@ row of the list's right-click menu is tagged with the command that does the same
   repository.
 - `AdeAttentionFxTest`, with the fake agent's plan request: the next waiting, round to the start; auto-advance after an
   answer, and none with it off; `ade.goToSession<n>`; notifications by kind and setting (posted to a list).
+- `AdeAlwaysAllowFxTest`, with the fake agent's `#runask` command request: an "Always allow in this project" answered in
+  the ADE reaches `settings.json` (`AdeChatPlace.Owner.saveSettings`; ADE review round 2, P7).
 - `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
 - `KeymapsTest`: every keymap binds the ADE commands once, at the design's chords. `KeyDispatcherTest`: a chord whose
   command the window lacks falls through.

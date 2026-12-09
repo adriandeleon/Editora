@@ -290,6 +290,20 @@ public final class FakeAcpAgent {
                     .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
+        } else if (text.contains("#runask")) {
+            // A command to run, asked mid-turn: its card offers "Always allow in this project" (git status).
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            p.putObject("toolCall")
+                    .put("toolCallId", "run")
+                    .put("title", "git status")
+                    .put("kind", "execute")
+                    .putObject("rawInput")
+                    .put("command", "git status");
+            ArrayNode options = p.putArray("options");
+            options.addObject().put("optionId", "once").put("name", "Allow").put("kind", "allow_once");
+            options.addObject().put("optionId", "no").put("name", "Reject").put("kind", "reject_once");
+            request(704, "session/request_permission", p);
+            return false;
         } else if (text.contains("#plan")) {
             update(session, "plan", u -> {
                 ArrayNode entries = u.putArray("entries");
