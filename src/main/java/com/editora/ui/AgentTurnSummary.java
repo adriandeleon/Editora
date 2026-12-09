@@ -164,23 +164,27 @@ final class AgentTurnSummary extends VBox {
         for (FileChange c : changes) {
             added += c.added();
             removed += c.removed();
-            PressableLabel link = new PressableLabel(
-                    () -> onOpen.accept(new AcpJson.Location(c.file().toString(), null)));
-            link.setText(
-                    AgentToolCard.locationText(new AcpJson.Location(c.file().toString(), null)));
-            link.getStyleClass().add("agent-tool-location");
-            link.setAccessibleHelp(tr("agent.openFileTooltip"));
-            LazyTooltip.install(link, () -> c.file().toString());
-            HBox row = UiZoom.spacing(new HBox(link), 4);
-            row.setAlignment(Pos.CENTER_LEFT);
-            if (c.created()) {
-                Label created = new Label(tr("agent.diff.new"));
-                created.getStyleClass().add("agent-diff-file-added");
-                row.getChildren().add(created);
-            }
-            row.getChildren().addAll(AgentDiffView.counts(c.added(), c.removed()));
-            files.getChildren().add(row);
+            files.getChildren().add(fileRow(c, onOpen));
         }
         countBadges.getChildren().setAll(AgentDiffView.counts(added, removed));
+    }
+
+    /** One changed file: a link that opens it, "new" when the turn made it, and its lines added and removed. */
+    static HBox fileRow(FileChange c, Consumer<AcpJson.Location> onOpen) {
+        PressableLabel link =
+                new PressableLabel(() -> onOpen.accept(new AcpJson.Location(c.file().toString(), null)));
+        link.setText(AgentToolCard.locationText(new AcpJson.Location(c.file().toString(), null)));
+        link.getStyleClass().add("agent-tool-location");
+        link.setAccessibleHelp(tr("agent.openFileTooltip"));
+        LazyTooltip.install(link, () -> c.file().toString());
+        HBox row = UiZoom.spacing(new HBox(link), 4);
+        row.setAlignment(Pos.CENTER_LEFT);
+        if (c.created()) {
+            Label created = new Label(tr("agent.diff.new"));
+            created.getStyleClass().add("agent-diff-file-added");
+            row.getChildren().add(created);
+        }
+        row.getChildren().addAll(AgentDiffView.counts(c.added(), c.removed()));
+        return row;
     }
 }

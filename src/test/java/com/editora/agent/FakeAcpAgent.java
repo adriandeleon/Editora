@@ -26,7 +26,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * {@code configopts} (models and modes as {@code configOptions}), {@code nosession} ({@code session/new}
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
  * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
- * {@link #GATE} in the agent's working folder).
+ * {@link #GATE} in the agent's working folder), {@code plan} (a plan mode among the modes, the session in it; every
+ * prompt is answered with {@code MODE[<mode>] PROMPT[[<text>]]}, so a test sees both).
  */
 public final class FakeAcpAgent {
 
@@ -37,6 +38,12 @@ public final class FakeAcpAgent {
 
     /** The folder the agent runs in: {@link #GATE} is looked for here. */
     private final Path workDir;
+
+    /** The session's mode. */
+    private String mode = "ask";
+
+    /** The request id of the plan approval {@code #planask} asks for. */
+    private static final long PLAN_REQUEST = 702;
 
     private FakeAcpAgent(PrintStream out, Path workDir) {
         this.out = out;
@@ -126,7 +133,7 @@ public final class FakeAcpAgent {
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         String session = "sess-1";
         String model = "m1";
-        String mode = "ask";
+        mode = scenario.equals("plan") ? "plan" : "ask";
         JsonNode promptId = null; // the turn that is waiting for something
         for (String line; (line = in.readLine()) != null; ) {
             JsonNode msg = M.readTree(line);
@@ -141,6 +148,12 @@ public final class FakeAcpAgent {
                                     + msg.path("error").path("message").asText());
                 } else {
                     chunk(session, "ANSWER:" + msg.path("result"));
+                    String chosen = msg.path("result").path("outcome").path("optionId").asText("");
+                    if (msg.path("id").asLong() == PLAN_REQUEST && !chosen.isEmpty() && !chosen.equals("plan")) {
+                        mode = chosen; // as Claude Code does: an approved plan leaves plan mode for the mode picked
+                        String now = chosen;
+                        update(session, "current_mode_update", u -> u.put("currentModeId", now));
+                    }
                 }
                 endTurn(promptId, "end_turn");
                 promptId = null;
@@ -204,6 +217,9 @@ public final class FakeAcpAgent {
                 }
                 case "session/prompt" -> {
                     String text = params.path("prompt").path(0).path("text").asText();
+                    if (scenario.equals("plan")) {
+                        chunk(session, "MODE[" + mode + "] PROMPT[[" + text.replace("\n", "⏎") + "]]");
+                    }
                     if (!prompt(session, id, text)) {
                         promptId = id; // answered later: by a cancel, or by the reply to a request of ours
                     }
@@ -245,6 +261,38 @@ public final class FakeAcpAgent {
             out.println("{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"result\":{}}");
             out.println("{\"jsonrpc\":\"2.0\",\"method\":\"telemetry/event\",\"params\":{}}");
             chunk(session, " Done.");
+        } else if (text.contains("#planask")) {
+            // Claude Code's ExitPlanMode: a switch_mode call with the plan as its text, asked mid-turn.
+            ObjectNode p = M.createObjectNode().put("sessionId", session);
+            ObjectNode call = p.putObject("toolCall")
+                    .put("toolCallId", "exit-plan")
+                    .put("title", "Ready to code?")
+                    .put("kind", "switch_mode");
+            call.putArray("content")
+                    .addObject()
+                    .put("type", "content")
+                    .putObject("content")
+                    .put("type", "text")
+                    .put("text", "1. Read the code\n2. Fix the bug");
+            ArrayNode options = p.putArray("options");
+            options.addObject()
+                    .put("optionId", "acceptEdits")
+                    .put("name", "Yes, and auto-accept edits")
+                    .put("kind", "allow_always");
+            options.addObject()
+                    .put("optionId", "default")
+                    .put("name", "Yes, and manually approve edits")
+                    .put("kind", "allow_once");
+            options.addObject().put("optionId", "plan").put("name", "No, keep planning").put("kind", "reject_once");
+            request(PLAN_REQUEST, "session/request_permission", p);
+            return false;
+        } else if (text.contains("#plan")) {
+            update(session, "plan", u -> {
+                ArrayNode entries = u.putArray("entries");
+                entries.addObject().put("content", "Read the code").put("status", "pending");
+                entries.addObject().put("content", "Fix the bug").put("status", "pending");
+            });
+            chunk(session, "Here is my plan.");
         } else if (text.contains("#echo")) {
             chunk(session, "PROMPT[[" + text.replace("\n", "⏎") + "]]");
         } else if (text.contains("#hang")) {
@@ -341,6 +389,9 @@ public final class FakeAcpAgent {
         availableModes.addObject().put("id", "ask").put("name", "Ask").put("description", "asks first");
         availableModes.addObject().put("id", "code").put("name", "Code").put("description", "edits");
         availableModes.addObject().put("id", "locked").put("name", "Locked").put("description", "refused");
+        if (scenario.equals("plan")) {
+            availableModes.addObject().put("id", "plan").put("name", "Plan").put("description", "plans first");
+        }
         return info;
     }
 

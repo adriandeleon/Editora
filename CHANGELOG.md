@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with no IDE window open: an agent's write to a closed file is kept in Local History first. A chat an IDE window
   is running shows live in the ADE from that same session. The agent's Editora tools, LSP and Git come to the ADE
   later ([docs/ade-sessions.md](docs/ade-sessions.md)).
+  One box under the transcript shows the agent's plan as it works and a one-line recap when the turn ends. When the
+  agent's plan waits for you, it offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
+  **Open plan**, and a comment written on the Plan pane goes to the agent ([docs/ade-transcript.md](docs/ade-transcript.md)).
   The ADE's chrome is the IDE window's: its menu bar sits in the title bar on Windows and Linux and on the system
   menu bar on macOS, with each row's chord; the Command Palette (Ctrl+Shift+P) lists its commands; the echo area
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status

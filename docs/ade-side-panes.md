@@ -84,7 +84,8 @@ selected, a row is grayed with the reason (KBD-04).
 ## The Plan pane
 
 It shows the shown chat's current plan, from the model's `TranscriptEvent.Plan` state. This is the same data as the
-pinned plan card over the ADE transcript (`AdePlanCard`) and the IDE panel's plan box.
+end-of-transcript box under the ADE transcript (`AdeTurnBox`, [ade-transcript.md](ade-transcript.md)) and the IDE
+panel's plan box.
 
 - **Head line.** "2 of 5 done" and a progress bar. It updates on every plan the agent sends.
 - **Rows.** Each row has a status glyph, the task, and a priority pill:
@@ -98,6 +99,17 @@ pinned plan card over the ADE transcript (`AdePlanCard`) and the IDE panel's pla
 - **A plan is its turn's**, as in the transcript. A new prompt empties the pane until the agent sends that turn's plan.
 - **Empty states.** "No plan in this turn" when the chat has no plan, and "No session is open" when no chat is shown.
 - At most `AgentPanel.MAX_PLAN_ENTRIES` (100) rows, as the panel shows.
+- **The plan waiting for approval.** While the agent asks for its plan to be approved in a permission request (Claude
+  Code's `ExitPlanMode`, see Plan actions in [ade-transcript.md](ade-transcript.md)), the plan it sent shows over the
+  tasks, whole, in a read-only text area: "The plan the agent asks you to approve". Such an agent sends its plan as
+  text, often with no task list, so this is what the box's **Open plan** shows. It goes when the request is answered
+  anywhere, when it ends unanswered, or when the next prompt starts a turn.
+- **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
+  Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,
+  with a task selected, "A comment on the task "Fix the bug" of your plan: …". While a turn runs the comment is held
+  and sent as the turn ends (`AdeSessions.sendAfterTurn`), and the pane says "Sends when the agent's turn ends". Send
+  is disabled with nothing written or no chat shown. `AdePanes.setPlanComments` is where comments go; `AdeSessions`
+  sets it.
 
 ## The Tasks pane and its data source
 
@@ -149,8 +161,9 @@ The rule: **a pane that is not visible does no work per transcript event.**
   when the pane shows again. `switchingChatsSwitchesTheModelWithNoStaleUpdates` asserts the same for the old chat's
   model after a switch and after `dispose()` (PERF-13).
 - **A shown pane does little per event.**
-  - The Plan pane returns at once for every event but `Plan` and `UserPrompt`, so reply and thought chunks cost it
-    nothing.
+  - The Plan pane returns at once for every event but `Plan`, `UserPrompt`, `Permission`, `PermissionSettled`,
+    `Busy` and `Cleared`, so reply and thought chunks cost it nothing. The last four set a field, and show or hide the
+    waiting plan.
   - The Tasks pane acts on `Plan`, `Busy` and `Cleared`. A `Plan` replaces one list item. `Busy` refreshes only the
     visible cells.
   - `aLateAttachRedrawsEachListOnceNotPerReplayedEvent` attaches to a chat of 500 turns. It asserts that each list
@@ -164,6 +177,7 @@ The rule: **a pane that is not visible does no work per transcript event.**
 
 | Test | What it covers |
 | --- | --- |
+| `AdePlanActionsFxTest` | Open plan shows the Plan pane with the waiting plan's text, gone once answered; a comment about the selected task reaches `FakeAcpAgent` as a prompt |
 | `AdePanesFxTest` | Copy rows and commands, as Markdown; Plan updates live; glyphs, priority, spoken rows; late attach; switching chats with no stale updates; hidden panes detached; Tasks order, states, bound and clear; one redraw per replay; stripe names and `:open`; placeholders |
 | `AdeSidePanesFxTest` | The `tool.ade*` commands show, hide and focus panes, and `ade-state.json` keeps the choice; a hidden column stays hidden on reopen; Window ▸ Side Panes; the region cycle reaches and skips the pane; the pane follows the chat the sidebar shows |
 | `TranscriptModelTest` | One `PlanRun` per turn, `arrived` kept and `updated` moved, empty plans ignored, the bound, `clear()` |

@@ -52,6 +52,8 @@ final class AdePanes implements AdeController.Panes {
     private @Nullable String shown;
     private @Nullable TranscriptModel model;
     private boolean disposed;
+    /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
+    private Consumer<String> planComments = prompt -> {};
 
     AdePanes(KeymapManager keymap) {
         this.keymap = keymap;
@@ -108,7 +110,7 @@ final class AdePanes implements AdeController.Panes {
         if (pane == null) {
             return;
         }
-        AdePane now = built.computeIfAbsent(pane, AdePanes::build);
+        AdePane now = built.computeIfAbsent(pane, this::build);
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         column.setCenter(now.view());
@@ -146,6 +148,11 @@ final class AdePanes implements AdeController.Panes {
     private @Nullable AdePane shownPane() {
         String pane = shown;
         return pane == null ? null : built.get(pane);
+    }
+
+    /** Sets where a comment written on the Plan pane goes (the chat shown's agent, as a prompt). */
+    void setPlanComments(Consumer<String> comments) {
+        this.planComments = comments;
     }
 
     /** The chat shown changed: the pane on screen leaves the old chat's model and follows {@code next} (null: none). */
@@ -192,9 +199,9 @@ final class AdePanes implements AdeController.Panes {
         return tr("ade.pane." + pane);
     }
 
-    private static AdePane build(String pane) {
+    private AdePane build(String pane) {
         return switch (pane) {
-            case "plan" -> new AdePlanPane();
+            case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "tasks" -> new AdeTasksPane();
             default -> new Later(pane);
         };

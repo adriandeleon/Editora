@@ -120,6 +120,14 @@ public final class AdeController {
         /** The side panes, which follow the chat shown; asked once, as the window is built. */
         Panes panes();
 
+        /**
+         * The end-of-transcript box of the chat shown, a region of its own in the region cycle between the transcript
+         * and the side pane (ACC-06); null while none shows.
+         */
+        default @Nullable Region endBox() {
+            return null;
+        }
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
@@ -948,12 +956,13 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the side pane — skipping hidden ones and wrapping (ACC-06).
+     * transcript column, the end-of-transcript box, the side pane — skipping hidden ones and wrapping (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), sidePane}) {
-            if (r != null && r.isVisible() && (r != sidebar && r != sidePane || inColumns(r))) {
+        Region box = content == null ? null : content.endBox();
+        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
+            if (r != null && r.isVisible() && (r != box || r.isManaged()) && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }

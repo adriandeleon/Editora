@@ -1,13 +1,18 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -27,6 +32,11 @@ import static com.editora.i18n.Messages.tr;
  * ("2 of 5 done") over a progress bar; one row per task shows its status as a glyph of its own shape (☐ ◐ ☑) as well
  * as a colour, and its priority as a word when the agent sent one. A plan is its turn's, as in the transcript: a new
  * prompt empties the pane until the agent sends the next one.
+ *
+ * <p>While the agent asks for its plan to be approved ({@link AdePlanApproval#isPlanRequest}), the plan it sent shows
+ * over the tasks, whole: an agent like Claude Code sends it as text, with no task list. Under the tasks, a comment
+ * written on the plan goes to the agent as a prompt, about the selected task when one is selected; while a turn runs
+ * it goes as the turn ends.
  */
 final class AdePlanPane implements AdePane, TranscriptView {
 
@@ -43,7 +53,25 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
     private List<AcpJson.PlanEntry> replayed = List.of();
 
+    private final Consumer<String> comments;
+    private final VBox waitingBox;
+    private final TextArea waitingText = new TextArea();
+    private final TextArea comment = new TextArea();
+    private final Button send = new Button(tr("ade.planPane.comment.send"));
+    private final Label commentStatus = new Label();
+    /** The plan request waiting for an answer, by its id in the model; -1 for none. */
+    private long waitingId = -1;
+
+    private boolean busy;
+
+    /** A pane whose comments go nowhere (tests). */
     AdePlanPane() {
+        this(prompt -> {});
+    }
+
+    /** A pane whose comments, as prompts, go to {@code comments}. */
+    AdePlanPane(Consumer<String> comments) {
+        this.comments = comments;
         progressText.getStyleClass().add("ade-plan-pane-progress");
         progressText.setMinWidth(Region.USE_PREF_SIZE);
         progress.getStyleClass().add("ade-plan-progress");
@@ -65,7 +93,45 @@ final class AdePlanPane implements AdePane, TranscriptView {
                 RowMenus.row(AdePanes.COPY_PLAN, Icons.copy(), this::copyAll));
         RowMenus.onCopyKey(list, this::copySelected);
         VBox.setVgrow(list, Priority.ALWAYS);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(head, list), 0, 12, 12, 12), 8);
+
+        Label waitingHead = new Label(tr("ade.planPane.waiting"));
+        waitingHead.getStyleClass().add("ade-plan-pane-waiting-head");
+        waitingHead.setWrapText(true);
+        waitingText.setEditable(false);
+        waitingText.setWrapText(true);
+        waitingText.setPrefRowCount(8);
+        waitingText.getStyleClass().add("ade-plan-pane-waiting");
+        waitingText.setAccessibleText(tr("ade.planPane.waiting"));
+        waitingBox = UiZoom.spacing(new VBox(waitingHead, waitingText), 4);
+        waitingBox.setVisible(false);
+        waitingBox.setManaged(false);
+
+        comment.setPromptText(tr("ade.planPane.comment.prompt"));
+        comment.setAccessibleText(tr("ade.planPane.comment"));
+        comment.setWrapText(true);
+        comment.setPrefRowCount(2);
+        comment.getStyleClass().add("ade-plan-comment");
+        comment.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ENTER && e.isShortcutDown()) {
+                sendComment();
+                e.consume();
+            }
+        });
+        comment.textProperty().addListener((o, was, now) -> updateSend());
+        send.getStyleClass().add("small");
+        send.setMinWidth(Region.USE_PREF_SIZE);
+        send.setOnAction(e -> sendComment());
+        commentStatus.getStyleClass().add("ade-placeholder");
+        commentStatus.setWrapText(true);
+        commentStatus.setMinWidth(0);
+        HBox.setHgrow(commentStatus, Priority.ALWAYS);
+        commentStatus.setMaxWidth(Double.MAX_VALUE);
+        HBox sendRow = UiZoom.spacing(new HBox(commentStatus, send), 8);
+        sendRow.setAlignment(Pos.CENTER_RIGHT);
+        VBox commentBox = UiZoom.spacing(new VBox(comment, sendRow), 4);
+        commentBox.getStyleClass().add("ade-plan-comment-box");
+
+        root = UiZoom.spacing(UiZoom.padding(new VBox(head, waitingBox, list, commentBox), 0, 12, 12, 12), 8);
         root.getStyleClass().add("ade-plan-pane");
         show(List.of());
     }
@@ -86,6 +152,10 @@ final class AdePlanPane implements AdePane, TranscriptView {
         }
         model = next;
         replayed = List.of();
+        waitingId = -1;
+        waitingText.clear();
+        busy = false;
+        commentStatus.setText("");
         if (next != null) {
             replaying = true;
             try {
@@ -96,6 +166,8 @@ final class AdePlanPane implements AdePane, TranscriptView {
         }
         show(replayed);
         replayed = List.of();
+        showWaiting();
+        updateSend();
     }
 
     @Override
@@ -107,8 +179,31 @@ final class AdePlanPane implements AdePane, TranscriptView {
     public void apply(TranscriptEvent event) {
         List<AcpJson.PlanEntry> next;
         switch (event) {
-            case TranscriptEvent.UserPrompt _ -> next = List.of(); // a plan is its turn's
+            case TranscriptEvent.UserPrompt _ -> {
+                next = List.of(); // a plan is its turn's
+                waiting(-1, "");
+            }
             case TranscriptEvent.Plan p -> next = p.entries();
+            case TranscriptEvent.Permission p -> {
+                if (AdePlanApproval.isPlanRequest(p.request())) {
+                    waiting(p.id(), AdePlanApproval.planText(p.request()));
+                }
+                return;
+            }
+            case TranscriptEvent.PermissionSettled s -> {
+                if (s.id() == waitingId) {
+                    waiting(-1, "");
+                }
+                return;
+            }
+            case TranscriptEvent.Cleared _ -> {
+                waiting(-1, "");
+                next = List.of();
+            }
+            case TranscriptEvent.Busy b -> {
+                busy = b.busy();
+                return;
+            }
             default -> {
                 return;
             }
@@ -131,6 +226,49 @@ final class AdePlanPane implements AdePane, TranscriptView {
         head.setVisible(total > 0);
         head.setManaged(total > 0);
         placeholder.setText(tr(model == null ? "ade.pane.noSession" : "ade.planPane.empty"));
+    }
+
+    /** The plan request {@code id} waits with {@code text} (-1: none waits). Shown at once unless replaying. */
+    private void waiting(long id, String text) {
+        waitingId = id;
+        waitingText.setText(text);
+        if (!replaying) {
+            showWaiting();
+        }
+    }
+
+    private void showWaiting() {
+        boolean on = waitingId >= 0;
+        waitingBox.setVisible(on);
+        waitingBox.setManaged(on);
+    }
+
+    private void updateSend() {
+        String text = comment.getText();
+        send.setDisable(model == null || text == null || text.isBlank());
+    }
+
+    /**
+     * Sends the comment written to the agent, as a prompt about the plan, or about the selected task. False when
+     * there is no chat or nothing written.
+     */
+    boolean sendComment() {
+        String text = comment.getText() == null ? "" : comment.getText().strip();
+        if (model == null || text.isEmpty()) {
+            return false;
+        }
+        AcpJson.PlanEntry task = list.getSelectionModel().getSelectedItem();
+        comments.accept(commentPrompt(task, text));
+        comment.clear();
+        commentStatus.setText(tr(busy ? "ade.planPane.comment.queued" : "ade.planPane.comment.sent"));
+        return true;
+    }
+
+    /** The prompt a comment goes as: about the plan, or about {@code task}. Pure. */
+    static String commentPrompt(AcpJson.@Nullable PlanEntry task, String text) {
+        return task == null
+                ? tr("ade.plan.commentPrompt", text)
+                : tr("ade.plan.commentPrompt.task", task.content(), text);
     }
 
     /** Copies the selected task, as a Markdown checklist line. */
@@ -219,6 +357,23 @@ final class AdePlanPane implements AdePane, TranscriptView {
 
     ListView<AcpJson.PlanEntry> list() {
         return list;
+    }
+
+    /** The waiting plan's text, or "" while none waits (tests). */
+    String waitingPlan() {
+        return waitingBox.isVisible() ? waitingText.getText() : "";
+    }
+
+    TextArea commentArea() {
+        return comment;
+    }
+
+    Button sendButton() {
+        return send;
+    }
+
+    String commentStatus() {
+        return commentStatus.getText();
     }
 
     /** One task: its glyph, its text, and its priority. */

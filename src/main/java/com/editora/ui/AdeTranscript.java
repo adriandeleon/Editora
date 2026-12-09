@@ -47,8 +47,9 @@ import static com.editora.i18n.Messages.tr;
  * The ADE window's transcript: a {@link TranscriptView} of one chat's {@link TranscriptModel}, beside the IDE's AI
  * Agent panel ({@link AgentPanelView}) showing the same chat. It shows the user's prompts, the agent's replies as
  * Markdown (rendered by the {@link MarkdownRenderer} the panel uses, parsed off the FX thread), thoughts closed to a
- * line, tool calls as one-line cards with their status, permission cards, the turn summary that ends a turn,
- * failures with Retry, the turn's plan as a task list pinned over it, and whether a turn works.
+ * line, tool calls as one-line cards with their status, permission cards, a line per turn that changed files,
+ * failures with Retry, and whether a turn works. Under it, the {@link AdeTurnBox end-of-transcript box} shows the
+ * turn's live plan, a plan waiting for approval with its actions, or the recap of the turn that ended.
  *
  * <p>It stays fast on a long chat: each event becomes an {@link AdeTranscriptEntry} (data), and a virtual flow builds
  * nodes only for the entries on screen, keeping the last {@link #NODE_CACHE} built so scrolling back does not render
@@ -74,7 +75,8 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final ObservableList<AdeTranscriptEntry> entries = FXCollections.observableArrayList();
     private final VirtualFlow<AdeTranscriptEntry, EntryCell> flow;
     private final VirtualizedScrollPane<VirtualFlow<AdeTranscriptEntry, EntryCell>> scroll;
-    private final AdePlanCard plan = new AdePlanCard();
+    private final AdeTurnBox box;
+    private AdeTurnBox.PlanHost planHost = AdeTurnBox.PlanHost.NONE;
     private final HBox busyRow;
     private final VBox emptyState;
 
@@ -162,7 +164,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         busyRow.setAlignment(Pos.CENTER_LEFT);
         showBusy(false);
 
-        getChildren().addAll(plan, body, busyRow);
+        box = new AdeTurnBox(model, () -> planHost, () -> permissionClock.getAsLong(), onOpenLocation);
+        getChildren().addAll(body, busyRow, box);
+    }
+
+    /** Sets what the box's plan actions do to the chat's agent (docs/ade-transcript.md, "Plan actions"). */
+    void setPlanHost(AdeTurnBox.PlanHost host) {
+        this.planHost = host;
     }
 
     /** Sets what a link in a reply does when clicked. */
@@ -203,7 +211,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Prompt(p.text(), p.context()));
-                plan.setPlan(List.of()); // a plan is its turn's
+                box.turnStarted(); // a plan, and a recap, are their turn's
                 following = true;
                 scrollToEnd();
             }
@@ -229,12 +237,14 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             case TranscriptEvent.Failure f -> {
                 closeOpen();
                 add(new AdeTranscriptEntry.Failure(f.message(), f.retry()));
+                box.failed();
             }
             case TranscriptEvent.Permission p -> {
                 closeOpen();
                 AdeTranscriptEntry.Permission entry = new AdeTranscriptEntry.Permission(p.id(), p.request());
                 permissions.put(p.id(), entry);
                 add(entry);
+                box.permission(p.id(), p.request());
                 scrollToEnd(); // a request is seen
             }
             case TranscriptEvent.PermissionSettled s -> {
@@ -242,27 +252,33 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (entry != null) {
                     entry.settle(s.optionId());
                 }
+                box.permissionSettled(s.id());
             }
             case TranscriptEvent.TurnSummary s -> {
                 closeOpen();
                 AdeTranscriptEntry.Summary entry = new AdeTranscriptEntry.Summary(s.id(), s.fileCount(), s.actions());
                 summaries.put(s.id(), entry);
                 add(entry);
+                box.summary(s.id(), s.fileCount(), s.actions());
             }
             case TranscriptEvent.TurnFiles f -> {
                 AdeTranscriptEntry.Summary entry = summaries.get(f.summaryId());
                 if (entry != null) {
                     entry.files(f.files());
                 }
+                box.files(f.summaryId(), f.files());
             }
-            case TranscriptEvent.Cleared _ -> clear();
+            case TranscriptEvent.Cleared _ -> {
+                clear();
+                box.clear();
+            }
             case TranscriptEvent.Title t -> title = t.title();
-            case TranscriptEvent.Plan p -> plan.setPlan(p.entries());
+            case TranscriptEvent.Plan p -> box.setPlan(p.entries());
             case TranscriptEvent.Busy b -> setBusy(b.busy());
             // The header and the composer show these; they are the ADE window's, not the transcript's.
             case TranscriptEvent.AgentLabel _ -> {}
             case TranscriptEvent.ModelLabel _ -> {}
-            case TranscriptEvent.ModeLabel _ -> {}
+            case TranscriptEvent.ModeLabel _ -> box.modeChanged(); // a plan mode left: no plan waits
             case TranscriptEvent.Usage _ -> {}
             case TranscriptEvent.ContextUse _ -> {}
         }
@@ -327,7 +343,6 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private void setBusy(boolean on) {
         busy = on;
         showBusy(on);
-        plan.setBusy(on);
         if (!on) {
             closeOpen();
             for (AdeTranscriptEntry.Tool tool : tools.values()) {
@@ -336,6 +351,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 }
             }
         }
+        box.setBusy(on);
     }
 
     private void showBusy(boolean on) {
@@ -676,8 +692,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return following;
     }
 
-    AdePlanCard planCard() {
-        return plan;
+    /** The end-of-transcript box. */
+    AdeTurnBox turnBox() {
+        return box;
     }
 
     VirtualFlow<AdeTranscriptEntry, EntryCell> flow() {

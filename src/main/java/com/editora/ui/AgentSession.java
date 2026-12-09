@@ -223,6 +223,12 @@ final class AgentSession implements AcpClient.Host {
         return modes;
     }
 
+    /** The mode the session is in, or null when the agent named none. */
+    @Nullable
+    String modeId() {
+        return currentModeId;
+    }
+
     /** The slash commands the agent offers. FX thread. */
     List<AcpJson.AvailableCommand> agentCommands() {
         return agentCommands;
@@ -343,6 +349,11 @@ final class AgentSession implements AcpClient.Host {
 
     /** Switches the running session's mode. */
     void setMode(AcpJson.ModeInfo mode) {
+        setMode(mode, () -> {});
+    }
+
+    /** Switches the running session's mode, then runs {@code then} on the FX thread once the agent took it. */
+    void setMode(AcpJson.ModeInfo mode, Runnable then) {
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
@@ -353,6 +364,7 @@ final class AgentSession implements AcpClient.Host {
                     if (err == null) {
                         currentModeId = mode.id();
                         transcript.add(new TranscriptEvent.ModeLabel(mode.name()));
+                        then.run();
                     } else {
                         host.setStatus(tr(
                                 "status.agent.failed",

@@ -160,12 +160,13 @@ Each milestone lands as one or more PRs against `feat/ade`.
 Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item numbers are its ranks):
 
 - **M3 follow-ups** (M3 merged before the comparison): items 1 (lifecycle groups), 5 (session header), 6 (approval
-  card scope menu), 8 (end-of-transcript box) and 16 (keyboard), as follow-up PRs against `feat/ade`.
+  card scope menu), 8 (end-of-transcript box: built, [ade-transcript.md](ade-transcript.md); its recap buttons
+  stay M5's) and 16 (keyboard), as follow-up PRs against `feat/ade`.
 - **Dogfood check:** two weeks of daily use of the ADE, then a comparison with the IDE's agent layout. The comparison
   asked for it before M4; M4 had started, so it gates M6.
 - **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed), 4 (local ways back: Merge,
   Cherry-pick, Push), 7 (send all review comments with one key), 9 (plan card actions: Implement, Approve only,
-  Reject, Open plan) and 12 (Rewind to here).
+  Reject, Open plan; built with item 8) and 12 (Rewind to here).
 - **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
   snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
