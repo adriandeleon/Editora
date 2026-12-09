@@ -35,6 +35,11 @@ class MenuRowCommandCoverageTest {
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             allow("HttpVariableFixes", 1, "a row per fix names the fix; lsp.codeActions offers the same fixes"),
             allow(
+                    "AdeTranscriptEntry",
+                    1,
+                    "Rewind to Here on a prompt card rewinds that prompt; ade.rewind (Session menu) asks which prompt in a"
+                            + " picker, so it is no exact equivalent to tag (MENU-15)"),
+            allow(
                     "AgentPanel",
                     1,
                     "Copy on a reply or prompt copies that one (agent.copyLastAnswer copies the latest from the keys)"),
