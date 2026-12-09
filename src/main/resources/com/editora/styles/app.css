@@ -7856,6 +7856,12 @@
 .ade-sessions { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .ade-sessions .list-cell { -fx-background-color: transparent; -fx-padding: 4 6 4 6; }
 .ade-sessions .list-cell:filled:selected { -fx-background-color: -state-sel; }
+/* From the keyboard the focused row is outlined: the selection alone does not say the list has focus (smoke F1). */
+.ade-sessions:focus-visible .list-cell:focused {
+    -fx-border-color: -focus-ring;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+}
 .ade-sessions .ade-session-group-cell { -fx-padding: 10 6 2 6; }
 .ade-session-group { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-session-title { -fx-text-fill: -color-fg-default; }
@@ -7963,6 +7969,8 @@
 .ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 0.9em; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
+/* The New session dialog: a typed path that is not a folder (ADE review 2026-12, L5). */
+.ade-new-session-error { -fx-text-fill: -state-red; }
 .ade-composer {
     -fx-border-color: -color-border-default transparent transparent transparent;
     -fx-border-width: 1 0 0 0;

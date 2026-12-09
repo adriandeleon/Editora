@@ -347,6 +347,12 @@ abstract sealed class AdeTranscriptEntry {
         final AcpJson.PermissionRequest request;
         boolean settled;
 
+        /**
+         * When this view learned of the request (its permission clock): a command that answers it before a card is
+         * built still waits out the card's grace period from then.
+         */
+        long seenAt;
+
         @Nullable
         String optionId;
 

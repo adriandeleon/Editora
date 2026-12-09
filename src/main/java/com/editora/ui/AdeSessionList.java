@@ -87,6 +87,11 @@ final class AdeSessionList extends VBox {
     private final Label empty = new Label(tr("ade.sessions.none"));
     private List<SessionRecord> records = List.of();
     private boolean refilling;
+    /**
+     * The chat selected before the filter or the archived view hid it: still the chat shown, and selected again once
+     * the list shows it (ADE review 2026-12, L2). Null when nothing is hidden.
+     */
+    private @Nullable String hiddenSelection;
 
     AdeSessionList(Actions actions, @Nullable String newSessionChord) {
         this.actions = actions;
@@ -136,6 +141,7 @@ final class AdeSessionList extends VBox {
             if (refilling) {
                 return;
             }
+            hiddenSelection = null; // the user chose: the hidden chat is no longer the one to come back to
             if (now instanceof Group) {
                 // A heading is not a chat: step over it, the way the arrow was going.
                 int at = list.getSelectionModel().getSelectedIndex();
@@ -144,6 +150,13 @@ final class AdeSessionList extends VBox {
                 return;
             }
             actions.selected(now instanceof Item item ? item.record() : null);
+        });
+        // Tab into a list with no chat selected: the keyboard's place is the first chat, not a project heading, and
+        // app.css outlines it from the keyboard (smoke F1; Pauta 6.2.0 visible focus).
+        list.focusedProperty().addListener((o, was, now) -> {
+            if (now && list.getSelectionModel().isEmpty()) {
+                focusFirstChat();
+            }
         });
         list.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         list.setOnMouseClicked(e -> {
@@ -219,6 +232,22 @@ final class AdeSessionList extends VBox {
         }
     }
 
+    /** Moves the list's keyboard focus (not its selection) to the first chat row, if any. */
+    private void focusFirstChat() {
+        List<Row> items = list.getItems();
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) instanceof Item) {
+                list.getFocusModel().focus(i);
+                return;
+            }
+        }
+    }
+
+    /** The row the list's keyboard focus is on, -1 for none (tests). */
+    int focusedIndex() {
+        return list.getFocusModel().getFocusedIndex();
+    }
+
     /** Puts the keyboard in the list. */
     void focusList() {
         list.requestFocus();
@@ -236,20 +265,29 @@ final class AdeSessionList extends VBox {
 
     private void refill() {
         SessionRecord keep = selected();
+        String keepId = keep != null ? keep.id() : hiddenSelection;
         List<Row> rows = rows(records, filter.getText(), archived.isSelected());
+        boolean gone = false;
         refilling = true;
         try {
             list.getItems().setAll(rows);
             empty.setText(records.isEmpty() ? tr("ade.sessions.none") : tr("ade.sessions.noMatch"));
-            if (keep != null && !select(keep.id())) {
+            hiddenSelection = null;
+            if (keepId != null && !select(keepId)) {
                 list.getSelectionModel().clearSelection();
+                if (records.stream().anyMatch(r -> r.id().equals(keepId))) {
+                    hiddenSelection = keepId; // only filtered out: the middle column keeps showing it
+                } else {
+                    gone = true; // deleted from the catalog
+                }
             }
         } finally {
             refilling = false;
         }
         SessionRecord now = selected();
-        if (keep != null && (now == null || !now.equals(keep))) {
-            actions.selected(now); // the chat it showed changed, or went from the list
+        boolean restored = keep == null && keepId != null && now != null;
+        if (gone || restored || (keep != null && now != null && !now.equals(keep))) {
+            actions.selected(now); // the chat went from the catalog, came back into view, or changed
         }
     }
 

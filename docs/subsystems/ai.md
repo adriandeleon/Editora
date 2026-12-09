@@ -274,7 +274,9 @@ names, preview, a session rule end to end), `AgentRulesEditorFxTest`, `AgentPerm
 
 One chat is an `AgentSession` (`com.editora.ui`), which implements `AcpClient.Host`. It owns:
 
-- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or `session/resume`, adopt, dispose;
+- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or a reopen, adopt, dispose. A reopen is
+  `session/load` when the agent said `loadSession` at `initialize`, since a load replays the chat as updates; else
+  `session/resume`, which only reopens it (Codex's adapter replays nothing to a resume);
 - its `TranscriptModel`;
 - the inbox `PacedDrain` that applies what the agent sends at most once a frame;
 - the file rules for `fs/read_text_file` and `fs/write_text_file` (`ServedText`, the open-buffer write, the
@@ -291,9 +293,10 @@ A session knows no panel. What it needs from where it runs comes through `AgentS
 `AcpClient.Host` by handing each call to that session, so tests and callers are unchanged. It answers `Place` so
 that only its own session drives the panel, the menu and the status bar.
 
-`startSession()` starts another chat in the same window, which no panel shows. The ADE window (M3) uses this. Each
-such chat runs its own agent and keeps its own record of what that agent read. All of them end with the window
-(`shutdown`).
+The ADE window runs its chats on sessions of its own, each bound to an `AdeChatPlace` (`AdeSessions`), not on a
+window's coordinator. Each runs its own agent and keeps its own record of what that agent read; it ends when the ADE
+archives, deletes or replaces it, or when the ADE window closes. `startSession()` starts another chat on a window's
+place, which no panel shows, ended with the window (`shutdown`); only tests use it now (ADE review 2026-12, L12).
 
 Every chat in a window shares that window's buffers. Project services (ADE M2) take over the window's part. Test:
 `AgentTwoSessionsFxTest`.
@@ -305,7 +308,7 @@ its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-p
 
 - The window's AI Agent panel session is built with the window's own `AgentChangeSets` (`Ops.agentChanges`), which
   MCP edits, terminal turns and the gutter review share. The IDE panel works as before.
-- Every other session (`startSession()`, so every ADE chat) gets change sets of its own. Undoing a turn in one chat
+- Every other session (every ADE chat, and `startSession()`) gets change sets of its own. Undoing a turn in one chat
   leaves another chat's files and turns alone.
 - `AgentSession.beginTurn()` / `endTurn()` record the turn; `endTurn()` adds the turn summary to the session's own
   transcript. `AgentCoordinator.sendPrompt` calls them for the panel's session; `AdeSessions.send` for an ADE chat.
