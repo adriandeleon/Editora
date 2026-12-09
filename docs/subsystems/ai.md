@@ -317,6 +317,26 @@ its turn summaries (ADE M5, [ade-worktrees.md](../ade-worktrees.md#change-sets-p
 
 Test: `AgentChangeSetsPerChatFxTest`.
 
+### Rewinding several turns
+
+Rewind to here ([ade-transcript.md](../ade-transcript.md#rewind-to-here)) puts back what a prompt's turn and every
+later turn of the chat changed. It works over the change sets:
+
+- `AgentChangeSets.beginTurn` returns the turn's number. `AgentSession.beginTurn` records it in the session's
+  `AgentRewindBook`, beside the transcript's number for the prompt (`TranscriptModel` numbers each `UserPrompt` by
+  the turn it starts, and a clear does not restart the count).
+- `AgentSession.endTurn` gives the book the turn's files. The turn summary's off-FX read (`textsLeft`, one read per
+  file, used for both) hashes each file as the agent left it. A file whose hash differs later was edited since.
+- `AdeRewind` takes the turns newest first. Each file goes back to its text before the oldest of them that changed
+  it: from `AgentChangeSets.turn(n)` while the change sets keep that turn and the file is as the agent left it, else
+  from Local History's copy from before the turn (`AdeRewind.pick`). Created files are left, as Revert Turn leaves
+  them. It shows the files and asks first, refuses while a turn runs, and puts each file back with
+  `AgentSession.putBack`.
+- The book keeps paths and hashes for 100 turns, more than the change sets' 20, so a turn whose texts were dropped
+  still names its files for the Local History fallback. Like the change sets, it lives in memory only.
+
+Tests: `AdeRewindFxTest`, `AdeRewindSessionsFxTest`.
+
 ## The session catalog
 
 `com.editora.session.SessionCatalog` (pure, ADE milestone M1c) keeps every chat in

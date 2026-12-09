@@ -76,9 +76,11 @@ final class AgentChangeSets {
         this.budgetChars = budgetChars;
     }
 
-    /** An AI Agent turn begins (a prompt is sent). */
-    synchronized void beginTurn(String agent) {
-        acp = start(agent);
+    /** An AI Agent turn begins (a prompt is sent); returns its number. */
+    synchronized int beginTurn(String agent) {
+        Turn t = start(agent);
+        acp = t;
+        return t.number();
     }
 
     /** The AI Agent turn ended; the files it changed, or none. */

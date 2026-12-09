@@ -33,12 +33,36 @@ public sealed interface TranscriptEvent {
 
     /**
      * The user's prompt, starting a turn. {@code context} is what the editor sent along with it (null for none);
-     * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts).
+     * {@code recall}: the view's Up key should offer it again (a reopened chat replaying its prompts). {@code turn}
+     * is the turn it starts, counted by the model from 1 ({@link TranscriptModel#turn()}); 0 until the model numbers
+     * it. Rewind to here names a prompt by it (docs/ade-transcript.md).
      */
-    record UserPrompt(String text, @Nullable String context, boolean recall) implements TranscriptEvent {
+    record UserPrompt(String text, @Nullable String context, boolean recall, int turn) implements TranscriptEvent {
+        /** A prompt the model has not numbered yet: {@link TranscriptModel#add} numbers it. */
+        public UserPrompt(String text, @Nullable String context, boolean recall) {
+            this(text, context, recall, 0);
+        }
+
+        /** This prompt as turn {@code number}. */
+        public UserPrompt numbered(int number) {
+            return new UserPrompt(text, context, recall, number);
+        }
+
         @Override
         public int chars() {
             return text.length() + (context == null ? 0 : context.length());
+        }
+    }
+
+    /**
+     * Turns {@code fromTurn} to {@code toTurn} were rewound (Rewind to here): the files they changed were put back as
+     * they were before {@code fromTurn}. {@code note} is the line the transcript shows. The agent's own context is not
+     * rewound: ACP has no message for it (docs/ade-transcript.md, "Rewind to here").
+     */
+    record Rewound(int fromTurn, int toTurn, String note) implements TranscriptEvent {
+        @Override
+        public int chars() {
+            return note.length();
         }
     }
 

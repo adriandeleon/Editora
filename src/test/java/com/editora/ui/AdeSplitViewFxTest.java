@@ -330,6 +330,21 @@ class AdeSplitViewFxTest {
     }
 
     @Test
+    void movingTheFocusToTheOtherSideTellsTheMenuToReadTheCardCommandsAgain() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: first, right: empty and focused
+            sessions.setOnAvailabilityChanged(told::incrementAndGet);
+            sessions.focusSide(sessions.split().left());
+            assertEquals(first, sessions.shownId());
+            assertTrue(told.get() > 0, "the cards the commands act on are the other side's now");
+        });
+    }
+
+    @Test
     void bothSidesFitTheirComposerAtTheDefaultSizeWithASidePaneOpen() throws Exception {
         start();
         AdeSessions sessions = openAde();

@@ -157,6 +157,7 @@ final class AdeWindows {
         public AdeController.Content content(AdeController ade) {
             AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade::project);
             sessions.setWindow(ade.stage());
+            sessions.setOverlay(ade.overlay());
             return sessions;
         }
 

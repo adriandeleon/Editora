@@ -302,11 +302,64 @@ transcript following new text; going back to the end, or sending a prompt,
 starts it again.
 
 While a turn runs, the agent's current task list is pinned over the transcript
-(*Tasks · 2 of 4*). Each turn that changed files ends with a summary: **Keep
+(*Tasks · 2 of 4*), and it folds to one line when the turn ends. Each turn that changed files ends with a summary: **Keep
 All** marks every file as reviewed, **Review** opens the [Diff](#diff) pane on
 that turn, **Undo** puts the turn's files back (after asking, and naming later
 turns that changed the same files), and **Save All** saves the files an IDE
 window has open with unsaved changes.
+
+### Rewinding to a prompt
+
+Right-click one of your prompts in the transcript and choose **Rewind to
+Here…** to undo what the agent did from that prompt on. The **Session: Rewind
+to Here…** command does the same; it lists the prompts you can still rewind,
+newest first, for you to pick one.
+
+- The files that prompt's turn and every later turn changed go back to how
+  they were before that turn. Files the agent did not change are not touched.
+- First a question lists every file and what happens to it. Nothing changes
+  until you choose **Rewind**.
+- A file you edited after the agent left it goes back to its Local History
+  copy from before that turn, and the question says your edits since are
+  replaced. A file the agent created is left for you to delete.
+- An open file is put back as one edit you can undo. A closed file gets a
+  Local History copy first.
+- The rewound prompts are marked **↶ Rewound**, and the first one goes back
+  into the composer, so you can edit it and send it again.
+
+The agent does not forget those turns: agents have no way to take them back.
+Your next prompt tells it which files were put back, and that note shows under
+the prompt. While a turn runs, Rewind waits: stop the turn first, or let it
+end.
+
+### The recap's buttons
+
+When a turn ends, a wrap-up card ends the transcript: whether the turn
+finished, its tasks, and the files it changed. When the turn changed files, it
+also has **Review** and **Undo**. The next prompt takes the card away.
+
+Every button on the task list and the wrap-up card is also a command in the
+Command Palette and the **Session** menu: **Implement the Plan**, **Approve the
+Plan Only**, **Reject the Plan…**, **Open the Plan**, **Review the Last
+Turn**, **Undo the Last Turn…** and **Retry the Failed Turn**. The palette also
+has **Press the Recap's First Button** and **Second Button**. They have no keys
+of their own; you can give them some in your [keymap](/docs/keymaps). While a
+card is not shown, its commands are grayed and say why.
+
+An agent can offer a question and up to two buttons of its own instead. It
+does this by ending its reply with a comment the transcript does not show:
+
+```text
+<!-- editora:ask {"question": "Run the tests now?", "buttons": [
+  {"label": "Yes, run them", "reply": "Yes, run the tests."},
+  {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
+```
+
+A **reply** button sends its text as your next prompt. A **command** button
+only shows one of the side panes: Diff (`tool.adeDiff`), PR (`tool.adePr`),
+Run / Test (`tool.adeRunTest`), Plan, Tasks, Terminal, Files or Problems. The
+box shows any other command as plain text and never runs it. To get these
+buttons, ask your agent for them in the project's `AGENTS.md` or `CLAUDE.md`.
 
 ## Approvals
 
@@ -525,8 +578,6 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 The ADE is alpha. These are coming:
 
-- one box at the end of the transcript with the turn's recap and next step, and
-  actions on the plan card;
 - review comments and **Mark as reviewed** in the Diff pane, and branch hunks
   kept between sessions;
 - choosing between the project folder and a new worktree in the composer
