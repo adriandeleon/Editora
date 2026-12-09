@@ -33,8 +33,8 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
 - **pyright is small until something searches the whole project.** With a file open, or after a completion, it
   holds **0.4–0.5 GB** even on Home Assistant (21,000 files). The first workspace-wide request (Go to Symbol in
   Workspace, Find References, an agent's symbol search, Problems → Whole project) makes it parse every file and keep
-  them: **1.5 GB on Django** (2,900 files), **3.3–3.9 GB on Home Assistant**. There it is pinned against Node's 4 GB
-  heap. Five at once held **17–19 GB**. First diagnostics stay at 2–3 s.
+  them: **1.5 GB on Django** (2,900 files; 2.9 GB checking the whole project), **3.3–3.9 GB on Home Assistant**.
+  There it is pinned against Node's 4 GB heap. Five at once held **17–20 GB**. First diagnostics stay at 2–3 s.
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
   slot that never waits for an index permit. TypeScript stays outside. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
@@ -231,14 +231,18 @@ previous one, so its load includes the servers that just ended.
 | Home Assistant, `workspace/symbol` | 1 | 2.1 | 33 | 4.08 GB | **3.85 GB** | 4.1 GB | 3.9 GB | 67 | 2.4 | 1.4 |
 | | 3 | 2.4–2.6 | 46–47 | 3.99–4.03 GB | 3.85–3.86 GB | 11.7 GB | 11.6 GB | 98–101 | 8.0 | 1.9 |
 | | 5 | 3.0–3.3 | 61–65 | 4.04–4.07 GB | 3.84–3.90 GB | **19.7 GB** | **19.4 GB** | 118–120 | **10.9** | 2.4 |
-<!--HAW-->
+| Home Assistant, Whole project | 1 | 2.0 | 398 | 4.16 GB | **3.88 GB** | 4.2 GB | 3.9 GB | **652** | 2.6 | 2.1 |
+| | 3 | 2.5 | 530–542 | 4.16–4.21 GB | 3.87–4.03 GB | 12.3 GB | 11.9 GB | 869–913 | 7.4 | 2.0 |
+| | 5 | 3.1–3.2 | 733–746 | 4.11–4.16 GB | 3.87–4.04 GB | **20.3 GB** | **19.8 GB** | **1,120–1,176** | 9.9 | 2.4 |
 | Django, nothing | 1 | 1.4 | 4 | 0.38 GB | 0.38 GB | 0.4 GB | 0.4 GB | 3 | 0.2 | 1.5 |
 | Django, completion | 1 | 1.4 | 4 | 0.42 GB | 0.42 GB | 0.4 GB | 0.4 GB | 3 | 0.3 | 1.2 |
 | Django, Find References (`QuerySet`) | 1 | 1.4 | 4 | 0.66 GB | 0.66 GB | 0.7 GB | 0.7 GB | 4 | 0.3 | 2.8 |
 | Django, `workspace/symbol` | 1 | 1.6 | 7 | 1.50 GB | **1.50 GB** | 1.5 GB | 1.5 GB | 8 | 0.8 | 1.7 |
 | | 3 | 1.8–1.9 | 7 | 1.49–1.50 GB | 1.49–1.50 GB | 4.5 GB | 4.5 GB | 10–11 | 3.0 | 1.4 |
 | | 5 | 2.4–2.5 | 10 | 1.50–1.52 GB | 1.50–1.52 GB | 7.5 GB | 7.5 GB | 13 | 6.1 | 1.7 |
-<!--DJW-->
+| Django, Whole project | 1 | 1.4 | 26 | 2.93 GB | **2.93 GB** | 2.9 GB | 2.9 GB | 40 | 1.7 | 1.3 |
+| | 3 | 1.8–1.9 | 33 | 2.90–2.94 GB | 2.90–2.94 GB | 8.8 GB | 8.8 GB | 51 | 5.4 | 1.5 |
+| | 5 | 2.3–2.5 | 45–47 | 2.86–2.92 GB | 2.86–2.89 GB | 14.4 GB | 14.4 GB | 67–71 | 8.5 | 1.7 |
 
 - **What pyright holds depends on what it has been asked, not on what is open.** With one file open it parses that
   file and its imports: 0.47 GB on Home Assistant, 0.38 GB on Django. An auto-import completion barely changes
@@ -253,6 +257,11 @@ previous one, so its load includes the servers that just ended.
 - **The CPU is moderate and diagnostics do not suffer.** A workspace-wide parse of Home Assistant takes 60–120
   CPU-seconds, and five at once use 10.9 of the 12 cores for about a minute. First diagnostics still come in
   2–3 s, because pyright answers the open file before it parses the rest.
+- **Problems → Whole project is the most expensive mode.** pyright then checks every file, not only parses it, and
+  publishes diagnostics for all of them (21,170 files on Home Assistant). Django holds 2.9 GB instead of 1.5 GB.
+  Home Assistant holds the same ~3.9 GB at the heap ceiling, but works for 6.6 minutes and 650 CPU-seconds, and five
+  at once for 12 minutes at 9.9 cores. In ADE the headless folder managers keep it off (`HeadlessLspSetup`); only a
+  window whose Problems view is set to the whole project turns it on.
 - **Memory follows the file count.** At ~0.16 GB plus ~0.45 MB a file (Django), a workspace-wide parse holds
   about 1 GB at 2,000 files and 1.5 GB at 3,000. Home Assistant's 21,000 files hit the heap ceiling.
 
