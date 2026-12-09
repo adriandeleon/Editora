@@ -185,7 +185,7 @@ Sixteen items to adopt now, each placed in the milestone that already builds the
 
 ## Proposed changes to the ADE plan
 
-No decision needs reversing. Two need a sharper rule, and one new decision is proposed. These are proposals only; the [ADE plan doc](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr) is unchanged.
+No decision needs reversing. Two need a sharper rule, and one new decision is proposed. Applied on 2026-12-08 to the [ADE plan doc](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr) and [ade-plan.md](ade-plan.md) (PR #2186).
 
 **Decisions**
 
