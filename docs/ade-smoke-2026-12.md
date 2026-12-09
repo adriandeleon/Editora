@@ -9,7 +9,7 @@ and the first part of M4. Linux was the baseline.
 - Linux and Windows pass after the fixes in this pull request.
 - The fixes are three ADE layout bugs, one of them Windows-only, plus a keymap bug that affects every platform.
 - macOS is **pending: machine unreachable**. The MacBook could not be reached; the steps are in [macOS](#macos).
-- Seven findings were left open; #PRNUM fixed F1–F5; F6 did not come back. They are listed at the end.
+- Seven findings were left open; #2192 fixed F1–F5; F6 did not come back. They are listed at the end.
 
 ## Platforms
 
@@ -104,19 +104,19 @@ alone (`AdeController.headerChat`).
 
 ## Open findings
 
-None of these blocked M6. #PRNUM fixed F1–F5; F6 did not come back; F7 waits for the MacBook.
+None of these blocked M6. #2192 fixed F1–F5; F6 did not come back; F7 waits for the MacBook.
 
-1. **F1: the session list shows no focus. Fixed in #PRNUM.** Tab from the filter moved the focus into the list,
+1. **F1: the session list shows no focus. Fixed in #2192.** Tab from the filter moved the focus into the list,
    but nothing showed it: no ring, and no row was selected until Down. This was the same on Linux and Windows, and
    it conflicts with Pauta's visible-focus rules. Now Tab puts the keyboard on the first chat (not a project
    heading) without selecting it, and from the keyboard the focused row is outlined in the focus-ring colour, as
    the other lists are. Test: `AdeSessionListFxTest.tabIntoTheListOutlinesTheFirstChatNotAHeading`.
-2. **F2: "1 minutes ago". Fixed in #PRNUM.** The `agent.time.*Ago` strings had no plural form. They are shared
+2. **F2: "1 minutes ago". Fixed in #2192.** The `agent.time.*Ago` strings had no plural form. They are shared
    with the IDE's Chats list. All eight catalogs now use `{0,choice,…}`; Polish uses its four-limb form
    (`1#…|2#…|5#…`), so 22 minutes is "22 minuty temu" and 12 is "12 minut temu". Polish's abbreviations ("min",
    "godz.") became words. Tests: `AgentDisplayNameTest.relativeTimesSayOneInTheSingular` and
    `everyCatalogHasThePluralFormsOfTheRelativeTimes`.
-3. **F3: a resumed chat starts empty. Real, not only the fake agent. Fixed in #PRNUM.** Editora reopened every
+3. **F3: a resumed chat starts empty. Real, not only the fake agent. Fixed in #2192.** Editora reopened every
    chat with `session/resume`, which reopens a session without replaying it. A real agent was checked: Codex's
    adapter (`codex-acp` 1.12.0) advertises both `loadSession` and `sessionCapabilities.resume`. Asked to reopen one
    saved chat, it sent two bookkeeping updates to `session/resume` and the whole chat (4 prompt chunks, 215 reply
@@ -126,19 +126,19 @@ None of these blocked M6. #PRNUM fixed F1–F5; F6 did not come back; F7 waits f
    (no `loadSession`) replays its own file to a resume, so neither changes. The fake agent stays as it is: it
    offers no `loadSession`, so a smoke run with it still shows an empty chat. Test:
    `AcpClientConfigTest.aResumeLoadsTheSessionWhenTheAgentCanSoItsChatIsReplayed`.
-4. **F4: a first ADE-only launch never offers a keymap. Fixed in #PRNUM.** A fresh config is Emacs on Linux and
+4. **F4: a first ADE-only launch never offers a keymap. Fixed in #2192.** A fresh config is Emacs on Linux and
    Windows, and only the IDE's Welcome tab asked "Which keys do your fingers know?". Now, until a keymap is
    chosen, the ADE's empty state asks the same question: a button per keymap and a link that keeps the active one.
    The answer is every window's keymap, as the Welcome page's is, and it is not asked again. A CUA default for
    **Start with: ADE** was the other option; asking keeps one default for everyone and lets an Emacs user keep it.
    Test: `AdeSessionsFxTest.anAdeOnlyFirstLaunchAsksWhichKeysAndTheAnswerIsTheAppsKeymap`.
-5. **F5: naming. Fixed in #PRNUM.** The Window menu said "Toggle Chats List" (the IDE command's title) over a
+5. **F5: naming. Fixed in #2192.** The Window menu said "Toggle Chats List" (the IDE command's title) over a
    sidebar headed "Sessions". The ADE now titles the command "Window: Toggle Sessions List" (the menu row reads
    "Toggle Sessions List"). The command id stays `agent.toggleChats`, so every keymap's chord and any user binding
    still work in both windows. Test: `AdePautaChromeFxTest.theSidebarToggleIsNamedAsTheSidebarIsAndKeepsItsCommandId`.
 6. **F6: Windows, white window (seen once).** Another app's window covered the ADE while it started. The ADE then stayed
    white until the first click. The FX and render threads were both idle in a thread dump. This did not happen again.
-   **Not reproduced; left open (#PRNUM).** On 2026-12-08 the Windows 11 VM ran the smoke build four more times with
+   **Not reproduced; left open (#2192).** On 2026-12-08 the Windows 11 VM ran the smoke build four more times with
    `--ade`. Each time a maximized window covered the ADE while it started. The cover was then minimized (after 4 s and
    after 22 s) or closed (after 22 s), with no click and no key. Every time the ADE painted in full: sessions, empty
    state, side pane, status line "ADE ready.". Nothing in `AdeController.build` waits for input to paint, so no fix was

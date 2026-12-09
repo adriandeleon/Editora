@@ -18,8 +18,8 @@ shared language servers, and nulls NullAway was told to ignore.
 | S1 | Medium | `AdeSessions.open` with the agent switched off | yes |
 | M1 | Medium | `AdeSessions` given-up turns | yes |
 | M2 | Medium | `AdeSessions` composer busy for IDE chats | yes |
-| L1–L13 | Low | below | no (L1–L11 and L13 fixed by #PRNUM; L12 dead code removed there) |
-| O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172; O1 by #2180; O5, O6 by #PRNUM) |
+| L1–L13 | Low | below | no (L1–L11 and L13 fixed by #2192; L12 dead code removed there) |
+| O1–O6 | Medium/Low | files owned by running sessions | no (O2–O4 fixed by #2172; O1 by #2180; O5, O6 by #2192) |
 
 ## High
 
@@ -100,24 +100,24 @@ shared language servers, and nulls NullAway was told to ignore.
 
 ## Low (not fixed here)
 
-All thirteen were checked again on `feat/ade` after #2182 and all still applied. #PRNUM fixed each one; every fix
+All thirteen were checked again on `feat/ade` after #2182 and all still applied. #2192 fixed each one; every fix
 has a regression test that fails before it. L12 is dead code, so its removal has no test.
 
 | Id | Status | Test |
 | --- | --- | --- |
-| L1 | Fixed in #PRNUM: `send` says the session is still working and sends nothing while the chat's turn runs | `AdeSessionsFxTest.aRetryWhileATurnRunsSendsNoSecondPrompt` |
-| L2 | Fixed in #PRNUM: a chat the filter hides stays shown and is selected again when the list shows it; only a chat gone from the catalog clears the middle column | `AdeSessionListFxTest.aFilterThatHidesTheShownChatKeepsItAndClearingTheFilterSelectsItAgain` |
-| L3 | Fixed in #PRNUM by refusing: the ADE does not archive or delete a chat an IDE window's panel runs, and says to start a new chat there first. Stopping the IDE's agent from the ADE would end a chat in another window without asking | `AdeSessionsFxTest.aChatAnIdeWindowRunsIsNotArchivedOrDeletedFromTheAde` |
-| L4 | Fixed in #PRNUM: an untitled chat is stored with `""`, and the first prompt titles any blank title | `AdeSessionsFxTest.aChatStartedWithNoPromptIsStoredUntitledAndNamedByItsFirstPrompt` |
-| L5 | Fixed in #PRNUM: the dialog names the path under the box and Start waits; the result converter refuses it too | `AdeSessionsFxTest.aTypedPathThatIsNotAFolderStartsNoChat` |
-| L6 | Fixed in #PRNUM: a request with no card yet keeps the time this view learned of it, and a chord within the grace period from then is no answer | `AdeTranscriptFxTest.aCommandAnswersTheOldestRequestEvenWhenItsCardIsOffScreen` |
-| L7 | Fixed in #PRNUM: `AdeSessions` reads the window's project (`AdeController::project`) each time | `AdeSessionsFxTest.newSessionOffersTheProjectTheWindowWasRefocusedOn` |
-| L8 | Fixed in #PRNUM: a token per scheduled close, bumped by every acquire and schedule, checked in `idleClose` | `ProjectServicesRegistryTest.aCloseCancelledTooLateNeverClosesTheSetBeforeItsOwnIdleTime` |
-| L9 | Fixed in #PRNUM: `Lease.services()` throws once the lease is released | `ProjectServicesRegistryTest.aReleasedLeaseHandsOutNoServices` |
-| L10 | Fixed in #PRNUM: `dispose` drops the queued agent updates. The queued runnables stay: each checks the session id, and a start's completion must still run | `AgentInboxFxTest.aNewSessionNeverShowsTheOldReplysTailThatWasStillQueued` |
-| L11 | Fixed in #PRNUM: `Busy(false)` is added before the permissions are cancelled | `AgentInboxFxTest.aPermissionCancelledAsTheTurnEndsReportsNoWorkAfterIt` |
-| L12 | Removed in #PRNUM: `others`, `startSession()` and the loop in `shutdown`. Its only caller was `AgentTwoSessionsFxTest`, which now runs its two chats on two coordinators | None: no behaviour changes |
-| L13 | Fixed in #PRNUM: `WindowManager.onWindowClosed` tells the ADE, which drops the chats shown from that window and shows the chat as it now is | `AdeSessionsFxTest.closingTheIdeWindowLetsGoOfTheChatTheAdeShowedFromIt` |
+| L1 | Fixed in #2192: `send` says the session is still working and sends nothing while the chat's turn runs | `AdeSessionsFxTest.aRetryWhileATurnRunsSendsNoSecondPrompt` |
+| L2 | Fixed in #2192: a chat the filter hides stays shown and is selected again when the list shows it; only a chat gone from the catalog clears the middle column | `AdeSessionListFxTest.aFilterThatHidesTheShownChatKeepsItAndClearingTheFilterSelectsItAgain` |
+| L3 | Fixed in #2192 by refusing: the ADE does not archive or delete a chat an IDE window's panel runs, and says to start a new chat there first. Stopping the IDE's agent from the ADE would end a chat in another window without asking | `AdeSessionsFxTest.aChatAnIdeWindowRunsIsNotArchivedOrDeletedFromTheAde` |
+| L4 | Fixed in #2192: an untitled chat is stored with `""`, and the first prompt titles any blank title | `AdeSessionsFxTest.aChatStartedWithNoPromptIsStoredUntitledAndNamedByItsFirstPrompt` |
+| L5 | Fixed in #2192: the dialog names the path under the box and Start waits; the result converter refuses it too | `AdeSessionsFxTest.aTypedPathThatIsNotAFolderStartsNoChat` |
+| L6 | Fixed in #2192: a request with no card yet keeps the time this view learned of it, and a chord within the grace period from then is no answer | `AdeTranscriptFxTest.aCommandAnswersTheOldestRequestEvenWhenItsCardIsOffScreen` |
+| L7 | Fixed in #2192: `AdeSessions` reads the window's project (`AdeController::project`) each time | `AdeSessionsFxTest.newSessionOffersTheProjectTheWindowWasRefocusedOn` |
+| L8 | Fixed in #2192: a token per scheduled close, bumped by every acquire and schedule, checked in `idleClose` | `ProjectServicesRegistryTest.aCloseCancelledTooLateNeverClosesTheSetBeforeItsOwnIdleTime` |
+| L9 | Fixed in #2192: `Lease.services()` throws once the lease is released | `ProjectServicesRegistryTest.aReleasedLeaseHandsOutNoServices` |
+| L10 | Fixed in #2192: `dispose` drops the queued agent updates. The queued runnables stay: each checks the session id, and a start's completion must still run | `AgentInboxFxTest.aNewSessionNeverShowsTheOldReplysTailThatWasStillQueued` |
+| L11 | Fixed in #2192: `Busy(false)` is added before the permissions are cancelled | `AgentInboxFxTest.aPermissionCancelledAsTheTurnEndsReportsNoWorkAfterIt` |
+| L12 | Removed in #2192: `others`, `startSession()` and the loop in `shutdown`. Its only caller was `AgentTwoSessionsFxTest`, which now runs its two chats on two coordinators | None: no behaviour changes |
+| L13 | Fixed in #2192: `WindowManager.onWindowClosed` tells the ADE, which drops the chats shown from that window and shows the chat as it now is | `AdeSessionsFxTest.closingTheIdeWindowLetsGoOfTheChatTheAdeShowedFromIt` |
 
 The findings as first written:
 
@@ -204,12 +204,12 @@ These are in files the sessions running beside this review own. Not changed here
 
 ### M2 steps 3–6 (windowless writer, MCP bridge, harness)
 
-- **O5 (Low, fixed by #PRNUM). Windowless diagnostics are keyed by the path as given.** `ProjectDiagnostics.java` keys by
+- **O5 (Low, fixed by #2192). Windowless diagnostics are keyed by the path as given.** `ProjectDiagnostics.java` keys by
   `toAbsolutePath().normalize()`, while the set's root is the real path (`ProjectServicesRegistry.key`). A tool that
   asks with a symlinked path misses diagnostics the server reported for the real one. Fix: key by the real path, or
   map through the set's root. Done: `ProjectDiagnostics` keys by the real path (a missing file by its real folder),
   on both the report and the lookup. Test: `ProjectDiagnosticsTest`.
-- **O6 (Low, fixed by #PRNUM). L8 and L9 above** are in `com.editora.project`; both are fixed there.
+- **O6 (Low, fixed by #2192). L8 and L9 above** are in `com.editora.project`; both are fixed there.
 
 ### M4 Plan/Tasks (the ADE side-pane host)
 
