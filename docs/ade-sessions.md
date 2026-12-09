@@ -143,8 +143,9 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   area (`ade.split.otherSide`).
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
   bold text with a 3 px accent edge; the other side's has a hollow dot.
-- The region cycle (`window.other`, ACC-06) visits the left side, its end box, the right side and its end box:
-  `Content.centerRegions()`. Hiding the side pane gives the focus back to the focused side
+- The region cycle (`window.other`, ACC-06) visits the left side, its task list, the right side and its task list
+  (`Content.centerRegions()`); moving to a side skips the task list pinned inside it. The card commands (Implement,
+  Review, Retry…) act on the focused side's cards, so a focus move tells the menu to read their availability again. Hiding the side pane gives the focus back to the focused side
   (`Content.focusedCenter()`).
 - Opening the split focuses a new, empty right side and moves the keyboard to the sidebar. Closing it keeps the
   focused side.
@@ -181,7 +182,8 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   IDE windows' agents are theirs, and not counted.
 - Opening a released chat resumes it with `AgentSession.resume(entry, keepShown, done)`. With `keepShown` the
   transcript stays unless the agent replays the chat (`session/load`): the clear then goes through the session's
-  inbox, ahead of the replayed updates. A prompt sent to a released chat resumes it first and is sent once it is back.
+  inbox, ahead of the replayed updates, and restarts the turn count (`TranscriptModel.restartTurns`), so the replayed
+  prompts keep the turn numbers Rewind to here knows them by. A prompt sent to a released chat resumes it first and is sent once it is back.
   While it resumes, the composer's agent label says "resuming" (`ade.session.resumingAgent`) and so does the echo
   area; once it is back the echo area says so (`ade.session.resumed`, M6 smoke S16). A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
 - Selecting a released chat still starts nothing.
