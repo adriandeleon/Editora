@@ -270,6 +270,11 @@ runs do nothing. A missing or malformed old file imports nothing, writes nothing
 old file is never changed, for a downgrade. The Chats column below still reads `AgentSessionHistory`; moving it to the
 catalog, on top of `AgentSession` (M1b), is the next step. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
+`SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
+they start: `AgentOpsHost.rememberSession` writes `agent-sessions.json` as before, then finds the record with that
+agent session id and touches it, or adds one (a private folder is stored as `""`). The ADE window's sidebar is the
+catalog; see [ade-sessions.md](../ade-sessions.md).
+
 ## The Chats column
 
 `AgentSessionsSidebar`, at the left of `AgentPanel` (an `HBox` with the chat column), lists

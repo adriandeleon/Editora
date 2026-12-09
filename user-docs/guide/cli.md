@@ -55,6 +55,7 @@ print: `editora-cli --version`, `editora-cli --help` and
 | `--agent` | Open the AI Agent in the [agent layout](/docs/ai#agent-layout): the chat has the window, and files it shows open beside it. With a folder, as in `editora --agent .`, it is that project's window |
 | `--prompt <text>`, `--prompt=<text>` | Send `<text>` to the AI Agent once the window is open, as in `editora --agent . --prompt "Fix the failing tests"` (implies `--agent`) |
 | `--resume` | Reopen the project's last AI Agent chat (implies `--agent`); with `--prompt`, the prompt goes to that chat |
+| `--ade` | Open the ADE, the agent sessions window (alpha), instead of the IDE; with `--project <dir>`, on that folder. Files named with it still open in the IDE. Settings → Workspace → **Start with** picks the window a plain launch opens |
 | `--disable-plugins` | Start with no plugin loaded (session-only) |
 | `--single-window[=project]` | Open just one window, not the whole saved set (session-only) |
 | `--no-session` | Open only the files given here; don't restore the saved session |
@@ -174,6 +175,7 @@ running editor does depends on what the launch asked for:
 | `--project <dir>` | That project's window opens, or comes forward if it is already open; files named with it open as tabs in that window |
 | `--new-file` | The new buffer opens in a new window |
 | `--diff-ui LEFT RIGHT` | The comparison opens in its own window |
+| `--ade` | The ADE window opens, or comes forward if it is already open |
 | Nothing to open (`editora`, or the application icon) | The editor's current window is brought to the front |
 
 Files open in a **new window**, brought to the front, with any focus mode

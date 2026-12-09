@@ -1,0 +1,112 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.function.Consumer;
+
+import javafx.animation.PauseTransition;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+
+import com.editora.ade.AdeController;
+import com.editora.command.KeymapManager;
+import com.editora.config.SharedConfig;
+import com.editora.perf.AfterFirstPaint;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * {@link WindowManager}'s side of the ADE window (docs/ade-launch.md): opens it, keeps the one open, and answers what
+ * it asks of the app. A class of its own, made with the first ADE window: every reference to a {@code com.editora.ade}
+ * type is here, so a launch that opens only the IDE loads none of them (startup is unchanged; AdeClassesNotLoadedTest).
+ */
+final class AdeWindows {
+
+    private final WindowManager windows;
+    private final SharedConfig shared;
+    private final KeymapManager keymap;
+
+    /** The open ADE window, or {@code null}. One per app. */
+    private @Nullable AdeController window;
+
+    /** Run once the next ADE window is on screen (an ADE-only launch offers its recovered saves there). */
+    private Consumer<Stage> shown = stage -> {};
+
+    AdeWindows(WindowManager windows, SharedConfig shared, KeymapManager keymap) {
+        this.windows = windows;
+        this.shared = shared;
+        this.keymap = keymap;
+    }
+
+    /** Opens the ADE window on {@code stage} (a new one when {@code null}), or brings the open one forward. */
+    void open(@Nullable Stage stage, @Nullable Path project) {
+        AdeController open = window;
+        if (open != null && !open.isClosed()) {
+            open.focus(project);
+            return;
+        }
+        Stage onto = stage != null ? stage : new Stage();
+        window = AdeController.open(new Host(), shared, keymap, onto, project, WindowManager::loadAppIcons);
+    }
+
+    @Nullable
+    AdeController window() {
+        return window;
+    }
+
+    boolean isOpen() {
+        AdeController open = window;
+        return open != null && !open.isClosed();
+    }
+
+    void onShown(Consumer<Stage> then) {
+        shown = then;
+    }
+
+    /** At a quit: the open window's state is queued for the config writer, which the exit waits for. */
+    void saveForQuit() {
+        AdeController open = window;
+        if (open != null) {
+            open.saveForQuit();
+        }
+    }
+
+    /** What the ADE window asks of the app. */
+    private final class Host implements AdeController.Host {
+        @Override
+        public void showIde(@Nullable Path project) {
+            windows.showIde(project);
+        }
+
+        @Override
+        public void quit() {
+            windows.quitFromAde();
+        }
+
+        @Override
+        public void shown(AdeController ade) {
+            if (AfterFirstPaint.held()) {
+                // An ADE-only launch has no IDE content to paint: let the held probes go once the ADE is up.
+                PauseTransition settle = new PauseTransition(Duration.millis(200));
+                settle.setOnFinished(e -> AfterFirstPaint.release());
+                settle.play();
+            }
+            Consumer<Stage> then = shown;
+            shown = stage -> {};
+            then.accept(ade.stage());
+        }
+
+        @Override
+        public AdeController.Content content(AdeController ade) {
+            AdeSessions sessions = new AdeSessions(windows, shared, keymap, ade.project());
+            sessions.setWindow(ade.stage());
+            return sessions;
+        }
+
+        @Override
+        public void closed(AdeController ade) {
+            if (window == ade) {
+                window = null;
+            }
+            windows.adeClosed();
+        }
+    }
+}

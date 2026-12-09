@@ -163,9 +163,11 @@ class LspSharedLocalServerFxTest {
         window.openDocument(two, root, "go", "package main");
 
         headless.closeDocument(one); // the agent's turn ends: its handles are released
-        Thread.sleep(200);
         drainFx();
-        assertFalse(sessions.get(0).isDisposed(), "the window still has a document open on it");
+        // Must not happen: well past the 50 ms grace, the server the window still uses stays up.
+        assertFalse(
+                Await.holdsWithin(() -> sessions.get(0).isDisposed(), Duration.ofMillis(400)),
+                "the window still has a document open on it");
         assertTrue(window.isManaged(two));
 
         window.closeDocument(two);
