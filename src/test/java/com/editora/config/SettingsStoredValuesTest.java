@@ -47,6 +47,21 @@ class SettingsStoredValuesTest {
         assertEquals("trusted", s.getXmlSchemaDownloads());
     }
 
+    /** tsserver's heap: 0 (or less) is Node's default, anything else is kept within 1–64 GB. */
+    @Test
+    void theTypescriptHeapIsNodesDefaultOrWithinItsRange() {
+        Settings s = new Settings();
+        assertEquals(0, s.getTypescriptMaxMemory(), "Node's default unless set");
+        s.setTypescriptMaxMemory(8192);
+        assertEquals(8192, s.getTypescriptMaxMemory());
+        s.setTypescriptMaxMemory(-1);
+        assertEquals(0, s.getTypescriptMaxMemory());
+        s.setTypescriptMaxMemory(300);
+        assertEquals(Settings.TYPESCRIPT_MIN_MEMORY, s.getTypescriptMaxMemory());
+        s.setTypescriptMaxMemory(1 << 20);
+        assertEquals(Settings.TYPESCRIPT_MAX_MEMORY, s.getTypescriptMaxMemory());
+    }
+
     @Test
     void aBlankAuthorFollowsTheOsUser() {
         Settings s = new Settings();

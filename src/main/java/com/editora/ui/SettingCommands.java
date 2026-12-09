@@ -504,6 +504,12 @@ final class SettingCommands {
                 under(js, "settings.lsp.typescriptTypeAcquisition"),
                 Settings::isTypescriptTypeAcquisition,
                 Settings::setTypescriptTypeAcquisition));
+        items.add(number(
+                under(js, "settings.lsp.typescriptMaxMemory"),
+                Settings::getTypescriptMaxMemory,
+                0,
+                Settings.TYPESCRIPT_MAX_MEMORY,
+                Settings::setTypescriptMaxMemory));
         items.add(new Flag(
                 under(js, "settings.lsp.eslintEnabled"), Settings::isEslintEnabled, Settings::setEslintEnabled));
         items.add(choice(

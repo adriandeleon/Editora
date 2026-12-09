@@ -434,8 +434,12 @@ and 8 cores). A server over the limit waits, and the status bar says so
 A server whose files are all closed is stopped at once to make room, instead
 of after its grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
-Other servers (TypeScript, XML, …), and pyright on a smaller project, never
-wait. pyright never waits for another project's indexing, only for a slot.
+A TypeScript server given more memory than Node's default (see
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
+too, weighted by its memory. Other servers (TypeScript on
+its default memory, XML, …), and pyright on a smaller project, never wait.
+pyright and TypeScript never wait for another project's indexing, only for a
+slot.
 
 **Two windows on one project share its language servers.** The second window
 joins the servers the first one runs, so a Java project isn't imported twice and
@@ -463,6 +467,12 @@ jdtls keeps an index for every Java folder you have opened, under
 index that no running server is using and reports the space it freed; the ones
 in use are kept and counted. jdtls rebuilds a project's index the next time the
 project opens. It works with LSP turned off too.
+
+The indexes of the JDK and of your libraries are kept once for all projects, in
+`jdtls-shared-index` next to `jdtls-workspaces`, so each further project or
+worktree adds only its own sources. The command clears that folder too, but only
+when no Java server is running, in this window or any other Editora; otherwise
+it keeps it and counts it with the ones in use.
 
 A Java file without a `.java` name (an extension-less `java --source 25`
 shebang script, or a file set to Java in the status bar) is shown to jdtls as a

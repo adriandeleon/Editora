@@ -55,22 +55,38 @@ class LspSlotsTest {
 
     @Test
     void liveCapFollowsRamInTheDocsTiers() {
-        assertEquals(1, LspSlots.liveCap(8 * GIB));
-        assertEquals(2, LspSlots.liveCap(16 * GIB));
-        assertEquals(4, LspSlots.liveCap(32 * GIB));
-        assertEquals(6, LspSlots.liveCap(64 * GIB));
-        assertEquals(6, LspSlots.liveCap(125 * GIB), "capped at 6 however much RAM");
-        assertEquals(1, LspSlots.liveCap(4 * GIB), "never below 1");
+        assertEquals(1, LspSlots.liveCap(8 * GIB, 8));
+        assertEquals(2, LspSlots.liveCap(16 * GIB, 8));
+        assertEquals(5, LspSlots.liveCap(32 * GIB, 8), "G1's lower indexing peak fits a fifth server");
+        assertEquals(5, LspSlots.liveCap(32 * GIB, 4), "one index at a time also fits five");
+        assertEquals(6, LspSlots.liveCap(64 * GIB, 16));
+        assertEquals(6, LspSlots.liveCap(125 * GIB, 24), "capped at 6 however much RAM");
+        assertEquals(1, LspSlots.liveCap(4 * GIB, 4), "never below 1");
+    }
+
+    /**
+     * The cap is the worst case in a quarter of RAM: 32 GB has 8 GiB for two indexing (2 × 1.6 GB), three running
+     * (3 × 1.3 GB) and a Gradle daemon (0.7 GB) = 7.8 GB, and a sixth server would need 9.1 GB.
+     */
+    @Test
+    void liveCapIsTheWorstCaseThatFitsAQuarterOfRam() {
+        long quarter32 = 32 * 1024 / 4;
+        assertTrue(3 * LspSlots.RUNNING_MIB + 2 * LspSlots.INDEXING_MIB + LspSlots.GRADLE_MIB <= quarter32);
+        assertTrue(4 * LspSlots.RUNNING_MIB + 2 * LspSlots.INDEXING_MIB + LspSlots.GRADLE_MIB > quarter32);
+        assertEquals(3, LspSlots.liveCap(20 * GIB, 8));
+        assertEquals(4, LspSlots.liveCap(28 * GIB, 8));
+        assertEquals(1, LspSlots.liveCap(12 * GIB, 8), "1.3 + 1.6 + 0.7 GB does not fit in 3 GB");
+        assertEquals(3, LspSlots.liveCap(24 * GIB, 8));
     }
 
     @Test
     void reportedRamBelowTheSoldSizeKeepsItsTier() {
         // what a 16 GB laptop with an integrated GPU reports; floor(0.25 × 15.3 / 2) would give it one slot
-        assertEquals(2, LspSlots.liveCap((long) (15.3 * GIB)));
-        assertEquals(1, LspSlots.liveCap((long) (7.6 * GIB)));
-        assertEquals(4, LspSlots.liveCap((long) (31.2 * GIB)));
-        assertEquals(6, LspSlots.liveCap((long) (62.7 * GIB)));
-        assertEquals(2, LspSlots.liveCap(0), "unknown RAM reads as 16 GB");
+        assertEquals(2, LspSlots.liveCap((long) (15.3 * GIB), 8));
+        assertEquals(1, LspSlots.liveCap((long) (7.6 * GIB), 8));
+        assertEquals(5, LspSlots.liveCap((long) (31.2 * GIB), 8));
+        assertEquals(6, LspSlots.liveCap((long) (62.7 * GIB), 16));
+        assertEquals(2, LspSlots.liveCap(0, 8), "unknown RAM reads as 16 GB");
     }
 
     @Test
@@ -85,7 +101,7 @@ class LspSlotsTest {
     }
 
     @Test
-    void onlyJdtlsKotlinAndMetalsAreHeavyAndPyrightOnALargeProject() {
+    void onlyJdtlsKotlinAndMetalsAreHeavyAndPyrightOnALargeProjectAndARaisedTsserver() {
         assertTrue(LspSlots.heavy("java"));
         assertTrue(LspSlots.heavy("kotlin"));
         assertTrue(LspSlots.heavy("scala"));
@@ -95,13 +111,68 @@ class LspSlotsTest {
         assertTrue(LspSlots.heavyWhenLarge("python"), "pyright counts on a large project");
         assertTrue(LspSlots.mayBeHeavy("python"));
         assertTrue(LspSlots.mayBeHeavy("java"));
-        for (String light : List.of("typescript", "xml", "go")) {
+        for (String light : List.of("xml", "go", "html")) {
             assertFalse(LspSlots.mayBeHeavy(light), light + " stays outside the cap");
         }
+        assertTrue(LspSlots.heavyWhenRaised("typescript"), "tsserver counts once its heap is raised");
+        assertTrue(LspSlots.mayBeHeavy("typescript"));
+        assertFalse(LspSlots.heavyWhenRaised("python"));
         assertFalse(LspSlots.heavyWhenLarge("java"));
         assertEquals("Java", LspSlots.languageName("java"));
         assertEquals("Python", LspSlots.languageName("python"));
-        assertEquals("typescript", LspSlots.languageName("typescript"));
+        assertEquals("TypeScript", LspSlots.languageName("typescript"));
+        assertEquals("go", LspSlots.languageName("go"));
+    }
+
+    /**
+     * A raised tsserver takes its heap's share of the live budget (a quarter of RAM), rounded up, at most the whole
+     * cap: VS Code's repository settles at 7.7 GB of an 8 GB heap (docs/ade-lsp-memory-2026-12.md).
+     */
+    @Test
+    void aRaisedTsserverWeighsItsHeapInTheLiveBudget() {
+        int cap64 = LspSlots.liveCap(64 * GIB, 16), cap32 = LspSlots.liveCap(32 * GIB, 8);
+        int cap16 = LspSlots.liveCap(16 * GIB, 8), cap8 = LspSlots.liveCap(8 * GIB, 8);
+        assertEquals(3, LspSlots.weightOf(8192, cap64, LspSlots.budgetMib(64 * GIB)), "8 of 16 GiB, 6 slots");
+        assertEquals(
+                5, LspSlots.weightOf(8192, cap32, LspSlots.budgetMib(32 * GIB)), "8 GiB is the whole 32 GB budget");
+        assertEquals(4, LspSlots.weightOf(6144, cap32, LspSlots.budgetMib(32 * GIB)), "3.75 slots, rounded up");
+        assertEquals(
+                2, LspSlots.weightOf(8192, cap16, LspSlots.budgetMib(16 * GIB)), "more than the budget: all of it");
+        assertEquals(1, LspSlots.weightOf(8192, cap8, LspSlots.budgetMib(8 * GIB)), "one slot is the whole cap");
+        assertEquals(2, LspSlots.weightOf(5120, cap64, LspSlots.budgetMib(64 * GIB)));
+        assertEquals(1, LspSlots.weightOf(0, cap64, LspSlots.budgetMib(64 * GIB)));
+        assertEquals(3, LspSlots.forMachine(64 * GIB, 16, () -> 0, (t, d) -> {}).weightFor(8192));
+        assertEquals(1, LspSlots.unlimited().weightFor(65536), "slots that never wait weigh nothing");
+    }
+
+    @Test
+    void aWeightedServerTakesItsSlotsAndWaitsForAllOfThem() {
+        LspSlots s = new LspSlots(5, 2, 5 * 1638, () -> time.now, time::schedule); // 32 GB's cap and budget
+        int weight = s.weightFor(8192);
+        assertEquals(5, weight);
+        List<String> resumed = new ArrayList<>();
+        assertEquals(LspSlots.Wait.NONE, s.admit("j", "java", false, () -> {}));
+        assertEquals(
+                LspSlots.Wait.SLOT,
+                s.admit("ts", "typescript", false, weight, () -> resumed.add("ts")),
+                "a jdtls holds one of the five slots the tsserver needs");
+        assertEquals(
+                LspSlots.Wait.SLOT,
+                s.admit("k", "java", false, () -> resumed.add("k")),
+                "a later jdtls does not pass the tsserver waiting for room");
+        s.released("j");
+        assertEquals(List.of("ts"), resumed, "all five free: the tsserver starts");
+        assertEquals(5, s.live(), "it holds every slot");
+        s.released("ts");
+        assertEquals(List.of("ts", "k"), resumed);
+        assertEquals(1, s.live());
+
+        LspSlots t = new LspSlots(5, 2, 5 * 1638, () -> time.now, time::schedule);
+        assertEquals(LspSlots.Wait.NONE, t.admit("ts", "typescript", false, t.weightFor(6144), () -> {}));
+        assertEquals(4, t.live());
+        assertEquals(LspSlots.Wait.NONE, t.admit("j", "java", true, () -> {}), "one slot left: a jdtls fits");
+        assertEquals(LspSlots.Wait.SLOT, t.admit("k", "java", false, () -> {}));
+        assertEquals(LspSlots.Wait.SLOT, t.waiting("k"));
     }
 
     @Test

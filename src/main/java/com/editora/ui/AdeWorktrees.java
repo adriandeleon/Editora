@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import com.editora.git.GitService;
@@ -21,14 +22,22 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeWorktrees {
 
-    /** Runs git in a folder on the calling thread; {@code slow} for a command that writes a working tree. */
+    /**
+     * Runs git in a folder on the calling thread; {@code slow} for a command that writes a working tree, {@code env}
+     * added to its environment (a snapshot's own index).
+     */
     @FunctionalInterface
     interface Git {
-        ProcessRunner.Result run(Path dir, boolean slow, String... args);
+        ProcessRunner.Result run(Path dir, boolean slow, Map<String, String> env, String... args);
+
+        /** {@link #run(Path, boolean, Map, String...)} with no environment of its own. */
+        default ProcessRunner.Result run(Path dir, boolean slow, String... args) {
+            return run(dir, slow, Map.of(), args);
+        }
     }
 
     /** The system's git, as a hardened background command ({@link GitService#runBackground}). */
-    static final Git SYSTEM = GitService::runBackground;
+    static final Git SYSTEM = (dir, slow, env, args) -> GitService.runBackground(dir, slow, env, args);
 
     /** Why no worktree was made. */
     enum Problem {
@@ -61,15 +70,22 @@ final class AdeWorktrees {
 
     /**
      * What a worktree holds that removing it would put at stake: {@code uncommitted} changed or new files, and
-     * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code gone}: the folder
-     * is no longer there. {@code known} false when git could not be asked: then it is treated as not clean.
+     * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code loose}: commits
+     * its HEAD has that no branch and no remote has (the agent detached HEAD and committed); {@code offBranch}: its HEAD
+     * is not the session's branch (round-2 review W1). {@code gone}: the folder is no longer there. {@code known} false
+     * when git could not be asked: then it is treated as not clean.
      */
-    record State(boolean known, boolean gone, int uncommitted, int unpushed) {
+    record State(boolean known, boolean gone, int uncommitted, int unpushed, int loose, boolean offBranch) {
         static final State UNKNOWN = new State(false, false, 0, 0);
 
-        /** Whether removing it loses nothing: no uncommitted file, no commit only it has. */
+        /** A worktree on its own branch with no loose commit. */
+        State(boolean known, boolean gone, int uncommitted, int unpushed) {
+            this(known, gone, uncommitted, unpushed, 0, false);
+        }
+
+        /** Whether removing it loses nothing: no uncommitted file, no commit only it has, HEAD on its branch. */
         boolean clean() {
-            return known && uncommitted == 0 && unpushed == 0;
+            return known && uncommitted == 0 && unpushed == 0 && loose == 0 && !offBranch;
         }
     }
 
@@ -155,11 +171,31 @@ final class AdeWorktrees {
             if (why.toLowerCase(Locale.ROOT).contains("already exists")) {
                 return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", place.branch()));
             }
+            dropHalfMade(git, repo, place.branch(), from);
             return Outcome.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why.isEmpty() ? "git" : why));
         }
         Path made = place.folder().toAbsolutePath().normalize();
         Path chat = relative.toString().isEmpty() ? made : made.resolve(relative);
         return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
+    }
+
+    /**
+     * Deletes {@code branch} after a {@code worktree add -b} that failed: git makes the branch before it checks the
+     * files out, so a checkout that failed (disk full, a path too long) leaves it, and a retry under the same name is
+     * refused (ADE review round 2, W6). Only while the branch is still at {@code from} and no worktree has it out —
+     * that is, the one this create made; a branch someone made meanwhile elsewhere stays. Blocking.
+     */
+    private static void dropHalfMade(Git git, Path repo, String branch, String from) {
+        ProcessRunner.Result at = git.run(repo, false, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch);
+        ProcessRunner.Result base = git.run(repo, false, "rev-parse", "--verify", "--quiet", from + "^{commit}");
+        if (!at.ok() || !base.ok() || !at.out().strip().equals(base.out().strip())) {
+            return;
+        }
+        ProcessRunner.Result trees = git.run(repo, false, "worktree", "list", "--porcelain");
+        if (!trees.ok() || trees.out().lines().anyMatch(l -> l.strip().equals("branch refs/heads/" + branch))) {
+            return;
+        }
+        git.run(repo, false, "branch", "-D", branch);
     }
 
     /** What removing the worktree at {@code folder} (on {@code branch}, cut from {@code base}) would lose. Blocking. */
@@ -182,8 +218,23 @@ final class AdeWorktrees {
         if (!count.ok()) {
             return State.UNKNOWN;
         }
+        // What HEAD holds that no branch does: the agent may have detached HEAD (or moved to another branch) and
+        // committed there; removing the worktree drops its HEAD and reflog, the only refs to those commits (W1).
+        ProcessRunner.Result looseCount =
+                git.run(folder, false, "rev-list", "--count", "HEAD", "--not", "--branches", "--remotes");
+        ProcessRunner.Result head = git.run(folder, false, "symbolic-ref", "-q", "HEAD");
+        if (!looseCount.ok()) {
+            return State.UNKNOWN;
+        }
+        boolean offBranch = !head.ok() || !head.out().strip().equals("refs/heads/" + branch);
         try {
-            return new State(true, false, changed, Integer.parseInt(count.out().strip()));
+            return new State(
+                    true,
+                    false,
+                    changed,
+                    Integer.parseInt(count.out().strip()),
+                    Integer.parseInt(looseCount.out().strip()),
+                    offBranch);
         } catch (NumberFormatException e) {
             return State.UNKNOWN;
         }
@@ -195,7 +246,8 @@ final class AdeWorktrees {
     /**
      * Removes the worktree whose folder (or a folder in it) is {@code folder}: {@code git worktree remove}, with
      * {@code --force} when {@code force} (its uncommitted files go). Its branch goes too when no commit is only on it
-     * ({@code state.unpushed} 0): nothing is lost then. A branch with commits of its own is kept. Blocking.
+     * ({@code state.unpushed} 0) and the worktree's HEAD was on it: nothing is lost then. A branch with commits of its
+     * own, or of a worktree whose HEAD had moved off it, is kept. Blocking.
      */
     static Removed remove(Git git, Path folder, String branch, boolean force, State state) {
         Path top = folder;
@@ -223,7 +275,8 @@ final class AdeWorktrees {
             return new Removed(false, false, removed.message().strip());
         }
         boolean deleted = false;
-        if (state.known() && state.unpushed() == 0 && AgentWorktrees.isAgentBranch(branch)) {
+        // A HEAD off the branch keeps the branch: a snapshot made from that HEAD is restored beside it (W1).
+        if (state.known() && state.unpushed() == 0 && !state.offBranch() && AgentWorktrees.isAgentBranch(branch)) {
             deleted = git.run(from, false, GitService.guarded(List.of("branch", "-D"), branch))
                     .ok();
         }

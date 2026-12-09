@@ -212,6 +212,7 @@ final class ServerInitOptions {
             LanguageServerSession session,
             @Nullable Path tsserverPath,
             boolean typeAcquisition,
+            int typeScriptMaxMemory,
             boolean loose,
             List<String> startBundles,
             @Nullable Path astroTsdk,
@@ -221,9 +222,9 @@ final class ServerInitOptions {
             @Nullable String javaPreferredHome,
             boolean downloadSources) {
         return TypeScriptServer.SERVER_ID.equals(serverId) && !remote
-                ? TypeScriptServer.initializationOptions(tsserverPath, typeAcquisition, loose)
+                ? TypeScriptServer.initializationOptions(tsserverPath, typeAcquisition, loose, typeScriptMaxMemory)
                 : TypeScriptServer.SERVER_ID.equals(serverId)
-                        ? TypeScriptServer.initializationOptions(null, typeAcquisition, false)
+                        ? TypeScriptServer.initializationOptions(null, typeAcquisition, false, typeScriptMaxMemory)
                         : withXmlSettings(
                                 serverId,
                                 withProjectSettings(

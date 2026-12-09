@@ -43,7 +43,10 @@ class SessionCatalogTest {
                 2_000L,
                 "Fixed it; tests pass.",
                 42,
-                "github");
+                "github",
+                java.util.Map.of("src/A.java", "f00d", "B.md", "beef"),
+                "refs/editora/snapshots/" + id,
+                true);
     }
 
     /**
@@ -229,6 +232,33 @@ class SessionCatalogTest {
         assertEquals("ok", list.getFirst().id());
         assertEquals("claude", list.getFirst().agentId());
         assertEquals(SessionRecord.Status.IDLE, list.getFirst().status());
+    }
+
+    @Test
+    void reviewedFilesAndTheSnapshotAreOptionalAndOddValuesAreSkipped() throws IOException {
+        Path dir = Files.createDirectories(config.resolve("sessions"));
+        Files.writeString(dir.resolve("index.json"), """
+                { "schemaVersion": 1, "sessions": [
+                  { "id": "old", "agentId": "claude" },
+                  { "id": "odd", "agentId": "claude", "reviewedFiles": { "a.txt": "f1", "b.txt": 3, "": "x" },
+                    "worktreeSnapshot": "  " },
+                  { "id": "list", "agentId": "claude", "reviewedFiles": ["a.txt"] }
+                ] }
+                """);
+
+        SessionCatalog catalog = new SessionCatalog(config);
+
+        SessionRecord old = catalog.find("old").orElseThrow();
+        assertEquals(java.util.Map.of(), old.reviewedFiles(), "an index from before has none");
+        assertEquals(null, old.worktreeSnapshot());
+        SessionRecord odd = catalog.find("odd").orElseThrow();
+        assertEquals(java.util.Map.of("a.txt", "f1"), odd.reviewedFiles(), "only text values with a path");
+        assertEquals(null, odd.worktreeSnapshot(), "a blank snapshot is none");
+        assertEquals(java.util.Map.of(), catalog.find("list").orElseThrow().reviewedFiles());
+        catalog.update("old", r -> r.withReviewedFiles(java.util.Map.of("z.txt", "f9")));
+        String written = Files.readString(dir.resolve("index.json"));
+        assertTrue(written.contains("\"z.txt\""), written);
+        assertTrue(!written.contains("\"worktreeSnapshot\""), "absent fields are left out: " + written);
     }
 
     @Test
