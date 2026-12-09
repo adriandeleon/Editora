@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -853,8 +854,23 @@ class AdeSessionsFxTest {
         String id = FxTestSupport.callOnFx(sessions::shownId);
         assertNotNull(id, "a chat with no first prompt is made and shown");
 
-        Dialogs.answerWith(asked -> null); // the trust question, answered Cancel: nothing is sent
+        // While the question is open the chat waits on you; it sat under Done (M6 check S9).
+        List<SessionRecord.Status> whileAsked = new ArrayList<>();
+        Dialogs.answerWith(asked -> {
+            sessions.list().shownChats().stream()
+                    .filter(r -> r.id().equals(id))
+                    .forEach(r -> whileAsked.add(sessions.list().shownStatus(r)));
+            return null; // the trust question, answered Cancel: nothing is sent
+        });
         FxTestSupport.runOnFx(() -> sessions.send("first #echo"));
+        assertEquals(List.of(SessionRecord.Status.NEEDS_YOU), whileAsked);
+        FxTestSupport.runOnFx(() -> {
+            SessionRecord now = sessions.list().shownChats().stream()
+                    .filter(r -> r.id().equals(id))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(now.status(), sessions.list().shownStatus(now), "answered: the chat shows what it is");
+        });
         FxTestSupport.runOnFx(() -> {
             assertEquals("first #echo", sessions.composer().text(), "the prompt is kept to send again");
             assertFalse(fx.shared.getTrustStore().isTrusted(other));

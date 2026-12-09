@@ -107,10 +107,13 @@ the server is not restarted into the same wall: the status bar says "TypeScript
 ran out of memory on *project* (4 GB heap)", the project's tabs lose their
 diagnostics, and Editora offers to double the memory and restart the server, up
 to half your computer's memory. **Settings → LSP → TypeScript → Maximum memory
-(MB)** sets it yourself, for every project (0 keeps Node's default). A server
-with more than the default memory counts as one of the
+(MB)** sets it yourself, for every project (0 keeps Node's default). On a large
+project (2,000 TypeScript and JavaScript files or more, not counting
+`node_modules`, `dist` and `out`) a server with more than the default memory
+counts as one of the
 [big servers that take turns](/docs/lsp#workspace-roots-and-lifetime), in
-proportion to its size: at 8 GB it may wait for a Java server to stop first.
+proportion to its size: at 8 GB it may wait for a Java server to stop first. A
+smaller project never fills that memory, so its server starts at once.
 
 **Workspace roots.** Without a project open, a file's server root is the
 nearest folder with a `tsconfig.json` or `jsconfig.json`, then one with a

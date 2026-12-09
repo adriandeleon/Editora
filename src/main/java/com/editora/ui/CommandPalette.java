@@ -114,6 +114,9 @@ public class CommandPalette {
     /** One-line description of the highlighted command, shown above the navigation hint. */
     private Label desc;
 
+    /** Whether only the commands that have a key are listed ({@link #showKeys}). */
+    private boolean keysOnly;
+
     /** Whether {@link #build} has run. */
     private boolean built;
 
@@ -339,7 +342,12 @@ public class CommandPalette {
         // One snapshot of the live feature/context state for this whole pass — see enabledPolicy.
         enabledSnapshot = enabledPolicy.get();
         String q = query == null ? "" : query.trim();
-        List<Command> commands = List.copyOf(registry.all());
+        List<Command> commands = keysOnly
+                ? registry.all().stream()
+                        .filter(c -> commandToKey.containsKey(c.id()))
+                        .sorted(java.util.Comparator.comparing(Command::title, String.CASE_INSENSITIVE_ORDER))
+                        .toList()
+                : List.copyOf(registry.all());
         if (q.isEmpty()) {
             // Nothing to match: the registry's own order, as it is.
             search.cancel();
@@ -510,6 +518,25 @@ public class CommandPalette {
     }
 
     public void show() {
+        keysOnly = false;
+        open();
+    }
+
+    /**
+     * Shows the palette listing only the commands that have a key, by title, each with its key: the window's list of
+     * every key (the ADE's Keyboard Shortcuts, UX item 16). Typing filters it as usual.
+     */
+    public void showKeys() {
+        keysOnly = true;
+        open();
+    }
+
+    /** Whether the palette lists only the commands that have a key. */
+    public boolean showsKeysOnly() {
+        return keysOnly && isShown();
+    }
+
+    private void open() {
         if (overlayHost == null) {
             return; // setOverlayHost() not called yet
         }

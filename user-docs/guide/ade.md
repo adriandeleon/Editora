@@ -137,8 +137,21 @@ decline. A chat with no title takes one from its first prompt.
 
 ### The sidebar
 
-Each project has a heading; the project used last comes first. In a project,
-pinned chats come first, then the newest. Each row shows the chat's title and
+The sort button at the top of the list (its tooltip says how the list is
+grouped) switches the grouping, as does **Session: Group by Status or
+Project**. Editora remembers the choice. Start typing in the list to filter
+it.
+
+- **By project** (the default): each project has a heading; the project used
+  last comes first.
+- **By status**: **Needs you** (waiting on your answer, on a folder you have
+  not trusted yet, or failed),
+  **Working**, **Ready to merge** and **Done**, in that order. A chat is ready
+  to merge when its turn is done and its worktree branch has commits its base
+  branch does not have; Editora checks that in the background when a turn ends,
+  and again when you come back to the window.
+
+In a group, pinned chats come first, then the newest. Each row shows the chat's title and
 its state, and a second line with **Pinned**, the branch, how long ago it was
 used and the agent. A bold title means something happened you have not seen.
 
@@ -153,6 +166,22 @@ used and the agent. A bold title means something happened you have not seen.
 Each state has its own shape, so you never need the colour to tell them apart.
 When a chat starts waiting on you, the status bar says *“title” is waiting on
 you*.
+
+**Session: Go to Next Waiting on You** (`Ctrl+Alt+W`) shows the next chat
+that waits on your answer, after the one selected. When you answer a chat's
+request and it asks nothing more, the next chat waiting on you comes forward by
+itself; turn that off in **Settings → AI Agent → ADE sessions**. `Ctrl+1` to
+`Ctrl+9` show the first to ninth chat in the list as it is shown.
+
+### Notifications
+
+The ADE posts a desktop notification when a chat it runs waits on you,
+finishes its turn, or fails. In **Settings → AI Agent → ADE sessions** each of
+the three has its own choice: **Never**, **When I am not looking at it** (the
+default: the ADE window is not in front, or shows another chat; a chat on
+either side of the split view counts as shown) or **Always**.
+A chat an IDE window runs notifies from that window, as the AI Agent panel
+always has.
 
 **Filter sessions** at the top matches titles, folders and branches. Typing a
 letter in the list goes to the filter. **Show archived** switches the list to
@@ -380,8 +409,9 @@ For a command, a remembered answer covers the program and its subcommand
 covers. Reject, or Esc on the card, denies this once. The card's rules are the
 same as in the IDE: see the [AI Agent](/docs/ai#ai-agent) page.
 
-**Agent: Allow**, **Agent: Allow for This Session** and **Agent: Reject**, from
-the command palette, answer the open chat's oldest waiting request. A request
+**Agent: Allow** (`Ctrl+Alt+Y`), **Agent: Allow for This Session**
+(`Ctrl+Alt+Shift+Y`) and **Agent: Reject** (`Ctrl+Alt+X`) answer the open
+chat's oldest waiting request, in the ADE and in an IDE window alike. A request
 answered in one window shows as answered in the other.
 
 To take an "Always" answer back, open **Settings → AI Agent → Always-allowed
@@ -536,15 +566,28 @@ Sublime Text keymaps match CUA except where noted.
 | Previous / next chat | `agent.previousChat`, `agent.nextChat` | `Ctrl+Shift+[` / `]` | `⇧⌘[` / `]` | `C-S-[` / `]` |
 | Next / previous region | `window.other`, `window.otherReverse` | `Alt+PgDn` / `Alt+PgUp` | `⌥PgDn` / `⌥PgUp` | `C-x o` / `C-x O` |
 | Command palette | `palette.show` | `Ctrl+Shift+P` | `⇧⌘P` | `M-x` |
+| Every key, in a list | `help.keyboardShortcuts` | `Ctrl+/` | `⌘/` | `M-;` |
+| Next chat waiting on you | `ade.nextWaiting` | `Ctrl+Alt+W` | `⌥⌘W` | `C-M-w` |
+| First to ninth chat in the list | `ade.goToSession1` … `9` | `Ctrl+1` … `9` | `⌘1` … `9` | `C-1` … `9` |
+| Diff, Plan, Tasks, Terminal, Files, Run / Test, Problems, PR pane | `tool.adeDiff` … `tool.adePr` | `Ctrl+Alt+1` … `8` | `⌥⌘1` … `8` | `C-M-1` … `8` |
+| Allow once | `agent.permission.allow` | `Ctrl+Alt+Y` | `⌥⌘Y` | `C-M-y` |
+| Allow for this session | `agent.permission.allowAlways` | `Ctrl+Alt+Shift+Y` | `⌥⇧⌘Y` | `C-M-S-y` |
+| Reject | `agent.permission.reject` | `Ctrl+Alt+X` | `⌥⌘X` | `C-M-x` |
+| Mark read or unread | `ade.toggleUnread` | `Ctrl+Alt+U` | `⌥⌘U` | `C-M-u` |
+| Pin or unpin | `ade.togglePin` | `Ctrl+Alt+Shift+P` | `⌥⇧⌘P` | `C-M-S-p` |
+| Archive | `ade.archiveSession` | `Ctrl+Alt+Shift+A` | `⌥⇧⌘A` | `C-M-S-a` |
+| Open or close the split view | `ade.toggleSplit` | `Ctrl+Alt+\` | `⌥⌘\` | `C-M-\` |
 
 In the Sublime Text keymap on Linux and Windows, previous and next chat are
 `Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is
-`Ctrl+Shift+A`, and VS Code's also opens on F1.
+`Ctrl+Shift+A`, and VS Code's also opens on F1. In the IntelliJ IDEA keymap on
+a Mac, `⌘1` … `⌘9` stay its tool windows, so the chats are `⌃1` … `⌃9`.
 
-The ADE's own commands — the **Session** commands (**Session: Toggle Split
-View** too), the side panes, **Agent: Allow** and the other answers, **Agent:
-Stop** — have no default chord yet:
-reach them from the menus, the stripe, the row menus and the command palette.
+In the ADE, the key that toggles a comment in the editor (`Ctrl+/`, or `M-;`
+in Emacs) lists every key of the window instead: the command palette, showing
+only the commands that have a key. These keys do nothing in an IDE window,
+where the command is not there: the key goes on to what has the focus.
+**Agent: Stop** has no chord of its own; Esc in the composer stops the turn.
 
 Keys inside a focused list or field:
 
@@ -584,9 +627,9 @@ The ADE is alpha. These are coming:
   kept between sessions;
 - choosing between the project folder and a new worktree in the composer
   itself, and a branch list for the base;
-- default chords for the ADE's own commands;
 - a keymap choice on the first start when the ADE is the only window;
-- going to the next chat that waits on you, and desktop notifications.
+- keeping the computer awake while a chat works (Editora asks nothing of the
+  OS yet, so a long turn can be cut short by sleep).
 
 ## Troubleshooting
 
