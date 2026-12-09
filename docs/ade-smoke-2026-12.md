@@ -50,7 +50,9 @@ Each fix has a test that fails before it and passes after it.
 **(A) Windows 200 %: a squeezed transcript.** `AdeController` set the divider positions once, as fractions of the
 split's width at `show()`. On Windows at 200 % the split is laid out narrower than the window at that moment. Then
 the window grows, and the sidebar keeps 45 % of it. The dividers are now set from the saved pixel widths whenever
-the split's width changes, until the user drags a divider. Test:
+the split's width changes, until the user drags a divider, after the skin's own resize pass (set before it, from a
+width listener, the side columns kept their narrow widths once the split had been laid out narrow; the test widened
+the window before that layout, so it passed most of the time). Test:
 `AdeWindowFxTest.theSideColumnsKeepTheirWidthsWhenTheSplitIsFirstLaidOutNarrower`.
 
 | Before | After |

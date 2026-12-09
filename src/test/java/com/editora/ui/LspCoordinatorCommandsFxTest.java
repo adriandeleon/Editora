@@ -1169,6 +1169,51 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(trouble.crashed(), "a server that will not start: Install… and Restart Server");
     }
 
+    /**
+     * A server that ran out of memory is said as that, stays stopped (opening its files again does not restart it into
+     * the same heap), and the user is offered a larger heap once: accepted, the setting is raised, saved and applied in
+     * every window, which restarts the TypeScript servers with it (docs/ade-lsp-memory-2026-12.md).
+     */
+    @Test
+    void aServerOutOfMemoryIsNotRestartedAndIsOfferedALargerHeapOnce() throws Exception {
+        fx.open("A.java", SOURCE);
+        List<String> asked = new ArrayList<>();
+        fx.coordinator.memoryOffer.asker = (question, raise) -> {
+            asked.add(question);
+            return java.util.concurrent.CompletableFuture.completedFuture(true);
+        };
+        int next = com.editora.lsp.TypeScriptServer.raisedMemory(0);
+
+        fx.run(() -> fx.coordinator.onOutOfMemory("java", root));
+        FxTestSupport.runOnFx(() -> {}); // the raise, posted once the answer came
+
+        String said = fx.host.lastError();
+        assertNotNull(said);
+        String folder = root.getFileName().toString();
+        String label = FxTestSupport.callOnFx(() -> fx.coordinator.serverLabel("java"));
+        assertEquals(
+                next > 0
+                        ? tr("status.lsp.tsOutOfMemory", label, folder, 4.0)
+                        : tr("status.lsp.tsOutOfMemoryAtMost", label, folder, 4.0),
+                said);
+        assertFalse(FxTestSupport.callOnFx(() -> fx.coordinator.startAllowed("java", root)), "not restarted");
+        var trouble = FxTestSupport.callOnFx(() -> fx.coordinator.serverTrouble("java"));
+        assertNotNull(trouble);
+        assertEquals(said, trouble.detail(), "Doctor and Settings say why it is not running");
+        if (next == 0) {
+            assertEquals(List.of(), asked, "nothing to offer on a machine with too little memory");
+            return;
+        }
+        assertEquals(1, asked.size());
+        assertEquals(next, fx.host.settings.getTypescriptMaxMemory(), "raised to twice Node's default");
+        assertEquals(1, fx.ops.settingsApplied, "applied in every window: the TypeScript servers restart with it");
+        assertTrue(fx.host.saveRequests > 0, "saved");
+
+        fx.run(() -> fx.coordinator.onOutOfMemory("java", root));
+        FxTestSupport.runOnFx(() -> {});
+        assertEquals(1, asked.size(), "offered once per root and window");
+    }
+
     @Test
     void startupEndsWithAReadyLineOnceTheServerHasSettled() throws Exception {
         FxTestSupport.runOnFx(() -> {

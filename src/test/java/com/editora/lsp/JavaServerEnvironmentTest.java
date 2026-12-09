@@ -272,4 +272,40 @@ class JavaServerEnvironmentTest {
             com.editora.process.ProcessRunner.useAugmentedPathForTest(null);
         }
     }
+
+    @Test
+    void theSharedIndexFolderGoesOnTheLauncherAndOnADirectJavaCommand() throws Exception {
+        String jdtls = launcher().toString();
+        Path shared = dir.resolve("config/jdtls-shared-index");
+        var env = new HashMap<String, String>();
+
+        assertEquals(
+                List.of(jdtls, "--jvm-arg=-Djdt.core.sharedIndexLocation=" + shared, "-data", "/ws"),
+                JavaServerEnvironment.withSharedIndex(
+                        List.of(jdtls, "-data", "/ws"), shared, env, JavaServerEnvironment::isJdtlsLauncher));
+        assertEquals(
+                List.of("/opt/jdk/bin/java", "-Djdt.core.sharedIndexLocation=" + shared, "-jar", "launcher.jar"),
+                JavaServerEnvironment.withSharedIndex(
+                        List.of("/opt/jdk/bin/java", "-jar", "launcher.jar"), shared, env, exe -> false));
+        assertTrue(env.isEmpty(), "never through the environment: every JVM jdtls starts would inherit it");
+    }
+
+    @Test
+    void theSharedIndexIsLeftOutWhenChosenAlreadyOrWhenTheCommandCannotTakeIt() throws Exception {
+        String jdtls = launcher().toString();
+        Path shared = dir.resolve("config/jdtls-shared-index");
+        var none = new HashMap<String, String>();
+        List<String> own = List.of(jdtls, "--jvm-arg=-Djdt.core.sharedIndexLocation=/mine", "-data", "/ws");
+        assertEquals(own, JavaServerEnvironment.withSharedIndex(own, shared, none, exe -> true), "the user's wins");
+
+        var inherited = new HashMap<String, String>();
+        inherited.put("JDK_JAVA_OPTIONS", "-Djdt.core.sharedIndexLocation=/theirs");
+        List<String> plain = List.of(jdtls, "-data", "/ws");
+        assertEquals(plain, JavaServerEnvironment.withSharedIndex(plain, shared, inherited, exe -> true));
+
+        List<String> wrapper = List.of("/home/me/bin/start-jdtls.sh");
+        assertEquals(wrapper, JavaServerEnvironment.withSharedIndex(wrapper, shared, none, exe -> true));
+        assertEquals(plain, JavaServerEnvironment.withSharedIndex(plain, null, none, exe -> true), "no config folder");
+        assertEquals(List.of(), JavaServerEnvironment.withSharedIndex(List.of(), shared, none, exe -> true));
+    }
 }

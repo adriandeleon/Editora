@@ -24,12 +24,14 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
 - **An index cannot be shared between worktrees.** A copy of a warmed workspace given to another worktree
   re-indexed from scratch, in the same time as a cold start. jdtls's **shared library index**
   (`-Djdt.core.sharedIndexLocation`) cuts disk per worktree from **153 MB to 18 MB**, but saves only about 10% of
-  the indexing time. The Maven local repository (`~/.m2`) is already shared and adds nothing per worktree.
+  the indexing time. Two and three jdtls filling it at once did so safely, and Editora now turns it on
+  ([measured 2026-12-09](#shared-library-index-under-concurrency-measured-2026-12-09)). The Maven local repository (`~/.m2`) is already shared and adds nothing per worktree.
 - **TypeScript stays light up to a large monorepo, and past that it fails.** typescript-language-server used ~565 MB
   on the samples, 1.1 GB on a medium Astro site and **1.15 GB on Playwright** (1,422 files, 20 packages). Diagnostics
   came in 2–4 s, even five at once. On **VS Code** (12,622 files in one program) the semantic tsserver reaches Node's
   4 GB default heap in 20–60 s and aborts, with no diagnostics at all. Five at once peaked at **22.9 GB** on all 12
-  cores, for nothing. With an 8 GB heap it works, but settles at 7.7 GB.
+  cores, for nothing. With an 8 GB heap it works, but settles at 7.7 GB. Since 2026-12-09 Editora says so instead of
+  restarting it, and offers a larger heap in one click ([Implemented](#implemented)).
 - **pyright is small until something searches the whole project.** With a file open, or after a completion, it
   holds **0.4–0.5 GB** even on Home Assistant (21,000 files). The first workspace-wide request (Go to Symbol in
   Workspace, Find References, an agent's symbol search, Problems → Whole project) makes it parse every file and keep
@@ -40,7 +42,8 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four (a large
   pyright takes one of those slots). Details are in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
-  slot that never waits for an index permit. TypeScript stays outside. Allow **1 / 2 / 4 / 6** live heavy servers at
+  slot that never waits for an index permit. TypeScript stays outside on Node's default heap; a tsserver given a larger
+  heap counts by its heap. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
   and above. Keep the 3-minute idle grace, and when the cap is reached, evict the least recently used idle server
   at once. Details are in [Recommendations](#recommendations).
@@ -298,11 +301,47 @@ All of these runs were single servers on the Editora repository.
 - **The shared library index saves disk, not time.** jdtls copies library indexes to
   `-Djdt.core.sharedIndexLocation=<dir>`, the property behind vscode-java's `java.sharedIndexes`, and reuses them
   from there. Disk per worktree fell from 153 MB to 18 MB (−88%), the shared folder held 127 MB, and the second
-  worktree indexed only 7% faster with 11% less CPU. It was measured with one server at a time. Two jdtls
-  writing to the shared folder at once was not tested.
+  worktree indexed only 7% faster with 11% less CPU. These runs had one server at a time. Two and three filling
+  the folder at once are measured in the next section.
 - **The Maven local repository is already shared.** m2e resolves against `~/.m2/repository`, so a worktree adds
   only a 60 KB `org.eclipse.m2e.core` folder. One plugin jar was downloaded once and then reused by every later
   run. `~/.gradle` is shared in the same way.
+
+## Shared library index under concurrency (measured 2026-12-09)
+
+The safety test before turning the shared index on. Fresh worktrees of `feat/ade` were used (5,940 Java files, the
+same harness, `taskset -c 0-11 nice -n 10`, under the shared measurement lock). Every server got
+`-Djdt.core.sharedIndexLocation` and its own fresh `-data`. Two and then three cold jdtls started at the same moment
+on an empty shared folder. `load1` is the machine's load when the phase started. At D's end it rose to 6.2 from
+the phase's own three servers, which is the reading E started under.
+
+| Phase | load1 | First diagnostics | Index ready | CPU-s per server | Peak RSS | Peak cores | `-data` per worktree |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: 2 cold at once, empty shared folder | 1.6 | 11.0–11.8 s | 84–85 s | 180–199 | 4.4 GB both | 7.7 | 153 MB + 127 MB shared |
+| B: warm restart of each, one after another | 3.9 | 3.1 s | 4.1–4.2 s | 8.7 | 0.41 GB each | 2.1 | 26 MB |
+| C: a new worktree on the filled folder | 2.3 | 7.4 s | 65 s | 150 | 1.8 GB (2.3 GB + Gradle) | 4.4 | **18 MB** |
+| D: 3 cold at once, empty shared folder | 2.4 | 16.8–20.8 s | 103–104 s | 207–227 | 6.2 GB all three | 10.6 | 153 MB + 127 MB shared |
+| E: warm restart of each, one after another | 6.2 | 3.1 s | 4.1–5.1 s | 8.3–8.8 | 0.41 GB each | 2.1 | 26 MB |
+| F: a new worktree on the filled folder | 1.9 | 7.4 s | 66 s | 150 | 1.8 GB (2.4 GB + Gradle) | 4.4 | **18 MB** |
+
+- **Filling it concurrently is safe.** All 12 jdtls logs (`<-data>/.metadata/.log`, 601 entries) are INFO only:
+  no warning, no error, no index exception. Every server, cold, warm or new, answered `workspace/symbol` with
+  `java.util.ArrayList` (JDK) and `com.google.gson.JsonParser` (a Maven dependency). The folder two servers filled
+  and the one three servers filled are **byte-identical**: the same 110 index files, the same SHA-256 each, 127 MB.
+  No later run rewrote a file: the snapshots after B, C, E and F match the one before.
+- **Concurrent cold starts cost what they cost without it.** Three at once: index ready in 103–104 s, 6.2 GB
+  peak, 10.6 cores, against 95–208 s, 5.7 GB and 10.0 cores without the shared index (within the ±20% noise).
+  So it is no reason to raise the cold-index cap.
+- **A warm restart is still about 4 s**, on the same `-data`, with the shared folder in use.
+- **A new worktree reuses the folder** at once: 18 MB of `-data`, and its `savedIndexNames.txt` lists only the
+  project's 5 source indexes.
+- **The workspaces that fill it keep their own copies until the next start.** A server that indexes a library
+  before the folder has it writes the index into its own `-data` too (153 MB, as without the property, and
+  `savedIndexNames.txt` lists 104–115 indexes). The next start on that `-data` drops the copies, down to 26 MB.
+  So the saving lands on the second start of a filling worktree and on the first start of every later one.
+- **`savedIndexNames.txt` is still written in every `-data`**, cold or warm, so the cold-index probe
+  (`LspManager.coldStart`, which tests that the file exists) keeps its meaning: a new worktree on a filled folder
+  still indexes its project for ~65 s and is rightly cold; a restart is warm.
 
 ## Where the memory goes
 
@@ -406,9 +445,9 @@ when any imported project uses Gradle.
   the first request that needs it, so a permit would only delay the diagnostics.
 - **typescript-language-server stays outside the heavy cap.** A large monorepo that fits in Node's default heap
   costs 1.15 GB (Playwright) and almost no CPU. A project that does not fit (VS Code) gains nothing from a slot: its
-  tsserver aborts at 4.3 GB whatever the cap, and Editora restarts it twice. That needs its own fix (below). If
-  Editora ever passes a larger `maxTsServerMemory`, a server with that heap must count as heavy: VS Code then settles
-  at 7.7 GB, four slots' worth.
+  tsserver aborts at 4.3 GB whatever the cap. Editora used to restart it twice; since 2026-12-09 it says the server ran
+  out of memory and offers a larger heap (cheap win 4, below). A server given a larger `maxTsServerMemory` counts as
+  heavy, by its heap: VS Code then settles at 7.7 GB, four slots' worth.
 - **Other JVM servers** (Kotlin, Metals, lemminx for `pom.xml`) were not measured. Until they are, treat Kotlin
   and Metals as heavy and lemminx as light.
 
@@ -462,7 +501,9 @@ daemons.
 ### Cheap wins worth a follow-up
 
 1. **Turn on the shared library index** (`-Djdt.core.sharedIndexLocation=~/.editora/jdtls-shared-index`): it
-   saves 135 MB per worktree. Check first that two concurrent jdtls can fill it safely.
+   saves 135 MB per worktree. Check first that two concurrent jdtls can fill it safely. **Done 2026-12-09**: safe
+   with two and three at once ([results](#shared-library-index-under-concurrency-measured-2026-12-09)), built as
+   described under [Implemented](#implemented).
 2. **Measure G1 for jdtls** across a few runs and under concurrency. If a peak 650 MB lower per server holds,
    the 32 GB tier could take one more live server. Done on 2026-12-09: it held, and it is built
    ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
@@ -473,9 +514,10 @@ daemons.
    heap the semantic tsserver aborts ("[tsserver] Exited. Code: null. Signal: SIGABRT") within a minute. Editora
    restarts it twice and then reports "keeps crashing" with no reason, after three 4.6 GB bursts. Recognize the
    abort, skip the auto-restarts, and name the cause, with a way to raise `maxTsServerMemory` for that project. A
-   server with a raised heap then has to count as heavy, by its heap (2 GB a slot).
+   server with a raised heap then has to count as heavy, by its heap (2 GB a slot). **Done 2026-12-09**, with one
+   machine-wide setting rather than a per-project one (see [Implemented](#implemented)).
 
-Item 1 was not built here; item 4 is open.
+Items 1, 2 and 4 were built later.
 
 ## Implemented
 
@@ -525,12 +567,43 @@ jdtls).
   running). A server with an open document, a debug lease or another window's documents is never stopped for a
   waiter. `IDLE_EVICTION_GRACE` stays at 3 minutes.
 
+- **The shared library index** (cheap win 1, 2026-12-09). Every jdtls Editora starts on this machine gets
+  `-Djdt.core.sharedIndexLocation=<config>/jdtls-shared-index`, beside `jdtls-workspaces`
+  (`JdtlsWorkspaces.sharedIndexFolder`, `JavaServerEnvironment.withSharedIndex`): `--jvm-arg=` on the jdtls
+  launcher, a plain `-D` on a `java` command. A jdtls on a remote host, in a container or in WSL never gets it, and
+  neither does a command or `JDK_JAVA_OPTIONS` that already sets the property, or a wrapper script.
+  `lsp.clearJavaIndexCaches` deletes the shared folder only when no Java server uses any workspace (none of this
+  process's claims, no workspace left after the sweep, none locked by another process), under the same lock that
+  start-up claims take, so no jdtls starts filling it mid-delete. Otherwise it is kept and counted. Settings export
+  leaves it out. Tests: `JavaServerEnvironmentTest`, `LspJdtlsCacheClearTest`, `LocalJdtlsSharedIndexFxTest` and
+  `RemoteJdtlsFxTest` (a stand-in launcher, no jdtls).
+
+- **tsserver out of memory** (cheap win 4, 2026-12-09). The abort is recognized from typescript-language-server's
+  "[tsserver] Exited." log line (SIGABRT, or exit code 134; 0xC0000409 on Windows) or from V8's own stderr lines
+  ("JavaScript heap out of memory", "Reached heap limit", "Ineffective mark-compacts near heap limit":
+  `TypeScriptServer.tsserverOutOfMemory`, `TypeScriptQuirks`). The session is ended without the crash path, so it is
+  not auto-restarted. Its tabs go quiet, the error and Doctor say "TypeScript ran out of memory on VS Code (4 GB heap)"
+  and a prompt offers to raise the heap to twice what it had, at most half the machine's RAM
+  (`TypeScriptServer.raisedMemory`), once per project and window (`TypeScriptMemoryOffer`). Accepted, the setting is
+  saved and applied in every window, which restarts the TypeScript servers with it. The setting is
+  **Settings → LSP → TypeScript → Maximum memory (MB)** (`typescriptMaxMemory`, 0 = Node's default, 1,024–65,536
+  otherwise), sent as typescript-language-server's `maxTsServerMemory`, which it passes as `--max-old-space-size`.
+  One setting for every project rather than one per project: ADE worktrees of the same repository would each need
+  their own, and a project that needs 8 GB in one worktree needs it in all.
+  The heap weighs in the slots (`LspSlots.heavyWhenRaised`, `LspSlots.weightOf`): a tsserver on Node's default heap
+  never waits, and one with a raised heap takes `ceil(heap × liveCap / budget)` slots, where the budget is the quarter
+  of RAM the caps are built from. At 32 GB (5 slots in 8 GB) an 8 GB heap takes all five, so it waits for the other
+  heavy servers; at 64 GB (6 slots in 16 GB) it takes three. A weighted server waits in the same FIFO line and never
+  takes an index permit. The waiting line names TypeScript. Tests: `TypeScriptOutOfMemoryFxTest` (a fake
+  typescript-language-server that logs the abort or prints V8's line and exits 134; no restart, and the setting
+  reaches `initialize`), `TypeScriptServerTest`, `LspSlotsTest`, `LspSlotsFxTest`, `LspCoordinatorCommandsFxTest`.
+  typescript-language-server 5.3 itself stays alive after a SIGABRT (its exit code is null); the restart loop was
+  Editora's own quirk reading the log line as a crash.
+
 ### Not built here
 
-- **Cheap win 1, the shared library index** (`-Djdt.core.sharedIndexLocation`): two jdtls filling it at once was not
-  tested, and from 32 GB two cold indexes may run together. Test that first.
-- **tsserver out of memory** (cheap win 4): an abort at Node's heap limit is restarted twice and reported without a
-  reason.
+- **TypeScript weight by project size:** a raised heap counts in full even on a small project that never fills it.
+  Counting only the projects that need it (as pyright counts Python files) is a possible follow-up.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
   clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).

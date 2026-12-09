@@ -153,6 +153,34 @@ final class JavaServerEnvironment {
         return List.copyOf(extended);
     }
 
+    /** The system property that points jdtls at a library index folder shared by its workspaces. */
+    static final String SHARED_INDEX_PROPERTY = "-Djdt.core.sharedIndexLocation";
+
+    /**
+     * {@code command} with {@code -Djdt.core.sharedIndexLocation=<dir>} when it is jdtls's own launcher (as
+     * {@code --jvm-arg=}) or {@code java} itself; otherwise, or when the command or an inherited
+     * {@code JDK_JAVA_OPTIONS}-style variable already sets the property, {@code command} unchanged. jdtls then keeps
+     * the JDK's and the libraries' indexes there once instead of in every {@code -data} workspace. A local server
+     * only: the folder is on this machine. Pure but for {@code isLauncher}.
+     */
+    static List<String> withSharedIndex(
+            List<String> command, @Nullable Path dir, Map<String, String> environment, Predicate<String> isLauncher) {
+        if (dir == null || command.isEmpty() || chosen(SHARED_INDEX_PROPERTY, command, environment)) {
+            return command;
+        }
+        String property = SHARED_INDEX_PROPERTY + "=" + dir;
+        String exe = command.get(0);
+        List<String> out = new ArrayList<>(command);
+        if (isLauncherName(exe) && isLauncher.test(exe)) {
+            out.add(1, "--jvm-arg=" + property);
+        } else if (isJavaExecutable(exe)) {
+            out.add(1, property);
+        } else {
+            return command; // a wrapper of the user's: its arguments are not ours to extend
+        }
+        return List.copyOf(out);
+    }
+
     private static String fileName(String executable) {
         int slash = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
         return executable.substring(slash + 1).toLowerCase(Locale.ROOT);
