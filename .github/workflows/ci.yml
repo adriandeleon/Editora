@@ -102,10 +102,20 @@ jobs:
 
       # Tests guarded by a tool on the PATH skip, they do not fail, when the tool is missing. ripgrep
       # backs Find and Replace in Files; without it those tests would be silently skipped here.
+      # It comes from the pinned upstream release, checked by SHA-256, not from apt: some
+      # ubuntu-latest (26.04) runner images list only the Microsoft package source, so
+      # `apt-get install ripgrep` fails with "Unable to locate package" on those runners.
       - name: Install ripgrep
+        env:
+          RG_VERSION: 16.0.0
+          RG_SHA256: 54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ripgrep
+          archive="ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rg.tar.gz" \
+            "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/${archive}.tar.gz"
+          echo "${RG_SHA256}  $RUNNER_TEMP/rg.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/rg.tar.gz" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/${archive}/rg" /usr/local/bin/rg
           rg --version
 
       - name: List this shard's test classes
