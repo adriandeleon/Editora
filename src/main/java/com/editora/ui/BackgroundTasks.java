@@ -21,8 +21,11 @@ import org.jspecify.annotations.Nullable;
  */
 final class BackgroundTasks {
 
-    /** One running operation. {@code cancel} is null when the work cannot be stopped. */
-    record Task(long id, String label, @Nullable Runnable cancel) {
+    /**
+     * One running operation. {@code cancel} is null when the work cannot be stopped; {@code startedNanos} is the
+     * {@link System#nanoTime()} it started at, for the Activity view's running time.
+     */
+    record Task(long id, String label, @Nullable Runnable cancel, long startedNanos) {
         boolean cancellable() {
             return cancel != null;
         }
@@ -61,7 +64,7 @@ final class BackgroundTasks {
      */
     Handle start(String label, @Nullable Runnable cancel) {
         long id = nextId++;
-        running.put(id, new Task(id, label == null ? "" : label, cancel));
+        running.put(id, new Task(id, label == null ? "" : label, cancel, System.nanoTime()));
         notifyListeners();
         return () -> {
             // Idempotent: a service that both completes and errors, or retries its own cleanup, must not

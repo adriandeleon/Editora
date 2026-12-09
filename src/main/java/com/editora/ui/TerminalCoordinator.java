@@ -30,6 +30,8 @@ import com.editora.config.Settings;
 import com.editora.editor.MenuChords;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.process.TerminalChannel;
@@ -697,7 +699,9 @@ final class TerminalCoordinator {
                     localIntegration(),
                     windowEnv);
             try {
-                ProcessRegistry.track(connector.trackableProcess());
+                ProcessRegistry.track(
+                        connector.trackableProcess(),
+                        ProcessLabel.of(ProcessKind.TERMINAL, ProcessLabel.commandName(command), directory));
             } catch (RuntimeException e) {
                 // The shell is already running: losing the crash-time reap is better than losing the shell.
                 Logger.getLogger(TerminalCoordinator.class.getName())
@@ -741,7 +745,9 @@ final class TerminalCoordinator {
             LocalPtyConnector connector =
                     LocalShell.startProgram(argv, directory == null ? "" : directory.toString(), columns, rows, env);
             try {
-                ProcessRegistry.track(connector.trackableProcess());
+                ProcessRegistry.track(
+                        connector.trackableProcess(),
+                        ProcessLabel.of(ProcessKind.TERMINAL, ProcessLabel.commandName(argv), directory));
             } catch (RuntimeException e) {
                 Logger.getLogger(TerminalCoordinator.class.getName())
                         .warning("terminal program " + connector.pid() + " is not tracked: " + e);

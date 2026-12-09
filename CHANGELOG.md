@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
+  what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
+  program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
+  memory, uptime and the programs each started in turn; the background work of every window; and the time each plugin
+  takes. A selected program can be stopped (terminals, runs, builds and agents ask first), a language server
+  restarted, background work cancelled, and **Copy Report** puts it all on the clipboard for a bug report. It measures
+  only while the tab is shown, so a closed tab costs nothing.
+
 ## [0.31.0] - 2026-12-08
 
 ### Added

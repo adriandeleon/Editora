@@ -56,6 +56,8 @@ import com.editora.process.BusyExecutable;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.vfs.Vfs;
@@ -1017,7 +1019,8 @@ final class LanguageServerSession implements LanguageClient {
                 ProcessRegistry.killTree(process);
                 return false;
             }
-            ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
+            // reaped on JVM exit / next-run startup if we die without dispose()
+            ProcessRegistry.track(process, new ProcessLabel(ProcessKind.LANGUAGE_SERVER, serverId, root, serverId));
             // A server that dies on its own (crash, OOM-kill) otherwise stays cached as a live session:
             // ready()/isManaged() keep returning true, every request fails into an empty result, and the
             // re-open guard (which tests isManaged) never restarts it — so LSP is silently dead for the

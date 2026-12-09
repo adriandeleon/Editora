@@ -102,6 +102,7 @@ final class MenuBarIcons {
         add("view.uiZoomIn", Icons::zoomIn);
         add("view.uiZoomOut", Icons::zoomOut);
         add("view.doctor", Icons::doctor);
+        add("view.activity", Icons::metrics);
         add("window.fullScreen", Icons::maximize);
         add("window.maximize", Icons::maximize);
         add("nav.back", Icons::chevronLeft);

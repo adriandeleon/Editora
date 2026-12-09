@@ -5185,6 +5185,26 @@
     -fx-font-size: 0.9em;
 }
 
+/* Activity tab (view.activity): figures over one tree table of processes, background work and plugins. */
+.activity-pane {
+    -fx-background-color: -color-bg-default;
+}
+.activity-title {
+    -fx-font-size: 2.4em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-fg-default;
+}
+.activity-caption,
+.activity-updated {
+    -fx-text-fill: -color-fg-muted;
+}
+.activity-figure {
+    -fx-text-fill: -color-fg-default;
+}
+.activity-table {
+    -fx-background-insets: 0;
+}
+
 /* Doctor screen (external-tool health, a Welcome-style tab). What needs attention sits on top; each row is a
    status pill (the Settings pages' .settings-git-status family, plus amber), the tool with its command under
    it, the version or path, and the actions — all in semantic colours so every theme reads correctly. */

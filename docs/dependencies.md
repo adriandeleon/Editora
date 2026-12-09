@@ -233,8 +233,10 @@ Termina's, where this stack came from.
   `org.jetbrains.annotations` (`!`). Editora's own `module-info` requires `kotlin.stdlib` and `org.slf4j` too:
   an automatic module reads every module in the graph but pulls none into it, so under `mvn javafx:run` they
   would otherwise not be resolved and the first emulator call would fail.
-- **Native access.** JNA loads native code, so `--enable-native-access=javafx.graphics,com.sun.jna` in the
-  javafx:run options, the dist launcher and `aot_build.java`'s trainer.
+- **Native access.** JNA loads native code, and on Windows the Activity tab reads process memory through the
+  JDK's foreign-function API (`activity/WindowsMemory`), so `--enable-native-access=javafx.graphics,com.sun.jna,com.editora`
+  in the javafx:run options, the dist launcher and `aot_build.java`'s trainer. Without it the reader falls back
+  to `tasklist`.
 - **pty4j's natives** live in its jar under `resources/com/pty4j/native/<os>/<arch>/`. JPMS would encapsulate
   them if that folder were a valid package name; `native` is a reserved word, so it is not, and they stay
   readable. pty4j copies the ones for this OS to a fresh temp directory per JVM (`pty4j.tmpdir` overrides the

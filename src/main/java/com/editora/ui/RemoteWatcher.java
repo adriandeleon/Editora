@@ -17,6 +17,8 @@ import com.editora.perf.BlockingSites;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -104,7 +106,7 @@ final class RemoteWatcher {
                 watcher.failed = true;
                 return;
             }
-            ProcessRegistry.track(started);
+            ProcessRegistry.track(started, ProcessLabel.of(ProcessKind.WATCHER, target.id(), root));
             watcher.process = started;
             if (watcher.stopped) {
                 ProcessRegistry.killTree(started); // stopped while it was starting
