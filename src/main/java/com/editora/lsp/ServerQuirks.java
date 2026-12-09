@@ -129,6 +129,9 @@ interface ServerQuirks {
     /** The server logged {@code message} ({@code window/logMessage}), before the session records and logs it. */
     default void onLogMessage(LanguageServerSession session, @Nullable String message) {}
 
+    /** The server wrote {@code line} to stderr (on the session's stderr reader, before its exit is reported). */
+    default void onStderr(LanguageServerSession session, String line) {}
+
     /** How a warning or error the server logged is written to the Debug Log. */
     default @Nullable String loggedText(@Nullable String message) {
         return message;
