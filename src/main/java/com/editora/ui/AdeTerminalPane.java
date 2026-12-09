@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Iterator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,12 @@ final class AdeTerminalPane extends AdeFolderPane {
     /** Each folder's terminal, by its normalized absolute path. */
     private final Map<Path, TerminalPanel> terminals = new LinkedHashMap<>();
 
+    /**
+     * Each folder's last "could not start" note: shown under that folder's terminal only, never under another chat's
+     * (ADE review round 2, T1).
+     */
+    private final Map<Path, String> errors = new HashMap<>();
+
     private final Label placeholder = new Label();
     private Region body;
 
@@ -54,6 +61,7 @@ final class AdeTerminalPane extends AdeFolderPane {
     @Override
     void enter() {
         Path f = folder;
+        showNote(f == null ? "" : errors.getOrDefault(f, ""));
         if (f == null) {
             placeholder.setText(emptyText());
             show(placeholder);
@@ -82,7 +90,12 @@ final class AdeTerminalPane extends AdeFolderPane {
         panel.setTargetLabel(TerminalCoordinator::targetLabel);
         panel.setShellPaths(TerminalCoordinator::shellPathsFor);
         panel.setRemotePrograms(TerminalCoordinator::remotePrograms);
-        panel.setOnError(this::showNote);
+        panel.setOnError(message -> {
+            errors.put(dir, message);
+            if (dir.equals(folder)) {
+                showNote(message);
+            }
+        });
         panel.setLinkActions(new LinkActions() {
             @Override
             public void openUrl(String url) {
@@ -114,6 +127,7 @@ final class AdeTerminalPane extends AdeFolderPane {
             Map.Entry<Path, TerminalPanel> e = it.next();
             if (!folders.contains(e.getKey()) && !e.getKey().equals(folder)) {
                 it.remove();
+                errors.remove(e.getKey());
                 if (body == e.getValue()) {
                     show(placeholder);
                 }
@@ -129,6 +143,7 @@ final class AdeTerminalPane extends AdeFolderPane {
             panel.shutdown();
         }
         terminals.clear();
+        errors.clear();
     }
 
     @Override
