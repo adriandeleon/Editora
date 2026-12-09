@@ -114,10 +114,12 @@ project-folder session. Each row is tagged with its command (MENU-05). The ways 
 is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
 
 A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
-agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.unavailableReason`. The Branch menu
-asks it as it opens (`RowReasons.set`); the window's Session menu asks it through `Content.unavailableReason`, which
-`AdeChrome.Menus.grayWith` hands to the menu bar (`MainMenuBar.setOwnReasons`). A grayed row still runs when chosen,
-and the command says the same reason in the echo area. On the macOS system menu bar the rows are only disabled.
+agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.headerReason`. The Branch menu
+asks it as it opens (`RowReasons.set`); the window's Session menu and the command palette ask it through
+`Content.unavailable`, the same sentence-giving hook the transcript cards' commands use, which `AdeChrome.menus` hands
+to the menu bar (`MainMenuBar.setMoreReasons`). A grayed Session row chosen anyway says "command: reason" in the echo
+area instead of running; the command run another way says the reason itself. On the macOS system menu bar the rows
+are only disabled.
 
 When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
 the counts, the base with its arrow, Review (its row then shows first in the Branch menu), and the project. The branch,

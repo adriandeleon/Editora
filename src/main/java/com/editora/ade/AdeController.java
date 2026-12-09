@@ -117,22 +117,14 @@ public final class AdeController {
         /** The rows of the window's Session menu, by command id; {@code null} is a separator. */
         List<@Nullable String> menuRows();
 
-        /**
-         * Why the content's command {@code id} cannot act now, as a sentence, or null when it can (or is not the
-         * content's): its menu row is grayed with it (KBD-04).
-         */
-        default @Nullable String unavailableReason(String id) {
-            return null;
-        }
-
         /** The side panes, which follow the chat shown; asked once, as the window is built. */
         Panes panes();
 
         /**
-         * The end-of-transcript box of the chat shown, a region of its own in the region cycle between the transcript
-         * and the side pane (ACC-06); null while none shows.
+         * The task list pinned over the chat shown, a region of its own in the region cycle between the transcript and
+         * the side pane (ACC-06); null while none shows.
          */
-        default @Nullable Region endBox() {
+        default @Nullable Region taskCard() {
             return null;
         }
 
@@ -143,6 +135,19 @@ public final class AdeController {
         default @Nullable Region centerEntry() {
             return null;
         }
+
+        /**
+         * Why command {@code id} cannot run now, as the sentence to show, or null when it can or is not the content's.
+         * The Session menu grays its row and the palette its line, each saying why (KBD-04): the commands of the
+         * transcript's cards, which act only while their card shows (KBD-01), and the session header's, which act only
+         * on a session they suit.
+         */
+        default @Nullable String unavailable(String id) {
+            return null;
+        }
+
+        /** Sets what runs when an answer of {@link #unavailable} may have changed: the menu bar reads them again. */
+        default void setOnAvailabilityChanged(Runnable changed) {}
 
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
@@ -241,6 +246,11 @@ public final class AdeController {
     private final CommandRegistry registry = new CommandRegistry();
     /** The scene root's overlay layer: the Command Palette and the Message Log are cards in it (KBD-07). */
     private final OverlayHost overlay = new OverlayHost();
+
+    /** The overlay layer cards are shown in: pickers a content's commands open go there too. */
+    public OverlayHost overlay() {
+        return overlay;
+    }
 
     private final AdeChrome.EchoArea echo = new AdeChrome.EchoArea(() -> registry.run(MESSAGE_LOG), () -> overlay);
     private final Hyperlink echoAction = new Hyperlink();
@@ -413,10 +423,12 @@ public final class AdeController {
         AdeChrome.Menus bar = AdeChrome.menus(
                 registry,
                 AdeChrome.chordsWithAliases(keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE)),
-                menuDefs(filled));
-        bar.grayWith(filled::unavailableReason);
+                menuDefs(filled),
+                filled::unavailable);
+        bar.sayUnavailableIn(echo::say);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
+        filled.setOnAvailabilityChanged(bar::refreshEnablement);
         HBox header = header();
         BorderPane root = new BorderPane(split);
         root.setRight(stripe);
@@ -431,7 +443,10 @@ public final class AdeController {
         root.getStyleClass().add("ade-window");
         StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
-        CommandPalette commands = new CommandPalette(registry, keymap);
+        // A card's command is grayed while its card does not show, a header command while the session shown does not
+        // suit it, each saying why (KBD-04).
+        CommandPalette commands = new CommandPalette(registry, keymap, () -> c -> filled.unavailable(c.id()) == null);
+        commands.setDisabledReason(c -> filled.unavailable(c.id()));
         commands.setOverlayHost(overlay);
         this.palette = commands;
 
@@ -1016,7 +1031,7 @@ public final class AdeController {
             applyDividers();
             Content filled = content;
             if (focused && filled != null) {
-                focusInto(filled.center());
+                focusInto(filled.center(), filled.taskCard());
             }
             return;
         }
@@ -1037,11 +1052,12 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the end-of-transcript box, the side pane — skipping hidden ones and wrapping (ACC-06).
+     * transcript column, the task list pinned over the transcript, the side pane — skipping hidden ones and wrapping
+     * (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        Region box = content == null ? null : content.endBox();
+        Region box = content == null ? null : content.taskCard();
         for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
             if (r != null
                     && r.isVisible()
@@ -1066,9 +1082,9 @@ public final class AdeController {
         if (target == sidePane && panes != null) {
             panes.focus();
         } else if (entry != null && entry.isVisible()) {
-            focusInto(entry);
+            focusInto(entry, box);
         } else {
-            focusInto(target);
+            focusInto(target, target == box ? null : box);
         }
     }
 
@@ -1087,14 +1103,17 @@ public final class AdeController {
         return false;
     }
 
-    /** Focuses the first control in {@code region} that takes the focus; the region itself when none does. */
-    private static void focusInto(Region region) {
-        Node first = firstFocusable(region);
+    /**
+     * Focuses the first control of {@code region}, or the region itself, never one inside {@code skip}: the task list
+     * sits inside the transcript column yet is a region of its own.
+     */
+    private static void focusInto(Region region, @Nullable Node skip) {
+        Node first = firstFocusable(region, skip);
         (first != null ? first : region).requestFocus();
     }
 
-    private static @Nullable Node firstFocusable(Node node) {
-        if (!node.isVisible() || node.isDisabled()) {
+    private static @Nullable Node firstFocusable(Node node, @Nullable Node skip) {
+        if (node == skip || !node.isVisible() || node.isDisabled()) {
             return null;
         }
         if (node.isFocusTraversable()) {
@@ -1102,7 +1121,7 @@ public final class AdeController {
         }
         if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
-                Node found = firstFocusable(child);
+                Node found = firstFocusable(child, skip);
                 if (found != null) {
                     return found;
                 }

@@ -132,19 +132,22 @@ public final class TranscriptModel {
             throw new IllegalArgumentException(
                     "use the model's own method for " + event.getClass().getSimpleName());
         }
-        if (event.isState()) {
-            state.put(event.getClass(), event);
-        } else {
-            keep(event);
-        }
-        if (event instanceof TranscriptEvent.UserPrompt) {
+        TranscriptEvent shown = event;
+        if (event instanceof TranscriptEvent.UserPrompt prompt) {
             // A plan is its turn's: views drop the last one as a prompt starts the next turn, and so does the replay.
             state.remove(TranscriptEvent.Plan.class);
             turn++;
-        } else if (event instanceof TranscriptEvent.Plan plan && !plan.entries().isEmpty()) {
+            shown = prompt.numbered(turn); // the turn it starts names it to Rewind to here
+        }
+        if (shown.isState()) {
+            state.put(shown.getClass(), shown);
+        } else {
+            keep(shown);
+        }
+        if (shown instanceof TranscriptEvent.Plan plan && !plan.entries().isEmpty()) {
             keepPlan(plan.entries());
         }
-        broadcast(event);
+        broadcast(shown);
     }
 
     /**
@@ -234,6 +237,24 @@ public final class TranscriptModel {
     /** The turn running or last run: how many prompts this chat has had. */
     public int turn() {
         return turn;
+    }
+
+    /**
+     * The agent's last reply of the newest turn: the last reply entry after the newest prompt, or null when it has
+     * none. Walks back from the end, so it reads only the newest turn's entries.
+     */
+    public @Nullable String lastReply() {
+        settleTail();
+        for (java.util.Iterator<TranscriptEvent> it = entries.descendingIterator(); it.hasNext(); ) {
+            TranscriptEvent e = it.next();
+            if (e instanceof TranscriptEvent.AgentText t) {
+                return t.text();
+            }
+            if (e instanceof TranscriptEvent.UserPrompt) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** The newest turn's plan, or null when no plan was sent (or the chat was cleared since). */

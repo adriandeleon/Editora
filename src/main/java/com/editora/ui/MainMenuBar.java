@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.beans.binding.Bindings;
@@ -644,12 +645,10 @@ final class MainMenuBar {
         Chrome.PaletteContext ctx = context.get();
         Map<Chrome.DisabledReason, String> sentences = new HashMap<>();
         for (Map.Entry<String, Row> e : items.entrySet()) {
-            Chrome.DisabledReason reason = Chrome.disabledReason(e.getKey(), g, ctx);
+            Chrome.DisabledReason reason = reasonFor(e.getKey(), g, ctx);
             showAvailability(
                     e.getValue().item(),
-                    reason == null
-                            ? ownReasons.apply(e.getKey())
-                            : sentences.computeIfAbsent(reason, MainMenuBar::reasonSentence));
+                    reason == null ? null : sentences.computeIfAbsent(reason, MainMenuBar::reasonSentence));
             showCheck(e.getKey(), e.getValue());
         }
     }
@@ -669,14 +668,27 @@ final class MainMenuBar {
     }
 
     /**
-     * Reasons a window's own commands cannot run now, beyond the feature and context gates (the ADE's Session rows):
-     * a row with one is grayed with it, and runs when chosen, its command saying why itself.
+     * Why a window's own commands cannot run now, beyond the feature gates and the editor context: the ADE window's
+     * card commands, which act only while their card shows (KBD-01, KBD-04). None by default.
      */
-    private java.util.function.Function<String, @Nullable String> ownReasons = id -> null;
+    private Function<String, Chrome.@Nullable DisabledReason> moreReasons = id -> null;
 
-    /** Sets {@link #ownReasons}. */
-    void setOwnReasons(java.util.function.Function<String, @Nullable String> reasons) {
-        this.ownReasons = reasons;
+    /** Sets why a window's own commands cannot run now ({@link #moreReasons}); the rows show it from the next pass. */
+    void setMoreReasons(Function<String, Chrome.@Nullable DisabledReason> reasons) {
+        this.moreReasons = reasons;
+    }
+
+    /** Why {@code id} cannot run now: a gate or the context first, then the window's own reasons; null when it can. */
+    private Chrome.@Nullable DisabledReason reasonFor(String id, Chrome.PaletteGates g, Chrome.PaletteContext ctx) {
+        Chrome.DisabledReason reason = Chrome.disabledReason(id, g, ctx);
+        return reason != null ? reason : moreReasons.apply(id);
+    }
+
+    /** Why {@code id}'s row cannot run now, the sentence it shows; null when it can (tests). */
+    @Nullable
+    String unavailableSentence(String id) {
+        Chrome.DisabledReason reason = reasonFor(id, gates.get(), context.get());
+        return reason == null ? null : reasonSentence(reason);
     }
 
     /** Where a row that cannot run says why when it is chosen: the window's status bar. */
@@ -692,7 +704,7 @@ final class MainMenuBar {
      * answer is taken afresh: the state may have moved since the menu opened.
      */
     private void choose(String id) {
-        Chrome.DisabledReason reason = Chrome.disabledReason(id, gates.get(), context.get());
+        Chrome.DisabledReason reason = reasonFor(id, gates.get(), context.get());
         if (reason == null) {
             run.accept(id);
             return;

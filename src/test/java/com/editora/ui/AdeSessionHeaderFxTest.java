@@ -547,9 +547,10 @@ class AdeSessionHeaderFxTest {
                     ((CustomMenuItem) back).getContent().getAccessibleHelp());
             assertFalse(away.getStyleClass().contains(MainMenuBar.UNAVAILABLE), "Hand Off to Worktree can act");
         });
-        // Chosen anyway, a grayed row runs its command, which says why in the echo area.
+        // Chosen anyway, a grayed row says why in the echo area instead of running.
         FxTestSupport.runOnFx(merge::fire);
-        assertEquals(tr("ade.back.noWorktree"), echo());
+        assertEquals(
+                tr("status.commandUnavailable", tr("command.ade.session.merge"), tr("ade.back.noWorktree")), echo());
     }
 
     @Test
