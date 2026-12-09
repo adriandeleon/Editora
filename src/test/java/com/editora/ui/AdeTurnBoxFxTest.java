@@ -403,6 +403,16 @@ class AdeTurnBoxFxTest {
             model.add(new TranscriptEvent.Failure("boom", null));
             model.add(new TranscriptEvent.Busy(false));
             assertEquals(AdeTurnBox.State.DONE, box.state());
+
+            // Live, the turn's end comes before its failure (review round 2, A3): the plan wait it started is
+            // dropped, and the box says Failed, not Plan ready with an Implement that cannot work.
+            model.add(new TranscriptEvent.UserPrompt("Plan", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Busy(false));
+            model.add(new TranscriptEvent.Failure("boom", null));
+            assertEquals(AdeTurnBox.State.DONE, box.state());
+            assertNull(box.waiting());
+            assertTrue(box.titleText().contains(tr("ade.box.failed")), box.titleText());
         });
     }
 

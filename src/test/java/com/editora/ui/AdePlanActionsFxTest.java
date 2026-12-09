@@ -11,6 +11,7 @@ import javafx.scene.layout.Region;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -154,6 +156,36 @@ class AdePlanActionsFxTest {
                 () -> onFx(() -> replies(sessions.chat(id).transcript()).contains(implement)),
                 "the agent switched to Code, then got the prompt to implement the plan");
         awaitState(sessions, AdeTurnBox.State.DONE);
+    }
+
+    /**
+     * Review round 2, A3: a turn in plan mode whose agent crashes showed "Plan ready", and Implement then did
+     * nothing, silently. It shows Failed with no plan waiting, the ended agent's modes are forgotten, and a mode
+     * switch with no agent says why it did nothing.
+     */
+    @Test
+    void aCrashedTurnInPlanModeIsFailedAndAModeSwitchSaysTheAgentIsNotRunning() throws Exception {
+        AdeSessions sessions = openAde("plan");
+        String id = startChat(sessions, "Plan a fix #die");
+        Await.until(
+                () -> onFx(() -> sessions.chat(id).transcript().entries().stream()
+                        .anyMatch(e -> e instanceof TranscriptEvent.Failure)),
+                "the turn failed as the agent died");
+        awaitState(sessions, AdeTurnBox.State.DONE);
+        AgentSession session = FxTestSupport.callOnFx(() -> sessions.chat(id).session);
+        assertNotNull(session);
+        Await.until(() -> onFx(() -> session.modes().isEmpty()), "the ended agent's modes are forgotten");
+        FxTestSupport.runOnFx(() -> {
+            AdeTurnBox box = box(sessions);
+            assertNull(box.waiting(), "no plan waits on a failed turn");
+            assertTrue(box.titleText().contains(tr("ade.box.failed")), box.titleText());
+            assertNull(session.modeId());
+
+            boolean[] ran = {false};
+            session.setMode(new AcpJson.ModeInfo("code", "Code", ""), () -> ran[0] = true);
+            assertFalse(ran[0], "nothing to switch");
+            assertEquals(tr("agent.mode.noSession"), fx.windowManager.ade().echoText());
+        });
     }
 
     @Test

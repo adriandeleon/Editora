@@ -496,6 +496,9 @@ final class AgentSession implements AcpClient.Host {
         AcpClient c = client;
         String sid = sessionId;
         if (c == null || sid == null) {
+            // The agent ended (or never started): nothing switches and nothing is sent, so say so rather than
+            // leave an Implement or a mode pick doing nothing (review round 2, A3).
+            host.setStatus(tr("agent.mode.noSession"));
             return;
         }
         c.setMode(sid, mode.id())
@@ -971,6 +974,12 @@ final class AgentSession implements AcpClient.Host {
             sessionFolder = null;
             sessionProject = null;
             grants.clear(); // "Allow for this session" ends with the session
+            // Its models and modes went with it: a plan mode kept here made a failed turn's plan wait for an
+            // Implement that could no longer switch (review round 2, A3). The next session reports its own.
+            models = List.of();
+            modes = List.of();
+            currentModelId = null;
+            currentModeId = null;
             // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
             // 2026-11-29, finding 30).
             served.clear();

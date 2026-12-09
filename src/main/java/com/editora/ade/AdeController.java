@@ -226,6 +226,11 @@ public final class AdeController {
     /** The scene root's overlay layer: the Command Palette and the Message Log are cards in it (KBD-07). */
     private final OverlayHost overlay = new OverlayHost();
 
+    /** The overlay layer cards are shown in: pickers a content's commands open go there too. */
+    public OverlayHost overlay() {
+        return overlay;
+    }
+
     private final AdeChrome.EchoArea echo = new AdeChrome.EchoArea(() -> registry.run(MESSAGE_LOG), () -> overlay);
     private final Hyperlink echoAction = new Hyperlink();
     private @Nullable CommandPalette palette;

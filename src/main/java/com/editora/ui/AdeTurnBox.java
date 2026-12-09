@@ -23,6 +23,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.ControlNames;
 import com.editora.editor.PressableBox;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
@@ -407,9 +408,16 @@ final class AdeTurnBox extends VBox {
         }
     }
 
-    /** The turn failed. */
+    /**
+     * The turn failed. Live, its end ({@link #setBusy}) comes first and, in plan mode, starts the plan's wait: a failed
+     * turn has no plan to approve, so that wait is dropped (review round 2, A3).
+     */
     void failed() {
         failed = true;
+        if (waiting instanceof AdePlanApproval.InPlanMode) {
+            waiting = null;
+            rejecting = false;
+        }
         refresh();
     }
 
@@ -798,7 +806,7 @@ final class AdeTurnBox extends VBox {
                 text.getStyleClass().add("ade-box-offered");
                 if (a.help() != null) {
                     text.setAccessibleHelp(a.help());
-                    text.setTooltip(new javafx.scene.control.Tooltip(a.help()));
+                    ControlNames.tip(text, a.help());
                 }
                 nodes.add(text);
                 continue;

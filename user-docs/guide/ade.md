@@ -261,7 +261,8 @@ window has open with unsaved changes.
 
 Right-click one of your prompts in the transcript and choose **Rewind to
 Here…** to undo what the agent did from that prompt on. The **Session: Rewind
-to Here…** command does the same; it asks which prompt.
+to Here…** command does the same; it lists the prompts you can still rewind,
+newest first, for you to pick one.
 
 - The files that prompt's turn and every later turn changed go back to how
   they were before that turn. Files the agent did not change are not touched.

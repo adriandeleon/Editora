@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 
+import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 
 import com.editora.ade.AdeController;
@@ -133,6 +134,27 @@ class AdeRewindSessionsFxTest {
         FxTestSupport.runOnFx(() -> sessions.send("#write " + b));
         Await.until(() -> holds(b, "written by the agent\n"), "turn 2 wrote b");
         awaitDone(sessions, id, 2);
+
+        // The command asks which prompt in a picker card, newest first; declining the confirm changes nothing.
+        List<Confirm.Question> declined = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            declined.add(q);
+            return false;
+        });
+        FxTestSupport.runOnFx(() -> {
+            OverlayHost overlay = fx.windowManager.ade().overlay();
+            fx.windowManager.ade().registry().run(AdeSessions.REWIND);
+            Node card = OverlayDriver.card(overlay);
+            assertEquals(
+                    List.of(
+                            tr("ade.rewind.choice", 2, AgentCoordinator.sessionLabel("#write " + b)),
+                            tr("ade.rewind.choice", 1, AgentCoordinator.sessionLabel(first))),
+                    OverlayDriver.rowTexts(card));
+            OverlayDriver.pick(card, 2);
+        });
+        Await.until(() -> declined.size() == 1, "the picked prompt's rewind asked to confirm");
+        assertEquals(tr("ade.rewind.header.one", 2), declined.get(0).header());
+        assertTrue(holds(b, "written by the agent\n"), "declined: nothing put back");
 
         List<Confirm.Question> asked = new ArrayList<>();
         List<String> whenAsked = new ArrayList<>();

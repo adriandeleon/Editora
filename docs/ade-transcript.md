@@ -205,7 +205,8 @@ changed, as they were before that turn. It acts on files only.
 
 **Where.** It is on the prompt card's context menu, and on the **Session: Rewind to Here…** command (`ade.rewind`).
 The command has no default chord, because the keymaps belong to the sidebar and keys work. It lists the chat's
-prompts that can still be rewound, newest first, and asks which one.
+prompts that can still be rewound, newest first, in a picker card in the window's overlay (QuickOpen, as every list
+choice is; one prompt is taken without asking).
 
 **What it does, in order.**
 

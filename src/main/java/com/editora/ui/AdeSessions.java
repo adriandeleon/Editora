@@ -191,6 +191,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         public void sayWithAction(String text, String action, Runnable run) {}
     };
     private @Nullable Window window;
+    private @Nullable OverlayHost overlay;
     private boolean disposed;
     /** The window's commands, for Open plan; set as the window registers them. */
     private @Nullable CommandRegistry registry;
@@ -229,6 +230,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The window the dialogs go over; set as the window is built. */
     void setWindow(@Nullable Window owner) {
         this.window = owner;
+    }
+
+    /** The window's overlay layer: the Rewind command's picker is a card in it. */
+    void setOverlay(@Nullable OverlayHost host) {
+        this.overlay = host;
     }
 
     private void adopt(SessionCatalog opened) {
@@ -1026,31 +1032,41 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         Function<List<Integer>, @Nullable Integer> choose = chooseRewind;
-        Integer picked = choose != null ? choose.apply(turns) : pickTurn(chat, turns);
-        if (picked != null) {
-            rewind(chat, picked);
+        if (choose != null) {
+            Integer picked = choose.apply(turns);
+            if (picked != null) {
+                rewind(chat, picked);
+            }
+        } else if (turns.size() == 1) {
+            rewind(chat, turns.get(0));
+        } else {
+            pickTurn(chat, turns);
         }
     }
 
-    /** Asks which prompt to rewind to, the newest first and offered; null when cancelled. */
-    private @Nullable Integer pickTurn(Chat chat, List<Integer> turns) {
-        if (turns.size() == 1) {
-            return turns.get(0);
+    /** Asks which prompt to rewind to in a picker, the newest first, and rewinds to the one chosen. */
+    private void pickTurn(Chat chat, List<Integer> turns) {
+        QuickOpen<Integer> picker = new QuickOpen<>(
+                tr("ade.rewind.title"),
+                tr("ade.rewind.pick"),
+                () -> turns,
+                turn -> {
+                    String text = AdeRewind.promptText(chat.transcript(), turn);
+                    return tr("ade.rewind.choice", turn, text == null ? "" : AgentCoordinator.sessionLabel(text));
+                },
+                turn -> "",
+                turn -> {
+                    if (turn != null) {
+                        rewind(chat, turn);
+                    }
+                });
+        OverlayHost host = overlay;
+        Window owner = window;
+        if (host == null || owner == null) {
+            return; // not built into a window yet: there is nowhere to show the picker
         }
-        Map<String, Integer> byLabel = new LinkedHashMap<>();
-        for (int turn : turns) {
-            String text = AdeRewind.promptText(chat.transcript(), turn);
-            String shown = text == null ? "" : AgentCoordinator.sessionLabel(text);
-            byLabel.put(tr("ade.rewind.choice", turn, shown), turn);
-        }
-        javafx.scene.control.ChoiceDialog<String> dialog = Dialogs.styled(new javafx.scene.control.ChoiceDialog<>(
-                byLabel.keySet().iterator().next(), byLabel.keySet()));
-        if (window != null) {
-            dialog.initOwner(window);
-        }
-        dialog.setTitle(tr("ade.rewind.title"));
-        dialog.setHeaderText(tr("ade.rewind.pick"));
-        return Dialogs.showAndWait(dialog).map(byLabel::get).orElse(null);
+        picker.setOverlayHost(host);
+        picker.show(owner);
     }
 
     /** The session whose change sets {@code chat}'s turns are recorded in: its own, or the IDE window's. */
