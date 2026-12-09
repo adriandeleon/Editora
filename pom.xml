@@ -1169,7 +1169,7 @@
                 <configuration>
                     <mainClass>com.editora/com.editora.Launcher</mainClass>
                     <options>
-                        <option>--enable-native-access=javafx.graphics,com.sun.jna</option>
+                        <option>--enable-native-access=javafx.graphics,com.sun.jna,com.editora</option>
                         <!-- Let App.MacEventHandler reach the internal com.sun.glass.ui open-files hook (macOS
                              Finder "Open With"). Harmless on other OSes. Mirrored in the dist launcher. -->
                         <option>--add-exports</option>
@@ -2315,7 +2315,7 @@
                                         <modulePath>${project.build.directory}/mods</modulePath>
                                     </modulePaths>
                                     <javaOptions>
-                                        <javaOption>--enable-native-access=javafx.graphics,com.sun.jna</javaOption>
+                                        <javaOption>--enable-native-access=javafx.graphics,com.sun.jna,com.editora</javaOption>
                                         <!-- JNA loads its native library from the copy scripts/aot_build.java
                                              stages in $APPDIR/native, instead of unpacking it from its module
                                              into a temp folder at every launch. On macOS that fresh file is

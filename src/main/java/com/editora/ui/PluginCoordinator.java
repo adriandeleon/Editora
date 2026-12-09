@@ -27,6 +27,7 @@ import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
+import com.editora.activity.PluginTimings;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -86,6 +87,7 @@ final class PluginCoordinator {
 
     /** A plugin-contributed editor menu item: a label + an action over the {@link ActiveEditor}. */
     private record EditorMenuContribution(
+            String pluginId,
             String pluginName,
             @Nullable ClassLoader loader,
             String label,
@@ -371,6 +373,7 @@ final class PluginCoordinator {
             MenuItem mi = new MenuItem(c.label());
             mi.setGraphic(Icons.plugin());
             mi.setOnAction(e -> guarded(
+                    c.pluginId(),
                     c.pluginName(),
                     c.loader(),
                     c.label(),
@@ -482,10 +485,13 @@ final class PluginCoordinator {
                         continue;
                     }
                     long t0 = System.nanoTime();
+                    long timed = PluginTimings.start();
                     try {
                         PluginContextImpl context = new PluginContextImpl(d, c);
                         withLoader(d.classLoader(), () -> plugin.start(context));
+                        PluginTimings.end(d.id(), d.displayName(), timed, false);
                     } catch (Throwable t) {
+                        PluginTimings.end(d.id(), d.displayName(), timed, true);
                         LOG.log(Level.WARNING, "Plugin " + d.id() + " start failed", t);
                         c.rollBack();
                         try {
@@ -563,9 +569,10 @@ final class PluginCoordinator {
      * (status + Message Log), not left to the uncaught-exception log.
      */
     private void register(Contributions c, String id, String title, Runnable action) {
+        String pluginId = c.plugin.id();
         String name = c.plugin.displayName();
         ClassLoader loader = c.plugin.classLoader();
-        registry.register(Command.of(id, title, () -> guarded(name, loader, title, action)));
+        registry.register(Command.of(id, title, () -> guarded(pluginId, name, loader, title, action)));
         c.commands.add(id);
     }
 
@@ -590,12 +597,18 @@ final class PluginCoordinator {
     }
 
     /** Runs a plugin action; a failure is told to the user with the plugin and action named. */
-    private void guarded(String pluginName, @Nullable ClassLoader loader, String what, Runnable action) {
+    private void guarded(
+            String pluginId, String pluginName, @Nullable ClassLoader loader, String what, Runnable action) {
+        long started = PluginTimings.start(); // the Activity view's per-plugin time; 0 while nobody watches
+        boolean failed = false;
         try {
             withLoader(loader, action);
         } catch (Throwable t) {
+            failed = true;
             LOG.log(Level.WARNING, "Plugin " + pluginName + " action " + what + " failed", t);
             host.setError(tr("status.plugins.actionFailed", pluginName, what, String.valueOf(t)));
+        } finally {
+            PluginTimings.end(pluginId, pluginName, started, failed);
         }
     }
 
@@ -1428,8 +1441,8 @@ final class PluginCoordinator {
                 live(() -> {
                     // The row is a command too (KBD-01 in Pauta 6.2.0), on the active editor as the row is.
                     String cid = ownId(desc, "editorMenu." + (contributions.menuItems.size() + 1));
-                    EditorMenuContribution item =
-                            new EditorMenuContribution(desc.displayName(), desc.classLoader(), label, action, cid);
+                    EditorMenuContribution item = new EditorMenuContribution(
+                            desc.id(), desc.displayName(), desc.classLoader(), label, action, cid);
                     pluginMenuItems.add(item);
                     contributions.menuItems.add(item);
                     register(contributions, cid, desc.displayName() + ": " + label, () -> {

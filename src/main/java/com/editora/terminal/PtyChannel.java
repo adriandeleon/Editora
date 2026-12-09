@@ -12,6 +12,8 @@ import java.util.function.LongConsumer;
 
 import com.editora.process.ExitWatch;
 import com.editora.process.LauncherProcess;
+import com.editora.process.ProcessKind;
+import com.editora.process.ProcessLabel;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.RemoteProcess;
 import com.editora.process.TerminalChannel;
@@ -58,7 +60,7 @@ public final class PtyChannel implements TerminalChannel {
         this.output = new PidMarkStream(process.getInputStream(), found -> {
             pid = found;
             if (targetId != null && closing == null) {
-                ProcessRegistry.track(shell);
+                ProcessRegistry.track(shell, ProcessLabel.of(ProcessKind.TERMINAL, targetId, null));
             }
         });
     }

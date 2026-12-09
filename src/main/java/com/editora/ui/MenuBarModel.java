@@ -818,6 +818,7 @@ final class MenuBarModel {
                                 submenu("menubar.tools.javaToolchain"),
                                 submenu("menubar.tools.springBoot"),
                                 "view.doctor",
+                                "view.activity",
                                 SEPARATOR,
                                 // Here, not in File: the File menu is at the height the screen allows.
                                 "view.settings"),

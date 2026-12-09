@@ -369,6 +369,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void showActivity() {
+        mc.activityCoordinator.show();
+    }
+
+    @Override
     public void showWelcome() {
         mc.showWelcome();
     }

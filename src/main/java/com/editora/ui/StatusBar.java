@@ -79,7 +79,7 @@ public final class StatusBar extends HBox {
      * What background work is running, so an operation that takes a minute is distinguishable from a hang.
      * Hidden entirely when idle — a permanently-present empty segment would be chrome that earns nothing.
      */
-    private final Label backgroundTasks = new Label();
+    private final Label backgroundTasks = segment("view.activity", tr("statusbar.tip.backgroundTasks"));
 
     private final ProgressBar backgroundProgress = new ProgressBar(0);
 
@@ -294,7 +294,6 @@ public final class StatusBar extends HBox {
         ControlNames.tip(unreadErrors, tr("statusbar.tip.unreadErrors"));
         unreadErrors.setVisible(false);
         unreadErrors.setManaged(false);
-        backgroundTasks.getStyleClass().add("status-segment");
         UiZoom.prefWidth(backgroundProgress, 60);
         setBackgroundTasks(null, 0);
 
