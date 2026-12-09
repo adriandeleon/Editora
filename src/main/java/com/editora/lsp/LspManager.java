@@ -3316,6 +3316,13 @@ public final class LspManager {
                     // Declared, but no build has downloaded it yet: the window offers to fetch it.
                     Platform.runLater(() -> onLombokMissing.accept(root));
                 }
+                // The JDK's and the libraries' indexes, kept once for every local jdtls instead of in each
+                // worktree's workspace. Never a remote server's: the folder is on this machine.
+                startCommand = JavaServerEnvironment.withSharedIndex(
+                        startCommand,
+                        JdtlsWorkspaces.sharedIndexFolder(workspaceBase),
+                        System.getenv(),
+                        JavaServerEnvironment::isJdtlsLauncher);
             }
             if (pomUntrusted || UntrustedBuilds.withholds(serverId, root, folderTrusted)) {
                 endHere(session); // deliberate: no crash notice, no restart

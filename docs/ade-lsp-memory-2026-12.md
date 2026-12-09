@@ -22,7 +22,8 @@ Nothing was built. The servers were started the way Editora starts them, by a sm
 - **An index cannot be shared between worktrees.** A copy of a warmed workspace given to another worktree
   re-indexed from scratch, in the same time as a cold start. jdtls's **shared library index**
   (`-Djdt.core.sharedIndexLocation`) cuts disk per worktree from **153 MB to 18 MB**, but saves only about 10% of
-  the indexing time. The Maven local repository (`~/.m2`) is already shared and adds nothing per worktree.
+  the indexing time. Two and three jdtls filling it at once did so safely, and Editora now turns it on
+  ([measured 2026-12-09](#shared-library-index-under-concurrency-measured-2026-12-09)). The Maven local repository (`~/.m2`) is already shared and adds nothing per worktree.
 - **TypeScript and Python are light.** On the samples, typescript-language-server used ~565 MB (one ~1.1 GB on a
   medium Astro site) and pyright ~160–180 MB. Both produced diagnostics in under 1.3 s, even five at once.
 - **Recommendation:** count only jdtls against the cap. Allow **1 / 2 / 4 / 6** live heavy servers at
@@ -169,11 +170,47 @@ All of these runs were single servers on the Editora repository.
 - **The shared library index saves disk, not time.** jdtls copies library indexes to
   `-Djdt.core.sharedIndexLocation=<dir>`, the property behind vscode-java's `java.sharedIndexes`, and reuses them
   from there. Disk per worktree fell from 153 MB to 18 MB (−88%), the shared folder held 127 MB, and the second
-  worktree indexed only 7% faster with 11% less CPU. It was measured with one server at a time. Two jdtls
-  writing to the shared folder at once was not tested.
+  worktree indexed only 7% faster with 11% less CPU. These runs had one server at a time. Two and three filling
+  the folder at once are measured in the next section.
 - **The Maven local repository is already shared.** m2e resolves against `~/.m2/repository`, so a worktree adds
   only a 60 KB `org.eclipse.m2e.core` folder. One plugin jar was downloaded once and then reused by every later
   run. `~/.gradle` is shared in the same way.
+
+## Shared library index under concurrency (measured 2026-12-09)
+
+The safety test before turning the shared index on. Fresh worktrees of `feat/ade` were used (5,940 Java files, the
+same harness, `taskset -c 0-11 nice -n 10`, under the shared measurement lock). Every server got
+`-Djdt.core.sharedIndexLocation` and its own fresh `-data`. Two and then three cold jdtls started at the same moment
+on an empty shared folder. `load1` is the machine's load when the phase started. At D's end it rose to 6.2 from
+the phase's own three servers, which is the reading E started under.
+
+| Phase | load1 | First diagnostics | Index ready | CPU-s per server | Peak RSS | Peak cores | `-data` per worktree |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: 2 cold at once, empty shared folder | 1.6 | 11.0–11.8 s | 84–85 s | 180–199 | 4.4 GB both | 7.7 | 153 MB + 127 MB shared |
+| B: warm restart of each, one after another | 3.9 | 3.1 s | 4.1–4.2 s | 8.7 | 0.41 GB each | 2.1 | 26 MB |
+| C: a new worktree on the filled folder | 2.3 | 7.4 s | 65 s | 150 | 1.8 GB (2.3 GB + Gradle) | 4.4 | **18 MB** |
+| D: 3 cold at once, empty shared folder | 2.4 | 16.8–20.8 s | 103–104 s | 207–227 | 6.2 GB all three | 10.6 | 153 MB + 127 MB shared |
+| E: warm restart of each, one after another | 6.2 | 3.1 s | 4.1–5.1 s | 8.3–8.8 | 0.41 GB each | 2.1 | 26 MB |
+| F: a new worktree on the filled folder | 1.9 | 7.4 s | 66 s | 150 | 1.8 GB (2.4 GB + Gradle) | 4.4 | **18 MB** |
+
+- **Filling it concurrently is safe.** All 12 jdtls logs (`<-data>/.metadata/.log`, 601 entries) are INFO only:
+  no warning, no error, no index exception. Every server, cold, warm or new, answered `workspace/symbol` with
+  `java.util.ArrayList` (JDK) and `com.google.gson.JsonParser` (a Maven dependency). The folder two servers filled
+  and the one three servers filled are **byte-identical**: the same 110 index files, the same SHA-256 each, 127 MB.
+  No later run rewrote a file: the snapshots after B, C, E and F match the one before.
+- **Concurrent cold starts cost what they cost without it.** Three at once: index ready in 103–104 s, 6.2 GB
+  peak, 10.6 cores, against 95–208 s, 5.7 GB and 10.0 cores without the shared index (within the ±20% noise).
+  So it is no reason to raise the cold-index cap.
+- **A warm restart is still about 4 s**, on the same `-data`, with the shared folder in use.
+- **A new worktree reuses the folder** at once: 18 MB of `-data`, and its `savedIndexNames.txt` lists only the
+  project's 5 source indexes.
+- **The workspaces that fill it keep their own copies until the next start.** A server that indexes a library
+  before the folder has it writes the index into its own `-data` too (153 MB, as without the property, and
+  `savedIndexNames.txt` lists 104–115 indexes). The next start on that `-data` drops the copies, down to 26 MB.
+  So the saving lands on the second start of a filling worktree and on the first start of every later one.
+- **`savedIndexNames.txt` is still written in every `-data`**, cold or warm, so the cold-index probe
+  (`LspManager.coldStart`, which tests that the file exists) keeps its meaning: a new worktree on a filled folder
+  still indexes its project for ~65 s and is rightly cold; a restart is warm.
 
 ## Where the memory goes
 
@@ -257,12 +294,14 @@ daemons.
 ### Cheap wins worth a follow-up
 
 1. **Turn on the shared library index** (`-Djdt.core.sharedIndexLocation=~/.editora/jdtls-shared-index`): it
-   saves 135 MB per worktree. Check first that two concurrent jdtls can fill it safely.
+   saves 135 MB per worktree. Check first that two concurrent jdtls can fill it safely. **Done 2026-12-09**: safe
+   with two and three at once ([results](#shared-library-index-under-concurrency-measured-2026-12-09)), built as
+   described under [Implemented](#implemented).
 2. **Measure G1 for jdtls** across a few runs and under concurrency. If a peak 650 MB lower per server holds,
    the 32 GB tier could take one more live server.
 3. **Measure pyright and tsserver on large projects** before deciding they never count against the cap.
 
-None of these was built here.
+Items 2 and 3 were not built here; item 1 was built later.
 
 ## Implemented
 
@@ -298,10 +337,19 @@ jdtls).
   running). A server with an open document, a debug lease or another window's documents is never stopped for a
   waiter. `IDLE_EVICTION_GRACE` stays at 3 minutes.
 
+- **The shared library index** (cheap win 1, 2026-12-09). Every jdtls Editora starts on this machine gets
+  `-Djdt.core.sharedIndexLocation=<config>/jdtls-shared-index`, beside `jdtls-workspaces`
+  (`JdtlsWorkspaces.sharedIndexFolder`, `JavaServerEnvironment.withSharedIndex`): `--jvm-arg=` on the jdtls
+  launcher, a plain `-D` on a `java` command. A jdtls on a remote host, in a container or in WSL never gets it, and
+  neither does a command or `JDK_JAVA_OPTIONS` that already sets the property, or a wrapper script.
+  `lsp.clearJavaIndexCaches` deletes the shared folder only when no Java server uses any workspace (none of this
+  process's claims, no workspace left after the sweep, none locked by another process), under the same lock that
+  start-up claims take, so no jdtls starts filling it mid-delete. Otherwise it is kept and counted. Settings export
+  leaves it out. Tests: `JavaServerEnvironmentTest`, `LspJdtlsCacheClearTest`, `LocalJdtlsSharedIndexFxTest` and
+  `RemoteJdtlsFxTest` (a stand-in launcher, no jdtls).
+
 ### Not built here
 
-- **Cheap win 1, the shared library index** (`-Djdt.core.sharedIndexLocation`): two jdtls filling it at once was not
-  tested, and from 32 GB two cold indexes may run together. Test that first.
 - **Cheap win 2, G1 for jdtls:** needs several runs under concurrency; not measurable on the shared machine today.
 - **Cheap win 3, pyright and tsserver on large projects:** a measurement.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
