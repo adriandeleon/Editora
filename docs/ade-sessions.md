@@ -34,6 +34,9 @@ Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
 `SharedConfig.sessionCatalog(Consumer<SessionCatalog>)`.
 - The tasks run one at a time, in the order they were given, off the FX thread. The FX thread never waits for the
   disk.
+- `SessionCatalog.list()` reads a snapshot kept as the records change, without the lock a write holds through its
+  fsync, so the ADE's first listing on the FX thread does not wait for a write under way (ADE review 2026-12 round 2,
+  L5). `find` still takes the lock.
 - A status change cannot land before the add it refers to.
 - A task that fails is logged, and the next one runs.
 - `SharedConfig.shutdown()` waits up to two seconds for the tasks still queued, so a status set as the chats close
@@ -245,7 +248,8 @@ own model (round 2, A1).
 - Archive ends the chat's agent and hides the chat. The echo area offers **Undo**.
 - A chat an IDE window's AI Agent panel runs is neither archived nor deleted from the ADE: the ADE does not own
   that agent. The echo area says to start a new chat in that window first.
-- When an IDE window closes, the ADE lets go of the chats it showed from that window at once.
+- When an IDE window closes, the ADE lets go of the chats it showed from that window at once, and the Terminal pane
+  ends the shell of a folder only those chats worked in (round 2, K6).
 - Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
 - Closing the ADE with turns running asks first. Quit ends every chat's agent without asking, as the IDE does.
 - Programs running in the Terminal pane are asked about, as the IDE asks about its own terminals, when Settings asks
@@ -287,7 +291,9 @@ commands.
   - an untrusted folder's question, and a failed turn;
   - a chat an IDE window moved on from, opened here: shown from its own model (round 2, A1);
   - a chat whose agent here failed, resumed by an IDE window: Open shows it from there, with no second agent; a chat
-    the ADE is still resuming counts as live for an IDE window (round 2, A2).
+    the ADE is still resuming counts as live for an IDE window (round 2, A2);
+  - a plan comment held for a turn that died: in the composer, with no resume, shown or hidden (round 2, A4);
+  - an IDE window closing ends the pane terminal of a folder only its chat worked in (round 2, K6).
 - `AdeSplitViewFxTest`: the split opened beside a chat, the sidebar filling the focused side, the panes and the title
   following it, each side's composer, closing it; a chat refused on the other side (from the sidebar and from Open);
   the region cycle through both sides; the split, its chats, its focus and its divider restored from

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -167,6 +168,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * keeps its id, so "already shown" is this object, not the id (ADE review 2026-12 round 2, A1).
      */
     private @Nullable Chat shownChat;
+    /**
+     * Plan comments that waited for a turn their chat could no longer take, by record id: put in its composer when it
+     * is shown (round 2, A4).
+     */
+    private final Map<String, String> unsent = new HashMap<>();
     /** A chat made before the catalog listed it: selected once the list shows it. */
     private @Nullable String selectWhenListed;
 
@@ -537,6 +543,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Chat chat = chats.get(record.id());
         if (chat != null && chat.ide != null && !runsInIde(chat.ide, record.acpSessionId())) {
             chats.remove(record.id());
+            panes.chatsChanged(); // round 2, K6
             chat = null;
         }
         String acp = record.acpSessionId();
@@ -621,6 +628,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         title.set(titleOf(record));
         if (record.unread()) {
             update(record.id(), r -> r.withUnread(false));
+        }
+        String waiting = unsent.remove(chat.id);
+        if (waiting != null) {
+            String typed = composer.text();
+            composer.setText(typed.isBlank() ? waiting : typed + "\n\n" + waiting);
+            echo.say(tr("ade.plan.notSent"));
         }
         idleChanged();
     }
@@ -1207,14 +1220,50 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 model.detach(this);
                 // After the turn's own end is handled (the status, the composer), not inside the model's broadcast.
                 Platform.runLater(() -> {
-                    if (!disposed && chats.get(chat.id) == chat) {
+                    if (disposed) {
+                        return;
+                    }
+                    if (chats.get(chat.id) == chat && takesPromptNow(chat)) {
                         sendAfterTurn(chat, prompt); // a turn started meanwhile: it waits for that one too
+                    } else {
+                        notSent(chat.id, prompt);
                     }
                 });
             }
         };
         model.attach(once);
         echo.say(tr("ade.plan.sendsAfterTurn"));
+    }
+
+    /**
+     * Whether {@code chat} can take a prompt now without a resume or a question: its IDE window still runs it, or
+     * its agent here is live. A deferred send never resumes an agent nobody asked for (ADE review 2026-12 round 2,
+     * A4).
+     */
+    private boolean takesPromptNow(Chat chat) {
+        AgentCoordinator ide = chat.ide;
+        if (ide != null) {
+            SessionRecord known = record(chat.id).orElse(null);
+            return known != null && runsInIde(ide, known.acpSessionId());
+        }
+        AgentSession own = chat.session;
+        return own != null && own.isLive();
+    }
+
+    /**
+     * A plan comment that waited for a turn whose chat can no longer take it (its agent ended, its IDE window moved
+     * on, it was archived): it goes to that chat's composer, now when the chat is shown, else when it is next
+     * shown; and the echo area says so. Never lost, never sent on its own (round 2, A4).
+     */
+    private void notSent(String id, String prompt) {
+        String title = record(id).map(AdeSessions::titleOf).orElse("");
+        if (id.equals(shownId)) {
+            composer.setText(prompt);
+            echo.say(tr("ade.plan.notSent"));
+            return;
+        }
+        unsent.put(id, prompt);
+        echo.say(tr("ade.plan.notSentHidden", title));
     }
 
     /** A comment written on the Plan pane: sent to the chat shown, as its turn ends if one runs. */
@@ -1312,6 +1361,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         if (archived) {
+            unsent.remove(record.id());
             Chat chat = chats.remove(record.id());
             if (chat != null && chat.session != null) {
                 chat.session.dispose();
@@ -1385,10 +1435,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         boolean shownGone = false;
         boolean parkedGone = false;
+        boolean dropped = false;
         for (var it = chats.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, Chat> e = it.next();
             if (e.getValue().ide == ide) {
                 it.remove();
+                dropped = true;
                 shownGone |= e.getKey().equals(shownId);
                 parkedGone |= e.getKey().equals(parked.shownId);
             }
@@ -1406,6 +1458,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (parkedGone && other != null) {
             Optional<SessionRecord> r = record(other);
             onParked(() -> r.ifPresentOrElse(this::show, this::showEmpty)); // the other side's, as it now is
+        }
+        if (dropped) {
+            panes.chatsChanged(); // a folder only those chats worked in lets its terminal go now (round 2, K6)
         }
     }
 

@@ -113,7 +113,10 @@ ACP has no message for "approve this plan". Agents use one of two things it does
   grace period (`AgentCoordinator.PERMISSION_GRACE_NANOS`) against a stray click as the plan appears.
 - **Comments as prompts.** Reject's comment ("I rejected the plan. Revise it: …") and a comment written on the Plan
   pane go through `AdeSessions.sendAfterTurn`: sent now when no turn runs, else held by a one-shot view of the chat's
-  model and sent when its `Busy(false)` comes, to that chat even if another is shown by then.
+  model and sent when its `Busy(false)` comes, to that chat even if another is shown by then. When that chat can no
+  longer take it then (its agent ended with the turn, its IDE window moved on), nothing resumes for it: the comment
+  goes to that chat's composer, at once when it is shown, else when it is next shown, and the echo area says so
+  (`ade.plan.notSent`, `ade.plan.notSentHidden`; ADE review 2026-12 round 2, A4).
 - **Where it lives.** `AdeTranscript.setPlanHost` gives the box an `AdeTurnBox.PlanHost`: the chat's modes and current
   mode, switch mode, send after the turn, stop the turn, show the Plan pane. `AdeSessions.ChatPlanHost` implements it
   for a chat the ADE runs and for one an IDE window runs (through that window's `AgentSession`).

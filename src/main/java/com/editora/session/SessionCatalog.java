@@ -79,6 +79,12 @@ public final class SessionCatalog {
     /** By id, in the order they were added. Guarded by {@code this}. */
     private final Map<String, SessionRecord> records = new LinkedHashMap<>();
 
+    /**
+     * {@link #records} as {@link #list} gives it, set under the lock as they change and read without it: a reader on
+     * the FX thread never waits for a write's fsync (ADE review 2026-12 round 2, L5).
+     */
+    private volatile List<SessionRecord> latest = List.of();
+
     private boolean legacyImported;
 
     /** True when the index on disk could be neither read nor kept: then it is never written over. */
@@ -127,9 +133,12 @@ public final class SessionCatalog {
         return directory.resolve(id + TRANSCRIPT_SUFFIX);
     }
 
-    /** Every chat, archived ones included, most recently updated first. */
-    public synchronized List<SessionRecord> list() {
-        return snapshot();
+    /**
+     * Every chat, archived ones included, most recently updated first. Never waits for a write under way: a change
+     * shows as soon as it is made, before it is on disk.
+     */
+    public List<SessionRecord> list() {
+        return latest;
     }
 
     /** The chat with catalog id {@code id}. */
@@ -216,8 +225,8 @@ public final class SessionCatalog {
             if (records.remove(id) == null) {
                 return false;
             }
-            boolean saved = save();
             snapshot = snapshot();
+            boolean saved = save();
             // Only once the index no longer lists the chat: else a restart would show it without its transcript.
             if (saved) {
                 try {
@@ -297,12 +306,16 @@ public final class SessionCatalog {
 
     /** Writes the whole index (under the lock, so writes land in order) and returns the list as it now is. */
     private List<SessionRecord> saveAndSnapshot() {
+        List<SessionRecord> now = snapshot();
         save();
-        return snapshot();
+        return now;
     }
 
+    /** The list as it now is, which {@link #list} gives from now on. Under the lock. */
     private List<SessionRecord> snapshot() {
-        return records.values().stream().sorted(RECENT_FIRST).toList();
+        List<SessionRecord> now = records.values().stream().sorted(RECENT_FIRST).toList();
+        latest = now;
+        return now;
     }
 
     /** Writes the whole index; true when it is on disk. A failure goes to {@code saveFailures}. */
@@ -353,6 +366,7 @@ public final class SessionCatalog {
                     r.id(), r.status() == SessionRecord.Status.WORKING ? r.withStatus(SessionRecord.Status.IDLE) : r);
         }
         legacyImported = parsed.legacyImported();
+        snapshot();
     }
 
     /** Moves an unreadable index aside so the next write cannot destroy it; never writes over it if that fails. */

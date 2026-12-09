@@ -966,6 +966,95 @@ class AdeSessionsFxTest {
                 () -> assertEquals(other, sessions.suggestedFolders().getFirst()));
     }
 
+    /**
+     * ADE review 2026-12 round 2, A4: a plan comment held for the turn's end, when that turn died, resumed the chat's
+     * agent unasked (chat shown). It now waits in the composer, and nothing starts.
+     */
+    @Test
+    void aCommentHeldForATurnThatDiedWaitsInTheComposerAndResumesNothing() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "first #echo");
+        awaitStatus(sessions, id, SessionRecord.Status.DONE);
+        AgentSession agent = FxTestSupport.callOnFx(() -> sessions.chat(id).session);
+        FxTestSupport.runOnFx(() -> {
+            sessions.send("now #die");
+            assertTrue(sessions.chat(id).transcript().busy(), "the turn runs");
+            sessions.sendAfterTurn(sessions.chat(id), "Held for later");
+        });
+        Await.until(() -> onFx(() -> "Held for later".equals(sessions.composer().text())), "the comment came back");
+        assertFalse(
+                Await.holdsWithin(
+                        () -> onFx(() -> agent.isLive() || agent.transcript().busy()), java.time.Duration.ofSeconds(1)),
+                "no agent was resumed for it");
+    }
+
+    /** Round 2, A4: a comment held for a hidden chat's turn, when that turn died, was lost. */
+    @Test
+    void aCommentHeldForAHiddenChatsDeadTurnWaitsForThatChat() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, "first #echo");
+        awaitStatus(sessions, first, SessionRecord.Status.DONE);
+        String second = startChat(sessions, "second #echo");
+        awaitStatus(sessions, second, SessionRecord.Status.DONE);
+        Await.until(() -> onFx(() -> sessions.list().select(first)), "the first chat shown");
+        AgentSession agent = FxTestSupport.callOnFx(() -> sessions.chat(first).session);
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(first, sessions.shownId());
+            sessions.send("now #die");
+            sessions.sendAfterTurn(sessions.chat(first), "Held for later");
+            assertTrue(sessions.list().select(second));
+            assertEquals(second, sessions.shownId(), "the user moved on");
+        });
+        Await.until(() -> onFx(() -> !agent.transcript().busy()), "the first chat's turn died");
+        FxTestSupport.runOnFx(() -> {}); // the held comment's runLater has run
+        FxTestSupport.runOnFx(() -> assertEquals("", sessions.composer().text(), "not in the other chat's composer"));
+        FxTestSupport.runOnFx(() -> assertTrue(sessions.list().select(first)));
+        FxTestSupport.runOnFx(() ->
+                assertEquals("Held for later", sessions.composer().text(), "it waits in its own chat's composer"));
+        assertFalse(
+                Await.holdsWithin(
+                        () -> onFx(() -> agent.isLive() || agent.transcript().busy()), java.time.Duration.ofSeconds(1)),
+                "and nothing resumed on its own");
+    }
+
+    /**
+     * ADE review 2026-12 round 2, K6: when an IDE window closed, the chats the ADE showed from it went, but the
+     * Terminal pane kept the shell of a folder only those chats worked in until the next chat switch.
+     */
+    @Test
+    void closingTheIdeWindowEndsThePaneTerminalOfAFolderOnlyItsChatWorkedIn() throws Exception {
+        start();
+        Path ideRoot = fx.useProject();
+        fx.shared.getTrustStore().trust(ideRoot);
+        Path ideFolder = ideRoot.toAbsolutePath().normalize();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        String id = showIdeChat(ide);
+        AdeSessions sessions = FxTestSupport.callOnFx(
+                () -> (AdeSessions) fx.windowManager.ade().content());
+        assertEquals(ideRoot.toString(), recordOf(sessions, id).projectFolder(), "the IDE's chat works in its project");
+        FxTestSupport.runOnFx(() -> fx.windowManager.ade().registry().run("tool.adeTerminal"));
+        AdeTerminalPane terminal = FxTestSupport.callOnFx(
+                () -> (AdeTerminalPane) sessions.sidePanes().pane("terminal"));
+        Await.until(() -> onFx(() -> terminal.terminals().containsKey(ideFolder)), "a shell in the IDE chat's folder");
+        startChat(sessions, "here #echo");
+        Await.until(
+                () -> onFx(() -> terminal.terminals()
+                        .containsKey(project.toAbsolutePath().normalize())),
+                "a shell in the new chat's folder");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(terminal.terminals().containsKey(ideFolder), "kept while the IDE's chat is shown here");
+            assertTrue(fx.windowManager.requestClose(fx.controller));
+        });
+        Await.until(
+                () -> onFx(() -> !fx.windowManager.liveControllers().contains(fx.controller)), "the IDE window closed");
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.chat(id));
+            assertFalse(terminal.terminals().containsKey(ideFolder), "its folder's shell ended with it");
+        });
+    }
+
     /** ADE review 2026-12, L13: a closed IDE window stayed reachable from the ADE until another chat was shown. */
     @Test
     void closingTheIdeWindowLetsGoOfTheChatTheAdeShowedFromIt() throws Exception {
