@@ -57,8 +57,7 @@ class AgentPermissionGrantsTest {
         Path other = Files.createTempDirectory("editora-other-project");
         try {
             settings.addAgentAllowRule(PathKeys.key(project), "shell:git status");
-            AgentPermissionGrants.Asked asked =
-                    AgentPermissionGrants.ask(command("git status"), other, project, null);
+            AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(command("git status"), other, project, null);
             assertNull(asked.project(), "no \"Always\" for this project from a chat working elsewhere");
             assertNull(new AgentPermissionGrants().allowedByRule(asked, settings), "B's rule does not answer A");
         } finally {
@@ -76,7 +75,8 @@ class AgentPermissionGrantsTest {
             assertTrue(AgentPermissionGrants.belongsTo(project.resolve("sub"), project));
             assertEquals(
                     PathKeys.key(project),
-                    AgentPermissionGrants.ask(command("git status"), worktree, project, null).project());
+                    AgentPermissionGrants.ask(command("git status"), worktree, project, null)
+                            .project());
         } finally {
             Files.deleteIfExists(worktree.resolve(".git"));
             Files.deleteIfExists(worktree);

@@ -173,7 +173,8 @@ class LspSlotsFxTest {
         maker.close(); // the window that made p's jdtls goes before it ever started
         holder.shutdownAll(); // the slot frees
 
-        awaitFx(() -> started.stream().anyMatch(s -> s.root().equals(p.getParent())),
+        awaitFx(
+                () -> started.stream().anyMatch(s -> s.root().equals(p.getParent())),
                 "p's jdtls to start for the window still showing B.java");
         assertTrue(other.isManaged(second));
         assertEquals(1, slots.live());

@@ -94,7 +94,8 @@ final class AdeHunks {
             int newAt = d.getTarget().getPosition();
             int newEnd = newAt + d.getTarget().size();
             int gapBefore = i == 0 ? oldAt : oldAt - end(deltas.get(i - 1));
-            int gapAfter = (i + 1 < deltas.size() ? deltas.get(i + 1).getSource().getPosition() : old.size()) - oldEnd;
+            int gapAfter =
+                    (i + 1 < deltas.size() ? deltas.get(i + 1).getSource().getPosition() : old.size()) - oldEnd;
             int lead = Math.min(CONTEXT, gapBefore);
             int trail = Math.min(CONTEXT, gapAfter);
             out.add(new Hunk(

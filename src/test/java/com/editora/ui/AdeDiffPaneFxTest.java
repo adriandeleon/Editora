@@ -203,7 +203,8 @@ class AdeDiffPaneFxTest {
         FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the kept hunk leaves the list");
         FxTestSupport.runOnFx(() -> {
             AdeDiffPane.HunkRow left = (AdeDiffPane.HunkRow) pane.rows().get(1);
-            assertEquals(List.of("nine\n"), left.hunk().newLines());
+            assertEquals(9, left.hunk().firstLine(), "the hunk adding nine is left");
+            assertEquals(1, left.hunk().added());
             AgentChangeSets changes = session.changes();
             assertNotNull(changes);
             assertEquals(BEFORE.replace("two", "TWO"), changes.sinceReview().get(file), "kept into the review");

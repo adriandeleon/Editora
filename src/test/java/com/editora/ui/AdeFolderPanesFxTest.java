@@ -100,6 +100,7 @@ class AdeFolderPanesFxTest {
         final Set<Path> live = new HashSet<>();
         /** Folders whose shells fail to start. */
         final Set<Path> failing = new HashSet<>();
+
         final Set<Path> ideWindows = new HashSet<>();
         final List<Path> leased = new ArrayList<>();
         BuildService.@Nullable Listener build;
