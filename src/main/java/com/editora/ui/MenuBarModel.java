@@ -146,31 +146,26 @@ final class MenuBarModel {
     }
 
     /**
-     * The AI menu: the AI Agent first, then the AI Actions on the code at the caret, then the ones that write
-     * something for you elsewhere, then what an agent changed, then the switches. The settings of each half —
-     * the agent, the AI Actions' provider, and the MCP server agents connect through — are one level down.
-     * A row whose half is off (AI Actions or the AI Agent) is grayed with the switch that turns it on, as in
-     * the palette ({@link Chrome#paletteEnabled}).
+     * The AI menu: the AI Agent's daily rows first, then the AI Actions on the code at the caret, then what an
+     * agent changed, then AI's master switch. It grew to some fifty rows, taller than a laptop screen, so all
+     * but the daily rows are one level down, grouped by what they act on: the agent's chats, the AI Actions
+     * that edit the selection or write something elsewhere, the agent reviews and the agent's changes in the
+     * file. The settings of each half — the agent, the AI Actions' provider, and the MCP server agents connect
+     * through — are submenus at the bottom, each with its half's switch on top. A row whose half is off (AI
+     * Actions or the AI Agent) is grayed with the switch that turns it on, as in the palette
+     * ({@link Chrome#paletteEnabled}).
      */
     private static MenuSpec aiMenu() {
         return new MenuSpec(
                 "menubar.ai",
                 List.of(
                         "tool.agent",
-                        "view.agentLayout",
-                        "agent.focusChat",
                         "agent.newSession",
-                        "agent.resumeSession",
-                        "agent.toggleChats",
-                        "agent.nextChat",
-                        "agent.previousChat",
-                        "agent.toggleStepDetail",
-                        "agent.newChatInWorktree",
-                        "agent.moveChatToWorktree",
+                        "agent.focusChat",
                         "agent.addSelection",
                         "agent.fixProblemAtCaret",
-                        "agent.copyLastAnswer",
                         "agent.stop",
+                        submenu("menubar.ai.chats"),
                         SEPARATOR,
                         "ai.explainSelection",
                         "ai.reviewSelection",
@@ -178,26 +173,30 @@ final class MenuBarModel {
                         "ai.explainError",
                         "ai.suggestName",
                         submenu("menubar.ai.edit"),
+                        submenu("menubar.ai.generate"),
                         "ai.cancel",
                         SEPARATOR,
-                        "ai.generateCommitMessage",
-                        "ai.generatePrDescription",
-                        "ai.regexFromDescription",
-                        "ai.shellCommandFromDescription",
-                        SEPARATOR,
-                        "agent.reviewChanges",
-                        "agent.reviewSinceLastReview",
-                        "agent.reviewUncommitted",
-                        "agent.reviewBranch",
-                        "review.sendWaitingToAgent",
+                        submenu("menubar.ai.review"),
                         submenu("menubar.ai.changes"),
                         "agent.revertTurn",
                         SEPARATOR,
-                        "view.toggleAgent",
-                        "view.toggleAi",
-                        "view.toggleAiCompletion",
                         "view.toggleAiEnabled"),
                 List.of(
+                        // The agent's chats: which one is open, where it runs, and how it is laid out.
+                        new MenuSpec(
+                                "menubar.ai.chats",
+                                List.of(
+                                        "agent.resumeSession",
+                                        "agent.toggleChats",
+                                        "agent.nextChat",
+                                        "agent.previousChat",
+                                        SEPARATOR,
+                                        "agent.newChatInWorktree",
+                                        "agent.moveChatToWorktree",
+                                        SEPARATOR,
+                                        "agent.copyLastAnswer",
+                                        "agent.toggleStepDetail",
+                                        "view.agentLayout")),
                         // The AI Actions that rewrite the selection, or write new code from it.
                         new MenuSpec(
                                 "menubar.ai.edit",
@@ -209,6 +208,25 @@ final class MenuBarModel {
                                         SEPARATOR,
                                         "ai.addDocs",
                                         "ai.generateTests")),
+                        // The AI Actions that write something for you outside the editor's text.
+                        new MenuSpec(
+                                "menubar.ai.generate",
+                                List.of(
+                                        "ai.generateCommitMessage",
+                                        "ai.generatePrDescription",
+                                        SEPARATOR,
+                                        "ai.regexFromDescription",
+                                        "ai.shellCommandFromDescription")),
+                        // The agent reviewing what changed, and the review comments sent back to it.
+                        new MenuSpec(
+                                "menubar.ai.review",
+                                List.of(
+                                        "agent.reviewChanges",
+                                        "agent.reviewSinceLastReview",
+                                        "agent.reviewUncommitted",
+                                        "agent.reviewBranch",
+                                        SEPARATOR,
+                                        "review.sendWaitingToAgent")),
                         // One agent change at a time, in the editor: the gutter's amber marks.
                         new MenuSpec(
                                 "menubar.ai.changes",
@@ -226,6 +244,8 @@ final class MenuBarModel {
                         new MenuSpec(
                                 "menubar.ai.agent",
                                 List.of(
+                                        "view.toggleAgent",
+                                        SEPARATOR,
                                         "agent.selectClient",
                                         "agent.selectModel",
                                         "agent.selectMode",
@@ -245,6 +265,9 @@ final class MenuBarModel {
                         new MenuSpec(
                                 "menubar.ai.actions",
                                 List.of(
+                                        "view.toggleAi",
+                                        "view.toggleAiCompletion",
+                                        SEPARATOR,
                                         "ai.setProvider",
                                         "ai.setEndpoint",
                                         "ai.setApiKey",
