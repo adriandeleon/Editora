@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+  The **Diff** pane switches between the chat's **Branch**, **Uncommitted** changes, changes **Since review** and the
+  **Last turn**. **Mark as reviewed** (R) folds a file away until it changes again; the marks stay with the session.
+  **Send all review comments** (S) sends every open review comment on the chat's files as one prompt, grouped by
+  file and line, and marks them sent (not resolved) ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
+  A project keeps at most 15 session worktrees: past that, New Session offers to remove the oldest finished ones,
+  never pinned or running ones and never without asking. Before a worktree is removed, its state goes into a
+  snapshot, uncommitted and new files included (`refs/editora/snapshots/<session>`), and opening the session again
+  makes the worktree again from it ([docs/ade-worktrees.md](docs/ade-worktrees.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
