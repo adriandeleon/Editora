@@ -555,10 +555,66 @@ adl accepted every recommendation below on 2026-12-08.
   - `WindowlessToolsTest`: the filtered registry and the windowless prompt.
   - `AdeSessionsFxTest`: a chat's lease is taken once, released when its agent ends, and taken again by a new agent.
 
+### Step 7: the M2 A/B (2026-12-08)
+
+`feat/ade` after M2 (`1768498a8`, which also has #2172 and #2176) against `feat/ade` just before #2169
+(`5cc0335fe`), started once the machine had been quiet for 5 minutes (load average 1.3).
+
+- **`scripts/perf-ab.sh 5cc0335fe 3`, every default mode.**
+  - Nothing is ▲ (worse beyond the spread). Typing, scrolling, highlighting, idle, opening a 20 MB file and Find are
+    unchanged or better.
+  - Two modes were ▲? (worse but within the spread) as the load rose to 6–8 during the run:
+    - `save` (FX +38 %, CPU +51 %, against spreads of 74 % and 54 %);
+    - `memory`'s tab open (+22 %, against a spread of 26 %).
+  - Within save, one slow new run carried the median. Its stalls were JavaFX render and CSS work; the sampled app
+    frames (the config writer, Java code changes, the minimap) are not M2 code.
+- **Re-run: `PERF_MODES="save memory:30" scripts/perf-ab.sh 5cc0335fe 5`.** It is not a clean run. It started at load
+  1.4, but other sessions' Maven builds pushed the load to 4–9 from rep 3 on, so the spreads are wide (save 136–199 %,
+  tab open 85 %).
+  - Still nothing is ▲. Save came out 20 % *better* (FX) and 7 % better (CPU); the earlier ▲? on save was noise.
+  - Tab open is ▲? again (+13 %). The new build was slower in 7 of the 8 tab-open pairs across both runs. The two
+    pairs run under load 3 differ by +5 % and +6 %, under the 10 % bar.
+  - None of that cost is M2's. The memory mode opens files with no project, so no window takes a services lease
+    and M2's services code never runs. The quiet pair's sampled profiles match frame for frame (markdown scroll
+    anchor, line highlighter and gutter CSS, render sync), and no `com.editora.project` frame appears in either
+    profile. A clean tab-open A/B (with no other Maven running) would settle the 5–6 %; it is listed under "Left
+    after M2".
+- **Startup: `scripts/measure-startup.sh`, 15 interleaved rounds per build.** It ran under `xvfb-run` with source
+  launchers (`java -cp target/classes:perf-cp.txt com.editora.Launcher`) and a clean config, opening one file.
+
+  | Phase (median ms from process start) | before M2 | after M2 | Change |
+  |---|---:|---:|---:|
+  | config-loaded | 651 | 648 | −0.5 % |
+  | controller-init | 1805 | 1789 | −0.9 % |
+  | window-shown | 2341 | 2289 | −2.2 % |
+  | first-paint | 2772 | 2816 | +1.6 % |
+
+  Startup is unchanged. A project window adds one `toRealPath` and a lease, and nothing is built until a tool asks.
+  Xvfb renders in software, so absolute times are about 3× a real display's.
+- **One windowless set's memory in Editora itself.** This was measured on the Editora repo after the set's classes
+  were loaded. The set's language servers are separate processes.
+
+  | What the set has built | Live heap | RSS | Threads |
+  |---|---|---|---|
+  | A lease, nothing built | +0 MB | +0.6 MB | +0 |
+  | `git()` and one status | +0 MB | +4.7 MB in all | +1 |
+  | `lsp()`, the headless manager with no server | +0 MB | | |
+
+  The servers set the real cost. Per the LSP memory bench ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)):
+  - jdtls settles at 1.0–1.3 GB, peaking at 1.9 GB while it indexes;
+  - TypeScript is about 565 MB, pyright about 165 MB.
+
+  Without jdtls, a set is a few MB plus whatever light servers its files start.
+
 ### Left after M2
 
 - **Two Local History recorders.** M3's `AdeHistoryRecorder` serves an ADE chat's ACP writes through
   `AgentSession`. Step 4's `HistoryRecorder` with `WindowlessWriters` serves the bridge's writes (a rename,
   `replaceBuffer`). They do the same thing for the same bucket and should become one.
 - **The Tests window as a view over `TestRunTracker`** (see step 3).
+- **Startup on a real display.** The A/B above ran under Xvfb. A run on the Mac, with hardware rendering and a
+  packaged app, would confirm it.
+- **A clean tab-open A/B.** `PERF_MODES=memory:30` with 7+ reps on a machine nobody else is building on, to settle
+  the +5–6 % the quiet pairs showed (step 7). M2's services code is not on that path; a real gap would bisect
+  across the four merges (#2169, #2172, #2174, #2176).
 - **Windowless debugging** (decision 4).
