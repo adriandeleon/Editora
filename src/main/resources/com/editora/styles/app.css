@@ -7927,6 +7927,37 @@
 .ade-tasks-head.ade-tasks-working { -fx-text-fill: -state-accent; }
 .ade-tasks-entries { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-pane-stripe { -fx-padding: 8 0 8 0; }
+/* The folder panes (docs/ade-side-panes.md): Terminal, Files, Run / Test, Problems. Every status is a glyph of its own
+   shape and a word as well as a colour (ACC-05). */
+.ade-folder-pane-where { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-folder-pane-note { -fx-font-size: 0.9em; }
+.ade-run-list,
+.ade-problems-list,
+.ade-files-tree { -fx-background-color: transparent; -fx-background-insets: 0; }
+.ade-run-list .list-cell,
+.ade-problems-list .list-cell { -fx-background-color: transparent; -fx-padding: 3 4 3 4; }
+.ade-run-list .list-cell:filled:selected,
+.ade-problems-list .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-run-summary { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-run-summary.ade-run-running { -fx-text-fill: -state-accent; }
+.ade-run-summary.ade-run-failed { -fx-text-fill: -state-red; }
+.ade-run-summary.ade-run-passed { -fx-text-fill: -state-green; }
+.ade-test-glyph,
+.ade-problem-glyph,
+.ade-file-mark { -fx-font-weight: bold; }
+.ade-test-failed .ade-test-glyph,
+.ade-test-error .ade-test-glyph,
+.ade-problem-error .ade-problem-glyph { -fx-text-fill: -state-red; }
+.ade-test-passed .ade-test-glyph { -fx-text-fill: -state-green; }
+.ade-test-running .ade-test-glyph { -fx-text-fill: -state-accent; }
+.ade-test-skipped .ade-test-glyph { -fx-text-fill: -color-fg-muted; }
+.ade-problem-warning .ade-problem-glyph { -fx-text-fill: -state-amber; }
+.ade-problem-where { -fx-font-weight: bold; }
+.ade-file-touched .ade-file-mark,
+.ade-dir-touched .ade-file-mark { -fx-text-fill: -state-accent; }
+.ade-files-viewer-title { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-file-viewer,
+.ade-run-detail { -fx-font-family: "JetBrains Mono", "monospace"; -fx-font-size: 0.9em; }
 .ade-empty .ade-empty-title { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .ade-empty .ade-placeholder { -fx-text-alignment: center; }
 .ade-composer {

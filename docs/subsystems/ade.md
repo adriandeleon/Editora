@@ -157,7 +157,7 @@ Design, decisions and the step-by-step build: [ade-m2-project-services.md](../ad
 there: the startup A/B on an app image, one Local History recorder instead of two, and the Tests window as a view over
 `TestRunTracker`.
 
-## Side panes (M4, in progress)
+## Side panes (M4)
 
 The right-hand column shows one pane at a time, chosen from a stripe of eight buttons
 (`AdeWindowState.PANES`: Diff, Plan, Tasks, Terminal, Files, Run / Test, Problems, PR). Each pane has a
@@ -167,10 +167,13 @@ The right-hand column shows one pane at a time, chosen from a stripe of eight bu
 - **`AdeSessions` decides which chat the panes follow** (`AdePanes.followChat`, with the chat's transcript,
   folder, session and record).
 - **Only the pane on screen listens to the chat.** A pane is built the first time it shows.
+- **The folder panes follow the chat's folder** (its worktree, else its project): Terminal, Files, Run / Test and
+  Problems (`AdeFolderPane`). They reach the app only through `AdePaneHost` (`AdePaneServices`): folder-service
+  leases, Open in IDE on the IDE window for that folder, shells. A hidden pane holds no listener, watcher or lease.
 
-Plan, Tasks and Diff are built. Terminal, Files, Run / Test and Problems are in progress in their own pull request.
-The Diff pane came with M5's worktrees ([ade-worktrees.md](../ade-worktrees.md)). PR is M6. The other panes show a
-placeholder (`AdePanes.Later`) until then. Current state: [ade-side-panes.md](../ade-side-panes.md).
+Plan, Tasks, Diff, Terminal, Files, Run / Test and Problems are built. The Diff pane came with M5's worktrees
+([ade-worktrees.md](../ade-worktrees.md)). PR is M6; it shows a placeholder (`AdePanes.Later`) until then. Current
+state: [ade-side-panes.md](../ade-side-panes.md).
 
 ## State and the quit rule
 
@@ -236,13 +239,13 @@ placeholder (`AdePanes.Later`) until then. Current state: [ade-side-panes.md](..
 | At most the cap of heavy language servers run, and of cold indexes, across all managers; a shared server holds one slot; a waiter starts when a slot frees. | `LspSlotsTest`, `LspSlotsFxTest` |
 | An agent completes a turn on a folder no window has: read, edit, diagnostics, tests. The window-only tools are not offered. | `WindowlessAgentTurnFxTest`, `WindowlessToolsTest`, `WindowlessMcpBridgeFxTest`, `McpWindowlessRoutingFxTest`, `ProjectFileWriterTest`, `TestRunTrackerTest` |
 | Only the pane on screen follows the chat; the pane choice is kept. | `AdePanesFxTest`, `AdeSidePanesFxTest` |
+| The folder panes follow the chat's folder, open in the IDE window on it, and a hidden one holds no listener, watcher or lease. | `AdeFolderPanesFxTest`, `AdeSidePanesFxTest` |
 | Every keymap chord names a command an IDE window registers. So the ADE-only commands (`ade.*`, `tool.ade*`) have no default chords yet. | `CommandSweepFxTest` |
 
 ## In flight
 
 These parts are not on `feat/ade` yet, or not finished. Each milestone doc says where it stands.
 
-- **M4 folder panes:** Terminal, Files, Run / Test and Problems, which follow the chat's folder.
 - **M5 parallel work** (a worktree per session, per-chat change sets and the Diff pane are built:
   [ade-worktrees.md](../ade-worktrees.md)):
   - the composer's "Project folder / New worktree" choice, and Hand off;

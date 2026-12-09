@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -165,6 +166,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
     final AdeWorktreeFlow worktrees;
 
+    private final AdePaneServices paneServices;
+
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
     private AdeController.Echo echo = new AdeController.Echo() {
         @Override
@@ -188,7 +191,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.composer = new AdeComposer(this::send, this::stop);
-        this.panes = new AdePanes(keymap, diffHost());
+        this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
+        this.panes = new AdePanes(keymap, paneServices, diffHost());
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
         center.getStyleClass().add("ade-center");
         center.setAccessibleRole(AccessibleRole.PARENT);
@@ -262,6 +266,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
         panes.register(registry);
+        registry.register(Command.of(AdePanes.TERMINAL_OUT, this::focusChat)); // a terminal pane's way out
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
@@ -340,6 +345,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             shown.detach();
         }
         panes.dispose();
+        paneServices.dispose();
         unfollowBusy();
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
@@ -674,6 +680,21 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return chat;
     }
 
+    /** The folders the chats this window holds work in, normalized: a side pane's terminal is kept for them. */
+    private Set<Path> liveFolders() {
+        Set<Path> out = new HashSet<>();
+        for (Chat c : chats.values()) {
+            AdeChatPlace place = c.place;
+            Path f = place != null
+                    ? place.folder()
+                    : record(c.id).map(AdeSessions::folderOf).orElse(null);
+            if (f != null) {
+                out.add(f.toAbsolutePath().normalize());
+            }
+        }
+        return out;
+    }
+
     /** The folder a chat works in: its worktree, else its project; null for a chat with no folder. */
     private static @Nullable Path folderOf(SessionRecord r) {
         String folder =
@@ -958,6 +979,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (record.id().equals(shownId)) {
                 showEmpty();
             }
+            panes.chatsChanged();
         }
         shared.sessionCatalog(c -> c.archive(record.id(), archived));
         if (archived) {
@@ -994,6 +1016,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (record.id().equals(shownId)) {
             showEmpty();
         }
+        panes.chatsChanged();
         shared.sessionCatalog(c -> c.delete(record.id()));
         // The chat is gone: only its worktree is left to decide.
         worktrees.offerRemoval(record, changed -> {}, kept -> echo.say(kept));

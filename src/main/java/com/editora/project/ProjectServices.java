@@ -1,6 +1,8 @@
 package com.editora.project;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
 import com.editora.git.GitService;
@@ -32,6 +34,8 @@ public final class ProjectServices {
     private final ServedText served = new ServedText();
     private final CommandLogMulticast gitLog = new CommandLogMulticast();
     private final ProjectDiagnostics diagnostics = new ProjectDiagnostics();
+    /** What hears the folder's test runs change ({@link #watchTests}), whether or not the runs are built yet. */
+    private final List<Runnable> testWatchers = new CopyOnWriteArrayList<>();
 
     private @Nullable GitService git;
     private @Nullable LspManager lsp;
@@ -192,9 +196,32 @@ public final class ProjectServices {
                 throw new IllegalStateException("No test runs for " + root);
             }
             built = factory.build(root);
+            built.onChange(this::testsChanged);
             tests = built;
+            testsChanged(); // a watcher waiting for the runs to exist reads them now
         }
         return built;
+    }
+
+    /**
+     * Has {@code onChange} hear every change to the folder's test runs: built, a run started, results came, a run
+     * ended. It may hear it on any thread, sometimes under the runs' lock, so it only notes the change (an ADE pane
+     * schedules a redraw). Works before the runs are built. Running the returned handle stops it.
+     */
+    public Runnable watchTests(Runnable onChange) {
+        testWatchers.add(onChange);
+        return () -> testWatchers.remove(onChange);
+    }
+
+    /** How many {@link #watchTests} watchers there are (tests: a hidden pane leaves none). */
+    public int testWatcherCount() {
+        return testWatchers.size();
+    }
+
+    private void testsChanged() {
+        for (Runnable watcher : testWatchers) {
+            watcher.run();
+        }
     }
 
     /** The test runs if they were built, without building them. */
