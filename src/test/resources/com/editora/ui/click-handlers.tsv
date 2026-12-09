@@ -43,6 +43,7 @@ com/editora/editor/todo/TodoStripe.java	this	addEventHandler	a canvas stripe: a 
 com/editora/terminal/TerminalView.java	this	addEventFilter	the terminal grid: mouse reporting and selection for the program inside; the keyboard is the terminal's own input
 com/editora/ui/AdeFilesPane.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on a file, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeProblemsPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a problem, or ade.pane.openSelected, does what the double-click does)
+com/editora/ui/AdePrPane.java	comments	setOnMouseClicked	a Control: its own role and keys (Enter on a comment, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeRunTestPane.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a test, or ade.pane.openSelected, does what the double-click does)
 com/editora/ui/AdeSessionList.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on a chat row, or ade.openSession, does what the double-click does)
 com/editora/ui/AdeSplitView.java	box	addEventFilter	a split-view side: a press only makes its side the focused one and goes on to what was pressed; the keyboard does the same by moving the focus into the side (window.other)

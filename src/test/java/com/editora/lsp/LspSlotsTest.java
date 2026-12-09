@@ -85,14 +85,23 @@ class LspSlotsTest {
     }
 
     @Test
-    void onlyJdtlsKotlinAndMetalsAreHeavy() {
+    void onlyJdtlsKotlinAndMetalsAreHeavyAndPyrightOnALargeProject() {
         assertTrue(LspSlots.heavy("java"));
         assertTrue(LspSlots.heavy("kotlin"));
         assertTrue(LspSlots.heavy("scala"));
         for (String light : List.of("typescript", "python", "xml", "maven-pom", "go", "spring-boot")) {
-            assertFalse(LspSlots.heavy(light), light + " stays outside the cap");
+            assertFalse(LspSlots.heavy(light), light + " is not heavy on every project");
         }
+        assertTrue(LspSlots.heavyWhenLarge("python"), "pyright counts on a large project");
+        assertTrue(LspSlots.mayBeHeavy("python"));
+        assertTrue(LspSlots.mayBeHeavy("java"));
+        for (String light : List.of("typescript", "xml", "go")) {
+            assertFalse(LspSlots.mayBeHeavy(light), light + " stays outside the cap");
+        }
+        assertFalse(LspSlots.heavyWhenLarge("java"));
         assertEquals("Java", LspSlots.languageName("java"));
+        assertEquals("Python", LspSlots.languageName("python"));
+        assertEquals("typescript", LspSlots.languageName("typescript"));
     }
 
     @Test

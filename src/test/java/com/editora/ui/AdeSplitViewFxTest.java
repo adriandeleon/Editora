@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -188,6 +189,35 @@ class AdeSplitViewFxTest {
             assertNull(sessions.otherShownId());
             assertEquals(1, sessions.split().getChildren().size(), "one side, no split");
             assertEquals(tr("ade.split.closed"), ade().echoText());
+        });
+    }
+
+    /** The PR banner and its watch follow the focused side's chat, as the side panes do; one banner, never two. */
+    @Test
+    void thePrBannerAndItsWatchFollowTheFocusedSide() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        String second = startChat(sessions, other, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.Node banner = sessions.prBanner();
+            assertSame(banner, sessions.split().left().getTop(), "over the one chat shown");
+            assertEquals(second, sessions.prWatch.now().record().id());
+
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertNull(sessions.split().left().getTop(), "the focused side is empty: no banner on either");
+            assertNull(right(sessions).getTop());
+            assertNull(sessions.prWatch.now().record(), "and nothing watched");
+
+            assertTrue(sessions.list().select(first));
+            assertSame(banner, right(sessions).getTop(), "over the focused side's chat");
+            assertNull(sessions.split().left().getTop());
+            assertEquals(first, sessions.prWatch.now().record().id());
+
+            sessions.focusSide(sessions.split().left());
+            assertSame(banner, sessions.split().left().getTop(), "it moves with the focus");
+            assertNull(right(sessions).getTop());
+            assertEquals(second, sessions.prWatch.now().record().id());
         });
     }
 

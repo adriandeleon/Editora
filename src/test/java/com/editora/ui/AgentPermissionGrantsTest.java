@@ -52,6 +52,38 @@ class AgentPermissionGrantsTest {
     }
 
     @Test
+    void aChatInAnotherProjectNeitherUsesNorAddsToThisProjectsRules() throws Exception {
+        // ADE review round 2, P6: a chat resumed from "All chats" runs in project A in a window on project B.
+        Path other = Files.createTempDirectory("editora-other-project");
+        try {
+            settings.addAgentAllowRule(PathKeys.key(project), "shell:git status");
+            AgentPermissionGrants.Asked asked = AgentPermissionGrants.ask(command("git status"), other, project, null);
+            assertNull(asked.project(), "no \"Always\" for this project from a chat working elsewhere");
+            assertNull(new AgentPermissionGrants().allowedByRule(asked, settings), "B's rule does not answer A");
+        } finally {
+            Files.deleteIfExists(other);
+        }
+    }
+
+    @Test
+    void aWorktreeOfTheProjectStillGetsItsRules() throws Exception {
+        Path worktree = Files.createTempDirectory("editora-worktree");
+        try {
+            Path admin = Files.createDirectories(project.resolve(".git/worktrees/wt"));
+            Files.writeString(worktree.resolve(".git"), "gitdir: " + admin + "\n");
+            assertTrue(AgentPermissionGrants.belongsTo(worktree, project));
+            assertTrue(AgentPermissionGrants.belongsTo(project.resolve("sub"), project));
+            assertEquals(
+                    PathKeys.key(project),
+                    AgentPermissionGrants.ask(command("git status"), worktree, project, null)
+                            .project());
+        } finally {
+            Files.deleteIfExists(worktree.resolve(".git"));
+            Files.deleteIfExists(worktree);
+        }
+    }
+
+    @Test
     void onceKeepsNothing() {
         AgentPermissionGrants grants = new AgentPermissionGrants();
         assertEquals("allow", answer(grants, command("git status"), "allow"));

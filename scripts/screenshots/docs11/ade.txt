@@ -1,0 +1,42 @@
+# The ADE window (user-docs/guide/ade.md): five chats in two projects, played by the stand-in agent from
+# fixtures/ade-agent.jsonl; three of them in worktrees beside the workspace (Shoot removes them before each run).
+#@ trust ..
+#@ timeout 420
+set spellCheck false
+set updateCheck false
+set lspSupport false
+set lspInstallPrompts false
+set keymap "cua"
+fakeagent ${fixtures}/fixtures/ade-agent.jsonl
+size 1440 860
+start
+ade ${workspace}
+adestart ${workspace}|yes|shelf-trim|Trim the spaces around item names and quantities in the shelf sample
+adewait DONE ^Trim
+adestart ${workspace}|no||Explain how Local History stores its snapshots
+adewait DONE ^Explain
+adestart ${workspace}/samples/web|no||Why does widget.css lose its dark colours?
+adewait DONE ^Why
+adestart ${workspace}|yes|files-copy-path|Add a Copy Path item to the Files pane's menu
+adewait NEEDS_YOU ^Add
+adestart ${workspace}|yes|findbar-wait|Make the FindBar test wait for the highlight pass, not a fixed time
+adewait WORKING ^Make
+adepane plan
+# The stand-in agent answers at once; a real turn takes seconds.
+retext ^Thought for 0\.0 s$ => Thought for 4.1 s
+retext 0\.0 s$ => 1.2 s
+shot ${out}/docs/ade-window${suffix}.png
+
+# The Diff pane on the finished worktree chat: the first hunk kept (folded), the next one selected.
+adeopen ^Trim
+adepane diff
+key DOWN M
+key K
+retext ^Worktree on agent/findbar-wait, cut from master\.$
+shot ${out}/docs/ade-diff-pane${suffix}.png
+
+# The New session dialog, with a branch name typed.
+aderun agent.newSession
+fieldtext Optional: named|readme-badges
+fieldtext Optional: sent|Add the CI and release badges to the README
+winshot ${out}/docs/ade-new-session${suffix}.png

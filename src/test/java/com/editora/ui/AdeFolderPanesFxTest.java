@@ -98,6 +98,9 @@ class AdeFolderPanesFxTest {
         final List<String> opened = new ArrayList<>();
         final List<Shell> shells = new CopyOnWriteArrayList<>();
         final Set<Path> live = new HashSet<>();
+        /** Folders whose shells fail to start. */
+        final Set<Path> failing = new HashSet<>();
+
         final Set<Path> ideWindows = new HashSet<>();
         final List<Path> leased = new ArrayList<>();
         BuildService.@Nullable Listener build;
@@ -154,6 +157,9 @@ class AdeFolderPanesFxTest {
         @Override
         public TerminalPanel.Shells shells() {
             return (dir, shell) -> (columns, rows) -> {
+                if (dir != null && failing.contains(dir)) {
+                    throw new IOException("no such shell");
+                }
                 FakeConnector connector = new FakeConnector();
                 shells.add(new Shell(dir, connector));
                 return connector;
@@ -261,6 +267,42 @@ class AdeFolderPanesFxTest {
         FxTestSupport.runOnFx(panes::dispose);
         Await.until(() -> !host.shells.getFirst().connector().isConnected(), "the window closed: every shell ended");
         FxTestSupport.runOnFx(() -> assertTrue(pane.terminals().isEmpty()));
+    }
+
+    private static String noteText(AdeFolderPane pane) {
+        try {
+            return FxTestSupport.callOnFx(() -> pane.note.getText());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aTerminalsStartErrorStaysWithItsFolderAndNotTheNextChat() throws Exception {
+        // ADE review round 2, T1: one folder's "could not start" stayed under every other chat's working terminal.
+        TranscriptModel first = new TranscriptModel();
+        TranscriptModel second = new TranscriptModel();
+        host.live.addAll(List.of(one, two));
+        host.failing.add(one);
+        AdePanes panes = FxTestSupport.callOnFx(() -> {
+            AdePanes p = panes();
+            p.follow(first, one);
+            p.show("terminal");
+            return p;
+        });
+        AdeTerminalPane pane =
+                FxTestSupport.callOnFx(() -> assertInstanceOf(AdeTerminalPane.class, panes.pane("terminal")));
+        Await.until(() -> !noteText(pane).isEmpty(), "the first folder's error");
+
+        FxTestSupport.runOnFx(() -> panes.follow(second, two));
+        Await.until(() -> host.shells.size() == 1, "the second chat's shell started");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", pane.note.getText(), "the second chat's terminal works: no note");
+            assertFalse(pane.note.isVisible());
+            panes.follow(first, one);
+            assertFalse(pane.note.getText().isEmpty(), "back on the first chat, its error again");
+        });
+        FxTestSupport.runOnFx(panes::dispose);
     }
 
     @Test

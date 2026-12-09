@@ -132,7 +132,10 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
 - A side takes the focus when anything in it takes the keyboard focus or is clicked (`AdeSplitView`). The sidebar's
   selection follows: it selects the focused side's chat, or nothing for an empty side, so a catalog change to the
   other side's chat never refills the focused one.
-- The sidebar (a click, Enter, Next/Previous Chat) fills the focused side, and the side panes follow its chat.
+- The sidebar (a click, Enter, Next/Previous Chat) fills the focused side, and the side panes follow its chat. So
+  do the PR banner and its watch (`AdePrWatch`): there is one banner, over the focused side's transcript, and it
+  moves with the focus (`followFocused`). Archive on merge and Archive clear whichever side shows the chat (`letGo`
+  through `unshow`).
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and

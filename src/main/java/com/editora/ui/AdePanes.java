@@ -36,8 +36,8 @@ import static com.editora.i18n.Messages.tr;
  * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
  * model, watches nothing, and does no work per event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). Diff, Plan, Tasks, Terminal, Files, Run / Test and
- * Problems are real; PR (M6) says it arrives in a later build. A pane that needs more than the transcript and folder
+ * <p>A pane is built the first time it shows (PERF-14/15). All eight are real: Diff, Plan, Tasks, Terminal, Files,
+ * Run / Test, Problems and PR (built only once {@link #prParts} gave it its parts). A pane that needs more than the transcript and folder
  * (the Diff pane) gets the chat's whole {@link AdePane.Context}. FX thread.
  */
 final class AdePanes implements AdeController.Panes {
@@ -70,6 +70,11 @@ final class AdePanes implements AdeController.Panes {
     private final Map<String, Button> buttons = new LinkedHashMap<>();
     private @Nullable String shown;
     private AdePane.@Nullable Context chat;
+    /** What the PR pane reads and does; null builds it as a placeholder (tests of other panes). */
+    private @Nullable AdePrWatch prWatch;
+
+    private @Nullable AdePrHost prHost;
+    private @Nullable Consumer<AdePrWatch.Snapshot> openPr;
     private boolean disposed;
     /** Where a comment written on the Plan pane goes: to the chat shown's agent, as a prompt. */
     private Consumer<String> planComments = prompt -> {};
@@ -97,6 +102,16 @@ final class AdePanes implements AdeController.Panes {
         column.setTop(UiZoom.padding(new VBox(heading), 12, 12, 4, 12));
         column.getStyleClass().add("ade-panes");
         column.setAccessibleRole(AccessibleRole.PARENT);
+    }
+
+    /**
+     * Gives the PR pane its parts: the window's {@link AdePrWatch} of the shown chat, the host it opens the IDE
+     * through, and Open PR. Before it is built.
+     */
+    void prParts(AdePrWatch watch, AdePrHost host, Consumer<AdePrWatch.Snapshot> open) {
+        this.prWatch = watch;
+        this.prHost = host;
+        this.openPr = open;
     }
 
     @Override
@@ -187,16 +202,22 @@ final class AdePanes implements AdeController.Panes {
         registry.register(Command.of(OPEN_IN_IDE, () -> {
             if (shownPane() instanceof AdeFolderPane pane) {
                 pane.openInIde();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.openInIde();
             }
         }));
         registry.register(Command.of(OPEN_SELECTED, () -> {
             if (shownPane() instanceof AdeFolderPane pane) {
                 pane.openSelected();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.openSelected();
             }
         }));
         registry.register(Command.of(COPY_SELECTED, () -> {
             if (shownPane() instanceof AdeFolderPane pane) {
                 pane.copySelected();
+            } else if (shownPane() instanceof AdePrPane pr) {
+                pr.copySelected();
             }
         }));
         registry.register(Command.of(REFRESH_FILES, () -> {
@@ -336,7 +357,11 @@ final class AdePanes implements AdeController.Panes {
 
     private AdePane build(String pane) {
         AdeDiffPane.Host diff = diffHost;
+        AdePrWatch watch = prWatch;
+        AdePrHost pr = prHost;
+        Consumer<AdePrWatch.Snapshot> open = openPr;
         return switch (pane) {
+            case "pr" -> watch != null && pr != null && open != null ? new AdePrPane(watch, pr, open) : new Later(pane);
             case "diff" -> diff != null ? new AdeDiffPane(diff) : new Later(pane);
             case "plan" -> new AdePlanPane(prompt -> planComments.accept(prompt));
             case "tasks" -> new AdeTasksPane();

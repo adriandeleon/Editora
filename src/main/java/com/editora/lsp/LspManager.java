@@ -2589,7 +2589,7 @@ public final class LspManager {
                         () -> Platform.runLater(() -> evictIfIdle(key, session)),
                         idleEvictionGrace.toMillis(),
                         TimeUnit.MILLISECONDS));
-        if (LspSlots.heavy(session.serverId()) && key.equals(primary)) {
+        if (LspSlots.mayBeHeavy(session.serverId()) && key.equals(primary)) {
             LspSlots s = slots();
             if (s.waitingForSlot()) {
                 Platform.runLater(() -> evictIdleHeavy(s)); // a server waits for the slot this one holds
@@ -2985,7 +2985,7 @@ public final class LspManager {
         Path watchRoot = session.root();
         String watchServer = session.serverId();
         BlockingTasks.named("lsp-root-watcher").execute(() -> watching.ensureRootWatcher(watchRoot, watchServer));
-        LspSlots.Wait waiting = LspSlots.heavy(session.serverId()) ? slots().waiting(session) : LspSlots.Wait.NONE;
+        LspSlots.Wait waiting = LspSlots.mayBeHeavy(session.serverId()) ? slots().waiting(session) : LspSlots.Wait.NONE;
         if (waiting != LspSlots.Wait.NONE) {
             // queued for a heavy-server slot by the window that made it: this one is told why nothing starts
             client.status.accept(SLOT_WAIT_STATUS, waitingText(session.serverId(), waiting, slots()));
@@ -3015,10 +3015,17 @@ public final class LspManager {
      * Leaves a session another window still uses: this window's documents on it are closed (the server keeps
      * them while the other window has them open) and its client detached. False when this window is its last
      * user, and the caller stops it.
+     *
+     * <p>Also false for a heavy server still waiting in line for a slot: its start runs on this window's start thread,
+     * which is going, so the other windows would keep a server that never starts. Stopped instead, its death tells them
+     * to reopen their documents on a server of their own (ADE review round 2, L1).
      */
     private boolean leaveShared(String key, LanguageServerSession session) {
         LanguageServerSession.Client client = table.clientOf(session);
         if (client == null || session.clientCount() <= 1) {
+            return false;
+        }
+        if (LspSlots.heavy(session.serverId()) && slots().waiting(session) != LspSlots.Wait.NONE) {
             return false;
         }
         for (String uri : table.documentsOf(session)) {
@@ -3154,7 +3161,15 @@ public final class LspManager {
             watching.ensureRootWatcher(root, serverId);
             Consumer<LanguageServerSession> starter = sessionStarterForTest;
             Runnable fake = () -> starter.accept(session); // TEST SEAM (see the field): attach a fake, never fork
-            if (admitStart(session, root, fake)) {
+            // As resubmitStart: a start admitted after this window closed is not run here, its slot goes back.
+            Runnable resume = () -> {
+                if (closed) {
+                    slots().released(session);
+                } else {
+                    fake.run();
+                }
+            };
+            if (admitStart(session, root, resume)) {
                 fake.run(); // else it is attached once a slot frees, by whatever freed it
             }
             return session;
@@ -3533,15 +3548,28 @@ public final class LspManager {
         slotsOverride = slots;
     }
 
+    /** How many Python files make pyright heavy here ({@link LspSlots#LARGE_PYTHON_FILES}; tests set a few). */
+    private volatile int largePythonFiles = LspSlots.LARGE_PYTHON_FILES;
+
+    /** TEST SEAM — how many Python files make pyright heavy, so a test's project need not hold two thousand. */
+    void setLargePythonFilesForTest(int files) {
+        largePythonFiles = files;
+    }
+
     /**
-     * Whether {@code session}'s start may go on now. A light server, or one whose tools run on another machine, always
-     * may. A heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so,
-     * and {@code resume} runs once it has one (on the thread that freed it). Any thread.
+     * Whether {@code session}'s start may go on now. A light server, a pyright on a project below
+     * {@link LspSlots#LARGE_PYTHON_FILES} Python files, or a server whose tools run on another machine, always may. A
+     * heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so, and
+     * {@code resume} runs once it has one (on the thread that freed it). Any thread but the FX thread: a pyright start
+     * counts the project's Python files.
      */
     private boolean admitStart(LanguageServerSession session, Path root, Runnable resume) {
         String serverId = session.serverId();
-        if (!LspSlots.heavy(serverId) || !shareable(root)) {
+        if (!LspSlots.mayBeHeavy(serverId) || !shareable(root)) {
             return true;
+        }
+        if (!LspSlots.heavy(serverId) && !PythonProjectSize.large(root, largePythonFiles)) {
+            return true; // a pyright on a small project: it stays near half a gigabyte whatever it is asked
         }
         LspSlots s = slots();
         session.setSlotTap(new LanguageServerSession.SlotTap() {
@@ -3592,11 +3620,15 @@ public final class LspManager {
 
     /**
      * Whether a {@code serverId} server on {@code root} indexes from scratch: a jdtls with no saved index in its
-     * {@code -data} workspace, and any other heavy server (whose caches are not known here). A jdtls restarted on a
-     * warm workspace is ready in about 4 s, so it does not wait behind another project's 67 s cold index. Reads the
-     * disk: start thread.
+     * {@code -data} workspace, and any other heavy server (whose caches are not known here) except pyright. A jdtls
+     * restarted on a warm workspace is ready in about 4 s, so it does not wait behind another project's 67 s cold
+     * index. pyright has no index to wait for: its first diagnostics come in 2–3 s even five at once, and its
+     * workspace-wide parse happens on the first request that needs it. Reads the disk: start thread.
      */
     private boolean coldStart(String serverId, Path root) {
+        if (LspSlots.heavyWhenLarge(serverId)) {
+            return false;
+        }
         Path base = jdtlsWorkspaceBase;
         if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || base == null) {
             return true;
@@ -3626,7 +3658,7 @@ public final class LspManager {
             }
             m.table.pendingEvictions().forEach((key, pending) -> {
                 LanguageServerSession session = pending.session();
-                if (LspSlots.heavy(session.serverId()) && key.equals(m.keyOf(session)) && s.admitted(session)) {
+                if (LspSlots.mayBeHeavy(session.serverId()) && key.equals(m.keyOf(session)) && s.admitted(session)) {
                     votes.computeIfAbsent(session, k -> new ArrayList<>()).add(new Vote(m, key, pending.delayNanos()));
                 }
             });

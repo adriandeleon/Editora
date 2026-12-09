@@ -211,10 +211,10 @@ state: [ade-side-panes.md](../ade-side-panes.md).
   - When the last lease closes, the set waits `IDLE_CLOSE` (10 minutes) before it closes; an `acquire` in that time
     cancels the close.
   - Language servers stop on their own 3 minutes after their last document closes, while leases are still held.
-  - Heavy language servers (jdtls, Kotlin, Metals) share one cap for the whole process, every window's and every
-    folder's managers alike (`LspSlots`): 1–6 run at once and 1–3 index from scratch at once, by RAM and cores. One
-    over the cap waits in line with a status line, and an idle one is stopped at once to make room
-    ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
+  - Heavy language servers (jdtls, Kotlin, Metals, and pyright on 2,000 or more Python files) share one cap for the
+    whole process, every window's and every folder's managers alike (`LspSlots`): 1–6 run at once and 1–3 index from
+    scratch at once, by RAM and cores. One over the cap waits in line with a status line, and an idle one is stopped
+    at once to make room ([lsp-and-dap.md](lsp-and-dap.md#heavy-server-slots-ade)).
   - `closeAll()` runs at quit.
 - **`ade-state.json`** is read off the FX thread before the window is built and written atomically (`ConfigWriter`).
 

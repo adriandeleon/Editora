@@ -1,0 +1,37 @@
+// The turns the ADE shots' stand-in agent plays (FakeAcpAgent replay): one per chat, picked by its prompt.
+// Paths are relative to the chat's folder: the Editora clone, or the worktree made from it.
+
+{"turn": "Trim the spaces"}
+{"update": {"sessionUpdate": "plan", "entries": [{"content": "Find where item names and quantities are read", "status": "completed", "priority": "medium"}, {"content": "Trim them", "status": "completed", "priority": "medium"}, {"content": "Cover it in ShelfTest", "status": "completed", "priority": "medium"}]}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read Shelf.java", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Search \"parseQuantity\"", "kind": "search", "status": "completed"}}
+{"edit": "samples/debug/java/src/main/java/com/example/shelf/Shelf.java", "replace": [["\"Stapler \"", "\"Stapler\""], ["/** Parses a quantity, falling back to 7.", "/** Parses a quantity (spaces around it are fine), falling back to 7."], ["return Integer.parseInt(text);", "return Integer.parseInt(text.strip());"]]}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "e1", "title": "Edit Shelf.java", "kind": "edit", "status": "completed"}}
+{"edit": "samples/debug/java/src/test/java/com/example/shelf/ShelfTest.java", "replace": [["        assertEquals(3, Shelf.parseQuantity(\"3\"));\n", "        assertEquals(3, Shelf.parseQuantity(\"3\"));\n        assertEquals(3, Shelf.parseQuantity(\" 3 \"));\n"]]}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "e2", "title": "Edit ShelfTest.java", "kind": "edit", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "x1", "title": "mvn -q test", "kind": "execute", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done. `Stapler ` lost its trailing space, and `parseQuantity` now strips the text before parsing it. ShelfTest checks a padded quantity, and the tests pass."}}}
+
+{"turn": "Add a Copy Path item"}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read AdeFilesPane.java", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Search \"files.refresh\"", "kind": "search", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The pane's context menu is built in `AdeFilesPane.menu()`. I'll add the item there and run the pane's tests."}}}
+{"ask": {"toolCall": {"toolCallId": "x1", "title": "./mvnw -q test -Dtest=AdeFilesPane*", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
+
+{"turn": "Explain how Local History"}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read docs/subsystems/local-history.md", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Each save writes a snapshot of the file under the config folder, keyed by the file's path. An index lists the snapshots, and old ones are pruned by age and count."}}}
+
+{"turn": "Why does widget.css"}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read widget.css", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The dark colours sit in a `prefers-color-scheme` block that an earlier rule with higher specificity overrides."}}}
+
+{"turn": "Make the FindBar test wait"}
+{"update": {"sessionUpdate": "plan", "entries": [{"content": "Read the failing test and the CI log", "status": "completed", "priority": "high"}, {"content": "Find what differs on the runner", "status": "completed", "priority": "high"}, {"content": "Wait for the highlight pass in FindBarFxTest", "status": "in_progress", "priority": "high"}, {"content": "Run the test ten times", "status": "pending", "priority": "medium"}]}}
+{"update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "The log shows the assertion runs before the highlight pass ends."}}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read FindBarFxTest.java", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r2", "title": "Search \"awaitHighlights\"", "kind": "search", "status": "completed"}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "r3", "title": "Read FindBar.java", "kind": "read", "status": "completed"}}
+{"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "The test asserts right after `find()` returns, but the highlight pass runs **one pulse later**. On a slow runner that pulse has not come yet, so the count is still 0.\n\nThe fix is to wait for the pass, not for a fixed time:\n\n```java\nFxTestSupport.awaitFxCondition(bar::highlightsSettled, \"the highlights\");\n```"}}}
+{"update": {"sessionUpdate": "tool_call", "toolCallId": "e1", "title": "Edit FindBarFxTest.java", "kind": "edit", "status": "in_progress"}}
+{"hold": true}
