@@ -3,9 +3,10 @@ package com.editora.ui;
 import org.jspecify.annotations.Nullable;
 
 /**
- * When a window's AI Agent is worth a desktop notification: it starts waiting for your answer, or its turn ends,
- * while you are using another window (a chat in a worktree's window, a long turn you left). One per window, fed every
- * change of what its agent is doing. FX thread.
+ * When an agent is worth a desktop notification. An IDE window's AI Agent is, when it starts waiting for your answer or
+ * its turn ends while you are using another window (a chat in a worktree's window, a long turn you left): one per
+ * window, fed every change of what its agent is doing. An ADE session is by {@link #posts}, per kind of notice. FX
+ * thread.
  */
 final class AgentAttention {
 
@@ -14,7 +15,35 @@ final class AgentAttention {
         /** The agent asks you something (a permission). */
         NEEDS_YOU,
         /** The agent's turn ended. */
-        DONE
+        DONE,
+        /** The agent's turn failed (the ADE's sessions; an IDE window says it as DONE). */
+        FAILED
+    }
+
+    /** When the ADE posts a notice of a kind (Settings ▸ AI ▸ ADE notifications; docs/ade-sessions.md). */
+    enum Mode {
+        /** Never. */
+        OFF,
+        /** Unless you are looking at that session in the ADE window: the default. */
+        NOT_VIEWING,
+        /** Always. */
+        ALWAYS;
+
+        /** The mode a setting's value names ({@code off}, {@code notViewing}, {@code always}); NOT_VIEWING else. */
+        static Mode of(@Nullable String value) {
+            if ("off".equals(value)) {
+                return OFF;
+            }
+            return "always".equals(value) ? ALWAYS : NOT_VIEWING;
+        }
+    }
+
+    /**
+     * Pure: whether the ADE posts a notice in {@code mode} for a session, {@code viewing} when the ADE window has the
+     * focus and shows that session.
+     */
+    static boolean posts(Mode mode, boolean viewing) {
+        return mode == Mode.ALWAYS || (mode == Mode.NOT_VIEWING && !viewing);
     }
 
     private AgentActivity.@Nullable State last;

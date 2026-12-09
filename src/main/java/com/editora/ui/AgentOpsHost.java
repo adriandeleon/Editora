@@ -198,6 +198,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
                 : needsYou ? AgentActivity.State.NEEDS_YOU : AgentActivity.State.WORKING;
         Runnable publish = () -> {
             AgentActivity.set(mc.windowProjectRoot(), state);
+            KeepAwake.set(this, state == AgentActivity.State.WORKING); // the IDE window's turn holds it awake too
             notifyIfAway(state);
         };
         if (javafx.application.Platform.isFxApplicationThread()) {

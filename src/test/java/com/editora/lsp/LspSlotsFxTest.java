@@ -327,9 +327,35 @@ class LspSlotsFxTest {
     }
 
     private Path typeScriptProject(String name) throws Exception {
+        return typeScriptProject(name, 1);
+    }
+
+    /** A TypeScript project of {@code files} modules, with one of them open; returns that one. */
+    private Path typeScriptProject(String name, int files) throws Exception {
         Path root = Files.createDirectories(dir.resolve(name));
         Files.writeString(root.resolve("package.json"), "{}");
+        for (int i = 1; i < files; i++) {
+            Files.writeString(root.resolve("m" + i + ".ts"), "export const x" + i + " = " + i + ";\n");
+        }
         return Files.writeString(root.resolve("main.ts"), "export const x = 1;\n");
+    }
+
+    /**
+     * A heap raised for one large project applies to every project, but a small program never fills it (1.15 GB on
+     * Playwright's 1,422 files): its tsserver stays outside the cap, as on Node's default heap.
+     */
+    @Test
+    void aTsserverWithARaisedHeapOnASmallProjectNeverWaits() throws Exception {
+        LspSlots slots = new LspSlots(3, 1, 3 * 2048, () -> now, (task, delay) -> scheduled.add(task));
+        LspManager m = typeScriptManager(slots, 8192); // on a large project: all three slots
+        Path a = project("a");
+        m.openDocument(a, a.getParent(), "java", "class A {}");
+
+        Path ts = typeScriptProject("small", 2);
+        m.openDocument(ts, ts.getParent(), "typescript", "export const x = 1;\n");
+
+        assertEquals(2, started.size(), "a small project's tsserver does not wait for the jdtls's slot");
+        assertEquals(1, slots.live(), "and takes none");
     }
 
     @Test
@@ -350,10 +376,11 @@ class LspSlotsFxTest {
     void aTsserverWithARaisedHeapTakesItsHeapsShareOfTheSlotsAndSaysTypeScript() throws Exception {
         LspSlots slots = new LspSlots(3, 1, 3 * 2048, () -> now, (task, delay) -> scheduled.add(task));
         LspManager m = typeScriptManager(slots, 8192); // 8 GiB of a 6 GiB budget: all three slots
+        m.setLargeTypeScriptFilesForTest(3);
         Path a = project("a");
         m.openDocument(a, a.getParent(), "java", "class A {}");
 
-        Path ts = typeScriptProject("web");
+        Path ts = typeScriptProject("web", 3);
         m.openDocument(ts, ts.getParent(), "typescript", "export const x = 1;\n");
         assertEquals(1, started.size(), "the raised tsserver needs every slot, and a jdtls holds one");
         String waiting = Messages.tr("lsp.status.waitingForSlot", "TypeScript", 1, 3);

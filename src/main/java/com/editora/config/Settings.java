@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 211;
+    public static final int SCHEMA_VERSION = 212;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -651,6 +651,16 @@ public class Settings {
      * {@link #START_WITH_ADE} (the agent sessions window, alpha) or {@link #START_WITH_BOTH}. See docs/ade-launch.md.
      */
     private String startWith = START_WITH_IDE;
+    /** How the ADE's sessions sidebar groups its chats: {@code "project"} (the default) or {@code "status"}. */
+    private String adeSidebarSort = ADE_SORT_PROJECT;
+    /** After you answer a session waiting on you in the ADE, the next one waiting comes forward. */
+    private boolean adeAutoAdvance = true;
+    /** When the ADE posts a desktop notification for a session waiting on you: one of {@link #ADE_NOTIFY_CHOICES}. */
+    private String adeNotifyNeedsYou = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification for a session whose turn ended. */
+    private String adeNotifyDone = ADE_NOTIFY_NOT_VIEWING;
+    /** When the ADE posts a desktop notification for a session whose turn failed. */
+    private String adeNotifyFailed = ADE_NOTIFY_NOT_VIEWING;
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
@@ -4234,6 +4244,68 @@ public class Settings {
     public static final String START_WITH_BOTH = "both";
     /** The "Start with" values, in the order the Settings row and the palette list them. */
     public static final List<String> START_WITH_CHOICES = List.of(START_WITH_IDE, START_WITH_ADE, START_WITH_BOTH);
+
+    /** The ADE sidebar groups chats by lifecycle: Needs you, Working, Ready to merge, Done. */
+    public static final String ADE_SORT_STATUS = "status";
+    /** The ADE sidebar groups chats by project folder (the default). */
+    public static final String ADE_SORT_PROJECT = "project";
+
+    /** How the ADE's sessions sidebar groups its chats: {@link #ADE_SORT_STATUS} or {@link #ADE_SORT_PROJECT}. */
+    public String getAdeSidebarSort() {
+        return ADE_SORT_STATUS.equals(adeSidebarSort) ? ADE_SORT_STATUS : ADE_SORT_PROJECT;
+    }
+
+    /** Sets the sidebar's grouping; anything but {@code "status"} is the project grouping. */
+    public void setAdeSidebarSort(@Nullable String sort) {
+        this.adeSidebarSort = ADE_SORT_STATUS.equals(sort) ? ADE_SORT_STATUS : ADE_SORT_PROJECT;
+    }
+
+    public boolean isAdeAutoAdvance() {
+        return adeAutoAdvance;
+    }
+
+    public void setAdeAutoAdvance(boolean adeAutoAdvance) {
+        this.adeAutoAdvance = adeAutoAdvance;
+    }
+
+    /** An ADE notification is never posted. */
+    public static final String ADE_NOTIFY_OFF = "off";
+    /** An ADE notification is posted unless you are looking at that session in the ADE window (the default). */
+    public static final String ADE_NOTIFY_NOT_VIEWING = "notViewing";
+    /** An ADE notification is always posted. */
+    public static final String ADE_NOTIFY_ALWAYS = "always";
+    /** The ADE notification choices, in the order the Settings rows and the palette list them. */
+    public static final List<String> ADE_NOTIFY_CHOICES =
+            List.of(ADE_NOTIFY_OFF, ADE_NOTIFY_NOT_VIEWING, ADE_NOTIFY_ALWAYS);
+
+    /** {@code value} as an ADE notification choice: one of {@link #ADE_NOTIFY_CHOICES}, "when not viewing" else. */
+    static String adeNotifyOf(@Nullable String value) {
+        return value != null && ADE_NOTIFY_CHOICES.contains(value) ? value : ADE_NOTIFY_NOT_VIEWING;
+    }
+
+    public String getAdeNotifyNeedsYou() {
+        return adeNotifyOf(adeNotifyNeedsYou);
+    }
+
+    public void setAdeNotifyNeedsYou(@Nullable String value) {
+        this.adeNotifyNeedsYou = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyDone() {
+        return adeNotifyOf(adeNotifyDone);
+    }
+
+    public void setAdeNotifyDone(@Nullable String value) {
+        this.adeNotifyDone = adeNotifyOf(value);
+    }
+
+    public String getAdeNotifyFailed() {
+        return adeNotifyOf(adeNotifyFailed);
+    }
+
+    public void setAdeNotifyFailed(@Nullable String value) {
+        this.adeNotifyFailed = adeNotifyOf(value);
+    }
 
     /** Which window a launch opens when its command line does not say: one of {@link #START_WITH_CHOICES}. */
     public String getStartWith() {

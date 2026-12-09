@@ -43,7 +43,7 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   pyright takes one of those slots). Details are in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
   slot that never waits for an index permit. TypeScript stays outside on Node's default heap; a tsserver given a larger
-  heap counts by its heap. Allow **1 / 2 / 4 / 6** live heavy servers at
+  heap counts by its heap on a project of 2,000 TypeScript / JavaScript files or more. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
   and above. Keep the 3-minute idle grace, and when the cap is reached, evict the least recently used idle server
   at once. Details are in [Recommendations](#recommendations).
@@ -509,7 +509,7 @@ daemons.
    ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
 3. ~~Measure pyright and tsserver on large projects~~: done on 2026-12-09
    ([Large projects](#large-projects-measured-2026-12-09)). pyright counts from 2,000 Python files; TypeScript does
-   not count.
+   not count on Node's default heap, and with a raised heap counts from 2,000 files.
 4. **Say when tsserver runs out of memory, instead of restarting it.** On a project bigger than Node's 4 GB default
    heap the semantic tsserver aborts ("[tsserver] Exited. Code: null. Signal: SIGABRT") within a minute. Editora
    restarts it twice and then reports "keeps crashing" with no reason, after three 4.6 GB bursts. Recognize the
@@ -600,7 +600,18 @@ jdtls).
   never waits, and one with a raised heap takes `ceil(heap × liveCap / budget)` slots, where the budget is the quarter
   of RAM the caps are built from. At 32 GB (5 slots in 8 GB) an 8 GB heap takes all five, so it waits for the other
   heavy servers; at 64 GB (6 slots in 16 GB) it takes three. A weighted server waits in the same FIFO line and never
-  takes an index permit. The waiting line names TypeScript. Tests: `TypeScriptOutOfMemoryFxTest` (a fake
+  takes an index permit. The waiting line names TypeScript.
+  **Only a large project's tsserver is weighted** (follow-up, 2026-12-09): the heap is one setting for every project,
+  and a small program never fills it, so a raised tsserver counts only on a root of `LspSlots.LARGE_TYPESCRIPT_FILES`
+  (2,000) TypeScript / JavaScript files or more (`TypeScriptProjectSize`); below that it never waits, as on Node's
+  default heap. The two measurements put the program at about 0.56 MB a file over a 0.35 GB base (Playwright: 1,422
+  files, 1.15 GB; VS Code: 12,622 files, 7.5 GB), so it fills one slot's worth (1.6 GB at 32 GB) near 2,200 files; the
+  threshold is pyright's, rounded down to that. The count takes `.ts .tsx .mts .cts .js .jsx .mjs .cjs` (declaration
+  files included) and skips hidden folders, `node_modules`, `bower_components`, `jspm_packages` (tsconfig's default
+  excludes) and `dist` / `out` (the same program again, built). Counted that way Playwright has 1,621 files (light)
+  and VS Code 16,819. It shares pyright's walk (`SourceCount`: it stops at the threshold, and after 50,000 entries)
+  and runs on the start thread only when the heap is raised. Tests: `TypeScriptProjectSizeTest`, `LspSlotsFxTest`.
+  Tests: `TypeScriptOutOfMemoryFxTest` (a fake
   typescript-language-server that logs the abort or prints V8's line and exits 134; no restart, and the setting
   reaches `initialize`), `TypeScriptServerTest`, `LspSlotsTest`, `LspSlotsFxTest`, `LspCoordinatorCommandsFxTest`.
   typescript-language-server 5.3 itself stays alive after a SIGABRT (its exit code is null); the restart loop was
@@ -608,8 +619,9 @@ jdtls).
 
 ### Not built here
 
-- **TypeScript weight by project size:** a raised heap counts in full even on a small project that never fills it.
-  Counting only the projects that need it (as pyright counts Python files) is a possible follow-up.
+- **TypeScript weight by expected size:** a large project's raised tsserver counts its whole heap, though a
+  3,000-file program holds about 2 GB of an 8 GB heap. Weighting by the smaller of the heap and the estimate would
+  need more than two measured projects.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).
 - **Spring Boot's language server** is a JVM server the doc did not measure; it stays light until it is.
 - **G1 beyond jdtls and this repository:** Kotlin's and Metals' JVM flags are unchanged, and the G1 numbers come from

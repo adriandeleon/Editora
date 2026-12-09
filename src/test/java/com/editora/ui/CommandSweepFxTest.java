@@ -302,17 +302,39 @@ class CommandSweepFxTest {
      * A chord or a menu entry that names an id no window registers does nothing when used, and says nothing.
      * {@code KeymapsTest} and {@code MenuBarModelTest} check those ids against the {@code command.<id>}
      * message keys, which needs no toolkit but trusts that every such key has a command behind it. This
-     * checks them against the registry of a real window.
+     * checks them against the registries of real windows: an IDE window's, and an ADE window's for the keymap's
+     * ADE chords (docs/ade-sessions.md, "Commands and keys"). One keymap serves both kinds of window, and a chord
+     * whose command a window does not have is unbound there: the key goes on to what is focused
+     * ({@code KeyDispatcherUnregisteredTest}). The IDE's menu bar must name the IDE's own commands.
      */
     @Test
     @Order(3)
     void everyKeymapChordAndMenuEntryNamesARegisteredCommand() throws Exception {
-        Set<String> registered;
+        Set<String> ide;
+        Set<String> registered = new java.util.HashSet<>();
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
-            registered = Set.copyOf(ids(registry));
+            ide = Set.copyOf(ids(registry));
+            FxTestSupport.runOnFx(() -> fx.windowManager.openAde(null));
+            com.editora.testkit.Await.until(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(() -> fx.windowManager.ade() != null
+                                    && fx.windowManager.ade().isBuilt());
+                        } catch (Exception e) {
+                            return false;
+                        }
+                    },
+                    "the ADE window built");
+            registered.addAll(
+                    ids(FxTestSupport.callOnFx(() -> fx.windowManager.ade().registry())));
+            FxTestSupport.runOnFx(() -> {
+                fx.windowManager.ade().saveForQuit();
+                fx.windowManager.ade().stage().close();
+            });
         }
+        registered.addAll(ide);
         List<String> unbound = new ArrayList<>();
         ObjectMapper mapper = new ObjectMapper();
         for (String keymap : KeymapManager.AVAILABLE.keySet()) {
@@ -332,7 +354,7 @@ class CommandSweepFxTest {
             }
         }
         for (String id : MenuBarModel.allCommandIds()) {
-            if (!registered.contains(id)) {
+            if (!ide.contains(id)) {
                 unbound.add("menu bar: an entry runs " + id);
             }
         }

@@ -440,8 +440,9 @@ grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
 A TypeScript server given more memory than Node's default (see
 [JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
-too, weighted by its memory. Other servers (TypeScript on
-its default memory, XML, …), and pyright on a smaller project, never wait.
+too on a large project (2,000 TypeScript and JavaScript files or more), weighted
+by its memory. Other servers (TypeScript on its default memory or on a smaller
+project, XML, …), and pyright on a smaller project, never wait.
 pyright and TypeScript never wait for another project's indexing, only for a
 slot.
 
