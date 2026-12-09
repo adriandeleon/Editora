@@ -173,7 +173,8 @@ review and Last turn are always there, grayed until the chat has a turn:
 
 - **Branch** (first, for a chat in a worktree of its own): the worktree against where its branch left its base,
   committed and uncommitted (`GitService.workingChanges` with `ChangesBase(base, true)`, the merge-base). New files
-  count. A binary or too-long file gets a note, not hunks.
+  count. A binary or too-long file gets a note, not hunks. So does a change at the end of a file with no final line
+  end, which the pane cannot apply Keep or Undo to: Enter on the file opens it in the IDE (round-2 review D3).
 - **Uncommitted** (for a chat whose folder is in a Git repository): the folder's changes against `HEAD`, staged or
   not, new files included.
 - **Since review**: what the chat's agent wrote that you have not kept, every turn together, from the chat's own change
@@ -472,6 +473,7 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdeReviewCommentsTest` | Only open comments on the folder's files wait, until sent as they are; several comments make one prompt grouped by file and ordered by line |
 | `AdeWorktreeSessionsFxTest` | In the real window: the Diff pane sends review comments through the composer, the transcript shows them, and reviewed files are kept in the catalog |
 | `SessionCatalogTest` | `reviewedFiles` and `worktreeSnapshot` are optional, odd values are skipped, and an update writes them |
+| `AdeDiffPaneFxTest` (round 2) | A Branch hunk at a file end with no final newline gets a note, not nothing (D3) |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
 | `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |

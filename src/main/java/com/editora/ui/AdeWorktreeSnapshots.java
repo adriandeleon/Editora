@@ -53,6 +53,8 @@ final class AdeWorktreeSnapshots {
         NO_SNAPSHOT,
         /** Something is already in the worktree's folder. */
         FOLDER_TAKEN,
+        /** The session's branch is gone: nothing to make its worktree from (no snapshot either). */
+        NO_BRANCH,
         /** Git failed; {@link Restored#detail} has its words. */
         GIT_ERROR
     }
@@ -205,14 +207,20 @@ final class AdeWorktreeSnapshots {
         if (parent == null) {
             return Restored.failed(Problem.NO_SNAPSHOT, tr("ade.worktree.restore.noSnapshot"));
         }
-        boolean branchThere = git.run(repo, false, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch)
-                .ok();
-        ProcessRunner.Result added = git.run(
-                repo,
-                true,
-                branchThere
-                        ? GitService.guarded(List.of("worktree", "add"), folder.toString(), branch)
-                        : GitService.guarded(List.of("worktree", "add", "-b", branch), folder.toString(), parent));
+        String tip = commit(git, repo, "refs/heads/" + branch);
+        boolean branchThere = tip != null;
+        // The worktree's HEAD had left the branch (detached, or another branch): HEAD comes back where it was, so its
+        // commits stay reachable; the branch is left as it is (round-2 review W1).
+        boolean detached = branchThere && !parent.equals(tip);
+        String[] add;
+        if (detached) {
+            add = GitService.guarded(List.of("worktree", "add", "--detach"), folder.toString(), parent);
+        } else if (branchThere) {
+            add = GitService.guarded(List.of("worktree", "add"), folder.toString(), branch);
+        } else {
+            add = GitService.guarded(List.of("worktree", "add", "-b", branch), folder.toString(), parent);
+        }
+        ProcessRunner.Result added = git.run(repo, true, add);
         if (!added.ok()) {
             return Restored.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why(added)));
         }
@@ -231,10 +239,46 @@ final class AdeWorktreeSnapshots {
             return Restored.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why(files.ok() ? index : files)));
         }
         git.run(repo, false, "update-ref", "-d", ref, snapshot);
+        return new Restored(chatFolder(repo, project, folder), branch, base, null, "");
+    }
+
+    /**
+     * Makes {@code record}'s removed worktree again from its branch, with no snapshot (round-2 review W3): {@code git
+     * worktree add} of the branch in the folder its name gives. The branch must still be there. Blocking.
+     */
+    static Restored remake(AdeWorktrees.Git git, SessionRecord record) {
+        String branch = record.branch() == null ? "" : record.branch();
+        if (branch.isEmpty() || !AgentWorktrees.isAgentBranch(branch) || !GitSafety.isSafeRevision(branch)) {
+            return Restored.failed(Problem.NO_BRANCH, tr("ade.worktree.remake.noBranch"));
+        }
+        Path project = Path.of(record.projectFolder());
+        ProcessRunner.Result top = git.run(project, false, "rev-parse", "--show-toplevel");
+        if (!top.ok() || top.out().isBlank()) {
+            return Restored.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", project.toString()));
+        }
+        Path repo = Path.of(top.out().strip()).toAbsolutePath().normalize();
+        if (commit(git, repo, "refs/heads/" + branch) == null) {
+            return Restored.failed(Problem.NO_BRANCH, tr("ade.worktree.remake.branchGone", branch));
+        }
+        Path folder = AgentWorktrees.place(repo, branch.substring(AgentWorktrees.BRANCH_PREFIX.length()), p -> false)
+                .folder();
+        if (Files.exists(folder)) {
+            return Restored.failed(Problem.FOLDER_TAKEN, tr("ade.worktree.restore.folderTaken", folder.toString()));
+        }
+        ProcessRunner.Result added =
+                git.run(repo, true, GitService.guarded(List.of("worktree", "add"), folder.toString(), branch));
+        if (!added.ok()) {
+            return Restored.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why(added)));
+        }
+        String base = record.baseBranch() == null ? "" : record.baseBranch();
+        return new Restored(chatFolder(repo, project, folder), branch, base, null, "");
+    }
+
+    /** The chat's folder in the worktree at {@code folder}: the project's own subfolder of {@code repo}, if any. */
+    private static Path chatFolder(Path repo, Path project, Path folder) {
         Path inRepo = project.toAbsolutePath().normalize();
         Path relative = inRepo.startsWith(repo) ? repo.relativize(inRepo) : Path.of("");
-        Path chat = relative.toString().isEmpty() ? folder : folder.resolve(relative);
-        return new Restored(chat, branch, base, null, "");
+        return relative.toString().isEmpty() ? folder : folder.resolve(relative);
     }
 
     /** Deletes {@code ref} in the repository at {@code dir}, if it is a snapshot's. Blocking. */

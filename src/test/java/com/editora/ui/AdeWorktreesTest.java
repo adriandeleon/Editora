@@ -214,6 +214,41 @@ class AdeWorktreesTest {
                         .strip());
     }
 
+    /**
+     * Round-2 review W1: the agent detached HEAD in its worktree and committed there. Its branch has nothing of its
+     * own, so the state was "clean", and the plain question removed the worktree with the only ref to those commits.
+     */
+    @Test
+    void commitsOnADetachedHeadAreCountedAndTheBranchKept(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "loose", null, null)
+                .made();
+        assertNotNull(made);
+        identity(made.folder());
+        git(made.folder(), "checkout", "-q", "--detach");
+        Files.writeString(made.folder().resolve("d.txt"), "d\n");
+        git(made.folder(), "add", "d.txt");
+        git(made.folder(), "commit", "-q", "-m", "on no branch");
+
+        AdeWorktrees.State state = AdeWorktrees.state(AdeWorktrees.SYSTEM, made.folder(), made.branch(), "main");
+        assertEquals(new AdeWorktrees.State(true, false, 0, 0, 1, true), state);
+        assertFalse(state.clean(), "a commit only the worktree's HEAD has is work at stake");
+
+        AdeWorktrees.Removed removed =
+                AdeWorktrees.remove(AdeWorktrees.SYSTEM, made.folder(), made.branch(), false, state);
+        assertTrue(removed.ok(), removed.detail());
+        assertFalse(removed.branchDeleted(), "HEAD was off the branch: the branch is kept");
+
+        // On another branch, with nothing loose: still not clean, as HEAD is not the session's branch.
+        AdeWorktrees.Made other = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "moved", null, null)
+                .made();
+        assertNotNull(other);
+        git(other.folder(), "checkout", "-q", "-b", "elsewhere");
+        AdeWorktrees.State moved = AdeWorktrees.state(AdeWorktrees.SYSTEM, other.folder(), other.branch(), "main");
+        assertEquals(new AdeWorktrees.State(true, false, 0, 0, 0, true), moved);
+        assertFalse(moved.clean());
+    }
+
     @Test
     void withoutForceGitRefusesToDropUncommittedFiles(@TempDir Path dir) throws Exception {
         Path repo = repo(dir);

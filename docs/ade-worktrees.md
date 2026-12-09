@@ -84,15 +84,30 @@ state off the FX thread (`AdeWorktrees.state`):
 - **uncommitted**: changed, staged or new files (`git status --porcelain`);
 - **unpushed**: commits of the branch that no remote branch and not the base have (`git rev-list --count <branch>
   --not --remotes <base>`);
+- **loose** and **off its branch**: commits the worktree's HEAD has that no branch and no remote has (`git rev-list
+  --count HEAD --not --branches --remotes`), and whether HEAD is the session's branch at all (`git symbolic-ref
+  HEAD`). An agent that ran `git checkout --detach` and committed leaves its work only there (round-2 review W1);
 - **unknown** when git cannot say. Unknown counts as not clean.
+
+Back on the FX thread, two things git cannot see are added (`AdeWorktreeFlow.Uses`, from `AdeSessions`):
+
+- **unsaved**: files under the worktree that an IDE window holds with unsaved edits (W4). The question names up to five;
+- **an IDE window** open on the worktree.
 
 Then it asks (`Confirm.ask`). Cancel is always the default button (CONF-02/03/13/14).
 
 - **Clean**: it asks whether to remove the worktree, says it has no uncommitted or unpushed work, and that its branch
   goes too. The button is **Remove Worktree**.
 - **Holds work**: the question names the folder, the branch, and what goes: the uncommitted files, the unpushed
-  commits, or both. The red button is **Delete Worktree**.
+  commits, a HEAD off the branch with its loose commits, unsaved IDE edits, an IDE window open on it. The red button is
+  **Delete Worktree**.
 - **Gone**: the folder was removed outside Editora. No question; the record drops the folder.
+
+Before it asks, and again after **Yes**, it checks that the chat has not come back (round-2 review W2): archiving
+shows Undo at once, and `git status` can take seconds, so you may have undone the archive and opened the chat before
+the question shows. When this window holds the chat again, or another chat works in that folder, nothing is removed
+and the echo says the worktree is kept for it. Once the removal starts, the echo says so, and the archive's Undo is no
+longer offered.
 
 On **No**, the worktree stays and the echo says so. On **Yes**:
 
@@ -100,8 +115,8 @@ On **No**, the worktree stays and the echo says so. On **Yes**:
   saved, nothing is removed and the echo says why.
 - `git worktree remove` runs from the main working tree, because git will not remove the tree it runs in. It runs with
   `--force` only when the worktree had uncommitted files (or an unknown state), and only after the question.
-- `git branch -D` runs only when no commit is only on the branch, and only for an `agent/…` branch. A branch with
-  commits of its own is kept, and the echo says so.
+- `git branch -D` runs only when no commit is only on the branch, the worktree's HEAD was on it, and only for an
+  `agent/…` branch. A branch with commits of its own, or one the worktree had moved off, is kept, and the echo says so.
 - The record keeps `branch` and `baseBranch`, drops `worktreeFolder`, and records the snapshot ref in
   `worktreeSnapshot`. When the removal fails, the snapshot ref is deleted again and the record is unchanged.
 - Deleting a chat says where the snapshot is (`ade.worktree.snapshotKept`), since a deleted session cannot be reopened.
@@ -136,6 +151,9 @@ off the FX thread (`AdeWorktreeSnapshots.restore`):
 1. The ref is checked: under `refs/editora/snapshots/`, a safe revision, and a commit.
 2. The branch, base and folder come from the snapshot's message, else from the record.
 3. `git worktree add` checks out the branch again, or makes it at the snapshot's first parent when it was deleted.
+   When the branch is there but its tip is not that parent (HEAD had been detached or moved), the worktree is made
+   with `--detach` at the parent, so HEAD and its loose commits come back where they were and the branch is left alone
+   (W1).
 4. `git restore --source=<snapshot> --worktree -- .` brings back the files, and `git restore --source=<snapshot>^2
    --staged -- .` the staged state.
 5. The ref is deleted and the record gets its folder back (`worktreeSnapshot` cleared). The folder is trusted when the
@@ -152,6 +170,17 @@ off the FX thread (`AdeWorktreeSnapshots.restore`):
 **Open in the project folder** opens the chat without its worktree, in the project folder, for the rest of the
 window's life. The snapshot stays, so the next window tries again.
 
+### A worktree removed with no snapshot
+
+A record can name a branch (or a base) and no worktree folder with no snapshot: the folder was removed outside
+Editora, or before snapshots. Such a chat's history is about the worktree, so opening it never resumes it in the
+project folder by itself (round-2 review W3). `AdeWorktreeFlow.remake` asks first:
+
+- **Make Worktree**: `git worktree add` of the branch, in the folder its name gives (`AdeWorktreeSnapshots.remake`);
+  the record gets the folder back and the chat opens there.
+- **Cancel**: the session is not opened. The echo offers **Open in the project folder**, the explicit choice.
+- The branch is gone, the folder is taken, or git fails: a red echo with **Open in the project folder**.
+
 ## The cap
 
 A project holds at most `AdeWorktreeCap.CAP` (15) session worktrees. When a new session with a worktree would go over
@@ -161,6 +190,7 @@ A project holds at most `AdeWorktreeCap.CAP` (15) session worktrees. When a new 
   get back to the cap. The button is **Remove Worktrees**; Cancel is the default.
 - Only sessions that are archived, idle or done are offered. A pinned session, or one that is running (live in a
   window, working, or needing you), is never offered.
+- Nor is one whose chat this window holds again, or whose worktree has unsaved IDE edits (W2, W4).
 - On **Yes**, each worktree is removed the way archiving removes it: snapshot first, then `git worktree remove`
   (`--force` only for uncommitted files, which the snapshot holds), and the branch deleted only when no commit is only
   on it. Reopening the session makes its worktree again from the snapshot.
@@ -214,10 +244,10 @@ An ADE chat's turn summary buttons go through `AdeChatPlace`'s `Ops` to `AdeTurn
 
 | Test | What it covers |
 | --- | --- |
-| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; no `--force`, no loss; unknown state |
+| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
 | `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, folders compared normalized |
-| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted; a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session |
-| `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot |
+| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted; a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4) |
+| `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot; commits on a detached HEAD survive the removal and come back as HEAD, the branch untouched (W1) |
 | `AdeWorktreeCapTest` | Under or at the cap asks nothing; over it, the oldest archived, idle or done sessions, just enough of them; never a pinned or running one; other projects and records without a worktree not counted |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 

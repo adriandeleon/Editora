@@ -133,6 +133,35 @@ class AdeWorktreeSnapshotsTest {
         assertEquals(status, git(tree, "status", "--porcelain"));
     }
 
+    /**
+     * Round-2 review W1: commits on a detached HEAD survive the removal (the snapshot's parent) and the restore (HEAD
+     * comes back detached at them, beside the branch, which is kept as it was).
+     */
+    @Test
+    void commitsOnADetachedHeadSurviveTheRemovalAndComeBackAsHead() throws Exception {
+        SessionRecord record = session("loose");
+        Path tree = Path.of(record.worktreeFolder());
+        String tip = git(tree, "rev-parse", "HEAD").strip();
+        git(tree, "checkout", "-q", "--detach");
+        Files.writeString(tree.resolve("c.txt"), "c\n");
+        git(tree, "add", "c.txt");
+        git(tree, "commit", "-q", "-m", "on no branch");
+        String head = git(tree, "rev-parse", "HEAD").strip();
+        Files.writeString(tree.resolve("a.txt"), "a changed\n");
+
+        AdeWorktreeFlow.Gone gone = remove(AdeWorktrees.SYSTEM, record);
+
+        assertNull(gone.error(), gone.said());
+        assertEquals("agent/loose", gone.record().branch(), "HEAD was off the branch: the branch is kept");
+        assertEquals(tip, git(repo, "rev-parse", "agent/loose").strip(), "and left where it was");
+        AdeWorktreeSnapshots.Restored back = AdeWorktreeSnapshots.restore(AdeWorktrees.SYSTEM, gone.record());
+        assertNull(back.problem(), back.detail());
+        assertEquals(head, git(tree, "rev-parse", "HEAD").strip(), "HEAD back at the loose commit");
+        assertEquals("c\n", Files.readString(tree.resolve("c.txt")));
+        assertEquals("a changed\n", Files.readString(tree.resolve("a.txt")), "and the uncommitted change on it");
+        assertEquals(tip, git(repo, "rev-parse", "agent/loose").strip(), "the branch untouched");
+    }
+
     @Test
     void aSnapshotThatIsGoneOrNotOursIsNotRestored() throws Exception {
         SessionRecord record = session("gone");

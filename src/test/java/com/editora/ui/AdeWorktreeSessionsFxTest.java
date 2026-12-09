@@ -368,6 +368,127 @@ class AdeWorktreeSessionsFxTest {
         });
     }
 
+    /**
+     * Round-2 review W3: a session whose worktree was removed with no snapshot (outside Editora, or before snapshots)
+     * resumed silently in the project folder, so its agent edited your own checkout. It now asks to make the worktree
+     * again from the branch, and opens in the project folder only by the echo's explicit choice.
+     */
+    @Test
+    void aWorktreeRemovedWithNoSnapshotIsMadeAgainFromItsBranchAfterAskingNeverSilentlyInTheProject() throws Exception {
+        AdeSessions sessions = openAde();
+        git(project, "branch", "agent/w3");
+        SessionRecord removed =
+                SessionRecord.create("claude", project.toString(), "w3", 1L).withWorktree(null, "agent/w3", "main");
+        fx.shared.sessionCatalog(c -> c.add(removed)).get();
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+
+        FxTestSupport.runOnFx(() -> sessions.open(removed));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(List.of(AdeWorktreeFlow.remakeQuestion("agent/w3")), asked);
+            assertEquals(
+                    tr("ade.worktree.remake.declined"), fx.windowManager.ade().echoText());
+            assertEquals(tr("ade.worktree.openWithout"), fx.windowManager.ade().echoActionText());
+            assertNull(sessions.chat(removed.id()), "No: not opened anywhere");
+        });
+
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> sessions.open(removed));
+        Await.until(
+                () -> onFx(() -> recordOf(sessions, removed.id()).worktreeFolder() != null),
+                "Yes: the worktree is made again from the branch and recorded");
+        Path tree = Path.of(recordOf(sessions, removed.id()).worktreeFolder());
+        assertEquals("agent/w3", git(tree, "branch", "--show-current").strip());
+        Await.until(() -> onFx(() -> removed.id().equals(sessions.shownId())), "the session shown");
+        FxTestSupport.runOnFx(
+                () -> assertEquals(tree, sessions.chat(removed.id()).place.folder()));
+
+        // Its branch gone too: nothing to make it from; the project folder only by choice.
+        SessionRecord lost = SessionRecord.create("claude", project.toString(), "gone", 1L)
+                .withWorktree(null, "agent/nowhere", "main");
+        fx.shared.sessionCatalog(c -> c.add(lost)).get();
+        FxTestSupport.runOnFx(() -> sessions.open(lost));
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.remake.branchGone", "agent/nowhere")
+                        .equals(fx.windowManager.ade().echoText())),
+                "the echo says the branch is gone");
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.chat(lost.id()));
+            fx.windowManager.ade().fireEchoAction();
+            assertEquals(project, sessions.chat(lost.id()).place.folder(), "chosen: in the project folder");
+        });
+    }
+
+    /**
+     * Round-2 review W2: archive, then the chat comes back (Undo, open) while the removal question is up. Yes then
+     * removed the worktree under its running agent. The flow checks again after the question and keeps it.
+     */
+    @Test
+    void aChatThatCameBackWhileTheQuestionWasUpKeepsItsWorktree() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "comes back #echo", "w2");
+        Path tree = Path.of(r.worktreeFolder());
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            sessions.open(r); // Undo and open, while the modal was up: its agent runs in the worktree again
+            return true;
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(
+                () -> onFx(() -> tr("ade.worktree.back", "agent/w2")
+                        .equals(fx.windowManager.ade().echoText())),
+                "the echo says the worktree is kept for the chat that came back");
+        assertEquals(1, asked.size());
+        assertTrue(Files.isDirectory(tree), "not removed under its agent");
+        assertEquals(tree.toString(), recordOf(sessions, r.id()).worktreeFolder());
+        assertFalse(
+                git(project, "for-each-ref", "refs/editora/").contains(AdeWorktreeSnapshots.ref(r.id())),
+                "no snapshot made");
+    }
+
+    /**
+     * Round-2 review W4: unsaved edits an IDE window holds in a worktree file are not git's to see, so "Clean: nothing
+     * is lost" was asked and the worktree removed under them. The question now names those files and is the red one.
+     */
+    @Test
+    void unsavedIdeEditsInTheWorktreeAreNamedInTheQuestion() throws Exception {
+        AdeSessions sessions = openAde();
+        SessionRecord r = startInWorktree(sessions, "unsaved #echo", "w4");
+        Path tree = Path.of(r.worktreeFolder());
+        Path file = tree.resolve("a.txt");
+        FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(file, 0));
+        Await.until(() -> onFx(() -> fx.windowManager.bufferAnywhere(file) != null), "the file open in the IDE window");
+        FxTestSupport.runOnFx(
+                () -> fx.windowManager.bufferAnywhere(file).getArea().appendText("typed\n"));
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return false;
+        });
+        FxTestSupport.runOnFx(() -> {
+            sessions.list().select(r.id());
+            fx.windowManager.ade().registry().run(AdeSessions.ARCHIVE_SESSION);
+        });
+        Await.until(() -> onFx(() -> !asked.isEmpty()), "archiving asks about the worktree");
+        Confirm.Question q = asked.get(0);
+        assertEquals(tr("ade.worktree.remove.delete"), q.action(), "the red button, not the plain clean one");
+        assertTrue(q.message().contains(tr("ade.worktree.remove.unsaved", 1, "a.txt")), q.message());
+        assertEquals(
+                q,
+                AdeWorktreeFlow.removalQuestion(
+                        tree.toString(),
+                        "agent/w4",
+                        new AdeWorktrees.State(true, false, 0, 0),
+                        new AdeWorktreeFlow.Held(List.of(file), fx.windowManager.ideWindowOn(tree))));
+    }
+
     /** A session of the project that holds a worktree (a folder that is not there: the cap only counts records). */
     private SessionRecord holding(String name, long updated, SessionRecord.Status status) {
         return SessionRecord.create("claude", project.toString(), name, updated)

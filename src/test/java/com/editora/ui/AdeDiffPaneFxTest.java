@@ -104,6 +104,33 @@ class AdeDiffPaneFxTest {
                 .count();
     }
 
+    /**
+     * Round-2 review D3: a Branch-scope hunk at a file end with no final newline had no row and no note, so the file
+     * row said +1 −1 over nothing. It now gets a note that sends you to the IDE.
+     */
+    @Test
+    void aGitHunkWithNoFinalNewlineGetsANoteNotNothing() throws Exception {
+        Path tree = Files.createDirectories(dir.resolve("tree"));
+        Files.writeString(tree.resolve("a.txt"), "b");
+        List<GitChanges.FileDiff> files = GitChanges.parse("""
+                diff --git a/a.txt b/a.txt
+                --- a/a.txt
+                +++ b/a.txt
+                @@ -1 +1 @@
+                -a
+                +b
+                \\ No newline at end of file
+                """);
+        GitChanges.Result result = new GitChanges.Result(files, false, "", "main");
+
+        List<AdeDiffPane.Row> rows = AdeDiffPane.gitRows(tree, tree, result, java.util.Set.of(), Map.of(), null);
+
+        assertEquals(2, rows.size(), "the file and a note: " + rows);
+        assertInstanceOf(AdeDiffPane.FileRow.class, rows.get(0));
+        AdeDiffPane.NoteRow note = assertInstanceOf(AdeDiffPane.NoteRow.class, rows.get(1));
+        assertEquals(tr("ade.diff.noLineEnd"), note.text());
+    }
+
     @Test
     void theAgentsChangesAreListedFileByFileAndHunkByHunk() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));

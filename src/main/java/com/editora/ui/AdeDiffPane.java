@@ -678,13 +678,19 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong")));
                 continue;
             }
-            for (AdeHunks.Hunk h : AdeHunks.hunks(f)) {
+            List<AdeHunks.Hunk> found = AdeHunks.hunks(f);
+            for (AdeHunks.Hunk h : found) {
                 if (hunks == MAX_HUNKS) {
                     left++;
                     continue;
                 }
                 rows.add(new HunkRow(file, h, true, kept.contains(key(file, h))));
                 hunks++;
+            }
+            if (found.size() < f.hunks().size()) {
+                // A hunk at a file end with no line end is left out (which side lacks it is not kept): say so, rather
+                // than a file row whose counts sit over nothing (round-2 review D3).
+                rows.add(new NoteRow(tr("ade.diff.noLineEnd")));
             }
         }
         if (result.truncated() || left > 0) {

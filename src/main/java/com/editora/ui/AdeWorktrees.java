@@ -70,15 +70,22 @@ final class AdeWorktrees {
 
     /**
      * What a worktree holds that removing it would put at stake: {@code uncommitted} changed or new files, and
-     * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code gone}: the folder
-     * is no longer there. {@code known} false when git could not be asked: then it is treated as not clean.
+     * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code loose}: commits
+     * its HEAD has that no branch and no remote has (the agent detached HEAD and committed); {@code offBranch}: its HEAD
+     * is not the session's branch (round-2 review W1). {@code gone}: the folder is no longer there. {@code known} false
+     * when git could not be asked: then it is treated as not clean.
      */
-    record State(boolean known, boolean gone, int uncommitted, int unpushed) {
+    record State(boolean known, boolean gone, int uncommitted, int unpushed, int loose, boolean offBranch) {
         static final State UNKNOWN = new State(false, false, 0, 0);
 
-        /** Whether removing it loses nothing: no uncommitted file, no commit only it has. */
+        /** A worktree on its own branch with no loose commit. */
+        State(boolean known, boolean gone, int uncommitted, int unpushed) {
+            this(known, gone, uncommitted, unpushed, 0, false);
+        }
+
+        /** Whether removing it loses nothing: no uncommitted file, no commit only it has, HEAD on its branch. */
         boolean clean() {
-            return known && uncommitted == 0 && unpushed == 0;
+            return known && uncommitted == 0 && unpushed == 0 && loose == 0 && !offBranch;
         }
     }
 
@@ -191,8 +198,23 @@ final class AdeWorktrees {
         if (!count.ok()) {
             return State.UNKNOWN;
         }
+        // What HEAD holds that no branch does: the agent may have detached HEAD (or moved to another branch) and
+        // committed there; removing the worktree drops its HEAD and reflog, the only refs to those commits (W1).
+        ProcessRunner.Result looseCount =
+                git.run(folder, false, "rev-list", "--count", "HEAD", "--not", "--branches", "--remotes");
+        ProcessRunner.Result head = git.run(folder, false, "symbolic-ref", "-q", "HEAD");
+        if (!looseCount.ok()) {
+            return State.UNKNOWN;
+        }
+        boolean offBranch = !head.ok() || !head.out().strip().equals("refs/heads/" + branch);
         try {
-            return new State(true, false, changed, Integer.parseInt(count.out().strip()));
+            return new State(
+                    true,
+                    false,
+                    changed,
+                    Integer.parseInt(count.out().strip()),
+                    Integer.parseInt(looseCount.out().strip()),
+                    offBranch);
         } catch (NumberFormatException e) {
             return State.UNKNOWN;
         }
@@ -204,7 +226,8 @@ final class AdeWorktrees {
     /**
      * Removes the worktree whose folder (or a folder in it) is {@code folder}: {@code git worktree remove}, with
      * {@code --force} when {@code force} (its uncommitted files go). Its branch goes too when no commit is only on it
-     * ({@code state.unpushed} 0): nothing is lost then. A branch with commits of its own is kept. Blocking.
+     * ({@code state.unpushed} 0) and the worktree's HEAD was on it: nothing is lost then. A branch with commits of its
+     * own, or of a worktree whose HEAD had moved off it, is kept. Blocking.
      */
     static Removed remove(Git git, Path folder, String branch, boolean force, State state) {
         Path top = folder;
@@ -232,7 +255,8 @@ final class AdeWorktrees {
             return new Removed(false, false, removed.message().strip());
         }
         boolean deleted = false;
-        if (state.known() && state.unpushed() == 0 && AgentWorktrees.isAgentBranch(branch)) {
+        // A HEAD off the branch keeps the branch: a snapshot made from that HEAD is restored beside it (W1).
+        if (state.known() && state.unpushed() == 0 && !state.offBranch() && AgentWorktrees.isAgentBranch(branch)) {
             deleted = git.run(from, false, GitService.guarded(List.of("branch", "-D"), branch))
                     .ok();
         }

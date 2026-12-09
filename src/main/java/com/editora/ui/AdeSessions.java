@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -204,6 +205,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         panes.setPlanComments(this::commentOnPlan);
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
+        this.worktrees.uses = worktreeUses();
         center.getStyleClass().add("ade-center");
         center.setAccessibleRole(AccessibleRole.PARENT);
         center.setAccessibleText(tr("ade.transcript.title"));
@@ -682,27 +684,28 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /**
      * Opens {@code record}: shown when it runs; else its agent session resumes here (a new one if it never ran). A
-     * session whose worktree was removed into a snapshot gets it made again first (docs/ade-worktrees.md).
+     * session whose worktree was removed gets it made again first: from its snapshot, or, with none, from its branch
+     * after asking. It is never resumed in the project folder unless you choose that (docs/ade-worktrees.md, W3).
      */
     void open(SessionRecord record) {
-        if (current(record) == null
-                && record.worktreeSnapshot() != null
-                && !AdeWorktreeCap.hasWorktree(record)
-                && !openedWithoutWorktree.contains(record.id())) {
-            worktrees.restore(
-                    record,
-                    restored -> {
-                        update(
-                                record.id(),
-                                r -> r.withWorktree(restored.worktreeFolder(), restored.branch(), restored.baseBranch())
-                                        .withWorktreeSnapshot(null));
-                        records = withRecord(records, restored);
-                        open(restored);
-                    },
-                    () -> {
-                        openedWithoutWorktree.add(record.id());
-                        open(record);
-                    });
+        if (current(record) == null && worktreeRemoved(record) && !openedWithoutWorktree.contains(record.id())) {
+            Consumer<SessionRecord> restored = back -> {
+                update(
+                        record.id(),
+                        r -> r.withWorktree(back.worktreeFolder(), back.branch(), back.baseBranch())
+                                .withWorktreeSnapshot(null));
+                records = withRecord(records, back);
+                open(back);
+            };
+            Runnable without = () -> {
+                openedWithoutWorktree.add(record.id());
+                open(record);
+            };
+            if (record.worktreeSnapshot() != null) {
+                worktrees.restore(record, restored, without);
+            } else {
+                worktrees.remake(record, restored, without);
+            }
             return;
         }
         Chat chat = current(record);
@@ -746,6 +749,50 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             }
         });
         composer.focusInput();
+    }
+
+    /** Whether {@code r} worked in a worktree that is gone now: a snapshot, branch or base kept, and no folder. */
+    private static boolean worktreeRemoved(SessionRecord r) {
+        return !AdeWorktreeCap.hasWorktree(r)
+                && (r.worktreeSnapshot() != null
+                        || (r.branch() != null && !r.branch().isBlank())
+                        || (r.baseBranch() != null && !r.baseBranch().isBlank()));
+    }
+
+    /** What this window knows about a session's worktree that git does not (W2, W4). FX thread. */
+    private AdeWorktreeFlow.Uses worktreeUses() {
+        return new AdeWorktreeFlow.Uses() {
+            @Override
+            public boolean back(SessionRecord record, Path folder) {
+                if (chats.containsKey(record.id())) {
+                    return true; // opened again since it was archived
+                }
+                Path tree = folder.toAbsolutePath().normalize();
+                for (Path live : liveFolders()) {
+                    if (live.startsWith(tree) || tree.startsWith(live)) {
+                        return true; // another chat works there
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public List<Path> unsaved(Path folder) {
+                List<Path> out = new ArrayList<>();
+                for (EditorBuffer b : windows.buffersAtOrUnder(folder)) {
+                    Path path = b.getPath();
+                    if (path != null && !b.isDisposed() && b.isDirty()) {
+                        out.add(path);
+                    }
+                }
+                return out;
+            }
+
+            @Override
+            public boolean ideWindowOn(Path folder) {
+                return windows.ideWindowOn(folder);
+            }
+        };
     }
 
     /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
