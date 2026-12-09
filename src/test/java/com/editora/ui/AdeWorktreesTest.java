@@ -147,7 +147,7 @@ class AdeWorktreesTest {
     void aGitWorktreeErrorIsReportedWithGitsWords(@TempDir Path dir) throws Exception {
         Path repo = repo(dir);
         List<String> asked = new ArrayList<>();
-        AdeWorktrees.Git failing = (at, slow, args) -> {
+        AdeWorktrees.Git failing = (at, slow, env, args) -> {
             asked.add(String.join(" ", args));
             if (args.length > 0 && args[0].equals("worktree")) {
                 return new ProcessRunner.Result(128, "", "fatal: could not create work tree dir", false, false);
@@ -160,12 +160,50 @@ class AdeWorktreesTest {
         assertTrue(asked.stream().anyMatch(a -> a.startsWith("worktree add -b agent/task ")), asked.toString());
 
         // git saying the branch exists (a race with another chat) is the branch-taken path.
-        AdeWorktrees.Git raced = (at, slow, args) -> args.length > 0 && args[0].equals("worktree")
+        AdeWorktrees.Git raced = (at, slow, env, args) -> args.length > 0 && args[0].equals("worktree")
                 ? new ProcessRunner.Result(128, "", "fatal: a branch named 'agent/task' already exists", false, false)
                 : AdeWorktrees.SYSTEM.run(at, slow, args);
         assertEquals(
                 AdeWorktrees.Problem.BRANCH_EXISTS,
                 AdeWorktrees.create(raced, repo, "task", null, null).problem());
+    }
+
+    @Test
+    void aFailedCheckoutLeavesNoBranchBehind(@TempDir Path dir) throws Exception {
+        // Regression (ADE review round 2, W6): "worktree add -b" makes the branch before it checks the files out; a
+        // checkout that failed then (disk full, a path too long) left agent/<name>, so a retry under the same name
+        // was refused and an auto-named one took name-2.
+        Path repo = repo(dir);
+        AdeWorktrees.Git halfway = (at, slow, env, args) -> {
+            if (args.length > 3 && args[0].equals("worktree") && args[2].equals("-b")) {
+                AdeWorktrees.SYSTEM.run(at, slow, "branch", args[3], args[args.length - 1]);
+                return new ProcessRunner.Result(128, "", "fatal: could not write index", false, false);
+            }
+            return AdeWorktrees.SYSTEM.run(at, slow, env, args);
+        };
+        AdeWorktrees.Outcome out = AdeWorktrees.create(halfway, repo, "task", "mine", null);
+        assertEquals(AdeWorktrees.Problem.GIT_ERROR, out.problem());
+        assertEquals("", git(repo, "branch", "--list", "agent/mine").strip(), "the half-made branch is gone");
+        AdeWorktrees.Made retried = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "task", "mine", null)
+                .made();
+        assertNotNull(retried, "the same name works the next time");
+        assertEquals("agent/mine", retried.branch());
+
+        // A branch someone else made under that name meanwhile (at another commit) is never deleted.
+        String elsewhere =
+                git(repo, "commit-tree", "HEAD^{tree}", "-m", "another chat").strip();
+        AdeWorktrees.Git raced = (at, slow, env, args) -> {
+            if (args.length > 3 && args[0].equals("worktree") && args[2].equals("-b")) {
+                AdeWorktrees.SYSTEM.run(at, slow, "branch", args[3], elsewhere);
+                return new ProcessRunner.Result(128, "", "fatal: could not write index", false, false);
+            }
+            return AdeWorktrees.SYSTEM.run(at, slow, env, args);
+        };
+        assertEquals(
+                AdeWorktrees.Problem.GIT_ERROR,
+                AdeWorktrees.create(raced, repo, "task", "theirs", null).problem());
+        assertEquals(
+                elsewhere, git(repo, "rev-parse", "agent/theirs").strip(), "not the branch this create made: kept");
     }
 
     @Test
@@ -214,6 +252,41 @@ class AdeWorktreesTest {
                         .strip());
     }
 
+    /**
+     * Round-2 review W1: the agent detached HEAD in its worktree and committed there. Its branch has nothing of its
+     * own, so the state was "clean", and the plain question removed the worktree with the only ref to those commits.
+     */
+    @Test
+    void commitsOnADetachedHeadAreCountedAndTheBranchKept(@TempDir Path dir) throws Exception {
+        Path repo = repo(dir);
+        AdeWorktrees.Made made = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "loose", null, null)
+                .made();
+        assertNotNull(made);
+        identity(made.folder());
+        git(made.folder(), "checkout", "-q", "--detach");
+        Files.writeString(made.folder().resolve("d.txt"), "d\n");
+        git(made.folder(), "add", "d.txt");
+        git(made.folder(), "commit", "-q", "-m", "on no branch");
+
+        AdeWorktrees.State state = AdeWorktrees.state(AdeWorktrees.SYSTEM, made.folder(), made.branch(), "main");
+        assertEquals(new AdeWorktrees.State(true, false, 0, 0, 1, true), state);
+        assertFalse(state.clean(), "a commit only the worktree's HEAD has is work at stake");
+
+        AdeWorktrees.Removed removed =
+                AdeWorktrees.remove(AdeWorktrees.SYSTEM, made.folder(), made.branch(), false, state);
+        assertTrue(removed.ok(), removed.detail());
+        assertFalse(removed.branchDeleted(), "HEAD was off the branch: the branch is kept");
+
+        // On another branch, with nothing loose: still not clean, as HEAD is not the session's branch.
+        AdeWorktrees.Made other = AdeWorktrees.create(AdeWorktrees.SYSTEM, repo, "moved", null, null)
+                .made();
+        assertNotNull(other);
+        git(other.folder(), "checkout", "-q", "-b", "elsewhere");
+        AdeWorktrees.State moved = AdeWorktrees.state(AdeWorktrees.SYSTEM, other.folder(), other.branch(), "main");
+        assertEquals(new AdeWorktrees.State(true, false, 0, 0, 0, true), moved);
+        assertFalse(moved.clean());
+    }
+
     @Test
     void withoutForceGitRefusesToDropUncommittedFiles(@TempDir Path dir) throws Exception {
         Path repo = repo(dir);
@@ -230,7 +303,7 @@ class AdeWorktreesTest {
     @Test
     void aStateGitCannotGiveIsUnknownAndNotClean(@TempDir Path dir) throws Exception {
         Path folder = Files.createDirectories(dir.resolve("x"));
-        AdeWorktrees.Git broken = (at, slow, args) -> new ProcessRunner.Result(1, "", "boom", false, false);
+        AdeWorktrees.Git broken = (at, slow, env, args) -> new ProcessRunner.Result(1, "", "boom", false, false);
         AdeWorktrees.State state = AdeWorktrees.state(broken, folder, "agent/x", "main");
         assertEquals(AdeWorktrees.State.UNKNOWN, state);
         assertFalse(state.clean());

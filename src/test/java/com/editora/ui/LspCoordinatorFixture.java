@@ -143,6 +143,14 @@ final class LspCoordinatorFixture implements AutoCloseable {
 
         boolean saves;
 
+        /** How often the coordinator re-applied the settings in every window ({@link LspCoordinator.Ops#settingsApplied}). */
+        int settingsApplied;
+
+        @Override
+        public void settingsApplied() {
+            settingsApplied++;
+        }
+
         @Override
         public boolean saveBuffer(EditorBuffer buffer) {
             if (!saves) {

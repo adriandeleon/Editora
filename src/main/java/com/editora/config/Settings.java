@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 211;
+    public static final int SCHEMA_VERSION = 212;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -692,6 +692,12 @@ public class Settings {
      * {@code npm install} against the registry into {@code ~/.cache/typescript}): off by default.
      */
     private boolean typescriptTypeAcquisition = false;
+    /**
+     * tsserver's heap limit in MiB, sent to typescript-language-server as {@code maxTsServerMemory} (Node's
+     * {@code --max-old-space-size}): 0 = Node's default (4 GB on a 64-bit machine with 16 GB or more). Raised for a
+     * project too large for that heap, where tsserver otherwise aborts with no diagnostics.
+     */
+    private int typescriptMaxMemory = 0;
     /**
      * Run the project's own ESLint ({@code node_modules/.bin/eslint}) on JavaScript and TypeScript files of a
      * trusted folder that has an ESLint configuration, and show its problems: on by default (it runs only there).
@@ -1588,6 +1594,24 @@ public class Settings {
 
     public void setTypescriptTypeAcquisition(boolean typescriptTypeAcquisition) {
         this.typescriptTypeAcquisition = typescriptTypeAcquisition;
+    }
+
+    /** The smallest {@link #typescriptMaxMemory} kept, in MiB (0 aside): below it tsserver cannot load its types. */
+    public static final int TYPESCRIPT_MIN_MEMORY = 1024;
+
+    /** The largest {@link #typescriptMaxMemory} kept, in MiB. */
+    public static final int TYPESCRIPT_MAX_MEMORY = 65536;
+
+    /** tsserver's heap limit in MiB, 0 for Node's default; a stored value out of range reads as the nearest kept. */
+    public int getTypescriptMaxMemory() {
+        return typescriptMaxMemory <= 0
+                ? 0
+                : Math.clamp(typescriptMaxMemory, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
+    }
+
+    /** Sets tsserver's heap limit in MiB: 0 or less is Node's default, else it is kept within the range. */
+    public void setTypescriptMaxMemory(int mib) {
+        this.typescriptMaxMemory = mib <= 0 ? 0 : Math.clamp(mib, TYPESCRIPT_MIN_MEMORY, TYPESCRIPT_MAX_MEMORY);
     }
 
     /** The {@link #jsFormatter} values, the default first. */

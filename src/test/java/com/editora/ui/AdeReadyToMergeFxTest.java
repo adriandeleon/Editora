@@ -52,7 +52,7 @@ class AdeReadyToMergeFxTest {
     }
 
     private AdeWorktrees.Git git() {
-        return (at, slow, args) -> {
+        return (at, slow, env, args) -> {
             asked.incrementAndGet();
             assertEquals(List.of("rev-list", "--count", "agent/a", "--not", "main"), List.of(args));
             return new ProcessRunner.Result(0, count + "\n", "", false, false);
@@ -119,7 +119,7 @@ class AdeReadyToMergeFxTest {
         SessionRecord chat = done();
         FxTestSupport.runOnFx(() -> {
             AdeReadyToMerge ready = new AdeReadyToMerge(ids -> {});
-            ready.git = (at, slow, args) -> new ProcessRunner.Result(128, "", "bad revision", false, false);
+            ready.git = (at, slow, env, args) -> new ProcessRunner.Result(128, "", "bad revision", false, false);
             ready.update(List.of(chat));
             assertEquals(Set.of(), ready.ready());
         });

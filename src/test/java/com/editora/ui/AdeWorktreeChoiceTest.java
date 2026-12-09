@@ -32,20 +32,34 @@ class AdeWorktreeChoiceTest {
 
     @Test
     void theNewestSessionOfTheProjectDecides() {
-        SessionRecord inWorktree = record(project, 1).withWorktree("/work/shop-agent-a", "agent/a", "develop");
+        SessionRecord inWorktree = record(project, 1)
+                .withWorktree("/work/shop-agent-a", "agent/a", "develop")
+                .withBaseTyped(true);
         SessionRecord inFolder = record(project, 2);
         assertEquals(
                 new AdeWorktreeChoice.Remembered(false, null),
                 AdeWorktreeChoice.remembered(List.of(inWorktree, inFolder), project));
-        SessionRecord newer = record(project, 3).withWorktree("/work/shop-agent-b", "agent/b", "release");
+        SessionRecord newer = record(project, 3)
+                .withWorktree("/work/shop-agent-b", "agent/b", "release")
+                .withBaseTyped(true);
         assertEquals(
                 new AdeWorktreeChoice.Remembered(true, "release"),
                 AdeWorktreeChoice.remembered(List.of(newer, inWorktree, inFolder), project));
     }
 
     @Test
+    void aBaseLeftBlankIsNotOfferedAgain() {
+        // Regression (ADE review round 2, W5): the blank base resolved to the branch then checked out, and the next
+        // dialog pre-filled it, so after a branch switch the next session was cut from the old branch.
+        SessionRecord resolved = record(project, 1).withWorktree("/work/shop-agent-a", "agent/a", "main");
+        assertEquals(
+                new AdeWorktreeChoice.Remembered(true, null), AdeWorktreeChoice.remembered(List.of(resolved), project));
+    }
+
+    @Test
     void aSessionWhoseWorktreeWasRemovedStillChoseOne() {
-        SessionRecord removed = record(project, 1).withWorktree(null, "agent/a", "main");
+        SessionRecord removed =
+                record(project, 1).withWorktree(null, "agent/a", "main").withBaseTyped(true);
         assertEquals(
                 new AdeWorktreeChoice.Remembered(true, "main"),
                 AdeWorktreeChoice.remembered(List.of(removed), project));
@@ -53,7 +67,9 @@ class AdeWorktreeChoiceTest {
 
     @Test
     void theProjectFolderIsComparedNormalized() {
-        SessionRecord r = record(Path.of(project + "/./"), 1).withWorktree("/x", "agent/x", "main");
+        SessionRecord r = record(Path.of(project + "/./"), 1)
+                .withWorktree("/x", "agent/x", "main")
+                .withBaseTyped(true);
         assertEquals(new AdeWorktreeChoice.Remembered(true, "main"), AdeWorktreeChoice.remembered(List.of(r), project));
     }
 }

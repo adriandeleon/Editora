@@ -144,6 +144,23 @@ class ReleaseSupplyChainTest {
     }
 
     @Test
+    void ciInstallsRipgrepFromTheChecksummedReleaseNotApt() throws IOException {
+        String ci = read(WORKFLOWS.resolve("ci.yml"));
+        int start = ci.indexOf("- name: Install ripgrep");
+        assertTrue(start >= 0, "ci.yml lost its Install ripgrep step (Find in Files tests would skip silently)");
+        int end = ci.indexOf("\n      - name: ", start + 1);
+        String step = ci.substring(start, end < 0 ? ci.length() : end);
+        // 2026-12-09: some ubuntu-latest (26.04) runner images list only the Microsoft apt source, so
+        // `apt-get install ripgrep` failed a whole test shard before any test ran (PR #2206).
+        assertFalse(
+                step.contains("apt-get install"),
+                "ci.yml installs ripgrep with apt; some runner images have no Ubuntu source");
+        assertTrue(
+                step.contains("sha256sum -c") && step.contains("RG_SHA256:"),
+                "ci.yml's ripgrep download must be checked against a pinned SHA-256");
+    }
+
+    @Test
     void theShippedPlatformsEachRunThePureSuiteInCi() throws IOException {
         String full = read(WORKFLOWS.resolve("full-tests.yml"));
         String lane = jobs(full).get("pure-tests");

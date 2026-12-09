@@ -124,7 +124,10 @@ final class AdeWorktreeChoice {
             return Remembered.DEFAULT;
         }
         boolean had = notBlank(newest.worktreeFolder()) || notBlank(newest.branch());
-        return new Remembered(had, had && notBlank(newest.baseBranch()) ? newest.baseBranch() : null);
+        // Only a base the user typed: a blank one resolved to the branch checked out then, which is not what the
+        // next session should be cut from once the project is on another branch (ADE review round 2, W5).
+        return new Remembered(
+                had, had && newest.baseTyped() && notBlank(newest.baseBranch()) ? newest.baseBranch() : null);
     }
 
     private static boolean sameFolder(@Nullable String folder, String key) {
