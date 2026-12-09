@@ -101,11 +101,15 @@ class AdePlanActionsFxTest {
         return FxTestSupport.callOnFx(sessions::shownId);
     }
 
-    /** The box of the chat shown, with its grace period over: an action counts at once. */
+    /** How far the box's clock runs ahead of the real one: moved on past the grace period before each action. */
+    private static final java.util.concurrent.atomic.AtomicLong AHEAD = new java.util.concurrent.atomic.AtomicLong();
+
+    /** The box of the chat shown, its grace period over: an action counts at once. */
     private static AdeTurnBox box(AdeSessions sessions) {
         AdeTranscript view = sessions.view();
         assertNotNull(view);
-        view.setPermissionClock(() -> System.nanoTime() + 10 * AgentCoordinator.PERMISSION_GRACE_NANOS);
+        AHEAD.addAndGet(2 * AgentCoordinator.PERMISSION_GRACE_NANOS);
+        view.setPermissionClock(() -> System.nanoTime() + AHEAD.get());
         return view.turnBox();
     }
 
@@ -129,7 +133,8 @@ class AdePlanActionsFxTest {
 
     private static boolean prompted(TranscriptModel transcript, String text) {
         return transcript.entries().stream()
-                .anyMatch(e -> e instanceof TranscriptEvent.UserPrompt p && p.text().equals(text));
+                .anyMatch(e ->
+                        e instanceof TranscriptEvent.UserPrompt p && p.text().equals(text));
     }
 
     @Test
@@ -155,8 +160,8 @@ class AdePlanActionsFxTest {
         AdeSessions sessions = openAde("ok");
         String id = startChat(sessions, "Plan it #planask");
         Await.until(
-                () -> onFx(() -> sessions.view() != null
-                        && sessions.view().turnBox().state() == AdeTurnBox.State.PLAN),
+                () -> onFx(() ->
+                        sessions.view() != null && sessions.view().turnBox().state() == AdeTurnBox.State.PLAN),
                 "the plan request waits in the box");
         FxTestSupport.runOnFx(() -> {
             AdeTurnBox box = box(sessions);
@@ -165,7 +170,8 @@ class AdePlanActionsFxTest {
             // Open plan: the Plan pane shows the plan the agent sent as text.
             box.openPlanButton().fire();
             assertEquals("plan", fx.windowManager.ade().paneShown());
-            AdePlanPane pane = assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
+            AdePlanPane pane =
+                    assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
             assertEquals("1. Read the code\n2. Fix the bug", pane.waitingPlan());
 
             box.rejectButton().fire();
@@ -192,7 +198,8 @@ class AdePlanActionsFxTest {
                 () -> onFx(() -> replies(sessions.chat(id).transcript()).contains("\"optionId\":\"default\"")),
                 "allowed once: the agent goes on, its edits still asking");
         awaitState(sessions, AdeTurnBox.State.DONE);
-        FxTestSupport.runOnFx(() -> assertEquals("default", sessions.chat(id).session.modeId()));
+        FxTestSupport.runOnFx(
+                () -> assertEquals("default", sessions.chat(id).session.modeId()));
     }
 
     @Test
@@ -202,7 +209,8 @@ class AdePlanActionsFxTest {
         awaitState(sessions, AdeTurnBox.State.PLAN);
         FxTestSupport.runOnFx(() -> {
             fx.windowManager.ade().registry().run("tool.adePlan");
-            AdePlanPane pane = assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
+            AdePlanPane pane =
+                    assertInstanceOf(AdePlanPane.class, sessions.sidePanes().pane("plan"));
             assertEquals(2, pane.plan().size());
             assertTrue(pane.sendButton().isDisabled(), "nothing written yet");
             pane.list().getSelectionModel().select(1);
@@ -211,7 +219,8 @@ class AdePlanActionsFxTest {
             assertEquals(tr("ade.planPane.comment.sent"), pane.commentStatus());
             assertEquals("", pane.commentArea().getText());
         });
-        String sent = tr("ade.plan.commentPrompt.task", "Fix the bug", "Use JUnit 5").replace("\n", "⏎");
+        String sent =
+                tr("ade.plan.commentPrompt.task", "Fix the bug", "Use JUnit 5").replace("\n", "⏎");
         Await.until(
                 () -> onFx(() -> replies(sessions.chat(id).transcript()).contains("PROMPT[[" + sent + "]]")),
                 "the agent got the comment, about the task selected");

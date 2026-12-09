@@ -56,6 +56,7 @@ class AdeTurnBoxFxTest {
     static final class Host implements AdeTurnBox.PlanHost {
         final List<String> did = new ArrayList<>();
         List<AcpJson.ModeInfo> modes = List.of();
+
         @Nullable
         String mode;
 
@@ -183,9 +184,9 @@ class AdeTurnBoxFxTest {
                     2, new TranscriptEvent.TurnActions(() -> {}, reviewed::incrementAndGet, () -> {}, () -> {}));
             assertEquals(tr("ade.box.done") + " · " + tr("agent.summary.files", 2), box.titleText());
             List<Button> buttons = box.askButtons();
-            assertEquals(List.of(tr("agent.summary.review"), tr("agent.summary.undo")), buttons.stream()
-                    .map(Button::getText)
-                    .toList());
+            assertEquals(
+                    List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
+                    buttons.stream().map(Button::getText).toList());
             assertTrue(buttons.getFirst().getStyleClass().contains("accent"), "the first button is the main one");
             buttons.getFirst().fire();
             assertEquals(1, reviewed.get());
@@ -309,8 +310,7 @@ class AdeTurnBoxFxTest {
         FxTestSupport.runOnFx(() -> {
             AdeTurnBox box = view.turnBox();
             host.did.clear();
-            model.askPermission(
-                    AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), answered::set);
+            model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), answered::set);
             pastGrace();
             box.approveOnlyButton().fire();
             assertEquals("default", answered.get());
@@ -325,8 +325,7 @@ class AdeTurnBoxFxTest {
             host.did.clear();
             model.add(new TranscriptEvent.UserPrompt("Plan again", null, false));
             model.add(new TranscriptEvent.Busy(true));
-            model.askPermission(
-                    AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), answered::set);
+            model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), answered::set);
             pastGrace();
             box.rejectButton().fire();
             assertTrue(box.rejecting() && box.commentField().isVisible(), "Reject asks for an optional comment");
@@ -456,8 +455,8 @@ class AdeTurnBoxFxTest {
             assertTrue(box.toggle().isFocusTraversable());
             assertEquals(box.titleText(), box.toggle().getAccessibleText());
             assertEquals(tr("ade.box.fold"), box.toggle().getAccessibleHelp());
-            for (Button b : List.of(
-                    box.implementButton(), box.approveOnlyButton(), box.rejectButton(), box.openPlanButton())) {
+            for (Button b :
+                    List.of(box.implementButton(), box.approveOnlyButton(), box.rejectButton(), box.openPlanButton())) {
                 assertTrue(b.isFocusTraversable() && b.isVisible(), b.getText());
                 assertFalse(b.getText().isBlank());
             }

@@ -962,7 +962,10 @@ public final class AdeController {
         List<Region> regions = new ArrayList<>();
         Region box = content == null ? null : content.endBox();
         for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
-            if (r != null && r.isVisible() && (r != box || r.isManaged()) && (r != sidebar && r != sidePane || inColumns(r))) {
+            if (r != null
+                    && r.isVisible()
+                    && (r != box || r.isManaged())
+                    && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }

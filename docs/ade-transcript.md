@@ -12,6 +12,8 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 | ![Working, light](images/ade-transcript/ade-transcript-working-light.png) | ![Working, dark](images/ade-transcript/ade-transcript-working-dark.png) |
 | **End of turn, Editora Light** | **End of turn, Editora Dark** |
 | ![Done, light](images/ade-transcript/ade-transcript-done-light.png) | ![Done, dark](images/ade-transcript/ade-transcript-done-dark.png) |
+| **A plan waiting for approval, Editora Light** | **A plan waiting for approval, Editora Dark** |
+| ![Plan, light](images/ade-transcript/ade-transcript-plan-light.png) | ![Plan, dark](images/ade-transcript/ade-transcript-plan-dark.png) |
 
 `AdeTranscriptShotsFxTest` writes these shots when run with `-Deditora.test.shots=<dir>`.
 
@@ -74,7 +76,8 @@ states:
 
 - **Folding.** The head (chevron, glyph, title) is a button: Enter, Space or a click folds or opens the rows. Working
   opens by itself while tasks are left; Plan opens; Done is one line, and opening it shows the tasks and the changed
-  files with their links. A choice the user made holds until the next plan.
+  files with their links. A choice the user made holds until the box changes state (a turn ends, a plan comes to
+  wait) or the next plan starts.
 - **The recap's question and buttons are a hook for M5.** `AdeTurnBox.Asker` gets a `Recap` (failed or not, tasks
   done of all, files and lines changed, the turn's `TurnActions`, the plan note) and returns an `Ask`: at most one
   question and two `Action`s, the first drawn as the main button. `Ask` refuses a third. It is asked once per recap

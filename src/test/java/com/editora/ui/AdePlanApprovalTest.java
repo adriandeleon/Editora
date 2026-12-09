@@ -36,9 +36,7 @@ class AdePlanApprovalTest {
         assertTrue(AdePlanApproval.isPlanRequest(planRequest(CLAUDE, "1. Fix it")));
         // An edit's request is no plan, nor is a switch_mode with nothing to allow.
         assertFalse(AdePlanApproval.isPlanRequest(new AcpJson.PermissionRequest(
-                "Edit",
-                CLAUDE,
-                new AcpJson.ToolCall("e", "Edit", "edit", "pending", List.of(), "", null))));
+                "Edit", CLAUDE, new AcpJson.ToolCall("e", "Edit", "edit", "pending", List.of(), "", null))));
         assertFalse(AdePlanApproval.isPlanRequest(new AcpJson.PermissionRequest("Edit", CLAUDE, null)));
         assertFalse(AdePlanApproval.isPlanRequest(planRequest(List.of(CLAUDE.get(2)), "")));
     }
@@ -53,8 +51,7 @@ class AdePlanApprovalTest {
                 AdePlanApproval.approveOption(List.of(CLAUDE.get(0))).optionId());
         assertEquals(
                 "never",
-                AdePlanApproval.rejectOption(
-                                List.of(new AcpJson.PermissionOption("never", "No", "reject_always")))
+                AdePlanApproval.rejectOption(List.of(new AcpJson.PermissionOption("never", "No", "reject_always")))
                         .optionId());
         assertNull(AdePlanApproval.rejectOption(List.of(CLAUDE.get(1))));
     }

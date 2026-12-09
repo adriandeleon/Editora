@@ -171,8 +171,8 @@ final class AgentTurnSummary extends VBox {
 
     /** One changed file: a link that opens it, "new" when the turn made it, and its lines added and removed. */
     static HBox fileRow(FileChange c, Consumer<AcpJson.Location> onOpen) {
-        PressableLabel link =
-                new PressableLabel(() -> onOpen.accept(new AcpJson.Location(c.file().toString(), null)));
+        PressableLabel link = new PressableLabel(
+                () -> onOpen.accept(new AcpJson.Location(c.file().toString(), null)));
         link.setText(AgentToolCard.locationText(new AcpJson.Location(c.file().toString(), null)));
         link.getStyleClass().add("agent-tool-location");
         link.setAccessibleHelp(tr("agent.openFileTooltip"));

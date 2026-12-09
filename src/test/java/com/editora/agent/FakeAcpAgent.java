@@ -148,7 +148,8 @@ public final class FakeAcpAgent {
                                     + msg.path("error").path("message").asText());
                 } else {
                     chunk(session, "ANSWER:" + msg.path("result"));
-                    String chosen = msg.path("result").path("outcome").path("optionId").asText("");
+                    String chosen =
+                            msg.path("result").path("outcome").path("optionId").asText("");
                     if (msg.path("id").asLong() == PLAN_REQUEST && !chosen.isEmpty() && !chosen.equals("plan")) {
                         mode = chosen; // as Claude Code does: an approved plan leaves plan mode for the mode picked
                         String now = chosen;
@@ -283,7 +284,10 @@ public final class FakeAcpAgent {
                     .put("optionId", "default")
                     .put("name", "Yes, and manually approve edits")
                     .put("kind", "allow_once");
-            options.addObject().put("optionId", "plan").put("name", "No, keep planning").put("kind", "reject_once");
+            options.addObject()
+                    .put("optionId", "plan")
+                    .put("name", "No, keep planning")
+                    .put("kind", "reject_once");
             request(PLAN_REQUEST, "session/request_permission", p);
             return false;
         } else if (text.contains("#plan")) {

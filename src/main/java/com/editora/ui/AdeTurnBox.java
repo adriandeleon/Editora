@@ -206,8 +206,11 @@ final class AdeTurnBox extends VBox {
     private int fileCount;
     private TranscriptEvent.@Nullable TurnActions summaryActions;
     private List<TranscriptEvent.FileChange> changed = List.of();
-    /** The user opened (true) or folded (false) it; null: it follows its state. */
+    /** The user opened (true) or folded (false) it; null: it follows its state. Held until the state changes. */
     private @Nullable Boolean userOpen;
+
+    /** The state last shown: a new state folds or opens as that state does, whatever the user chose before. */
+    private State shownState = State.HIDDEN;
     /** The rows no longer show {@link #plan} or {@link #changed}: rebuilt when they next show. */
     private boolean rowsStale = true;
 
@@ -215,8 +218,7 @@ final class AdeTurnBox extends VBox {
     private int rowBuilds;
     private int asks;
 
-    AdeTurnBox(
-            TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
+    AdeTurnBox(TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
         this.model = model;
         this.host = host;
         this.clock = clock;
@@ -410,6 +412,8 @@ final class AdeTurnBox extends VBox {
         }
         changed = List.copyOf(files);
         rowsStale = true;
+        Recap counted = recap(0, 0);
+        countBadges.getChildren().setAll(AgentDiffView.counts(counted.added(), counted.removed()));
         refresh();
     }
 
@@ -442,7 +446,8 @@ final class AdeTurnBox extends VBox {
         }
         switch (w) {
             case AdePlanApproval.Asked asked -> {
-                AcpJson.PermissionOption allow = AdePlanApproval.approveOption(asked.request().options());
+                AcpJson.PermissionOption allow =
+                        AdePlanApproval.approveOption(asked.request().options());
                 return allow != null && model.settlePermission(asked.id(), allow.optionId());
             }
             case AdePlanApproval.InPlanMode inPlan -> {
@@ -471,7 +476,8 @@ final class AdeTurnBox extends VBox {
         }
         switch (w) {
             case AdePlanApproval.Asked asked -> {
-                AcpJson.PermissionOption allow = AdePlanApproval.approveOption(asked.request().options());
+                AcpJson.PermissionOption allow =
+                        AdePlanApproval.approveOption(asked.request().options());
                 if (allow == null) {
                     return false;
                 }
@@ -528,7 +534,8 @@ final class AdeTurnBox extends VBox {
         String rejected = tr("ade.box.rejected");
         switch (w) {
             case AdePlanApproval.Asked asked -> {
-                AcpJson.PermissionOption no = AdePlanApproval.rejectOption(asked.request().options());
+                AcpJson.PermissionOption no =
+                        AdePlanApproval.rejectOption(asked.request().options());
                 if (no == null) {
                     return false;
                 }
@@ -607,6 +614,10 @@ final class AdeTurnBox extends VBox {
 
     private void refresh() {
         State state = state();
+        if (state != shownState) {
+            shownState = state;
+            userOpen = null;
+        }
         boolean show = state != State.HIDDEN;
         setVisible(show);
         setManaged(show);
@@ -698,13 +709,6 @@ final class AdeTurnBox extends VBox {
                 files.getChildren().add(AgentTurnSummary.fileRow(c, onOpen));
             }
         }
-        int added = 0;
-        int removed = 0;
-        for (TranscriptEvent.FileChange c : changed) {
-            added += c.added();
-            removed += c.removed();
-        }
-        countBadges.getChildren().setAll(AgentDiffView.counts(added, removed));
     }
 
     private void showPlanActions() {

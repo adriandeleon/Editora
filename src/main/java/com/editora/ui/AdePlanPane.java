@@ -258,9 +258,10 @@ final class AdePlanPane implements AdePane, TranscriptView {
             return false;
         }
         AcpJson.PlanEntry task = list.getSelectionModel().getSelectedItem();
+        boolean held = busy; // read first: a prompt sent now starts a turn, and this pane hears it at once
         comments.accept(commentPrompt(task, text));
         comment.clear();
-        commentStatus.setText(tr(busy ? "ade.planPane.comment.queued" : "ade.planPane.comment.sent"));
+        commentStatus.setText(tr(held ? "ade.planPane.comment.queued" : "ade.planPane.comment.sent"));
         return true;
     }
 
