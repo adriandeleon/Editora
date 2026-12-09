@@ -109,6 +109,9 @@ final class AgentSession implements AcpClient.Host {
 
         /** What {@code session}'s agent is doing, for the status bar (null hides it); it waits for you. FX thread. */
         default void activity(AgentSession session, @Nullable String text, boolean needsYou) {}
+
+        /** {@code session}'s agent ended (Stop, archive, a new agent): what the place held for it can go. FX thread. */
+        default void ended(AgentSession session) {}
     }
 
     private final Place place;
@@ -506,7 +509,11 @@ final class AgentSession implements AcpClient.Host {
                 settings.getAgentApiKey(),
                 settings.getAgentCostCapUsd(),
                 // Read at each prompt: "Include editor context in prompts" governs this agent too.
-                () -> bridge == null || !settings.isAgentIncludeContext() || !contextForNextPrompt
+                // A folder no window has has no editor state (ADE M2 §4).
+                () -> bridge == null
+                                || !bridge.hasWindow()
+                                || !settings.isAgentIncludeContext()
+                                || !contextForNextPrompt
                         ? com.editora.harness.EditorState.NONE
                         : com.editora.harness.EditorState.capture(bridge, cwd),
                 bridge);
@@ -1080,6 +1087,7 @@ final class AgentSession implements AcpClient.Host {
         if (c != null) {
             release(c); // its private folder goes with it
         }
+        place.ended(this);
         if (place.shown(this)) {
             busy(false);
             transcript.add(new TranscriptEvent.ModelLabel(null));
