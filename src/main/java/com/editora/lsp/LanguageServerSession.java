@@ -403,8 +403,31 @@ final class LanguageServerSession implements LanguageClient {
                 return false;
             }
             if (phase.compareAndSet(now, next)) {
+                SlotTap tap = slotTap;
+                if (tap != null && next.ordinal() >= Phase.DEAD.ordinal()) {
+                    tap.ended(); // its heavy-server slot, index permit or place in line goes (LspSlots)
+                }
                 return true;
             }
+        }
+    }
+
+    /** Told of a heavy server's statuses and of its end: the machine-wide slots it holds or waits for ({@link LspSlots}). */
+    interface SlotTap {
+        /** The server said something (a status of any kind). */
+        void status();
+
+        /** The session died or was disposed: it will never serve again. Said at least once; may be said twice. */
+        void ended();
+    }
+
+    private volatile @Nullable SlotTap slotTap;
+
+    /** Sets what this session tells of its statuses and its end; told at once when it has ended already. */
+    void setSlotTap(SlotTap tap) {
+        slotTap = tap;
+        if (ended()) {
+            tap.ended();
         }
     }
 
@@ -933,6 +956,10 @@ final class LanguageServerSession implements LanguageClient {
             }
         };
         this.onStatus = (type, message) -> {
+            SlotTap tap = slotTap;
+            if (tap != null) {
+                tap.status();
+            }
             if (!isDisposed()) {
                 sink.accept(type, message);
             } else if ("Error".equals(type) || "ProgressEnd".equals(type)) {

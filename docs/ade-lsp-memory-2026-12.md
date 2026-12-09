@@ -263,3 +263,48 @@ daemons.
 3. **Measure pyright and tsserver on large projects** before deciding they never count against the cap.
 
 None of these was built here.
+
+## Implemented
+
+Built on 2026-12-08 against `feat/ade` (`com.editora.lsp.LspSlots`, gated in `LspManager`). Tests: `LspSlotsTest`
+(the caps, the queue, the index limit, with a manual clock) and `LspSlotsFxTest` (managers with fake sessions, no
+jdtls).
+
+- **One set of slots per process.** `LspSlots.machine()` is shared by every window's `LspManager` and every headless
+  one a folder's `ProjectServices` holds. It is made at the first heavy server's start, never at launch, so a
+  session with no Java project reads no memory size and starts no timer.
+- **Heavy servers:** jdtls, Kotlin and Metals (`LspSlots.heavy`). Every other server, and a server whose tools run on
+  another machine (a remote host, a container, WSL), never waits.
+- **Caps** as recommended: `liveCap = clamp(floor(RAM / 8 GB), 1, 6)` and the cold-index cap from RAM and cores.
+  The RAM is the size the machine is sold with: what the OS reports, rounded up to a multiple of 4 GiB, because a
+  16 GB laptop reports 15.3–15.9 GiB and the plain formula gave it one slot. Cores are hardware threads
+  (`availableProcessors`). Both are internal constants; the doc asks for no setting.
+- **The gate is the start thread.** A session over the cap is made and cached as before, so the documents opened on
+  it queue on it, but its start task parks in a FIFO queue instead of forking. Its status bar says
+  "jdtls: Java is waiting for a free slot (2 of 2 heavy language servers are running)", or "… another project is
+  still indexing" when only the index limit holds it (`lsp.status.waitingForSlot` / `waitingForIndex`, all eight
+  catalogs). A window that joins a waiting server is told the same. When a slot frees, the start task runs again.
+- **A slot belongs to the session, not the window.** A window or a headless manager that joins a running server
+  takes no slot. The slot goes when the session dies or is disposed (`LanguageServerSession.SlotTap.ended`): idle
+  eviction, shutdown, a restart, a crash, or a window closing with the last client.
+- **Cold index.** A jdtls whose `-data` workspace has no saved index (`savedIndexNames.txt`) is cold, and so is every
+  Kotlin and Metals start. A warm jdtls restart (about 4 s) needs a slot but no index permit, and may pass a cold
+  start that waits only for the index, through a slot no one earlier in the line could use. The index permit goes
+  back when the server is initialized, has said it is ready and has had no work open for 3 s, or has said nothing for
+  30 s with work open (an End it never sent). The ready signal alone was not enough: jdtls says ServiceReady at about
+  3 s and indexes for another minute.
+- **An idle server is stopped at once when another waits for its slot**, as the idle-timeout recommendation asks: the
+  least recently idle heavy server that every holder has let go of (each holder's 3-minute eviction timer is
+  running). A server with an open document, a debug lease or another window's documents is never stopped for a
+  waiter. `IDLE_EVICTION_GRACE` stays at 3 minutes.
+
+### Not built here
+
+- **Cheap win 1, the shared library index** (`-Djdt.core.sharedIndexLocation`): two jdtls filling it at once was not
+  tested, and from 32 GB two cold indexes may run together. Test that first.
+- **Cheap win 2, G1 for jdtls:** needs several runs under concurrency; not measurable on the shared machine today.
+- **Cheap win 3, pyright and tsserver on large projects:** a measurement.
+- **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
+  clock.
+- **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).
+- **Spring Boot's language server** is a JVM server the doc did not measure; it stays light until it is.

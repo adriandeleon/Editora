@@ -340,6 +340,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Heavy language servers wait their turn.** jdtls, Kotlin and Metals now share a cap for the whole app: one to six
+  may run at once, by the machine's memory, and one to three may index a project from scratch at once, by memory and
+  cores. A server over the cap starts when another stops, and its status bar says so ("jdtls: Java is waiting for a
+  free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
+  one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.

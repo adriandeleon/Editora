@@ -273,6 +273,9 @@ fold in the good parts and build them in this order, as one PR.
   a large refactor of `App` and the main window. Editora already has layout modes (`--zen`, `--simple`,
   `--expert`, `--diff-ui`), so the agent-first layout is one more layout of the same window. Switching
   then keeps buffers, LSP and the running session by construction.
+  **Superseded narrowly on 2026-12-08 by [ADR 0022](decisions/0022-ade-window-profile.md):** the ADE window
+  profile adds a session service, per-folder project services and a second window kind on top of them. The shell
+  abstraction above is still not taken. The agent layout stays the IDE's own mode, in one process with one config.
 - *A separate agent event stream / ACP "later".* In-process ACP (decision 1) is why the panel, write rules,
   change sets and permissions are shared by the Editora Agent and every outside agent. It stays.
 - *Generic tool set as the pitch.* The ranking stays the editor edge above. The agent layout's on-demand
