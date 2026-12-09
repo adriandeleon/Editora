@@ -1753,7 +1753,6 @@ public class WindowManager {
         }
     }
 
-    /** The window whose tab holds {@code buffer}, or {@code fallback} when no live window does. */
     /** The window that holds {@code buffer}, or null when none does. */
     @Nullable
     MainController ownerOf(EditorBuffer buffer) {
@@ -1765,6 +1764,7 @@ public class WindowManager {
         return null;
     }
 
+    /** The window whose tab holds {@code buffer}, or {@code fallback} when no live window does. */
     MainController ownerOf(EditorBuffer buffer, MainController fallback) {
         for (Holder holder : windows) {
             if (holder.controller() != null && holder.controller().holdsBufferLocal(buffer)) {
