@@ -44,7 +44,7 @@ Emacs 键位映射所做的更改，并在你把它切换到 Emacs 时使用这�
 1. 打开**设置 → 同步**，或运行**设置同步: 设置…**（`sync.setup`）。
 2. 将仓库的 URL 粘贴到**仓库**中，例如
    `git@github.com:you/editora-sync.git`，并检查**分支**。
-   如果已安装并登录 [GitHub CLI](/docs/github)，**在 GitHub 上创建…**会询问名称，创建一个私有
+   如果已安装并登录 [GitHub CLI](/docs/github)，**在 GitHub 上创建…** 会询问名称，创建一个私有
    仓库，并填入其 URL。
 3. 点击**连接**。
 
@@ -119,7 +119,7 @@ Editora 使用**你自己的 Git 凭据或 SSH 密钥**登录仓库，也就是 
 当保存的仓库 URL 中包含密码或令牌时（例如手动写入 `settings.json` 的 URL），同步页面会在仓库
 上方显示一条警告，并带有两个按钮。**从 URL 中移除**会保存去掉该密钥的 URL；下一次同步会使用你的
 凭据助手或 SSH 密钥登录，所以请先设置好其中一个。**暂时保留**会隐藏警告，直到 Editora 再次启动。
-**导出配置…**总是会把这样的密钥排除在归档之外。
+**导出配置…** 总是会把这样的密钥排除在归档之外。
 
 如果 [GitHub CLI](/docs/github) 中有多个账号（个人账号和工作账号，用 `gh auth switch` 切换），
 同步不依赖于当前激活的是哪一个。它会找出你的哪个 `gh` 账号可以读取该仓库，在这台计算机上记住该
@@ -153,4 +153,4 @@ Git 向 `gh` 索取令牌，Editora 从不查看或存储它。
 - [代码片段与模板](/docs/snippets-templates)和
   [配置](/docs/configuration)介绍了被同步的文件。
 - [键位映射与键绑定](/docs/keymaps)介绍了如何重新绑定命令。
-- **导出配置…**会为整个配置文件夹制作一次性归档；参见[导出与重置](/docs/configuration#export-and-reset)。
+- **导出配置…** 会为整个配置文件夹制作一次性归档；参见[导出与重置](/docs/configuration#export-and-reset)。

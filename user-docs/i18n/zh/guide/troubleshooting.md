@@ -36,7 +36,7 @@ Editora 在启动任何程序之前，会根据你的登录 shell 加上常见�
 
 ### 服务器比 Editora 测试的版本旧时使用“更新…”
 
-对于 Editora 以其测试过的版本安装的服务器或工具，当你的副本较旧时，它在“诊断”中会获得一个**更新…**按钮。请参阅
+对于 Editora 以其测试过的版本安装的服务器或工具，当你的副本较旧时，它在“诊断”中会获得一个**更新…** 按钮。请参阅
 [服务器比 Editora 测试的版本旧时使用“更新…”](/docs/doctor#update-for-servers-older-than-editoras)。
 
 ## 语言服务器启动了但什么也不做
@@ -44,13 +44,13 @@ Editora 在启动任何程序之前，会根据你的登录 shell 加上常见�
 状态栏会显示一个 **LSP: \<server\>** 段，说明服务器正在做什么（**· 启动中**、**· 工作中**、**· 索引中**、**· 无响应**、**· 已停止**），并在初始化时显示一个加载条。在“清理 Java 工作区”之后或首次打开时，**· 索引中**是正常的：大型 Java 项目可能需要几分钟才能建立索引，搜索和引用会等待它完成。*LSP: 显示服务器日志…*（`lsp.showServerLog`）
 会显示它输出的内容，其中通常会指出问题所在。如果它一直无法稳定下来，请用 *LSP: 重启服务器…*（`lsp.restartServer`）重新启动它，或者用 *LSP: 重启语言服务器*（`lsp.restartServers`）重新启动所有服务器。具体到 Java，上一次运行遗留的 `jdtls` 进程可能会持有其工作区锁；加载条消失就表示握手已经完成。启动后请求却失败的服务器会在状态栏中提示（`lemminx-maven: internal error on hover — see the
 log`），在连续失败三次后被停止，并在“诊断”中显示为警告，对于 Editora 安装的服务器，还会提供**安装…**；
-文件夹中缺少 jar 的 Maven `pom.xml` 服务器会在“设置 → LSP”和“诊断”中报告为*不完整*，它的**安装…**会修复它。
+文件夹中缺少 jar 的 Maven `pom.xml` 服务器会在“设置 → LSP”和“诊断”中报告为*不完整*，它的**安装…** 会修复它。
 
 请求连续两次超时的服务器会被报告一次，并注明其名称：*无响应：它的请求已超时。请运行“重启服务器…”重新启动它。* 当它再次响应时，状态栏会显示*已恢复响应*。
 服务器忙碌时超时不计入：例如 jdtls 仍在导入项目时，或者服务器报告有工作正在进行时。在服务器完成启动之前发送的请求也不计入。
 
 **格式化文档**会说明它为什么什么都没改。*已是格式化状态*表示服务器回复时没有给出编辑，或者给出的编辑合起来没有任何改变（例如，一个 HTML 页面的结尾已经符合其 EditorConfig
-`insert_final_newline` 的要求）；不会留下撤销步骤。否则它会显示*格式化失败：语言服务器未及时响应*、*格式化失败：语言服务器在响应前已停止*，或者*格式化失败：*加上服务器自身的错误。
+`insert_final_newline` 的要求）；不会留下撤销步骤。否则它会显示*格式化失败：语言服务器未及时响应*、*格式化失败：语言服务器在响应前已停止*，或者*格式化失败*：加上服务器自身的错误。
 
 ## Java 在每个 import 上都显示错误，或者服务器始终不启动
 
@@ -75,7 +75,7 @@ log`），在连续失败三次后被停止，并在“诊断”中显示为警�
 
 ## TypeScript 功能已关闭或显示误报的错误
 
-JavaScript 和 TypeScript 需要一个带有 `tsserver` 的 TypeScript，Editora 会安装它自己的：**设置 → LSP** 中 TypeScript / JavaScript 卡片上的**安装…**会把 typescript-language-server 5.3.0 和 TypeScript 5.9.3 放到 Editora 的配置文件夹中，而不是你的全局 npm 文件夹中。不要为了修复服务器而全局安装更新版本的 TypeScript：
+JavaScript 和 TypeScript 需要一个带有 `tsserver` 的 TypeScript，Editora 会安装它自己的：**设置 → LSP** 中 TypeScript / JavaScript 卡片上的**安装…** 会把 typescript-language-server 5.3.0 和 TypeScript 5.9.3 放到 Editora 的配置文件夹中，而不是你的全局 npm 文件夹中。不要为了修复服务器而全局安装更新版本的 TypeScript：
 
 - **TypeScript 6** 会忽略 `@types/node` 和其他已安装的 `@types`
   包，除非 tsconfig 列出了它们。这样 Node.js 代码就会显示误报的错误，例如 *Cannot find name 'process'*，JavaScript 悬停时会把 Node 的 API 显示为
@@ -109,7 +109,7 @@ JavaScript 和 TypeScript 需要一个带有 `tsserver` 的 TypeScript，Editora
 
 - 查看状态栏中的解释器项，例如
   `Python 3.13.5 (PATH)`。`(PATH)` 表示没有找到项目环境。
-- 单击它，或运行 **Python: 选择解释器**（`python.selectInterpreter`），然后选择项目的环境，或者用**浏览…**找到该环境的
+- 单击它，或运行 **Python: 选择解释器**（`python.selectInterpreter`），然后选择项目的环境，或者用**浏览…** 找到该环境的
   `python`。服务器会立即采用这一更改。状态栏会显示 Pyright 用于分析的解释器。
 - 在项目打开之后创建的 `.venv`，以及用 `pip install` 添加的包，会在几秒钟内传达到 Pyright。无需重新启动服务器。
 - 拥有自己的 `pyproject.toml`、`setup.py`、`setup.cfg` 或
@@ -117,7 +117,7 @@ JavaScript 和 TypeScript 需要一个带有 `tsserver` 的 TypeScript，Editora
   uv 工作区的成员使用其工作区的 `.venv`，无论是否打开了项目。
 - 名称不是 `.venv`、`venv`、`env` 或 `.env` 的环境，或者位于项目之外的环境，不会被自动找到：选择一次，项目就会记住它。
 - 设置了 `venv` 的 `pyrightconfig.json` 或 `[tool.pyright]` 部分，在 Pyright 内部优先于你的选择。
-- “诊断”的 **Python 解释器**一行显示同一个解释器、它的版本以及选中它的原因。它的**设置…**会打开**设置 → LSP** 中的 Python 卡片，后备解释器就在那里设置。
+- “诊断”的 **Python 解释器**一行显示同一个解释器、它的版本以及选中它的原因。它的**设置…** 会打开**设置 → LSP** 中的 Python 卡片，后备解释器就在那里设置。
 
 请参阅 [Python 解释器](/docs/python#the-python-interpreter)。
 
@@ -181,7 +181,7 @@ Bash 语言服务器需要两个辅助程序：用于诊断的 **ShellCheck** �
 
 打包后的应用没有可见的控制台。Editora 会把它的日志和未捕获的异常记录到**应用日志**中。这是 Editora 自己的日志，而不是你调试的程序的输出，后者在调试控制台中。
 
-- 通过**设置 → 高级 → 显示应用日志…**或
+- 通过**设置 → 高级 → 显示应用日志…** 或
   **视图: 应用日志**（`view.debugLog`）打开它。
 - 它还会同步写入配置文件夹中的 `editora-session.log`，因此即使崩溃也能保留下来，供错误报告使用。上一次会话的文件会保留为
   `editora-session.prev.log`，因此崩溃后重新打开 Editora 不会抹掉记录了崩溃的日志。这两个文件都不会包含在配置导出中。
@@ -197,7 +197,7 @@ Bash 语言服务器需要两个辅助程序：用于诊断的 **ShellCheck** �
 Editora 自己不会发送任何东西：
 
 - **打开 GitHub Issue** 会复制报告，并在浏览器中打开一个已填入报告的新 issue。如果报告太长、无法放入链接，它会改为留在你的剪贴板中，供你粘贴到 issue 的*问题报告*框中。描述发生了什么，然后由你自己提交该 issue。
-- **复制**和**保存…**用于任何其他发送方式。
+- **复制**和**保存…** 用于任何其他发送方式。
 
 issue 是公开的，所以请先阅读报告，并删除任何你不想分享的内容。
 
@@ -278,6 +278,6 @@ Editora 力求在大文件上保持响应。当文件超过以下大小时，它
 - **设置 → 高级**中的**恢复默认值**会重置所有偏好设置，包括键位映射的选择，它会恢复为 Emacs。文本缩放会被保留，你的按键重新绑定会继续保存在你创建它们时所用的键位映射中，因此当你切换回该键位映射时它们会再次生效。
   之前的偏好设置会先保存为配置文件夹中的
   `settings.json.before-reset-<date>.bak`，状态栏会指出该文件的名称；要撤销重置，请在 Editora 关闭时把它复制回去覆盖 `settings.json`。
-- **导出配置…**会把当前使用的配置文件夹打包为 zip，用于备份或错误报告。
+- **导出配置…** 会把当前使用的配置文件夹打包为 zip，用于备份或错误报告。
 - 使用 `--dev` 或 `--config-dir <path>` 运行，即可使用一个独立的配置，而不影响你日常使用的配置。请参阅[配置](/docs/configuration)和
   [命令行参考](/docs/cli)。
