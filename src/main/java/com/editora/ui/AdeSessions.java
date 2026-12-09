@@ -332,10 +332,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }));
         registry.register(Command.of(FIX_CHECKS, this::fixChecks));
         registry.register(Command.of(REFRESH_PR, prWatch::refresh));
-        this.registry = registry;
     }
-
-    private @Nullable CommandRegistry registry;
 
     @Override
     public AdeController.Panes panes() {
