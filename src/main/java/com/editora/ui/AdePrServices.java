@@ -1,0 +1,378 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import javafx.application.Platform;
+
+import com.editora.config.Settings;
+import com.editora.git.GitSafety;
+import com.editora.git.GitService;
+import com.editora.github.ChecksParser;
+import com.editora.github.Forge;
+import com.editora.github.GhInvocation;
+import com.editora.github.GitHubRemote;
+import com.editora.github.GitHubService;
+import com.editora.github.PrCreateArgs;
+import com.editora.github.PrViewParser;
+import com.editora.process.ProcessRunner;
+import com.editora.project.ProjectServicesRegistry;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * The app's {@link AdePrHost}: git as the ADE's worktrees run it ({@link AdeWorktrees.Git}, off the FX thread), the
+ * push through the folder's own {@code GitService} (its credential prompts and push rules, as the IDE's Push), and the
+ * Forge layer through one {@link GitHubService} per forge, which this window keeps and stops when it closes. No
+ * second client: the same calls the IDE's GitHub and GitLab tool windows make.
+ */
+final class AdePrServices implements AdePrHost {
+
+    private final WindowManager windows;
+    private final Supplier<Settings> settings;
+    private final AdeWorktrees.Git git;
+    private final Map<Forge, GitHubService> services = new EnumMap<>(Forge.class);
+    private @Nullable ExecutorService reads;
+
+    AdePrServices(WindowManager windows, Supplier<Settings> settings) {
+        this(windows, settings, AdeWorktrees.SYSTEM);
+    }
+
+    AdePrServices(WindowManager windows, Supplier<Settings> settings, AdeWorktrees.Git git) {
+        this.windows = windows;
+        this.settings = settings;
+        this.git = git;
+    }
+
+    // --- git -----------------------------------------------------------------------------------------------------
+
+    @Override
+    public void branch(Path folder, @Nullable String branch, @Nullable String base, Consumer<AdePr.Branch> done) {
+        off(() -> readBranch(git, folder, branch, base), done);
+    }
+
+    /** Reads {@link AdePr.Branch} with git, blocking. */
+    static AdePr.Branch readBranch(AdeWorktrees.Git git, Path folder, @Nullable String branch, @Nullable String base) {
+        ProcessRunner.Result top = git.run(folder, false, "rev-parse", "--show-toplevel");
+        if (!top.ok() || top.out().isBlank()) {
+            return AdePr.Branch.failed(tr("ade.pr.problem.noRepo"));
+        }
+        Path repo = Path.of(top.out().strip());
+        String name = branch == null || branch.isBlank() ? "" : branch.strip();
+        if (name.isEmpty()) {
+            ProcessRunner.Result head = git.run(folder, false, "rev-parse", "--abbrev-ref", "HEAD");
+            name = head.ok() ? head.out().strip() : "";
+            if (name.equals("HEAD")) {
+                name = ""; // detached
+            }
+        }
+        if (!name.isEmpty() && !GitSafety.isSafeRevision(name)) {
+            name = "";
+        }
+        String remote = remoteOf(git, folder, name);
+        String upstream = "";
+        int unpushed = 0;
+        if (!name.isEmpty()) {
+            ProcessRunner.Result up =
+                    git.run(folder, false, "rev-parse", "--abbrev-ref", "--symbolic-full-name", name + "@{upstream}");
+            if (up.ok() && !up.out().isBlank()) {
+                upstream = up.out().strip();
+                unpushed = count(git.run(folder, false, "rev-list", "--count", upstream + ".." + name));
+            }
+        }
+        String baseName = base == null ? "" : base.strip();
+        if (baseName.isEmpty() && !remote.isEmpty()) {
+            ProcessRunner.Result head =
+                    git.run(folder, false, "symbolic-ref", "--quiet", "--short", "refs/remotes/" + remote + "/HEAD");
+            String ref = head.ok() ? head.out().strip() : "";
+            baseName = ref.startsWith(remote + "/") ? ref.substring(remote.length() + 1) : "";
+        }
+        int ahead = 0;
+        int behind = 0;
+        if (!name.isEmpty() && !baseName.isEmpty() && GitSafety.isSafeRevision(baseName)) {
+            String baseRef = baseName;
+            if (!git.run(folder, false, "rev-parse", "--verify", "--quiet", baseName + "^{commit}")
+                            .ok()
+                    && !remote.isEmpty()) {
+                baseRef = remote + "/" + baseName;
+            }
+            ProcessRunner.Result lr =
+                    git.run(folder, false, "rev-list", "--left-right", "--count", baseRef + "..." + name);
+            String[] parts = lr.ok() ? lr.out().strip().split("\\s+") : new String[0];
+            if (parts.length == 2) {
+                behind = parse(parts[0]);
+                ahead = parse(parts[1]);
+            }
+        }
+        return new AdePr.Branch(repo, name, baseName, ahead, behind, upstream, unpushed, remote, "");
+    }
+
+    /** The remote {@code branch} pushes to: its configured one, else {@code origin}, else the first; "" with none. */
+    private static String remoteOf(AdeWorktrees.Git git, Path folder, String branch) {
+        ProcessRunner.Result all = git.run(folder, false, "remote");
+        List<String> remotes = all.ok()
+                ? all.out().lines().map(String::strip).filter(s -> !s.isEmpty()).toList()
+                : List.of();
+        if (remotes.isEmpty()) {
+            return "";
+        }
+        if (!branch.isEmpty()) {
+            ProcessRunner.Result own = git.run(folder, false, "config", "--get", "branch." + branch + ".remote");
+            String r = own.ok() ? own.out().strip() : "";
+            if (remotes.contains(r)) {
+                return r;
+            }
+        }
+        return remotes.contains("origin") ? "origin" : remotes.get(0);
+    }
+
+    private static int count(ProcessRunner.Result r) {
+        return r.ok() ? parse(r.out().strip()) : 0;
+    }
+
+    private static int parse(String s) {
+        try {
+            return Integer.parseInt(s.strip());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    @Override
+    public void push(Path folder, String branch, Consumer<ProcessRunner.Result> done) {
+        off(() -> readBranch(git, folder, branch, null), b -> {
+            Path top = b.top();
+            if (top == null || !b.error().isEmpty()) {
+                done.accept(new ProcessRunner.Result(1, "", b.error()));
+                return;
+            }
+            if (b.remote().isEmpty()) {
+                done.accept(new ProcessRunner.Result(1, "", tr("ade.pr.problem.noRemote")));
+                return;
+            }
+            ProjectServicesRegistry.Lease lease = windows.projectServices().acquire(top, "ade-pr:" + top);
+            String[] args = GitService.pushArgs(b.name(), b.upstream(), b.remote());
+            lease.services()
+                    .git()
+                    .runNetwork(
+                            top,
+                            r -> {
+                                lease.close();
+                                done.accept(r);
+                            },
+                            args);
+        });
+    }
+
+    // --- the forge -----------------------------------------------------------------------------------------------
+
+    /** The window's service for {@code forge}, pointed at its configured client. FX thread. */
+    private GitHubService service(Forge forge) {
+        GitHubService s = services.computeIfAbsent(forge, GitHubService::new);
+        s.setCommand(forge.configuredPath(settings.get()));
+        return s;
+    }
+
+    @Override
+    public void where(Path folder, Consumer<AdePr.Where> done) {
+        off(
+                () -> {
+                    ProcessRunner.Result top = git.run(folder, false, "rev-parse", "--show-toplevel");
+                    if (!top.ok()) {
+                        return java.util.Optional.<List<String>>empty();
+                    }
+                    ProcessRunner.Result urls = git.run(folder, false, "config", "--get-regexp", "^remote\\..*\\.url$");
+                    List<String> out = new ArrayList<>();
+                    if (urls.ok()) {
+                        for (String line : urls.out().lines().toList()) {
+                            int sp = line.indexOf(' ');
+                            if (sp > 0) {
+                                out.add(line.substring(sp + 1).strip());
+                            }
+                        }
+                    }
+                    return java.util.Optional.of(out);
+                },
+                found -> {
+                    List<String> urls = found.orElse(null);
+                    if (urls == null) {
+                        done.accept(new AdePr.Where(null, AdePr.Problem.NO_REPO, ""));
+                    } else if (urls.isEmpty()) {
+                        done.accept(new AdePr.Where(null, AdePr.Problem.NO_REMOTE, ""));
+                    } else {
+                        whereAmong(folder, urls, List.of(Forge.values()), done);
+                    }
+                });
+    }
+
+    /** Tries each of {@code forges} in turn: the first whose client has an account on a remote's host, or by name. */
+    private void whereAmong(Path folder, List<String> urls, List<Forge> forges, Consumer<AdePr.Where> done) {
+        if (forges.isEmpty()) {
+            for (Forge f : Forge.values()) {
+                if (!f.enabled(settings.get()) && GitHubRemote.anyOn(f, urls, List.of())) {
+                    done.accept(
+                            new AdePr.Where(f, AdePr.Problem.NO_FORGE, tr("ade.pr.problem.forgeOff", f.displayName())));
+                    return;
+                }
+            }
+            done.accept(new AdePr.Where(null, AdePr.Problem.NO_FORGE, ""));
+            return;
+        }
+        Forge f = forges.get(0);
+        List<Forge> rest = forges.subList(1, forges.size());
+        if (!f.enabled(settings.get())) {
+            whereAmong(folder, urls, rest, done);
+            return;
+        }
+        GitHubService s = service(f);
+        s.setLocation(folder);
+        s.detect(a -> {
+            if (!GitHubRemote.anyOn(f, urls, a.hosts())) {
+                whereAmong(folder, urls, rest, done);
+            } else if (!a.found()) {
+                done.accept(new AdePr.Where(f, AdePr.Problem.NO_CLIENT, ""));
+            } else if (!a.ready()) {
+                done.accept(new AdePr.Where(f, AdePr.Problem.NO_AUTH, a.detail()));
+            } else {
+                done.accept(AdePr.Where.on(f));
+            }
+        });
+    }
+
+    @Override
+    public void status(Path folder, Forge forge, int number, boolean threads, Consumer<AdePr.Status> done) {
+        GitHubService s = service(forge);
+        s.setLocation(folder);
+        s.branchChecks(folder, res -> {
+            PrViewParser.PrDetail pr = res.pr();
+            if (number > 0 && (pr == null || pr.number() != number)) {
+                // Not the branch's open pull request (merged on GitLab, or another branch): read it by number.
+                s.prView(folder, number, view -> {
+                    PrViewParser.PrDetail d = view.detail();
+                    if (d == null) {
+                        done.accept(AdePr.Status.failed(view.error()));
+                    } else {
+                        withThreads(s, folder, forge, new AdePr.Status(d, List.of(), List.of(), ""), threads, done);
+                    }
+                });
+            } else if (res.failed()) {
+                done.accept(AdePr.Status.failed(res.error()));
+            } else if (pr == null) {
+                done.accept(AdePr.Status.NONE);
+            } else {
+                withThreads(s, folder, forge, new AdePr.Status(pr, res.runs(), List.of(), ""), threads, done);
+            }
+        });
+    }
+
+    private static void withThreads(
+            GitHubService s,
+            Path folder,
+            Forge forge,
+            AdePr.Status status,
+            boolean threads,
+            Consumer<AdePr.Status> done) {
+        PrViewParser.PrDetail pr = status.pr();
+        GhInvocation read = pr == null || !threads ? null : forge.review().read(pr.url(), pr.number());
+        if (read == null || pr == null) {
+            done.accept(status);
+            return;
+        }
+        s.prThreads(
+                folder,
+                read,
+                r -> done.accept(new AdePr.Status(
+                        pr,
+                        status.runs(),
+                        r.ok() ? forge.review().parse(r.out(), pr.headRefOid(), pr.url()) : List.of(),
+                        "")));
+    }
+
+    @Override
+    public void create(Path folder, Forge forge, PrCreateArgs.Request request, Consumer<ProcessRunner.Result> done) {
+        GitHubService s = service(forge);
+        s.setLocation(folder);
+        s.prCreate(folder, request, done);
+    }
+
+    @Override
+    public void failedLog(Path folder, Forge forge, List<ChecksParser.CheckRun> failing, Consumer<String> done) {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (ChecksParser.CheckRun r : failing) {
+            long id = forge.cli().logIdOfCheck(r.link());
+            if (id > 0 && ids.size() < AdePr.MAX_LOGS) {
+                ids.add(id);
+            }
+        }
+        GitHubService s = service(forge);
+        s.setLocation(folder);
+        nextLog(s, folder, new ArrayList<>(ids), new StringBuilder(), done);
+    }
+
+    private static void nextLog(
+            GitHubService s, Path folder, List<Long> ids, StringBuilder out, Consumer<String> done) {
+        if (ids.isEmpty()) {
+            done.accept(out.toString().strip());
+            return;
+        }
+        long id = ids.remove(0);
+        s.runFailedLog(folder, id, r -> {
+            if (r.ok()) {
+                out.append(AdePr.tail(r.lines(), AdePr.EXCERPT_LINES)).append("\n\n");
+            }
+            nextLog(s, folder, ids, out, done);
+        });
+    }
+
+    // --- the IDE -------------------------------------------------------------------------------------------------
+
+    @Override
+    public void openPrInIde(Path folder, Forge forge, int number) {
+        windows.inIdeOn(folder, c -> c.forge(forge).reviewPrIn(folder, number));
+    }
+
+    @Override
+    public void openInIde(Path folder, Path file, int line) {
+        windows.inIdeOn(folder, c -> c.openAndNavigate(file, Math.max(1, line)));
+    }
+
+    @Override
+    public void dispose() {
+        for (GitHubService s : services.values()) {
+            s.shutdown();
+        }
+        services.clear();
+        ExecutorService pool = reads;
+        reads = null;
+        if (pool != null) {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Runs {@code read} on the window's git thread and hands its answer to {@code done} on the FX thread. */
+    private <T> void off(Supplier<T> read, Consumer<T> done) {
+        ExecutorService pool = reads;
+        if (pool == null) {
+            pool = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "ade-pr-git");
+                t.setDaemon(true);
+                return t;
+            });
+            reads = pool;
+        }
+        pool.execute(() -> {
+            T value = read.get();
+            Platform.runLater(() -> done.accept(value));
+        });
+    }
+}

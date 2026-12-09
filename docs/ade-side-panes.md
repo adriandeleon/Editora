@@ -1,14 +1,15 @@
 # ADE side panes
 
 Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
-from a stripe of eight pane buttons. Seven panes work:
+from a stripe of eight pane buttons. All eight work:
 
 - **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
 - **Diff**, which came with the worktrees of milestone M5 ([ade-worktrees.md](ade-worktrees.md));
 - **Terminal**, **Files**, **Run / Test** and **Problems** (the second part of M4), which follow the folder the shown
   chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
 
-**PR** waits on M6 and still says it arrives in a later build.
+- **PR** (milestone M6), which follows the shown chat's branch and pull request through the Forge layer, with Open
+  PR and the PR and checks banner over the transcript (see [The PR pane](#the-pr-pane)).
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -21,7 +22,14 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 | `AdeTasksPane` | `com.editora.ui` | The shown chat's task lists, newest first |
 | `AdeDiffPane` | `com.editora.ui` | The shown chat's changes, file by file and hunk by hunk, with Keep and Undo per hunk |
 | `AdeHunks` | `com.editora.ui` | Pure: a file's hunks, and what Keep and Undo of one hunk make of its text |
-| `AdePanes.Later` | `com.editora.ui` | The placeholder for PR |
+| `AdePanes.Later` | `com.editora.ui` | The placeholder a pane shows when it was built without its parts (tests) |
+| `AdePrPane` | `com.editora.ui` | The shown chat's branch, or its pull request: state, checks, review comments |
+| `AdePrWatch` | `com.editora.ui` | The shown chat's branch and pull request, polled while shown; the pane's and the banner's source |
+| `AdePrBanner` | `com.editora.ui` | The thin PR and checks banner over the transcript, with Fix checks |
+| `AdeOpenPr` | `com.editora.ui` | Open PR: asks, pushes, creates, writes the number on the catalog record |
+| `AdePr` | `com.editora.ui` | Pure: the branch, forge and status records, the draft, the Fix checks prompt, the poll schedule |
+| `AdePrHost` | `com.editora.ui` | What the PR parts need from git and the Forge layer; tests hand in a fake forge |
+| `AdePrServices` | `com.editora.ui` | The app's `AdePrHost`: git, the folder's `GitService` for the push, a `GitHubService` per forge |
 | `AdeFolderPane` | `com.editora.ui` | The base of the four folder panes: head line, Open in IDE, coalesced redraws |
 | `AdePaneHost` | `com.editora.ui` | What the folder panes need from the app: leases, the IDE window on a folder, shells |
 | `AdePaneServices` | `com.editora.ui` | The app's `AdePaneHost` |
@@ -344,6 +352,10 @@ commands that `AdePanes.register` adds to the window's registry. Each acts on th
 
 ## Performance
 
+The PR parts load only with the ADE window (`AdeClassesNotLoadedTest`). Their one timer is the watch's poll: a
+`PauseTransition` of 15 s or more, only while the window has the focus and its shown chat has an open pull request.
+No IDE hot path is touched (the IDE gains one method, `GitHubCoordinator.reviewPrIn`).
+
 The rule: **a pane that is not visible does no work per event.**
 
 - **Hidden panes are detached.** A hidden pane is detached from every `TranscriptModel`. The model's broadcast loop
@@ -404,14 +416,120 @@ The rule: **a pane that is not visible does no work per event.**
 | `AdeDiffPaneFxTest` | Agent changes per file and hunk, with turns; Alt+↓/↑ wrap and Enter opens the line; K keeps one hunk and leaves the other; U undoes one hunk in the file and the echo's Undo puts it back; a hunk the file no longer has is not undone; a worktree's branch first, K folds a hunk; a hidden pane listens to nothing and reads nothing, a shown one reads as turns end |
 | `AdeHunksTest` | Hunks from two texts and from Git's patch, with context; Keep and Undo of one hunk; a new file; a file changed since; CRLF |
 | `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
+| `AdePrTest` | The draft from the chat; the Fix checks prompt and its fence; the number read from a created address; the poll schedule and when it stops; failing checks; each problem's words; the branch read with git (ahead, behind, upstream, unpushed, the remote's default base, detached, an unsafe name never passed) |
+| `AdePrFxTest` | The pane with no pull request (branch, pushed or not, Open PR) and with one (title, state, checks, comments; Enter opens the comment's line; Open in IDE); a hidden pane does not listen; the poll runs only while the chat is shown and the window focused, and a due poll waits for the focus; no forge asked for a chat with nothing to ask; a merge said once; an agent-opened pull request adopted; the banner and its Fix checks; Open PR asks first, pushes, creates and writes the record; Cancel does nothing; each failure path (no remote, no forge, forge off, no client, no sign-in, nothing to offer, no branch, push failed, create failed, already has one); the app's host on a real repository with no client run |
+| `AdePrSessionsFxTest` | In the real window: the banner over the transcript; Fix checks drafts the prompt with the log in the composer and sends nothing; Open PR from the command writes the number and forge on the catalog record; a merged pull request archives its chat and leaves its worktree, never asking to remove it; a chat brought back is not archived again; a merge seen during a turn archives the chat when the turn ends |
 | `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |
 
 Line coverage of the new ui classes from these tests: `AdePanes` 98 %, `AdePlanPane` 98 %, `AdeTasksPane` 98 %, above
 the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
 
+## The PR pane
+
+Item 4 (Open PR) and item 15 (the PR and checks banner) of the [UX comparison](ade-ux-comparison-2026-12.md), and
+M6's PR pane in [ade-plan.md](ade-plan.md). Everything goes through the IDE's Forge layer
+(`com.editora.github`: `GitHubService`, `ForgeCli`, `ForgeReview`), so GitHub (`gh`) and GitLab (`glab`) are one
+implementation and there is no second client.
+
+### Where the data comes from
+
+`AdeSessions` keeps one `AdePrWatch` per window. It follows **only the chat the window shows**, whether or not the PR
+pane is on screen, because the banner needs it too:
+
+- **The branch**, read with git in the chat's folder (`AdePrServices.readBranch`): the branch checked out (the
+  chat's own when it has a worktree), its base (the record's `baseBranch`, else the remote's default), commits ahead
+  and behind the base, its upstream, and how many commits the upstream lacks.
+- **The forge**: the repository's remote URLs against each forge that is on in Settings, matched as the IDE matches
+  them (`GitHubRemote.anyOn` with the client's signed-in hosts). The client's availability comes from the same
+  `GitHubService.detect` probe as the IDE's. What is missing is a `Problem`: no repository, no remote, no forge (or
+  its support is off in Settings, which is then named), no client, no sign-in.
+- **The pull request**: `GitHubService.branchChecks` in the chat's folder (the branch's pull request and its checks).
+  When the record names another number (a merged GitLab merge request, which `branchChecks` does not list), it is read
+  by number with `prView`. On a full read the review threads come from `ForgeReview.read`; a poll does not read
+  them again.
+
+A chat with no pull request number and no worktree branch never asks the forge: its pane shows the branch only. A chat
+with a worktree branch whose pull request the agent opened itself (it ran `gh pr create`) has it **adopted**: the
+number and forge go on its record.
+
+### What the pane shows
+
+- **No session**, **no folder**, or **reading** as a one-line note.
+- **No pull request:** the branch against its base ("agent/fix → main: ahead 3, behind 1") and whether it is pushed
+  (not yet; pushed, every commit; or how many commits the upstream lacks), and **Open PR…**. A problem (no remote,
+  not signed in…) is said in words.
+- **A pull request:** "Pull request #12" in the head, its title, its state and checks ("Open · 2 passed, 1 failed, 0
+  pending, 0 skipped"), the checks list (✓ ✗ ○ –, each with its word for a screen reader) and the review comments,
+  unresolved first. **Enter** (or a double-click) on a comment opens its file at its line in the IDE window on the
+  chat's folder; the path is the repository's, resolved against its top. **Open in IDE** opens the pull request in
+  the IDE's review view (`GitHubCoordinator.reviewPrIn`, the same tab as the GitHub tool window's). `ade.pane.openInIde`,
+  `ade.pane.openSelected` and `ade.pane.copySelected` act on the PR pane too.
+- **Right-click** (MENU-05): a comment has Open and Copy; a check has Copy (its name). The keymap's Copy chord copies the
+  selected row of either list.
+- **Colours:** a failed check is red and a passed one green. Pending, cancelled and skipped checks take the muted
+  ink, because none of them is broken or a warning (ICON-18).
+- **Refresh** reads everything again (`ade.pr.refresh`).
+
+### Open PR
+
+`ade.openPr` (Session menu, and the pane's button) runs `AdeOpenPr`:
+
+1. A chat that already has a pull request is told its number; nothing runs.
+2. The forge is found. With no remote, no forge, its support off, no client or no sign-in, the echo area says what
+   is missing (the sign-in command is named), and nothing else runs.
+3. The branch is read. A detached HEAD, no remote, no known base, or no commit ahead of the base is refused in words.
+4. **It asks.** A dialog shows the title (the chat's title, else the branch humanised) and the description (the
+   chat's last recap), both editable, where the pull request goes ("From agent/fix into main on GitHub"), and, when
+   the branch is not pushed with every commit, that it is pushed first. Its button says so: Push and Open PR. Cancel
+   pushes and creates nothing.
+5. The branch is pushed through the folder's own `GitService.runNetwork` with `GitService.pushArgs` (its upstream set
+   when it has none), as the IDE's Push does, credential prompts included.
+6. The pull request is created with `GitHubService.prCreate` against the base, never as a draft.
+7. Its number, read from the address the client printed, and the forge go on the catalog record through
+   `SharedConfig.sessionCatalog(Consumer)` (`SessionRecord.withPullRequest`), the ordered catalog chain.
+
+A failed push creates nothing; a failed create writes nothing. Either says the client's first line of error.
+
+### The banner
+
+`AdePrBanner` sits at the top of the middle column (over the transcript, under the window's title) while the shown
+chat has a pull request, and is hidden otherwise. It says the number, the state and the checks, with a glyph of its
+own shape per state (✓ passed, ✗ failed, ○ pending, ⇄ merged, ⊘ closed) and a style class per state.
+
+- **Fix checks** shows only while the pull request is open and a check failed or was cancelled
+  (`ade.pr.fixChecks`). It fetches the end of the failing checks' logs the forge gives (`ForgeCli.logIdOfCheck`,
+  then `runFailedLog`, at most two logs, 60 lines each) and drafts a prompt: the failing checks by name, an instruction
+  not to disable or skip tests or loosen assertions, and the log in a fence. The prompt goes in the composer, after
+  anything already written there, and the focus goes to the composer. **It is never sent**: the user reads, edits and
+  sends it. A reply that arrives after another chat was shown is dropped.
+- **Details** shows the PR pane.
+
+### Polling
+
+While the shown chat has an **open** pull request, the watch asks the forge again on the IDE's status-bar checks
+schedule (`ChecksPoll.delaySeconds`): 15 s, 30 s, 1 min, 2 min, then every 5 min, starting over when the state, the
+head or a check changed, and stopping after `ChecksPoll.MAX_ATTEMPTS` answers with nothing new. A merged or closed
+pull request is not asked again.
+
+- **Only the shown chat.** Showing another chat, a closed one or the empty state drops the poll; nothing is asked for
+  a chat not on screen.
+- **Only while the window has the focus**, as the IDE's checks poll: a poll that comes due without it waits, and runs
+  when the focus comes back. A minimized or hidden window has no focus.
+- **The pane.** A hidden PR pane does not listen to the watch; the watch's polling serves the banner, which shows
+  whenever the chat does.
+- A turn's end reads everything again (the agent may have committed or pushed).
+
+### Archived when merged
+
+When the watch sees the shown chat's pull request merged, `AdeSessions.archiveOnMerge` archives the chat with Undo in
+the echo area, as Archive does, but **leaves its worktree alone**: removing it is not offered and stays its own
+action. A chat whose turn still runs is archived when the turn ends. A chat brought back after it was archived this
+way is not archived again for the rest of the window's life.
+
 ## Not done here
 
-- PR waits on M6.
+- The PR pane: merge, review submission, replies to comments and Auto-fix are the IDE's (Open in IDE). A merge is seen
+  only while the chat is shown. An Undo of the archive-on-merge is kept for the window's life only, not in the record.
 - The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
   a running one.
 - Closing the ADE window does not ask about programs still running in a pane's terminal, as the IDE does for its own.

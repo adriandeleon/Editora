@@ -1,0 +1,498 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
+
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.ade.AdeController;
+import com.editora.command.KeymapManager;
+import com.editora.github.Forge;
+import com.editora.github.PrDraft;
+import com.editora.process.ProcessRunner;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptModel;
+import com.editora.testkit.Await;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The ADE's PR pane, banner, watch and Open PR (docs/ade-side-panes.md, "The PR pane") against a fake forge: what the
+ * pane shows with and without a pull request, Open PR's question and each way it can fail, the banner and its Fix
+ * checks, the merge seen, and no poll while the chat or the window is out of sight.
+ */
+@Tag("fx")
+class AdePrFxTest {
+
+    private static final Path FOLDER = Path.of("/work/agent-fix");
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    private final FakePrHost host = new FakePrHost();
+    private final AtomicBoolean focused = new AtomicBoolean(true);
+    private final List<String> events = new ArrayList<>();
+
+    private static boolean onFx(java.util.concurrent.Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private AdePrWatch watch() {
+        AdePrWatch w = new AdePrWatch(host, focused::get, new AdePrWatch.Events() {
+            @Override
+            public void adopt(SessionRecord record, int number, Forge forge) {
+                events.add("adopt " + number + " " + forge.id());
+            }
+
+            @Override
+            public void merged(SessionRecord record) {
+                events.add("merged " + record.id());
+            }
+        });
+        w.delayForTest = 20;
+        return w;
+    }
+
+    private static SessionRecord chat(int pr) {
+        return SessionRecord.create("claude", "/work/p", "Fix the parser", 1L)
+                .withWorktree(FOLDER.toString(), "agent/fix", "main")
+                .withLastRecap("Fixed the off-by-one.")
+                .withPullRequest(pr, pr > 0 ? "github" : null);
+    }
+
+    /** An echo area that keeps what it was told. */
+    static final class Echo implements AdeController.Echo {
+        final List<String> said = new ArrayList<>();
+        final List<String> errors = new ArrayList<>();
+
+        @Override
+        public void say(@Nullable String text) {
+            if (text != null) {
+                said.add(text);
+            }
+        }
+
+        @Override
+        public void sayWithAction(String text, String action, Runnable run) {
+            said.add(text);
+        }
+
+        @Override
+        public void error(String text) {
+            errors.add(text);
+        }
+    }
+
+    // --- the pane --------------------------------------------------------------------------------------------------
+
+    private static String visibleText(AdePrPane pane) {
+        StringBuilder out = new StringBuilder();
+        pane.view().lookupAll(".label").forEach(n -> {
+            if (n instanceof Label l && l.isVisible() && l.getText() != null) {
+                out.append(l.getText()).append('\n');
+            }
+        });
+        return out.toString();
+    }
+
+    @Test
+    void withNoPullRequestThePaneShowsTheBranchAgainstItsBaseAndOpenPr() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+            String empty = visibleText(pane);
+            assertTrue(empty.contains(tr("ade.folderPane.noSession")), empty);
+
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 3, 1, "", 0, "origin", "");
+            w.follow(chat(0), FOLDER);
+            String text = visibleText(pane);
+            assertTrue(text.contains(tr("ade.pr.branch.against", "agent/fix", "main", 3, 1)), text);
+            assertTrue(text.contains(tr("ade.pr.branch.notPushed", "origin")), text);
+            assertTrue(text.contains(tr("ade.pr.none")), text);
+            assertTrue(pane.view().lookupAll(".button").stream()
+                    .anyMatch(n -> n.isVisible()
+                            && n instanceof javafx.scene.control.Button b
+                            && b.getText().equals(tr("ade.pr.openPr"))));
+
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 3, 0, "origin/agent/fix", 0, "origin", "");
+            w.refresh();
+            assertTrue(visibleText(pane).contains(tr("ade.pr.branch.pushed", "origin/agent/fix")));
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 3, 0, "origin/agent/fix", 2, "origin", "");
+            w.refresh();
+            assertTrue(visibleText(pane).contains(tr("ade.pr.branch.unpushed", 2, "origin/agent/fix")));
+            w.dispose();
+        });
+    }
+
+    @Test
+    void withAPullRequestThePaneShowsItsTitleStateChecksAndComments() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+            host.status = FakePrHost.open(12, FakePrHost.check("build", "fail"), FakePrHost.check("lint", "pass"));
+            host.branch =
+                    new AdePr.Branch(Path.of("/work"), "agent/fix", "main", 1, 0, "origin/agent/fix", 0, "origin", "");
+            w.follow(chat(12), FOLDER);
+            assertTrue(host.calls.contains("status 12 threads"), host.calls.toString());
+            String text = visibleText(pane);
+            assertTrue(text.contains(tr("ade.pr.where", "#12")), text);
+            assertTrue(text.contains("Fix the parser"), text);
+            assertTrue(text.contains(tr("ade.pr.state.open")), text);
+            ListView<?> checks =
+                    (ListView<?>) pane.view().lookupAll(".list-view").toArray()[0];
+            assertEquals(2, checks.getItems().size());
+            assertEquals("✗", AdePrPane.glyph("fail"), "a failed check has a shape of its own");
+
+            @SuppressWarnings("unchecked")
+            ListView<com.editora.github.PrThreads.Thread> comments = (ListView<com.editora.github.PrThreads.Thread>)
+                    pane.view().lookupAll(".list-view").toArray()[1];
+            assertEquals(1, comments.getItems().size());
+            comments.getSelectionModel().select(0);
+            comments.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            assertEquals(List.of(Path.of("/work/src/A.java") + ":7"), host.opened, "Enter opens the comment's line");
+
+            pane.openInIde();
+            assertEquals("pr github 12", host.opened.get(1), "Open in IDE goes to the IDE's PR view");
+            assertTrue(pane.copySelected(), "Copy takes the selected comment");
+            assertEquals(
+                    AdePrPane.commentText(comments.getItems().get(0)),
+                    Clipboard.getSystemClipboard().getString());
+            assertNotNull(comments.getContextMenu(), "the comments have a right-click menu (MENU-05)");
+            w.dispose();
+        });
+    }
+
+    @Test
+    void theHiddenPaneDoesNotListenAndOnlyTheShownPaneDoes() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePanes panes = new AdePanes(new KeymapManager());
+            panes.prParts(w, host, s -> {});
+            TranscriptModel model = new TranscriptModel();
+            panes.follow(model, FOLDER);
+            panes.show("pr");
+            AdePrPane pane = (AdePrPane) panes.pane("pr");
+            assertNotNull(pane);
+            assertTrue(pane.listening());
+            panes.show("plan");
+            assertFalse(pane.listening(), "a pane off screen listens to nothing");
+            panes.show("pr");
+            assertTrue(pane.listening());
+            panes.show(null);
+            assertFalse(pane.listening(), "the column hidden: nothing listens");
+            w.dispose();
+        });
+    }
+
+    // --- the watch -------------------------------------------------------------------------------------------------
+
+    @Test
+    void anOpenPullRequestIsPolledOnlyWhileItsChatIsShownAndTheWindowHasTheFocus() throws Exception {
+        AdePrWatch w = FxTestSupport.callOnFx(this::watch);
+        FxTestSupport.runOnFx(() -> {
+            host.status = FakePrHost.open(12, FakePrHost.check("build", "pending"));
+            w.follow(chat(12), FOLDER);
+            assertTrue(w.polling(), "an open pull request is asked again");
+        });
+        Await.until(() -> host.statusCalls() >= 3, "polled twice more");
+
+        // The window loses the focus: the poll that comes due waits.
+        focused.set(false);
+        long before = FxTestSupport.callOnFx(host::statusCalls); // after any poll already under way
+        Await.until(() -> onFx(w::deferred), "a poll came due and waits for the focus");
+        assertEquals(before, host.statusCalls(), "nothing asked while nobody looks");
+        focused.set(true);
+        FxTestSupport.runOnFx(w::focusChanged);
+        assertTrue(host.statusCalls() > before, "the focus back: the waiting poll runs");
+
+        // Another chat shown, then none: nothing is polled.
+        FxTestSupport.runOnFx(() -> w.follow(null, null));
+        assertFalse(FxTestSupport.callOnFx(w::polling), "no chat shown: no poll timer");
+        assertFalse(FxTestSupport.callOnFx(w::deferred), "and none waiting for the focus");
+        FxTestSupport.runOnFx(w::dispose);
+    }
+
+    @Test
+    void aChatWithNoPullRequestAndNoWorktreeBranchNeverAsksTheForge() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            SessionRecord inProject = SessionRecord.create("claude", "/work/p", "t", 1L);
+            w.follow(inProject, Path.of("/work/p"));
+            assertEquals(0, host.statusCalls(), host.calls.toString());
+            assertFalse(w.polling());
+            w.dispose();
+        });
+    }
+
+    @Test
+    void aMergedPullRequestIsSaidOnceAndNotPolled() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            host.status = FakePrHost.withState(12, "MERGED");
+            w.follow(chat(12), FOLDER);
+            w.refresh();
+            assertEquals(1, events.stream().filter(e -> e.startsWith("merged")).count(), events.toString());
+            assertFalse(w.polling(), "merged: nothing more to ask");
+            w.dispose();
+        });
+    }
+
+    @Test
+    void aPullRequestTheAgentOpenedOnTheWorktreeBranchIsAdopted() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            host.status = FakePrHost.open(77);
+            w.follow(chat(0), FOLDER);
+            assertTrue(host.calls.contains("status 0 threads"), "the branch's own pull request is looked up");
+            assertEquals(List.of("adopt 77 github"), events);
+            w.dispose();
+        });
+    }
+
+    // --- the banner ------------------------------------------------------------------------------------------------
+
+    @Test
+    void theBannerShowsTheStateAndChecksAndOffersFixChecksOnlyWhenACheckFailed() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AtomicBoolean fixed = new AtomicBoolean();
+            AdePrBanner banner = new AdePrBanner(() -> fixed.set(true), () -> {});
+            banner.listen(w);
+            assertFalse(banner.isVisible(), "no pull request: no banner");
+
+            host.status = FakePrHost.open(12, FakePrHost.check("build", "pass"));
+            w.follow(chat(12), FOLDER);
+            assertTrue(banner.isVisible());
+            assertEquals(AdePr.bannerLine(Forge.GITHUB, host.status), banner.text());
+            assertTrue(banner.text().contains("#12"), banner.text());
+            assertFalse(banner.fixOffered(), "all passed: nothing to fix");
+
+            host.status = FakePrHost.open(12, FakePrHost.check("build", "fail"));
+            w.refresh();
+            assertTrue(banner.fixOffered());
+            banner.fixButton().fire();
+            assertTrue(fixed.get());
+            banner.dispose();
+            w.dispose();
+        });
+    }
+
+    // --- the app's host, with no forge client run ----------------------------------------------------------------
+
+    @org.junit.jupiter.api.io.TempDir
+    Path tmp;
+
+    private static void git(Path dir, String... args) {
+        ProcessRunner.Result r = AdeWorktrees.SYSTEM.run(dir, true, args);
+        assertTrue(r.ok(), String.join(" ", args) + ": " + r.message());
+    }
+
+    /** What the app's host says of {@code folder}, with GitHub and GitLab support both off: no client is run. */
+    private static <T> T ask(java.util.function.BiConsumer<AdePrServices, java.util.function.Consumer<T>> call)
+            throws Exception {
+        com.editora.config.Settings settings = new com.editora.config.Settings();
+        settings.setGithubSupport(false);
+        settings.setGitlabSupport(false);
+        AdePrServices services = FxTestSupport.callOnFx(() -> new AdePrServices(null, () -> settings));
+        AtomicReference<T> got = new AtomicReference<>();
+        FxTestSupport.runOnFx(() -> call.accept(services, got::set));
+        Await.until(() -> got.get() != null, "the host answered");
+        FxTestSupport.runOnFx(services::dispose);
+        return got.get();
+    }
+
+    @Test
+    void theAppsHostSaysWhatTheRepositoryLacksWithoutRunningAForgeClient() throws Exception {
+        Path plain = java.nio.file.Files.createDirectories(tmp.resolve("plain"));
+        AdePr.Where none = ask((s, done) -> s.where(plain, done));
+        assertEquals(AdePr.Problem.NO_REPO, none.problem());
+
+        Path repo = java.nio.file.Files.createDirectories(tmp.resolve("repo"));
+        git(repo, "init", "-q", "-b", "main");
+        assertEquals(
+                AdePr.Problem.NO_REMOTE,
+                ask((AdePrServices s, java.util.function.Consumer<AdePr.Where> done) -> s.where(repo, done))
+                        .problem());
+
+        git(repo, "remote", "add", "origin", "https://github.com/o/r.git");
+        AdePr.Where off = ask((s, done) -> s.where(repo, done));
+        assertEquals(AdePr.Problem.NO_FORGE, off.problem());
+        assertEquals(tr("ade.pr.problem.forgeOff", "GitHub"), AdePr.problemText(off), "the forge is named: it is off");
+
+        git(repo, "remote", "set-url", "origin", "https://example.org/o/r.git");
+        AdePr.Where elsewhere = ask((s, done) -> s.where(repo, done));
+        assertEquals(tr("ade.pr.problem.noForge"), AdePr.problemText(elsewhere));
+    }
+
+    @Test
+    void theAppsHostReadsTheBranchWithGit() throws Exception {
+        Path repo = java.nio.file.Files.createDirectories(tmp.resolve("branchy"));
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one");
+        git(repo, "checkout", "-q", "-b", "agent/x");
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "two");
+        AdePr.Branch b = ask((s, done) -> s.branch(repo, "agent/x", "main", done));
+        assertEquals("agent/x", b.name());
+        assertEquals(1, b.ahead());
+        assertEquals(0, b.behind());
+        assertEquals("", b.remote(), "no remote");
+        assertEquals(repo.toRealPath(), b.top().toRealPath());
+    }
+
+    // --- Open PR ---------------------------------------------------------------------------------------------------
+
+    private record Opened(AdeOpenPr flow, Echo echo, List<UnaryOperator<SessionRecord>> writes) {}
+
+    private Opened openPr(PrDraft.@Nullable Draft answer, AtomicReference<AdeOpenPr.Ask> asked) {
+        Echo echo = new Echo();
+        List<UnaryOperator<SessionRecord>> writes = new ArrayList<>();
+        AdeOpenPr flow =
+                new AdeOpenPr(host, () -> echo, () -> null, new KeymapManager(), (id, w) -> writes.add(w), () -> {});
+        flow.askForTest = ask -> {
+            asked.set(ask);
+            return Optional.ofNullable(answer);
+        };
+        return new Opened(flow, echo, writes);
+    }
+
+    @Test
+    void openPrAsksFirstThenPushesThenCreatesAndRecordsTheNumber() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "origin", "");
+            AtomicReference<AdeOpenPr.Ask> asked = new AtomicReference<>();
+            Opened o = openPr(new PrDraft.Draft("Edited title", "Edited body"), asked);
+            o.flow().open(chat(0), FOLDER);
+            AdeOpenPr.Ask ask = asked.get();
+            assertNotNull(ask, "asked before anything is pushed");
+            assertEquals("Fix the parser", ask.draft().title(), "drafted from the chat's title");
+            assertEquals("Fixed the off-by-one.", ask.draft().body(), "and its last recap");
+            assertTrue(ask.push(), "the question says the branch is pushed first");
+            assertEquals(List.of("where", "branch", "push agent/fix", "create main"), host.calls);
+            assertEquals("Edited title", host.created.get(0).title(), "what the user edited is sent");
+            assertEquals("Edited body", host.created.get(0).body());
+            assertEquals(1, o.writes().size());
+            SessionRecord written = o.writes().get(0).apply(chat(0));
+            assertEquals(42, written.prNumber());
+            assertEquals("github", written.forge());
+            assertTrue(
+                    o.echo().said.contains(tr("ade.pr.open.created", "#42")),
+                    o.echo().said.toString());
+            assertFalse(o.flow().running());
+        });
+    }
+
+    @Test
+    void cancellingTheQuestionPushesAndCreatesNothing() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AtomicReference<AdeOpenPr.Ask> asked = new AtomicReference<>();
+            Opened o = openPr(null, asked);
+            o.flow().open(chat(0), FOLDER);
+            assertNotNull(asked.get());
+            assertEquals(List.of("where", "branch"), host.calls, "nothing pushed, nothing created");
+            assertTrue(o.writes().isEmpty());
+            assertFalse(o.flow().running());
+        });
+    }
+
+    @Test
+    void aPushedBranchIsNotPushedAgain() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "origin/agent/fix", 0, "origin", "");
+            AtomicReference<AdeOpenPr.Ask> asked = new AtomicReference<>();
+            openPr(new PrDraft.Draft("T", ""), asked).flow().open(chat(0), FOLDER);
+            assertFalse(asked.get().push());
+            assertEquals(List.of("where", "branch", "create main"), host.calls);
+        });
+    }
+
+    /** Runs Open PR with the fake as set, and returns the error it said; asserts nothing was pushed or created. */
+    private String failure() throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            AtomicReference<AdeOpenPr.Ask> asked = new AtomicReference<>();
+            Opened o = openPr(new PrDraft.Draft("T", ""), asked);
+            o.flow().open(chat(0), FOLDER);
+            assertTrue(o.writes().isEmpty(), "no record written");
+            assertFalse(o.flow().running());
+            assertEquals(1, o.echo().errors.size(), o.echo().errors.toString());
+            return o.echo().errors.get(0);
+        });
+    }
+
+    @Test
+    void withNoForgeNoSignInNoClientOrNoRemoteOpenPrSaysWhatIsMissing() throws Exception {
+        for (AdePr.Where where : List.of(
+                new AdePr.Where(null, AdePr.Problem.NO_REMOTE, ""),
+                new AdePr.Where(null, AdePr.Problem.NO_FORGE, ""),
+                new AdePr.Where(Forge.GITLAB, AdePr.Problem.NO_FORGE, tr("ade.pr.problem.forgeOff", "GitLab")),
+                new AdePr.Where(Forge.GITHUB, AdePr.Problem.NO_CLIENT, ""),
+                new AdePr.Where(Forge.GITHUB, AdePr.Problem.NO_AUTH, ""))) {
+            host.calls.clear();
+            host.where = where;
+            assertEquals(AdePr.problemText(where), failure(), where.toString());
+            assertEquals(List.of("where"), host.calls, "nothing asked of git or pushed: " + where);
+        }
+    }
+
+    @Test
+    void aBranchWithNothingToOfferOrNoRemoteIsRefusedBeforeTheQuestion() throws Exception {
+        host.branch = new AdePr.Branch(null, "agent/fix", "main", 0, 0, "", 0, "origin", "");
+        assertEquals(tr("ade.pr.open.nothing", "agent/fix", "main"), failure());
+        host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "", "");
+        assertEquals(tr("ade.pr.problem.noRemote"), failure());
+        host.branch = new AdePr.Branch(null, "", "main", 0, 0, "", 0, "origin", "");
+        assertEquals(tr("ade.pr.open.noBranch"), failure());
+        assertTrue(host.calls.stream().noneMatch(c -> c.startsWith("push") || c.startsWith("create")));
+    }
+
+    @Test
+    void aFailedPushCreatesNothingAndAFailedCreateWritesNothing() throws Exception {
+        host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "origin", "");
+        host.push = new ProcessRunner.Result(1, "", "rejected: non-fast-forward\nmore");
+        String pushed = failure();
+        assertEquals(tr("ade.pr.open.pushFailed", "agent/fix") + ": rejected: non-fast-forward", pushed);
+        assertTrue(host.calls.stream().noneMatch(c -> c.startsWith("create")));
+
+        host.push = new ProcessRunner.Result(0, "", "");
+        host.create = new ProcessRunner.Result(1, "", "a pull request already exists");
+        String created = failure();
+        assertTrue(created.endsWith("a pull request already exists"), created);
+    }
+
+    @Test
+    void aChatThatHasAPullRequestIsToldSoAndNothingRuns() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AtomicReference<AdeOpenPr.Ask> asked = new AtomicReference<>();
+            Opened o = openPr(new PrDraft.Draft("T", ""), asked);
+            o.flow().open(chat(12), FOLDER);
+            assertNull(asked.get());
+            assertTrue(host.calls.isEmpty());
+            assertEquals(List.of(tr("ade.pr.open.exists", "#12")), o.echo().said);
+        });
+    }
+}
