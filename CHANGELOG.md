@@ -357,6 +357,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
+- **Java projects share one library index.** jdtls keeps the indexes of the JDK and of your dependencies once, in
+  `jdtls-shared-index` beside `jdtls-workspaces`, instead of in every project's workspace: each further project or
+  agent worktree adds about 18 MB instead of 153 MB. Servers on remote hosts, in containers and in WSL are unchanged.
+  **LSP: Clear Java Index Caches** also clears the shared folder, but only when no Java server is running
+  ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#shared-library-index-under-concurrency-measured-2026-12-09)).
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.
