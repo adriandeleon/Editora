@@ -206,8 +206,13 @@ other.
 - `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
 - **Session: Toggle Split View** again closes the side that is not focused.
 
+Each side keeps room for its transcript and its composer: opening the split
+narrows the side pane, and in a narrow window hides it (its stripe button
+shows it again). Closing the split gives the pane its width back.
+
 The ADE remembers the split, the chats on each side and where the divider is,
-and opens with them the next time.
+and opens with them the next time. With the split closed, it opens with the
+chat you had open.
 
 ### Renaming, pinning, archiving, deleting
 

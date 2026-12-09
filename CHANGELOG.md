@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
 - **ADE split view and idle agents.** **Session: Toggle Split View** shows two sessions side by side, each with its
   own transcript and composer; the sidebar fills the focused side, which is marked by a dot and a word, and the window
-  remembers the split. A session nobody has used for ten minutes stops its agent and resumes it when you open it or
+  remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so each side has room for its
+  composer. With the split closed, the window reopens with the session you had open. A session nobody has used for ten minutes stops its agent and resumes it when you open it or
   send a prompt, and an ADE window keeps at most six external agents running while some are idle. A program still
   running in the ADE's Terminal pane is asked about before closing the window, quitting, or archiving or deleting the
   last session in its folder ends it ([docs/ade-sessions.md](docs/ade-sessions.md)).

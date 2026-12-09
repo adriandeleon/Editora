@@ -260,6 +260,9 @@ public final class AdeController {
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
+    /** The middle column: the content's centre. */
+    private @Nullable Region center;
+
     private @Nullable Panes panes;
     /**
      * Whether the user has dragged a divider. Until then the side columns are set from the saved widths whenever the
@@ -396,7 +399,12 @@ public final class AdeController {
                 dividerMoved = true;
             }
         });
+        // The middle column asking for more room (the split view opened) takes it from the side columns.
+        transcript
+                .minWidthProperty()
+                .addListener((o, was, now) -> centerMinChanged(was.doubleValue(), now.doubleValue()));
         this.columns = split;
+        this.center = transcript;
         this.sidebar = sessions;
         this.sidePane = pane;
         this.panes = sides;
@@ -462,6 +470,7 @@ public final class AdeController {
         });
         stage.show();
         built = true;
+        hidePaneWithoutRoom(); // a split view restored before the window had a width
         applyDividers();
         host.shown(this);
     }
@@ -472,16 +481,77 @@ public final class AdeController {
         if (split == null || split.getWidth() <= 0) {
             return;
         }
-        double size = split.getWidth()
+        Region middle = center;
+        double centerMin = middle == null ? 0 : Math.max(0, middle.minWidth(-1));
+        split.setDividerPositions(dividers(contentWidth(split), dividerWidth(split), state, centerMin));
+    }
+
+    /** {@code split}'s width inside its insets. */
+    private static double contentWidth(SplitPane split) {
+        return split.getWidth()
                 - split.getInsets().getLeft()
                 - split.getInsets().getRight();
+    }
+
+    /** The width of {@code split}'s dividers; 0 when it has none. */
+    private static double dividerWidth(SplitPane split) {
         Node divider = split.lookup(".split-pane-divider");
-        double dividerWidth = 0;
         if (divider instanceof Region r) {
             r.applyCss(); // a divider the skin has just made (the sidebar shown again) has no padding yet
-            dividerWidth = r.prefWidth(-1);
+            return r.prefWidth(-1);
         }
-        split.setDividerPositions(dividers(size, dividerWidth, state));
+        return 0;
+    }
+
+    /**
+     * Hides the side pane, saying so, when the middle column's minimum width does not fit beside it even with the
+     * side columns at their minimum widths: the split view opened in a narrow window (M6 smoke S2). The pane's
+     * stripe button shows it again.
+     */
+    private void hidePaneWithoutRoom() {
+        SplitPane split = columns;
+        Region column = sidePane;
+        Region middle = center;
+        Panes sides = panes;
+        if (split == null
+                || column == null
+                || middle == null
+                || sides == null
+                || split.getWidth() <= 0
+                || !split.getItems().contains(column)) {
+            return;
+        }
+        double divider = dividerWidth(split);
+        double needed = Math.max(0, middle.minWidth(-1)) + UiZoom.px(AdeWindowState.MIN_PANE_WIDTH) + divider;
+        if (inColumns(sidebar)) {
+            needed += UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH) + divider;
+        }
+        if (needed <= contentWidth(split)) {
+            return;
+        }
+        boolean focused = contains(column, focusOwner());
+        split.getItems().remove(column);
+        state.paneVisible = false;
+        sides.show(null);
+        Content filled = content;
+        if (focused && filled != null) {
+            focusInto(filled.focusedCenter());
+        }
+        say(tr("ade.split.paneHidden"));
+    }
+
+    /**
+     * The middle column's minimum width went from {@code was} to {@code now}: the side columns are set again, so it
+     * gets that room (M6 smoke S2). Growing, the widths shown now are kept first, so the columns go back to them when
+     * it shrinks again.
+     */
+    private void centerMinChanged(double was, double now) {
+        if (now > was) {
+            state.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
+            state.paneWidth = shownWidth(sidePane, state.paneWidth);
+            hidePaneWithoutRoom();
+        }
+        applyDividers();
     }
 
     /**
@@ -490,10 +560,31 @@ public final class AdeController {
      * centre goes (JavaFX's SplitPane), so the column before it ends half a divider earlier. Pure.
      */
     static double[] dividers(double size, double divider, AdeWindowState s) {
+        return dividers(size, divider, s, 0);
+    }
+
+    /**
+     * As {@link #dividers(double, double, AdeWindowState)}, leaving the middle column at least {@code centerMin}
+     * wide: the side pane narrows first, then the sidebar, neither below its minimum width (M6 smoke S2). Pure.
+     */
+    static double[] dividers(double size, double divider, AdeWindowState s, double centerMin) {
         double w = Math.max(1, size);
         double half = Math.max(0, divider) / 2;
-        double left = s.sidebarVisible ? Math.min(0.45, (UiZoom.px(s.sidebarWidth) + half) / w) : 0;
-        double right = Math.min(0.95, Math.max(left + 0.1, 1 - (UiZoom.px(s.paneWidth) + half) / w));
+        double sidebarWidth = s.sidebarVisible ? UiZoom.px(s.sidebarWidth) : 0;
+        double paneWidth = s.paneVisible ? UiZoom.px(s.paneWidth) : 0;
+        int dividers = (s.sidebarVisible ? 1 : 0) + (s.paneVisible ? 1 : 0);
+        double missing =
+                centerMin <= 0 ? 0 : centerMin + sidebarWidth + paneWidth + dividers * Math.max(0, divider) - w;
+        if (missing > 0 && s.paneVisible) {
+            double give = Math.max(0, Math.min(missing, paneWidth - UiZoom.px(AdeWindowState.MIN_PANE_WIDTH)));
+            paneWidth -= give;
+            missing -= give;
+        }
+        if (missing > 0 && s.sidebarVisible) {
+            sidebarWidth -= Math.max(0, Math.min(missing, sidebarWidth - UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH)));
+        }
+        double left = s.sidebarVisible ? Math.min(0.45, (sidebarWidth + half) / w) : 0;
+        double right = Math.min(0.95, Math.max(left + 0.1, 1 - (paneWidth + half) / w));
         if (s.sidebarVisible && s.paneVisible) {
             return new double[] {left, right};
         }
@@ -966,6 +1057,11 @@ public final class AdeController {
     /** Whether the sessions sidebar is shown. */
     public boolean sidebarShown() {
         return inColumns(sidebar);
+    }
+
+    /** The side pane's width now, unzoomed; its kept width while it is hidden (tests). */
+    public double paneWidthNow() {
+        return shownWidth(sidePane, state.paneWidth);
     }
 
     /** Whether {@code column} is one of the split's columns now (a hidden one is out of the split). */

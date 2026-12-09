@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -296,6 +297,10 @@ class AdeIdleReleaseFxTest {
             assertEquals(
                     AcpAgentRegistry.AgentDef.CLAUDE.displayName(),
                     sessions.composer().agentText());
+            assertNotEquals(
+                    tr("ade.session.resumingSend", "first #echo"),
+                    fx.windowManager.ade().echoText(),
+                    "the status bar no longer says it is resuming (M6 S16)");
         });
         awaitStatus(sessions, first, SessionRecord.Status.DONE);
 
@@ -311,6 +316,10 @@ class AdeIdleReleaseFxTest {
                     fx.windowManager.ade().echoText());
         });
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
+        Await.until(
+                () -> onFx(() -> tr("ade.session.resumed", "first #echo")
+                        .equals(fx.windowManager.ade().echoText())),
+                "the status bar says it is back (M6 S16)");
         FxTestSupport.runOnFx(() -> assertTrue(
                 replies(sessions.chat(first).transcript()).contains("PROMPT[[again #echo]]"), "still all there"));
         awaitWrites(sessions);
@@ -330,6 +339,10 @@ class AdeIdleReleaseFxTest {
             sessions.open(recordOf(sessions, first));
         });
         Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
+        Await.until(
+                () -> onFx(() -> tr("ade.session.resumed", "first #echo")
+                        .equals(fx.windowManager.ade().echoText())),
+                "the status bar says it is back (M6 S16)");
         Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "the replay applied");
         FxTestSupport.runOnFx(() -> {
             TranscriptModel t = sessions.chat(first).transcript();

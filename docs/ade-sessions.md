@@ -148,10 +148,17 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   (`Content.focusedCenter()`).
 - Opening the split focuses a new, empty right side and moves the keyboard to the sidebar. Closing it keeps the
   focused side.
+- Each open side is at least `AdeWindowState.MIN_SPLIT_SIDE_WIDTH` (320 px, zoomed) wide, so its transcript, end box
+  and composer's Send fit (M6 smoke S2: at the default 1280 px with a pane open each side was 249 px). The split view
+  sets its own minimum width as it opens; `AdeController` hears it (`centerMinChanged`) and narrows the side pane,
+  then the sidebar, down to their minimums (`dividers(…, centerMin)`). When even that leaves no room, it hides the
+  side pane and says so (`ade.split.paneHidden`); its stripe button shows it again. Closing the split gives the
+  columns back the widths they had.
 - `ade-state.json` (schema 3) keeps `split`, `splitDivider` (0.15–0.85), `splitChats` (left and right record ids,
-  `""` for an empty side; the same chat twice keeps the left) and `splitFocus`. The window gives the state to
-  `Content.restoreState` as it is built; the chats are shown once the catalog lists them, and restoring starts no
-  agent.
+  `""` for an empty side; the same chat twice keeps the left) and `splitFocus`. With the split closed, `splitChats`'
+  first id is the one chat shown, so it comes back too (Pauta WIN-08, M6 P7) unless a chat is shown by the time the
+  catalog lists. The window gives the state to `Content.restoreState` as it is built; the chats are shown once the
+  catalog lists them, and restoring starts no agent.
 
 ## Idle release
 
@@ -176,7 +183,7 @@ servers' idle eviction (`SessionTable`) is per server and per window.
   transcript stays unless the agent replays the chat (`session/load`): the clear then goes through the session's
   inbox, ahead of the replayed updates. A prompt sent to a released chat resumes it first and is sent once it is back.
   While it resumes, the composer's agent label says "resuming" (`ade.session.resumingAgent`) and so does the echo
-  area. A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
+  area; once it is back the echo area says so (`ade.session.resumed`, M6 smoke S16). A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
 - Selecting a released chat still starts nothing.
 
 ## New session
@@ -303,7 +310,9 @@ commands.
 - `AdeSplitViewFxTest`: the split opened beside a chat, the sidebar filling the focused side, the panes and the title
   following it, each side's composer, closing it; a chat refused on the other side (from the sidebar and from Open);
   the region cycle through both sides; the split, its chats, its focus and its divider restored from
-  `ade-state.json`; a split whose chats are gone.
+  `ade-state.json`; a split whose chats are gone; the one chat shown with the split closed restored (M6 P7); both
+  sides fitting their composer at 1280 px with a pane open, the pane narrowed and given back, and hidden, saying so,
+  in a 1000 px window (M6 S2).
 - `AdeIdleReleaseFxTest`, on the test's clock: a hidden idle chat released after the delay, still DONE, its transcript
   kept; no release while busy, waiting on a permission or shown (on either side); the least recently used idle chat
   released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.

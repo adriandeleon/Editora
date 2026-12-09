@@ -15,6 +15,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.config.AdeWindowState;
+import com.editora.editor.UiZoom;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -26,6 +27,9 @@ import static com.editora.i18n.Messages.tr;
  * clicked. FX thread.
  */
 final class AdeSplitView extends StackPane {
+
+    /** Room kept for the divider between the two sides, unzoomed px. */
+    private static final double DIVIDER_ROOM = 8;
 
     private final BorderPane left;
     private final BorderPane right;
@@ -92,6 +96,11 @@ final class AdeSplitView extends StackPane {
             return;
         }
         open = true;
+        // Room for two sides: the window narrows its side pane, then its sidebar, to give it (M6 smoke S2).
+        double side = UiZoom.px(AdeWindowState.MIN_SPLIT_SIDE_WIDTH);
+        leftSide.setMinWidth(side);
+        rightSide.setMinWidth(side);
+        setMinWidth(2 * side + UiZoom.px(DIVIDER_ROOM));
         split.getItems().setAll(leftSide, rightSide);
         split.setDividerPositions(divider);
         getChildren().setAll(split);
@@ -106,6 +115,9 @@ final class AdeSplitView extends StackPane {
         divider = divider();
         open = false;
         split.getItems().clear();
+        leftSide.setMinWidth(0);
+        rightSide.setMinWidth(0);
+        setMinWidth(USE_COMPUTED_SIZE);
         focused = kept;
         getChildren().setAll(kept == left ? leftSide : rightSide);
         marks();

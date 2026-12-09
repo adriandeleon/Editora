@@ -914,8 +914,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 if (thenSend != null) {
                     giveBack(made, thenSend);
                 }
-            } else if (thenSend != null && chats.get(made.id) == made) {
-                sendTo(made, thenSend);
+            } else {
+                if (wasReleased) {
+                    echo.say(tr("ade.session.resumed", titleOf(record))); // not "resuming" for good (M6 S16)
+                }
+                if (thenSend != null && chats.get(made.id) == made) {
+                    sendTo(made, thenSend);
+                }
             }
         });
         return true;
@@ -2103,28 +2108,39 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         String other = parked.shownId == null ? "" : parked.shownId;
         state.split = middle.isOpen();
         state.splitDivider = middle.divider();
+        // With the split closed, the first is the chat shown, so it comes back too (Pauta WIN-08, M6 P7).
         state.splitChats = middle.isOpen()
                 ? List.of(leftFocused ? focused : other, leftFocused ? other : focused)
-                : List.of("", "");
+                : List.of(focused, "");
         state.splitFocus = leftFocused ? 0 : 1;
     }
 
     @Override
     public void restoreState(com.editora.config.AdeWindowState state) {
         middle.setDivider(state.splitDivider);
-        if (state.split) {
+        if (state.split || !state.splitChats.get(0).isEmpty()) {
             restoreSplit = state;
             restoreSplitWhenListed();
         }
     }
 
-    /** Opens the split view {@code ade-state.json} kept, with its chats, once the catalog has listed them. */
+    /**
+     * Opens the split view {@code ade-state.json} kept, with its chats, once the catalog has listed them; with the
+     * split closed, shows the one chat it kept, unless a chat is shown by then.
+     */
     private void restoreSplitWhenListed() {
         com.editora.config.AdeWindowState saved = restoreSplit;
         if (saved == null || catalog == null || disposed) {
             return;
         }
         restoreSplit = null;
+        if (!saved.split) {
+            Optional<SessionRecord> kept = record(saved.splitChats.get(0));
+            if (shownId == null && kept.isPresent()) {
+                list.select(kept.get().id()); // shows it, as a click does: no agent starts
+            }
+            return;
+        }
         if (!middle.isOpen()) {
             middle.open();
         }

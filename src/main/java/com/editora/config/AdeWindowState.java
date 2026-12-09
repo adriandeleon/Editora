@@ -45,6 +45,13 @@ public class AdeWindowState {
     public static final double DEFAULT_SPLIT_DIVIDER = 0.5;
 
     public static final double MIN_SPLIT_DIVIDER = 0.15;
+
+    /**
+     * The narrowest a side of the open split view gets, so its transcript, header and composer's Send fit; the side
+     * pane, then the sidebar, narrows to make room (M6 smoke S2).
+     */
+    public static final double MIN_SPLIT_SIDE_WIDTH = 320;
+
     public static final double MAX_SPLIT_DIVIDER = 0.85;
 
     public int schemaVersion = SCHEMA_VERSION;
@@ -70,7 +77,10 @@ public class AdeWindowState {
     public boolean split;
     /** The split's divider, a share of the middle column. */
     public double splitDivider = DEFAULT_SPLIT_DIVIDER;
-    /** The chats the split's left and right sides show, by catalog record id; {@code ""} for an empty side. */
+    /**
+     * The chats the split's left and right sides show, by catalog record id; {@code ""} for an empty side. With the
+     * split closed, the first is the chat the window shows (Pauta WIN-08).
+     */
     public List<String> splitChats = List.of("", "");
     /** The side the sidebar fills: 0 left, 1 right. */
     public int splitFocus;

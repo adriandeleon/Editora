@@ -14,6 +14,7 @@ import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AdeWindowState;
+import com.editora.editor.UiZoom;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.testkit.Await;
@@ -301,7 +302,7 @@ class AdeSplitViewFxTest {
         FxTestSupport.runOnFx(() -> {
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
             sessions.list().select(first); // left: second, right: first (focused)
-            sessions.split().setDivider(0.3);
+            sessions.split().setDivider(0.45); // each side keeps its minimum width
             ade().close();
         });
         assertTrue(fx.shared.flushWrites());
@@ -309,7 +310,7 @@ class AdeSplitViewFxTest {
         assertTrue(saved.split);
         assertEquals(List.of(second, first), saved.splitChats);
         assertEquals(1, saved.splitFocus);
-        assertEquals(0.3, saved.splitDivider, 0.02);
+        assertEquals(0.45, saved.splitDivider, 0.02);
 
         AdeSessions again = openAde();
         Await.until(() -> onFx(again::splitOpen), "the split view restored");
@@ -318,7 +319,7 @@ class AdeSplitViewFxTest {
             assertEquals(first, again.shownId());
             assertEquals(second, again.otherShownId());
             assertNull(again.chat(first), "restoring shows the chats; it starts no agent");
-            assertEquals(0.3, again.split().divider(), 0.02);
+            assertEquals(0.45, again.split().divider(), 0.02);
             assertEquals(first, again.list().selected().id());
 
             ade().registry().run(AdeSessions.TOGGLE_SPLIT);
@@ -326,6 +327,107 @@ class AdeSplitViewFxTest {
         });
         assertTrue(fx.shared.flushWrites());
         assertFalse(fx.shared.readAdeState().split, "closed, it stays closed");
+    }
+
+    @Test
+    void bothSidesFitTheirComposerAtTheDefaultSizeWithASidePaneOpen() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, project, "second #echo");
+        FxTestSupport.runOnFx(() -> ade().stage().setWidth(AdeWindowState.DEFAULT_WIDTH)); // the screen may be narrower
+        Await.until(
+                () -> onFx(() ->
+                        ade().stage().getScene().getRoot().getLayoutBounds().getWidth()
+                                >= AdeWindowState.DEFAULT_WIDTH - 1),
+                "the window laid out at its default width");
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(ade().paneShown(), "a side pane is open, as by default");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            sessions.list().select(first);
+        });
+        Await.until(
+                () -> onFx(() -> fits(sessions, sessions.split().left())
+                        && fits(sessions, sessions.split().right())),
+                "each side fits its composer's Send button (M6 S2)");
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(ade().paneShown(), "the side pane stays, narrower");
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+        });
+        Await.until(
+                () -> onFx(() -> ade().paneWidthNow() >= AdeWindowState.DEFAULT_PANE_WIDTH - 2),
+                "closing the split gives the side pane its width back");
+    }
+
+    @Test
+    void aWindowTooNarrowForBothSidesAndThePaneHidesThePaneSayingSo() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, project, "second #echo");
+        FxTestSupport.runOnFx(() -> ade().stage().setWidth(1000));
+        Await.until(
+                () -> onFx(() -> Math.abs(ade().stage()
+                                        .getScene()
+                                        .getRoot()
+                                        .getLayoutBounds()
+                                        .getWidth()
+                                - 1000)
+                        < 1),
+                "the window laid out 1000 px wide");
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(ade().paneShown());
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            sessions.list().select(first);
+            assertNull(ade().paneShown(), "no room for both sides beside the pane (M6 S2)");
+            assertTrue(
+                    ade().messages().stream().anyMatch(m -> m.text().equals(tr("ade.split.paneHidden"))),
+                    "and says so");
+        });
+        Await.until(
+                () -> onFx(() -> fits(sessions, sessions.split().left())
+                        && fits(sessions, sessions.split().right())),
+                "each side fits its composer");
+    }
+
+    /** Whether {@code pane}'s side is as wide as its content needs and the split view's minimum, Send inside it. */
+    private static boolean fits(AdeSessions sessions, javafx.scene.layout.BorderPane pane) {
+        javafx.scene.layout.Region side = sessions.split().sideOf(pane);
+        side.applyCss();
+        side.layout();
+        javafx.scene.Node send = pane.lookup(".ade-composer-send");
+        if (send == null || side.getWidth() <= 0) {
+            return false;
+        }
+        javafx.geometry.Bounds outer = side.localToScene(side.getLayoutBounds());
+        javafx.geometry.Bounds button = send.localToScene(send.getLayoutBounds());
+        return side.getWidth() >= UiZoom.px(AdeWindowState.MIN_SPLIT_SIDE_WIDTH) - 0.5
+                && button.getMaxX() <= outer.getMaxX() + 0.5
+                && pane.minWidth(-1) <= side.getWidth() + 0.5;
+    }
+
+    @Test
+    void theChatShownWithTheSplitClosedComesBackFromTheStateFile() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, project, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(sessions.list().select(first));
+            ade().close();
+        });
+        assertTrue(fx.shared.flushWrites());
+        AdeWindowState saved = fx.shared.readAdeState();
+        assertFalse(saved.split);
+        assertEquals(List.of(first, ""), saved.splitChats, "the chat shown is kept (Pauta WIN-08, M6 P7)");
+
+        AdeSessions again = openAde();
+        Await.until(() -> onFx(() -> first.equals(again.shownId())), "the chat shown comes back");
+        FxTestSupport.runOnFx(() -> {
+            assertFalse(again.splitOpen(), "one chat, as it was");
+            assertNull(again.chat(first), "restoring shows the chat; it starts no agent");
+            assertEquals(first, again.list().selected().id());
+        });
     }
 
     @Test
