@@ -2175,6 +2175,27 @@ public class WindowManager {
         return null;
     }
 
+    /**
+     * Brings forward the place, other than {@code asking}'s window, that runs agent session {@code acpSessionId}
+     * live: another IDE window's AI Agent panel, or the ADE window on that chat. False when none does. A window asks
+     * before it resumes a chat, so one chat is never run by two agents (two writers on one session log, two
+     * transcripts; ADE review 2026-12, O1). Loads no ADE type when no ADE window was opened. FX thread.
+     */
+    boolean showLiveChatElsewhere(String acpSessionId, @Nullable MainController asking) {
+        for (Holder holder : windows) {
+            if (holder.controller() == asking) {
+                continue;
+            }
+            AgentSession session = holder.controller().agentCoordinator.session();
+            if (acpSessionId.equals(session.sessionId()) && session.isLive()) {
+                focus(holder.stage);
+                return true;
+            }
+        }
+        AdeWindows a = adeWindows;
+        return a != null && a.showLiveChat(acpSessionId);
+    }
+
     /** Opens {@code url} for the ADE, as a window's links do. FX thread. */
     void openUrlFromAde(String url) {
         ExternalLinks.open(url, null, null, hostServices::showDocument, file -> openInIde(file, 0), status -> {});

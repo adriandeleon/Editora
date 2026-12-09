@@ -284,6 +284,14 @@ final class AgentCoordinator implements AcpClient.Host {
             return "";
         }
 
+        /**
+         * Brings forward the place that already runs chat {@code sessionId} live, another window or the ADE, and
+         * returns true; false when nothing else runs it. FX thread.
+         */
+        default boolean showLiveChatElsewhere(String sessionId) {
+            return false;
+        }
+
         /** Gives chat {@code sessionId} the title {@code label} in the history. FX thread. */
         default void renameSession(String sessionId, String label) {}
 
@@ -1024,6 +1032,12 @@ final class AgentCoordinator implements AcpClient.Host {
             if (then != null) {
                 then.run();
             }
+            return;
+        }
+        // Another window or the ADE runs it live: a second agent on one session would write its log twice and show
+        // two transcripts. That place comes forward instead (ADE review 2026-12, O1).
+        if (ops.showLiveChatElsewhere(entry.sessionId())) {
+            host.setStatus(tr("status.agent.runsElsewhere", displayLabel(entry)));
             return;
         }
         // Resume must relaunch the SAME agent that created the session. If that differs from the current
