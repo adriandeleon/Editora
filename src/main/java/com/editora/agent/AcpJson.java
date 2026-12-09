@@ -387,8 +387,16 @@ public final class AcpJson {
     /** One selectable mode, as offered by {@code session/new}'s {@code modes.availableModes}. */
     public record ModeInfo(String id, String name, String description) {}
 
-    /** One plan task: {@code status} is {@code pending}/{@code in_progress}/{@code completed}. */
-    public record PlanEntry(String content, String status) {}
+    /**
+     * One plan task: {@code status} is {@code pending}/{@code in_progress}/{@code completed}; {@code priority} is
+     * {@code high}/{@code medium}/{@code low}, or empty when the agent sent none.
+     */
+    public record PlanEntry(String content, String status, String priority) {
+        /** A task with no priority. */
+        public PlanEntry(String content, String status) {
+            this(content, status, "");
+        }
+    }
 
     /** The parsed {@code session/new} result: the new session id plus its model/mode catalogs. {@code sessionId}
      *  is null when the agent's answer named none. */
@@ -671,13 +679,13 @@ public final class AcpJson {
         return sb.toString();
     }
 
-    /** The structured plan entries (content + status) — a {@code plan} update always replaces the whole list. */
+    /** The structured plan entries (content, status, priority) — a {@code plan} update always replaces the whole list. */
     private static List<PlanEntry> parsePlanEntries(JsonNode update) {
         List<PlanEntry> out = new ArrayList<>();
         JsonNode entries = update.get("entries");
         if (entries != null && entries.isArray()) {
             for (JsonNode e : entries) {
-                out.add(new PlanEntry(textOrEmpty(e, "content"), textOrEmpty(e, "status")));
+                out.add(new PlanEntry(textOrEmpty(e, "content"), textOrEmpty(e, "status"), textOrEmpty(e, "priority")));
             }
         }
         return out;

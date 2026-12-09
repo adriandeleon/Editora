@@ -1,6 +1,7 @@
 package com.editora.ade;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -11,6 +12,8 @@ import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
@@ -45,9 +48,11 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * One ADE window (docs/ade-plan.md, M3): the three columns of docs/ade-ui-design.md — the sessions sidebar, the open
- * chat's transcript and composer, and one side pane — under a header bar with the menu, the window's title, an Alpha
- * pill and Show IDE window, over a status bar whose left side is the echo area. The sidebar and middle column are its
- * {@link Content} (the agent sessions, docs/ade-sessions.md); the side pane holds a placeholder until the panes (M4).
+ * chat's transcript and composer, and one side pane beside a stripe of pane buttons — under a header bar with the
+ * menu, the window's title, an Alpha pill and Show IDE window, over a status bar whose left side is the echo area. The
+ * sidebar, middle column and panes are its {@link Content} (the agent sessions, docs/ade-sessions.md, and the side
+ * panes, docs/ade-side-panes.md); the window decides which pane shows ({@code tool.ade*}, kept in
+ * {@code ade-state.json}).
  *
  * <p>The window has its own command registry and key dispatcher over the app's one keymap, so the IDE's chords
  * mean the same here. Its size, place and column widths are kept in {@code ade-state.json}
@@ -97,11 +102,35 @@ public final class AdeController {
         /** The rows of the window's Session menu, by command id; {@code null} is a separator. */
         List<@Nullable String> menuRows();
 
+        /** The side panes, which follow the chat shown; asked once, as the window is built. */
+        Panes panes();
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
         /** The window closed or the app quits: every chat the content runs ends. */
         void dispose();
+    }
+
+    /**
+     * The side panes (docs/ade-side-panes.md): the column showing one pane, and the stripe of pane buttons. The window
+     * says which pane is on screen; only that one does any work.
+     */
+    public interface Panes {
+        /** The side pane column: the pane shown under its title, named for a screen reader. */
+        Region view();
+
+        /**
+         * The stripe of pane buttons, one per pane of {@link AdeWindowState#PANES}; {@code press} is given the pane a
+         * button names (the window runs that pane's {@code tool.ade*} command).
+         */
+        Region stripe(Consumer<String> press);
+
+        /** {@code pane} is on screen now; {@code null}: the column is hidden. Only the pane shown follows the chat. */
+        void show(@Nullable String pane);
+
+        /** Moves the keyboard focus into the pane shown. */
+        void focus();
     }
 
     /** The window's echo area, at the left of its status bar (WIN-16). */
@@ -125,6 +154,16 @@ public final class AdeController {
     /** The IDE's Show/Hide Chats: here it shows or hides the sessions sidebar. */
     public static final String TOGGLE_SIDEBAR = "agent.toggleChats";
 
+    /** The IDE's region cycle (ACC-06): here sidebar → transcript → side pane, and back. */
+    public static final String NEXT_REGION = "window.other";
+
+    public static final String PREVIOUS_REGION = "window.otherReverse";
+
+    /** The command that shows or hides side pane {@code pane} ({@code tool.adePlan} for {@code plan}; TABS-13). */
+    public static String paneCommand(String pane) {
+        return "tool.ade" + Character.toUpperCase(pane.charAt(0)) + pane.substring(1);
+    }
+
     private final Host host;
     private final SharedConfig shared;
     private final KeymapManager keymap;
@@ -141,6 +180,7 @@ public final class AdeController {
     private @Nullable SplitPane columns;
     private @Nullable Region sidebar;
     private @Nullable Region sidePane;
+    private @Nullable Panes panes;
     /** The state the window was built from; what is not measured from the window is written back as read. */
     private AdeWindowState state = new AdeWindowState();
 
@@ -244,7 +284,9 @@ public final class AdeController {
         Region transcript = filled.center();
         transcript.getStyleClass().add("ade-transcript-column");
         filled.title().addListener((o, was, now) -> showProject());
-        Region pane = column("ade-side-pane", tr("ade.pane." + read.pane), tr("ade.pane.empty"), Pos.TOP_LEFT);
+        Panes sides = filled.panes();
+        Region pane = sides.view();
+        pane.getStyleClass().add("ade-side-pane");
         SplitPane split = new SplitPane(sessions, transcript, pane);
         split.getStyleClass().add("ade-columns");
         SplitPane.setResizableWithParent(sessions, false);
@@ -258,6 +300,10 @@ public final class AdeController {
         this.columns = split;
         this.sidebar = sessions;
         this.sidePane = pane;
+        this.panes = sides;
+        sides.show(read.paneVisible ? read.pane : null);
+        Region stripe = sides.stripe(id -> registry.run(paneCommand(id)));
+        stripe.getStyleClass().add("ade-pane-stripe");
 
         echo.getStyleClass().add("ade-echo");
         echo.setText(tr("ade.echo.ready"));
@@ -271,6 +317,7 @@ public final class AdeController {
         status.setAccessibleText(tr("ade.statusBar"));
 
         BorderPane root = new BorderPane(split);
+        root.setRight(stripe);
         root.setTop(new VBox(menuBar(), header()));
         root.setBottom(status);
         root.getStyleClass().add("ade-window");
@@ -307,22 +354,6 @@ public final class AdeController {
         double left = Math.min(0.45, UiZoom.px(s.sidebarWidth) / w);
         double right = Math.max(left + 0.1, 1 - UiZoom.px(s.paneWidth) / w);
         return new double[] {left, Math.min(0.95, right)};
-    }
-
-    /** One column: a title over a placeholder, named for a screen reader (ACC-01). */
-    private static Region column(String styleClass, String title, String placeholder, Pos alignment) {
-        Label heading = new Label(title);
-        heading.getStyleClass().add("ade-column-title");
-        Label body = new Label(placeholder);
-        body.getStyleClass().add("ade-placeholder");
-        body.setWrapText(true);
-        VBox box = UiZoom.spacing(new VBox(heading, body), 8);
-        UiZoom.padding(box, 12);
-        box.setAlignment(alignment);
-        box.getStyleClass().add(styleClass);
-        box.setAccessibleRole(AccessibleRole.PARENT);
-        box.setAccessibleText(title);
-        return box;
     }
 
     /** The header bar: the window's title and project, the Alpha pill, and Show IDE window (WIN-03). */
@@ -364,8 +395,22 @@ public final class AdeController {
             }
         }
         Menu window = new Menu(tr("menubar.window"));
+        Menu sides = new Menu(tr("ade.menu.panes"));
+        for (String pane : AdeWindowState.PANES) {
+            MenuItem item = row(paneCommand(pane), paneCommand(pane));
+            item.setText(tr("ade.pane." + pane)); // in the Side Panes menu the pane's name says it all
+            sides.getItems().add(item);
+        }
         // The row shows the shared chord: in this window it is the IDE's Open ADE that shows the IDE.
-        window.getItems().addAll(row(TOGGLE_SIDEBAR, TOGGLE_SIDEBAR), new SeparatorMenuItem(), row(SHOW_IDE, OPEN_ADE));
+        window.getItems()
+                .addAll(
+                        row(TOGGLE_SIDEBAR, TOGGLE_SIDEBAR),
+                        sides,
+                        new SeparatorMenuItem(),
+                        row(NEXT_REGION, NEXT_REGION),
+                        row(PREVIOUS_REGION, PREVIOUS_REGION),
+                        new SeparatorMenuItem(),
+                        row(SHOW_IDE, OPEN_ADE));
         MenuBar bar = new MenuBar(file, session, window);
         bar.getStyleClass().add("ade-menu-bar");
         return bar;
@@ -386,6 +431,11 @@ public final class AdeController {
         registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
         registry.register(Command.of(CLOSE_WINDOW, this::close));
         registry.register(Command.of(QUIT, host::quit));
+        registry.register(Command.of(NEXT_REGION, () -> cycleRegion(1)));
+        registry.register(Command.of(PREVIOUS_REGION, () -> cycleRegion(-1)));
+        for (String pane : AdeWindowState.PANES) {
+            registry.register(Command.of(paneCommand(pane), () -> togglePane(pane)));
+        }
     }
 
     /** The window's title and header name the project it is on. */
@@ -558,6 +608,118 @@ public final class AdeController {
         } else if (at.length > 0) {
             state.sidebarWidth = Math.max(AdeWindowState.MIN_SIDEBAR_WIDTH, left.getWidth() / UiZoom.px(1));
         }
+    }
+
+    /**
+     * Shows side pane {@code pane}, focused, or hides the column when that pane is already on screen (TABS-13): the
+     * focus then goes back to the transcript when it was in the pane (TABS-19). The choice is kept in
+     * {@code ade-state.json}.
+     */
+    void togglePane(String pane) {
+        Region column = sidePane;
+        SplitPane split = columns;
+        Panes sides = panes;
+        if (column == null || split == null || sides == null || !AdeWindowState.PANES.contains(pane)) {
+            return;
+        }
+        if (column.isVisible() && pane.equals(state.pane)) {
+            boolean focused = contains(column, focusOwner());
+            state.paneWidth = Math.max(AdeWindowState.MIN_PANE_WIDTH, column.getWidth() / UiZoom.px(1));
+            column.setVisible(false);
+            column.setManaged(false);
+            state.paneVisible = false;
+            sides.show(null);
+            Content filled = content;
+            if (focused && filled != null) {
+                focusInto(filled.center());
+            }
+            return;
+        }
+        boolean wasHidden = !column.isVisible();
+        state.pane = pane;
+        state.paneVisible = true;
+        column.setVisible(true);
+        column.setManaged(true);
+        sides.show(pane);
+        if (wasHidden) {
+            split.setDividerPositions(dividers(split.getWidth(), state));
+        }
+        sides.focus();
+    }
+
+    /** The side pane on screen, or {@code null} when the column is hidden. */
+    public @Nullable String paneShown() {
+        Region column = sidePane;
+        return column != null && column.isVisible() ? state.pane : null;
+    }
+
+    /**
+     * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
+     * transcript column, the side pane — skipping hidden ones and wrapping (ACC-06).
+     */
+    void cycleRegion(int step) {
+        List<Region> regions = new ArrayList<>();
+        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), sidePane}) {
+            if (r != null && r.isVisible()) {
+                regions.add(r);
+            }
+        }
+        if (regions.isEmpty()) {
+            return;
+        }
+        Node owner = focusOwner();
+        int at = -1;
+        for (int i = 0; i < regions.size(); i++) {
+            if (contains(regions.get(i), owner)) {
+                at = i;
+            }
+        }
+        int next = at < 0 ? 0 : Math.floorMod(at + step, regions.size());
+        Region target = regions.get(next);
+        if (target == sidePane && panes != null) {
+            panes.focus();
+        } else {
+            focusInto(target);
+        }
+    }
+
+    private @Nullable Node focusOwner() {
+        Scene scene = stage.getScene();
+        return scene == null ? null : scene.getFocusOwner();
+    }
+
+    /** Whether {@code node} is {@code region} or inside it. */
+    private static boolean contains(Region region, @Nullable Node node) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n == region) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Focuses the first control in {@code region} that takes the focus; the region itself when none does. */
+    private static void focusInto(Region region) {
+        Node first = firstFocusable(region);
+        (first != null ? first : region).requestFocus();
+    }
+
+    private static @Nullable Node firstFocusable(Node node) {
+        if (!node.isVisible() || node.isDisabled()) {
+            return null;
+        }
+        if (node.isFocusTraversable()) {
+            return node;
+        }
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                Node found = firstFocusable(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /** The echo area's link, when the last message offered one ("" when none). */

@@ -128,7 +128,7 @@ Each milestone lands as one or more PRs against `feat/ade`.
 | M1c Session catalog | `SessionRecord`, `SessionCatalog` (`sessions/index.json`), migration from `agent-sessions.json`. See [subsystems/ai.md](subsystems/ai.md#the-session-catalog) | Migration test; Chats list reads the catalog | Catalog merged; Chats list wiring is next, on top of M1b |
 | M2 Project services | Ref-counted per-folder LSP/Git/run; windowless `McpBridge`; router fallback | A turn completes on a folder with no window; startup A/B unchanged. Design: [ade-m2-project-services.md](ade-m2-project-services.md); 7 decisions taken 2026-12-08 | In progress: steps 1–2 (folder registry, shared Git, shared language servers, headless manager) in review |
 | M3 ADE window | `AdeController`, `--ade`, Start with, sidebar, transcript, composer, New session dialog, Alpha pill | Sessions created/resumed/archived with only the ADE open; one session live in both windows. Launch half (`--ade`, Start with, empty window, quit rule): [ade-launch.md](ade-launch.md). Sessions half (sidebar, transcript, composer, New session, windowless chats): [ade-sessions.md](ade-sessions.md) | PR open (#2163) |
-| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE | A fix-a-bug loop done from the ADE, reviewed in the IDE | — |
+| M4 Side panes | Diff, Plan, Tasks, Terminal, Files, Problems, Run/Test; links open the IDE. Pane host, stripe, `tool.ade*` commands, Plan and Tasks: [ade-side-panes.md](ade-side-panes.md) | A fix-a-bug loop done from the ADE, reviewed in the IDE | Plan + Tasks in PR #N; the other panes wait on M2 |
 | M5 Parallel + attention | Worktree per session, status, badges, notifications, split view, wrap-up, idle release, LSP caps ([ade-lsp-memory-2026-12.md](ade-lsp-memory-2026-12.md)) | Five sessions on two projects; memory measured | Measuring |
 | M6 Ship | PR pane, user guide, `docs/subsystems/ade.md`, ADR superseding "no second shell", translations, website | Pauta audit clean; Linux/macOS/Windows smoke green | — |
 
@@ -176,5 +176,7 @@ level, gated on `apiVersion`).
   JetBrains Air compared with this plan.
 - [subsystems/ai.md](subsystems/ai.md#the-transcript-model) — the transcript model as built.
 - [ade-transcript.md](ade-transcript.md) — the ADE window's transcript component (`AdeTranscript`) as built.
+- [ade-side-panes.md](ade-side-panes.md) — M4 first part: the side pane host, the stripe, the `tool.ade*` commands,
+  and the Plan and Tasks panes.
 
 The companion files arrive in their own PRs against `feat/ade`; a link resolves once that PR merges.

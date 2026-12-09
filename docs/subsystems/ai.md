@@ -212,7 +212,9 @@ chunks, tool calls, lines, failures, permission requests, turn summaries) and st
 usage, plan, busy). `AgentPanelView` draws the events in an `AgentPanel`; the coordinator's own panel is attached
 when it is built. Any further view (the ADE window, [plan](https://claude.ai/artifact/NagiBATgnntP9xw1ri1jRr)) attaches
 the same way and is first given the entries kept so far (neighbouring chunks joined, at most
-`TranscriptModel.MAX_CHARS`) and the latest state.
+`TranscriptModel.MAX_CHARS`) and the latest state. The model also keeps each turn's last plan, oldest first, at most
+`TranscriptModel.MAX_PLANS` (`plans()`, `TranscriptModel.PlanRun`): the ADE's Tasks pane reads it
+([ade-side-panes.md](../ade-side-panes.md)).
 
 A permission request is the model's: `askPermission` shows it in every view, the first answer from any of them
 wins (`settlePermission`), and the other views show it answered (`AgentPermissionCard.settledElsewhere`). The end

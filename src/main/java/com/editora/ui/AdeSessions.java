@@ -154,6 +154,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private final BorderPane center = new BorderPane();
     private final AdeComposer composer;
     private @Nullable AdeTranscript view;
+    /** The side panes: the one on screen follows the chat shown. */
+    private final AdePanes panes;
+
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
     private AdeController.Echo echo = new AdeController.Echo() {
         @Override
@@ -177,6 +180,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.composer = new AdeComposer(this::send, this::stop);
+        this.panes = new AdePanes(keymap);
         center.getStyleClass().add("ade-center");
         center.setAccessibleRole(AccessibleRole.PARENT);
         center.setAccessibleText(tr("ade.transcript.title"));
@@ -248,6 +252,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(PREVIOUS_CHAT, () -> step(-1)));
         registry.register(Command.of(NEXT_CHAT, () -> step(1)));
         registry.register(Command.of(STOP, this::stop));
+        panes.register(registry);
         registry.register(Command.of(OPEN_SESSION, () -> onSelected(SessionCatalogActions.OPEN)));
         registry.register(Command.of(RENAME_SESSION, () -> onSelected(SessionCatalogActions.RENAME)));
         registry.register(Command.of(ARCHIVE_SESSION, () -> onSelected(SessionCatalogActions.ARCHIVE)));
@@ -257,6 +262,16 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
+    }
+
+    @Override
+    public AdeController.Panes panes() {
+        return panes;
+    }
+
+    /** The side panes (tests). */
+    AdePanes sidePanes() {
+        return panes;
     }
 
     @Override
@@ -312,6 +327,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shown != null) {
             shown.detach();
         }
+        panes.dispose();
         for (Chat c : chats.values()) {
             AgentSession s = c.session;
             if (s != null) {
@@ -455,6 +471,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
         center.setCenter(transcript);
         center.setBottom(composer);
+        panes.follow(chat.transcript());
         title.set(titleOf(record));
         if (record.unread()) {
             update(record.id(), r -> r.withUnread(false));
@@ -515,6 +532,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             old.detach();
             view = null;
         }
+        panes.follow(null);
     }
 
     // --- opening, starting, sending ------------------------------------------------------------------------------

@@ -1,7 +1,10 @@
 package com.editora.session;
 
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import com.editora.agent.AcpJson;
 import org.junit.jupiter.api.Test;
@@ -127,6 +130,57 @@ class TranscriptModelTest {
         Recorder late = new Recorder();
         model.attach(late);
         assertTrue(late.seen.stream().noneMatch(e -> e instanceof TranscriptEvent.Plan));
+    }
+
+    private static TranscriptEvent.Plan plan(String... statuses) {
+        List<AcpJson.PlanEntry> entries = new ArrayList<>();
+        for (int i = 0; i < statuses.length; i++) {
+            entries.add(new AcpJson.PlanEntry("task " + i, statuses[i]));
+        }
+        return new TranscriptEvent.Plan(entries);
+    }
+
+    @Test
+    void eachTurnsLastPlanIsKeptWithWhenItFirstArrived() {
+        AtomicLong now = new AtomicLong(1_000);
+        TranscriptModel model = new TranscriptModel(() -> Instant.ofEpochMilli(now.get()));
+        assertTrue(model.plans().isEmpty());
+        assertNull(model.lastPlan());
+
+        model.add(new TranscriptEvent.UserPrompt("first", null, false));
+        model.add(plan("in_progress", "pending"));
+        now.set(2_000);
+        model.add(plan("completed", "in_progress")); // the same turn's list, updated
+        model.add(new TranscriptEvent.Plan(List.of())); // "no plan" is not a task list
+        model.add(new TranscriptEvent.UserPrompt("second", null, false));
+        now.set(3_000);
+        model.add(plan("pending"));
+
+        List<TranscriptModel.PlanRun> runs = model.plans();
+        assertEquals(2, runs.size(), "one run per turn: " + runs);
+        assertEquals(1, runs.get(0).turn());
+        assertEquals(Instant.ofEpochMilli(1_000), runs.get(0).arrived(), "when the turn's list first came");
+        assertEquals(Instant.ofEpochMilli(2_000), runs.get(0).updated());
+        assertEquals(1, runs.get(0).done());
+        assertEquals(2, runs.get(1).turn());
+        assertEquals(runs.get(1), model.lastPlan());
+        assertEquals(2, model.turn());
+    }
+
+    @Test
+    void keptPlansAreBoundedAndGoWithAClear() {
+        TranscriptModel model = new TranscriptModel(InstantSource.fixed(Instant.EPOCH));
+        for (int i = 0; i < TranscriptModel.MAX_PLANS + 5; i++) {
+            model.add(new TranscriptEvent.UserPrompt("turn " + i, null, false));
+            model.add(plan("completed"));
+        }
+        List<TranscriptModel.PlanRun> runs = model.plans();
+        assertEquals(TranscriptModel.MAX_PLANS, runs.size());
+        assertEquals(6, runs.getFirst().turn(), "the oldest turns dropped first");
+
+        model.clear();
+        assertTrue(model.plans().isEmpty());
+        assertNull(model.lastPlan());
     }
 
     @Test
