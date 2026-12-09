@@ -1,0 +1,261 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import com.editora.git.GitService;
+import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * An ADE session's own Git worktree (docs/ade-worktrees.md, decision 3 of docs/ade-plan.md): a branch
+ * {@code agent/<name>} cut from the project's current branch, checked out in a folder beside the repository, named as
+ * the IDE's worktree chats are ({@link AgentWorktrees}). Made, measured and removed here with git, blocking: call
+ * every method off the FX thread. {@link AdeWorktreeFlow} runs them for the window.
+ */
+final class AdeWorktrees {
+
+    /** Runs git in a folder on the calling thread; {@code slow} for a command that writes a working tree. */
+    @FunctionalInterface
+    interface Git {
+        ProcessRunner.Result run(Path dir, boolean slow, String... args);
+    }
+
+    /** The system's git, as a hardened background command ({@link GitService#runBackground}). */
+    static final Git SYSTEM = GitService::runBackground;
+
+    /** Why no worktree was made. */
+    enum Problem {
+        /** The folder is in no Git repository (the dialog offers no switch then; a folder can stop being one). */
+        NOT_A_REPO,
+        /** The repository has no commit to branch from. */
+        NO_COMMIT,
+        /** The branch name asked for is taken (a branch, or a folder where its worktree would go). */
+        BRANCH_EXISTS,
+        /** The base asked for is no branch or commit of the repository. */
+        NO_BASE,
+        /** {@code git worktree add} failed for another reason; {@link Outcome#detail} has git's words. */
+        GIT_ERROR
+    }
+
+    /**
+     * A worktree made: {@code folder} is where the chat works (the worktree, or the same subfolder of it when the
+     * project is a subfolder of its repository), {@code top} the worktree's own top, {@code branch} its new branch,
+     * {@code base} the branch (or, on a detached HEAD, the commit) it was cut from, and {@code baseChanges} how many
+     * uncommitted changes the project has that the worktree does not (it starts from the last commit).
+     */
+    record Made(Path folder, Path top, String branch, String base, int baseChanges) {}
+
+    /** What {@link #create} did: {@code made}, or why not ({@code problem}, with {@code detail} to show). */
+    record Outcome(@Nullable Made made, @Nullable Problem problem, String detail) {
+        static Outcome failed(Problem problem, String detail) {
+            return new Outcome(null, problem, detail);
+        }
+    }
+
+    /**
+     * What a worktree holds that removing it would put at stake: {@code uncommitted} changed or new files, and
+     * {@code unpushed} commits of its branch that neither its base nor any remote branch has. {@code gone}: the folder
+     * is no longer there. {@code known} false when git could not be asked: then it is treated as not clean.
+     */
+    record State(boolean known, boolean gone, int uncommitted, int unpushed) {
+        static final State UNKNOWN = new State(false, false, 0, 0);
+
+        /** Whether removing it loses nothing: no uncommitted file, no commit only it has. */
+        boolean clean() {
+            return known && uncommitted == 0 && unpushed == 0;
+        }
+    }
+
+    private AdeWorktrees() {}
+
+    /**
+     * Whether {@code folder} is inside a Git working tree, by looking for {@code .git} up the tree (a folder, or the
+     * file a worktree or submodule has) — no process. Decides whether the New session dialog shows its worktree
+     * switch. A few {@code stat}s.
+     */
+    static boolean inGitRepo(@Nullable Path folder) {
+        if (folder == null) {
+            return false;
+        }
+        for (Path at = folder.toAbsolutePath().normalize(); at != null; at = at.getParent()) {
+            if (Files.exists(at.resolve(".git"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Makes the worktree for a chat in {@code folder} that will work on {@code task}: on {@code agent/<name>}, the name
+     * from {@code name} when it is given (taken: {@link Problem#BRANCH_EXISTS}), else from the task's first words, the
+     * first of {@code name}, {@code name-2}, … that no branch and no folder has. Cut from the branch checked out in
+     * the project, or its commit when HEAD is detached, unless {@code base} names another branch or commit (not one:
+     * {@link Problem#NO_BASE}). Blocking.
+     */
+    static Outcome create(Git git, Path folder, String task, @Nullable String name, @Nullable String base) {
+        ProcessRunner.Result top = git.run(folder, false, "rev-parse", "--show-toplevel");
+        if (!top.ok() || top.out().isBlank()) {
+            return Outcome.failed(Problem.NOT_A_REPO, tr("ade.worktree.notRepo", folder.toString()));
+        }
+        Path repo = Path.of(top.out().strip()).toAbsolutePath().normalize();
+        Path inRepo = folder.toAbsolutePath().normalize();
+        Path relative = inRepo.startsWith(repo) ? repo.relativize(inRepo) : Path.of("");
+        ProcessRunner.Result hasCommit = git.run(repo, false, "rev-parse", "--verify", "--quiet", "HEAD^{commit}");
+        if (!hasCommit.ok()) {
+            return Outcome.failed(Problem.NO_COMMIT, tr("ade.worktree.noCommit"));
+        }
+        String from;
+        if (base != null && !base.isBlank()) {
+            from = base.strip();
+            if (!com.editora.git.GitSafety.isSafeRevision(from)
+                    || !git.run(repo, false, "rev-parse", "--verify", "--quiet", from + "^{commit}")
+                            .ok()) {
+                return Outcome.failed(Problem.NO_BASE, tr("ade.worktree.noBase", from));
+            }
+        } else {
+            ProcessRunner.Result head = git.run(repo, false, "symbolic-ref", "--short", "-q", "HEAD");
+            from = head.ok() ? head.out().strip() : "";
+            if (from.isEmpty()) {
+                ProcessRunner.Result commit = git.run(repo, false, "rev-parse", "--verify", "--quiet", "HEAD");
+                from = commit.ok() ? commit.out().strip() : "";
+            }
+            if (from.isEmpty()) {
+                return Outcome.failed(Problem.NO_COMMIT, tr("ade.worktree.noCommit"));
+            }
+        }
+        Set<String> branches = localBranches(git, repo);
+        AgentWorktrees.Place place;
+        if (name != null && !name.isBlank()) {
+            String clean = AgentWorktrees.name(name);
+            AgentWorktrees.Place wanted = AgentWorktrees.place(repo, clean, p -> false);
+            if (branches.contains(wanted.branch()) || Files.exists(wanted.folder())) {
+                return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", wanted.branch()));
+            }
+            place = wanted;
+        } else {
+            place = AgentWorktrees.place(repo, task, p -> branches.contains(p.branch()) || Files.exists(p.folder()));
+        }
+        int changes = changedFiles(git, repo);
+        ProcessRunner.Result added = git.run(
+                repo,
+                true,
+                GitService.guarded(
+                        List.of("worktree", "add", "-b", place.branch()),
+                        place.folder().toString(),
+                        from));
+        if (!added.ok()) {
+            String why = added.message().strip();
+            if (why.toLowerCase(Locale.ROOT).contains("already exists")) {
+                return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", place.branch()));
+            }
+            return Outcome.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why.isEmpty() ? "git" : why));
+        }
+        Path made = place.folder().toAbsolutePath().normalize();
+        Path chat = relative.toString().isEmpty() ? made : made.resolve(relative);
+        return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
+    }
+
+    /** What removing the worktree at {@code folder} (on {@code branch}, cut from {@code base}) would lose. Blocking. */
+    static State state(Git git, Path folder, String branch, @Nullable String base) {
+        if (!Files.isDirectory(folder)) {
+            return new State(true, true, 0, 0);
+        }
+        int changed = changedFiles(git, folder);
+        if (changed < 0) {
+            return State.UNKNOWN;
+        }
+        List<String> args = new java.util.ArrayList<>(List.of("rev-list", "--count", branch, "--not", "--remotes"));
+        if (base != null && !base.isBlank() && com.editora.git.GitSafety.isSafeRevision(base)) {
+            args.add(base);
+        }
+        if (!com.editora.git.GitSafety.isSafeRevision(branch)) {
+            return State.UNKNOWN;
+        }
+        ProcessRunner.Result count = git.run(folder, false, args.toArray(String[]::new));
+        if (!count.ok()) {
+            return State.UNKNOWN;
+        }
+        try {
+            return new State(true, false, changed, Integer.parseInt(count.out().strip()));
+        } catch (NumberFormatException e) {
+            return State.UNKNOWN;
+        }
+    }
+
+    /** What {@link #remove} did: removed or not, with git's words when not, and whether its branch went too. */
+    record Removed(boolean ok, boolean branchDeleted, String detail) {}
+
+    /**
+     * Removes the worktree whose folder (or a folder in it) is {@code folder}: {@code git worktree remove}, with
+     * {@code --force} when {@code force} (its uncommitted files go). Its branch goes too when no commit is only on it
+     * ({@code state.unpushed} 0): nothing is lost then. A branch with commits of its own is kept. Blocking.
+     */
+    static Removed remove(Git git, Path folder, String branch, boolean force, State state) {
+        Path top = folder;
+        ProcessRunner.Result found = git.run(folder, false, "rev-parse", "--show-toplevel");
+        if (found.ok() && !found.out().isBlank()) {
+            top = Path.of(found.out().strip());
+        }
+        // Run from the main working tree: git refuses to remove the worktree it runs in (and Windows holds it).
+        ProcessRunner.Result common = git.run(top, false, "rev-parse", "--git-common-dir");
+        Path from = null;
+        if (common.ok() && !common.out().isBlank()) {
+            Path dotGit = top.resolve(common.out().strip()).toAbsolutePath().normalize();
+            from = dotGit.getParent();
+        }
+        if (from == null) {
+            return new Removed(false, false, common.message().strip());
+        }
+        ProcessRunner.Result removed = git.run(
+                from,
+                true,
+                GitService.guarded(
+                        force ? List.of("worktree", "remove", "--force") : List.of("worktree", "remove"),
+                        top.toString()));
+        if (!removed.ok()) {
+            return new Removed(false, false, removed.message().strip());
+        }
+        boolean deleted = false;
+        if (state.known() && state.unpushed() == 0 && AgentWorktrees.isAgentBranch(branch)) {
+            deleted = git.run(from, false, GitService.guarded(List.of("branch", "-D"), branch))
+                    .ok();
+        }
+        return new Removed(true, deleted, "");
+    }
+
+    /** The repository's local branch names. */
+    private static Set<String> localBranches(Git git, Path repo) {
+        ProcessRunner.Result r = git.run(repo, false, "for-each-ref", "--format=%(refname:short)", "refs/heads/");
+        Set<String> out = new HashSet<>();
+        if (r.ok()) {
+            for (String line : r.out().split("\n")) {
+                if (!line.isBlank()) {
+                    out.add(line.strip());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** How many files are changed, staged or new (not ignored) in the working tree at {@code dir}; -1 unknown. */
+    static int changedFiles(Git git, Path dir) {
+        ProcessRunner.Result r = git.run(dir, false, "status", "--porcelain", "--untracked-files=normal");
+        if (!r.ok()) {
+            return -1;
+        }
+        int n = 0;
+        for (String line : r.out().split("\n")) {
+            if (!line.isBlank()) {
+                n++;
+            }
+        }
+        return n;
+    }
+}

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -97,6 +98,12 @@ public final class TestRunTracker implements AutoCloseable {
     /** Reads the reports a run wrote, off the FX thread; made with the first Maven or Gradle run. */
     private @Nullable ExecutorService sweeper;
 
+    /**
+     * Told when a run starts, gains results or ends ({@link ProjectServices#watchTests}). Any thread, sometimes under
+     * this tracker's lock: it must only note the change, never call back in at once.
+     */
+    private volatile Runnable onChange = () -> {};
+
     public TestRunTracker(Path root, Builds builds, Supplier<Settings> settings) {
         this(root, builds, settings, Os.isWindows());
     }
@@ -111,6 +118,20 @@ public final class TestRunTracker implements AutoCloseable {
     /** The last run (running or done), or null before the first. Read its tree on one thread at a time. */
     public synchronized @Nullable TestRun last() {
         return last;
+    }
+
+    /**
+     * {@code reader}'s answer about the last run, read under this tracker's lock so no result is merged meanwhile;
+     * null before the first run. {@code reader} must be quick: the build's threads wait for it.
+     */
+    public synchronized <T> @Nullable T read(Function<TestRun, T> reader) {
+        TestRun run = last;
+        return run == null ? null : reader.apply(run);
+    }
+
+    /** Sets what hears each change to the last run (see {@link #onChange}). */
+    void onChange(Runnable listener) {
+        this.onChange = listener;
     }
 
     /** When the last run started (epoch milliseconds), or -1. */
@@ -182,6 +203,7 @@ public final class TestRunTracker implements AutoCloseable {
         }
         last = run;
         parser = p;
+        onChange.run();
         builds.run(root, List.copyOf(argv), new Listener(run, tool, p, fileBased));
         return null;
     }
@@ -336,6 +358,7 @@ public final class TestRunTracker implements AutoCloseable {
             synchronized (TestRunTracker.this) {
                 run.finish(code, System.currentTimeMillis());
             }
+            onChange.run();
         }
 
         @Override
@@ -355,6 +378,7 @@ public final class TestRunTracker implements AutoCloseable {
                     TestTreeBuilder.merge(run.root(), suite);
                 }
             }
+            onChange.run();
         }
     }
 
