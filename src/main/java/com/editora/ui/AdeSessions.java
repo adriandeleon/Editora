@@ -1168,6 +1168,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         return shown == null ? null : shown.turnBox();
     }
 
+    /** The region cycle enters the transcript, not the session header over it; Tab reaches the header from there. */
+    @Override
+    public @Nullable Region centerEntry() {
+        return view;
+    }
+
     private void focusChat() {
         if (center.getBottom() == composer) {
             composer.focusInput();

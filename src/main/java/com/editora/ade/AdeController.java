@@ -128,6 +128,14 @@ public final class AdeController {
             return null;
         }
 
+        /**
+         * Where in the centre column the region cycle enters (the transcript, past the session header over it); null
+         * for the column's first control.
+         */
+        default @Nullable Region centerEntry() {
+            return null;
+        }
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
@@ -1017,8 +1025,11 @@ public final class AdeController {
         }
         int next = at < 0 ? 0 : Math.floorMod(at + step, regions.size());
         Region target = regions.get(next);
+        Region entry = content == null || target != content.center() ? null : content.centerEntry();
         if (target == sidePane && panes != null) {
             panes.focus();
+        } else if (entry != null && entry.isVisible()) {
+            focusInto(entry);
         } else {
             focusInto(target);
         }
