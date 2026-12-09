@@ -138,7 +138,9 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   through `unshow`).
 - Text that comes back to a chat later (a prompt a failed resume gives back, a plan comment its chat could not take,
   Fix checks' draft once the log arrives) goes to the composer of the side showing that chat (`composerOf`), not to
-  the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14).
+  the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14). So does a rewound
+  prompt: each side keeps which chat's rewound prompt its composer holds (`Side.refillOf`), so it stays with that
+  chat when the side shows another (M6 smoke S1).
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and

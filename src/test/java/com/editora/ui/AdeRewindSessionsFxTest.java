@@ -115,6 +115,13 @@ class AdeRewindSessionsFxTest {
                 "turn " + turns + " done");
     }
 
+    /** Rewind to Here has a row in the Session menu, so it can be found there and not only in the palette. */
+    @Test
+    void rewindHasASessionMenuRow() throws Exception {
+        AdeSessions sessions = openAde();
+        assertTrue(FxTestSupport.callOnFx(() -> sessions.menuRows().contains(AdeSessions.REWIND)));
+    }
+
     @Test
     void twoTurnsAreRewoundFromTheFirstPromptsMenuAndTheAgentIsToldWithTheNextPrompt() throws Exception {
         AdeSessions sessions = openAde();
@@ -207,6 +214,104 @@ class AdeRewindSessionsFxTest {
             };
             fx.windowManager.ade().registry().run(AdeSessions.REWIND);
             assertEquals(List.of(List.of(3)), offered);
+        });
+    }
+
+    /**
+     * Smoke S1, the refill half (M6 checks): a rewound prompt put back in the composer belongs to its chat. Opening
+     * another chat leaves it behind, so Send there cannot send it to the wrong chat, and it is back, as edited, when
+     * its chat is shown again.
+     */
+    @Test
+    void aRewoundPromptStaysWithItsChatWhenAnotherIsOpened() throws Exception {
+        AdeSessions sessions = openAde();
+        Path a = project.resolve("a.txt");
+        Files.writeString(a, "a before\n", StandardCharsets.UTF_8);
+        String first = "#write " + a;
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String chatA = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
+        awaitDone(sessions, chatA, 1);
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> sessions.rewind(sessions.chat(chatA), 1));
+        Await.until(() -> onFx(() -> sessions.composer().text().equals(first)), "the prompt is back in the composer");
+        FxTestSupport.runOnFx(() -> sessions.composer().setText(first + " again"));
+
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        Await.until(() -> onFx(() -> !chatA.equals(sessions.shownId())), "chat B shown");
+        String chatB = FxTestSupport.callOnFx(sessions::shownId);
+        FxTestSupport.runOnFx(() -> assertEquals("", sessions.composer().text(), "chat A's prompt is not in B's"));
+
+        FxTestSupport.runOnFx(() -> sessions.show(sessions.catalog().find(chatA).orElseThrow()));
+        Await.until(() -> onFx(() -> chatA.equals(sessions.shownId())), "chat A shown again");
+        FxTestSupport.runOnFx(
+                () -> assertEquals(first + " again", sessions.composer().text(), "back, as edited"));
+
+        // Sent, it is the chat's no longer: opening B again finds an empty composer, and A one too.
+        FxTestSupport.runOnFx(() -> sessions.send(sessions.composer().text()));
+        awaitDone(sessions, chatA, 2);
+        FxTestSupport.runOnFx(() -> {
+            sessions.composer().setText("");
+            sessions.show(sessions.catalog().find(chatB).orElseThrow());
+        });
+        Await.until(() -> onFx(() -> chatB.equals(sessions.shownId())), "chat B shown again");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", sessions.composer().text());
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals("", sessions.composer().text(), "nothing kept once sent");
+        });
+    }
+
+    @Test
+    void aChatRewoundOnTheSplitViewsOtherSideGetsItsPromptThereAndKeepsIt() throws Exception {
+        AdeSessions sessions = openAde();
+        Path a = project.resolve("a.txt");
+        Files.writeString(a, "a before\n", StandardCharsets.UTF_8);
+        String first = "#write " + a;
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String chatA = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
+        awaitDone(sessions, chatA, 1);
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, ""));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        Await.until(() -> onFx(() -> !chatA.equals(sessions.shownId())), "chat B shown");
+        String chatB = FxTestSupport.callOnFx(sessions::shownId);
+        AdeComposer[] sideOfA = new AdeComposer[1];
+        FxTestSupport.runOnFx(() -> {
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // left: B; right: empty, focused
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            sideOfA[0] = sessions.composer();
+            sessions.focusSide(sessions.split().left()); // B's side focused, A on the other
+            assertEquals(chatB, sessions.shownId());
+        });
+        Confirm.answerWith(q -> true);
+        FxTestSupport.runOnFx(() -> sessions.rewind(sessions.chat(chatA), 1));
+        Await.until(
+                () -> onFx(() -> first.equals(sideOfA[0].text())),
+                "the prompt is back in the composer of A's side, not the focused one");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", sessions.composer().text(), "B's composer has none of it");
+            sessions.focusSide(sessions.split().right()); // A's side
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // closes B's side
+            sessions.show(sessions.catalog().find(chatB).orElseThrow());
+            assertEquals("", sessions.composer().text(), "A's rewound prompt does not go along to B");
+            sessions.show(sessions.catalog().find(chatA).orElseThrow());
+            assertEquals(first, sessions.composer().text(), "it stayed with A");
         });
     }
 

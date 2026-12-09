@@ -513,6 +513,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         rows.add(FOCUS_CHAT);
         rows.add(TOGGLE_SPLIT);
         rows.add(STOP);
+        rows.add(REWIND);
         return rows;
     }
 
@@ -771,6 +772,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (old != null) {
             old.detach();
         }
+        keepRefill();
         followBusy(chat);
         AdeTranscript transcript = new AdeTranscript(chat.transcript(), loc -> {
             Path file = Path.of(loc.path());
@@ -791,6 +793,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         availabilityChanged.run();
         shownId = chat.id;
         shownChat = chat;
+        restoreRefill(chat.id);
         composer.setBusy(chat.transcript().busy());
         composer.setAgent(chat.ide != null ? tr("ade.composer.agentInIde", chat.agentName()) : chat.agentName());
         center.setCenter(transcript);
@@ -825,6 +828,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shownOnOtherSide(record.id())) {
             return;
         }
+        keepRefill();
         detachView();
         shownId = record.id();
         Label heading = new Label(titleOf(record));
@@ -852,6 +856,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private void showEmpty() {
+        keepRefill();
         detachView();
         shownId = null;
         Label heading = new Label(tr("ade.empty.title"));
@@ -1312,6 +1317,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Sends {@code text} to the chat shown. FX thread. */
     void send(String text) {
         String id = shownId;
+        if (id != null && id.equals(refillOf)) {
+            refillOf = null; // sent (or given back as any unsent prompt is): no longer a rewind's
+        }
         Chat chat = id == null ? null : chats.get(id);
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
@@ -1325,6 +1333,42 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         sendTo(chat, text);
+    }
+
+    /**
+     * The chat whose rewound prompt the focused side's composer holds, or null (smoke S1 of the M6 checks); the other
+     * side's is {@link Side#refillOf}.
+     */
+    private @Nullable String refillOf;
+
+    /** Rewound prompts kept for their chats while another is shown, by chat id. */
+    private final Map<String, String> refills = new HashMap<>();
+
+    /**
+     * Before the composer shows another chat (or none): a rewound prompt it holds, as edited, stays with its chat
+     * instead of going along, where Send would send it to the wrong chat. Other drafts are left as they are.
+     */
+    private void keepRefill() {
+        String owner = refillOf;
+        if (owner == null) {
+            return;
+        }
+        refillOf = null;
+        String text = composer.text();
+        if (!text.isBlank()) {
+            refills.put(owner, text);
+        }
+        composer.setText("");
+    }
+
+    /** After the composer shows {@code id}'s chat: its kept rewound prompt is back, unless the composer holds text. */
+    private void restoreRefill(String id) {
+        String text = refills.get(id);
+        if (text != null && composer.text().isBlank()) {
+            refills.remove(id);
+            composer.setText(text);
+            refillOf = id;
+        }
     }
 
     /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
@@ -1562,7 +1606,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     public void rewound(@Nullable String prompt, String agentNote) {
                         chat.rewindNote = agentNote;
                         if (prompt != null) {
-                            giveBack(chat, prompt);
+                            if (chat.id.equals(shownId)) {
+                                giveBack(chat, prompt);
+                                refillOf = chat.id;
+                            } else if (middle.isOpen() && chat.id.equals(parked.shownId)) {
+                                giveBack(chat, prompt); // the other side's composer
+                                parked.refillOf = chat.id;
+                            } else {
+                                refills.put(chat.id, prompt); // shown when the chat is
+                            }
                         }
                     }
                 },
@@ -2358,6 +2410,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         @Nullable
         Runnable busyUnfollow;
 
+        /** The chat whose rewound prompt this side's composer holds, or null. */
+        @Nullable
+        String refillOf;
+
         Side(BorderPane center, AdeComposer composer) {
             this.center = center;
             this.composer = composer;
@@ -2384,6 +2440,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Runnable b = busyUnfollow;
         busyUnfollow = parked.busyUnfollow;
         parked.busyUnfollow = b;
+        String r = refillOf;
+        refillOf = parked.refillOf;
+        parked.refillOf = r;
     }
 
     /** Whether {@link #onParked} runs: the fields hold the other side's, so no focus change may swap them. */

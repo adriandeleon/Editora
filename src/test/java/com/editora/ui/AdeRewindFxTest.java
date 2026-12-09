@@ -208,6 +208,22 @@ class AdeRewindFxTest {
         assertEquals(List.of(), c.book.rewindable(), "nothing left to rewind");
     }
 
+    /**
+     * Smoke S7 (M6 checks): when no file is put back, only created ones left, the list is not introduced as files
+     * put back ("No file is put back:" then a file read as a contradiction).
+     */
+    @Test
+    void aTurnThatOnlyCreatedAFileSaysNoFileIsPutBackAndWhichAreLeft() throws Exception {
+        Chat c = chat();
+        c.turn("new file", Map.of(C, "c1")); // C is new
+        FxTestSupport.runOnFx(() -> AdeRewind.rewind(c, 1));
+
+        String message = c.asked.get(0).message();
+        assertTrue(message.startsWith(tr("ade.rewind.filesKept") + "\n"), message);
+        assertFalse(message.contains(tr("ade.rewind.files", 0)), message);
+        assertTrue(message.contains(C + " — " + tr("ade.rewind.step.created")), message);
+    }
+
     @Test
     void rewindingFromTheMiddleLeavesTheEarlierTurnsWork() throws Exception {
         Chat c = chat();

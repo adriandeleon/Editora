@@ -14,10 +14,13 @@ import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -152,6 +155,13 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         scroll.addEventFilter(ScrollEvent.SCROLL, e -> afterUserScroll());
         scroll.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> afterUserScroll());
         scroll.addEventHandler(KeyEvent.KEY_PRESSED, this::onKey);
+        // MENU-09: the cards take no focus, so the Menu key and Shift+F10 on the transcript open the menu of the
+        // newest prompt on screen, under its card. A right-click on a card is the card's own (consumed there).
+        scroll.addEventHandler(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
+            if (e.isKeyboardTrigger() && showPromptMenuFromKeyboard()) {
+                e.consume();
+            }
+        });
 
         Label emptyTitle = new Label(tr("agent.empty.title"));
         emptyTitle.getStyleClass().add("ade-empty-title");
@@ -228,6 +238,50 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             }
         }
         return out;
+    }
+
+    /**
+     * Opens, for the keyboard, the menu of the newest prompt on screen (the newest prompt, scrolled into view, when
+     * none shows) under its card, a little in from its left edge. False when the transcript holds no prompt.
+     */
+    boolean showPromptMenuFromKeyboard() {
+        int at = -1;
+        if (!flow.visibleCells().isEmpty()) {
+            for (int i = flow.getLastVisibleIndex(); i >= flow.getFirstVisibleIndex() && i >= 0; i--) {
+                if (entries.get(i) instanceof AdeTranscriptEntry.Prompt) {
+                    at = i;
+                    break;
+                }
+            }
+        }
+        if (at < 0) {
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                if (entries.get(i) instanceof AdeTranscriptEntry.Prompt) {
+                    at = i;
+                    break;
+                }
+            }
+            if (at < 0) {
+                return false;
+            }
+            flow.show(at);
+            flow.layout();
+        }
+        AdeTranscriptEntry.Prompt prompt = (AdeTranscriptEntry.Prompt) entries.get(at);
+        Node card = nodeOf(prompt);
+        ContextMenu menu = prompt.menu(this);
+        @Nullable Bounds b = card.getScene() == null ? null : card.localToScreen(card.getBoundsInLocal());
+        if (b == null) {
+            b = scroll.localToScreen(scroll.getBoundsInLocal());
+        }
+        if (b == null) {
+            return false;
+        }
+        menu.show(
+                card.getScene() == null ? scroll : card,
+                b.getMinX() + RowContextMenu.anchorX(b.getWidth()),
+                b.getMaxY());
+        return true;
     }
 
     /** The context menu of prompt turn {@code turn}'s card, or null when none is shown (tests). */
