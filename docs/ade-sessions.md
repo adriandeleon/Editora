@@ -28,12 +28,19 @@ The sidebar shows `SessionCatalog` (`sessions/index.json`, milestone M1c). `Shar
 it once, off the FX thread, and caches it. `AdeSessions` observes it, so a change from any window shows in every
 ADE window.
 
-All catalog writes run on one daemon thread (`ade-session-catalog`), in order. The FX thread never waits for the
-disk.
+Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
+`SharedConfig.sessionCatalog(Consumer<SessionCatalog>)`.
+- The tasks run one at a time, in the order they were given, off the FX thread. The FX thread never waits for the
+  disk.
+- A status change cannot land before the add it refers to.
+- A task that fails is logged, and the next one runs.
+- `SharedConfig.shutdown()` waits up to two seconds for the tasks still queued, so a status set as the chats close
+  reaches the disk.
 
 The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` still writes `agent-sessions.json` for
-the IDE's Chats list. It now also finds the catalog record with that ACP session id and touches it, or adds one.
-A chat in a private folder is stored with an empty folder and shows under **No project**.
+the IDE's Chats list. It then runs one task on the chain that finds the catalog record with that ACP session id and
+touches it, or adds one. Two quick remembers of the same chat (a resume, then its first prompt) therefore leave one
+record. A chat in a private folder is stored with an empty folder and shows under **No project**.
 
 ## The sidebar
 
@@ -136,5 +143,7 @@ commands.
 - `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
 - `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
   Local History off.
+- `SessionCatalogWritesTest`: two back-to-back remembers of one chat leave one record; the quit waits for a write
+  still queued.
 
 Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.

@@ -271,9 +271,11 @@ old file is never changed, for a downgrade. The Chats column below still reads `
 catalog, on top of `AgentSession` (M1b), is the next step. Tests: `SessionCatalogTest`, `SessionCatalogMigrationTest`.
 
 `SharedConfig.sessionCatalog()` opens the catalog once, off the FX thread, and caches it. The IDE adds its chats as
-they start: `AgentOpsHost.rememberSession` writes `agent-sessions.json` as before, then finds the record with that
-agent session id and touches it, or adds one (a private folder is stored as `""`). The ADE window's sidebar is the
-catalog; see [ade-sessions.md](../ade-sessions.md).
+they start: `AgentOpsHost.rememberSession` writes `agent-sessions.json` as before. It then runs one find-or-add task
+on the catalog's ordered chain (`SharedConfig.sessionCatalog(Consumer)`): it finds the record with that agent
+session id and touches it, or adds one (a private folder is stored as `""`). Every catalog write, the IDE's and the
+ADE's, goes through that chain, and `shutdown()` waits up to two seconds for the tasks still queued. The ADE
+window's sidebar is the catalog; see [ade-sessions.md](../ade-sessions.md).
 
 ## The Chats column
 
