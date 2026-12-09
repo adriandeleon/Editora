@@ -49,6 +49,9 @@ public final class PermissionScopes {
     /** The kind of the "Always" option; no command answers it, so it is only ever picked by hand. */
     public static final String ALWAYS_KIND = "allow_project";
 
+    /** The ACP kind of a request to leave plan mode. */
+    private static final String SWITCH_MODE = "switch_mode";
+
     /** The rule of changes to files inside the project. */
     public static final String EDIT_RULE = "edit:project";
 
@@ -85,6 +88,13 @@ public final class PermissionScopes {
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9._:+@/=-]+");
 
     /**
+     * A program as a rule may name it: a plain name or path. No assignment ({@code CI=1 npm}, which would make the
+     * rule {@code CI=1} plus any program), quote, brace or glob, which the shell would turn into another program
+     * ({@code "sudo"}, {@code {sudo,}}, {@code su?o}).
+     */
+    private static final Pattern PROGRAM = Pattern.compile("[A-Za-z0-9._+@/-]+");
+
+    /**
      * Programs whose arguments are code, or that run another command or reach another machine: allowing one call of
      * them must not allow the next, so they never get a prefix.
      */
@@ -93,7 +103,12 @@ public final class PermissionScopes {
                     + "|php[0-9.]*|lua[0-9.]*|tclsh|rscript|osascript|pwsh|powershell|cmd|env|xargs|sudo|doas|su"
                     + "|nohup|time|timeout|nice|ionice|exec|eval|command|builtin|busybox|watch|parallel|find"
                     + "|awk|gawk|sed|jshell|groovy|kotlinc|scala|java|jbang|sqlite3|psql|mysql|ssh|mosh|telnet"
-                    + "|scp|sftp|rsync|start|open|xdg-open|runas|call|source|wsl|script)",
+                    + "|scp|sftp|rsync|start|open|xdg-open|runas|call|source|wsl|script"
+                    // and those that run the program named after them (strace python x.py, flock f rm …)
+                    + "|strace|ltrace|stdbuf|taskset|setsid|flock|unshare|chroot|pkexec|systemd-run|xcrun|chrt"
+                    + "|firejail|bwrap|nsenter|valgrind|gdb|lldb|fakeroot|proot|unbuffer|torsocks|proxychains[0-9]*"
+                    + "|caffeinate|dbus-run-session|catchsegv|runuser|setpriv|prlimit|cgexec|numactl|nix-shell"
+                    + "|direnv|entr|hyperfine)",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -116,7 +131,35 @@ public final class PermissionScopes {
             "debug",
             // and those that set up what later commands run (git config core.sshCommand, an alias)
             "config",
-            "alias");
+            "alias",
+            // and those whose own subcommands run code (git submodule foreach, docker compose run, git rebase -x,
+            // git bisect run, gh extension exec, git difftool -x)
+            "submodule",
+            "foreach",
+            "compose",
+            "rebase",
+            "bisect",
+            "extension",
+            "filter-branch",
+            "difftool",
+            "mergetool");
+
+    /**
+     * Options that run a program or write a file of the caller's choosing ({@code git fetch --upload-pack=…},
+     * {@code go test -exec …}, {@code git grep -O…}, {@code git log --output=…}): a command with one has no prefix,
+     * as a rule for its program and subcommand would allow them too. Matched as the word, or the word then {@code =}.
+     */
+    private static final Set<String> RUNS_OPTION = Set.of(
+            "--upload-pack",
+            "--receive-pack",
+            "--exec",
+            "-exec",
+            "--open-files-in-pager",
+            "--output",
+            "--config",
+            "--script-shell",
+            "--shell",
+            "--pager");
 
     /**
      * The key allowing {@code command} again remembers: {@code shell:} its program and its plain subcommand
@@ -142,7 +185,10 @@ public final class PermissionScopes {
             return null;
         }
         String[] words = c.split("\\s+");
-        if (words.length < 2 || runsCode(words[0])) {
+        if (words.length < 2
+                || words[0].startsWith("-")
+                || !PROGRAM.matcher(words[0]).matches()
+                || runsCode(words[0])) {
             return null;
         }
         String sub = words[1];
@@ -150,10 +196,24 @@ public final class PermissionScopes {
                 || !WORD.matcher(sub).matches()
                 || sub.contains("/")
                 || sub.contains("=")
-                || RUNS_ARGUMENT.contains(sub.toLowerCase(Locale.ROOT))) {
+                || RUNS_ARGUMENT.contains(sub.toLowerCase(Locale.ROOT))
+                || runsCode(sub)) { // yarn node x.js, npm python …: the subcommand is itself a program
             return null;
         }
+        for (int i = 2; i < words.length; i++) {
+            if (runsOption(words[i])) {
+                return null;
+            }
+        }
         return words[0] + " " + sub;
+    }
+
+    /** Whether {@code word} is an option that runs a program or writes a file it names ({@link #RUNS_OPTION}). */
+    private static boolean runsOption(String word) {
+        String w = word.toLowerCase(Locale.ROOT);
+        int eq = w.indexOf('=');
+        String name = eq < 0 ? w : w.substring(0, eq);
+        return RUNS_OPTION.contains(name) || word.startsWith("-O"); // git grep -O<pager>, -Ocmd
     }
 
     /** Whether {@code program} (a name or path, maybe with a Windows extension) runs code or other commands. */
@@ -178,10 +238,14 @@ public final class PermissionScopes {
                 || !call.diffs().isEmpty();
     }
 
-    /** The command {@code request} runs, or null: an {@code execute} call that names it. Pure. */
+    /**
+     * The command {@code request} runs, or null: an {@code execute} call that names it. Any other kind of call with a
+     * {@code command} in its input (an MCP tool's {@code {host, command}}, a terminal tool) is not a shell command of
+     * this folder, and must not share rules with one. Pure.
+     */
     public static @Nullable String commandOf(AcpJson.PermissionRequest request) {
         AcpJson.ToolCall call = request.toolCall();
-        String command = call == null ? null : call.command();
+        String command = call == null || !"execute".equals(call.kind()) ? null : call.command();
         return command == null || command.isBlank() || isEdit(request) ? null : command.strip();
     }
 
@@ -211,6 +275,11 @@ public final class PermissionScopes {
         String title = request.title().isBlank() && callTitle != null ? callTitle : request.title();
         if (title.isBlank() || "execute".equals(kind)) {
             return null; // a command it does not name could be anything
+        }
+        if (SWITCH_MODE.equals(kind)) {
+            // Leaving plan mode ("Ready to code?"): each plan is its own to approve, and the agent's own options
+            // (Claude Code's "Yes, and auto-accept edits") are mode switches the scope menu must not replace.
+            return null;
         }
         return new Rule("ask:" + kind + ":" + title, Kind.OTHER, title, false);
     }

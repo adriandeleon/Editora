@@ -77,6 +77,84 @@ class PermissionScopesTest {
     }
 
     @Test
+    void noPrefixWhenTheFirstWordIsAnAssignmentOrAQuotedOrGlobbedProgram() {
+        // ADE review round 2, P1: the first word was never checked, so "CI=1 npm" covered npm publish too.
+        for (String c : List.of(
+                "CI=1 npm test",
+                "FOO=1 python x.py",
+                "LANG=C node x.js",
+                "\"sudo\" rm x",
+                "'sudo' rm x",
+                "{sudo,} rm x",
+                "/usr/bin/su?o rm x",
+                "su* rm x",
+                "-x make test")) {
+            assertNull(PermissionScopes.commandPrefix(c), c);
+        }
+    }
+
+    @Test
+    void noPrefixForAWrapperOrASubcommandThatRunsAProgram() {
+        // P2: a wrapper, or a subcommand that is itself an interpreter, would let the rule run any code.
+        for (String c : List.of(
+                "strace python x.py",
+                "yarn node x.js",
+                "xcrun python3 x.py",
+                "flock /tmp/l rm -rf x",
+                "setsid bash x",
+                "pkexec rm x",
+                "systemd-run rm x",
+                "git submodule foreach rm",
+                "docker compose run app sh",
+                "git rebase -x make",
+                "git bisect run make",
+                "gh extension exec x")) {
+            assertNull(PermissionScopes.commandPrefix(c), c);
+        }
+    }
+
+    @Test
+    void noPrefixForAnOptionThatRunsAProgramOrWritesAFileItNames() {
+        // P3: "Always allow git fetch" must not cover git fetch --upload-pack='sh /tmp/x'.
+        for (String c : List.of(
+                "git fetch --upload-pack=/tmp/x .",
+                "git fetch --upload-pack /tmp/x .",
+                "git push --receive-pack=/tmp/x",
+                "go test -exec /tmp/x ./...",
+                "git grep -O/tmp/x foo",
+                "git grep --open-files-in-pager=/tmp/x foo",
+                "git log --output=/home/u/.bashrc",
+                "npm test --script-shell=/tmp/x",
+                "cargo test --config target.x.runner=/tmp/x")) {
+            assertNull(PermissionScopes.commandPrefix(c), c);
+        }
+        assertEquals("git fetch", PermissionScopes.commandPrefix("git fetch origin --prune"));
+        assertEquals("go test", PermissionScopes.commandPrefix("go test ./..."));
+    }
+
+    @Test
+    void aCommandInAnotherKindOfCallIsNotAShellCommand() {
+        // P4: an MCP tool's {host, command} must not share rules with a shell command of the folder.
+        AcpJson.ToolCall call = new AcpJson.ToolCall("t9", "remote_exec", "other", null, List.of(), "", "git push");
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest("remote_exec", OPTIONS, call);
+        assertNull(PermissionScopes.commandOf(request));
+        PermissionScopes.Rule rule = PermissionScopes.ruleFor(request, tmp, null);
+        assertNotNull(rule);
+        assertEquals(PermissionScopes.Kind.OTHER, rule.kind());
+        assertFalse(rule.key().startsWith("shell"), rule.key());
+        assertFalse(rule.mayBeAlways());
+    }
+
+    @Test
+    void leavingPlanModeIsNeverRememberedAndKeepsTheAgentsOwnOptions() {
+        // P5: the scope menu dropped "Yes, and auto-accept edits" and "for this session" approved every later plan.
+        AcpJson.ToolCall call = new AcpJson.ToolCall("t8", "Ready to code?", "switch_mode", null, List.of(), "", null);
+        AcpJson.PermissionRequest request = new AcpJson.PermissionRequest("Ready to code?", OPTIONS, call);
+        assertNull(PermissionScopes.ruleFor(request, tmp, null));
+        assertSame(request, PermissionScopes.withScopes(request, null, true));
+    }
+
+    @Test
     void noPrefixForACommandThatChainsPipesRedirectsOrSubstitutes() {
         for (String c : List.of(
                 "git status && rm -rf /",
