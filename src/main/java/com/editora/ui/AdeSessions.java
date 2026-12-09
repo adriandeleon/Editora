@@ -379,7 +379,32 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void register(CommandRegistry registry, AdeController.Echo echoArea) {
-        this.echo = echoArea;
+        // Anything said here replaces the split view's hint, so it is no longer there to clear (M6 W5).
+        this.echo = new AdeController.Echo() {
+            @Override
+            public void say(@Nullable String text) {
+                splitHint = false;
+                echoArea.say(text);
+            }
+
+            @Override
+            public void sayWithAction(String text, String action, Runnable run) {
+                splitHint = false;
+                echoArea.sayWithAction(text, action, run);
+            }
+
+            @Override
+            public void error(String text) {
+                splitHint = false;
+                echoArea.error(text);
+            }
+
+            @Override
+            public void warn(String text) {
+                splitHint = false;
+                echoArea.warn(text);
+            }
+        };
         this.registry = registry;
         registry.register(Command.of(NEW_SESSION, this::newSession));
         registry.register(Command.of(FOCUS_CHAT, this::focusChat));
@@ -690,6 +715,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      * what it is with an Open button — selecting a chat never starts an agent.
      */
     void show(SessionRecord record) {
+        if (splitHint) {
+            echo.say(null); // the split's "pick a session" hint is done (M6 smoke W5)
+        }
         Chat chat = current(record);
         if (chat == null) {
             showClosed(record);
@@ -2519,7 +2547,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         showEmpty();
         list.focusList();
         echo.say(tr("ade.split.opened"));
+        splitHint = true;
     }
+
+    /** Whether the echo area still says {@code ade.split.opened}: cleared once a chat is picked for that side. */
+    private boolean splitHint;
 
     /** Whether the split view is open (tests). */
     boolean splitOpen() {

@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -327,6 +328,21 @@ class AdeSplitViewFxTest {
         });
         assertTrue(fx.shared.flushWrites());
         assertFalse(fx.shared.readAdeState().split, "closed, it stays closed");
+    }
+
+    @Test
+    void theSplitsPickASessionHintGoesOnceTheSideGetsAChat() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, project, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            assertEquals(tr("ade.split.opened"), ade().echoText());
+            sessions.list().select(first);
+            assertEquals(first, sessions.shownId());
+            assertNotEquals(tr("ade.split.opened"), ade().echoText(), "the hint goes once it is done (M6 W5)");
+        });
     }
 
     @Test

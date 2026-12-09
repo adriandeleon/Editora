@@ -149,8 +149,8 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   (`Content.centerRegions()`); moving to a side skips the task list pinned inside it. The card commands (Implement,
   Review, Retry…) act on the focused side's cards, so a focus move tells the menu to read their availability again. Hiding the side pane gives the focus back to the focused side
   (`Content.focusedCenter()`).
-- Opening the split focuses a new, empty right side and moves the keyboard to the sidebar. Closing it keeps the
-  focused side.
+- Opening the split focuses a new, empty right side and moves the keyboard to the sidebar; the echo area says to pick
+  a session (`ade.split.opened`) until one is picked, then clears (M6 smoke W5). Closing it keeps the focused side.
 - Each open side is at least `AdeWindowState.MIN_SPLIT_SIDE_WIDTH` (320 px, zoomed) wide, so its transcript, end box
   and composer's Send fit (M6 smoke S2: at the default 1280 px with a pane open each side was 249 px). The split view
   sets its own minimum width as it opens; `AdeController` hears it (`centerMinChanged`) and narrows the side pane,
