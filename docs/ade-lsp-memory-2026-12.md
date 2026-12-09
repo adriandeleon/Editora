@@ -30,7 +30,8 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   on the samples, 1.1 GB on a medium Astro site and **1.15 GB on Playwright** (1,422 files, 20 packages). Diagnostics
   came in 2–4 s, even five at once. On **VS Code** (12,622 files in one program) the semantic tsserver reaches Node's
   4 GB default heap in 20–60 s and aborts, with no diagnostics at all. Five at once peaked at **22.9 GB** on all 12
-  cores, for nothing. With an 8 GB heap it works, but settles at 7.7 GB.
+  cores, for nothing. With an 8 GB heap it works, but settles at 7.7 GB. Since 2026-12-09 Editora says so instead of
+  restarting it, and offers a larger heap in one click ([Implemented](#implemented)).
 - **pyright is small until something searches the whole project.** With a file open, or after a completion, it
   holds **0.4–0.5 GB** even on Home Assistant (21,000 files). The first workspace-wide request (Go to Symbol in
   Workspace, Find References, an agent's symbol search, Problems → Whole project) makes it parse every file and keep
@@ -41,7 +42,8 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four. Details are
   in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
-  slot that never waits for an index permit. TypeScript stays outside. Allow **1 / 2 / 4 / 6** live heavy servers at
+  slot that never waits for an index permit. TypeScript stays outside on Node's default heap; a tsserver given a larger
+  heap counts by its heap. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
   and above. Keep the 3-minute idle grace, and when the cap is reached, evict the least recently used idle server
   at once. Details are in [Recommendations](#recommendations).
@@ -442,9 +444,9 @@ while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gr
   the first request that needs it, so a permit would only delay the diagnostics.
 - **typescript-language-server stays outside the heavy cap.** A large monorepo that fits in Node's default heap
   costs 1.15 GB (Playwright) and almost no CPU. A project that does not fit (VS Code) gains nothing from a slot: its
-  tsserver aborts at 4.3 GB whatever the cap, and Editora restarts it twice. That needs its own fix (below). If
-  Editora ever passes a larger `maxTsServerMemory`, a server with that heap must count as heavy: VS Code then settles
-  at 7.7 GB, four slots' worth.
+  tsserver aborts at 4.3 GB whatever the cap. Editora used to restart it twice; since 2026-12-09 it says the server ran
+  out of memory and offers a larger heap (cheap win 4, below). A server given a larger `maxTsServerMemory` counts as
+  heavy, by its heap: VS Code then settles at 7.7 GB, four slots' worth.
 - **Other JVM servers** (Kotlin, Metals, lemminx for `pom.xml`) were not measured. Until they are, treat Kotlin
   and Metals as heavy and lemminx as light.
 
@@ -508,9 +510,10 @@ daemons.
    heap the semantic tsserver aborts ("[tsserver] Exited. Code: null. Signal: SIGABRT") within a minute. Editora
    restarts it twice and then reports "keeps crashing" with no reason, after three 4.6 GB bursts. Recognize the
    abort, skip the auto-restarts, and name the cause, with a way to raise `maxTsServerMemory` for that project. A
-   server with a raised heap then has to count as heavy, by its heap (2 GB a slot).
+   server with a raised heap then has to count as heavy, by its heap (2 GB a slot). **Done 2026-12-09**, with one
+   machine-wide setting rather than a per-project one (see [Implemented](#implemented)).
 
-Items 1 and 2 were built later; item 4 is open.
+Items 1, 2 and 4 were built later.
 
 ## Implemented
 
@@ -570,10 +573,32 @@ jdtls).
   leaves it out. Tests: `JavaServerEnvironmentTest`, `LspJdtlsCacheClearTest`, `LocalJdtlsSharedIndexFxTest` and
   `RemoteJdtlsFxTest` (a stand-in launcher, no jdtls).
 
+- **tsserver out of memory** (cheap win 4, 2026-12-09). The abort is recognized from typescript-language-server's
+  "[tsserver] Exited." log line (SIGABRT, or exit code 134; 0xC0000409 on Windows) or from V8's own stderr lines
+  ("JavaScript heap out of memory", "Reached heap limit", "Ineffective mark-compacts near heap limit":
+  `TypeScriptServer.tsserverOutOfMemory`, `TypeScriptQuirks`). The session is ended without the crash path, so it is
+  not auto-restarted. Its tabs go quiet, the error and Doctor say "TypeScript ran out of memory on VS Code (4 GB heap)"
+  and a prompt offers to raise the heap to twice what it had, at most half the machine's RAM
+  (`TypeScriptServer.raisedMemory`), once per project and window (`TypeScriptMemoryOffer`). Accepted, the setting is
+  saved and applied in every window, which restarts the TypeScript servers with it. The setting is
+  **Settings → LSP → TypeScript → Maximum memory (MB)** (`typescriptMaxMemory`, 0 = Node's default, 1,024–65,536
+  otherwise), sent as typescript-language-server's `maxTsServerMemory`, which it passes as `--max-old-space-size`.
+  One setting for every project rather than one per project: ADE worktrees of the same repository would each need
+  their own, and a project that needs 8 GB in one worktree needs it in all.
+  The heap weighs in the slots (`LspSlots.heavyWhenRaised`, `LspSlots.weightOf`): a tsserver on Node's default heap
+  never waits, and one with a raised heap takes `ceil(heap × liveCap / budget)` slots, where the budget is the quarter
+  of RAM the caps are built from. At 32 GB (5 slots in 8 GB) an 8 GB heap takes all five, so it waits for the other
+  heavy servers; at 64 GB (6 slots in 16 GB) it takes three. A weighted server waits in the same FIFO line and never
+  takes an index permit. The waiting line names TypeScript. Tests: `TypeScriptOutOfMemoryFxTest` (a fake
+  typescript-language-server that logs the abort or prints V8's line and exits 134; no restart, and the setting
+  reaches `initialize`), `TypeScriptServerTest`, `LspSlotsTest`, `LspSlotsFxTest`, `LspCoordinatorCommandsFxTest`.
+  typescript-language-server 5.3 itself stays alive after a SIGABRT (its exit code is null); the restart loop was
+  Editora's own quirk reading the log line as a crash.
+
 ### Not built here
 
-- **tsserver out of memory** (cheap win 4): an abort at Node's heap limit is restarted twice and reported without a
-  reason.
+- **TypeScript weight by project size:** a raised heap counts in full even on a small project that never fills it.
+  Counting only the projects that need it (as pyright counts Python files) is a possible follow-up.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
   clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).

@@ -390,6 +390,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A TypeScript server out of memory says so instead of crash-looping.** On a project too big for Node's 4 GB
+  default heap (VS Code's own repository, for one) tsserver aborted within a minute, and Editora restarted it twice,
+  each time filling 4.6 GB, before saying it "keeps crashing" with no reason. It now stays stopped, the status says
+  "TypeScript ran out of memory on <project> (4 GB heap)", and one click raises its memory to twice that and restarts
+  it. **Settings → LSP → TypeScript → Maximum memory (MB)** sets the heap by hand (0 keeps Node's default). A server
+  given a larger heap counts against the heavy-server cap by its size, so it waits for room rather than pushing the
+  machine into swap ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
+
 - **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
   resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
   adapter, for one) is now asked to load it, and replays the chat's prompts and replies.

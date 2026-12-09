@@ -30,6 +30,11 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
+    public void settingsApplied() {
+        mc.onSettingsApplied(mc.config.getSettings());
+    }
+
+    @Override
     public String homeCollapsed(String absolutePath) {
         return PathDisplay.collapseHome(absolutePath);
     }

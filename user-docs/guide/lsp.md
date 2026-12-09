@@ -434,8 +434,12 @@ and 8 cores). A server over the limit waits, and the status bar says so
 A server whose files are all closed is stopped at once to make room, instead
 of after its grace period. A Java project opened before starts again from its
 saved index in a few seconds and does not wait for another project's indexing.
-Other servers (TypeScript, XML, …), and pyright on a smaller project, never
-wait. pyright never waits for another project's indexing, only for a slot.
+A TypeScript server given more memory than Node's default (see
+[JavaScript & TypeScript](/docs/javascript-typescript#language-server)) counts
+too, weighted by its memory. Other servers (TypeScript on
+its default memory, XML, …), and pyright on a smaller project, never wait.
+pyright and TypeScript never wait for another project's indexing, only for a
+slot.
 
 **Two windows on one project share its language servers.** The second window
 joins the servers the first one runs, so a Java project isn't imported twice and

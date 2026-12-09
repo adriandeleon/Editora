@@ -467,8 +467,10 @@ pyright on a project of `LspSlots.LARGE_PYTHON_FILES` (2,000) Python files or mo
 default excludes). As many of them may run at once as fit a quarter of RAM in the worst case (`LspSlots.liveCap`: the
 cold-index cap of them at `INDEXING_MIB`, the rest at `RUNNING_MIB`, one Gradle daemon; at most 6, so 1 / 2 / 5 / 6 at
 8 / 16 / 32 / 64 GB, RAM rounded up to a multiple of 4 GiB), and 1–3 may do their first index at once by RAM and
-cores. Every other server (TypeScript included), a pyright on a smaller project, and one whose tools run elsewhere,
-never waits.
+cores. A tsserver whose heap was raised above Node's default (`typescriptMaxMemory`, `LspSlots.heavyWhenRaised`)
+takes `LspSlots.weightOf(heap)` slots, its share of the quarter of RAM (`ceil(heap × liveCap / budget)`, 1 to
+`liveCap`); it waits in the same FIFO line and never takes an index permit. Every other server (TypeScript on Node's
+default heap included), a pyright on a smaller project, and one whose tools run elsewhere, never waits.
 
 - `LspManager.admitStart` gates the start task on `startExec`, after the session is made and cached: documents queue
   on a waiting session as on one still starting. Over a cap the task parks; its status bar says
@@ -1175,6 +1177,23 @@ registry), the session pushes `javascript`/`typescript` inlay-hint and code-lens
 share one session rooted at `<config>/lsp/loose-files`, with no separate syntax server; the server gives each
 file an inferred project of its own because none lies under that root. The server's PATH starts with the bin
 folder of the Node.js `NodeRuntimes` resolves.
+
+**tsserver's heap and its out-of-memory abort.** `typescriptMaxMemory` (0 = Node's default, else 1,024–65,536 MB) goes
+out as `initializationOptions.maxTsServerMemory`, which typescript-language-server passes to tsserver as
+`--max-old-space-size`; a change restarts the TypeScript servers (`LspManager.setTypeScriptStart`). A project bigger
+than the heap (VS Code's repository at 4 GB) makes the semantic tsserver abort within a minute. typescript-language-
+server 5.3 logs "[tsserver] Exited. Code: null. Signal: SIGABRT" and stays alive with no semantic server, so
+`TypeScriptQuirks` ends the session on that line. `TypeScriptServer.tsserverOutOfMemory` tells an out-of-memory abort
+(SIGABRT, exit code 134, 0xC0000409 on Windows, or V8's "heap out of memory" / "Reached heap limit" lines, which
+`ServerQuirks.onStderr` sees on the server's own stderr) from any other death, and marks the session
+(`LanguageServerSession.markOutOfMemory`) before it ends. `LspManager.dropSession` then disposes it without the crash
+path and calls `setOnOutOfMemory`'s handler instead of `onSessionCrashed`, so it is never auto-restarted.
+`LspCoordinator.onOutOfMemory` start-blocks the root, quiets its tabs, says "TypeScript ran out of memory on <folder>
+(4 GB heap)" in the error line, Doctor and Settings (`failingServers`), and `TypeScriptMemoryOffer` offers twice the
+heap, at most half the RAM (`TypeScriptServer.raisedMemory`), once per root and window. Accepted, the setting is saved
+and applied in every window (`Ops.settingsApplied`); the changed `troubleSignature` lifts the block. Tests:
+`TypeScriptOutOfMemoryFxTest` (`OutOfMemoryLanguageServerMain` stands in for the server), `TypeScriptServerTest`,
+`LspCoordinatorCommandsFxTest`.
 
 **The XML server (lemminx) is one process per window.** `XmlServer.sharedRoot` roots every XML file outside the
 open project at the same `<config>/lsp/loose-files`, markers or not, since lemminx keeps no project model (a folder
