@@ -319,6 +319,53 @@ class LspSlotsFxTest {
         assertEquals(1, slots.indexing());
     }
 
+    private LspManager typeScriptManager(LspSlots slots, int maxMemory) {
+        LspManager m = manager(slots);
+        m.configure(true, Map.of("java", "jdtls", "typescript", "typescript-language-server --stdio"));
+        m.setTypeScriptStart(false, "", maxMemory);
+        return m;
+    }
+
+    private Path typeScriptProject(String name) throws Exception {
+        Path root = Files.createDirectories(dir.resolve(name));
+        Files.writeString(root.resolve("package.json"), "{}");
+        return Files.writeString(root.resolve("main.ts"), "export const x = 1;\n");
+    }
+
+    @Test
+    void aTsserverOnNodesDefaultHeapNeverWaits() throws Exception {
+        LspSlots slots = slots(1, 1);
+        LspManager m = typeScriptManager(slots, 0);
+        Path a = project("a");
+        m.openDocument(a, a.getParent(), "java", "class A {}");
+        for (String name : List.of("p", "q")) {
+            Path ts = typeScriptProject(name);
+            m.openDocument(ts, ts.getParent(), "typescript", "export const x = 1;\n");
+        }
+        assertEquals(3, started.size(), "tsserver on Node's 4 GB stays outside the heavy cap");
+        assertEquals(1, slots.live());
+    }
+
+    @Test
+    void aTsserverWithARaisedHeapTakesItsHeapsShareOfTheSlotsAndSaysTypeScript() throws Exception {
+        LspSlots slots = new LspSlots(3, 1, 3 * 2048, () -> now, (task, delay) -> scheduled.add(task));
+        LspManager m = typeScriptManager(slots, 8192); // 8 GiB of a 6 GiB budget: all three slots
+        Path a = project("a");
+        m.openDocument(a, a.getParent(), "java", "class A {}");
+
+        Path ts = typeScriptProject("web");
+        m.openDocument(ts, ts.getParent(), "typescript", "export const x = 1;\n");
+        assertEquals(1, started.size(), "the raised tsserver needs every slot, and a jdtls holds one");
+        String waiting = Messages.tr("lsp.status.waitingForSlot", "TypeScript", 1, 3);
+        awaitFx(() -> statuses.contains(LspManager.SLOT_WAIT_STATUS + ":" + waiting), "the waiting line: " + statuses);
+
+        m.closeDocument(a); // idle: stopped at once for the waiter
+
+        awaitFx(() -> started.size() == 2, "the tsserver starts once the jdtls has gone");
+        assertTrue(startedFor(started.subList(1, 2), ts));
+        assertEquals(3, slots.live(), "it holds all three slots");
+    }
+
     @Test
     void lightServersNeverWait() throws Exception {
         LspSlots slots = slots(1, 1);

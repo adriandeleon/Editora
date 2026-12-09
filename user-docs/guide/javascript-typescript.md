@@ -100,6 +100,18 @@ A `tsserver` that dies restarts the server, within the
 unexpectedly. JavaScript and TypeScript files keep their server up to
 **50,000 lines**, even when the **Turn the language server off above** limit is set lower.
 
+**A project too big for the server's memory.** `tsserver` runs in Node.js, which
+gives it a 4 GB heap by default; a very large program (VS Code's own
+repository, 12,000 files in one `tsconfig.json`) needs more. When it runs out,
+the server is not restarted into the same wall: the status bar says "TypeScript
+ran out of memory on *project* (4 GB heap)", the project's tabs lose their
+diagnostics, and Editora offers to double the memory and restart the server, up
+to half your computer's memory. **Settings → LSP → TypeScript → Maximum memory
+(MB)** sets it yourself, for every project (0 keeps Node's default). A server
+with more than the default memory counts as one of the
+[big servers that take turns](/docs/lsp#workspace-roots-and-lifetime), in
+proportion to its size: at 8 GB it may wait for a Java server to stop first.
+
 **Workspace roots.** Without a project open, a file's server root is the
 nearest folder with a `tsconfig.json` or `jsconfig.json`, then one with a
 `package.json`, then the Git repository. A monorepo still gets **one server**:

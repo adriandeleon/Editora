@@ -368,7 +368,7 @@ public final class AdeController {
         Region pane = sides.view();
         pane.getStyleClass().add("ade-side-pane");
         // A hidden column is out of the split: an unmanaged item would still have its slot and its divider.
-        SplitPane split = new SplitPane(transcript);
+        Columns split = new Columns(transcript);
         if (read.sidebarVisible) {
             split.getItems().addFirst(sessions);
         }
@@ -380,11 +380,11 @@ public final class AdeController {
         SplitPane.setResizableWithParent(pane, false);
         sessions.setMinWidth(UiZoom.px(AdeWindowState.MIN_SIDEBAR_WIDTH));
         pane.setMinWidth(UiZoom.px(AdeWindowState.MIN_PANE_WIDTH));
-        split.widthProperty().addListener((o, was, now) -> {
+        split.resized = () -> {
             if (!dividerMoved) {
                 applyDividers();
             }
-        });
+        };
         split.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
             if (onDivider(e.getTarget())) {
                 dividerMoved = true;
@@ -502,6 +502,34 @@ public final class AdeController {
             return new double[] {left};
         }
         return s.paneVisible ? new double[] {right} : new double[0];
+    }
+
+    /**
+     * The window's columns: a split that calls {@link #resized} once its own resize pass is done. When a split's
+     * width changes, {@code SplitPaneSkin} keeps the columns that are not resizable with it (the sidebar and the side
+     * pane) at the widths they had and gives the change to the transcript, over any divider positions set before the
+     * pass. So the saved widths, set from a width listener, were lost: a split laid out narrower first (Windows at
+     * 200 %) kept its narrow side columns once wide. {@link #resized} may set the dividers; the split is then laid
+     * out again, in the same pass, with them.
+     */
+    private static final class Columns extends SplitPane {
+        Runnable resized = () -> {};
+        private double laidOutWidth = -1;
+
+        Columns(Node... items) {
+            super(items);
+        }
+
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            double width = getWidth();
+            if (width > 0 && width != laidOutWidth) {
+                laidOutWidth = width;
+                resized.run();
+                super.layoutChildren();
+            }
+        }
     }
 
     /** Whether {@code target} is a split pane's divider, or inside one. */

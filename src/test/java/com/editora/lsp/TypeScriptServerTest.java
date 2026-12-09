@@ -139,6 +139,60 @@ class TypeScriptServerTest {
         assertFalse(TypeScriptServer.tsserverDied(null));
     }
 
+    /**
+     * An abort is how V8 ends a full heap: SIGABRT on Linux and macOS (all typescript-language-server says of its
+     * semantic tsserver, whose stderr it drops), 134 from a shell, 0xC0000409 on Windows; V8's own words when they
+     * reach the log or the server's stderr. Another death is a crash, restarted as before.
+     */
+    @Test
+    void anOutOfMemoryAbortIsToldFromAnyOtherDeath() {
+        assertTrue(TypeScriptServer.tsserverOutOfMemory(
+                "[lspserver] [tsclient] [tsserver] Exited. Code: null. Signal: SIGABRT"));
+        assertTrue(TypeScriptServer.tsserverOutOfMemory("[tsserver] Exited. Code: 134. Signal: null"));
+        assertTrue(TypeScriptServer.tsserverOutOfMemory("[tsserver] Exited. Code: 3221226505. Signal: null"));
+        assertTrue(TypeScriptServer.tsserverOutOfMemory(
+                "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"));
+        assertTrue(TypeScriptServer.tsserverOutOfMemory(
+                "[tsserver] FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed"));
+        assertFalse(TypeScriptServer.tsserverOutOfMemory("[tsserver] Exited. Code: null. Signal: SIGKILL"));
+        assertFalse(TypeScriptServer.tsserverOutOfMemory("[tsserver] Exited. Code: 1. Signal: null"));
+        assertFalse(TypeScriptServer.tsserverOutOfMemory("[tsserver] Exited. Code: 0. Signal: null"));
+        assertFalse(TypeScriptServer.tsserverOutOfMemory("Using Typescript version (bundled) 6.0.3"));
+        assertFalse(TypeScriptServer.tsserverOutOfMemory(null));
+    }
+
+    @Test
+    void theHeapSettingIsSentAsMaxTsServerMemoryAndLeftOutAtNodesDefault() {
+        assertEquals(
+                8192,
+                TypeScriptServer.initializationOptions(INSTALLED, false, false, 8192)
+                        .get("maxTsServerMemory"));
+        assertEquals(
+                1024,
+                TypeScriptServer.initializationOptions(null, false, false, 100).get("maxTsServerMemory"));
+        assertFalse(TypeScriptServer.initializationOptions(INSTALLED, false, false, 0)
+                .containsKey("maxTsServerMemory"));
+        assertFalse(
+                TypeScriptServer.initializationOptions(INSTALLED, false, false).containsKey("maxTsServerMemory"));
+        assertEquals(TypeScriptServer.NODE_DEFAULT_HEAP_MIB, TypeScriptServer.heapMib(0));
+        assertEquals(6144, TypeScriptServer.heapMib(6144));
+        assertEquals(TypeScriptServer.MAX_MEMORY_MIB, TypeScriptServer.maxMemory(1 << 20));
+        assertEquals(0, TypeScriptServer.maxMemory(-5));
+    }
+
+    /** After running out, twice the heap it had, at most half the machine; nothing when that is no more. */
+    @Test
+    void aRaiseDoublesTheHeapWithinHalfTheMachine() {
+        long gib = LspSlots.GIB;
+        assertEquals(8192, TypeScriptServer.raisedMemory(0, 32 * gib), "Node's 4 GB becomes 8");
+        assertEquals(16384, TypeScriptServer.raisedMemory(8192, 32 * gib));
+        assertEquals(16384, TypeScriptServer.raisedMemory(12288, 32 * gib), "half of 32 GB");
+        assertEquals(0, TypeScriptServer.raisedMemory(16384, 32 * gib), "no more than half the machine");
+        assertEquals(8192, TypeScriptServer.raisedMemory(0, (long) (15.4 * gib)), "a 16 GB laptop");
+        assertEquals(0, TypeScriptServer.raisedMemory(0, 8 * gib), "8 GB: 4 GB is already half");
+        assertEquals(4096, TypeScriptServer.raisedMemory(2048, 8 * gib));
+    }
+
     @Test
     void editorasOwnTypescriptComesBeforeTheOneBesideTheServer(@TempDir Path dir) throws Exception {
         Path global = dir.resolve("lib/node_modules");

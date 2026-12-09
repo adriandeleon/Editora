@@ -1100,6 +1100,7 @@ final class LanguageServerSession implements LanguageClient {
                         String line;
                         while ((line = r.readLine()) != null) {
                             serverLog.add("stderr", line); // all of it, for Show Server Log (U2)
+                            quirks.onStderr(this, line); // a Node.js server out of memory (TypeScriptQuirks)
                             if (firstStderrLine == null && !line.isBlank()) {
                                 String first = line.strip();
                                 firstStderrLine = first.length() > 240 ? first.substring(0, 240) + "…" : first;
@@ -4602,6 +4603,19 @@ final class LanguageServerSession implements LanguageClient {
     /** Tells every window's status line {@code type} with {@code message} (null: none). */
     void status(String type, @Nullable String message) {
         onStatus.accept(type, message);
+    }
+
+    /** Whether the server ran out of memory: its end is then no crash to restart ({@link TypeScriptQuirks}). */
+    private volatile boolean outOfMemory;
+
+    /** Records that the server ran out of memory; said before its process ends, so its drop sees it. */
+    void markOutOfMemory() {
+        outOfMemory = true;
+    }
+
+    /** Whether the server said it ran out of memory ({@link #markOutOfMemory}). */
+    boolean outOfMemory() {
+        return outOfMemory;
     }
 
     /** Ends the server's process (a crash the session then reports), if it has one. */
