@@ -38,7 +38,7 @@ public final class GuideTranslations {
     static final Path GUIDE = Path.of("user-docs", "guide");
     static final Path I18N = Path.of("user-docs", "i18n");
     static final Path INDEX = Path.of("src/main/resources/com/editora/web/guide-translations.txt");
-    static final Pattern SOURCE = Pattern.compile("(?m)^source:\\s*\"?([0-9a-f]{12})\"?\\s*$");
+    static final Pattern SOURCE = Pattern.compile("(?m)^source:[ \\t]*\"?([0-9a-f]{12})\"?[ \\t]*$");
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
