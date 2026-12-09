@@ -456,8 +456,8 @@ abstract sealed class AdeTranscriptEntry {
 
     /**
      * The end of a turn that changed files, as one line of the transcript's history: "2 files changed", the lines
-     * added and removed, and a link per file. The turn's recap and its buttons are the end-of-transcript box's
-     * ({@link AdeTurnBox}); this line stays when the next turn starts.
+     * added and removed, and a link per file. The turn's recap and its buttons are the wrap-up card's ({@link
+     * WrapUp}); this line stays when the next turn starts.
      */
     static final class Summary extends AdeTranscriptEntry {
         final long id;
@@ -522,6 +522,34 @@ abstract sealed class AdeTranscriptEntry {
                     line.getChildren().add(AgentTurnSummary.fileRow(c, open));
                 }
             }
+        }
+    }
+
+    /**
+     * The wrap-up card of the turn that ended last ({@link AdeTurnCards#wrapUp()}): always the transcript's last entry
+     * while it shows, and taken away as the next turn starts. Its node is the card itself, kept up to date by {@link
+     * AdeTurnCards}, so it is never let go.
+     */
+    static final class WrapUp extends AdeTranscriptEntry {
+        private final AdeTurnCards cards;
+
+        WrapUp(AdeTurnCards cards) {
+            this.cards = cards;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        boolean live() {
+            return true;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return cards.wrapUp();
         }
     }
 }

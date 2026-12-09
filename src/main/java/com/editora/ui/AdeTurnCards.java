@@ -33,28 +33,30 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The end-of-transcript box (docs/ade-transcript.md, "The end-of-transcript box"): one box under the ADE transcript,
- * above the composer, in one of four {@link State states}.
+ * The two cards of a turn in the ADE transcript (docs/ade-transcript.md, "The task list and the wrap-up card"), and
+ * the state behind both:
  *
  * <ul>
- *   <li>{@link State#WORKING}: the turn's live plan, "Tasks · 2 of 4", a progress bar and one row per task (☐ ◐ ☑,
- *       each with its status colour too). Open while tasks are left; its head folds it.
- *   <li>{@link State#PLAN}: the agent's plan waits for the user ({@link AdePlanApproval}): Implement, Approve only,
- *       Reject (with an optional comment for the agent) and Open plan.
- *   <li>{@link State#DONE}: the recap of the turn that ended, folded to one line: how it ended, its tasks, the files
- *       it changed, and at most one question and two buttons ({@link Asker}, the hook M5 fills).
- *   <li>{@link State#HIDDEN}: nothing to say (no turn yet, or a turn working with no plan).
+ *   <li>The <b>task list</b> ({@link #taskCard()}), pinned above the transcript's scrolling list: the turn's live plan,
+ *       "Tasks · 2 of 4", a progress bar and one row per task (☐ ◐ ☑, each with its status colour too), open while
+ *       tasks are left and folded to its line when the turn ends. While the agent's plan waits for the user ({@link
+ *       AdePlanApproval}) it offers Implement, Approve only, Reject (with an optional comment for the agent) and Open
+ *       plan. It shows only while the turn has a plan.
+ *   <li>The <b>wrap-up card</b> ({@link #wrapUp()}), the last entry of the transcript once a turn ends: how it ended,
+ *       its tasks, the files it changed (they fold under it), and at most one question and two buttons ({@link
+ *       Asker}). The transcript adds it as the turn ends and takes it away as the next one starts; the turn's line of
+ *       history stays.
  * </ul>
  *
- * <p>It does no work for the transcript's reply and thought chunks, and while it is folded or hidden a new plan only
- * updates its head line: the task rows are built when they show ({@link #rowBuilds()}). FX thread.
+ * <p>Neither does work for the transcript's reply and thought chunks, and while the task list is folded or hidden a
+ * new plan only updates its head line: the task rows are built when they show ({@link #rowBuilds()}). FX thread.
  */
-final class AdeTurnBox extends VBox {
+final class AdeTurnCards {
 
     private static final PseudoClass DONE_ALL = PseudoClass.getPseudoClass("complete");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
 
-    /** What the box shows. */
+    /** What the turn's cards show: no card, the task list working, a plan waiting, or the turn's wrap-up. */
     enum State {
         HIDDEN,
         WORKING,
@@ -177,18 +179,16 @@ final class AdeTurnBox extends VBox {
     private final LongSupplier clock;
     private final Consumer<AcpJson.Location> onOpen;
     private Asker asker = WRAP_UP;
+    private Runnable onWrapUp = () -> {};
 
+    // The task list, pinned above the transcript.
+    private final VBox taskCard = new VBox();
     private final PressableBox toggle = new PressableBox(() -> {});
     private final Label chevron = new Label();
     private final Label glyph = new Label();
     private final Label title = new Label();
-    private final HBox countBadges = new HBox();
     private final ProgressBar progress = new ProgressBar(0);
-    private final Label question = new Label();
-    private final HBox askButtons = new HBox();
     private final VBox rows = new VBox();
-    private final FlowPane files = new FlowPane();
-    private final VBox body = new VBox();
     private final Button implement = new Button(tr("ade.plan.implement"));
     private final Button approveOnly = new Button(tr("ade.plan.approveOnly"));
     private final Button reject = new Button(tr("ade.plan.reject"));
@@ -200,9 +200,20 @@ final class AdeTurnBox extends VBox {
     private final Button rejectCancel = new Button(tr("dialog.cancel"));
     private final HBox rejectRow;
 
+    // The wrap-up card, the transcript's last entry once the turn ended.
+    private final VBox wrapUp = new VBox();
+    private final PressableBox wrapToggle = new PressableBox(() -> {});
+    private final Label wrapChevron = new Label();
+    private final Label wrapGlyph = new Label();
+    private final Label wrapTitle = new Label();
+    private final HBox countBadges = new HBox();
+    private final FlowPane files = new FlowPane();
+    private final Label question = new Label();
+    private final HBox askButtons = new HBox();
+
     private List<AcpJson.PlanEntry> plan = List.of();
     private boolean busy;
-    /** A turn began in what this box saw (a prompt), so a recap has something to say. */
+    /** A turn began in what this saw (a prompt), so a recap has something to say. */
     private boolean turnSeen;
 
     private boolean failed;
@@ -220,64 +231,44 @@ final class AdeTurnBox extends VBox {
     private int fileCount;
     private TranscriptEvent.@Nullable TurnActions summaryActions;
     private List<TranscriptEvent.FileChange> changed = List.of();
-    /** The user opened (true) or folded (false) it; null: it follows its state. Held until the state changes. */
+    /** The user opened (true) or folded (false) the task list; null: it follows its state. Held until that changes. */
     private @Nullable Boolean userOpen;
+    /** The user opened the wrap-up card's files; folded again by the next turn. */
+    private boolean filesOpen;
 
-    /** The state last shown: a new state folds or opens as that state does, whatever the user chose before. */
+    /** The state last shown: a new state folds or opens the task list as that state does, whatever was chosen. */
     private State shownState = State.HIDDEN;
-    /** The rows no longer show {@link #plan} or {@link #changed}: rebuilt when they next show. */
+    /** The task rows no longer show {@link #plan}: rebuilt when they next show. */
     private boolean rowsStale = true;
+    /** The file rows no longer show {@link #changed}: rebuilt when they next show. */
+    private boolean filesStale = true;
+    /** Whether the wrap-up card was shown at the last refresh: the transcript is told when that changes. */
+    private boolean wrapUpShown;
 
     private @Nullable Recap askedFor;
     private int rowBuilds;
     private int asks;
 
-    AdeTurnBox(TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
+    AdeTurnCards(
+            TranscriptModel model, Supplier<PlanHost> host, LongSupplier clock, Consumer<AcpJson.Location> onOpen) {
         this.model = model;
         this.host = host;
         this.clock = clock;
         this.onOpen = onOpen;
-        getStyleClass().add("ade-box");
-        UiZoom.spacing(this, 4);
-        setAccessibleRole(AccessibleRole.PARENT);
-        setAccessibleText(tr("ade.box.name"));
 
-        chevron.getStyleClass().add("agent-tool-chevron");
-        chevron.setMinWidth(Region.USE_PREF_SIZE);
-        glyph.getStyleClass().add("ade-box-glyph");
-        glyph.setMinWidth(Region.USE_PREF_SIZE);
-        title.getStyleClass().add("ade-box-title");
-        title.setMinWidth(0);
-        UiZoom.spacing(countBadges, 4);
-        countBadges.setAlignment(Pos.CENTER_LEFT);
-        countBadges.setMinWidth(Region.USE_PREF_SIZE);
+        taskCard.getStyleClass().addAll("ade-box", "ade-task-card");
+        UiZoom.spacing(taskCard, 4);
+        taskCard.setAccessibleRole(AccessibleRole.PARENT);
+        taskCard.setAccessibleText(tr("ade.tasks.name"));
+        head(toggle, chevron, glyph, title);
         progress.getStyleClass().add("ade-plan-progress");
         UiZoom.prefWidth(progress, 120);
         progress.setMinWidth(Region.USE_PREF_SIZE);
-        toggle.getChildren().addAll(chevron, glyph, title, countBadges, progress);
-        toggle.getStyleClass().add("ade-box-head");
-        toggle.setAlignment(Pos.CENTER_LEFT);
-        toggle.setMinWidth(0);
-        toggle.setMaxWidth(Double.MAX_VALUE);
-        UiZoom.spacing(toggle, 6);
-        HBox.setHgrow(toggle, Priority.ALWAYS);
+        toggle.getChildren().add(progress);
         toggle.setAction(this::toggleOpen);
-
-        question.getStyleClass().add("ade-box-question");
-        question.setMinWidth(Region.USE_PREF_SIZE);
-        askButtons.setAlignment(Pos.CENTER_RIGHT);
-        askButtons.setMinWidth(Region.USE_PREF_SIZE);
-        UiZoom.spacing(askButtons, 6);
-        HBox head = UiZoom.spacing(new HBox(toggle, askButtons), 6);
-        head.setAlignment(Pos.CENTER_LEFT);
 
         rows.getStyleClass().add("ade-box-rows");
         UiZoom.spacing(rows, 2);
-        files.getStyleClass().add("ade-box-files");
-        files.setHgap(UiZoom.px(10));
-        files.setVgap(UiZoom.px(2));
-        body.getChildren().addAll(rows, files);
-        UiZoom.spacing(body, 4);
 
         implement.getStyleClass().addAll("small", "accent");
         implement.setOnAction(e -> implement());
@@ -315,9 +306,61 @@ final class AdeTurnBox extends VBox {
         rejectCancel.setMinWidth(Region.USE_PREF_SIZE);
         rejectRow = UiZoom.spacing(new HBox(comment, rejectSend, rejectCancel), 6);
         rejectRow.setAlignment(Pos.CENTER_LEFT);
+        taskCard.getChildren().addAll(toggle, rows, planActions, rejectRow);
 
-        getChildren().addAll(head, body, planActions, rejectRow);
+        wrapUp.getStyleClass().addAll("ade-box", "ade-wrapup-card");
+        UiZoom.spacing(wrapUp, 4);
+        wrapUp.setAccessibleRole(AccessibleRole.PARENT);
+        wrapUp.setAccessibleText(tr("ade.wrapUp.name"));
+        head(wrapToggle, wrapChevron, wrapGlyph, wrapTitle);
+        UiZoom.spacing(countBadges, 4);
+        countBadges.setAlignment(Pos.CENTER_LEFT);
+        countBadges.setMinWidth(Region.USE_PREF_SIZE);
+        wrapToggle.getChildren().add(countBadges);
+        wrapToggle.setAction(this::toggleFiles);
+        files.getStyleClass().add("ade-box-files");
+        files.setHgap(UiZoom.px(10));
+        files.setVgap(UiZoom.px(2));
+        question.getStyleClass().add("ade-box-question");
+        question.setWrapText(true);
+        question.setMinWidth(0);
+        askButtons.getStyleClass().add("ade-box-ask");
+        askButtons.setAlignment(Pos.CENTER_LEFT);
+        UiZoom.spacing(askButtons, 6);
+        wrapUp.getChildren().addAll(wrapToggle, files, askButtons);
+
         refresh();
+    }
+
+    /** Lays out a card's head: the chevron, the state's glyph and the title, as one button that folds the card. */
+    private static void head(PressableBox head, Label chevron, Label glyph, Label title) {
+        chevron.getStyleClass().add("agent-tool-chevron");
+        chevron.setMinWidth(Region.USE_PREF_SIZE);
+        glyph.getStyleClass().add("ade-box-glyph");
+        glyph.setMinWidth(Region.USE_PREF_SIZE);
+        title.getStyleClass().add("ade-box-title");
+        title.setMinWidth(0);
+        head.getChildren().addAll(chevron, glyph, title);
+        head.getStyleClass().add("ade-box-head");
+        head.setAlignment(Pos.CENTER_LEFT);
+        head.setMinWidth(0);
+        head.setMaxWidth(Double.MAX_VALUE);
+        UiZoom.spacing(head, 6);
+    }
+
+    /** The task list, pinned above the transcript; not managed while it has nothing to show. */
+    VBox taskCard() {
+        return taskCard;
+    }
+
+    /** The wrap-up card, which the transcript shows as its last entry while {@link #wrapUpShown()}. */
+    VBox wrapUp() {
+        return wrapUp;
+    }
+
+    /** Runs {@code r} each time the wrap-up card comes or goes ({@link #wrapUpShown()} changed). */
+    void setOnWrapUp(Runnable r) {
+        this.onWrapUp = r;
     }
 
     /** Replaces the hook that gives a recap its question and buttons (M5). */
@@ -329,7 +372,7 @@ final class AdeTurnBox extends VBox {
 
     // --- what the transcript tells it ------------------------------------------------------------------------
 
-    /** A prompt started a turn: the last turn's plan, recap and answer go. */
+    /** A prompt started a turn: the last turn's plan, wrap-up and answer go. */
     void turnStarted() {
         plan = List.of();
         turnSeen = true;
@@ -343,7 +386,9 @@ final class AdeTurnBox extends VBox {
         summaryActions = null;
         changed = List.of();
         userOpen = null;
+        filesOpen = false;
         rowsStale = true;
+        filesStale = true;
         refresh();
     }
 
@@ -427,7 +472,7 @@ final class AdeTurnBox extends VBox {
         fileCount = count;
         summaryActions = actions;
         changed = List.of();
-        rowsStale = true;
+        filesStale = true;
         refresh();
     }
 
@@ -437,7 +482,7 @@ final class AdeTurnBox extends VBox {
             return;
         }
         changed = List.copyOf(files);
-        rowsStale = true;
+        filesStale = true;
         Recap counted = recap(0, 0);
         countBadges.getChildren().setAll(AgentDiffView.counts(counted.added(), counted.removed()));
         refresh();
@@ -457,7 +502,6 @@ final class AdeTurnBox extends VBox {
         rejecting = false;
         userOpen = null;
     }
-
     // --- the plan actions --------------------------------------------------------------------------------------
 
     /**
@@ -597,7 +641,7 @@ final class AdeTurnBox extends VBox {
 
     // --- showing it --------------------------------------------------------------------------------------------
 
-    /** What it shows now. */
+    /** What the cards show now. */
     State state() {
         if (waiting != null) {
             return State.PLAN;
@@ -608,9 +652,19 @@ final class AdeTurnBox extends VBox {
         return turnSeen || !plan.isEmpty() ? State.DONE : State.HIDDEN;
     }
 
-    /** Whether its rows (the tasks, the files) show. */
+    /** Whether the task list shows: the turn has a plan, or one waits for the user. */
+    boolean taskCardShown() {
+        return waiting != null || !plan.isEmpty();
+    }
+
+    /** Whether the wrap-up card shows: a turn ended and no plan waits. */
+    boolean wrapUpShown() {
+        return state() == State.DONE;
+    }
+
+    /** Whether the task list's rows show. */
     boolean open() {
-        if (!canOpen()) {
+        if (plan.isEmpty()) {
             return false;
         }
         if (userOpen != null) {
@@ -619,17 +673,25 @@ final class AdeTurnBox extends VBox {
         return switch (state()) {
             case WORKING -> done() < plan.size();
             case PLAN -> true;
-            case DONE, HIDDEN -> false; // done: one line
+            case DONE, HIDDEN -> false; // done: its line
         };
     }
 
-    private boolean canOpen() {
-        return !plan.isEmpty() || (state() == State.DONE && !changed.isEmpty());
+    /** Whether the wrap-up card's files show. */
+    boolean filesOpen() {
+        return filesOpen && !changed.isEmpty();
     }
 
     private void toggleOpen() {
-        if (canOpen()) {
+        if (!plan.isEmpty()) {
             userOpen = !open();
+            refresh();
+        }
+    }
+
+    private void toggleFiles() {
+        if (!changed.isEmpty()) {
+            filesOpen = !filesOpen;
             refresh();
         }
     }
@@ -644,43 +706,45 @@ final class AdeTurnBox extends VBox {
             shownState = state;
             userOpen = null;
         }
-        boolean show = state != State.HIDDEN;
-        setVisible(show);
-        setManaged(show);
+        showTaskCard(state);
+        boolean wrap = state == State.DONE;
+        showWrapUp(wrap);
+        if (wrap != wrapUpShown) {
+            wrapUpShown = wrap;
+            onWrapUp.run();
+        }
+    }
+
+    private void showTaskCard(State state) {
+        boolean show = taskCardShown();
+        taskCard.setVisible(show);
+        taskCard.setManaged(show);
         if (!show) {
             return; // hidden: nothing else is worked out
         }
         int total = plan.size();
         int done = done();
         boolean open = open();
-        title.setText(titleText(state, done, total));
-        glyph.setText(
-                switch (state) {
-                    case WORKING -> "◐";
-                    case PLAN -> "◇";
-                    case DONE -> failed ? "✗" : "✓";
-                    case HIDDEN -> "";
-                });
-        pseudoClassStateChanged(DONE_ALL, state == State.DONE && !failed);
-        pseudoClassStateChanged(FAILED, state == State.DONE && failed);
-        boolean showProgress = state == State.WORKING && total > 0;
+        boolean planShown = state == State.PLAN;
+        title.setText(
+                planShown
+                        ? total == 0 ? tr("ade.box.planReady") : tr("ade.box.planReady.tasks", total)
+                        : tr("ade.plan.title", done, total));
+        glyph.setText(planShown ? "◇" : total > 0 && done == total ? "☑" : "◐");
+        taskCard.pseudoClassStateChanged(DONE_ALL, !planShown && state == State.DONE);
+        boolean showProgress = !planShown && total > 0;
         progress.setVisible(showProgress);
         progress.setManaged(showProgress);
         progress.setProgress(total == 0 ? 0 : (double) done / total);
-        boolean badges = state == State.DONE && !changed.isEmpty();
-        countBadges.setVisible(badges);
-        countBadges.setManaged(badges);
-        chevron.setText(canOpen() ? (open ? "▾" : "▸") : "");
+        chevron.setText(total > 0 ? (open ? "▾" : "▸") : "");
         toggle.setAccessibleText(title.getText());
-        toggle.setAccessibleHelp(canOpen() ? tr(open ? "ade.box.fold" : "ade.box.unfold") : null);
+        toggle.setAccessibleHelp(total > 0 ? tr(open ? "ade.box.fold" : "ade.box.unfold") : null);
 
-        body.setVisible(open);
-        body.setManaged(open);
+        rows.setVisible(open);
+        rows.setManaged(open);
         if (open && rowsStale) {
-            buildRows(state);
+            buildRows();
         }
-
-        boolean planShown = state == State.PLAN;
         planActions.setVisible(planShown && !rejecting);
         planActions.setManaged(planShown && !rejecting);
         rejectRow.setVisible(planShown && rejecting);
@@ -688,32 +752,50 @@ final class AdeTurnBox extends VBox {
         if (planShown) {
             showPlanActions();
         }
-        showAsk(state == State.DONE ? recap(done, total) : null);
     }
 
-    private String titleText(State state, int done, int total) {
-        return switch (state) {
-            case WORKING -> tr("ade.plan.title", done, total);
-            case PLAN -> total == 0 ? tr("ade.box.planReady") : tr("ade.box.planReady.tasks", total);
-            case DONE -> {
-                List<String> parts = new ArrayList<>();
-                parts.add(tr(failed ? "ade.box.failed" : "ade.box.done"));
-                if (total > 0) {
-                    parts.add(tr("ade.box.tasks", done, total));
-                }
-                if (summaryActions != null) {
-                    parts.add(tr("agent.summary.files", fileCount));
-                }
-                if (note != null) {
-                    parts.add(note);
-                }
-                yield String.join(" · ", parts);
-            }
-            case HIDDEN -> "";
-        };
+    private void showWrapUp(boolean show) {
+        if (!show) {
+            showAsk(null);
+            return; // not in the transcript: nothing else is worked out
+        }
+        int total = plan.size();
+        int done = done();
+        wrapTitle.setText(wrapUpText(done, total));
+        wrapGlyph.setText(failed ? "✗" : "✓");
+        wrapUp.pseudoClassStateChanged(DONE_ALL, !failed);
+        wrapUp.pseudoClassStateChanged(FAILED, failed);
+        boolean badges = !changed.isEmpty();
+        countBadges.setVisible(badges);
+        countBadges.setManaged(badges);
+        boolean open = filesOpen();
+        wrapChevron.setText(changed.isEmpty() ? "" : open ? "▾" : "▸");
+        wrapToggle.setAccessibleText(wrapTitle.getText());
+        wrapToggle.setAccessibleHelp(changed.isEmpty() ? null : tr(open ? "ade.box.fold" : "ade.box.unfoldFiles"));
+        files.setVisible(open);
+        files.setManaged(open);
+        if (open && filesStale) {
+            buildFiles();
+        }
+        showAsk(recap(done, total));
     }
 
-    private void buildRows(State state) {
+    private String wrapUpText(int done, int total) {
+        List<String> parts = new ArrayList<>();
+        parts.add(tr(failed ? "ade.box.failed" : "ade.box.done"));
+        if (total > 0) {
+            parts.add(tr("ade.box.tasks", done, total));
+        }
+        if (summaryActions != null) {
+            parts.add(tr("agent.summary.files", fileCount));
+        }
+        if (note != null) {
+            parts.add(note);
+        }
+        return String.join(" · ", parts);
+    }
+
+    private void buildRows() {
         rowsStale = false;
         rowBuilds++;
         rows.getChildren().clear();
@@ -729,11 +811,13 @@ final class AdeTurnBox extends VBox {
         if (more != null) {
             rows.getChildren().add(more);
         }
+    }
+
+    private void buildFiles() {
+        filesStale = false;
         files.getChildren().clear();
-        if (state == State.DONE || !changed.isEmpty()) {
-            for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changed)) {
-                files.getChildren().add(AgentTurnSummary.fileRow(c, onOpen));
-            }
+        for (AgentTurnSummary.FileChange c : AgentPanelView.fileChanges(changed)) {
+            files.getChildren().add(AgentTurnSummary.fileRow(c, onOpen));
         }
     }
 
@@ -825,18 +909,25 @@ final class AdeTurnBox extends VBox {
             nodes.add(b);
         }
         askButtons.getChildren().setAll(nodes);
+        // A question wraps on a narrow column; the buttons keep their width.
+        HBox.setHgrow(question, Priority.SOMETIMES);
         askButtons.setVisible(!nodes.isEmpty());
         askButtons.setManaged(!nodes.isEmpty());
     }
 
     // --- tests ------------------------------------------------------------------------------------------------
 
-    /** The head line's text (tests). */
+    /** The task list's head line (tests). */
     String titleText() {
         return title.getText();
     }
 
-    /** Times the task and file rows were built (tests: none while folded or hidden). */
+    /** The wrap-up card's head line (tests). */
+    String wrapUpText() {
+        return wrapTitle.getText();
+    }
+
+    /** Times the task rows were built (tests: none while folded or hidden). */
     int rowBuilds() {
         return rowBuilds;
     }
@@ -891,6 +982,10 @@ final class AdeTurnBox extends VBox {
 
     PressableBox toggle() {
         return toggle;
+    }
+
+    PressableBox wrapUpToggle() {
+        return wrapToggle;
     }
 
     Button implementButton() {

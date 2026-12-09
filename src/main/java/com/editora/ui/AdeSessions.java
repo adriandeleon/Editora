@@ -594,7 +594,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         transcript.setOnOpenLink(windows::openUrlFromAde);
         transcript.setPlanHost(new ChatPlanHost(chat));
         transcript.setOnRewind(turn -> rewind(chat, turn));
-        transcript.turnBox().setAsker(new AdeRecapAsker(new ChatRecapHost(chat)));
+        transcript.turnCards().setAsker(new AdeRecapAsker(new ChatRecapHost(chat)));
         transcript.attach();
         VBox.setVgrow(transcript, Priority.ALWAYS);
         view = transcript;
@@ -1252,8 +1252,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     // --- plan actions (docs/ade-transcript.md, "Plan actions") ----------------------------------------------------
 
-    /** What the box's plan actions do to {@code chat}'s agent: the one the ADE runs, or the IDE window's. */
-    private final class ChatPlanHost implements AdeTurnBox.PlanHost {
+    /** What the task list's plan actions do to {@code chat}'s agent: the one the ADE runs, or the IDE window's. */
+    private final class ChatPlanHost implements AdeTurnCards.PlanHost {
         private final Chat chat;
 
         ChatPlanHost(Chat chat) {
@@ -1355,9 +1355,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     @Override
-    public @Nullable Region endBox() {
+    public @Nullable Region taskCard() {
         AdeTranscript shown = view;
-        return shown == null ? null : shown.turnBox();
+        return shown == null ? null : shown.turnCards().taskCard();
     }
 
     private void focusChat() {

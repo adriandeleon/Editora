@@ -109,7 +109,7 @@ selected, a row is grayed with the reason (KBD-04).
 ## The Plan pane
 
 It shows the shown chat's current plan, from the model's `TranscriptEvent.Plan` state. This is the same data as the
-end-of-transcript box under the ADE transcript (`AdeTurnBox`, [ade-transcript.md](ade-transcript.md)) and the IDE
+task list pinned over the ADE transcript (`AdeTurnCards`, [ade-transcript.md](ade-transcript.md)) and the IDE
 panel's plan box.
 
 - **Head line.** "2 of 5 done" and a progress bar. It updates on every plan the agent sends.
@@ -127,7 +127,7 @@ panel's plan box.
 - **The plan waiting for approval.** While the agent asks for its plan to be approved in a permission request (Claude
   Code's `ExitPlanMode`, see Plan actions in [ade-transcript.md](ade-transcript.md)), the plan it sent shows over the
   tasks, whole, in a read-only text area: "The plan the agent asks you to approve". Such an agent sends its plan as
-  text, often with no task list, so this is what the box's **Open plan** shows. It goes when the request is answered
+  text, often with no task list, so this is what the task list's **Open plan** shows. It goes when the request is answered
   anywhere, when it ends unanswered, or when the next prompt starts a turn.
 - **Comments go to the agent.** Under the tasks, a field takes a comment on the plan; **Send to agent** (or
   Ctrl+Enter, Cmd+Enter on macOS) sends it to the shown chat's agent as a prompt: "A comment on your plan: …", or,

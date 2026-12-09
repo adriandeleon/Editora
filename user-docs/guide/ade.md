@@ -255,7 +255,7 @@ transcript following new text; going back to the end, or sending a prompt,
 starts it again.
 
 While a turn runs, the agent's current task list is pinned over the transcript
-(*Tasks · 2 of 4*). Each turn that changed files ends with a summary: **Keep
+(*Tasks · 2 of 4*), and it folds to one line when the turn ends. Each turn that changed files ends with a summary: **Keep
 All** marks every file as reviewed, **Review** opens the [Diff](#diff) pane on
 that turn, **Undo** puts the turn's files back (after asking, and naming later
 turns that changed the same files), and **Save All** saves the files an IDE
@@ -287,9 +287,9 @@ end.
 
 ### The recap's buttons
 
-When a turn ends, the box under the transcript shows its recap: whether it
+When a turn ends, a wrap-up card ends the transcript: whether the turn
 finished, its tasks, and the files it changed. When the turn changed files, it
-also has **Review** and **Undo**.
+also has **Review** and **Undo**. The next prompt takes the card away.
 
 An agent can offer a question and up to two buttons of its own instead. It
 does this by ending its reply with a comment the transcript does not show:
@@ -519,8 +519,6 @@ The ADE is for running and reviewing agents. For these, use an IDE window
 
 The ADE is alpha. These are coming:
 
-- one box at the end of the transcript with the turn's recap and next step, and
-  actions on the plan card;
 - review comments and **Mark as reviewed** in the Diff pane, and branch hunks
   kept between sessions;
 - choosing between the project folder and a new worktree in the composer

@@ -32,8 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent changed marked ✎ and a read-only viewer, the folder's last **Run / Test**, live, and the **Problems** of the
   files the agent changed. Each follows the chat shown, and opens what it shows in the IDE window on that folder
   ([docs/ade-side-panes.md](docs/ade-side-panes.md)).
-  One box under the transcript shows the agent's plan as it works and a one-line recap when the turn ends. When the
-  agent's plan waits for you, it offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
+  The agent's task list is pinned over the transcript as it works, and a wrap-up card ends the transcript with the
+  turn's recap. When the agent's plan waits for you, the task list offers **Implement**, **Approve only**, **Reject** (with a comment for the agent) and
   **Open plan**, and a comment written on the Plan pane goes to the agent ([docs/ade-transcript.md](docs/ade-transcript.md)).
   **Rewind to Here** on a prompt puts back the files that prompt and every later one changed, after listing them; a
   file edited since comes back from Local History. The prompt returns to the composer, and the agent's next prompt

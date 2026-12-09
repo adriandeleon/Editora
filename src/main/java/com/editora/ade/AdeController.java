@@ -121,10 +121,10 @@ public final class AdeController {
         Panes panes();
 
         /**
-         * The end-of-transcript box of the chat shown, a region of its own in the region cycle between the transcript
-         * and the side pane (ACC-06); null while none shows.
+         * The task list pinned over the chat shown, a region of its own in the region cycle between the transcript and
+         * the side pane (ACC-06); null while none shows.
          */
-        default @Nullable Region endBox() {
+        default @Nullable Region taskCard() {
             return null;
         }
 
@@ -976,7 +976,7 @@ public final class AdeController {
             applyDividers();
             Content filled = content;
             if (focused && filled != null) {
-                focusInto(filled.center());
+                focusInto(filled.center(), filled.taskCard());
             }
             return;
         }
@@ -997,11 +997,12 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the end-of-transcript box, the side pane — skipping hidden ones and wrapping (ACC-06).
+     * transcript column, the task list pinned over the transcript, the side pane — skipping hidden ones and wrapping
+     * (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        Region box = content == null ? null : content.endBox();
+        Region box = content == null ? null : content.taskCard();
         for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
             if (r != null
                     && r.isVisible()
@@ -1025,7 +1026,7 @@ public final class AdeController {
         if (target == sidePane && panes != null) {
             panes.focus();
         } else {
-            focusInto(target);
+            focusInto(target, target == box ? null : box);
         }
     }
 
@@ -1044,14 +1045,17 @@ public final class AdeController {
         return false;
     }
 
-    /** Focuses the first control in {@code region} that takes the focus; the region itself when none does. */
-    private static void focusInto(Region region) {
-        Node first = firstFocusable(region);
+    /**
+     * Focuses the first control of {@code region}, or the region itself, never one inside {@code skip}: the task list
+     * sits inside the transcript column yet is a region of its own.
+     */
+    private static void focusInto(Region region, @Nullable Node skip) {
+        Node first = firstFocusable(region, skip);
         (first != null ? first : region).requestFocus();
     }
 
-    private static @Nullable Node firstFocusable(Node node) {
-        if (!node.isVisible() || node.isDisabled()) {
+    private static @Nullable Node firstFocusable(Node node, @Nullable Node skip) {
+        if (node == skip || !node.isVisible() || node.isDisabled()) {
             return null;
         }
         if (node.isFocusTraversable()) {
@@ -1059,7 +1063,7 @@ public final class AdeController {
         }
         if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
-                Node found = firstFocusable(child);
+                Node found = firstFocusable(child, skip);
                 if (found != null) {
                     return found;
                 }
