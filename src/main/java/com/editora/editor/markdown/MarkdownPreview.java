@@ -208,6 +208,25 @@ public final class MarkdownPreview {
     /** While positive (a {@code System.nanoTime} deadline), late layout — images arriving — re-anchors here. */
     private long anchorUntil;
 
+    /**
+     * The held line was set while the pane could not be scrolled yet (in no window, or not laid out: no viewport):
+     * it is held until the pane's first layout, and {@link #anchorUntil} counts from then. Counted from the jump, a
+     * first layout more than {@link #ANCHOR_HOLD_NANOS} later (a busy machine, a tab shown later) found the hold over
+     * and the pane at the top, where it stayed.
+     */
+    private boolean anchorAwaitsLayout;
+
+    /**
+     * The held line is a heading the reader went to ({@link #scrollToAnchor}), not a render's place: while it is held
+     * it stays at the top even when the pane is at its end. The jump is made before the blocks between are measured,
+     * and a heading whose estimated place was past the end of the estimated document scrolled the pane to its end;
+     * the rule that keeps a reader at the end there (Go to End) then kept it, and a re-render made the end the held
+     * line, so the heading never came up (PreviewAnchorLinkFxTest in a full test run). Held as its block, not its
+     * line: a render keeps the block at the top as it keeps the block on screen, so text typed above it moves the
+     * line, not the view.
+     */
+    private @Nullable Entry jumpEntry;
+
     private double anchorLine = -1;
 
     /** For {@link #show}: keep on screen what is on screen (the block at the top stays at the top). */
@@ -361,7 +380,7 @@ public final class MarkdownPreview {
     /** Scrolls block {@code i} a third of the way down the pane and builds what is then on screen. */
     void revealBlock(int i) {
         if (pane != null && i >= 0 && i < entries.size()) {
-            anchorUntil = 0;
+            releaseAnchor();
             setScrollY(Math.max(0, top(i) - pane.getViewportBounds().getHeight() / 3));
             layoutNow();
         }
@@ -432,7 +451,7 @@ public final class MarkdownPreview {
                     reanchorQueued = false;
                     if (holdsAnchor()) {
                         ScrollPane p = pane;
-                        if (p != null && p.getVvalue() >= p.getVmax()) {
+                        if (p != null && p.getVvalue() >= p.getVmax() && !holdsJump()) {
                             p.setVvalue(p.getVmax()); // at the end: the end, not the held line (see reflow)
                         } else {
                             setScrollY(yOfLine(anchorLine));
@@ -474,7 +493,7 @@ public final class MarkdownPreview {
             double from = scrollY(); // what the reader sees now, before the pane learns the new height
             // At the end, the reader stays there: blocks in view measured taller would otherwise leave them just
             // short of it (a CI flake of goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.99989).
-            boolean atEnd = p.getVvalue() >= p.getVmax();
+            boolean atEnd = p.getVvalue() >= p.getVmax() && !holdsJump();
             // Scrolled elsewhere since (a key, a command, the scroll sync): the shift was for the place left.
             double by = p.getVvalue() == reflowAtV ? reflowShift : 0;
             reflowShift = 0;
@@ -494,8 +513,16 @@ public final class MarkdownPreview {
     /** The scroll position the pending {@link #reflow}'s shift was measured at. */
     private double reflowAtV = Double.NaN;
 
+    /** {@link #holdsAnchor} for a heading jumped to, which wins over staying at the end. */
+    private boolean holdsJump() {
+        return jumpEntry != null && holdsAnchor();
+    }
+
     private boolean holdsAnchor() {
-        return anchorLine >= 0 && System.nanoTime() < anchorUntil && pane != null && pane.getContent() == root;
+        return anchorLine >= 0
+                && (anchorAwaitsLayout || System.nanoTime() < anchorUntil)
+                && pane != null
+                && pane.getContent() == root;
     }
 
     private final PreviewFind find = new PreviewFind(this);
@@ -742,7 +769,7 @@ public final class MarkdownPreview {
     /** Scrolls so that {@code node} is in view, a third of the way down the pane. */
     void reveal(Node node) {
         if (pane != null) {
-            anchorUntil = 0;
+            releaseAnchor();
             setScrollY(Math.max(0, offsetOf(node) - pane.getViewportBounds().getHeight() / 3));
         }
     }
@@ -785,9 +812,9 @@ public final class MarkdownPreview {
         this.pane = scrollPane;
         column.attach(scrollPane);
         selection.attach(scrollPane);
-        scrollPane.addEventFilter(ScrollEvent.ANY, e -> anchorUntil = 0);
-        scrollPane.addEventFilter(KeyEvent.KEY_PRESSED, e -> anchorUntil = 0);
-        scrollPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> anchorUntil = 0);
+        scrollPane.addEventFilter(ScrollEvent.ANY, e -> releaseAnchor());
+        scrollPane.addEventFilter(KeyEvent.KEY_PRESSED, e -> releaseAnchor());
+        scrollPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> releaseAnchor());
         scrollPane.viewportBoundsProperty().addListener((obs, was, now) -> viewportResized(was, now));
     }
 
@@ -800,6 +827,10 @@ public final class MarkdownPreview {
         ScrollPane p = pane;
         if (p == null || p.getContent() != root || was.getHeight() == now.getHeight()) {
             return;
+        }
+        if (anchorAwaitsLayout && now.getHeight() > 0) {
+            anchorAwaitsLayout = false;
+            anchorUntil = System.nanoTime() + ANCHOR_HOLD_NANOS; // held from the first layout that can scroll
         }
         if (holdsAnchor()) {
             setScrollY(yOfLine(anchorLine));
@@ -841,6 +872,17 @@ public final class MarkdownPreview {
     /** Stops holding the last render's line in place: something else now decides where the document is. */
     public void releaseAnchor() {
         anchorUntil = 0;
+        anchorAwaitsLayout = false;
+        jumpEntry = null;
+    }
+
+    /** Whether the pane has been laid out in a window, so a scroll position set now is where it shows. */
+    private boolean laidOut() {
+        ScrollPane p = pane;
+        return p != null
+                && p.getScene() != null
+                && p.getSkin() != null
+                && p.getViewportBounds().getHeight() > 0;
     }
 
     /** Forgets every node (the preview was closed, or what it showed is no longer this document). */
@@ -851,7 +893,7 @@ public final class MarkdownPreview {
         lined = new int[0];
         column.setSlots(entries);
         contextSignature = "";
-        anchorUntil = 0;
+        releaseAnchor();
     }
 
     // --- planning (pure, off the FX thread) -----------------------------------------------------
@@ -1081,11 +1123,15 @@ public final class MarkdownPreview {
     /**
      * Shows {@code plan} in the attached pane. A unit whose key is unchanged keeps the node it had; the others are
      * built when they come within reach of the viewport (the column is virtualized). {@code dark} is the
-     * preview's own theme, or null to follow the app. {@code line} is the source line to bring to the top
+     * preview's own theme, or null to follow the app. {@code requested} is the source line to bring to the top
      * afterwards (fractional), or {@link #KEEP_VIEW}.
      */
-    public void show(Plan plan, Consumer<String> onLinkClick, @Nullable Boolean dark, double line) {
+    public void show(Plan plan, Consumer<String> onLinkClick, @Nullable Boolean dark, double requested) {
         this.linkOpener = onLinkClick == null ? u -> {} : onLinkClick;
+        // A heading jumped to stays at the top through a render that keeps the view, as the block on screen would.
+        boolean keepJump = requested < 0 && holdsJump() && isShowing();
+        // A line held for a pane not laid out yet stays: what is "on screen" there is not what will show.
+        double line = requested < 0 && !keepJump && anchorAwaitsLayout && anchorLine >= 0 ? anchorLine : requested;
         this.shownSource = plan.source();
         this.shownBaseDir = plan.baseDir();
         // What is at the top now, as a unit: text typed above it renumbers its lines but does not replace it.
@@ -1094,8 +1140,11 @@ public final class MarkdownPreview {
         double keptY = 0;
         // At the end, a re-render that keeps the place keeps the end: through a source line it came back a pixel
         // short on macOS (0.999976), so Go to End did not stay at the end once the settled edit's render landed.
-        boolean atEnd = line < 0 && isShowing() && pane != null && pane.getVvalue() >= pane.getVmax();
-        if (line < 0 && isShowing()) {
+        boolean atEnd = line < 0 && !keepJump && isShowing() && pane != null && pane.getVvalue() >= pane.getVmax();
+        if (keepJump) {
+            keptY = scrollY();
+            topEntry = jumpEntry;
+        } else if (line < 0 && isShowing()) {
             double y = scrollY();
             keptY = y;
             int i = column.indexAt(y - column.getBoundsInParent().getMinY());
@@ -1179,6 +1228,8 @@ public final class MarkdownPreview {
         lastBuilt = 0;
         lastReused = reused;
         column.setSlots(now); // the blocks of the old render that are not kept leave the scene here
+        // The heading jumped to is held on as its new block; a line asked for, or the heading edited, ends the jump.
+        jumpEntry = requested < 0 && jumpEntry != null ? moved.get(jumpEntry) : null;
 
         if (pane == null) {
             find.reapply();
@@ -1215,6 +1266,7 @@ public final class MarkdownPreview {
         if (anchored) {
             setScrollY(yOfLine(anchorLine)); // measured now: the line is exact
             layoutNow();
+            anchorAwaitsLayout = !laidOut();
         } else if (aboveFirstBlock) {
             setScrollY(keptY); // nothing above the first block is re-measured: the same offset is the same place
             layoutNow();
@@ -1318,9 +1370,11 @@ public final class MarkdownPreview {
                 // at the heading, a bar coming up) would otherwise keep its fraction and move the heading off.
                 anchorLine = e.startLine;
                 anchorUntil = e.startLine >= 0 ? System.nanoTime() + ANCHOR_HOLD_NANOS : 0;
+                jumpEntry = e.startLine >= 0 ? e : null;
                 setScrollY(top(e.index));
                 layoutNow(); // built and measured: the blocks above it may have moved it
                 setScrollY(top(e.index));
+                anchorAwaitsLayout = e.startLine >= 0 && !laidOut(); // then held until it can be
                 return true;
             }
         }
