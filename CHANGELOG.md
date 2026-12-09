@@ -71,14 +71,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check failed, **Fix checks** drafts a prompt naming the failed checks with the end of their logs, and never sends
   it. A chat whose pull request is merged is archived, with Undo, and its worktree stays
   ([docs/ade-side-panes.md](docs/ade-side-panes.md#the-pr-pane)).
-- **ADE split view and idle agents.** **Session: Toggle Split View** (Ctrl+Alt+\, ⌘⌥\ on macOS) shows two sessions side
-  by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot and a
-  word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so each
-  side has room for its composer. With the split closed, the window reopens with the session you had open. A session
-  nobody has used for ten minutes stops its agent and resumes it when you open it or send a prompt, and an ADE window
-  keeps at most six external agents running while some are idle. A program still running in the ADE's Terminal pane is
-  asked about before closing the window, quitting, or archiving or deleting the last session in its folder ends it
-  ([docs/ade-sessions.md](docs/ade-sessions.md)).
+- **ADE split view and idle agents.** **Session: Toggle Split View** (`Ctrl+Alt+\`, `⌘⌥\` on macOS) shows two sessions
+  side by side, each with its own transcript and composer; the sidebar fills the focused side, which is marked by a dot
+  and a word, and the window remembers the split. Opening it narrows the side pane, or hides it in a narrow window, so
+  each side has room for its composer. With the split closed, the window reopens with the session you had open. A
+  session nobody has used for ten minutes stops its agent and resumes it when you open it or send a prompt, and an ADE
+  window keeps at most six external agents running while some are idle. A program still running in the ADE's Terminal
+  pane is asked about before closing the window, quitting, or archiving or deleting the last session in its folder ends
+  it ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and
