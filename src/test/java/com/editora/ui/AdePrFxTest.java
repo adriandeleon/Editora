@@ -16,6 +16,7 @@ import javafx.scene.input.KeyEvent;
 
 import com.editora.ade.AdeController;
 import com.editora.command.KeymapManager;
+import com.editora.github.ChecksParser;
 import com.editora.github.Forge;
 import com.editora.github.PrDraft;
 import com.editora.process.ProcessRunner;
@@ -184,6 +185,122 @@ class AdePrFxTest {
                     AdePrPane.commentText(comments.getItems().get(0)),
                     Clipboard.getSystemClipboard().getString());
             assertNotNull(comments.getContextMenu(), "the comments have a right-click menu (MENU-05)");
+            w.dispose();
+        });
+    }
+
+    private static com.editora.github.PrThreads.Thread thread(String id, int line, boolean resolved, boolean outdated) {
+        return new com.editora.github.PrThreads.Thread(
+                id,
+                "src/" + id + ".java",
+                false,
+                line,
+                line,
+                resolved,
+                outdated,
+                List.of(new com.editora.github.PrThreads.Comment("rev", "Look at " + id, "", "")),
+                5);
+    }
+
+    @Test
+    void theRenderedPaneDrawsEachCheckAndCommentAndKeepsTheSelectedComment() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(pane.view()), 420, 900);
+            pane.follow(new TranscriptModel());
+            AdePr.Status open = FakePrHost.open(
+                    12,
+                    FakePrHost.check("build", "fail"),
+                    FakePrHost.check("lint", "pass"),
+                    FakePrHost.check("windows", "pending"),
+                    FakePrHost.check("mac", "cancel"),
+                    FakePrHost.check("docs", "skipping"));
+            host.status = new AdePr.Status(
+                    open.pr(),
+                    open.runs(),
+                    List.of(
+                            thread("Done", 3, true, false),
+                            thread("Old", 0, false, true),
+                            open.threads().get(0)),
+                    "");
+            w.follow(chat(12), FOLDER);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            List<String> cells = pane.view().lookupAll(".list-cell").stream()
+                    .map(n -> ((javafx.scene.control.ListCell<?>) n).getText())
+                    .filter(t -> t != null && !t.isEmpty())
+                    .toList();
+            assertTrue(cells.contains("✗  build"), cells.toString());
+            assertTrue(cells.contains("✓  lint"), cells.toString());
+            assertTrue(cells.contains("○  windows"), cells.toString());
+            assertTrue(cells.contains("✗  mac"), "a cancelled check: " + cells);
+            assertEquals("–", AdePrPane.glyph("skipping"), "a skipped check");
+            assertTrue(cells.stream().anyMatch(c -> c.contains(tr("ade.pr.comment.resolved"))), cells.toString());
+            assertTrue(cells.stream().anyMatch(c -> c.contains(tr("ade.pr.comment.outdated"))), cells.toString());
+
+            @SuppressWarnings("unchecked")
+            ListView<com.editora.github.PrThreads.Thread> comments = (ListView<com.editora.github.PrThreads.Thread>)
+                    pane.view().lookupAll(".list-view").toArray()[1];
+            assertEquals("Done", comments.getItems().get(2).id(), "unresolved first, the resolved one last");
+            pane.focus();
+            assertEquals(0, comments.getSelectionModel().getSelectedIndex(), "focus selects the first comment");
+            comments.getSelectionModel().select(2);
+            String kept = comments.getSelectionModel().getSelectedItem().id();
+            w.refresh();
+            assertEquals(kept, comments.getSelectionModel().getSelectedItem().id(), "a redraw keeps the selection");
+
+            @SuppressWarnings("unchecked")
+            ListView<ChecksParser.CheckRun> checks = (ListView<ChecksParser.CheckRun>)
+                    pane.view().lookupAll(".list-view").toArray()[0];
+            checks.getSelectionModel().select(1);
+            checks.getContextMenu().getItems().get(0).fire();
+            assertEquals("lint", Clipboard.getSystemClipboard().getString(), "Copy on a check copies its name");
+
+            comments.getSelectionModel().clearSelection();
+            int before = host.opened.size();
+            pane.openSelected();
+            assertEquals(before, host.opened.size(), "no comment selected: nothing opens");
+            assertFalse(pane.copySelected(), "nor is anything copied");
+            w.dispose();
+        });
+    }
+
+    @Test
+    void theNoteSaysWhatStandsInTheWay() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            AdePrWatch w = watch();
+            AdePrPane pane = new AdePrPane(w, host, s -> {});
+            pane.follow(new TranscriptModel());
+
+            w.follow(chat(0), null);
+            assertTrue(visibleText(pane).contains(tr("ade.folderPane.noFolder")), visibleText(pane));
+            pane.focus();
+
+            host.where = new AdePr.Where(null, AdePr.Problem.NO_REMOTE, "");
+            w.follow(chat(0), FOLDER);
+            assertTrue(visibleText(pane).contains(tr("ade.pr.problem.noRemote")), visibleText(pane));
+
+            host.where = AdePr.Where.on(Forge.GITHUB);
+            host.branch = AdePr.Branch.failed("fatal: not a git repository");
+            w.refresh();
+            assertTrue(visibleText(pane).contains("fatal: not a git repository"), visibleText(pane));
+            pane.focus();
+
+            host.branch = new AdePr.Branch(null, "agent/fix", "main", 1, 0, "origin/agent/fix", 0, "origin", "");
+            host.status = AdePr.Status.failed("HTTP 502\nretry later");
+            w.follow(chat(12), FOLDER);
+            assertTrue(visibleText(pane).contains(tr("ade.pr.statusFailed", "HTTP 502")), visibleText(pane));
+
+            host.status = FakePrHost.open(12, FakePrHost.check("lint", "pass"));
+            host.status = new AdePr.Status(host.status.pr(), host.status.runs(), List.of(), "");
+            w.refresh();
+            pane.focus(); // no comments, no Open PR: the checks take the focus
+            for (String b : List.of("pass", "fail", "cancel", "pending", "skipping")) {
+                assertFalse(AdePrPane.bucketWord(b).isBlank(), b);
+            }
+            assertEquals(tr("ade.pr.check.skipped"), AdePrPane.bucketWord(null));
+            assertEquals("–", AdePrPane.glyph(null));
             w.dispose();
         });
     }
@@ -404,6 +521,58 @@ class AdePrFxTest {
                     o.echo().said.contains(tr("ade.pr.open.created", "#42")),
                     o.echo().said.toString());
             assertFalse(o.flow().running());
+        });
+    }
+
+    @Test
+    void theQuestionShowsTheDraftWhereItGoesAndThePushAndNeedsATitle() throws Exception {
+        AtomicReference<String> content = new AtomicReference<>();
+        AtomicReference<Boolean> blankDisabled = new AtomicReference<>();
+        Dialogs.answerWith(q -> {
+            content.set(q.content());
+            javafx.scene.control.TextField title = (javafx.scene.control.TextField)
+                    q.dialog().getDialogPane().getContent().lookup(".text-field");
+            javafx.scene.Node go = q.dialog()
+                    .getDialogPane()
+                    .lookupButton(q.dialog().getDialogPane().getButtonTypes().get(0));
+            title.setText("");
+            blankDisabled.set(go.isDisabled());
+            title.setText("  Typed title  ");
+            return q.answers().get(0);
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                host.branch = new AdePr.Branch(null, "agent/fix", "main", 2, 0, "", 0, "origin", "");
+                Opened o = openPr(null, new AtomicReference<>());
+                o.flow().askForTest = null; // the real dialog, answered by the test
+                o.flow().open(chat(0), FOLDER);
+                assertTrue(content.get().contains("Fix the parser"), "the drafted title: " + content.get());
+                assertTrue(content.get().contains(tr("ade.pr.open.willPush", "agent/fix", "origin")), content.get());
+                assertTrue(blankDisabled.get(), "no title: the button is off");
+                assertEquals("Typed title", host.created.get(0).title(), "the title as typed, trimmed");
+            });
+        } finally {
+            Dialogs.answerWith(null);
+        }
+    }
+
+    @Test
+    void noSessionAndACreateWithNoNumberAreSaid() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            Opened none = openPr(new PrDraft.Draft("T", "B"), new AtomicReference<>());
+            none.flow().open(null, FOLDER);
+            assertTrue(
+                    none.echo().said.contains(tr("ade.pr.open.noSession")),
+                    none.echo().said.toString());
+            assertTrue(host.calls.isEmpty(), "nothing asked");
+
+            host.create = new ProcessRunner.Result(0, "created\n", "");
+            Opened o = openPr(new PrDraft.Draft("T", "B"), new AtomicReference<>());
+            o.flow().open(chat(0), FOLDER);
+            assertTrue(
+                    o.echo().said.contains(tr("ade.pr.open.createdNoNumber")),
+                    o.echo().said.toString());
+            assertTrue(o.writes().isEmpty(), "no number: nothing written");
         });
     }
 

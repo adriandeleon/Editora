@@ -180,4 +180,47 @@ class AdePrTest {
                 "main");
         assertTrue(asked.stream().noneMatch(a -> a.contains("--upload-pack")), asked.toString());
     }
+
+    @Test
+    void theEdgeCasesOfTheWordsAndLinesShown() {
+        assertEquals("git failed", AdePr.Branch.failed(" ").error(), "a failure with no message still says one");
+        assertFalse(new AdePr.Branch(null, "(HEAD detached)", "main", 0, 0, "", 0, "", "").named());
+        assertFalse(
+                new AdePr.Branch(null, "main", "main", 0, 0, "", 0, "", "").named(),
+                "the base is not a branch to offer");
+
+        assertEquals("failed", AdePr.Status.failed(null).error());
+        AdePr.Status s = FakePrHost.open(
+                3, FakePrHost.check("a", "CANCEL"), new com.editora.github.ChecksParser.CheckRun("b", "CI", null, ""));
+        assertEquals(
+                List.of("a"),
+                s.failing().stream()
+                        .map(com.editora.github.ChecksParser.CheckRun::name)
+                        .toList());
+        assertEquals("", AdePr.bannerLine(Forge.GITHUB, AdePr.Status.NONE), "no pull request: no banner line");
+
+        assertEquals("Draft", AdePr.stateWord(FakePrHost.withState(3, "draft").pr()), "an unknown state, capitalised");
+        assertEquals(
+                tr("ade.pr.state.closed"),
+                AdePr.stateWord(FakePrHost.withState(3, "CLOSED").pr()));
+        assertEquals("", AdePr.stateWord(FakePrHost.withState(3, "").pr()));
+
+        String noLog = AdePr.fixChecksPrompt(null, 3, s.failing(), "");
+        assertFalse(noLog.contains("```"), "no log: no fence");
+        assertEquals("b\nc", AdePr.tail(java.util.Arrays.asList("a", null, " ", "b", "c  "), 2));
+
+        assertEquals("", AdePr.problemText(AdePr.Where.on(Forge.GITHUB)));
+        assertEquals(tr("ade.pr.problem.noRepo"), AdePr.problemText(new AdePr.Where(null, AdePr.Problem.NO_REPO, "")));
+        assertEquals(
+                tr("ade.pr.problem.noClient", "gh"),
+                AdePr.problemText(new AdePr.Where(null, AdePr.Problem.NO_CLIENT, "")));
+        assertEquals(
+                tr("ade.pr.problem.noAuth", "gh", "gh auth login") + " token expired",
+                AdePr.problemText(new AdePr.Where(null, AdePr.Problem.NO_AUTH, " token expired ")),
+                "the client's own reason follows");
+        assertTrue(
+                AdePr.problemText(new AdePr.Where(Forge.GITLAB, AdePr.Problem.NO_AUTH, ""))
+                        .contains(String.join(" ", Forge.GITLAB.cli().loginCommand())),
+                "GitLab's own sign-in command");
+    }
 }
