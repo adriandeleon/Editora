@@ -101,7 +101,15 @@ When the file is read and written:
 - **Read.** Off the FX thread, when the ADE first opens (`SharedConfig.readAdeStateAsync`). A missing file or one
   that is not JSON gives the defaults. Loading never creates the file.
 - **Clamped.** `AdeWindowState.sanitize` clamps every value. A saved position is used only if it still lands on a
-  screen (`place`), so a window saved on a monitor that has since gone opens centred.
+  screen (`place`), so a window saved on a monitor that has since gone opens centred. The window is never larger
+  than that screen's visible area, and is moved back onto it when part of it would be off an edge
+  (`AdeController.fit`): the saved size is in unzoomed pixels, so the UI zoom makes it larger.
+- **Columns.** The sidebar and side pane widths are pixels, not fractions. The split's dividers are set from them
+  whenever the split's width changes, until the user drags a divider (`AdeController.dividers`). A SplitPane
+  position is the divider's centre, so the divider's own width is allowed for. On Windows at 200 % the split is
+  first laid out narrower than the window; fractions taken then left a 45 % sidebar.
+- **Hidden columns.** A hidden sidebar or side pane leaves the split (an unmanaged item would keep its slot and its
+  divider) and comes back at its width.
 - **Written.** Atomically (`ConfigWriter`), when the window closes and when the app quits with it open. On a quit,
   `confirmAndDisposeAllWindows` and the macOS application-menu quit call `saveAdeForQuit`. They have to, because
   `Platform.exit` sends no close request.
