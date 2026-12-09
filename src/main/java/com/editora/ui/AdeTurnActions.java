@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -74,12 +76,15 @@ final class AdeTurnActions {
             }
             AtomicInteger reverted = new AtomicInteger();
             AtomicInteger pending = new AtomicInteger(1);
+            // What was not put back, each naming its file: the count alone read as the whole turn undone
+            // (ADE review round 2, D2).
+            Queue<String> failures = new ConcurrentLinkedQueue<>();
             Runnable done = () -> {
                 if (pending.decrementAndGet() == 0) {
-                    status.accept(
-                            created == 0
-                                    ? tr("status.agent.reverted", reverted.get())
-                                    : tr("status.agent.revertedCreated", reverted.get(), created));
+                    String said = created == 0
+                            ? tr("status.agent.reverted", reverted.get())
+                            : tr("status.agent.revertedCreated", reverted.get(), created);
+                    status.accept(failures.isEmpty() ? said : said + " " + String.join(" ", failures));
                 }
             };
             for (Map.Entry<Path, String> e : now.entrySet()) {
@@ -89,15 +94,24 @@ final class AdeTurnActions {
                 }
                 pending.incrementAndGet();
                 CompletableFuture<@Nullable String> put = session.putBack(e.getKey(), e.getValue(), before);
+                Path file = e.getKey();
                 put.thenAccept(failure -> {
                     if (failure == null) {
                         reverted.incrementAndGet();
+                    } else {
+                        failures.add(naming(file, failure));
                     }
                     done.run();
                 });
             }
             done.run();
         });
+    }
+
+    /** {@code failure} as said of {@code file}: its own words when they name the file, else the file's name first. */
+    static String naming(Path file, String failure) {
+        String name = String.valueOf(file.getFileName());
+        return failure.contains(name) ? failure : name + ": " + failure;
     }
 
     /**
