@@ -40,6 +40,9 @@ import org.jspecify.annotations.Nullable;
  * @param worktreeSnapshot the ref ({@code refs/editora/snapshots/<id>}) that keeps the chat's worktree as it was
  *     when the worktree was removed, uncommitted and new files included; reopening the chat makes the worktree again
  *     from it. Null when there is none
+ * @param baseTyped the user typed {@code baseBranch} in the New session dialog; false when it was left blank and is
+ *     the branch (or commit) the project had checked out then. Only a typed base is offered again for the project's
+ *     next session (ADE review round 2, W5)
  */
 public record SessionRecord(
         String id,
@@ -62,7 +65,8 @@ public record SessionRecord(
         int prNumber,
         @Nullable String forge,
         Map<String, String> reviewedFiles,
-        @Nullable String worktreeSnapshot) {
+        @Nullable String worktreeSnapshot,
+        boolean baseTyped) {
 
     /** What a chat is doing. Each has its own glyph in the sidebar (docs/ade-ui-design.md, "Status of a session"). */
     public enum Status {
@@ -142,7 +146,8 @@ public record SessionRecord(
                 0,
                 null,
                 Map.of(),
-                null);
+                null,
+                false);
     }
 
     public SessionRecord withTitle(String value) {
@@ -167,7 +172,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withStatus(Status value) {
@@ -192,7 +198,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withAcpSessionId(@Nullable String value) {
@@ -217,7 +224,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     /** The chat in its own worktree {@code folder} on {@code branch}, cut from {@code base}; all null for none. */
@@ -243,7 +251,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withModelAndMode(@Nullable String newModel, @Nullable String newMode) {
@@ -268,7 +277,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withPinned(boolean value) {
@@ -293,7 +303,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withArchived(boolean value) {
@@ -318,7 +329,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withUnread(boolean value) {
@@ -343,7 +355,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     /** The chat as of a turn at {@code now} (epoch milliseconds). */
@@ -369,7 +382,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     public SessionRecord withLastRecap(@Nullable String value) {
@@ -394,7 +408,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     /** The pull request {@code number} on {@code newForge}; 0 and null for none. */
@@ -420,7 +435,8 @@ public record SessionRecord(
                 number,
                 newForge,
                 reviewedFiles,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     /** The files marked as reviewed in the Diff pane, path to fingerprint; empty for none. */
@@ -446,7 +462,8 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 value,
-                worktreeSnapshot);
+                worktreeSnapshot,
+                baseTyped);
     }
 
     /** The ref that keeps the removed worktree's state; null for none. */
@@ -472,6 +489,34 @@ public record SessionRecord(
                 prNumber,
                 forge,
                 reviewedFiles,
+                value,
+                baseTyped);
+    }
+
+    /** Whether the user typed the base the worktree was cut from ({@link #baseTyped}). */
+    public SessionRecord withBaseTyped(boolean value) {
+        return new SessionRecord(
+                id,
+                agentId,
+                acpSessionId,
+                projectFolder,
+                worktreeFolder,
+                branch,
+                baseBranch,
+                title,
+                status,
+                model,
+                mode,
+                pinned,
+                archived,
+                unread,
+                createdAt,
+                updatedAt,
+                lastRecap,
+                prNumber,
+                forge,
+                reviewedFiles,
+                worktreeSnapshot,
                 value);
     }
 }

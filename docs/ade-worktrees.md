@@ -29,9 +29,11 @@ The name is empty by default (named from the first prompt); the base is empty by
 checked out). Both are disabled while the switch is off.
 
 **Remembered per project.** When the folder changes, the row is set as the project's newest session left it: the
-switch on if that session had a worktree (or its branch was kept after one), and its base. A project with no session
-yet gets the switch on and no base (decision 3). This needs no store of its own: the catalog already records each
-session's `worktreeFolder`, `branch` and `baseBranch` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
+switch on if that session had a worktree (or its branch was kept after one), and its base when the user typed it. A
+base left blank is not offered again: it was the branch checked out then, and the next session should come from the
+one checked out next time (`baseTyped` false). A project with no session yet gets the switch on and no base
+(decision 3). This needs no store of its own: the catalog already records each session's `worktreeFolder`, `branch`,
+`baseBranch` and `baseTyped` (`AdeWorktreeChoice.remembered`, pure). The row is a control of
 its own, so the composer can hold the same one when its "Project folder / New worktree" choice arrives.
 
 With the switch on, `AdeSessions.start` hands the request to
@@ -56,8 +58,9 @@ When it is made, the window:
 
 - trusts the worktree when the project is trusted, so the agent is not asked about it a second time
   (`TrustStore.trust`, then `broadcastTrustChanged`);
-- records `worktreeFolder`, `branch` and `baseBranch` in the session's `SessionRecord`, with `projectFolder` still the
-  project, so the sidebar groups the chat under its project;
+- records `worktreeFolder`, `branch` and `baseBranch` (the base resolved; `baseTyped` says whether it was typed) in
+  the session's `SessionRecord`, with `projectFolder` still the project, so the sidebar groups the chat under its
+  project;
 - starts the chat in the worktree. Its `AdeChatPlace` folder is the worktree, so the chat gets that folder's own
   project services (M2, decision 2).
 
@@ -70,7 +73,7 @@ When it is made, the window:
 | The repository has no commit | Red echo: "The repository has no commit yet to cut the session's branch from", with **Start without a worktree** |
 | The name typed is taken (a branch, or a folder) | Red echo naming the branch, with **Start without a worktree**. Nothing is made |
 | `git worktree add` says the branch exists (a race) | The same as a taken name |
-| `git worktree add` fails another way | Red echo with git's own words, with **Start without a worktree** |
+| `git worktree add` fails another way | Red echo with git's own words, with **Start without a worktree**. Git makes the branch before it checks out the files, so a failed checkout (disk full, a path too long) leaves `agent/<name>`: it is deleted when it is still at the base and no worktree has it, so a retry can use the same name. A branch someone made meanwhile at another commit stays |
 | The project has uncommitted changes | Not a failure. The worktree starts from the last commit; the transcript's first line says how many changes it does not have, and on which branch they stay |
 
 The red echo is logged in the Message Log (WIN-16). Nothing is recorded and no chat starts until you choose
@@ -244,9 +247,9 @@ An ADE chat's turn summary buttons go through `AdeChatPlace`'s `Ops` to `AdeTurn
 
 | Test | What it covers |
 | --- | --- |
-| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
-| `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, folders compared normalized |
-| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted; a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4) |
+| `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a failed checkout leaves no branch behind, but a branch made meanwhile elsewhere stays; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; commits on a detached HEAD counted and a HEAD off the branch not clean, the branch kept; no `--force`, no loss; unknown state |
+| `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, a base left blank is not offered again (W5), folders compared normalized |
+| `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted, a blank base not remembered and a typed one remembered (W5); a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes; archiving keeps a snapshot and opening the session makes the worktree again; a snapshot that cannot be restored offers the project folder; over the cap it asks to remove the oldest done worktrees, never pinned or running ones; No removes nothing and still starts the session; a chat that came back while the question was up keeps its worktree (W2); a worktree removed with no snapshot is made again from its branch after asking, and the project folder is only an explicit choice (W3); unsaved IDE edits in the worktree are named in the red question (W4) |
 | `AdeWorktreeSnapshotsTest` | Against a real repository: a round trip with staged, unstaged and untracked files and a deleted branch; saving leaves the worktree, its index and the stash stack alone; a kept branch is checked out again; a gone or foreign ref and no repository refused; a taken folder or a failed restore keeps the snapshot and leaves no worktree or branch behind; a failed save stops the removal; a failed removal drops the snapshot; commits on a detached HEAD survive the removal and come back as HEAD, the branch untouched (W1) |
 | `AdeWorktreeCapTest` | Under or at the cap asks nothing; over it, the oldest archived, idle or done sessions, just enough of them; never a pinned or running one; other projects and records without a worktree not counted |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |

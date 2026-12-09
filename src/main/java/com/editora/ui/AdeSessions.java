@@ -910,8 +910,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 // the first prompt whatever the language then (ADE review 2026-12, L4).
                 prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
-        SessionRecord record =
-                tree == null ? created : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base());
+        SessionRecord record = tree == null
+                ? created
+                : created.withWorktree(tree.folder().toString(), tree.branch(), tree.base())
+                        .withBaseTyped(!request.baseBranch().isBlank());
         SessionCatalog open = catalog;
         if (open == null) {
             return;

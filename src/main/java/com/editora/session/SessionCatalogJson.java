@@ -66,6 +66,9 @@ final class SessionCatalogJson {
             new java.util.TreeMap<>(r.reviewedFiles()).forEach(reviewed::put); // sorted: a stable file
         }
         putIfPresent(o, "worktreeSnapshot", r.worktreeSnapshot());
+        if (r.baseTyped()) {
+            o.put("baseTyped", true);
+        }
         return o;
     }
 
@@ -124,7 +127,8 @@ final class SessionCatalogJson {
                 node.path("prNumber").asInt(0),
                 text(node, "forge"),
                 reviewed(node.get("reviewedFiles")),
-                text(node, "worktreeSnapshot"));
+                text(node, "worktreeSnapshot"),
+                node.path("baseTyped").asBoolean(false));
     }
 
     /** The {@code reviewedFiles} object's text values, by path; entries of another type are skipped. */

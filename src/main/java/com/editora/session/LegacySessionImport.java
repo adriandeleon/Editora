@@ -117,6 +117,7 @@ final class LegacySessionImport {
                 0,
                 null,
                 java.util.Map.of(),
-                null);
+                null,
+                false);
     }
 }

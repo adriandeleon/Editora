@@ -171,11 +171,31 @@ final class AdeWorktrees {
             if (why.toLowerCase(Locale.ROOT).contains("already exists")) {
                 return Outcome.failed(Problem.BRANCH_EXISTS, tr("ade.worktree.branchExists", place.branch()));
             }
+            dropHalfMade(git, repo, place.branch(), from);
             return Outcome.failed(Problem.GIT_ERROR, tr("ade.worktree.failed", why.isEmpty() ? "git" : why));
         }
         Path made = place.folder().toAbsolutePath().normalize();
         Path chat = relative.toString().isEmpty() ? made : made.resolve(relative);
         return new Outcome(new Made(chat, made, place.branch(), from, Math.max(0, changes)), null, "");
+    }
+
+    /**
+     * Deletes {@code branch} after a {@code worktree add -b} that failed: git makes the branch before it checks the
+     * files out, so a checkout that failed (disk full, a path too long) leaves it, and a retry under the same name is
+     * refused (ADE review round 2, W6). Only while the branch is still at {@code from} and no worktree has it out —
+     * that is, the one this create made; a branch someone made meanwhile elsewhere stays. Blocking.
+     */
+    private static void dropHalfMade(Git git, Path repo, String branch, String from) {
+        ProcessRunner.Result at = git.run(repo, false, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch);
+        ProcessRunner.Result base = git.run(repo, false, "rev-parse", "--verify", "--quiet", from + "^{commit}");
+        if (!at.ok() || !base.ok() || !at.out().strip().equals(base.out().strip())) {
+            return;
+        }
+        ProcessRunner.Result trees = git.run(repo, false, "worktree", "list", "--porcelain");
+        if (!trees.ok() || trees.out().lines().anyMatch(l -> l.strip().equals("branch refs/heads/" + branch))) {
+            return;
+        }
+        git.run(repo, false, "branch", "-D", branch);
     }
 
     /** What removing the worktree at {@code folder} (on {@code branch}, cut from {@code base}) would lose. Blocking. */

@@ -185,6 +185,24 @@ class AdeWorktreeSessionsFxTest {
         assertEquals(project.toString(), r.projectFolder());
         assertEquals("agent/fix-the-parser-echo", r.branch());
         assertEquals("main", r.baseBranch());
+        // Regression (ADE review round 2, W5): the base left blank resolves to the branch checked out, which the
+        // record keeps; the next dialog pre-filled it, so a session cut after a branch switch came from the old one.
+        assertEquals(
+                new AdeWorktreeChoice.Remembered(true, null),
+                AdeWorktreeChoice.remembered(List.of(r), project),
+                "a base left blank is not remembered: the next one is the branch checked out then");
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> Optional.of(new AdeNewSessionDialog.Request(
+                    project, AcpAgentRegistry.AgentDef.CLAUDE, "Typed base #echo", true, "typed", "main"));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        Await.until(() -> onFx(() -> !r.id().equals(sessions.shownId())), "the second chat started");
+        SessionRecord typed = recordOf(sessions, FxTestSupport.callOnFx(sessions::shownId));
+        assertTrue(typed.baseTyped());
+        assertEquals(
+                new AdeWorktreeChoice.Remembered(true, "main"),
+                AdeWorktreeChoice.remembered(List.of(r, typed), project),
+                "a base the user typed is offered again");
         assertNotNull(r.worktreeFolder());
         assertEquals(tree.toRealPath(), Path.of(r.worktreeFolder()).toRealPath());
         assertEquals(
