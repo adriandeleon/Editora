@@ -1017,6 +1017,7 @@ public class SharedConfig {
         // The HTTP Client's saves wait on its own thread before they reach the writer: let them through first, or
         // a response that landed just before quitting (a Clear, an environment change) is never saved.
         awaitHttpHistoryWork();
+        awaitSessionCatalog(); // it writes its own index, not through the writer
         // Then: the history worker finishes the records still in flight (the save made from the quit prompt)
         // and hands them over, which queues the index — so the writer has to be running still.
         historyQuitting = true; // read on the writer thread: every publication from here writes the index whole
@@ -1480,6 +1481,44 @@ public class SharedConfig {
     /** The session catalog when it is open, else {@code null} (nothing asked for it yet, or it is opening). */
     public synchronized com.editora.session.@Nullable SessionCatalog sessionCatalogIfOpen() {
         return sessionCatalog;
+    }
+
+    /** The last task on the catalog chain; guarded by {@code this}. */
+    private CompletableFuture<?> sessionCatalogTail = CompletableFuture.completedFuture(null);
+
+    /**
+     * Runs {@code task} on the session catalog, off the FX thread and after every task given before it: the one way
+     * the IDE and the ADE change the catalog. Each change rewrites the index, and a find-then-add must not race
+     * another, so the tasks run one at a time in order. A task that fails is logged and the next one runs;
+     * {@link #shutdown} waits (a little) for those still queued. The future completes when this task has run.
+     */
+    public synchronized CompletableFuture<Void> sessionCatalog(Consumer<com.editora.session.SessionCatalog> task) {
+        CompletableFuture<com.editora.session.SessionCatalog> open = sessionCatalog();
+        CompletableFuture<Void> next = sessionCatalogTail
+                .handle((done, failure) -> Boolean.TRUE) // a failed task does not stop the ones after it
+                .thenCombine(open, (ignored, catalog) -> catalog)
+                .thenAcceptAsync(task, BlockingTasks.named("session-catalog"));
+        sessionCatalogTail = next.exceptionally(failure -> {
+            Logger.getLogger(SharedConfig.class.getName()).log(Level.WARNING, "A session catalog task failed", failure);
+            return null;
+        });
+        return next;
+    }
+
+    /** Waits, for two seconds at most, for the catalog tasks still queued: each is a write of the index. */
+    private void awaitSessionCatalog() {
+        CompletableFuture<?> tail;
+        synchronized (this) {
+            tail = sessionCatalogTail;
+        }
+        try {
+            tail.get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            Logger.getLogger(SharedConfig.class.getName())
+                    .log(Level.WARNING, "The session catalog's last writes did not finish before the quit", e);
+        }
     }
 
     // --- plugins (enable-state) ---
