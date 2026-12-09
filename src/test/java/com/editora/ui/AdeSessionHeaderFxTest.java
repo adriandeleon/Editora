@@ -17,6 +17,7 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -386,6 +387,31 @@ class AdeSessionHeaderFxTest {
         run(AdeSessions.HAND_OFF_TO_WORKTREE);
         assertEquals(tr("status.agent.moveOnlyEditora", AcpAgentRegistry.AgentDef.CLAUDE.displayName()), echo());
         assertNull(recordOf(sessions, r.id()).worktreeFolder());
+    }
+
+    @Test
+    void eachCommandSaysWhyWhenItDoesNotApply() throws Exception {
+        AdeSessions sessions = openAde();
+        run(AdeSessions.SESSION_REVIEW);
+        assertEquals(tr("ade.session.noneOpen"), echo(), "no chat shown");
+
+        SessionRecord here = start(sessions, "", false, "");
+        run(AdeSessions.MERGE);
+        assertEquals(tr("ade.back.noWorktree"), echo());
+        run(AdeSessions.HAND_OFF_TO_PROJECT);
+        assertEquals(tr("ade.handoff.notInWorktree"), echo());
+
+        SessionRecord tree = start(sessions, "w", true, "");
+        run(AdeSessions.HAND_OFF_TO_WORKTREE);
+        assertEquals(tr("status.agent.moveAlready", tree.branch()), echo());
+        FxTestSupport.runOnFx(() -> sessions.chat(tree.id()).transcript().add(new TranscriptEvent.Busy(true)));
+        run(AdeSessions.CHERRY_PICK);
+        assertEquals(tr("ade.back.turnRunning"), echo(), "never while its turn runs");
+        run(AdeSessions.HAND_OFF_TO_PROJECT);
+        assertEquals(tr("status.agent.moveBusy"), echo());
+        FxTestSupport.runOnFx(() -> sessions.chat(tree.id()).transcript().add(new TranscriptEvent.Busy(false)));
+        assertNull(recordOf(sessions, here.id()).wayBack(), "nothing went back");
+        assertEquals(tree.worktreeFolder(), recordOf(sessions, tree.id()).worktreeFolder(), "nothing moved");
     }
 
     @Test

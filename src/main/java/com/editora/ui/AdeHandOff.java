@@ -95,9 +95,14 @@ final class AdeHandOff {
         if (made == null) {
             return Moved.failed(outcome.detail());
         }
-        Path top = java.util.Objects.requireNonNull(AdeWaysBack.top(git, project));
-        List<String> moving = AdeWaysBack.changedPaths(git, top);
-        if (moving == null || moving.isEmpty()) {
+        Path top = AdeWaysBack.top(git, project);
+        List<String> moving = top == null ? null : AdeWaysBack.changedPaths(git, top);
+        if (top == null || moving == null) {
+            // What to move is unknown: the changes stay in the project, and the worktree goes again.
+            undoWorktree(git, made);
+            return Moved.failed(tr("ade.handoff.moveFailed", made.branch(), tr("ade.back.gitFailed", "status")));
+        }
+        if (moving.isEmpty()) {
             return new Moved(made.folder(), made, 0, true, "");
         }
         String tag = "Editora: handed off to " + made.branch() + " " + UUID.randomUUID();
@@ -152,6 +157,8 @@ final class AdeHandOff {
             }
             ProcessRunner.Result unstaged = git.run(r.projectTop(), true, "reset", "-q");
             if (!unstaged.ok()) {
+                // The files came but stay staged: put the project back as it was (the worktree still has it all).
+                git.run(r.projectTop(), true, "read-tree", "-m", "-u", r.tree(), r.head());
                 return Moved.failed(tr("ade.handoff.backFailed", AdeWaysBack.why(unstaged)));
             }
         }
@@ -226,13 +233,14 @@ final class AdeHandOff {
             return Result.refused(project, tr("ade.handoff.conflicts", AdeWaysBack.named(conflicts)));
         }
         ProcessRunner.Result changed = git.run(projectTop, false, "diff", "--name-only", "--no-renames", head, tree);
-        List<String> files = changed.ok()
-                ? changed.out()
-                        .lines()
-                        .map(String::strip)
-                        .filter(l -> !l.isEmpty())
-                        .toList()
-                : List.of();
+        if (!changed.ok()) {
+            return Result.refused(project, tr("ade.back.gitFailed", AdeWaysBack.why(changed)));
+        }
+        List<String> files = changed.out()
+                .lines()
+                .map(String::strip)
+                .filter(l -> !l.isEmpty())
+                .toList();
         return new Result(projectTop, head, tree, files, null);
     }
 
