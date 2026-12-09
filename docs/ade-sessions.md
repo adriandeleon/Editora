@@ -15,6 +15,8 @@ and `AgentCoordinator` are package-private there.
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
+| `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
+| `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
 `AdeController` (in `com.editora.ade`) only knows the `Content` interface, which has the sidebar, the centre
@@ -112,6 +114,62 @@ with the composer under it.
   [subsystems/ai.md](subsystems/ai.md). A session's "this session" answers are its own; an ADE chat and an IDE chat
   in the same project share the project's "Always" rules.
 
+## Split view
+
+**Session: Toggle Split View** (`ade.toggleSplit`) shows two chats side by side in the middle column (artboard 7 in
+[ade-ui-design.md](ade-ui-design.md)). It has no default chord yet: the keymaps belong to the sidebar and keys work,
+which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
+
+- Each side is a `BorderPane` with its own `AdeTranscript` (so its own end box) and its own `AdeComposer`.
+- One side is focused. `AdeSessions` keeps the focused side's chat in the fields every command reads (`center`,
+  `composer`, `view`, `shownId`) and the other side's in `parked`; focusing the other side swaps the two
+  (`swapSides`). So Send, Stop, Allow, the plan actions and the sidebar act on the focused side without knowing
+  there are two. `onParked` runs a change on the other side (archiving the chat it shows, a closed IDE window, the
+  restore) and gives the fields back.
+- A side takes the focus when anything in it takes the keyboard focus or is clicked (`AdeSplitView`). The sidebar's
+  selection follows: it selects the focused side's chat, or nothing for an empty side, so a catalog change to the
+  other side's chat never refills the focused one.
+- The sidebar (a click, Enter, Next/Previous Chat) fills the focused side, and the side panes follow its chat.
+- A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
+  area (`ade.split.otherSide`).
+- The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
+  bold text with a 3 px accent edge; the other side's has a hollow dot.
+- The region cycle (`window.other`, ACC-06) visits the left side, its end box, the right side and its end box:
+  `Content.centerRegions()`. Hiding the side pane gives the focus back to the focused side
+  (`Content.focusedCenter()`).
+- Opening the split focuses a new, empty right side and moves the keyboard to the sidebar. Closing it keeps the
+  focused side.
+- `ade-state.json` (schema 3) keeps `split`, `splitDivider` (0.15–0.85), `splitChats` (left and right record ids,
+  `""` for an empty side; the same chat twice keeps the left) and `splitFocus`. The window gives the state to
+  `Content.restoreState` as it is built; the chats are shown once the catalog lists them, and restoring starts no
+  agent.
+
+## Idle release
+
+The plan's rule: one `AcpClient` per live session; idle sessions release their agent and resume from the log. The
+IDE has no idle machinery for agents to reuse: its one chat per window runs until it is replaced. The language
+servers' idle eviction (`SessionTable`) is per server and per window.
+
+- A chat run here is releasable when its agent runs, no turn runs, no permission request waits and neither side shows
+  it. After `AdeIdleAgents.IDLE_DELAY_NANOS` (10 minutes, a constant: the plan names no setting) of that, its agent is
+  released: `AgentSession.dispose` ends the process, and the transcript and the record stay. The transcript gets a
+  line saying so (`ade.session.released`). The record's status does not change: an idle chat stays IDLE or DONE, not
+  FAILED.
+- The delay counts from the last use: a turn beginning or ending (`busyChanged`), a permission request, and the chat
+  being shown or leaving the screen (`AdeIdleAgents.seen`).
+- One `PauseTransition` is set for the next chat whose delay runs out, and set again whenever a chat is shown or
+  hidden or a turn begins or ends. Nothing runs while no chat is releasable.
+- The cap: at most `LIVE_EXTERNAL_CAP` (6) live external agents per ADE window. The in-process Editora Agent does not
+  count. As an agent starts (`started`), the least recently used releasable external agents go until the count is
+  back at the cap. A busy, waiting or shown chat is never released, so the count may pass the cap while they are.
+  IDE windows' agents are theirs, and not counted.
+- Opening a released chat resumes it with `AgentSession.resume(entry, keepShown, done)`. With `keepShown` the
+  transcript stays unless the agent replays the chat (`session/load`): the clear then goes through the session's
+  inbox, ahead of the replayed updates. A prompt sent to a released chat resumes it first and is sent once it is back.
+  While it resumes, the composer's agent label says "resuming" (`ade.session.resumingAgent`) and so does the echo
+  area. A resume is no turn: a status the replay set to WORKING goes back to what the chat was.
+- Selecting a released chat still starts nothing.
+
 ## New session
 
 **New Session** (`agent.newSession`, the IDE's chord) asks for:
@@ -189,6 +247,7 @@ session would write its log twice and show two different transcripts (ADE review
 | `agent.toggleChats` | Toggles the sidebar |
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
 | `ade.archiveSession`, `ade.deleteSession`, `ade.togglePin`, `ade.toggleUnread` | None yet |
+| `ade.toggleSplit` | None yet (the keys work adds `Ctrl+Alt+\`, `⌘⌥\`, `C-M-\`) |
 
 The `ade.*` commands are registered only in the ADE window. Each row of the list's right-click menu is tagged with
 the command that does the same (MENU-05). `CommandSweepFxTest` requires every keymap chord to
@@ -209,6 +268,15 @@ commands.
   - the windowless place's host and ops;
   - an IDE chat added to the catalog once, and the sidebar's menu on it;
   - an untrusted folder's question, and a failed turn.
+- `AdeSplitViewFxTest`: the split opened beside a chat, the sidebar filling the focused side, the panes and the title
+  following it, each side's composer, closing it; a chat refused on the other side (from the sidebar and from Open);
+  the region cycle through both sides; the split, its chats, its focus and its divider restored from
+  `ade-state.json`; a split whose chats are gone.
+- `AdeIdleReleaseFxTest`, on the test's clock: a hidden idle chat released after the delay, still DONE, its transcript
+  kept; no release while busy, waiting on a permission or shown (on either side); the least recently used idle chat
+  released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.
+- `AdeIdleAgentsTest`: the delay, the delay counted from when the last view went, busy/pending/shown/stopped never
+  released, LRU over the cap, the in-process agent not counted, the cap passed rather than releasing a busy chat.
 - `AdeSessionListFxTest`: grouping, pinned first, the filter, the archived view, glyphs, the second line.
 - `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
 - `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with

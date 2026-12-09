@@ -214,6 +214,11 @@ public final class AcpClient {
      */
     private volatile boolean loadsSessions;
 
+    /** Whether the agent can {@code session/load}, which replays a chat (known once {@link #initialize} answered). */
+    public boolean loadsSessions() {
+        return loadsSessions;
+    }
+
     public boolean acceptsImages() {
         return images;
     }

@@ -214,6 +214,11 @@ final class AdeSessionList extends VBox {
         return false;
     }
 
+    /** Selects no chat (the split view's focused side shows none). */
+    void clearSelection() {
+        list.getSelectionModel().clearSelection();
+    }
+
     /** Moves the selection to the next ({@code step} 1) or previous (-1) chat, over the headings. */
     void move(int step) {
         List<Row> items = list.getItems();

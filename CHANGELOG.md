@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows errors in red and warnings in amber and opens a Message Log; View has the interface zoom and Toggle Status
   Bar; and a session row's right-click menu opens, also from the Menu key or Shift+F10
   ([docs/ade-pauta-audit-2026-12.md](docs/ade-pauta-audit-2026-12.md)).
+- **ADE split view and idle agents.** **Session: Toggle Split View** shows two sessions side by side, each with its
+  own transcript and composer; the sidebar fills the focused side, which is marked by a dot and a word, and the window
+  remembers the split. A session nobody has used for ten minutes stops its agent and resumes it when you open it or
+  send a prompt, and an ADE window keeps at most six external agents running while some are idle
+  ([docs/ade-sessions.md](docs/ade-sessions.md)).
 
 - **Add Spring Boot starters to an existing project.** **Spring Boot: Add Starters…** (also in the Spring Boot tool
   window) lists Spring Initializr's starters for your project's Spring Boot version, the ones you have ticked, and

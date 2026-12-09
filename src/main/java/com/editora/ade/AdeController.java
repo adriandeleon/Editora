@@ -128,6 +128,28 @@ public final class AdeController {
             return null;
         }
 
+        /**
+         * The middle column's regions in the region cycle, in order (ACC-06): the transcript column and its end box, or,
+         * with the split view open, each side followed by its own end box. Hidden or null ones are skipped.
+         */
+        default List<@Nullable Region> centerRegions() {
+            List<@Nullable Region> out = new ArrayList<>();
+            out.add(center());
+            out.add(endBox());
+            return out;
+        }
+
+        /** The part of the middle column the keyboard goes back to: with the split view open, the focused side. */
+        default Region focusedCenter() {
+            return center();
+        }
+
+        /** Puts what the content keeps in {@code ade-state.json} (the split view) into {@code state}. */
+        default void saveState(AdeWindowState state) {}
+
+        /** Shows what {@code state} kept of the content (the split view), as the window is built. */
+        default void restoreState(AdeWindowState state) {}
+
         /** Whether the window may close now: {@code false} keeps it open (the user kept chats that work). */
         boolean mayClose();
 
@@ -340,6 +362,7 @@ public final class AdeController {
         this.content = filled;
         registerCommands();
         filled.register(registry, echoArea());
+        filled.restoreState(read);
         MenuChords.setChords(keymap::displayChords); // an ADE-only launch has no IDE window to set it
 
         Region sessions = filled.sidebar();
@@ -803,6 +826,10 @@ public final class AdeController {
         }
         s.sidebarWidth = shownWidth(sidebar, state.sidebarWidth);
         s.paneWidth = shownWidth(sidePane, state.paneWidth);
+        Content filled = content;
+        if (filled != null) {
+            filled.saveState(s);
+        }
         return s.sanitize();
     }
 
@@ -971,7 +998,7 @@ public final class AdeController {
             applyDividers();
             Content filled = content;
             if (focused && filled != null) {
-                focusInto(filled.center());
+                focusInto(filled.focusedCenter());
             }
             return;
         }
@@ -992,16 +1019,19 @@ public final class AdeController {
 
     /**
      * Moves the focus to the next ({@code step} 1) or previous (-1) region of the window — the sessions sidebar, the
-     * transcript column, the end-of-transcript box, the side pane — skipping hidden ones and wrapping (ACC-06).
+     * transcript column, the end-of-transcript box (with the split view open, each side and its box), the side pane —
+     * skipping hidden ones and wrapping (ACC-06).
      */
     void cycleRegion(int step) {
         List<Region> regions = new ArrayList<>();
-        Region box = content == null ? null : content.endBox();
-        for (Region r : new Region[] {sidebar, content == null ? null : content.center(), box, sidePane}) {
-            if (r != null
-                    && r.isVisible()
-                    && (r != box || r.isManaged())
-                    && (r != sidebar && r != sidePane || inColumns(r))) {
+        List<@Nullable Region> candidates = new ArrayList<>();
+        candidates.add(sidebar);
+        if (content != null) {
+            candidates.addAll(content.centerRegions());
+        }
+        candidates.add(sidePane);
+        for (@Nullable Region r : candidates) {
+            if (r != null && r.isVisible() && r.isManaged() && (r != sidebar && r != sidePane || inColumns(r))) {
                 regions.add(r);
             }
         }

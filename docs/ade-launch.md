@@ -90,7 +90,8 @@ also lands in the Message Log. `docs/ade-pauta-audit-2026-12.md` records the win
 ## `ade-state.json`
 
 The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<config dir>/ade-state.json`
-(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 2; 1 → 2 added `statusBarVisible`, absent reads as shown).
+(`AdeWindowState`, store `ConfigSchema.ADE_STATE`, version 3; 1 → 2 added `statusBarVisible`, absent reads as shown;
+2 → 3 added the split view's fields, absent reads as one chat).
 
 | Field | Default | Kept within |
 | --- | --- | --- |
@@ -101,6 +102,8 @@ The ADE keeps its own state, apart from the IDE's `session.json`. The file is `<
 | `paneWidth`, `paneVisible` | 480, `true` | 280…900 |
 | `statusBarVisible` | `true` | |
 | `pane` | `diff` | one of `diff plan tasks terminal files runTest problems pr` |
+| `split`, `splitDivider` | `false`, 0.5 | 0.15…0.85 ([ade-sessions.md](ade-sessions.md), "Split view") |
+| `splitChats`, `splitFocus` | `["", ""]`, 0 | two record ids, not the same one twice; 0 or 1 |
 
 When the file is read and written:
 

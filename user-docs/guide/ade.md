@@ -95,7 +95,8 @@ open.
 - **The sessions sidebar** on the left lists every chat, grouped by project.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
 - **The transcript** in the middle shows the open chat, with the composer
-  under it.
+  under it. With the [split view](#two-sessions-side-by-side) open, it shows
+  two chats side by side.
 - **The side pane** on the right shows one pane at a time, chosen from the
   stripe of buttons at the window's right edge.
 - **The header** carries the menus (File, Session, View, Window), the title,
@@ -162,6 +163,47 @@ earlier conversation comes back depends on the agent.
 
 **Agent: Next Chat** and **Agent: Previous Chat** (`Ctrl+Shift+]` and
 `Ctrl+Shift+[`) move through the list.
+
+### Idle sessions
+
+A chat's agent is a program running on your computer, and several of them use
+a lot of memory. So when nobody has used a chat for ten minutes — no turn
+running, no permission card waiting, and it is not on screen — Editora stops
+its agent. The chat keeps its transcript and its place in the sidebar, and its
+state does not change: an idle chat is not a failed one. The transcript says
+that the agent was stopped.
+
+Opening the chat (**Open**, or Enter in the list) or sending it a prompt
+resumes it. While it resumes, the agent's name under the composer says
+*resuming…* and so does the status bar; a prompt you sent is sent once the
+agent is back.
+
+Editora also keeps at most six agents running at once in an ADE window. When
+another one starts, the chat used longest ago that is idle and not on screen
+gives up its agent first. A chat that is working or waiting on you is never
+stopped, so more than six can run while they are busy. The Editora Agent runs
+inside Editora and does not count.
+
+### Two sessions side by side
+
+**Session: Toggle Split View** opens a second side in the middle column,
+beside the chat you have open. Each side has its own transcript, its own end
+box and its own composer, so you can watch one agent work while you answer the
+other.
+
+- One side is focused: a strip over it shows a filled dot, says
+  *(focused)* and has a heavier top edge. The other side's strip shows a hollow
+  dot.
+- Clicking in a side, or moving the keyboard into it, focuses it.
+- Selecting a chat in the sidebar shows it on the focused side, and the side
+  pane follows the focused side's chat.
+- A chat shows on one side only: choosing the chat the other side shows moves
+  the focus there instead.
+- `Alt+PgDn` and `Alt+PgUp` (`C-x o` and `C-x O` in Emacs) visit both sides.
+- **Session: Toggle Split View** again closes the side that is not focused.
+
+The ADE remembers the split, the chats on each side and where the divider is,
+and opens with them the next time.
 
 ### Renaming, pinning, archiving, deleting
 
@@ -404,8 +446,9 @@ In the Sublime Text keymap on Linux and Windows, previous and next chat are
 `Ctrl+Alt+Shift+[` and `]`. The IntelliJ IDEA keymap's palette is
 `Ctrl+Shift+A`, and VS Code's also opens on F1.
 
-The ADE's own commands — the **Session** commands, the side panes, **Agent:
-Allow** and the other answers, **Agent: Stop** — have no default chord yet:
+The ADE's own commands — the **Session** commands (**Session: Toggle Split
+View** too), the side panes, **Agent: Allow** and the other answers, **Agent:
+Stop** — have no default chord yet:
 reach them from the menus, the stripe, the row menus and the command palette.
 
 Keys inside a focused list or field:

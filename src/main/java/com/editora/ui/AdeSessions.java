@@ -88,6 +88,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final String TOGGLE_UNREAD = "ade.toggleUnread";
     static final String DELETE_SESSION = "ade.deleteSession";
     static final String SHOW_ARCHIVED = "ade.showArchived";
+    /** Opens or closes the split view: two chats side by side (docs/ade-sessions.md). No default chord yet. */
+    static final String TOGGLE_SPLIT = "ade.toggleSplit";
     /** The composer's Send, a command as the IDE's agent panel's is (KBD-01). */
     static final String SEND = "agent.send";
 
@@ -164,9 +166,24 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private @Nullable String selectWhenListed;
 
     private final AdeSessionList list;
-    private final BorderPane center = new BorderPane();
-    private final AdeComposer composer;
+    /** The focused side of the middle column (docs/ade-sessions.md, "Split view"); {@link #parked} has the other. */
+    private BorderPane center = new BorderPane();
+
+    private AdeComposer composer;
     private @Nullable AdeTranscript view;
+    /** The side the focus is not on, with what it shows; on screen only while the split view is open. */
+    private final Side parked;
+    /** The middle column: the focused side, and the parked one beside it while the split view is open. */
+    private final AdeSplitView middle;
+    /** The split view {@code ade-state.json} kept, shown once the catalog lists its chats. */
+    private com.editora.config.@Nullable AdeWindowState restoreSplit;
+
+    /** Which chats let go of their agent while idle, and over the cap (docs/ade-sessions.md, "Idle release"). */
+    private AdeIdleAgents idle = new AdeIdleAgents(System::nanoTime);
+    /** Runs {@link #releaseIdle} when the next idle chat's delay runs out. */
+    private final javafx.animation.PauseTransition idleTimer = new javafx.animation.PauseTransition();
+    /** The chats whose agent was released while idle: they resume keeping their transcript, and send what waits. */
+    private final Set<String> released = new HashSet<>();
     /** The side panes: the one on screen follows the chat shown. */
     private final AdePanes panes;
     /** Sessions' worktrees: made as a chat starts, offered for removal as it is archived or deleted. */
@@ -199,13 +216,18 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
         this.composer = new AdeComposer(this::send, this::stop);
+        this.parked = new Side(new BorderPane(), new AdeComposer(this::send, this::stop));
+        this.middle = new AdeSplitView(center, parked.center, this::focusSide);
+        idleTimer.setOnFinished(e -> releaseIdle());
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
         panes.setPlanComments(this::commentOnPlan);
         this.worktrees = new AdeWorktreeFlow(shared, () -> echo, () -> window, tree -> windows.broadcastTrustChanged());
-        center.getStyleClass().add("ade-center");
-        center.setAccessibleRole(AccessibleRole.PARENT);
-        center.setAccessibleText(tr("ade.transcript.title"));
+        for (BorderPane side : List.of(center, parked.center)) {
+            side.getStyleClass().add("ade-center");
+            side.setAccessibleRole(AccessibleRole.PARENT);
+            side.setAccessibleText(tr("ade.transcript.title"));
+        }
         showEmpty();
         shared.sessionCatalog()
                 .whenComplete((opened, failure) -> Platform.runLater(() -> {
@@ -247,6 +269,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shown != null) {
             record(shown).ifPresent(r -> title.set(titleOf(r)));
         }
+        restoreSplitWhenListed();
     }
 
     // --- Content -------------------------------------------------------------------------------------------------
@@ -258,7 +281,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public Region center() {
-        return center;
+        return middle;
     }
 
     @Override
@@ -284,7 +307,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
-        registry.register(Command.of(SEND, composer::submit));
+        registry.register(Command.of(SEND, () -> composer.submit())); // the focused side's composer
+        registry.register(Command.of(TOGGLE_SPLIT, this::toggleSplit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
         registry.register(Command.of(REJECT, () -> answer("reject_once")));
@@ -316,6 +340,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         rows.add(PREVIOUS_CHAT);
         rows.add(NEXT_CHAT);
         rows.add(FOCUS_CHAT);
+        rows.add(TOGGLE_SPLIT);
         rows.add(STOP);
         return rows;
     }
@@ -354,6 +379,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (shown != null) {
             shown.detach();
         }
+        clearParked();
+        idleTimer.stop();
         panes.dispose();
         paneServices.dispose();
         unfollowBusy();
@@ -513,6 +540,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private void showChat(Chat chat, SessionRecord record) {
+        if (shownOnOtherSide(chat.id)) {
+            return;
+        }
         AdeTranscript old = view;
         if (old != null && shownId != null && shownId.equals(chat.id) && center.getCenter() != null) {
             return; // already shown
@@ -540,6 +570,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (record.unread()) {
             update(record.id(), r -> r.withUnread(false));
         }
+        idleChanged();
     }
 
     /** What the side panes know of {@code chat}: its transcript, the folder it works in, its session, its record. */
@@ -550,6 +581,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     }
 
     private void showClosed(SessionRecord record) {
+        if (shownOnOtherSide(record.id())) {
+            return;
+        }
         detachView();
         shownId = record.id();
         Label heading = new Label(titleOf(record));
@@ -572,6 +606,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         center.setCenter(box);
         center.setBottom(null);
         title.set(titleOf(record));
+        idleChanged();
     }
 
     private void showEmpty() {
@@ -598,6 +633,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         center.setCenter(box);
         center.setBottom(null);
         title.set("");
+        idleChanged();
     }
 
     /**
@@ -635,6 +671,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (!disposed && shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
         }
+        if (!disposed && middle.isOpen() && parked.shownId == null) {
+            onParked(this::showEmpty);
+        }
     }
 
     private void detachView() {
@@ -657,9 +696,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void followBusy(Chat chat) {
         unfollowBusy();
         TranscriptModel model = chat.transcript();
+        AdeComposer side = composer; // this side's, which stays with it when the focus moves to the other side
         TranscriptView follow = event -> {
-            if (event instanceof TranscriptEvent.Busy busy && chat.id.equals(shownId)) {
-                composer.setBusy(busy.busy());
+            if (event instanceof TranscriptEvent.Busy busy) {
+                side.setBusy(busy.busy());
             }
         };
         model.attach(follow);
@@ -688,21 +728,33 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Chat made = chat != null ? chat : chat(record.id(), folderOf(record), AcpAgentRegistry.from(record.agentId()));
         showChat(made, record);
         list.select(record.id());
-        String acp = record.acpSessionId();
-        AgentSession session = java.util.Objects.requireNonNull(made.session);
-        if (acp == null) {
+        if (record.acpSessionId() == null) {
             composer.focusInput(); // it never ran: the next prompt starts it
             return;
         }
+        if (resume(made, record, null)) {
+            composer.focusInput();
+        }
+    }
+
+    /**
+     * Resumes {@code made}'s agent session, {@code record}'s, with {@link AgentSession#resume}; then sends {@code
+     * thenSend} when given. A chat whose agent was released while idle keeps its transcript on screen and says it is
+     * resuming (docs/ade-sessions.md, "Idle release"). False, having said why, when it cannot resume now (the agent
+     * is off, or its folder is not trusted). FX thread.
+     */
+    private boolean resume(Chat made, SessionRecord record, @Nullable String thenSend) {
+        String acp = java.util.Objects.requireNonNull(record.acpSessionId());
+        AgentSession session = java.util.Objects.requireNonNull(made.session);
         Settings settings = shared.getSettings();
         if (!settings.isAiEnabled() || !settings.isAgentSupport()) {
             echo.say(tr("status.agent.disabled")); // as send says: no agent process while the agent is off
-            return;
+            return false;
         }
         Path folder = made.place == null ? null : made.place.folder();
         if (folder != null && !shared.getTrustStore().isTrusted(folder) && !trust(folder)) {
             session.transcript().add(new TranscriptEvent.Line(tr("status.agent.untrusted", folder.toString())));
-            return;
+            return false;
         }
         AgentSessionHistory.Entry entry = new AgentSessionHistory.Entry(
                 acp,
@@ -710,15 +762,43 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 record.title(),
                 record.updatedAt() / 1000,
                 record.agentId());
-        session.resume(entry, failure -> {
+        boolean wasReleased = released.remove(record.id());
+        SessionRecord.Status before = record.status();
+        if (wasReleased) {
+            resuming(made, true);
+            echo.say(tr(thenSend == null ? "ade.session.resuming" : "ade.session.resumingSend", titleOf(record)));
+        }
+        session.resume(entry, wasReleased, failure -> {
+            resuming(made, false);
+            // A resume is no turn: what the replay reported as working goes back to what the chat was.
+            SessionRecord.Status back = before == SessionRecord.Status.WORKING ? SessionRecord.Status.IDLE : before;
+            update(record.id(), r -> r.status() == SessionRecord.Status.WORKING ? r.withStatus(back) : r);
             if (failure != null) {
                 String message =
                         String.valueOf(AgentCoordinator.rootCause(failure).getMessage());
                 session.transcript().add(new TranscriptEvent.Line(tr("ade.session.resumeFailed", message)));
                 update(record.id(), r -> r.withStatus(SessionRecord.Status.FAILED));
+                if (wasReleased) {
+                    released.add(record.id()); // tried again, it still keeps what it shows
+                }
+                if (thenSend != null) {
+                    giveBack(made, thenSend);
+                }
+            } else if (thenSend != null && chats.get(made.id) == made) {
+                sendTo(made, thenSend);
             }
         });
-        composer.focusInput();
+        return true;
+    }
+
+    /** Shows on the side showing {@code chat}, if one does, that its agent is resuming ({@code on}) or back. */
+    private void resuming(Chat chat, boolean on) {
+        AdeComposer side = composerOf(chat.id);
+        AgentSession session = chat.session;
+        if (side != null && session != null) {
+            String name = session.agent().displayName();
+            side.setAgent(on ? tr("ade.session.resumingAgent", name) : name);
+        }
     }
 
     /** A chat run here as {@code id}, in {@code folder}, talking to {@code agent}. */
@@ -907,6 +987,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             ide.sendPrompt(text); // the IDE window's agent runs it; both windows show the turn
             return;
         }
+        if (known != null && needsResume(chat, known) && released.contains(chat.id)) {
+            // Its agent was released while idle: it resumes from the agent's log, then the prompt goes.
+            if (!resume(chat, known, text)) {
+                giveBack(chat, text);
+            }
+            return;
+        }
         if (known != null && needsResume(chat, known)) {
             // Its agent session is resumed rather than replaced by a new one; the prompt waits in the composer (H2).
             giveBack(chat, text);
@@ -967,7 +1054,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     } else {
                         ended = SessionRecord.Status.DONE;
                     }
-                    boolean seen = chat.id.equals(shownId);
+                    boolean seen = showing(chat.id);
                     update(
                             chat.id,
                             r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
@@ -1163,9 +1250,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (chat != null && chat.session != null) {
                 chat.session.dispose();
             }
-            if (record.id().equals(shownId)) {
-                showEmpty();
-            }
+            unshow(record.id());
             panes.chatsChanged();
         }
         shared.sessionCatalog(c -> c.archive(record.id(), archived));
@@ -1200,9 +1285,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (chat != null && chat.session != null) {
             chat.session.dispose(); // a live chat's agent ends with it
         }
-        if (record.id().equals(shownId)) {
-            showEmpty();
-        }
+        unshow(record.id());
         panes.chatsChanged();
         shared.sessionCatalog(c -> c.delete(record.id()));
         // The chat is gone: only its worktree is left to decide.
@@ -1232,11 +1315,13 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         boolean shownGone = false;
+        boolean parkedGone = false;
         for (var it = chats.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, Chat> e = it.next();
             if (e.getValue().ide == ide) {
                 it.remove();
                 shownGone |= e.getKey().equals(shownId);
+                parkedGone |= e.getKey().equals(parked.shownId);
             }
         }
         String shown = shownId;
@@ -1247,6 +1332,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             } else {
                 showEmpty();
             }
+        }
+        String other = parked.shownId;
+        if (parkedGone && other != null) {
+            Optional<SessionRecord> r = record(other);
+            onParked(() -> r.ifPresentOrElse(this::show, this::showEmpty)); // the other side's, as it now is
         }
     }
 
@@ -1396,7 +1486,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public void show(AgentSession session, boolean ask) {
         Chat chat = chatOf(session);
-        if (ask && chat != null && !chat.id.equals(shownId)) {
+        if (ask && chat != null && !showing(chat.id)) {
             record(chat.id).ifPresent(r -> echo.warn(tr("ade.session.needsYou", titleOf(r))));
         }
     }
@@ -1404,16 +1494,26 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Override
     public void busyChanged(AgentSession session) {
         Chat chat = chatOf(session);
-        if (chat != null && chat.id.equals(shownId)) {
-            composer.setBusy(session.transcript().busy());
+        AdeComposer side = chat == null ? null : composerOf(chat.id);
+        if (side != null) {
+            side.setBusy(session.transcript().busy());
+        }
+        if (chat != null) {
+            idle.touch(chat.id); // a turn (or a resume) began or ended
+            idleChanged();
         }
     }
 
     @Override
     public void started(AgentSession session) {
         Chat chat = chatOf(session);
-        if (chat != null && chat.id.equals(shownId)) {
-            composer.setAgent(session.agent().displayName());
+        AdeComposer side = chat == null ? null : composerOf(chat.id);
+        if (side != null) {
+            side.setAgent(session.agent().displayName());
+        }
+        if (chat != null) {
+            released.remove(chat.id); // it runs again, whoever started it
+            releaseIdle(); // one more live agent: over the cap, the least recently used idle one goes
         }
     }
 
@@ -1424,6 +1524,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             return;
         }
         if (needsYou) {
+            idle.touch(chat.id);
             update(chat.id, r -> r.withStatus(SessionRecord.Status.NEEDS_YOU));
         } else if (session.transcript().busy()) {
             update(
@@ -1472,6 +1573,339 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             }
         }
         return null;
+    }
+
+    // --- the split view (docs/ade-sessions.md, "Split view") ----------------------------------------------------
+
+    /**
+     * The side of the middle column the focus is not on. The focused side's chat is in this class's own fields
+     * ({@code center}, {@code composer}, {@code view}, {@code shownId}, {@code busyUnfollow}), which every command
+     * reads; moving the focus swaps the two ({@link #swapSides}).
+     */
+    private static final class Side {
+        BorderPane center;
+        AdeComposer composer;
+
+        @Nullable
+        AdeTranscript view;
+
+        @Nullable
+        String shownId;
+
+        @Nullable
+        Runnable busyUnfollow;
+
+        Side(BorderPane center, AdeComposer composer) {
+            this.center = center;
+            this.composer = composer;
+        }
+    }
+
+    /** Swaps the focused side's fields with {@link #parked}'s; nothing else changes. */
+    private void swapSides() {
+        BorderPane c = center;
+        center = parked.center;
+        parked.center = c;
+        AdeComposer k = composer;
+        composer = parked.composer;
+        parked.composer = k;
+        AdeTranscript v = view;
+        view = parked.view;
+        parked.view = v;
+        String id = shownId;
+        shownId = parked.shownId;
+        parked.shownId = id;
+        Runnable b = busyUnfollow;
+        busyUnfollow = parked.busyUnfollow;
+        parked.busyUnfollow = b;
+    }
+
+    /** Whether {@link #onParked} runs: the fields hold the other side's, so no focus change may swap them. */
+    private boolean inParked;
+
+    /** Runs {@code task} on the other side, as though it were focused; the focus stays where it is. */
+    private void onParked(Runnable task) {
+        swapSides();
+        inParked = true;
+        try {
+            task.run();
+        } finally {
+            inParked = false;
+            swapSides();
+            followFocused();
+        }
+    }
+
+    /** The side panes and the window's title follow the focused side's chat. */
+    private void followFocused() {
+        String id = shownId;
+        SessionRecord r = id == null ? null : record(id).orElse(null);
+        Chat chat = id == null ? null : chats.get(id);
+        if (chat != null && r != null && view != null) {
+            panes.followChat(contextOf(chat, r));
+        } else {
+            panes.follow(null);
+        }
+        title.set(r == null ? "" : titleOf(r));
+    }
+
+    /**
+     * The side holding {@code side} takes the focus (a click or the keyboard went into it): the sidebar selects its
+     * chat and fills it from now on, and the side panes follow its chat. Nothing when it has the focus already.
+     */
+    void focusSide(BorderPane side) {
+        if (side == center || side != parked.center || disposed || inParked) {
+            return;
+        }
+        swapSides();
+        middle.setFocused(center);
+        followFocused();
+        String id = shownId;
+        if (id == null || !list.select(id)) {
+            list.clearSelection(); // the sidebar's selection is always the focused side's chat
+        }
+    }
+
+    /** {@code ade.toggleSplit}: a second side opens beside the chat, focused and empty; or the other side closes. */
+    void toggleSplit() {
+        if (middle.isOpen()) {
+            clearParked();
+            middle.close(center);
+            idleChanged();
+            echo.say(tr("ade.split.closed"));
+            return;
+        }
+        middle.open();
+        focusSide(parked.center);
+        showEmpty();
+        list.focusList();
+        echo.say(tr("ade.split.opened"));
+    }
+
+    /** Whether the split view is open (tests). */
+    boolean splitOpen() {
+        return middle.isOpen();
+    }
+
+    /** The middle column (tests). */
+    AdeSplitView split() {
+        return middle;
+    }
+
+    /** The chat the side the focus is not on shows, or null (tests). */
+    @Nullable
+    String otherShownId() {
+        return middle.isOpen() ? parked.shownId : null;
+    }
+
+    /** The side the focus is not on: what it showed goes, and its views let go of their chats. */
+    private void clearParked() {
+        AdeTranscript gone = parked.view;
+        parked.view = null;
+        if (gone != null) {
+            gone.detach();
+        }
+        Runnable stop = parked.busyUnfollow;
+        parked.busyUnfollow = null;
+        if (stop != null) {
+            stop.run();
+        }
+        parked.shownId = null;
+        parked.center.setCenter(null);
+        parked.center.setBottom(null);
+    }
+
+    /**
+     * Whether the other side shows chat {@code id}: a chat shows on one side only, so the focus moves there instead,
+     * and the echo area says so.
+     */
+    private boolean shownOnOtherSide(String id) {
+        if (!middle.isOpen() || !id.equals(parked.shownId)) {
+            return false;
+        }
+        focusSide(parked.center);
+        echo.say(tr("ade.split.otherSide"));
+        return true;
+    }
+
+    /** Whether a side shows chat {@code id}. */
+    private boolean showing(String id) {
+        return id.equals(shownId) || middle.isOpen() && id.equals(parked.shownId);
+    }
+
+    /** The composer of the side showing chat {@code id}, or null when none does. */
+    private @Nullable AdeComposer composerOf(String id) {
+        if (id.equals(shownId)) {
+            return composer;
+        }
+        return middle.isOpen() && id.equals(parked.shownId) ? parked.composer : null;
+    }
+
+    /** Chat {@code id} left the window: the side showing it shows the empty state. */
+    private void unshow(String id) {
+        idle.forget(id);
+        released.remove(id);
+        if (id.equals(shownId)) {
+            showEmpty();
+        } else if (middle.isOpen() && id.equals(parked.shownId)) {
+            onParked(this::showEmpty);
+        }
+    }
+
+    @Override
+    public List<@Nullable Region> centerRegions() {
+        List<@Nullable Region> out = new ArrayList<>();
+        if (!middle.isOpen()) {
+            out.add(middle);
+            out.add(endBox());
+            return out;
+        }
+        BorderPane left = middle.left();
+        for (BorderPane side : List.of(left, left == center ? parked.center : center)) {
+            AdeTranscript shown = side == center ? view : parked.view;
+            out.add(middle.sideOf(side));
+            out.add(shown == null ? null : shown.turnBox());
+        }
+        return out;
+    }
+
+    @Override
+    public Region focusedCenter() {
+        return middle.isOpen() ? middle.sideOf(center) : middle;
+    }
+
+    @Override
+    public void saveState(com.editora.config.AdeWindowState state) {
+        com.editora.config.AdeWindowState pending = restoreSplit;
+        if (pending != null) {
+            // Not listed yet: what was read is kept as it was.
+            state.split = pending.split;
+            state.splitDivider = pending.splitDivider;
+            state.splitChats = pending.splitChats;
+            state.splitFocus = pending.splitFocus;
+            return;
+        }
+        boolean leftFocused = middle.left() == center;
+        String focused = shownId == null ? "" : shownId;
+        String other = parked.shownId == null ? "" : parked.shownId;
+        state.split = middle.isOpen();
+        state.splitDivider = middle.divider();
+        state.splitChats = middle.isOpen()
+                ? List.of(leftFocused ? focused : other, leftFocused ? other : focused)
+                : List.of("", "");
+        state.splitFocus = leftFocused ? 0 : 1;
+    }
+
+    @Override
+    public void restoreState(com.editora.config.AdeWindowState state) {
+        middle.setDivider(state.splitDivider);
+        if (state.split) {
+            restoreSplit = state;
+            restoreSplitWhenListed();
+        }
+    }
+
+    /** Opens the split view {@code ade-state.json} kept, with its chats, once the catalog has listed them. */
+    private void restoreSplitWhenListed() {
+        com.editora.config.AdeWindowState saved = restoreSplit;
+        if (saved == null || catalog == null || disposed) {
+            return;
+        }
+        restoreSplit = null;
+        if (!middle.isOpen()) {
+            middle.open();
+        }
+        // The left side is the one the fields hold now: the right is filled on the other.
+        record(saved.splitChats.get(0)).ifPresent(this::show);
+        Optional<SessionRecord> right = record(saved.splitChats.get(1));
+        onParked(() -> right.ifPresentOrElse(this::show, this::showEmpty));
+        if (saved.splitFocus == 1) {
+            focusSide(parked.center);
+        } else {
+            String id = shownId;
+            if (id != null) {
+                list.select(id);
+            }
+        }
+    }
+
+    // --- idle release (docs/ade-sessions.md, "Idle release") ------------------------------------------------------
+
+    /** What the shown chats or a chat's turn changed: the shown ones are used now, and the timer is set again. */
+    private void idleChanged() {
+        if (disposed) {
+            return;
+        }
+        Set<String> shown = new HashSet<>();
+        if (shownId != null) {
+            shown.add(shownId);
+        }
+        if (middle.isOpen() && parked.shownId != null) {
+            shown.add(parked.shownId);
+        }
+        idle.seen(shown);
+        armIdle();
+    }
+
+    /** Sets the timer for the next idle chat whose delay runs out; stops it when none waits. */
+    private void armIdle() {
+        long wait = idle.untilNext(idleStates());
+        idleTimer.stop();
+        if (wait >= 0) {
+            idleTimer.setDuration(javafx.util.Duration.millis((double) Math.max(1, wait / 1_000_000)));
+            idleTimer.playFromStart();
+        }
+    }
+
+    /** What each chat run here is now, for {@link AdeIdleAgents}. */
+    private List<AdeIdleAgents.ChatState> idleStates() {
+        List<AdeIdleAgents.ChatState> out = new ArrayList<>();
+        for (Chat c : chats.values()) {
+            AgentSession s = c.session;
+            if (s != null) {
+                TranscriptModel t = s.transcript();
+                out.add(new AdeIdleAgents.ChatState(
+                        c.id,
+                        s.hasClient(),
+                        !s.agent().inProcess(),
+                        t.busy(),
+                        t.pendingPermissions() > 0,
+                        showing(c.id)));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Releases the agent of each chat idle past the delay, and over the cap of live external agents the least
+     * recently used idle ones: the process ends, the transcript and the catalog record stay, and opening the chat or
+     * sending it a prompt resumes it from the agent's log. A busy, waiting or shown chat is never released. FX thread.
+     */
+    void releaseIdle() {
+        if (disposed) {
+            return;
+        }
+        for (String id : idle.toRelease(idleStates())) {
+            Chat chat = chats.get(id);
+            AgentSession s = chat == null ? null : chat.session;
+            if (s != null && s.hasClient()) {
+                released.add(id);
+                s.dispose(); // the record keeps its status: an idle chat is not a failed one
+                s.transcript().add(new TranscriptEvent.Line(tr("ade.session.released")));
+            }
+        }
+        armIdle();
+    }
+
+    /** Whether chat {@code id}'s agent was released while idle (tests). */
+    boolean releasedIdle(String id) {
+        return released.contains(id);
+    }
+
+    /** Puts {@code clock} (nanoseconds), {@code delay} and {@code cap} into the idle release (tests). */
+    void idleForTest(java.util.function.LongSupplier clock, long delayNanos, int cap) {
+        idle = new AdeIdleAgents(clock, delayNanos, cap);
+        idleChanged();
     }
 
     // --- for tests -------------------------------------------------------------------------------------------------

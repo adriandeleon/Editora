@@ -83,6 +83,11 @@ final class AdeComposer extends VBox {
         agent.setText(name);
     }
 
+    /** What the agent's label says: its name, or that it is resuming (tests). */
+    String agentText() {
+        return agent.getText();
+    }
+
     /** The text being written. */
     String text() {
         return input.getText();

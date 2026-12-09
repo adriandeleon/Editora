@@ -7887,6 +7887,21 @@
 .ade-status-done { -fx-text-fill: -color-fg-muted; }
 .ade-status-failed { -fx-text-fill: -state-red; }
 .ade-center { -fx-background-color: -color-bg-default; }
+/* The split view (docs/ade-sessions.md): a strip over each side; the focused side's has a filled dot, a word, bold
+   text and a heavier edge, the other a hollow dot (not colour alone, ACC-05). */
+.ade-split-pane { -fx-background-color: transparent; -fx-padding: 0; }
+.ade-side-mark {
+    -fx-padding: 0.2em 0.6em 0.2em 0.6em;
+    -fx-text-fill: -color-fg-muted;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-side-focused > .ade-side-mark {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-weight: bold;
+    -fx-border-color: -state-accent transparent -color-border-default transparent;
+    -fx-border-width: 3 0 1 0;
+}
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
    colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
 /* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */
