@@ -4870,6 +4870,16 @@ public final class GitService {
     }
 
     /**
+     * Runs git in {@code dir} on the calling thread as a background command: hardened (no hooks, no pager, no
+     * fsmonitor), never logged, never prompting. {@code slow} gives it a working-tree mutation's time ({@code worktree
+     * add} checks out every file), else a read's. For the ADE's session worktrees (docs/ade-worktrees.md), which run
+     * with no window and so without a window's Git console. Never on the FX thread.
+     */
+    public static ProcessRunner.Result runBackground(Path dir, boolean slow, String... args) {
+        return git(dir, slow ? MUTATION : QUICK, args);
+    }
+
+    /**
      * A background read: hardened argv ({@link #backgroundArgv}), never logged, never prompting. Output that
      * did not fit the capture is a failure ({@link #completeOrFailed}).
      */
