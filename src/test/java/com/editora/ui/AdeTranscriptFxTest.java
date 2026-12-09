@@ -152,11 +152,11 @@ class AdeTranscriptFxTest {
             String line = textOf(entries.get(7).node);
             assertTrue(line.contains(tr("agent.summary.files", 1)) && line.contains("Main.java"), line);
 
-            // The plan, live in the end-of-transcript box, and the working row.
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.WORKING, box.state());
+            // The plan, live in the pinned task list, and the working row.
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.WORKING, box.state());
             assertEquals(tr("ade.plan.title", 1, 2), box.titleText());
-            assertTrue(box.isVisible() && box.open(), "open while the turn works");
+            assertTrue(box.taskCard().isVisible() && box.open(), "open while the turn works");
             assertTrue(view.busyShown());
             assertTrue(view.permissionPending());
         });
@@ -164,9 +164,10 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.runOnFx(() -> {
             assertFalse(view.busyShown());
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.DONE, box.state());
-            assertFalse(box.open(), "the box folds to one line once the turn ends");
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertFalse(box.open(), "the task list folds to its line once the turn ends");
+            assertTrue(view.wrapUpLast(), "the wrap-up card ends the transcript");
             // The recap's buttons are the wrap-up's Review and Undo; Keep All stays on the IDE panel's card.
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
@@ -192,12 +193,14 @@ class AdeTranscriptFxTest {
         FxTestSupport.runOnFx(() -> model.add(new TranscriptEvent.Busy(false)));
         FxTestSupport.awaitFxCondition(() -> !view.rendering(), "the finished reply's render");
         FxTestSupport.runOnFx(() -> {
-            assertEquals(2, view.entries().size());
+            assertEquals(3, view.entries().size(), "the prompt, the reply and the turn's wrap-up card");
+            assertInstanceOf(AdeTranscriptEntry.WrapUp.class, view.entries().getLast());
             AdeTranscriptEntry.Reply reply =
-                    (AdeTranscriptEntry.Reply) view.entries().getLast();
+                    (AdeTranscriptEntry.Reply) view.entries().get(1);
             assertFalse(reply.open, "the turn ended: the next chunk starts a new reply");
             model.add(new TranscriptEvent.AgentText("Next."));
-            assertEquals(3, view.entries().size());
+            assertEquals(4, view.entries().size());
+            assertInstanceOf(AdeTranscriptEntry.Reply.class, view.entries().get(2), "above the wrap-up card");
         });
     }
 

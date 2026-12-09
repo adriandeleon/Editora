@@ -103,7 +103,7 @@ class AdeRecapAskerFxTest {
     void aReplyButtonSendsItsTextAndAnAllowedCommandRuns() {
         Host host = new Host();
         host.reply = OFFER;
-        AdeTurnBox.Ask ask = new AdeRecapAsker(host).ask(recap(null));
+        AdeTurnCards.Ask ask = new AdeRecapAsker(host).ask(recap(null));
         assertEquals("Run the tests now?", ask.question());
         ask.actions().get(0).run().run();
         ask.actions().get(1).run().run();
@@ -117,8 +117,8 @@ class AdeRecapAskerFxTest {
         Host host = new Host();
         host.reply = "<!-- editora:ask {\"buttons\": [{\"label\": \"Delete it all\", \"command\": \"file.deleteAll\"},"
                 + "{\"label\": \"Quit\", \"command\": \"app.quit\"}]} -->";
-        AdeTurnBox.Ask ask = new AdeRecapAsker(host).ask(recap(null));
-        for (AdeTurnBox.Action a : ask.actions()) {
+        AdeTurnCards.Ask ask = new AdeRecapAsker(host).ask(recap(null));
+        for (AdeTurnCards.Action a : ask.actions()) {
             assertNull(a.run(), a.label() + " has nothing to run");
             assertTrue(a.help().contains(a.label().equals("Quit") ? "app.quit" : "file.deleteAll"));
         }
@@ -132,11 +132,11 @@ class AdeRecapAskerFxTest {
         List<String> did = new ArrayList<>();
         TranscriptEvent.TurnActions actions = new TranscriptEvent.TurnActions(
                 () -> did.add("keep"), () -> did.add("review"), () -> did.add("undo"), () -> did.add("save"));
-        AdeTurnBox.Ask ask = new AdeRecapAsker(host).ask(recap(actions));
+        AdeTurnCards.Ask ask = new AdeRecapAsker(host).ask(recap(actions));
         assertEquals("Anything else?", ask.question(), "the agent's question with Editora's own buttons");
         assertEquals(
                 List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
-                ask.actions().stream().map(AdeTurnBox.Action::label).toList());
+                ask.actions().stream().map(AdeTurnCards.Action::label).toList());
         host.reply = "No offer.";
         assertNull(new AdeRecapAsker(host).ask(recap(null)).question());
         assertTrue(new AdeRecapAsker(host).ask(recap(null)).actions().isEmpty());
@@ -148,7 +148,7 @@ class AdeRecapAskerFxTest {
         Host host = new Host();
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
-            t.turnBox().setAsker(new AdeRecapAsker(new AdeRecapAsker.Host() {
+            t.turnCards().setAsker(new AdeRecapAsker(new AdeRecapAsker.Host() {
                 @Override
                 public @Nullable String lastReply() {
                     return model.lastReply();
@@ -179,8 +179,8 @@ class AdeRecapAskerFxTest {
                             "Fixed. <!-- editora:ask {\"question\": \"Push it?\", \"buttons\": ["
                                     + "{\"label\": \"Yes, push\"}, {\"label\": \"Open Settings\", \"command\": \"settings.show\"}]} -->"));
             model.add(new TranscriptEvent.Busy(false));
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.DONE, box.state());
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.DONE, box.state());
             assertEquals("Push it?", box.questionText());
             List<Button> buttons = box.askButtons();
             assertEquals(
@@ -202,7 +202,7 @@ class AdeRecapAskerFxTest {
         });
     }
 
-    private static AdeTurnBox.Recap recap(TranscriptEvent.@Nullable TurnActions actions) {
-        return new AdeTurnBox.Recap(false, 0, 0, actions == null ? 0 : 1, 0, 0, actions, null);
+    private static AdeTurnCards.Recap recap(TranscriptEvent.@Nullable TurnActions actions) {
+        return new AdeTurnCards.Recap(false, 0, 0, actions == null ? 0 : 1, 0, 0, actions, null);
     }
 }

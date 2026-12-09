@@ -15,7 +15,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The recap's question and buttons for an ADE chat (UX comparison item 8, M5; docs/ade-transcript.md, "Recap
- * buttons"): the {@link AdeTurnBox.Asker} the ADE sets on each chat's box.
+ * buttons"): the {@link AdeTurnCards.Asker} the ADE sets on each chat's wrap-up card.
  *
  * <p>Where they come from, in order:
  *
@@ -24,7 +24,7 @@ import static com.editora.i18n.Messages.tr;
  *       not show: {@code <!-- editora:ask {"question": "…", "buttons": [{"label": "…", "reply": "…"},
  *       {"label": "…", "command": "tool.adeDiff"}]} -->}. Its question is the recap's question; its first two
  *       buttons are the recap's buttons.
- *   <li><b>Editora's own recap</b> ({@link AdeTurnBox#WRAP_UP}): Review and Undo when the turn changed files, when
+ *   <li><b>Editora's own recap</b> ({@link AdeTurnCards#WRAP_UP}): Review and Undo when the turn changed files, when
  *       the agent offered no buttons.
  * </ol>
  *
@@ -34,7 +34,7 @@ import static com.editora.i18n.Messages.tr;
  * agent's text is never trusted further than that: labels and replies are cut to {@link #MAX_LABEL} and
  * {@link #MAX_REPLY} characters.
  */
-final class AdeRecapAsker implements AdeTurnBox.Asker {
+final class AdeRecapAsker implements AdeTurnCards.Asker {
 
     /** The comment's marker. */
     static final String MARK = "editora:ask";
@@ -84,31 +84,31 @@ final class AdeRecapAsker implements AdeTurnBox.Asker {
     }
 
     @Override
-    public AdeTurnBox.Ask ask(AdeTurnBox.Recap recap) {
+    public AdeTurnCards.Ask ask(AdeTurnCards.Recap recap) {
         Offer offer = parse(host.lastReply());
         if (offer.buttons().isEmpty()) {
-            AdeTurnBox.Ask own = AdeTurnBox.WRAP_UP.ask(recap);
-            return offer.question() == null ? own : new AdeTurnBox.Ask(offer.question(), own.actions());
+            AdeTurnCards.Ask own = AdeTurnCards.WRAP_UP.ask(recap);
+            return offer.question() == null ? own : new AdeTurnCards.Ask(offer.question(), own.actions());
         }
-        List<AdeTurnBox.Action> actions = new ArrayList<>();
+        List<AdeTurnCards.Action> actions = new ArrayList<>();
         for (Button b : offer.buttons()) {
             actions.add(action(b));
         }
-        return new AdeTurnBox.Ask(offer.question(), actions);
+        return new AdeTurnCards.Ask(offer.question(), actions);
     }
 
-    /** The button as the box draws it: a reply, an allowed command, or text. */
-    AdeTurnBox.Action action(Button b) {
+    /** The button as the wrap-up card draws it: a reply, an allowed command, or text. */
+    AdeTurnCards.Action action(Button b) {
         String command = b.command();
         if (command == null) {
             String given = b.reply();
             String reply = given == null ? b.label() : given;
-            return new AdeTurnBox.Action(b.label(), () -> host.reply(reply), tr("ade.recap.replyHelp", reply));
+            return new AdeTurnCards.Action(b.label(), () -> host.reply(reply), tr("ade.recap.replyHelp", reply));
         }
         if (!ALLOWED.contains(command)) {
-            return AdeTurnBox.Action.text(b.label(), tr("ade.recap.notRun", command));
+            return AdeTurnCards.Action.text(b.label(), tr("ade.recap.notRun", command));
         }
-        return new AdeTurnBox.Action(
+        return new AdeTurnCards.Action(
                 b.label(), () -> host.run(command), tr("ade.recap.commandHelp", tr("command." + command)));
     }
 

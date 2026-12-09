@@ -427,7 +427,7 @@ Python files or more): searching the whole project (Go to Symbol in Workspace,
 Find References, an agent's symbol search) makes it read every file, and it
 then holds 1.5–4 GB. However many windows and agent worktrees you have
 open, Editora runs at most one to six of them at once, by your computer's
-memory (one at 8 GB, two at 16 GB, four at 32 GB, six at 64 GB or more), and
+memory (one at 8 GB, two at 16 GB, five at 32 GB, six at 64 GB or more), and
 lets at most one to three index a project from scratch at once (more with 32 GB
 and 8 cores). A server over the limit waits, and the status bar says so
 ("jdtls: Java is waiting for a free slot"); it starts when another one stops.

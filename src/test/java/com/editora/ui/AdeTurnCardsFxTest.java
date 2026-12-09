@@ -31,13 +31,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The end-of-transcript box (docs/ade-transcript.md): its states as a turn runs and ends, the live plan, the plan
- * actions for an agent that asks in a permission request and for one with a plan mode, the recap's hook, and that it
- * does no work per event while folded or hidden.
+ * The turn's task list and wrap-up card (docs/ade-transcript.md): where each shows, their states as a turn runs and
+ * ends, the live plan, the plan actions for an agent that asks in a permission request and for one with a plan mode,
+ * the recap's hook, and that they do no work per event while folded or hidden.
  */
 @Tag("fx")
 @ExtendWith(OffFxInPlace.class)
-class AdeTurnBoxFxTest {
+class AdeTurnCardsFxTest {
 
     private final List<Stage> stages = new ArrayList<>();
     private final AtomicLong clock = new AtomicLong(1_000_000_000L);
@@ -53,7 +53,7 @@ class AdeTurnBoxFxTest {
     }
 
     /** What the plan actions did, in order. */
-    static final class Host implements AdeTurnBox.PlanHost {
+    static final class Host implements AdeTurnCards.PlanHost {
         final List<String> did = new ArrayList<>();
         List<AcpJson.ModeInfo> modes = List.of();
 
@@ -124,17 +124,19 @@ class AdeTurnBoxFxTest {
         TranscriptModel model = new TranscriptModel();
         AdeTranscript view = shown(model, new Host());
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state(), "no turn yet");
-            assertFalse(box.isVisible());
+            AdeTurnCards box = view.turnCards();
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state(), "no turn yet");
+            assertFalse(box.taskCard().isVisible());
+            assertFalse(box.wrapUpShown());
 
             model.add(new TranscriptEvent.UserPrompt("Fix the build", null, false));
             model.add(new TranscriptEvent.Busy(true));
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state(), "working with no plan: the working row says it");
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state(), "working with no plan: the working row says it");
 
             model.add(new TranscriptEvent.Plan(plan("in_progress", "pending", "pending")));
-            assertEquals(AdeTurnBox.State.WORKING, box.state());
-            assertTrue(box.isVisible() && box.open());
+            assertEquals(AdeTurnCards.State.WORKING, box.state());
+            assertTrue(box.taskCard().isVisible() && box.open());
+            assertFalse(box.wrapUpShown(), "no wrap-up while the turn works");
             assertEquals(tr("ade.plan.title", 0, 3), box.titleText());
             assertEquals(List.of("◐ Task 1", "☐ Task 2", "☐ Task 3"), box.rowTexts());
 
@@ -150,23 +152,28 @@ class AdeTurnBoxFxTest {
             assertTrue(box.open());
 
             model.add(new TranscriptEvent.Busy(false));
-            assertEquals(AdeTurnBox.State.DONE, box.state());
-            assertFalse(box.open(), "done: one line");
-            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.tasks", 1, 3), box.titleText());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertFalse(box.open(), "done: the task list folds to its line");
+            assertTrue(box.taskCard().isVisible(), "and stays pinned");
+            assertEquals(tr("ade.plan.title", 1, 3), box.titleText());
+            assertTrue(box.wrapUpShown() && view.wrapUpLast(), "the wrap-up card ends the transcript");
+            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.tasks", 1, 3), box.wrapUpText());
             assertTrue(box.askButtons().isEmpty(), "no files changed: nothing to ask");
             assertNull(box.questionText());
 
             // A new prompt starts over: the last turn's plan and recap go.
             model.add(new TranscriptEvent.UserPrompt("Again", null, false));
             model.add(new TranscriptEvent.Busy(true));
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state());
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state());
+            assertFalse(box.taskCard().isVisible() || box.wrapUpShown() || view.wrapUpLast());
             model.add(new TranscriptEvent.Failure("Rate limited", null));
             model.add(new TranscriptEvent.Busy(false));
-            assertEquals(AdeTurnBox.State.DONE, box.state());
-            assertEquals(tr("ade.box.failed"), box.titleText());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertEquals(tr("ade.box.failed"), box.wrapUpText());
+            assertFalse(box.taskCard().isVisible(), "no plan: no task list");
 
             model.clear();
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state(), "a cleared chat has no recap");
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state(), "a cleared chat has no recap");
         });
     }
 
@@ -176,13 +183,13 @@ class AdeTurnBoxFxTest {
         AdeTranscript view = shown(model, new Host());
         AtomicInteger reviewed = new AtomicInteger();
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Busy(false));
             long id = model.turnSummary(
                     2, new TranscriptEvent.TurnActions(() -> {}, reviewed::incrementAndGet, () -> {}, () -> {}));
-            assertEquals(tr("ade.box.done") + " · " + tr("agent.summary.files", 2), box.titleText());
+            assertEquals(tr("ade.box.done") + " · " + tr("agent.summary.files", 2), box.wrapUpText());
             List<Button> buttons = box.askButtons();
             assertEquals(
                     List.of(tr("agent.summary.review"), tr("agent.summary.undo")),
@@ -200,15 +207,15 @@ class AdeTurnBoxFxTest {
             assertEquals(asks + 1, box.asks(), "the recap changed (its counts): asked once more");
             model.add(new TranscriptEvent.AgentText("late text"));
             assertEquals(asks + 1, box.asks(), "a reply chunk asks nothing");
-            assertFalse(box.open());
-            box.toggle().fire();
-            assertTrue(box.open(), "the files fold under the recap");
+            assertFalse(box.filesOpen());
+            box.wrapUpToggle().fire();
+            assertTrue(box.filesOpen(), "the files fold under the recap");
 
             // M5's hook: a question and two buttons.
-            AtomicReference<AdeTurnBox.Recap> seen = new AtomicReference<>();
+            AtomicReference<AdeTurnCards.Recap> seen = new AtomicReference<>();
             box.setAsker(recap -> {
                 seen.set(recap);
-                return new AdeTurnBox.Ask("Run the tests?", List.of(new AdeTurnBox.Action("Run", () -> {})));
+                return new AdeTurnCards.Ask("Run the tests?", List.of(new AdeTurnCards.Action("Run", () -> {})));
             });
             assertEquals("Run the tests?", box.questionText());
             assertEquals(1, box.askButtons().size());
@@ -218,12 +225,12 @@ class AdeTurnBoxFxTest {
         });
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AdeTurnBox.Ask(
+                () -> new AdeTurnCards.Ask(
                         null,
                         List.of(
-                                new AdeTurnBox.Action("a", () -> {}),
-                                new AdeTurnBox.Action("b", () -> {}),
-                                new AdeTurnBox.Action("c", () -> {}))),
+                                new AdeTurnCards.Action("a", () -> {}),
+                                new AdeTurnCards.Action("b", () -> {}),
+                                new AdeTurnCards.Action("c", () -> {}))),
                 "a recap offers at most two buttons");
     }
 
@@ -232,7 +239,7 @@ class AdeTurnBoxFxTest {
         TranscriptModel model = new TranscriptModel();
         AdeTranscript view = shown(model, new Host());
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             model.add(new TranscriptEvent.UserPrompt("Go", null, false));
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Plan(plan("in_progress", "pending")));
@@ -263,14 +270,14 @@ class AdeTurnBoxFxTest {
             int done = box.rowBuilds();
             model.add(new TranscriptEvent.Plan(plan("completed", "completed")));
             assertEquals(done, box.rowBuilds());
-            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.tasks", 2, 2), box.titleText());
+            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.tasks", 2, 2), box.wrapUpText());
 
             // Hidden (a new turn, no plan yet): nothing is worked out at all.
             model.add(new TranscriptEvent.UserPrompt("Next", null, false));
             model.add(new TranscriptEvent.Busy(true));
             String before = box.titleText();
             model.add(new TranscriptEvent.AgentText("x"));
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state());
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state());
             assertEquals(before, box.titleText());
             assertEquals(done, box.rowBuilds());
         });
@@ -283,12 +290,12 @@ class AdeTurnBoxFxTest {
         AdeTranscript view = shown(model, host);
         AtomicReference<String> answered = new AtomicReference<>("none");
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             model.add(new TranscriptEvent.UserPrompt("Plan it", null, false));
             model.add(new TranscriptEvent.Busy(true));
             model.askPermission(
                     AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read\n2. Fix"), answered::set);
-            assertEquals(AdeTurnBox.State.PLAN, box.state());
+            assertEquals(AdeTurnCards.State.PLAN, box.state());
             assertInstanceOf(AdePlanApproval.Asked.class, box.waiting());
             assertEquals(tr("ade.box.planReady"), box.titleText());
             assertFalse(box.implementButton().isDisabled());
@@ -302,13 +309,13 @@ class AdeTurnBoxFxTest {
             box.implementButton().fire();
             assertEquals("default", answered.get(), "allow once: edits still ask as the user set up");
             assertNull(box.waiting());
-            assertEquals(AdeTurnBox.State.HIDDEN, box.state(), "the agent works on, with no plan sent yet");
+            assertEquals(AdeTurnCards.State.HIDDEN, box.state(), "the agent works on, with no plan sent yet");
             assertFalse(view.permissionPending(), "the card in the transcript is settled too");
         });
 
         // Approve only: the same answer, and the turn is stopped so the work does not start.
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             host.did.clear();
             model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1. Read"), answered::set);
             pastGrace();
@@ -316,12 +323,12 @@ class AdeTurnBoxFxTest {
             assertEquals("default", answered.get());
             assertEquals(List.of("stop"), host.did);
             model.add(new TranscriptEvent.Busy(false));
-            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.approved"), box.titleText());
+            assertEquals(tr("ade.box.done") + " · " + tr("ade.box.approved"), box.wrapUpText());
         });
 
         // Reject, with a comment: "keep planning", and the comment goes once the turn ends.
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             host.did.clear();
             model.add(new TranscriptEvent.UserPrompt("Plan again", null, false));
             model.add(new TranscriptEvent.Busy(true));
@@ -338,9 +345,9 @@ class AdeTurnBoxFxTest {
 
         // Answered on the card in the transcript instead: the box stops waiting too.
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             model.askPermission(AdePlanApprovalTest.planRequest(AdePlanApprovalTest.CLAUDE, "1."), answered::set);
-            assertEquals(AdeTurnBox.State.PLAN, box.state());
+            assertEquals(AdeTurnCards.State.PLAN, box.state());
             pastGrace();
             assertTrue(view.answerPermission("allow_always"));
             assertEquals("acceptEdits", answered.get());
@@ -359,12 +366,13 @@ class AdeTurnBoxFxTest {
         host.mode = "plan";
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             // Implement: the implementing mode, then "Implement the plan."
             planTurn(model);
-            assertEquals(AdeTurnBox.State.PLAN, box.state());
+            assertEquals(AdeTurnCards.State.PLAN, box.state());
             assertEquals(tr("ade.box.planReady.tasks", 2), box.titleText());
             assertTrue(box.open(), "the plan's tasks show while it waits");
+            assertFalse(box.wrapUpShown(), "a plan that waits is the task list's, not a wrap-up");
             pastGrace();
             assertTrue(box.implement());
             assertEquals(List.of("mode default", "send " + tr("ade.plan.implementPrompt")), host.did);
@@ -377,8 +385,8 @@ class AdeTurnBoxFxTest {
             pastGrace();
             box.approveOnlyButton().fire();
             assertEquals(List.of("mode default"), host.did);
-            assertEquals(AdeTurnBox.State.DONE, box.state());
-            assertTrue(box.titleText().endsWith(tr("ade.box.approved")), box.titleText());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
+            assertTrue(box.wrapUpText().endsWith(tr("ade.box.approved")), box.wrapUpText());
 
             // Reject with no comment: the plan mode stays, nothing is sent.
             host.did.clear();
@@ -387,14 +395,14 @@ class AdeTurnBoxFxTest {
             pastGrace();
             assertTrue(box.reject("  "));
             assertEquals(List.of(), host.did);
-            assertTrue(box.titleText().endsWith(tr("ade.box.rejected")), box.titleText());
+            assertTrue(box.wrapUpText().endsWith(tr("ade.box.rejected")), box.wrapUpText());
 
             // The user leaves plan mode by the composer: the plan no longer waits.
             planTurn(model);
-            assertEquals(AdeTurnBox.State.PLAN, box.state());
+            assertEquals(AdeTurnCards.State.PLAN, box.state());
             host.mode = "default";
             model.add(new TranscriptEvent.ModeLabel("Default"));
-            assertEquals(AdeTurnBox.State.DONE, box.state());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
 
             // A failed turn in plan mode has no plan to approve.
             host.mode = "plan";
@@ -402,7 +410,7 @@ class AdeTurnBoxFxTest {
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Failure("boom", null));
             model.add(new TranscriptEvent.Busy(false));
-            assertEquals(AdeTurnBox.State.DONE, box.state());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
 
             // Live, the turn's end comes before its failure (review round 2, A3): the plan wait it started is
             // dropped, and the box says Failed, not Plan ready with an Implement that cannot work.
@@ -410,9 +418,10 @@ class AdeTurnBoxFxTest {
             model.add(new TranscriptEvent.Busy(true));
             model.add(new TranscriptEvent.Busy(false));
             model.add(new TranscriptEvent.Failure("boom", null));
-            assertEquals(AdeTurnBox.State.DONE, box.state());
+            assertEquals(AdeTurnCards.State.DONE, box.state());
             assertNull(box.waiting());
-            assertTrue(box.titleText().contains(tr("ade.box.failed")), box.titleText());
+            assertTrue(box.wrapUpText().contains(tr("ade.box.failed")), box.wrapUpText());
+            assertFalse(box.taskCard().isVisible(), "no plan waits: no Implement that cannot work");
         });
     }
 
@@ -424,9 +433,9 @@ class AdeTurnBoxFxTest {
         host.mode = "plan";
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             planTurn(model);
-            assertEquals(AdeTurnBox.State.PLAN, box.state());
+            assertEquals(AdeTurnCards.State.PLAN, box.state());
             assertTrue(box.implementButton().isDisabled());
             assertTrue(box.approveOnlyButton().isDisabled());
             assertEquals(tr("ade.box.noImplementMode"), box.implementButton().getAccessibleHelp());
@@ -446,8 +455,8 @@ class AdeTurnBoxFxTest {
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
             planTurn(model);
-            assertEquals(AdeTurnBox.State.DONE, view.turnBox().state());
-            assertNull(view.turnBox().waiting());
+            assertEquals(AdeTurnCards.State.DONE, view.turnCards().state());
+            assertNull(view.turnCards().waiting());
         });
     }
 
@@ -459,9 +468,10 @@ class AdeTurnBoxFxTest {
         host.mode = "plan";
         AdeTranscript view = shown(model, host);
         FxTestSupport.runOnFx(() -> {
-            AdeTurnBox box = view.turnBox();
+            AdeTurnCards box = view.turnCards();
             planTurn(model);
-            assertEquals(tr("ade.box.name"), box.getAccessibleText());
+            assertEquals(tr("ade.tasks.name"), box.taskCard().getAccessibleText());
+            assertEquals(tr("ade.wrapUp.name"), box.wrapUp().getAccessibleText());
             assertTrue(box.toggle().isFocusTraversable());
             assertEquals(box.titleText(), box.toggle().getAccessibleText());
             assertEquals(tr("ade.box.fold"), box.toggle().getAccessibleHelp());
@@ -471,6 +481,56 @@ class AdeTurnBoxFxTest {
                 assertFalse(b.getText().isBlank());
             }
             assertEquals(tr("ade.plan.rejectComment"), box.commentField().getAccessibleText());
+        });
+    }
+
+    @Test
+    void theTaskListIsPinnedOverTheTranscriptAndTheWrapUpCardEndsIt() throws Exception {
+        TranscriptModel model = new TranscriptModel();
+        AdeTranscript view = shown(model, new Host());
+        FxTestSupport.runOnFx(() -> {
+            AdeTurnCards box = view.turnCards();
+            assertEquals(box.taskCard(), view.getChildren().getFirst(), "pinned over the scrolling list");
+
+            model.add(new TranscriptEvent.UserPrompt("Fix it", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Plan(plan("completed", "in_progress")));
+            model.add(new TranscriptEvent.AgentText("Done."));
+            model.add(new TranscriptEvent.Busy(false));
+            assertTrue(view.wrapUpLast(), "the turn ended: its wrap-up card is the last entry");
+
+            // What the turn says after its end (the files it changed, a line) goes above the card.
+            model.turnSummary(1, new TranscriptEvent.TurnActions(() -> {}, () -> {}, () -> {}, () -> {}));
+            model.add(new TranscriptEvent.Line("note"));
+            assertTrue(view.wrapUpLast(), "still last");
+            assertEquals(
+                    tr("ade.box.done") + " · " + tr("ade.box.tasks", 1, 2) + " · " + tr("agent.summary.files", 1),
+                    box.wrapUpText());
+
+            // The next turn takes it away; the turn's line of history stays.
+            model.add(new TranscriptEvent.UserPrompt("Again", null, false));
+            model.add(new TranscriptEvent.Busy(true));
+            assertFalse(view.wrapUpLast());
+            assertEquals(
+                    1,
+                    view.entries().stream()
+                            .filter(e -> e instanceof AdeTranscriptEntry.Summary)
+                            .count());
+            assertFalse(box.wrapUpShown());
+            assertFalse(box.taskCard().isVisible(), "a new turn starts with no plan");
+        });
+
+        // A view attached after the turn ended (a replay) ends with the card too.
+        FxTestSupport.runOnFx(() -> {
+            model.add(new TranscriptEvent.Busy(true));
+            model.add(new TranscriptEvent.Busy(false));
+        });
+        AdeTranscript late = shown(model, new Host());
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(late.turnCards().wrapUpShown());
+            assertTrue(late.wrapUpLast());
+            model.clear();
+            assertFalse(late.wrapUpLast(), "a cleared chat has no wrap-up");
         });
     }
 

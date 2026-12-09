@@ -362,10 +362,32 @@ abstract sealed class AdeTranscriptEntry {
         final String message;
         final @Nullable Runnable retry;
         boolean retried;
+        /** Its Retry button while built: the command disables it as the button does. */
+        private @Nullable Button retryButton;
 
         Failure(String message, @Nullable Runnable retry) {
             this.message = capped(message);
             this.retry = retry;
+        }
+
+        /** Whether Retry can still run: the turn offered one and it was not pressed yet. */
+        boolean canRetry() {
+            return retry != null && !retried;
+        }
+
+        /** Retries the turn once, from the button or the Retry command; false when it cannot. */
+        boolean retry() {
+            Runnable again = retry;
+            if (again == null || retried) {
+                return false;
+            }
+            retried = true;
+            Button shown = retryButton;
+            if (shown != null) {
+                shown.setDisable(true);
+            }
+            again.run();
+            return true;
         }
 
         @Override
@@ -382,16 +404,12 @@ abstract sealed class AdeTranscriptEntry {
             text.getStyleClass().add("agent-error-text");
             VBox card = UiZoom.spacing(new VBox(head, text), 4);
             card.getStyleClass().addAll("agent-error", "ade-failure");
-            Runnable again = retry;
-            if (again != null) {
+            if (retry != null) {
                 Button button = new Button(tr("agent.error.retry"));
                 button.getStyleClass().add("small");
                 button.setDisable(retried);
-                button.setOnAction(e -> {
-                    retried = true;
-                    button.setDisable(true);
-                    again.run();
-                });
+                button.setOnAction(e -> retry());
+                retryButton = button;
                 card.getChildren().add(button);
             }
             return card;
@@ -456,8 +474,8 @@ abstract sealed class AdeTranscriptEntry {
 
     /**
      * The end of a turn that changed files, as one line of the transcript's history: "2 files changed", the lines
-     * added and removed, and a link per file. The turn's recap and its buttons are the end-of-transcript box's
-     * ({@link AdeTurnBox}); this line stays when the next turn starts.
+     * added and removed, and a link per file. The turn's recap and its buttons are the wrap-up card's ({@link
+     * WrapUp}); this line stays when the next turn starts.
      */
     static final class Summary extends AdeTranscriptEntry {
         final long id;
@@ -522,6 +540,34 @@ abstract sealed class AdeTranscriptEntry {
                     line.getChildren().add(AgentTurnSummary.fileRow(c, open));
                 }
             }
+        }
+    }
+
+    /**
+     * The wrap-up card of the turn that ended last ({@link AdeTurnCards#wrapUp()}): always the transcript's last entry
+     * while it shows, and taken away as the next turn starts. Its node is the card itself, kept up to date by {@link
+     * AdeTurnCards}, so it is never let go.
+     */
+    static final class WrapUp extends AdeTranscriptEntry {
+        private final AdeTurnCards cards;
+
+        WrapUp(AdeTurnCards cards) {
+            this.cards = cards;
+        }
+
+        @Override
+        int chars() {
+            return 0;
+        }
+
+        @Override
+        boolean live() {
+            return true;
+        }
+
+        @Override
+        Node build(AdeTranscript transcript) {
+            return cards.wrapUp();
         }
     }
 }
