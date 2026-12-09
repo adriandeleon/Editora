@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 
 import javafx.application.Platform;
@@ -48,8 +49,9 @@ import static com.editora.i18n.Messages.tr;
  * Agent panel ({@link AgentPanelView}) showing the same chat. It shows the user's prompts, the agent's replies as
  * Markdown (rendered by the {@link MarkdownRenderer} the panel uses, parsed off the FX thread), thoughts closed to a
  * line, tool calls as one-line cards with their status, permission cards, a line per turn that changed files,
- * failures with Retry, and whether a turn works. Under it, the {@link AdeTurnBox end-of-transcript box} shows the
- * turn's live plan, a plan waiting for approval with its actions, or the recap of the turn that ended.
+ * failures with Retry, and whether a turn works. Over it, the turn's {@link AdeTurnCards task list} is pinned: the live
+ * plan, or a plan waiting for approval with its actions. The turn that ended last ends the transcript with its wrap-up
+ * card: the recap, at most one question and two buttons.
  *
  * <p>It stays fast on a long chat: each event becomes an {@link AdeTranscriptEntry} (data), and a virtual flow builds
  * nodes only for the entries on screen, keeping the last {@link #NODE_CACHE} built so scrolling back does not render
@@ -75,8 +77,20 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final ObservableList<AdeTranscriptEntry> entries = FXCollections.observableArrayList();
     private final VirtualFlow<AdeTranscriptEntry, EntryCell> flow;
     private final VirtualizedScrollPane<VirtualFlow<AdeTranscriptEntry, EntryCell>> scroll;
-    private final AdeTurnBox box;
-    private AdeTurnBox.PlanHost planHost = AdeTurnBox.PlanHost.NONE;
+    private final AdeTurnCards cards;
+    private final AdeTranscriptEntry.WrapUp wrapUp;
+    /** The last turn's failure while it offers Retry: what the Retry command runs; the next turn drops it. */
+    private AdeTranscriptEntry.@Nullable Failure retryable;
+    /** Told when what the card commands can act on changed: the window's menu bar reads it again. */
+    private Runnable onAvailability = () -> {};
+    /** What the card commands could act on when last told: nothing is told while it stays the same. */
+    private @Nullable Availability told;
+
+    /** What the window's card commands can act on now (see {@link #availabilityChanged}). */
+    private record Availability(boolean plan, boolean turnActions, int recapButtons, boolean retry) {}
+
+    private AdeTurnCards.PlanHost planHost = AdeTurnCards.PlanHost.NONE;
+    private @Nullable IntConsumer onRewind;
     private final HBox busyRow;
     private final VBox emptyState;
 
@@ -164,13 +178,66 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         busyRow.setAlignment(Pos.CENTER_LEFT);
         showBusy(false);
 
-        box = new AdeTurnBox(model, () -> planHost, () -> permissionClock.getAsLong(), onOpenLocation);
-        getChildren().addAll(body, busyRow, box);
+        cards = new AdeTurnCards(model, () -> planHost, () -> permissionClock.getAsLong(), onOpenLocation);
+        wrapUp = new AdeTranscriptEntry.WrapUp(cards);
+        cards.setOnWrapUp(this::placeWrapUp);
+        cards.setOnChange(this::availabilityChanged);
+        getChildren().addAll(cards.taskCard(), body, busyRow);
     }
 
-    /** Sets what the box's plan actions do to the chat's agent (docs/ade-transcript.md, "Plan actions"). */
-    void setPlanHost(AdeTurnBox.PlanHost host) {
+    /** Sets what the task list's plan actions do to the chat's agent (docs/ade-transcript.md, "Plan actions"). */
+    void setPlanHost(AdeTurnCards.PlanHost host) {
         this.planHost = host;
+    }
+
+    /**
+     * Sets what Rewind to here on a prompt does (docs/ade-transcript.md, "Rewind to here"): it is given the prompt's
+     * turn. Until one is set, the prompts offer no Rewind.
+     */
+    void setOnRewind(@Nullable IntConsumer onRewind) {
+        this.onRewind = onRewind;
+    }
+
+    /** What Rewind to here on a prompt does, or null for none. */
+    @Nullable
+    IntConsumer onRewind() {
+        return onRewind;
+    }
+
+    /** Marks the prompts of turns {@code from} to {@code to} rewound, newest first, in place. */
+    private void markRewound(int from, int to) {
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        for (int i = shown.size() - 1; i >= 0; i--) {
+            if (shown.get(i) instanceof AdeTranscriptEntry.Prompt p) {
+                if (p.turn < from) {
+                    return;
+                }
+                if (p.turn <= to) {
+                    p.markRewound();
+                }
+            }
+        }
+    }
+
+    /** The prompt entries' turns marked rewound (tests). */
+    List<Integer> rewoundTurns() {
+        List<Integer> out = new ArrayList<>();
+        for (AdeTranscriptEntry e : entries) {
+            if (e instanceof AdeTranscriptEntry.Prompt p && p.rewound) {
+                out.add(p.turn);
+            }
+        }
+        return out;
+    }
+
+    /** The context menu of prompt turn {@code turn}'s card, or null when none is shown (tests). */
+    javafx.scene.control.@Nullable ContextMenu promptMenu(int turn) {
+        for (AdeTranscriptEntry e : entries) {
+            if (e instanceof AdeTranscriptEntry.Prompt p && p.turn == turn) {
+                return p.menu(this);
+            }
+        }
+        return null;
     }
 
     /** Sets what a link in a reply does when clicked. */
@@ -210,8 +277,9 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context()));
-                box.turnStarted(); // a plan, and a recap, are their turn's
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn()));
+                retryable = null;
+                cards.turnStarted(); // a plan, and a wrap-up, are their turn's
                 following = true;
                 scrollToEnd();
             }
@@ -236,8 +304,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
             }
             case TranscriptEvent.Failure f -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Failure(f.message(), f.retry()));
-                box.failed();
+                AdeTranscriptEntry.Failure failure = new AdeTranscriptEntry.Failure(f.message(), f.retry());
+                add(failure);
+                retryable = failure.canRetry() ? failure : null;
+                availabilityChanged();
+                cards.failed();
             }
             case TranscriptEvent.Permission p -> {
                 closeOpen();
@@ -245,7 +316,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 entry.seenAt = permissionClock.getAsLong(); // in a replay: as the chat is shown here
                 permissions.put(p.id(), entry);
                 add(entry);
-                box.permission(p.id(), p.request());
+                cards.permission(p.id(), p.request());
                 scrollToEnd(); // a request is seen
             }
             case TranscriptEvent.PermissionSettled s -> {
@@ -253,33 +324,44 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 if (entry != null) {
                     entry.settle(s.optionId());
                 }
-                box.permissionSettled(s.id());
+                cards.permissionSettled(s.id());
             }
             case TranscriptEvent.TurnSummary s -> {
                 closeOpen();
                 AdeTranscriptEntry.Summary entry = new AdeTranscriptEntry.Summary(s.id(), s.fileCount(), s.actions());
                 summaries.put(s.id(), entry);
                 add(entry);
-                box.summary(s.id(), s.fileCount(), s.actions());
+                cards.summary(s.id(), s.fileCount(), s.actions());
             }
             case TranscriptEvent.TurnFiles f -> {
                 AdeTranscriptEntry.Summary entry = summaries.get(f.summaryId());
                 if (entry != null) {
                     entry.files(f.files());
                 }
-                box.files(f.summaryId(), f.files());
+                cards.files(f.summaryId(), f.files());
+            }
+            case TranscriptEvent.Rewound r -> {
+                closeOpen();
+                markRewound(r.fromTurn(), r.toTurn());
+                add(new AdeTranscriptEntry.Line(r.note(), false));
             }
             case TranscriptEvent.Cleared _ -> {
                 clear();
-                box.clear();
+                retryable = null;
+                cards.clear();
             }
             case TranscriptEvent.Title t -> title = t.title();
-            case TranscriptEvent.Plan p -> box.setPlan(p.entries());
-            case TranscriptEvent.Busy b -> setBusy(b.busy());
+            case TranscriptEvent.Plan p -> cards.setPlan(p.entries());
+            case TranscriptEvent.Busy b -> {
+                if (b.busy()) {
+                    retryable = null; // a new turn: the failed one is history
+                }
+                setBusy(b.busy());
+            }
             // The header and the composer show these; they are the ADE window's, not the transcript's.
             case TranscriptEvent.AgentLabel _ -> {}
             case TranscriptEvent.ModelLabel _ -> {}
-            case TranscriptEvent.ModeLabel _ -> box.modeChanged(); // a plan mode left: no plan waits
+            case TranscriptEvent.ModeLabel _ -> cards.modeChanged(); // a plan mode left: no plan waits
             case TranscriptEvent.Usage _ -> {}
             case TranscriptEvent.ContextUse _ -> {}
         }
@@ -352,7 +434,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                 }
             }
         }
-        box.setBusy(on);
+        cards.setBusy(on);
     }
 
     private void showBusy(boolean on) {
@@ -381,14 +463,33 @@ public final class AdeTranscript extends VBox implements TranscriptView {
 
     private void add(AdeTranscriptEntry entry) {
         chars += entry.chars();
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        if (entry != wrapUp && !shown.isEmpty() && shown.getLast() == wrapUp) {
+            // The wrap-up card ends the transcript: a line that comes after the turn (its summary, a rewind) goes
+            // above.
+            shown.add(shown.size() - 1, entry);
+        } else {
+            shown.add(entry);
+        }
         if (replaying) {
-            replay.add(entry);
             return;
         }
-        entries.add(entry);
         trim();
         if (following) {
             scrollToEnd();
+        }
+    }
+
+    /** Shows the wrap-up card as the last entry while the turn that ended has one, and takes it away when it goes. */
+    private void placeWrapUp() {
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        boolean there = shown.contains(wrapUp);
+        if (cards.wrapUpShown()) {
+            if (!there) {
+                add(wrapUp);
+            }
+        } else if (there) {
+            shown.remove(wrapUp);
         }
     }
 
@@ -697,9 +798,44 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         return following;
     }
 
-    /** The end-of-transcript box. */
-    AdeTurnBox turnBox() {
-        return box;
+    /** The turn's task list and wrap-up card. */
+    AdeTurnCards turnCards() {
+        return cards;
+    }
+
+    /** Sets what runs when what the window's card commands can act on changed (the menu bar's rows, KBD-04). */
+    void setOnAvailabilityChanged(Runnable changed) {
+        this.onAvailability = changed;
+        told = null;
+    }
+
+    /** Tells {@link #onAvailability} when what the card commands can act on changed; a few times per turn. */
+    private void availabilityChanged() {
+        Availability now =
+                new Availability(cards.planWaits(), cards.turnActions() != null, cards.recapButtons(), canRetry());
+        if (!now.equals(told)) {
+            told = now;
+            onAvailability.run();
+        }
+    }
+
+    /** Whether the last turn failed and its Retry can still run: what the Retry command acts on (KBD-01). */
+    boolean canRetry() {
+        AdeTranscriptEntry.Failure f = retryable;
+        return f != null && f.canRetry();
+    }
+
+    /** Retries the last turn, as its failure card's Retry does; false when there is nothing to retry. */
+    boolean retry() {
+        AdeTranscriptEntry.Failure f = retryable;
+        boolean ran = f != null && f.retry();
+        availabilityChanged();
+        return ran;
+    }
+
+    /** Whether the wrap-up card is the transcript's last entry (tests). */
+    boolean wrapUpLast() {
+        return !entries.isEmpty() && entries.getLast() == wrapUp;
     }
 
     VirtualFlow<AdeTranscriptEntry, EntryCell> flow() {

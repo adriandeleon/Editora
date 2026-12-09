@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.scene.Node;
@@ -68,6 +69,20 @@ public final class AdeChrome {
             bar.refresh();
         }
 
+        /**
+         * Re-reads whether each row can run: after a card shows or goes. A menu reads it as it opens too, but the
+         * macOS system bar may open one without telling.
+         */
+        public void refreshEnablement() {
+            bar.refreshEnablement();
+        }
+
+        /** Why {@code id}'s row cannot run now, the sentence it shows; null when it can (tests). */
+        @Nullable
+        String unavailableSentence(String id) {
+            return bar.unavailableSentence(id);
+        }
+
         /** Whether the menus are on the system's menu bar (macOS) rather than in the window. */
         public boolean onSystemMenuBar() {
             return bar.onSystemMenuBar();
@@ -85,12 +100,25 @@ public final class AdeChrome {
      * none is grayed by one.
      */
     public static Menus menus(CommandRegistry registry, Supplier<Map<String, String>> chords, List<MenuDef> menus) {
+        return menus(registry, chords, menus, id -> null);
+    }
+
+    /**
+     * As {@link #menus(CommandRegistry, Supplier, List)}, with the rows whose command {@code unavailable} gives a
+     * message key for grayed, saying that sentence as the reason (KBD-04): the Session menu's card commands, which
+     * act only while their card shows.
+     */
+    public static Menus menus(
+            CommandRegistry registry,
+            Supplier<Map<String, String>> chords,
+            List<MenuDef> menus,
+            Function<String, @Nullable String> unavailable) {
         List<MenuBarModel.MenuSpec> table = new ArrayList<>();
         for (MenuDef def : menus) {
             table.add(spec(def));
         }
         Chrome.PaletteGates gates = WindowGates.allOn();
-        return new Menus(new MainMenuBar(
+        MainMenuBar bar = new MainMenuBar(
                 registry,
                 chords,
                 () -> gates,
@@ -100,7 +128,15 @@ public final class AdeChrome {
                         registry.run(id);
                     }
                 },
-                table));
+                table);
+        bar.setMoreReasons(id -> reason(unavailable.apply(id)));
+        bar.refreshEnablement();
+        return new Menus(bar);
+    }
+
+    /** {@code key}, a reason's message key, as the menu bar's reason; null for none. */
+    private static Chrome.@Nullable DisabledReason reason(@Nullable String key) {
+        return key == null ? null : new Chrome.DisabledReason(key, null);
     }
 
     /** {@code def} as the menu bar's model has it. */

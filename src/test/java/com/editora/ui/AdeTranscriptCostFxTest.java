@@ -89,7 +89,10 @@ class AdeTranscriptCostFxTest {
             print("attach_ms", attachNanos[0] / 1e6);
             print("nodes_built_at_attach", built);
             print("scene_nodes", nodes);
-            assertEquals(16_000, entries, "four entries a turn: the call's two updates are one entry");
+            assertEquals(
+                    16_001,
+                    entries,
+                    "four entries a turn (the call's two updates are one), and the last turn's wrap-up card");
             assertTrue(FxTestSupport.callOnFx(view::atEnd), "a late view opens at the end of the chat");
             assertTrue(built > 0 && built <= NODES_BUILT_AT_ATTACH, "nodes built to show the end: " + built);
             assertTrue(nodes <= SCENE_NODES, "scene nodes: " + nodes);

@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *       mode until the client switches it ({@code session/set_mode}). {@link InPlanMode}.
  * </ul>
  *
- * An agent with neither never has a plan waiting: its plan shows live, and the box goes straight to the recap. Pure.
+ * An agent with neither never has a plan waiting: its plan shows live, and the wrap-up card follows. Pure.
  */
 final class AdePlanApproval {
 
