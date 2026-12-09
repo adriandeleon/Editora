@@ -99,7 +99,7 @@ class AdePrTest {
 
     /** A git that answers from a table of argv → output; anything else fails. */
     private static AdeWorktrees.Git git(Map<String, String> answers, List<String> asked) {
-        return (dir, slow, args) -> {
+        return (dir, slow, env, args) -> {
             String key = String.join(" ", args);
             asked.add(key);
             String out = answers.get(key);
