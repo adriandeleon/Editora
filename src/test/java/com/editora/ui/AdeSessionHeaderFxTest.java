@@ -10,11 +10,17 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.control.CustomMenuItem;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.FakeAcpAgent;
+import com.editora.editor.RowReasons;
 import com.editora.session.SessionCatalog;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
@@ -152,6 +158,35 @@ class AdeSessionHeaderFxTest {
         return FxTestSupport.callOnFx(() -> fx.windowManager.ade().echoText());
     }
 
+    private static Label labelWithText(AdeSessionHeader header, String text) {
+        return header.getChildren().stream()
+                .filter(n -> n instanceof Label l && l.getText().equals(text))
+                .map(Label.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no label " + text));
+    }
+
+    /** The ADE menu bar's Session row for {@code command}, its menu opened once so its rows are built and gated. */
+    private MenuItem sessionRow(String command) throws Exception {
+        return FxTestSupport.callOnFx(() -> {
+            MenuBar bar = (MenuBar) fx.windowManager.ade().stage().getScene().lookup(".ade-menu-bar");
+            Menu session = bar.getMenus().stream()
+                    .filter(m -> m.getText()
+                            .replace("_", "")
+                            .equals(tr("ade.menu.session").replace("_", "")))
+                    .findFirst()
+                    .orElseThrow();
+            session.getOnShowing().handle(new Event(Menu.ON_SHOWING));
+            String title = com.editora.editor.MenuTitles.forCommand(command, tr("command." + command));
+            return session.getItems().stream()
+                    .filter(i -> i instanceof CustomMenuItem c
+                            && c.getContent().getAccessibleText() != null
+                            && c.getContent().getAccessibleText().startsWith(title))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no Session row " + title));
+        });
+    }
+
     private static void commitIn(Path at, String file, String text, String message) throws Exception {
         Files.writeString(at.resolve(file), text, StandardCharsets.UTF_8);
         git(at, "add", ".");
@@ -169,9 +204,12 @@ class AdeSessionHeaderFxTest {
             assertEquals("project", header.projectText());
             assertEquals("main", header.baseText());
             assertEquals("agent/counts", header.branchText());
-            assertTrue(header.reviewButton().isVisible());
+            assertTrue(
+                    header.reviewButton().isVisible() || header.reviewRow().isVisible(),
+                    "Review offered: the button, or its row in the Branch menu when the header is narrow");
             assertEquals(
                     List.of(
+                            AdeSessions.SESSION_REVIEW, // shown only while the button has given way
                             AdeSessions.MERGE,
                             AdeSessions.CHERRY_PICK,
                             AdeSessions.PUSH,
@@ -212,6 +250,46 @@ class AdeSessionHeaderFxTest {
         });
         run(AdeSessions.MERGE);
         assertEquals(tr("ade.back.noWorktree"), echo(), "no way back without a worktree");
+    }
+
+    /**
+     * M6 smoke S6 and the header's part of S2: a narrow header (a split view's side) dropped the branch, its main fact,
+     * and clipped Review and the Branch menu. Now the rest gives way first, Review moves into the menu, and the
+     * branch shrinks last.
+     */
+    @Test
+    void aNarrowHeaderKeepsTheBranchAndItsMenu() throws Exception {
+        AdeSessions sessions = openAde();
+        start(sessions, "a-branch-worth-keeping", true, "");
+        AdeSessionHeader header = FxTestSupport.callOnFx(sessions::header);
+        Await.until(() -> onFx(() -> "+0 −0".equals(header.countsText())), "the counts read");
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.control.Hyperlink branch = header.branchLink();
+            javafx.scene.control.MenuButton menu = header.menu();
+            double edges = header.getInsets().getLeft() + header.getInsets().getRight() + header.getSpacing();
+            double room = edges + header.getSpacing() + branch.prefWidth(-1) + menu.prefWidth(-1) + 2;
+            header.resize(room, header.getHeight());
+            header.layout();
+            assertTrue(branch.isVisible(), "the branch stays");
+            assertTrue(branch.getWidth() >= branch.prefWidth(-1) - 0.5, "whole, while it fits: " + branch.getWidth());
+            assertTrue(menu.isVisible(), "the Branch menu stays");
+            assertTrue(menu.getBoundsInParent().getMaxX() <= room + 0.5, "inside the header, not clipped");
+            assertTrue(
+                    menu.getItems().stream()
+                            .anyMatch(i -> AdeSessions.SESSION_REVIEW.equals(i.getUserData()) && i.isVisible()),
+                    "Review moved into the menu");
+
+            double tight = edges + menu.prefWidth(-1) + 40;
+            header.resize(tight, header.getHeight());
+            header.layout();
+            assertTrue(branch.isVisible() && branch.getWidth() > 0, "narrower still, the branch shrinks, never goes");
+            assertTrue(menu.getBoundsInParent().getMaxX() <= tight + 0.5, "and the menu stays inside");
+            // M6 Pauta P12 (KBD-16): the counts take no focus (nothing would show it); the header says them.
+            assertFalse(header.lookup(".ade-header-counts").isFocusTraversable(), "Tab does not stop on the counts");
+            assertTrue(
+                    header.getAccessibleText().contains(tr("ade.header.counts.accessible", 0, 0, 0)),
+                    header.getAccessibleText());
+        });
     }
 
     @Test
@@ -256,6 +334,18 @@ class AdeSessionHeaderFxTest {
         Await.until(
                 () -> onFx(() -> tr("ade.header.merged.squash", "main").equals(header.mergedText())),
                 "the header says so");
+        // M6 smoke S12: the squashed change is in main now, so the header does not count it again; work done after
+        // the squash is counted.
+        Await.until(() -> onFx(() -> "+0 −0".equals(header.countsText())), "nothing new since the squash");
+        commitIn(tree, "d.txt", "d\n", "after the squash");
+        FxTestSupport.runOnFx(header::refresh);
+        Await.until(() -> onFx(() -> "+1 −0".equals(header.countsText())), "the commit after the squash counted");
+        // M6 Pauta P9 (ICON-18): "Squashed into main" is a fact, not a pass, so it is muted like the base, not green.
+        FxTestSupport.runOnFx(() -> {
+            Label note = labelWithText(header, header.mergedText());
+            Label base = labelWithText(header, "main");
+            assertEquals(base.getTextFill(), note.getTextFill(), "muted like the base branch");
+        });
         List<SessionRecord> all =
                 FxTestSupport.callOnFx(() -> sessions.catalog().list());
         assertEquals(
@@ -411,8 +501,46 @@ class AdeSessionHeaderFxTest {
                 }),
                 "the agent answered");
         run(AdeSessions.HAND_OFF_TO_WORKTREE);
-        assertEquals(tr("status.agent.moveOnlyEditora", AcpAgentRegistry.AgentDef.CLAUDE.displayName()), echo());
+        String why = tr("status.agent.moveOnlyEditora", AcpAgentRegistry.AgentDef.CLAUDE.displayName());
+        assertEquals(why, echo());
         assertNull(recordOf(sessions, r.id()).worktreeFolder());
+        // M6 Pauta P5 (KBD-04): the header's Branch menu grays the row with the reason as it opens.
+        FxTestSupport.runOnFx(() -> {
+            javafx.scene.control.MenuButton menu = sessions.header().menu();
+            menu.getOnShowing().handle(new Event(javafx.scene.control.MenuButton.ON_SHOWING));
+            MenuItem row = menu.getItems().stream()
+                    .filter(i -> AdeSessions.HAND_OFF_TO_WORKTREE.equals(i.getUserData()))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(row.isDisable(), "grayed");
+            assertEquals(why, RowReasons.reasonOf(row), "saying why");
+        });
+    }
+
+    /** M6 Pauta P5 (KBD-04): the Session menu's ways back and Hand off rows are grayed with a reason, not just refused. */
+    @Test
+    void theSessionMenuGraysWaysBackThatCannotActWithTheReason() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(
+                com.editora.command.KeymapManager.isMac(), "the macOS system menu bar can only disable a row");
+        AdeSessions sessions = openAde();
+        start(sessions, "", false, "");
+        MenuItem merge = sessionRow(AdeSessions.MERGE);
+        MenuItem back = sessionRow(AdeSessions.HAND_OFF_TO_PROJECT);
+        MenuItem away = sessionRow(AdeSessions.HAND_OFF_TO_WORKTREE);
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(
+                    merge.getStyleClass().contains(MainMenuBar.UNAVAILABLE), "Merge grayed on a project-folder chat");
+            assertEquals(
+                    tr("ade.back.noWorktree"),
+                    ((CustomMenuItem) merge).getContent().getAccessibleHelp());
+            assertEquals(
+                    tr("ade.handoff.notInWorktree"),
+                    ((CustomMenuItem) back).getContent().getAccessibleHelp());
+            assertFalse(away.getStyleClass().contains(MainMenuBar.UNAVAILABLE), "Hand Off to Worktree can act");
+        });
+        // Chosen anyway, a grayed row runs its command, which says why in the echo area.
+        FxTestSupport.runOnFx(merge::fire);
+        assertEquals(tr("ade.back.noWorktree"), echo());
     }
 
     @Test

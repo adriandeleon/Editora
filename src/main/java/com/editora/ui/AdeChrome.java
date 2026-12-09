@@ -63,6 +63,14 @@ public final class AdeChrome {
             return bar.node();
         }
 
+        /**
+         * Grays the rows {@code reasons} gives a sentence for, each time a menu opens (KBD-04): the rows stay, say why
+         * in their tooltip and accessible help, and still run when chosen, so the command says why in the echo area.
+         */
+        public void grayWith(java.util.function.Function<String, @Nullable String> reasons) {
+            bar.setOwnReasons(reasons);
+        }
+
         /** Re-reads every row's title and chord: after a keymap or locale change. */
         public void refresh() {
             bar.refresh();

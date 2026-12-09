@@ -117,6 +117,14 @@ public final class AdeController {
         /** The rows of the window's Session menu, by command id; {@code null} is a separator. */
         List<@Nullable String> menuRows();
 
+        /**
+         * Why the content's command {@code id} cannot act now, as a sentence, or null when it can (or is not the
+         * content's): its menu row is grayed with it (KBD-04).
+         */
+        default @Nullable String unavailableReason(String id) {
+            return null;
+        }
+
         /** The side panes, which follow the chat shown; asked once, as the window is built. */
         Panes panes();
 
@@ -406,6 +414,7 @@ public final class AdeController {
                 registry,
                 AdeChrome.chordsWithAliases(keymap::displayChords, Map.of(SHOW_IDE, OPEN_ADE)),
                 menuDefs(filled));
+        bar.grayWith(filled::unavailableReason);
         bar.node().getStyleClass().add("ade-menu-bar");
         this.menus = bar;
         HBox header = header();

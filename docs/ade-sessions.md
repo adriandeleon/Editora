@@ -101,14 +101,30 @@ One line over the shown chat's transcript (`AdeSessionHeader`):
 - **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
   added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
   branch scope (`GitService.workingChanges` with `ChangesBase(base, true)`), so the numbers match what Review shows.
+  After a squash or a cherry-pick the branch's commits are still not in the base as commits, though their changes
+  are, so the counts are then read against the branch's commit that went back (`SessionRecord.mergedHead`,
+  `ChangesBase(head, false)`): `+0 −0` until there is new work (`AdeSessionHeader.countedFrom`). After a merge commit
+  the base has the branch, and the fork point moves by itself.
 - **A project-folder session**: the project's name and its current branch, nothing more.
 
 The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**
 (`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base, Cherry-pick onto Base, Push,
 Hand Off to Project Folder and Open in IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a
 project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
-[ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a green mark: "Merged into
-main", "Squashed into main" or "Cherry-picked onto main".
+[ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a muted note (not green: it
+is not a pass, ICON-18): "Merged into main", "Squashed into main" or "Cherry-picked onto main".
+
+A row that cannot act now is grayed with the reason (KBD-04): the none-open, no-worktree, turn-running, wrong-way,
+agent-cannot-move and already-under-way refusals come from one place, `AdeSessions.unavailableReason`. The Branch menu
+asks it as it opens (`RowReasons.set`); the window's Session menu asks it through `Content.unavailableReason`, which
+`AdeChrome.Menus.grayWith` hands to the menu bar (`MainMenuBar.setOwnReasons`). A grayed row still runs when chosen,
+and the command says the same reason in the echo area. On the macOS system menu bar the rows are only disabled.
+
+When the header is narrow (a split view's side, a small window) its parts give way in this order: the merged note,
+the counts, the base with its arrow, Review (its row then shows first in the Branch menu), and the project. The branch,
+the header's main fact, shrinks last, to an ellipsis, and the Branch menu always stays; the header's minimum width is
+the two of them, so a narrow side never clips them. The counts take no focus: the header's accessible text says them
+after where the chat works.
 
 The counts are read off the FX thread through the folder's project services, never per event:
 

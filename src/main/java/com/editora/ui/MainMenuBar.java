@@ -647,7 +647,9 @@ final class MainMenuBar {
             Chrome.DisabledReason reason = Chrome.disabledReason(e.getKey(), g, ctx);
             showAvailability(
                     e.getValue().item(),
-                    reason == null ? null : sentences.computeIfAbsent(reason, MainMenuBar::reasonSentence));
+                    reason == null
+                            ? ownReasons.apply(e.getKey())
+                            : sentences.computeIfAbsent(reason, MainMenuBar::reasonSentence));
             showCheck(e.getKey(), e.getValue());
         }
     }
@@ -664,6 +666,17 @@ final class MainMenuBar {
         }
         String literal = reason.literalArg();
         return literal == null ? tr(reason.messageKey()) : tr(reason.messageKey(), literal);
+    }
+
+    /**
+     * Reasons a window's own commands cannot run now, beyond the feature and context gates (the ADE's Session rows):
+     * a row with one is grayed with it, and runs when chosen, its command saying why itself.
+     */
+    private java.util.function.Function<String, @Nullable String> ownReasons = id -> null;
+
+    /** Sets {@link #ownReasons}. */
+    void setOwnReasons(java.util.function.Function<String, @Nullable String> reasons) {
+        this.ownReasons = reasons;
     }
 
     /** Where a row that cannot run says why when it is chosen: the window's status bar. */

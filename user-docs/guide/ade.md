@@ -249,6 +249,12 @@ chat's changes in the [Diff pane](#diff). The **Branch** menu holds the ways
 back and Hand off, below. When the chat has a pull request, its
 [banner](#pr) sits just under this line.
 
+After a squash or cherry-pick, the numbers count only what changed since: the
+squashed work is in the base already. A command that cannot act right now is
+grayed in the menus, and its tooltip says why. When the line is narrow, as in
+the split view, the branch and the **Branch** menu stay; the rest makes room,
+and **Review** moves into the menu.
+
 ### Taking the work back
 
 On a chat in a worktree, the **Branch** menu (and the **Session** commands of

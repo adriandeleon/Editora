@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
@@ -19,8 +21,10 @@ import javafx.util.Duration;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
+import com.editora.git.GitService;
 import com.editora.session.SessionRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -36,7 +40,12 @@ import static com.editora.i18n.Messages.tr;
  * <p>The counts are read off the FX thread through the folder's own Git ({@link Host#changes}): when a chat is shown,
  * when its turn ends ({@link #refresh}), and once after files change ({@link #changedSoon}, which waits for a quiet
  * moment, so a burst of writes reads once). Never per transcript event. A read that answers for a chat no longer
- * shown is dropped. FX thread.
+ * shown is dropped. After a squash or cherry-pick they count from the branch's commit that went back, so what is
+ * already in the base is not counted again ({@link #countedFrom}).
+ *
+ * <p>When the header is narrow (a split view's side, a small window) it gives way in {@link #giveWay} order — the
+ * merged note, the counts, the base, Review (into the Branch menu), the project — and the branch, its main fact,
+ * shrinks last; the Branch menu always stays (docs/ade-sessions.md). FX thread.
  */
 final class AdeSessionHeader extends HBox {
 
@@ -45,14 +54,19 @@ final class AdeSessionHeader extends HBox {
 
     /** What the header needs from the window. */
     interface Host {
-        /** The changes in {@code folder} since it left {@code base} (its uncommitted files too); {@code done} on FX. */
-        void changes(Path folder, String base, Consumer<GitChanges.Result> done);
+        /** The changes in {@code folder} against {@code base} (its uncommitted files too); {@code done} on FX. */
+        void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done);
 
         /** The branch checked out at {@code folder}, read off the FX thread; {@code done} on FX ("" for none). */
         void branchOf(Path folder, Consumer<String> done);
 
         /** Runs the window's command {@code id} (Review, Open in IDE, a way back, Hand off). */
         void run(String id);
+
+        /** Why command {@code id} cannot act now, or null: its row in the Branch menu is grayed with it (KBD-04). */
+        default @Nullable String unavailable(String id) {
+            return null;
+        }
     }
 
     private final Host host;
@@ -67,6 +81,18 @@ final class AdeSessionHeader extends HBox {
 
     private final Button review = new Button(tr("ade.header.review"));
     private final MenuButton more = new MenuButton(tr("ade.header.more"));
+    /** Review in the Branch menu, shown while the header is too narrow for the button. */
+    private final MenuItem reviewRow;
+
+    /** What the header shows when there is room: set by {@link #show} and the reads, applied by {@link #fit}. */
+    private boolean wantBase;
+
+    private boolean wantCounts;
+    private boolean wantMerged;
+    private boolean wantReview;
+    private boolean wantBranch;
+    /** How many of {@link #giveWay}'s groups the width leaves out. */
+    private int givenWay;
 
     private @Nullable SessionRecord record;
     private @Nullable Path folder;
@@ -91,13 +117,12 @@ final class AdeSessionHeader extends HBox {
         arrow.getStyleClass().add("ade-header-arrow");
         arrow.setMinWidth(Label.USE_PREF_SIZE);
         branch.getStyleClass().add("ade-header-branch");
-        branch.setMinWidth(0);
+        branch.setMinWidth(Hyperlink.USE_COMPUTED_SIZE); // an ellipsis at the least, never nothing
         branch.setOnAction(e -> host.run(AdeSessions.SESSION_OPEN_IN_IDE));
         counts.getStyleClass().add("ade-header-counts");
         counts.setMinWidth(Label.USE_PREF_SIZE);
-        counts.setFocusTraversable(true); // read by a screen reader as it is reached
-        counts.setAccessibleRole(AccessibleRole.TEXT);
-        merged.getStyleClass().add("ade-header-merge-complete");
+        counts.setAccessibleRole(AccessibleRole.TEXT); // the header's accessible text says them too
+        merged.getStyleClass().add("ade-header-went-back");
         merged.setMinWidth(Label.USE_PREF_SIZE);
         prSlot.getStyleClass().add("ade-header-pr");
         prSlot.setAlignment(Pos.CENTER_LEFT);
@@ -111,6 +136,8 @@ final class AdeSessionHeader extends HBox {
         more.setMinWidth(MenuButton.USE_PREF_SIZE);
         ControlNames.tip(more, tr("ade.header.more.tip"));
         more.setAccessibleText(tr("ade.header.more.tip"));
+        more.setOnShowing(e -> grayRows());
+        reviewRow = item(tr("ade.header.review"), AdeSessions.SESSION_REVIEW);
         getChildren().addAll(project, base, arrow, branch, counts, merged, grow, prSlot, review, more);
         setAlignment(Pos.CENTER_LEFT);
         UiZoom.spacing(this, 6);
@@ -130,7 +157,8 @@ final class AdeSessionHeader extends HBox {
                 && shown.id().equals(was.id())
                 && java.util.Objects.equals(at, folder)
                 && java.util.Objects.equals(shown.worktreeFolder(), was.worktreeFolder())
-                && java.util.Objects.equals(shown.baseBranch(), was.baseBranch());
+                && java.util.Objects.equals(shown.baseBranch(), was.baseBranch())
+                && java.util.Objects.equals(countedFrom(shown), countedFrom(was));
         record = shown;
         folder = at;
         boolean on = shown != null;
@@ -141,10 +169,10 @@ final class AdeSessionHeader extends HBox {
             quiet.stop();
             readAgain = false;
             counts.setText("");
-            counts.setVisible(false);
-            counts.setManaged(false);
+            wantCounts = false;
         }
         if (shown == null) {
+            apply();
             return;
         }
         boolean tree = inWorktree(shown);
@@ -154,30 +182,22 @@ final class AdeSessionHeader extends HBox {
                 project, shown.projectFolder().isBlank() ? tr("ade.sessions.noProject") : shown.projectFolder());
         String baseName = shown.baseBranch() == null ? "" : shown.baseBranch();
         base.setText(baseName);
-        base.setVisible(tree && !baseName.isEmpty());
-        base.setManaged(base.isVisible());
-        arrow.setVisible(base.isVisible());
-        arrow.setManaged(arrow.isVisible());
+        wantBase = tree && !baseName.isEmpty();
         if (tree) {
             branch.setText(shown.branch() == null ? "" : shown.branch());
         } else if (!same) {
             branch.setText(""); // read off the FX thread below
         }
         ControlNames.tip(branch, tr(tree ? "ade.header.branch.tip" : "ade.header.projectBranch.tip"));
-        branch.setVisible(!branch.getText().isEmpty() || tree);
-        branch.setManaged(branch.isVisible());
+        wantBranch = !branch.getText().isEmpty() || tree;
         SessionRecord.WayBack way = tree ? shown.wayBack() : null;
         merged.setText(
                 way == null ? "" : tr("ade.header.merged." + way.name().toLowerCase(java.util.Locale.ROOT), baseName));
-        merged.setVisible(way != null);
-        merged.setManaged(way != null);
-        review.setVisible(tree);
-        review.setManaged(tree);
+        wantMerged = way != null;
+        wantReview = tree;
         rebuildMenu(shown, tree);
-        setAccessibleText(
-                tree
-                        ? tr("ade.header.accessible.worktree", projectName, baseName, branch.getText())
-                        : tr("ade.header.accessible.project", projectName, branch.getText()));
+        speak();
+        apply();
         if (!same) {
             refresh();
         }
@@ -191,6 +211,7 @@ final class AdeSessionHeader extends HBox {
         if (tree) {
             more.getItems()
                     .addAll(
+                            reviewRow,
                             item(tr("ade.header.merge", baseName), AdeSessions.MERGE),
                             item(tr("ade.header.cherryPick", baseName), AdeSessions.CHERRY_PICK),
                             item(tr("ade.header.push", branchName), AdeSessions.PUSH),
@@ -202,6 +223,15 @@ final class AdeSessionHeader extends HBox {
                     .addAll(
                             item(tr("ade.header.handOffToWorktree"), AdeSessions.HAND_OFF_TO_WORKTREE),
                             item(tr("ade.header.openProject"), AdeSessions.SESSION_OPEN_IN_IDE));
+        }
+    }
+
+    /** Grays the Branch menu's rows that cannot act now, each saying why (KBD-04): as the menu opens. */
+    private void grayRows() {
+        for (MenuItem row : more.getItems()) {
+            if (row.getUserData() instanceof String command) {
+                RowReasons.set(row, host.unavailable(command));
+            }
         }
     }
 
@@ -240,18 +270,17 @@ final class AdeSessionHeader extends HBox {
                 refresh();
             }
         };
-        if (inWorktree(shown)
-                && shown.baseBranch() != null
-                && !shown.baseBranch().isBlank()) {
-            host.changes(at, shown.baseBranch(), result -> finish.accept(() -> showCounts(result)));
+        GitService.ChangesBase from = countedFrom(shown);
+        if (from != null) {
+            host.changes(at, from, result -> finish.accept(() -> showCounts(result)));
         } else if (!inWorktree(shown)) {
             host.branchOf(
                     at,
                     name -> finish.accept(() -> {
                         branch.setText(name);
-                        branch.setVisible(!name.isEmpty());
-                        branch.setManaged(branch.isVisible());
-                        setAccessibleText(tr("ade.header.accessible.project", project.getText(), name));
+                        wantBranch = !name.isEmpty();
+                        speak();
+                        apply();
                     }));
         } else {
             reading = false;
@@ -271,8 +300,9 @@ final class AdeSessionHeader extends HBox {
     private void showCounts(GitChanges.Result result) {
         if (!result.ok()) {
             counts.setText("");
-            counts.setVisible(false);
-            counts.setManaged(false);
+            wantCounts = false;
+            speak();
+            apply();
             return;
         }
         int added = 0;
@@ -287,8 +317,141 @@ final class AdeSessionHeader extends HBox {
                 "ade.header.counts.accessible", added, removed, result.files().size());
         counts.setAccessibleText(spoken);
         ControlNames.tip(counts, spoken);
-        counts.setVisible(true);
-        counts.setManaged(true);
+        wantCounts = true;
+        speak();
+        apply();
+    }
+
+    /**
+     * What {@code r}'s counts are read against: the commit where its branch left the base; after a squash or a
+     * cherry-pick, the branch's commit that went back, whose changes the base has now, though not as its commits.
+     * Null for a chat in its project folder or with no base. Pure.
+     */
+    static GitService.@Nullable ChangesBase countedFrom(SessionRecord r) {
+        if (!inWorktree(r) || r.baseBranch() == null || r.baseBranch().isBlank()) {
+            return null;
+        }
+        SessionRecord.WayBack way = r.wayBack();
+        String head = r.mergedHead();
+        if (way != null && way != SessionRecord.WayBack.MERGE && head != null && !head.isBlank()) {
+            return new GitService.ChangesBase(head, false);
+        }
+        return new GitService.ChangesBase(r.baseBranch(), true);
+    }
+
+    /** The header's accessible text: where the chat works, and the counts once read (the counts take no focus). */
+    private void speak() {
+        SessionRecord shown = record;
+        if (shown == null) {
+            return;
+        }
+        String where = inWorktree(shown)
+                ? tr("ade.header.accessible.worktree", project.getText(), base.getText(), branch.getText())
+                : tr("ade.header.accessible.project", project.getText(), branch.getText());
+        String said = counts.getAccessibleText();
+        setAccessibleText(wantCounts && said != null && !said.isEmpty() ? where + ", " + said : where);
+    }
+
+    /**
+     * What gives way first when the header is narrow, group by group: the merged note, the counts, the base with its
+     * arrow, Review (it moves into the Branch menu), then the project. The branch and the Branch menu stay.
+     */
+    private List<List<Node>> giveWay() { // Review is group REVIEW_GROUP
+        return List.of(List.of(merged), List.of(counts), List.of(base, arrow), List.of(review), List.of(project));
+    }
+
+    /** Review's place in {@link #giveWay}: once it gives way, its row shows in the Branch menu. */
+    private static final int REVIEW_GROUP = 3;
+
+    /** Shows each part the header wants and has room for. */
+    private void apply() {
+        List<List<Node>> order = giveWay();
+        for (int i = 0; i < order.size(); i++) {
+            for (Node n : order.get(i)) {
+                boolean on = wants(n) && i >= givenWay;
+                n.setVisible(on);
+                n.setManaged(on);
+            }
+        }
+        branch.setVisible(wantBranch);
+        branch.setManaged(wantBranch);
+        boolean pr = !prSlot.getChildren().isEmpty();
+        prSlot.setVisible(pr);
+        prSlot.setManaged(pr); // empty, it would still take a spacing
+        reviewRow.setVisible(wantReview && givenWay > REVIEW_GROUP);
+    }
+
+    private boolean wants(Node n) {
+        if (n == base || n == arrow) {
+            return wantBase;
+        }
+        if (n == counts) {
+            return wantCounts;
+        }
+        if (n == merged) {
+            return wantMerged;
+        }
+        if (n == review) {
+            return wantReview;
+        }
+        return n == project;
+    }
+
+    /** How many groups of {@link #giveWay} must give way for the rest to fit in {@code width}. */
+    private int fit(double width) {
+        List<List<Node>> order = giveWay();
+        double room = width - snappedLeftInset() - snappedRightInset();
+        int drop = 0;
+        while (drop < order.size() && needs(order, drop) > room) {
+            drop++;
+        }
+        return drop;
+    }
+
+    /** The width the parts the header wants take, all but the first {@code drop} groups of {@code order}. */
+    private double needs(List<List<Node>> order, int drop) {
+        double sum = 0;
+        int parts = 0;
+        for (int i = drop; i < order.size(); i++) {
+            for (Node n : order.get(i)) {
+                if (wants(n)) {
+                    sum += n.prefWidth(-1);
+                    parts++;
+                }
+            }
+        }
+        if (wantBranch) {
+            sum += branch.prefWidth(-1);
+            parts++;
+        }
+        sum += more.prefWidth(-1);
+        parts += 2; // the Branch menu, and the spacer before it, which takes a spacing too
+        if (!prSlot.getChildren().isEmpty()) {
+            sum += prSlot.prefWidth(-1);
+            parts++;
+        }
+        return sum + getSpacing() * Math.max(0, parts - 1);
+    }
+
+    @Override
+    protected void layoutChildren() {
+        int drop = fit(getWidth());
+        if (drop != givenWay) {
+            givenWay = drop;
+            apply();
+        }
+        super.layoutChildren();
+    }
+
+    @Override
+    protected double computeMinWidth(double height) {
+        // The branch at its ellipsis, the spacer and the Branch menu: everything else gives way, so a narrow side
+        // never clips.
+        return snappedLeftInset()
+                + (wantBranch ? branch.minWidth(-1) + getSpacing() : 0)
+                + getSpacing()
+                + more.prefWidth(-1)
+                + snappedRightInset();
     }
 
     /** "+12 −3"; a diff cut short says so with a "+" after each count ("+12+ −3+"). Pure. */
@@ -328,11 +491,11 @@ final class AdeSessionHeader extends HBox {
     }
 
     String baseText() {
-        return base.isVisible() ? base.getText() : "";
+        return wantBase ? base.getText() : "";
     }
 
     String branchText() {
-        return branch.isVisible() ? branch.getText() : "";
+        return wantBranch ? branch.getText() : "";
     }
 
     Hyperlink branchLink() {
@@ -340,11 +503,24 @@ final class AdeSessionHeader extends HBox {
     }
 
     String countsText() {
-        return counts.isVisible() ? counts.getText() : "";
+        return wantCounts ? counts.getText() : "";
     }
 
     String mergedText() {
-        return merged.isVisible() ? merged.getText() : "";
+        return wantMerged ? merged.getText() : "";
+    }
+
+    /** How many groups give way at the header's width now (tests). */
+    int givenWay() {
+        return givenWay;
+    }
+
+    MenuItem reviewRow() {
+        return reviewRow;
+    }
+
+    Label countsLabel() {
+        return counts;
     }
 
     Button reviewButton() {
