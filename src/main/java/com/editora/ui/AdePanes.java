@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.css.PseudoClass;
@@ -28,11 +31,12 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The ADE window's side panes (docs/ade-side-panes.md): the column that shows one pane under its title, and the stripe
  * of pane buttons beside it. The window says which pane is on screen ({@link #show}); the sessions say which chat is
- * shown ({@link #follow}). Only the pane on screen follows that chat's {@link TranscriptModel}: every other pane, and
- * every pane while the column is hidden, is attached to no model and does no work per transcript event.
+ * shown and the folder it works in ({@link #follow}). Only the pane on screen follows that chat's
+ * {@link TranscriptModel} and folder: every other pane, and every pane while the column is hidden, is attached to no
+ * model, watches nothing, and does no work per event.
  *
- * <p>A pane is built the first time it shows (PERF-14/15). Plan and Tasks are real; the others say they arrive in a
- * later build — they need the session's project services (docs/ade-plan.md, M2). FX thread.
+ * <p>A pane is built the first time it shows (PERF-14/15). Plan, Tasks, Terminal, Files, Run / Test and Problems are
+ * real; Diff (M5) and PR (M6) say they arrive in a later build. FX thread.
  */
 final class AdePanes implements AdeController.Panes {
 
@@ -43,18 +47,34 @@ final class AdePanes implements AdeController.Panes {
 
     static final String COPY_PLAN = "ade.plan.copyPlan";
     static final String COPY_TASK_LIST = "ade.tasks.copyList";
+    /** The folder panes' commands: each acts on the pane that shows. */
+    static final String OPEN_IN_IDE = "ade.pane.openInIde";
+
+    static final String OPEN_SELECTED = "ade.pane.openSelected";
+    static final String COPY_SELECTED = "ade.pane.copySelected";
+    static final String REFRESH_FILES = "ade.files.refresh";
+    /** The terminal's way out (Shift+Escape in most keymaps): it always reaches the window from a shell. */
+    static final String TERMINAL_OUT = "terminal.focusEditor";
 
     private final KeymapManager keymap;
+    private final AdePaneHost host;
     private final BorderPane column = new BorderPane();
     private final Label heading = new Label();
     private final Map<String, AdePane> built = new LinkedHashMap<>();
     private final Map<String, Button> buttons = new LinkedHashMap<>();
     private @Nullable String shown;
     private @Nullable TranscriptModel model;
+    private @Nullable Path folder;
     private boolean disposed;
 
+    /** Panes with no folder services, IDE or shells (tests of the Plan and Tasks panes). */
     AdePanes(KeymapManager keymap) {
+        this(keymap, AdePaneHost.NONE);
+    }
+
+    AdePanes(KeymapManager keymap, AdePaneHost host) {
         this.keymap = keymap;
+        this.host = host;
         heading.getStyleClass().add("ade-column-title");
         column.setTop(UiZoom.padding(new VBox(heading), 12, 12, 4, 12));
         column.getStyleClass().add("ade-panes");
@@ -91,7 +111,7 @@ final class AdePanes implements AdeController.Panes {
 
     @Override
     public void show(@Nullable String pane) {
-        if (disposed || java.util.Objects.equals(pane, shown)) {
+        if (disposed || Objects.equals(pane, shown)) {
             return;
         }
         String was = shown;
@@ -108,11 +128,11 @@ final class AdePanes implements AdeController.Panes {
         if (pane == null) {
             return;
         }
-        AdePane now = built.computeIfAbsent(pane, AdePanes::build);
+        AdePane now = built.computeIfAbsent(pane, this::build);
         heading.setText(paneTitle(pane));
         column.setAccessibleText(paneTitle(pane));
         column.setCenter(now.view());
-        now.follow(model);
+        now.follow(model, folder);
     }
 
     @Override
@@ -120,6 +140,9 @@ final class AdePanes implements AdeController.Panes {
         String pane = shown;
         AdePane now = pane == null ? null : built.get(pane);
         if (now != null) {
+            // A pane shown in this same event has no skins yet (they come with the next pulse), so a control that
+            // a skin puts in the scene, such as the Files tree inside its split, could not take the focus.
+            column.applyCss();
             now.focus();
         }
     }
@@ -141,6 +164,26 @@ final class AdePanes implements AdeController.Panes {
                 tasks.copySelected();
             }
         }));
+        registry.register(Command.of(OPEN_IN_IDE, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.openInIde();
+            }
+        }));
+        registry.register(Command.of(OPEN_SELECTED, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.openSelected();
+            }
+        }));
+        registry.register(Command.of(COPY_SELECTED, () -> {
+            if (shownPane() instanceof AdeFolderPane pane) {
+                pane.copySelected();
+            }
+        }));
+        registry.register(Command.of(REFRESH_FILES, () -> {
+            if (shownPane() instanceof AdeFilesPane files) {
+                files.refresh();
+            }
+        }));
     }
 
     private @Nullable AdePane shownPane() {
@@ -148,26 +191,65 @@ final class AdePanes implements AdeController.Panes {
         return pane == null ? null : built.get(pane);
     }
 
-    /** The chat shown changed: the pane on screen leaves the old chat's model and follows {@code next} (null: none). */
+    /** The chat shown changed, with no folder (tests of the Plan and Tasks panes). */
     void follow(@Nullable TranscriptModel next) {
-        if (disposed || next == model) {
+        follow(next, null);
+    }
+
+    /**
+     * The chat shown changed: the pane on screen leaves the old chat's model and folder, and follows {@code next}
+     * working in {@code nextFolder} (its worktree, else its project; null: none). A pane that keeps something per
+     * folder lets go of what no live chat needs.
+     */
+    void follow(@Nullable TranscriptModel next, @Nullable Path nextFolder) {
+        Path key = nextFolder == null ? null : nextFolder.toAbsolutePath().normalize();
+        if (disposed || (next == model && Objects.equals(key, folder))) {
             return;
         }
         model = next;
+        folder = key;
         String pane = shown;
         AdePane now = pane == null ? null : built.get(pane);
         if (now != null) {
-            now.follow(next);
+            now.follow(next, key);
+        }
+        chatsChanged();
+    }
+
+    /** A chat was made, archived or deleted: a terminal no live chat works in ends (docs/ade-side-panes.md). */
+    void chatsChanged() {
+        if (disposed || built.isEmpty()) {
+            return;
+        }
+        Set<Path> live = new java.util.HashSet<>(host.liveFolders());
+        if (folder != null) {
+            live.add(folder);
+        }
+        Set<Path> keep = Set.copyOf(live);
+        for (AdePane pane : built.values()) {
+            pane.retain(keep);
         }
     }
 
-    /** The window closed: no pane listens to a chat any more. */
+    /** The window closed: no pane listens to a chat any more, and every pane's shells end. */
     void dispose() {
         disposed = true;
         model = null;
+        folder = null;
         for (AdePane pane : built.values()) {
-            pane.follow(null);
+            pane.dispose();
         }
+    }
+
+    /** What the folder panes reach the app through (tests). */
+    AdePaneHost host() {
+        return host;
+    }
+
+    /** The folder the panes follow, or null (tests). */
+    @Nullable
+    Path folder() {
+        return folder;
     }
 
     /** The pane on screen, or null (tests). */
@@ -192,10 +274,14 @@ final class AdePanes implements AdeController.Panes {
         return tr("ade.pane." + pane);
     }
 
-    private static AdePane build(String pane) {
+    private AdePane build(String pane) {
         return switch (pane) {
             case "plan" -> new AdePlanPane();
             case "tasks" -> new AdeTasksPane();
+            case "terminal" -> new AdeTerminalPane(host);
+            case "files" -> new AdeFilesPane(host);
+            case "runTest" -> new AdeRunTestPane(host);
+            case "problems" -> new AdeProblemsPane(host);
             default -> new Later(pane);
         };
     }

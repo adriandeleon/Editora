@@ -1,9 +1,14 @@
-# ADE side panes: Plan and Tasks
+# ADE side panes
 
-The first part of milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column now holds a real
-side pane, chosen from a stripe of eight pane buttons. Two panes work: **Plan** and **Tasks**. The other six (Diff,
-Terminal, Files, Run / Test, Problems, PR) say they arrive in a later build, because they need the session's project
-services from M2.
+Milestone M4 in [ade-plan.md](ade-plan.md). The ADE window's right-hand column holds one side pane at a time, chosen
+from a stripe of eight pane buttons. Six panes work:
+
+- **Plan** and **Tasks** (PR #2177), which follow the shown chat's transcript;
+- **Terminal**, **Files**, **Run / Test** and **Problems** (the second part of M4), which follow the folder the shown
+  chat works in, through the folder's services from M2 ([ade-m2-project-services.md](ade-m2-project-services.md)).
+
+**Diff** waits on M5 (a worktree and a change set per session) and **PR** on M6. Both still say they arrive in a later
+build.
 
 The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 
@@ -14,7 +19,15 @@ The visual design is in [ade-ui-design.md](ade-ui-design.md) (Layout, Keyboard).
 | `AdePane` | `com.editora.ui` | One pane: its view, `follow(model)`, `focus()` |
 | `AdePlanPane` | `com.editora.ui` | The shown chat's current plan, live |
 | `AdeTasksPane` | `com.editora.ui` | The shown chat's task lists, newest first |
-| `AdePanes.Later` | `com.editora.ui` | The placeholder for a pane that needs M2 |
+| `AdePanes.Later` | `com.editora.ui` | The placeholder for Diff and PR |
+| `AdeFolderPane` | `com.editora.ui` | The base of the four folder panes: head line, Open in IDE, coalesced redraws |
+| `AdePaneHost` | `com.editora.ui` | What the folder panes need from the app: leases, the IDE window on a folder, shells |
+| `AdePaneServices` | `com.editora.ui` | The app's `AdePaneHost` |
+| `AdeTouchedFiles` | `com.editora.ui` | The files a chat's agent touched, read from its transcript |
+| `AdeTerminalPane` | `com.editora.ui` | A terminal per chat folder, made of the IDE's `TerminalPanel` |
+| `AdeFilesPane` | `com.editora.ui` | A read-only tree of the folder and a read-only viewer |
+| `AdeRunTestPane` | `com.editora.ui` | The folder's last test run, live |
+| `AdeProblemsPane` | `com.editora.ui` | Diagnostics of the files the chat touched |
 
 `AdeSessions` (the window's `Content`) owns the `AdePanes` and gives it to the window through `Content.panes()`.
 Only `AdeWindows` references `com.editora.ade` from classes the IDE loads; `AdePanes` is built by `AdeSessions`, so it
@@ -28,9 +41,9 @@ is loaded only when an ADE window opens (`AdeClassesNotLoadedTest`).
   Running it again while that pane shows hides the column; if the focus was in the pane, it goes back to the
   transcript column (TABS-19). The pane and whether the column shows are kept in `ade-state.json` (`pane`,
   `paneVisible`, already in schema 1), so the window opens the way it was left (TABS-15).
-- **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.follow(model)` with the shown
-  chat's `TranscriptModel` when it shows a chat, and `follow(null)` when it shows a closed chat, the empty state, or
-  the window closes.
+- **The sessions decide which chat the panes follow.** `AdeSessions` calls `AdePanes.follow(model, folder)` with the
+  shown chat's `TranscriptModel` and the folder it works in (its worktree, else its project) when it shows a chat. It
+  calls `follow(null)` when it shows a closed chat, the empty state, or the window closes.
 - **Only the pane on screen listens.** `AdePanes` passes the model on to the pane on screen and nothing else. When the
   pane changes, the old pane gets `follow(null)` and the new one `follow(model)`. When the column hides, the pane gets
   `follow(null)`. `follow` detaches the pane from the model it had before it attaches to the new one, so a chat that is
@@ -133,9 +146,139 @@ list change. After that, a `Plan` event moves the newest run to the top. If the 
 replaced in place; otherwise a new row is added on top, and the oldest is dropped past the bound. `Busy` refreshes the
 visible rows, because the newest row's Working/Stopped state follows the turn. `Cleared` empties the list.
 
+## Following a chat's folder
+
+The four folder panes extend `AdeFolderPane`. `AdePane` has a second `follow(model, folder)` with a default that
+follows the model alone, so Plan, Tasks and a pane that needs no folder are unchanged. A folder pane overrides it:
+
+- `leave()` lets go of the chat's transcript, the folder's watchers and the lease it took;
+- `enter()` takes them again for the new chat and folder, and draws.
+
+**The head line** names the folder (its full path as tooltip and spoken text) and has an **Open in IDE** button. The
+button names what it opens. It is grayed when no chat is shown. A note under it says when an IDE window has the folder
+open (see Run / Test and Problems).
+
+**Changes from other threads** (a test result merged on the build's thread, a diagnostic report) go through
+`refreshSoon()`. It queues one `Platform.runLater` however many changes come before it runs. A refresh queued for an
+earlier folder is dropped.
+
+**The folder's services.** Run / Test and Problems take a lease from the app's `ProjectServicesRegistry` while they
+show a folder, and close it when they leave it. A lease builds no part (decision 7 of the M2 design). The pane reads
+`testsIfBuilt()` and `diagnostics()`, and never starts a language server or a build.
+
+**Two small additions to M2's services**, so a pane can listen instead of polling:
+
+- `ProjectServices.watchTests(onChange)` hears a test run start, get results and end. It works before the runs are
+  built, and hears them being built. `TestRunTracker.read(reader)` reads the last run under the tracker's lock.
+- `ProjectDiagnostics.watch(onChange)` hears every report.
+
+Both return a handle that removes the watcher. A watcher only notes the change, because it may run on the build's
+thread under the tracker's lock.
+
+**The IDE window on a folder.** `WindowManager.inIdeOn(folder, then)` shows the IDE window on the folder, as Show IDE
+window does (`showIde`): it opens one when none is open and Projects are on. Then it hands the window to `then`. With
+Projects off, it uses the IDE window used last, else the no-project window. `AdePaneServices` uses it:
+
+- to open a file at a line (`openAndNavigate`);
+- to show a tool window (`toolWindows.open(…, true)`): Terminal, Test Results, Problems, or Project.
+
+`WindowManager.ideWindowOn(folder)` says whether a window has the folder as its project.
+
+### Terminal
+
+A terminal in the shown chat's folder. It is the IDE's own Terminal tool window content, `TerminalPanel`, so tabs, the
+"+" for another shell, Find, links, Copy/Paste and the keyboard rules are the same.
+
+- **One per folder, kept while a chat lives there.** The pane keeps a `TerminalPanel` per folder. Switching to another
+  chat shows that folder's terminal; switching back finds the first shell as it was. When a chat is archived or
+  deleted, `AdeSessions` calls `AdePanes.chatsChanged()`, and the pane ends the shells of every folder no live chat
+  works in (`retain`). Closing the window ends them all.
+- **Shells.** `TerminalCoordinator.shellIn` is the IDE's shell start with the window's parts handed in. A folder on
+  another machine (SSH, a container, WSL) gets its shell there, as in the IDE. A local folder gets the login shell,
+  with the shell-integration scripts when Settings has them on. The font, cursor, scrollback, theme and the other
+  terminal settings are the IDE's, read when the terminal is made.
+- **The keyboard.** A focused terminal keeps every key but the commands it lets through (`TerminalKeys`). The ADE adds
+  `window.other` and `window.otherReverse` to that list, so the region cycle (Alt+PgDn / Alt+PgUp) leaves a terminal.
+  Shift+Escape (`terminal.focusEditor`) always leaves it. In the ADE it moves the focus to the transcript, which is also
+  the way out in the Emacs keymap, where `C-x` is the shell's.
+- **Open in IDE** shows the Terminal tool window of the IDE window on the folder. That is the IDE's own terminal, not
+  this one: a shell cannot move between windows.
+- A link clicked in the terminal opens the file in the IDE window on the folder, or the URL in the browser.
+
+### Files
+
+A read-only tree of the folder over a read-only viewer of the file selected in it.
+
+- **The tree** reads a folder's entries the first time it is expanded, off the FX thread, folders first, by name. It
+  leaves out `.git` and lists at most 2,000 entries per folder, saying how many it left out.
+- **Touched files.** `AdeTouchedFiles` reads the transcript for the files the agent touched:
+  - every path of a tool call of kind `edit`, `delete` or `move` (its locations and its diffs);
+  - every file of a turn's summary.
+
+  A touched file is marked ✎ and its spoken text adds "changed by the agent". A folder that holds one is marked •
+  ("folder with changed files"). The marks also carry a colour class (`ade-file-touched`, `ade-dir-touched`), so colour
+  is never the only signal (ACC-05). The head says how many files the agent changed.
+- **No file watcher.** When the agent touches a file that its folder's entries do not list yet, that folder is read
+  again. When it touches the file the viewer shows, the viewer reads it again. Files → Refresh (`ade.files.refresh`, in
+  the row menu) reads every expanded folder and the viewer again. So does showing the pane again on the same folder.
+- **The viewer** is a read-only text area. It reads the file off the FX thread, up to 1 MiB, as UTF-8, and says so
+  when the file is gone, too large or not text.
+- **Opening.** Enter or a double-click on a file opens it in the IDE window on the folder. When the viewer shows that
+  file, it opens at the viewer's caret line. On a folder, Enter expands or collapses it. Open in IDE opens the selected
+  file, or the IDE window's Project tree when no file is selected.
+
+### Run / Test
+
+The last test run in the folder, from the folder's windowless runs (`TestRunTracker`, M2 step 3). These are the runs
+the agent starts with `run_tests` when no IDE window has the folder.
+
+- **Live.** The pane watches the runs while it shows (`watchTests`). A run shows as it starts. Results show as they
+  come, and the end shows when it comes, each redrawn once per pulse.
+- **Head.** How it went, as a glyph and in words: ◐ Running, ✔ Passed, ✖ Failed, with the passed, failed and skipped
+  counts. A build that failed with no failing test adds its exit code. Under it, the build tool and the task.
+- **Rows.** One per test, failures first, then running, passed and skipped. Each has a glyph of its own shape (◐ ✔ ✖
+  ⊘) and a colour class, and its time. The spoken text is "Failed: TestShout". At most 1,000 rows. The list's name says
+  so when the run has more.
+- **Detail.** The selected test's failure message and stack, in a read-only text area under the list.
+- **Opening.** Enter opens the selected test's source at its line in the IDE when the run named a source. Otherwise,
+  and with Open in IDE, it shows the IDE window's Test Results.
+- **An IDE window on the folder.** The agent's `run_tests` then goes to that window
+  ([ade-m2-project-services.md](ade-m2-project-services.md) §2a), and its results show in that window's Test Results,
+  not here. The pane says so in its note.
+
+### Problems
+
+What the language servers say about the files the shown chat's agent touched (`AdeTouchedFiles`), from the folder's
+windowless diagnostics (`ProjectDiagnostics`, M2).
+
+- **Live.** While it shows, the pane watches the transcript (a newly touched file) and the diagnostics. Each change is
+  redrawn once per pulse.
+- **Head.** "Errors 0, warnings 1, other 0, in the files this chat changed (1)". It says so when the chat changed no
+  files, or when they have no problems.
+- **Rows.** Errors first, then by file and line. Each row has the severity as a glyph of its own shape (✖ ⚠ ℹ •) and a
+  colour class, the file relative to the folder and the line, and the message's first line. Its spoken text is "Error:
+  src/A.java, line 3: message".
+- **Opening.** Enter or a double-click opens the file at the line in the IDE window on the folder. Open in IDE shows
+  that window's Problems.
+- **An IDE window on the folder.** The agent's tools then go to that window, and its language servers report to its
+  own Problems window. The pane says so in its note.
+
+### Row menus, Copy and commands
+
+Each list and the tree has a right-click menu (MENU-05), opened by Shift+F10 or the Menu key too. Its rows are
+commands that `AdePanes.register` adds to the window's registry. Each acts on the pane that shows:
+
+| Command | What it does |
+| --- | --- |
+| `ade.pane.openInIde` | The pane's Open in IDE |
+| `ade.pane.openSelected` | Opens the selected row in the IDE: a file, a problem at its line, a test's source |
+| `ade.pane.copySelected` | Copies the selected row: a file's path, a problem in words, a test with its failure. The keymap's Copy chord does the same. |
+| `ade.files.refresh` | Reads the Files pane's expanded folders and its viewer again |
+| `terminal.focusEditor` | From a terminal, the focus goes to the transcript (registered by `AdeSessions`) |
+
 ## Performance
 
-The rule: **a pane that is not visible does no work per transcript event.**
+The rule: **a pane that is not visible does no work per event.**
 
 - **Hidden panes are detached.** A hidden pane is detached from every `TranscriptModel`. The model's broadcast loop
   never reaches it, so the cost of a transcript event is the same with the column hidden, another pane shown, or no
@@ -160,6 +303,30 @@ The rule: **a pane that is not visible does no work per transcript event.**
 - **Panes build on first show** (PERF-14/15). The window builds no pane for a hidden column. It builds only the pane
   that shows.
 
+### The folder panes
+
+- **Hidden, they hold nothing.** `leave()` detaches from the transcript, removes the diagnostics and test-run
+  watchers, and closes the lease. A transcript event, a diagnostic report or a test result reaches no hidden pane, and
+  queues nothing for it.
+- **How it was checked.** `AdeFolderPanesFxTest` asserts, after a pane is hidden or moves to another chat:
+  - `TranscriptModel.viewCount()` is 0;
+  - `ProjectServices.testWatcherCount()` and `ProjectDiagnostics.watcherCount()` are 0;
+  - `ProjectServicesRegistry.leaseCount(folder)` is 0.
+
+  `theProblemsPaneListsTheTouchedFilesDiagnosticsLiveAndOpensTheLine` sends a report while the pane is hidden and
+  asserts that nothing was queued for it (`refreshQueued()`). It also asserts that the pane catches up when shown.
+  `switchingChatsMovesEveryPaneAndLeavesNothingBehind` checks every folder pane after a switch and after
+  `dispose()`.
+- **A shown pane does little per event.**
+  - Changes from other threads are drawn once per pulse (`refreshSoon`).
+  - The touched-files reader rebuilds its set once per attach, from the replay, and hears nothing per replayed event.
+    After that it acts only on tool calls and turn summaries.
+  - The Files pane reads the disk off the FX thread. It keeps no file watcher, so a hidden pane leaves none.
+- **Terminals.** A hidden Terminal pane's terminal is out of the scene, so it draws nothing. Its shell runs on, as a
+  hidden IDE terminal's does. Shells end when no live chat works in their folder, and when the window closes.
+- **The cost to the rest of the app.** M2's services gained a watcher list each. With no watcher, a report or a test
+  result costs one empty loop. No hot path of the IDE is touched.
+
 ## Tests
 
 | Test | What it covers |
@@ -168,13 +335,23 @@ The rule: **a pane that is not visible does no work per transcript event.**
 | `AdeSidePanesFxTest` | The `tool.ade*` commands show, hide and focus panes, and `ade-state.json` keeps the choice; a hidden column stays hidden on reopen; Window ▸ Side Panes; the region cycle reaches and skips the pane; the pane follows the chat the sidebar shows |
 | `TranscriptModelTest` | One `PlanRun` per turn, `arrived` kept and `updated` moved, empty plans ignored, the bound, `clear()` |
 | `AcpJsonTest` | A plan entry's `priority` is parsed, and is empty (never null) when absent |
+| `AdeFolderPanesFxTest` | Each folder pane's content, following the chat shown, opening in the IDE, and leaving nothing behind: one terminal per folder, kept while its chat lives and ended after; the terminal takes the focus and lets the region cycle out; the Files tree, marks, viewer, Enter at the caret line, a new file listed without a watcher and without moving the selected row; Enter and double-click on folders and files; Run / Test live from a played `go test -json` run; Problems live, filtered to the touched files, Enter at the line; the touched files read from tool calls and turn summaries; the commands act on the pane that shows; a pane shown and focused in one event (before a pulse makes its skins) still takes the focus |
+| `AdeSidePanesFxTest` | In the real window: the Files pane follows the chat's folder, the region cycle reaches it, and Enter opens the file in the IDE window on the folder; the app's pane host starts a real shell in the chat's folder and opens each Open in IDE target (Terminal, Test Results, Problems, Project) in the IDE window on it |
 
 Line coverage of the new ui classes from these tests: `AdePanes` 98 %, `AdePlanPane` 98 %, `AdeTasksPane` 98 %, above
 the 89 % that the `ui` floor needs ([ade-sessions.md](ade-sessions.md)).
 
 ## Not done here
 
-- The other six panes (M4, after M2's project services): Diff, Terminal, Files, Run / Test, Problems, PR.
+- Diff waits on M5 (a worktree and a change set per session), PR on M6.
+- The Terminal pane's settings are read when its terminal is made: a change in Settings reaches the next terminal, not
+  a running one.
+- Closing the ADE window does not ask about programs still running in a pane's terminal, as the IDE does for its own.
+- With an IDE window open on the folder, Run / Test and Problems show only the windowless runs and diagnostics, and say
+  where the rest is. Showing the window's own results here is a follow-up.
+- Run / Test shows the windowless test runs only. Runs of a program (Run configurations) have no windowless tracker
+  yet.
+- The Files viewer has no syntax colouring.
 - Default chords for `tool.ade*`, with the other ADE-only commands (see The stripe and the menu).
 - A stripe spinner while a pane has work under way (TABS-22). Plan and Tasks have none.
 - Clicking a task to jump to where the agent worked on it. ACP plan entries carry no location.
