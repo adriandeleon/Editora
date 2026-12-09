@@ -24,10 +24,15 @@ final class AdeHunks {
      * line {@code newStart} of the new text. A hunk from Git also holds the context lines around the change, on both
      * sides alike.
      */
-    record Hunk(int oldStart, List<String> oldLines, int newStart, List<String> newLines) {
+    record Hunk(int oldStart, List<String> oldLines, int newStart, List<String> newLines, boolean whole) {
         Hunk {
             oldLines = List.copyOf(oldLines);
             newLines = List.copyOf(newLines);
+        }
+
+        /** A hunk with no {@link #whole} claim: Git's, whose lines are found by their place alone. */
+        Hunk(int oldStart, List<String> oldLines, int newStart, List<String> newLines) {
+            this(oldStart, oldLines, newStart, newLines, false);
         }
 
         /** The 1-based line of the new text the hunk shows first: its first changed line, at least 1. */
@@ -66,20 +71,45 @@ final class AdeHunks {
         }
     }
 
-    /** The hunks from {@code before} (null: the file did not exist) to {@code now}, in order. */
+    /** Unchanged lines a hunk from {@link #hunks(String, String)} keeps on each side of its change, as Git's do. */
+    static final int CONTEXT = 3;
+
+    /**
+     * The hunks from {@code before} (null: the file did not exist) to {@code now}, in order. Each keeps up to
+     * {@link #CONTEXT} unchanged lines on each side (never another hunk's changed lines), so its Undo or Keep finds the
+     * change by its neighbours as well as its place: a pure deletion, or a one-line change such as a lone
+     * {@code "}"}, would otherwise match wherever the file now has the same lines (ADE review round 2, D1). A hunk with
+     * no unchanged line on either side holds the whole text and says so ({@link Hunk#whole}).
+     */
     static List<Hunk> hunks(@Nullable String before, String now) {
         List<String> old = lines(before == null ? "" : before);
         List<String> next = lines(now);
         Patch<String> patch = BoundedDiff.orChangedMiddle(old, next);
+        List<AbstractDelta<String>> deltas = patch.getDeltas();
         List<Hunk> out = new ArrayList<>();
-        for (AbstractDelta<String> d : patch.getDeltas()) {
+        for (int i = 0; i < deltas.size(); i++) {
+            AbstractDelta<String> d = deltas.get(i);
+            int oldAt = d.getSource().getPosition();
+            int oldEnd = oldAt + d.getSource().size();
+            int newAt = d.getTarget().getPosition();
+            int newEnd = newAt + d.getTarget().size();
+            int gapBefore = i == 0 ? oldAt : oldAt - end(deltas.get(i - 1));
+            int gapAfter = (i + 1 < deltas.size() ? deltas.get(i + 1).getSource().getPosition() : old.size()) - oldEnd;
+            int lead = Math.min(CONTEXT, gapBefore);
+            int trail = Math.min(CONTEXT, gapAfter);
             out.add(new Hunk(
-                    d.getSource().getPosition(),
-                    d.getSource().getLines(),
-                    d.getTarget().getPosition(),
-                    d.getTarget().getLines()));
+                    oldAt - lead,
+                    old.subList(oldAt - lead, oldEnd + trail),
+                    newAt - lead,
+                    next.subList(newAt - lead, newEnd + trail),
+                    lead == 0 && trail == 0));
         }
         return out;
+    }
+
+    /** The old-text line just past {@code d}'s change. */
+    private static int end(AbstractDelta<String> d) {
+        return d.getSource().getPosition() + d.getSource().size();
     }
 
     /** {@code file}'s hunks as Git gave them: each hunk with its context, numbered as Git numbered it. */
@@ -121,7 +151,7 @@ final class AdeHunks {
      * longer has the new lines where the hunk says (the file changed since the hunk was worked out).
      */
     static @Nullable String revert(String now, Hunk hunk) {
-        return swap(now, hunk.newStart(), hunk.newLines(), hunk.oldLines());
+        return swap(now, hunk.newStart(), hunk.newLines(), hunk.oldLines(), hunk.whole());
     }
 
     /**
@@ -129,13 +159,21 @@ final class AdeHunks {
      * {@code base} no longer has the hunk's old lines where the hunk says.
      */
     static @Nullable String apply(@Nullable String base, Hunk hunk) {
-        return swap(base == null ? "" : base, hunk.oldStart(), hunk.oldLines(), hunk.newLines());
+        return swap(base == null ? "" : base, hunk.oldStart(), hunk.oldLines(), hunk.newLines(), hunk.whole());
     }
 
-    private static @Nullable String swap(String text, int at, List<String> expected, List<String> replacement) {
+    /**
+     * {@code text} with {@code expected} at line {@code at} replaced by {@code replacement}; null when it does not have
+     * {@code expected} there, or (for a {@code whole} hunk) when it has anything else besides.
+     */
+    private static @Nullable String swap(
+            String text, int at, List<String> expected, List<String> replacement, boolean whole) {
         List<String> lines = lines(text);
         if (at < 0 || at + expected.size() > lines.size()) {
             return null;
+        }
+        if (whole && lines.size() != expected.size()) {
+            return null; // the hunk was the whole text: lines added around it since are not its to move
         }
         if (!lines.subList(at, at + expected.size()).equals(expected)) {
             return null;

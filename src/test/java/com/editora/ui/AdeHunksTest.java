@@ -19,14 +19,14 @@ class AdeHunksTest {
         List<AdeHunks.Hunk> hunks = AdeHunks.hunks(BEFORE, NOW);
         assertEquals(2, hunks.size());
         AdeHunks.Hunk first = hunks.get(0);
-        assertEquals(List.of("two\n"), first.oldLines());
-        assertEquals(List.of("TWO\n"), first.newLines());
+        assertEquals(List.of("one\n", "two\n", "three\n", "four\n", "five\n"), first.oldLines());
+        assertEquals(List.of("one\n", "TWO\n", "three\n", "four\n", "five\n"), first.newLines());
         assertEquals(2, first.firstLine());
         assertEquals(1, first.added());
         assertEquals(1, first.removed());
         AdeHunks.Hunk second = hunks.get(1);
-        assertEquals(List.of(), second.oldLines());
-        assertEquals(List.of("nine\n"), second.newLines());
+        assertEquals(List.of("six\n", "seven\n", "eight\n"), second.oldLines());
+        assertEquals(List.of("six\n", "seven\n", "eight\n", "nine\n"), second.newLines());
         assertEquals(9, second.firstLine());
     }
 
@@ -45,7 +45,8 @@ class AdeHunksTest {
         // What is left to review is the other hunk only.
         List<AdeHunks.Hunk> left = AdeHunks.hunks(kept, NOW);
         assertEquals(1, left.size());
-        assertEquals(List.of("nine\n"), left.get(0).newLines());
+        assertEquals(1, left.get(0).added());
+        assertEquals(9, left.get(0).firstLine());
     }
 
     @Test
@@ -63,6 +64,33 @@ class AdeHunksTest {
         assertNull(AdeHunks.revert(NOW.replace("TWO", "Two"), hunk));
         assertNull(AdeHunks.revert("one\n", hunk));
         assertNull(AdeHunks.apply("other\n", hunk));
+    }
+
+    @Test
+    void aDeletionIsNotUndoneAtAPlaceThatOnlyHasTheSameLines() {
+        AdeHunks.Hunk deleted = AdeHunks.hunks("a\nb\nc\nd\n", "a\nd\n").get(0);
+        assertEquals("a\nb\nc\nd\n", AdeHunks.revert("a\nd\n", deleted));
+        // A line added above it since (in the IDE): the deleted lines must not go in at the old index, above "a".
+        assertNull(AdeHunks.revert("x\na\nd\n", deleted));
+        AdeHunks.Hunk brace = AdeHunks.hunks("}\n}\nend\n", "}\nend\n").get(0);
+        assertNull(AdeHunks.revert("}\n}\nend\n", brace), "the same lone brace further up is another line");
+    }
+
+    @Test
+    void aHunkThatWasTheWholeFileOnlyGoesBackOverTheWholeFile() {
+        AdeHunks.Hunk emptied = AdeHunks.hunks("a\nb\n", "").get(0);
+        assertEquals("a\nb\n", AdeHunks.revert("", emptied));
+        assertNull(AdeHunks.revert("typed since\n", emptied), "the file has new text: not the hunk's to replace");
+    }
+
+    @Test
+    void agentHunksShowTheirContextButCountOnlyTheChange() {
+        AdeHunks.Hunk h = AdeHunks.hunks(BEFORE, NOW).get(0);
+        assertEquals(List.of("one\n", "two\n", "three\n", "four\n", "five\n"), h.oldLines());
+        assertEquals(0, h.oldStart());
+        assertEquals(2, h.firstLine());
+        assertEquals(1, h.added());
+        assertEquals(1, h.removed());
     }
 
     @Test
