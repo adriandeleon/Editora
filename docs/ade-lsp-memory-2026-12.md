@@ -297,6 +297,12 @@ jdtls).
   least recently idle heavy server that every holder has let go of (each holder's 3-minute eviction timer is
   running). A server with an open document, a debug lease or another window's documents is never stopped for a
   waiter. `IDLE_EVICTION_GRACE` stays at 3 minutes.
+- **Agent use counts as activity** (built after the caps, `LspAgentActivityFxTest`). Every request a session sends
+  stamps its last-request time (`LanguageServerSession.track`: one volatile write, no allocation, no timer touched).
+  When an idle-eviction timer fires, a request within the grace arms it again for the rest of a grace counted from
+  that request, so a server goes once 3 minutes pass with no open document and no request, whichever manager (a
+  window's, or the headless one an ADE folder's services hold) asked. `evictIdleHeavy` skips a server asked within the
+  grace. The workspace-diagnostics long poll does not count: it asks again on its own.
 
 ### Not built here
 
@@ -304,7 +310,5 @@ jdtls).
   tested, and from 32 GB two cold indexes may run together. Test that first.
 - **Cheap win 2, G1 for jdtls:** needs several runs under concurrency; not measurable on the shared machine today.
 - **Cheap win 3, pyright and tsserver on large projects:** a measurement.
-- **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
-  clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).
 - **Spring Boot's language server** is a JVM server the doc did not measure; it stays light until it is.

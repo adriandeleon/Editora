@@ -341,6 +341,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   free slot"); an idle one is stopped at once to make room. With several projects or agent worktrees open, the first
   one's diagnostics arrive in seconds instead of minutes ([docs/ade-lsp-memory-2026-12.md](docs/ade-lsp-memory-2026-12.md#implemented)).
 
+- **An agent's questions keep a language server running.** A server with no file open used to stop three minutes
+  after its last file closed, even while an agent kept asking it for problems, references or symbols. Any request
+  now counts as use: the server stops once three minutes pass with no open file and no request, and one an agent
+  asked within that time is not stopped to make room for a waiting heavy server.
+
 - **Plugins are Beta.** Settings → Plugins now carries a Beta pill instead of Alpha, and the user guide says so:
   the API is settled enough to build on (level 2 added decorators without breaking a level-1 plugin), and plugins
   keep working across releases.

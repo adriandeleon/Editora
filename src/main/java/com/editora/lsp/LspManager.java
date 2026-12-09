@@ -2214,7 +2214,8 @@ public final class LspManager {
     // --- Idle-session eviction (#669) -----------------------------------------------------------
 
     /**
-     * How long a session with no open documents is kept alive before being disposed. Closing the last file
+     * How long a session with no open documents and no requests is kept alive before being disposed (a request
+     * starts the grace again: an ADE agent asks a folder's server with no document open). Closing the last file
      * of a root used to leave its server running until window close — browsing Java files across N unrelated
      * roots accumulated N live jdtls JVMs (hundreds of MB each plus Eclipse indexing). The grace period means
      * tab churn within one project doesn't cold-restart the server (and jdtls's persisted {@code -data} index
@@ -2580,21 +2581,34 @@ public final class LspManager {
         if (servesDocumentsUnder(session, key, primary)) {
             return; // still serving other open documents there
         }
-        table.armEviction(
-                key,
-                session,
-                evictExec.schedule(
-                        // The decision runs on the FX thread — openDocument/closeDocument are FX-thread calls,
-                        // so re-checking there means no eviction can race a concurrent re-open.
-                        () -> Platform.runLater(() -> evictIfIdle(key, session)),
-                        idleEvictionGrace.toMillis(),
-                        TimeUnit.MILLISECONDS));
+        armEviction(key, session, idleEvictionGrace.toNanos());
         if (LspSlots.heavy(session.serverId()) && key.equals(primary)) {
             LspSlots s = slots();
             if (s.waitingForSlot()) {
                 Platform.runLater(() -> evictIdleHeavy(s)); // a server waits for the slot this one holds
             }
         }
+    }
+
+    /** Arms the idle eviction of {@code session}'s root of session key {@code key} to fire in {@code delayNanos}. */
+    private void armEviction(String key, LanguageServerSession session, long delayNanos) {
+        table.armEviction(
+                key,
+                session,
+                evictExec.schedule(
+                        // The decision runs on the FX thread — openDocument/closeDocument are FX-thread calls,
+                        // so re-checking there means no eviction can race a concurrent re-open.
+                        () -> Platform.runLater(() -> evictIfIdle(key, session)), delayNanos, TimeUnit.NANOSECONDS));
+    }
+
+    /**
+     * How much longer {@code session} must stay although its grace is over: the rest of a grace counted from its last
+     * request, or 0 when that went a whole grace ago (or never). A request is use (ADE: an agent asks a folder's
+     * server with no document open), so a session is evicted only after a grace with no document and no request.
+     */
+    static long requestGraceLeftNanos(LanguageServerSession session, long graceNanos, long nowNanos) {
+        long since = session.sinceLastRequestNanos(nowNanos);
+        return since >= graceNanos ? 0 : graceNanos - since;
     }
 
     /**
@@ -2626,7 +2640,8 @@ public final class LspManager {
     /**
      * FX thread: once the grace is over and the root of {@code key} still has no open document, takes it away from
      * {@code session}: only from its workspace while another root's documents are open on it (multi-root:
-     * {@code didChangeWorkspaceFolders}, removed), else by disposing the session.
+     * {@code didChangeWorkspaceFolders}, removed), else by disposing the session — unless a request went to it within
+     * the grace, which arms the eviction again for the rest of a grace counted from that request.
      */
     private void evictIfIdle(String key, LanguageServerSession session) {
         table.evictionFired(key);
@@ -2644,6 +2659,12 @@ public final class LspManager {
                     session.removeWorkspaceFolder(folder); // its server stays for the other roots' documents
                 }
             }
+            return;
+        }
+        // A request is not tied to a root, so it keeps the whole session, not one folder of a multi-root one (above).
+        long left = requestGraceLeftNanos(session, idleEvictionGrace.toNanos(), System.nanoTime());
+        if (left > 0) {
+            armEviction(key, session, left); // asked within the grace (an agent, from any window): not idle yet
             return;
         }
         if (!leaveShared(primary, session)) {
@@ -2772,6 +2793,12 @@ public final class LspManager {
      *  can evict the session, so a test sees "not evicted" without waiting out the grace (QUAL-07, Pauta 6.2.0). */
     boolean evictionPendingForTest(String serverId, Path root) {
         return table.evictionPending(sessionKey(serverId, root));
+    }
+
+    /** TEST SEAM — runs every pending idle eviction now, as if its timer had fired (FX thread): the 3-minute grace
+     *  is not waited out, and what the decision does with a recent request is seen at once. */
+    void fireEvictionsForTest() {
+        table.pendingEvictions().forEach((key, pending) -> evictIfIdle(key, pending.session()));
     }
 
     /** TEST SEAM — whether a session is currently cached for {@code (serverId, root)}. Lets a test observe
@@ -3607,7 +3634,8 @@ public final class LspManager {
 
     /**
      * FX thread: when a heavy server waits for a slot, stops the least recently used heavy server that every window
-     * holding it has let go of (its idle-eviction timer runs in each), at once instead of after the rest of the grace.
+     * holding it has let go of (its idle-eviction timer runs in each) and no one has sent a request within the grace,
+     * at once instead of after the rest of the grace.
      * It costs that folder about 3 s when it is next needed (a warm restart); the waiting one saves up to 3 minutes.
      */
     static void evictIdleHeavy(LspSlots s) {
@@ -3620,13 +3648,18 @@ public final class LspManager {
         }
         record Vote(LspManager manager, String key, long delayNanos) {}
         Map<LanguageServerSession, List<Vote>> votes = new java.util.IdentityHashMap<>();
+        long now = System.nanoTime();
         for (LspManager m : all) {
             if (m.closed || m.slots() != s) {
                 continue;
             }
+            long grace = m.idleEvictionGrace.toNanos();
             m.table.pendingEvictions().forEach((key, pending) -> {
                 LanguageServerSession session = pending.session();
-                if (LspSlots.heavy(session.serverId()) && key.equals(m.keyOf(session)) && s.admitted(session)) {
+                if (LspSlots.heavy(session.serverId())
+                        && key.equals(m.keyOf(session))
+                        && s.admitted(session)
+                        && requestGraceLeftNanos(session, grace, now) == 0) { // asked within the grace: in use
                     votes.computeIfAbsent(session, k -> new ArrayList<>()).add(new Vote(m, key, pending.delayNanos()));
                 }
             });

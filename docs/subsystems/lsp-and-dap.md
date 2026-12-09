@@ -113,7 +113,8 @@ read off the FX thread in `LspCoordinator.diskRoot` and cached): rust-analyzer l
 root and one folder down, so a crate at `services/api` in a project window was never loaded (LSP/DAP review
 2026-12-06, M7). clangd (`compile_commands.json` per file) and gopls (a workspace per `go.mod`) find nested projects
 themselves. A session with no open
-document is evicted after a grace period unless something holds a lease on it (`LspManager.retain`): a Java
+document is evicted after a grace period (`IDLE_EVICTION_GRACE`, 3 minutes) with no request either, unless something
+holds a lease on it (`LspManager.retain`): a Java
 debug session runs inside its jdtls, so `DapManager` retains that session until the debug session ends. The
 lease is also counted on the session itself, so a window sharing the server sees it: `heldByDebug` makes
 Restart Language Servers ask first, and `afterDebugSessions` holds a restart nobody asked for (a Lombok install,
@@ -127,7 +128,15 @@ the document. Overlapping loans of one file (a closed-file outline and a links q
 opener and count: `didClose` goes only when the last of them ends (Map review 4, C13). It starts no server and opens
 no editor; `runsFor(file)` says whether one runs. A loan is not a lease: taking one cancels an idle eviction that is
 pending, but it does not keep the session, so once the last editor document under the root closes the session is
-evicted after the grace period with its loans (their handles then close nothing). `prepareCallHierarchy` and `callHierarchyChildren` take an optional
+evicted after the grace period with its loans (their handles then close nothing). A request is use (ADE: an agent asks a folder's server for diagnostics, references, symbols, a definition or a hover
+with no document open): `LanguageServerSession.track`, which every request the session sends passes through, stamps
+`lastRequestNanos` (one volatile write, no allocation; typing's completion and hover take this path too). The
+eviction timer is not re-armed per request: when it fires, `evictIfIdle` arms it again for the rest of a grace counted
+from the last request (`requestGraceLeftNanos`), so a session goes once a whole grace has passed with no open document
+and no request, whichever manager sent it — a headless manager's request keeps a shared server for the window's
+manager too. The workspace-diagnostics long poll (`workspaceDiagnostic`, `trackInFlight`) is not counted: it asks
+again on its own after every change. A request is not tied to a root, so it keeps the session, not one folder of a
+multi-root one. `prepareCallHierarchy` and `callHierarchyChildren` take an optional
 `onError`, as `references` does, so a failed or timed-out request is not read as "no callers" (the session's
 futures no longer turn a failure into an empty list).
 
@@ -466,7 +475,8 @@ their first index at once by RAM and cores. Every other server, and one whose to
   one holds its permit until it is initialized, ready and quiet for `LspSlots.INDEX_QUIET` (3 s), or silent with work
   open for `INDEX_STALL` (30 s).
 - When a start waits for a slot, `LspManager.evictIdleHeavy` stops at once the least recently idle heavy server that
-  every holder has an eviction timer for (`SessionTable.pendingEvictions`), instead of after the 3-minute grace.
+  every holder has an eviction timer for (`SessionTable.pendingEvictions`) and that had no request within the grace (an
+  agent still asking a folder's server is using it), instead of after the 3-minute grace.
 
 ### Diagnostics → overlay, stripe, minimap, Problems
 
