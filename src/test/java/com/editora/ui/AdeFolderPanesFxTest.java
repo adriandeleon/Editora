@@ -128,8 +128,9 @@ class AdeFolderPanesFxTest {
 
         ProjectServices services(Path folder) {
             ProjectServicesRegistry.Lease lease = registry.acquire(folder, "test-reader");
+            ProjectServices services = lease.services(); // read before the close: a released lease hands out nothing
             lease.close();
-            return lease.services();
+            return services;
         }
 
         @Override

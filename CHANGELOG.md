@@ -377,6 +377,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A chat reopened from Chats shows its past with agents that can load a session.** Editora asked every agent to
+  resume a saved chat, which reopens it without its history; an agent that offers to load a session (Codex's
+  adapter, for one) is now asked to load it, and replays the chat's prompts and replies.
+- **"1 minute ago", not "1 minutes ago".** The ages in the Chats list and the ADE's sidebar have singular and plural
+  forms in every language, with Polish's three.
 - **AI → Toggle Chats List works from its keys.** Ctrl+Shift+. (⌘⇧. on macOS) showed in the menu but did nothing in
   every keymap; it now shows and hides the Chats list (and the ADE's sessions sidebar).
 - **AI Agent: "Allow for this chat" on a command no longer covers more than its subcommand.** A command whose second

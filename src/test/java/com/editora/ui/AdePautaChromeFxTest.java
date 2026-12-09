@@ -231,6 +231,30 @@ class AdePautaChromeFxTest {
         });
     }
 
+    @Test
+    void theSidebarToggleIsNamedAsTheSidebarIsAndKeepsItsCommandId() throws Exception {
+        // Smoke F5: the Window menu said "Toggle Chats List" (the IDE's title) over a sidebar headed "Sessions".
+        AdeController ade = openAde();
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("agent.toggleChats", AdeController.TOGGLE_SIDEBAR, "the id stays: keymaps bind it");
+            assertEquals(
+                    "Window: Toggle Sessions List",
+                    ade.registry()
+                            .get(AdeController.TOGGLE_SIDEBAR)
+                            .orElseThrow()
+                            .title());
+            MenuBar bar = (MenuBar) ade.stage().getScene().lookup(".ade-menu-bar");
+            for (Menu menu : bar.getMenus()) {
+                if (menu.getOnShowing() != null) {
+                    menu.getOnShowing().handle(new Event(Menu.ON_SHOWING));
+                }
+            }
+            String row = MainMenuBar.displayTextOf(rowTitled(bar, "Toggle Sessions List"));
+            assertTrue(row.startsWith("Toggle Sessions List"), row);
+            assertTrue(row.contains(com.editora.i18n.Messages.tr("ade.sessions")), "the sidebar's own heading");
+        });
+    }
+
     private static MenuItem rowTitled(MenuBar bar, String title) {
         for (Menu menu : bar.getMenus()) {
             for (MenuItem item : menu.getItems()) {

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -224,6 +225,29 @@ class AdePlanActionsFxTest {
         Await.until(
                 () -> onFx(() -> replies(sessions.chat(id).transcript()).contains("PROMPT[[" + sent + "]]")),
                 "the agent got the comment, about the task selected");
+    }
+
+    @Test
+    void aPromptHeldForTheTurnsEndWaitsForATurnThatStartsBeforeItGoes() throws Exception {
+        AdeSessions sessions = openAde("plan");
+        String id = startChat(sessions, "Plan a fix #plan");
+        awaitState(sessions, AdeTurnBox.State.PLAN);
+        FxTestSupport.runOnFx(() -> {
+            AdeSessions.Chat chat = sessions.chat(id);
+            TranscriptModel model = chat.transcript();
+            model.add(new TranscriptEvent.Busy(true));
+            sessions.sendAfterTurn(chat, "Held for later");
+            // The turn ends and the next starts before the held prompt's runLater: it must not go mid-turn.
+            model.add(new TranscriptEvent.Busy(false));
+            model.add(new TranscriptEvent.Busy(true));
+        });
+        FxTestSupport.runOnFx(() -> {}); // the held prompt's runLater has run
+        FxTestSupport.runOnFx(() -> assertFalse(
+                prompted(sessions.chat(id).transcript(), "Held for later"), "never a second prompt while a turn runs"));
+        FxTestSupport.runOnFx(() -> sessions.chat(id).transcript().add(new TranscriptEvent.Busy(false)));
+        Await.until(
+                () -> onFx(() -> prompted(sessions.chat(id).transcript(), "Held for later")),
+                "the held prompt went once that turn ended too");
     }
 
     @Test

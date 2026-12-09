@@ -341,14 +341,21 @@ class AdeTranscriptFxTest {
     void aCommandAnswersTheOldestRequestEvenWhenItsCardIsOffScreen() throws Exception {
         TranscriptModel model = new TranscriptModel();
         AtomicReference<String> heard = new AtomicReference<>();
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
         AdeTranscript view = FxTestSupport.callOnFx(() -> {
             AdeTranscript t = new AdeTranscript(model, location -> {});
+            t.setPermissionClock(clock::get);
             t.attach(); // never shown: no card built
             model.askPermission(new AcpJson.PermissionRequest("Edit", OPTIONS, null), heard::set);
             return t;
         });
         FxTestSupport.runOnFx(() -> {
             assertNull(view.entries().getFirst().node);
+            // Review L6: with no card built, a chord within the card's grace period is no answer either.
+            assertFalse(view.answerPermission("reject_once"), "asked too recently");
+            assertNull(heard.get());
+            assertTrue(view.permissionPending());
+            clock.addAndGet(AgentCoordinator.PERMISSION_GRACE_NANOS + 1);
             assertTrue(view.answerPermission("reject_once"));
             assertEquals("reject", heard.get());
             assertFalse(view.permissionPending());

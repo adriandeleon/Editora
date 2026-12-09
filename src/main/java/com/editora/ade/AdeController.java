@@ -133,6 +133,9 @@ public final class AdeController {
 
         /** The window closed or the app quits: every chat the content runs ends. */
         void dispose();
+
+        /** The settings or the keymap changed: what the content shows from them follows. */
+        default void settingsApplied() {}
     }
 
     /**
@@ -570,8 +573,37 @@ public final class AdeController {
         return java.util.Arrays.asList(ids);
     }
 
+    /**
+     * The sessions sidebar's toggle. It keeps the IDE's command id ({@code agent.toggleChats}), so one chord and one
+     * keymap entry serve both windows, but here it is named for what it shows, as the sidebar's heading is:
+     * "Toggle Sessions List", not the IDE's "Toggle Chats List" (smoke F5). Titled lazily: it follows the language.
+     */
+    static Command sidebarCommand(Runnable toggle) {
+        return new Command() {
+            @Override
+            public String id() {
+                return TOGGLE_SIDEBAR;
+            }
+
+            @Override
+            public String title() {
+                return tr("ade.command.toggleSessions");
+            }
+
+            @Override
+            public String description() {
+                return tr("ade.command.toggleSessions.desc");
+            }
+
+            @Override
+            public void run() {
+                toggle.run();
+            }
+        };
+    }
+
     private void registerCommands() {
-        registry.register(Command.of(TOGGLE_SIDEBAR, this::toggleSidebar));
+        registry.register(sidebarCommand(this::toggleSidebar));
         registry.register(Command.of(SHOW_IDE, () -> host.showIde(project)));
         registry.register(Command.of(OPEN_ADE, () -> host.showIde(project)));
         registry.register(Command.of(CLOSE_WINDOW, this::close));
@@ -646,6 +678,10 @@ public final class AdeController {
         AdeChrome.Menus bar = menus;
         if (bar != null) {
             bar.refresh();
+        }
+        Content filled = content;
+        if (filled != null) {
+            filled.settingsApplied();
         }
         CommandPalette shown = palette;
         if (shown != null) {
