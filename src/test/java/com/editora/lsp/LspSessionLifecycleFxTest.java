@@ -112,6 +112,7 @@ class LspSessionLifecycleFxTest {
         manager.closeDocument(f);
 
         awaitFx(() -> !manager.hasSessionForTest("java", root), "the idle session to be evicted");
+        drainFx(); // the eviction drops the session, then disposes it, in one FX task: seen dropped, it may not be yet
         assertTrue(sessions.get(0).isDisposed(), "the evicted session must be disposed, not merely dropped");
     }
 
@@ -345,6 +346,7 @@ class LspSessionLifecycleFxTest {
         manager.closeDocument(a); // a loan is not an open document: the session is evicted after the grace
 
         awaitFx(() -> !manager.hasSessionForTest("java", root), "the idle session to be evicted");
+        drainFx(); // dropped and disposed in one FX task: let it finish
         assertTrue(sessions.get(0).isDisposed());
         assertNull(manager.sessionForTest(lent), "a loan must not hand back a disposed session");
         loan.run();
