@@ -132,6 +132,8 @@ Customization:
 Integrations:
 
 - **[AI assistance](/docs/ai)**: AI actions and an embedded coding agent.
+- **[ADE](/docs/ade)** (alpha): a window for running agent sessions side by
+  side, each in a worktree of its own.
 - **[MCP server](/docs/mcp)**: let an LLM agent observe and drive the editor.
 - **[Plugins](/docs/plugins)**: install and write extensions.
 
