@@ -177,6 +177,7 @@ public final class Shoot {
             List<String> command = new ArrayList<>(List.of(
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                     "--enable-native-access=ALL-UNNAMED",
+                    "-Xmx2g", // the launcher's cap, so Activity and Doctor show the heap a user's app has
                     "-Dglass.platform=Headless",
                     "-Dprism.order=sw",
                     "-Djava.awt.headless=true",

@@ -1,0 +1,37 @@
+# The Activity tab (user-docs/guide/activity.md): a terminal running a command, then Stop on its shell.
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+set lspSupport false
+size 1280 760
+start
+project ${workspace}
+wait 4000
+run buffer.closeAll
+run tool.project
+wait 1000
+run tool.terminal
+wait 5000
+type PS1='$ '
+key ENTER
+type clear
+key ENTER
+wait 1000
+type sleep 600
+key ENTER
+wait 1500
+run view.activity
+wait 5000
+focussel .activity-table
+key HOME
+key DOWN - 2
+key RIGHT
+wait 2500
+settext .status-message
+shot ${out}/docs/activity${suffix}.png
+run activity.stopSelected
+wait 1500
+shot ${out}/docs/activity-stop${suffix}.png
+click Cancel

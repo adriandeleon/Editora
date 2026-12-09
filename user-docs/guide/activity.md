@@ -17,6 +17,8 @@ answers a different question — whether your tools are installed and set up.
 The tab updates every 2 seconds while it is the tab you are looking at. When it
 is closed, behind another tab, or its window is minimised, it measures nothing.
 
+![The Activity tab: Heap 120 MB of 2.00 GB, Memory, CPU, garbage collection, threads, buffers and UI thread delay at the top; Stop, Restart, Cancel Task and Copy Report buttons; the list shows Programs Editora started with Editora itself and a terminal's bash, expanded to the sleep 600 it runs, each with PID, CPU, memory and time; the Terminal panel below runs sleep 600](/screenshots/docs/activity.png "Activity with a terminal open: bash counts the sleep it started, and expands to show it.")
+
 ## The figures at the top
 
 - **Heap** — memory Editora's Java code is using, of the most it may use.
@@ -68,3 +70,5 @@ command palette:
 | **Cancel Task** | `activity.cancelSelected` | Background work that can be cancelled. |
 | **Copy Command Line** | `activity.copyCommandLine` | Any process. |
 | **Copy Report** | `activity.copyReport` | The whole tab, as text for a bug report. |
+
+![The Stop question over the Activity tab, with bash selected: Stop "bash" and the programs it started? Anything it has not saved is lost. Cancel and a red Stop button](/screenshots/docs/activity-stop.png "Stop on a terminal asks first; Cancel leaves it running.")
