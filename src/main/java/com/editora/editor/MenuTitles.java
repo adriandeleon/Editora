@@ -12,8 +12,11 @@ import com.editora.i18n.Messages;
  */
 public final class MenuTitles {
 
-    /** One or two words and a colon ("LSP:", "Edit:", "Go:", "LSP :" in French) at the start. */
-    private static final Pattern PREFIX = Pattern.compile("^[\\p{L}]+(?: [\\p{L}]+)?\\s?:\\s+");
+    /**
+     * One or two words and a colon ("LSP:", "Edit:", "Go:", "LSP :" in French, "फ़ाइल:" in Hindi) at the start. A word
+     * takes combining marks too: Devanagari writes its vowels as marks, so "फ़ाइल" is not letters alone.
+     */
+    private static final Pattern PREFIX = Pattern.compile("^[\\p{L}\\p{M}]+(?: [\\p{L}\\p{M}]+)?\\s?:\\s+");
 
     private MenuTitles() {}
 
@@ -37,7 +40,8 @@ public final class MenuTitles {
     /**
      * {@code title} without its category prefix, first letter capitalized ("extraer variable"), when what is
      * left still says what the row does: two words or more, or any "LSP:" row. "Snippet: Insert…" keeps its prefix,
-     * which "Insert…" alone would not. Pure.
+     * which "Insert…" alone would not. Chinese and Japanese put no spaces between words, so there two characters
+     * of those scripts make the phrase ("文件: 另存为…" is "另存为…" in the File menu). Pure.
      */
     public static String of(String title) {
         var m = PREFIX.matcher(title);
@@ -45,9 +49,22 @@ public final class MenuTitles {
             return title;
         }
         String rest = title.substring(m.end()).strip();
-        if (!rest.contains(" ") && !title.startsWith("LSP")) { // "LSP: Generate…" is a Code-menu row either way
+        if (!isPhrase(rest) && !title.startsWith("LSP")) { // "LSP: Generate…" is a Code-menu row either way
             return title;
         }
         return Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+    }
+
+    /** More than one word: a space, or two characters of a script written without spaces between its words. */
+    private static boolean isPhrase(String rest) {
+        return rest.contains(" ")
+                || rest.codePoints().filter(MenuTitles::isUnspaced).limit(2).count() == 2;
+    }
+
+    private static boolean isUnspaced(int codePoint) {
+        Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
+        return script == Character.UnicodeScript.HAN
+                || script == Character.UnicodeScript.HIRAGANA
+                || script == Character.UnicodeScript.KATAKANA;
     }
 }

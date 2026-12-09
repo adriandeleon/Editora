@@ -81,6 +81,9 @@ class SettingsMinWidthFxTest {
 
     @Test
     void cardsEndAtTheSameRightEdgeWithOrWithoutAScrollbar() throws Exception {
+        // In English whatever ran before: the other test leaves the last language it walked, and in Hindi JavaFX on
+        // Linux reports wrapped text wider than it is laid out (its Pango glyph cache outlives a wrapped run's split).
+        FxTestSupport.runOnFx(() -> Messages.init("en"));
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));

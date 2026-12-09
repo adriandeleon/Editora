@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Russian, Simplified Chinese and Hindi.** The interface, the HTTP Client and the command palette now come in
+  eleven languages: pick one in Settings → Appearance → Language (it takes effect on the next launch). Russian counts
+  use the right form for 1, 2–4 and 5+ (21 файл, 22 файла, 25 файлов), as Polish already did. The Hindi interface uses
+  the bundled IBM Plex Sans Devanagari, because Inter has no Devanagari; Chinese uses the system's CJK font. The
+  translations are machine-made and wait for a native speaker's review.
 - **Activity.** **View: Activity** (Tools menu, or a click on the status bar's busy indicator) opens a tab that shows
   what Editora is running and what it costs: its own heap, memory, CPU, garbage collection and UI-thread delay; every
   program it started (language servers, debug adapters, terminals, runs, builds, agents, file watchers) with CPU,
@@ -16,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes. A selected program can be stopped (terminals, runs, builds and agents ask first), a language server
   restarted, background work cancelled, and **Copy Report** puts it all on the clipboard for a bug report. It measures
   only while the tab is shown, so a closed tab costs nothing.
+
+### Fixed
+
+- **Packaged builds format dates and numbers in your language.** The runtime image left out the JDK's locale data,
+  so every language showed dates as "2026 Dec 8". It now carries the data for each interface language (about 1 MB).
+- **Menus drop the command family in Hindi and Chinese.** "File: New File" reads "New File" inside the File menu;
+  the family prefix was left in place for scripts with vowel signs and for languages without spaces.
 
 ## [0.31.0] - 2026-12-08
 

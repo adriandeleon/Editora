@@ -2095,7 +2095,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         body.setWrapText(true);
         // The UI font, as a message (not the line font of tool output), at the size chosen for the panel.
         if (lineFontFamily != null && lineFontSize > 0) {
-            body.setFont(Font.font(Fonts.UI, lineFontSize));
+            body.setFont(Font.font(Fonts.uiFamily(), lineFontSize));
         }
         turn.getChildren().addAll(who, body);
         int chars = shown.length();

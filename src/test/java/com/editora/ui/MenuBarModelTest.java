@@ -582,7 +582,7 @@ class MenuBarModelTest {
      */
     @Test
     void noMenuRowShowsAPalettePrefixInAnyLanguage() throws Exception {
-        Pattern prefix = Pattern.compile("^[\\p{L}]+(?: [\\p{L}]+)?\\s?:\\s+");
+        Pattern prefix = Pattern.compile("^[\\p{L}\\p{M}]+(?: [\\p{L}\\p{M}]+)?\\s?:\\s+");
         List<String> prefixed = new ArrayList<>();
         for (String lang : Catalogs.CODES_WITH_BASE_EMPTY) {
             Properties catalog = catalog(lang);

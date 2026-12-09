@@ -130,7 +130,7 @@
              cURL import/export, request execution, the `editora http` runner), shared with Arana and vendored in
              m2-repo like RichTextFX. Source: the editora-http repository (io.github.adriandeleon:editora-http),
              tag v<version>; its -sources.jar is vendored beside the jar. -->
-        <editora-http.version>0.1.1</editora-http.version>
+        <editora-http.version>0.1.2</editora-http.version>
         <wellbehavedfx.version>0.3.3</wellbehavedfx.version>
     </properties>
 
@@ -2466,6 +2466,10 @@
                                         <jLinkOption>--no-header-files</jLinkOption>
                                         <jLinkOption>--compress=zip-6</jLinkOption>
                                         <jLinkOption>--vm=server</jLinkOption>
+                                        <!-- jdk.localedata trimmed to the UI languages (about 1 MB instead of 10):
+                                             every region of each, so de-AT and pt-BR keep their formats.
+                                             LocaleDataInImageTest fails when a language is added without it. -->
+                                        <jLinkOption>--include-locales=en,it,es,fr,pt,de,nl,pl,ru,zh,hi</jLinkOption>
                                     </jLinkOptions>
                                     <destination>${project.build.directory}/aot-image</destination>
                                 </configuration>

@@ -1,0 +1,25 @@
+/* The UI font in Hindi — added after ui-font.css by App.installUiFont when the interface is in Hindi.
+
+   Inter has no Devanagari, so Hindi text reached JavaFX's font fallback, which drew bold Devanagari with the wrong
+   glyphs (it shaped with one fallback face and drew with another): tab titles, headings and the Snapshot label came
+   out as garbage. IBM Plex Sans Devanagari is bundled (fonts/ibm-plex-sans-devanagari/, Regular and Bold) and has
+   Latin and Devanagari in both weights, so nothing falls back.
+
+   Every rule that names Inter in app.css is repeated here under .root (every scene's root, popups included), which
+   outranks the original whichever sheet comes first. UiFontHindiCssTest fails when app.css gains a rule this file
+   does not cover. */
+.root {
+    -fx-font-family: "IBM Plex Sans Devanagari", "System", "sans-serif";
+}
+
+.root .markdown-preview .md-text,
+.root .markdown-preview .md-list-marker,
+.root .markdown-preview .md-mark-word,
+.root .problem-counter,
+.root .context-menu,
+.root .context-menu .menu-item,
+.root .context-menu .menu-item .label,
+.root .tab .tab-title,
+.root .context-menu .menu-item > .label.accelerator-text {
+    -fx-font-family: "IBM Plex Sans Devanagari", "System", "sans-serif";
+}

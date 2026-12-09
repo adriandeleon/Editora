@@ -179,9 +179,9 @@ class MessagesTest {
      */
     @Test
     void aCommandFamilyIsEitherFullyPrefixedOrFullyBare() {
-        // Allows hyphens/apostrophes/any letter ("HTML-Vorschau: ", "Fenêtre d'outils : ", "Zakładki: ") and the
-        // French space-before-colon convention.
-        Pattern prefix = Pattern.compile("^\\p{L}[\\p{L}0-9'’\\- ]*\\s?: ");
+        // Allows hyphens/apostrophes/any letter and its marks ("HTML-Vorschau: ", "Fenêtre d'outils : ", "Zakładki: ",
+        // "फ़ाइल: ", where Devanagari vowels are marks) and the French space-before-colon convention.
+        Pattern prefix = Pattern.compile("^\\p{L}[\\p{L}\\p{M}0-9'’\\- ]*\\s?: ");
         for (String lang : ALL_CATALOGS) {
             Properties props =
                     loadProps("/com/editora/i18n/messages" + (lang.isEmpty() ? "" : "_" + lang) + ".properties");
@@ -677,16 +677,26 @@ class MessagesTest {
                 String two = Messages.format(pattern, name(lang), locale, 2, 2);
                 String five = Messages.format(pattern, name(lang), locale, 5, 5);
                 String none = Messages.format(pattern, name(lang), locale, 0, 0);
-                assertNotEquals(one.replace('1', '2'), two, name(lang) + " / " + key + ": one and two read alike");
-                // French says "0 fichier"; Polish says none like five ("0 plików"); the others like two.
+                if ("zh".equals(name(lang))) {
+                    // Chinese has no plural forms: one, two and none read alike but for the number.
+                    assertEquals(two.replace('2', '1'), one, "zh / " + key);
+                    continue;
+                }
+                if (!"hi".equals(name(lang))) {
+                    // Many Hindi nouns read the same in both numbers in the direct case ("1 लिंक", "2 लिंक").
+                    assertNotEquals(one.replace('1', '2'), two, name(lang) + " / " + key + ": one and two read alike");
+                }
+                // French says "0 fichier"; Polish and Russian say none like five ("0 plików", "0 файлов"); the others
+                // like two.
                 String like = switch (name(lang)) {
                     case "fr" -> one.replace('1', '0');
-                    case "pl" -> five.replace('5', '0');
+                    case "pl", "ru" -> five.replace('5', '0');
                     default -> two.replace('2', '0');
                 };
                 assertEquals(like, none, name(lang) + " / " + key);
-                if ("pl".equals(name(lang))) {
-                    assertNotEquals(two.replace('2', '5'), five, "pl / " + key + ": few and many read alike");
+                if ("pl".equals(name(lang)) || "ru".equals(name(lang))) {
+                    assertNotEquals(
+                            two.replace('2', '5'), five, name(lang) + " / " + key + ": few and many read alike");
                 }
             }
         }
@@ -730,6 +740,11 @@ class MessagesTest {
                         "Werkwijzigingen · 1 bestand"));
         want.put("pl", List.of("MCP agent: zmiany (1 plik)", "Otwarto przegląd 1 pliku", "Zmiany robocze · 1 plik"));
         want.put(
+                "ru",
+                List.of("MCP agent: изменения (1 файл)", "Открыт просмотр: 1 файл", "Рабочие изменения · 1 файл"));
+        want.put("zh", List.of("MCP agent: 更改（1 个文件）", "已打开 1 个文件的审查", "工作区更改 · 1 个文件"));
+        want.put("hi", List.of("MCP agent: बदलाव (1 फ़ाइल)", "1 फ़ाइल का रिव्यू खुल गया", "वर्किंग बदलाव · 1 फ़ाइल"));
+        want.put(
                 "pt",
                 List.of(
                         "MCP agent: alterações (1 arquivo)",
@@ -749,7 +764,8 @@ class MessagesTest {
                     Messages.format(opened, name(lang), locale, 1),
                     Messages.format(working, name(lang), locale, 1));
             assertEquals(want.get(name(lang)), one, name(lang));
-            if (!"it".equals(name(lang))) { // Italian "file" is the same for one and several
+            // Italian "file" is the same for one and several, and Chinese has no plural forms.
+            if (!"it".equals(name(lang)) && !"zh".equals(name(lang))) {
                 assertNotEquals(
                         one.get(0).replace('1', '3'),
                         Messages.format(title, name(lang), locale, "MCP agent", 3),
@@ -800,6 +816,41 @@ class MessagesTest {
         assertEquals("22 plików", Messages.format(files, "nl", pl, 22), "only the Polish catalog is mapped");
     }
 
+    /**
+     * Russian picks a count's form by its last digits too, but says "one" for every count that ends in 1 but not
+     * in 11 ("21 файл", where Polish says "21 plików"): the Russian catalog writes the same four limbs and its
+     * {@code 1#} limb shows the number.
+     */
+    @Test
+    void aRussianCountTakesTheFormItsLastDigitsCallFor() {
+        String files = "{0,choice,0#нет файлов|1#{0,number,#} файл|2#{0,number,#} файла|5#{0,number,#} файлов}";
+        Locale ru = Locale.forLanguageTag("ru");
+        Map<Integer, String> want = new LinkedHashMap<>();
+        want.put(0, "нет файлов");
+        want.put(1, "1 файл");
+        want.put(2, "2 файла");
+        want.put(4, "4 файла");
+        want.put(5, "5 файлов");
+        want.put(11, "11 файлов");
+        want.put(12, "12 файлов");
+        want.put(14, "14 файлов");
+        want.put(21, "21 файл");
+        want.put(22, "22 файла");
+        want.put(25, "25 файлов");
+        want.put(101, "101 файл");
+        want.put(111, "111 файлов");
+        want.put(112, "112 файлов");
+        want.put(1004, "1004 файла");
+        want.forEach((n, text) -> assertEquals(text, Messages.format(files, "ru", ru, n), "n = " + n));
+        assertEquals("21 файл", Messages.format(files, "ru", ru, 21L), "a long count");
+        assertEquals("0 файлов", Messages.format("{0,choice,1#{0} файл|2#{0} файла|5#{0} файлов}", "ru", ru, 0));
+        assertEquals(
+                "21 plików",
+                Messages.format(
+                        "{0,choice,1#{0} plik|2#{0} pliki|5#{0} plików}", "pl", Locale.forLanguageTag("pl"), 21),
+                "Polish keeps 21 in the many form");
+    }
+
     /** Release review RUN-15: "Coverage: 1 reports, 1 files, …" — the counts took no singular, in any catalog. */
     @Test
     void theCoverageStatusCountsReportsAndFilesInTheirOwnForms() {
@@ -816,28 +867,39 @@ class MessagesTest {
                 "Abdeckung: 71 % der Zeilen (1 Bericht, 1 Datei)", Messages.format(de, "de", Locale.GERMAN, 1, 1, 71));
     }
 
-    /** Every count in the Polish catalog is written with the four limbs {@link Messages#format} maps onto. */
+    /**
+     * Every count in the Polish and Russian catalogs is written with the four limbs {@link Messages#format} maps
+     * onto, and a Russian "one" limb shows its number: it is also the form of 21, 31 and 101.
+     */
     @Test
-    void everyPolishCountHasItsFourForms() {
+    void everyPolishAndRussianCountHasItsFourForms() {
         Properties en = catalog("");
-        Properties pl = catalog("pl");
         Set<String> problems = new TreeSet<>();
-        for (String key : en.stringPropertyNames()) {
-            String english = en.getProperty(key);
-            if (!english.contains("|1<") || !english.contains("1#")) {
-                continue; // not a count in English
-            }
-            String polish = pl.getProperty(key, "");
-            if (!(polish.contains("2#") && polish.contains("5#"))) {
-                problems.add(key + " = " + polish);
+        for (String lang : List.of("pl", "ru")) {
+            Properties catalog = catalog(lang);
+            for (String key : en.stringPropertyNames()) {
+                String english = en.getProperty(key);
+                if (!english.contains("|1<") || !english.contains("1#")) {
+                    continue; // not a count in English
+                }
+                String value = catalog.getProperty(key, "");
+                if (!(value.contains("2#") && value.contains("5#"))) {
+                    problems.add(lang + " / " + key + " = " + value);
+                }
+                if ("ru".equals(lang) && RUSSIAN_LITERAL_ONE.matcher(value).find()) {
+                    problems.add(lang + " / " + key + " shows a literal 1 for 21: " + value);
+                }
             }
         }
-        assertTrue(problems.isEmpty(), "write a Polish count as 0#…|1#…|2#…|5#…:\n" + String.join("\n", problems));
+        assertTrue(problems.isEmpty(), "write a count as 0#…|1#…|2#…|5#…:\n" + String.join("\n", problems));
     }
+
+    /** A Russian {@code 1#} limb that writes the digit 1 instead of the number: "1#1 файл" would say "1 файл" for 21. */
+    private static final Pattern RUSSIAN_LITERAL_ONE = Pattern.compile("(?<![0-9<])1#1(?![0-9])");
 
     /** A modifier key in another language, as a word of its own: "Umschalt" but not "Umschalter" (a switcher). */
     private static final Pattern TRANSLATED_MODIFIER =
-            Pattern.compile("(?U)\\b(?:Strg|Umschalt|Maj|Mayús|Maiusc|Wahltaste|Opción|Opzione)\\b");
+            Pattern.compile("(?U)\\b(?:Strg|Umschalt|Maj|Mayús|Maiusc|Wahltaste|Opción|Opzione|Шифт|Контрл)\\b");
 
     /**
      * A chord's modifiers read the same in every language: Ctrl, Alt, Shift, and on a Mac Control, Option and
