@@ -80,4 +80,56 @@ class SessionCatalogWritesTest {
         assertEquals(1, reread.list().size(), "the last write reached the disk before the quit returned");
         assertEquals("written at the quit", reread.list().getFirst().title());
     }
+
+    @Test
+    void aChatRememberedInAnotherFolderNowWorksThereAndAPrivateOneStaysPut() throws Exception {
+        SharedConfig shared = new SharedConfig(dir.resolve("config"), false);
+        Path folder = Files.createDirectories(dir.resolve("project"));
+        Path tree = Files.createDirectories(dir.resolve("project-agent-cache"));
+        AgentOpsHost.rememberInCatalog(shared, "acp-1", folder.toString(), "Add a cache", "claude");
+        // Agent: Move Chat to Worktree remembers the chat in its new folder: the worktree's window resumes it there.
+        AgentOpsHost.rememberInCatalog(shared, "acp-1", tree.toString(), "Add a cache", "claude");
+        // A chat in a private folder resumes in a new one: still no folder.
+        Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
+        AgentOpsHost.rememberInCatalog(
+                shared,
+                "acp-2",
+                tmp.resolve(AgentCoordinator.PRIVATE_FOLDER_PREFIX + "a").toString(),
+                "P",
+                "claude");
+        AgentOpsHost.rememberInCatalog(
+                shared,
+                "acp-2",
+                tmp.resolve(AgentCoordinator.PRIVATE_FOLDER_PREFIX + "b").toString(),
+                "P",
+                "claude");
+        shared.sessionCatalog(c -> {}).get(30, TimeUnit.SECONDS);
+        SessionCatalog catalog = shared.sessionCatalog().get(30, TimeUnit.SECONDS);
+        SessionRecord moved = catalog.findByAcpSessionId("acp-1").orElseThrow();
+        assertEquals(folder.toString(), moved.projectFolder(), "still its project's");
+        assertEquals(tree.toString(), moved.worktreeFolder());
+        assertEquals(
+                tree.toString(), com.editora.config.CatalogChats.entryOf(moved).cwd());
+        SessionRecord kept = catalog.findByAcpSessionId("acp-2").orElseThrow();
+        assertEquals("", kept.projectFolder());
+        assertEquals(null, kept.worktreeFolder());
+        assertEquals(2, catalog.list().size());
+        assertTrue(shared.shutdown());
+    }
+
+    @Test
+    void renamingAndForgettingAnIdeChatChangeItsRecord() throws Exception {
+        SharedConfig shared = new SharedConfig(dir.resolve("config"), false);
+        Path folder = Files.createDirectories(dir.resolve("project"));
+        AgentOpsHost.rememberInCatalog(shared, "acp-1", folder.toString(), "First", "claude");
+        AgentOpsHost.rememberInCatalog(shared, "acp-2", folder.toString(), "Second", "claude");
+        AgentOpsHost.renameInCatalog(shared, "acp-1", "  Renamed  ");
+        AgentOpsHost.forgetInCatalog(shared, "acp-2");
+        AgentOpsHost.renameInCatalog(shared, "acp-unknown", "Nothing"); // not in the catalog: nothing happens
+        shared.sessionCatalog(c -> {}).get(30, TimeUnit.SECONDS);
+        SessionCatalog catalog = shared.sessionCatalog().get(30, TimeUnit.SECONDS);
+        assertEquals(1, catalog.list().size());
+        assertEquals("Renamed", catalog.list().getFirst().title());
+        assertTrue(shared.shutdown());
+    }
 }

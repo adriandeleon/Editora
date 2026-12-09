@@ -410,12 +410,15 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void renameSession(String sessionId, String label) {
+        // agent-sessions.json is kept as a mirror for a build without the catalog (docs/ade-sessions.md).
         mc.config.shared().agentSessions(history -> history.rename(sessionId, label));
+        renameInCatalog(mc.config.shared(), sessionId, label);
     }
 
     @Override
     public void forgetSession(String sessionId) {
         mc.config.shared().agentSessions(history -> history.remove(sessionId));
+        forgetInCatalog(mc.config.shared(), sessionId);
     }
 
     @Override
@@ -428,8 +431,9 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     /**
-     * Records an IDE chat in the session catalog too (docs/ade-sessions.md), so the ADE's sidebar lists it and can
-     * show it live: its record is found by its agent session id and touched, or added. One task on the catalog's
+     * Records an IDE chat in the session catalog, which the Chats list and the ADE's sidebar show
+     * (docs/ade-sessions.md): its record is found by its agent session id and touched, or added. A chat remembered
+     * in another folder than its record's (moved into a worktree) now works there. One task on the catalog's
      * ordered chain, so a second remember of the same chat (a resume, then its first prompt) finds the first one's
      * record. Off the FX thread; the catalog opens on the first chat remembered, never at startup.
      */
@@ -440,7 +444,10 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         shared.sessionCatalog(catalog -> {
             var known = catalog.findByAcpSessionId(sessionId);
             if (known.isPresent()) {
-                catalog.update(known.get().id(), r -> r.withUpdatedAt(now));
+                catalog.update(known.get().id(), r -> {
+                    var touched = r.withUpdatedAt(now);
+                    return movedTo(r, folder) ? touched.withWorktree(folder, r.branch(), r.baseBranch()) : touched;
+                });
             } else {
                 catalog.add(com.editora.session.SessionRecord.create(agentId, folder, label, now)
                         .withAcpSessionId(sessionId));
@@ -448,19 +455,47 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         });
     }
 
+    /** Whether {@code record} was remembered in {@code folder}, another real folder than the one it works in. Pure. */
+    static boolean movedTo(com.editora.session.SessionRecord record, String folder) {
+        if (folder.isEmpty()) {
+            return false; // a private folder: resumed in a new one, the chat stays where it was
+        }
+        String was = com.editora.config.CatalogChats.folderOf(record);
+        try {
+            return was.isEmpty()
+                    || !Path.of(was)
+                            .toAbsolutePath()
+                            .normalize()
+                            .equals(Path.of(folder).toAbsolutePath().normalize());
+        } catch (RuntimeException notAPath) {
+            return true;
+        }
+    }
+
+    /** Gives the catalog's record of agent session {@code sessionId} the title {@code label}. Off the FX thread. */
+    static void renameInCatalog(com.editora.config.SharedConfig shared, String sessionId, String label) {
+        shared.sessionCatalog(
+                catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.rename(r.id(), label)));
+    }
+
+    /** Deletes the catalog's record of agent session {@code sessionId} (Delete… in the Chats list). Off FX. */
+    static void forgetInCatalog(com.editora.config.SharedConfig shared, String sessionId) {
+        shared.sessionCatalog(catalog -> catalog.findByAcpSessionId(sessionId).ifPresent(r -> catalog.delete(r.id())));
+    }
+
     @Override
     public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
-        AgentSessionHistory history = mc.config.shared().agentSessionsIfRead();
-        if (history != null) {
-            return history.getList();
+        ObservableList<AgentSessionHistory.Entry> chats = mc.config.shared().catalogChatsIfListed();
+        if (chats != null) {
+            return chats;
         }
-        // Not read yet: empty for now, never a read here. The read starts; withSessionHistory waits for it.
-        mc.config.shared().readAgentSessionsAhead();
+        // Not listed yet: empty for now, never a read here. The listing starts; withSessionHistory waits for it.
+        mc.config.shared().catalogChats(listed -> {});
         return FXCollections.observableArrayList();
     }
 
     @Override
     public void withSessionHistory(Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
-        mc.config.shared().agentSessions(history -> then.accept(history.getList()));
+        mc.config.shared().catalogChats(then);
     }
 }

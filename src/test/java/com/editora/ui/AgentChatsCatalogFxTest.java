@@ -1,0 +1,184 @@
+package com.editora.ui;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+
+import com.editora.agent.FakeAcpAgent;
+import com.editora.config.AgentSessionHistory;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
+import com.editora.testkit.Await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The IDE's Chats list shows the session catalog the ADE's sidebar shows (docs/ade-sessions.md, decision 6): a chat
+ * the ADE adds, renames, archives or deletes shows in an open IDE window's list at once; a rename or a delete in the
+ * IDE reaches the catalog; and a row of the catalog resumes in the IDE.
+ */
+@Tag("fx")
+class AgentChatsCatalogFxTest {
+
+    @TempDir
+    Path dir;
+
+    private FxWindowFixture fx;
+    private Path project;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (fx != null) {
+            FxTestSupport.runOnFx(() -> fx.controller.agentCoordinator.shutdown());
+            fx.dispose();
+        }
+    }
+
+    /** A project window with the agent on (a fake agent) and its Chats list built. */
+    private AgentSessionsSidebar start() throws Exception {
+        fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+        });
+        project = fx.useProject();
+        FxTestSupport.runOnFx(() -> {
+            fx.shared.getTrustStore().trust(project);
+            fx.controller.applyAgentSupport();
+        });
+        return FxTestSupport.callOnFx(
+                () -> fx.controller.agentCoordinator.panel().chats());
+    }
+
+    private SessionCatalog catalog() {
+        return fx.shared.sessionCatalog().join();
+    }
+
+    /** Runs {@code change} on the catalog the way the ADE does (its ordered chain), and waits for it. */
+    private void inCatalog(java.util.function.Consumer<SessionCatalog> change) throws Exception {
+        fx.shared.sessionCatalog(change).get(30, TimeUnit.SECONDS);
+    }
+
+    private static SessionRecord chat(String acp, String folder, String title, long updatedMillis) {
+        return SessionRecord.create("claude", folder, title, updatedMillis).withAcpSessionId(acp);
+    }
+
+    /** The rows the list shows, as {@code id=title}; read on the FX thread. */
+    private static List<String> shown(AgentSessionsSidebar chats) {
+        try {
+            return FxTestSupport.callOnFx(() -> chats.shown().stream()
+                    .map(e -> e.sessionId() + "=" + e.label())
+                    .toList());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static boolean onFx(Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Test
+    void aChatAddedRenamedArchivedAndDeletedOutsideTheWindowShowsInItsChatsList() throws Exception {
+        AgentSessionsSidebar chats = start();
+        long now = System.currentTimeMillis();
+        SessionRecord ade = chat("acp-ade", project.toString(), "From the ADE", now);
+        inCatalog(c -> {
+            c.add(ade);
+            c.add(chat("acp-other", dir.resolve("elsewhere").toString(), "Another project", now + 1));
+            // Made in the ADE, never ran: nothing to resume yet.
+            c.add(SessionRecord.create("claude", project.toString(), "Not started", now + 2));
+            c.add(chat("acp-old", project.toString(), "Put away", now - 5).withArchived(true));
+        });
+        Await.until(() -> onFx(() -> !chats.shown().isEmpty()), "the catalog's chat listed");
+        assertEquals(List.of("acp-ade=From the ADE"), shown(chats), "this project's, not archived, resumable");
+
+        inCatalog(c -> c.rename(ade.id(), "Renamed in the ADE"));
+        Await.until(() -> shown(chats).equals(List.of("acp-ade=Renamed in the ADE")), "the rename shows in the window");
+
+        inCatalog(c -> c.archive(ade.id(), true));
+        Await.until(() -> shown(chats).isEmpty(), "an archived chat leaves the list");
+
+        inCatalog(c -> c.archive(ade.id(), false));
+        Await.until(() -> shown(chats).size() == 1, "unarchived, it is back");
+
+        inCatalog(c -> c.delete(ade.id()));
+        Await.until(() -> shown(chats).isEmpty(), "a deleted chat leaves the list");
+    }
+
+    @Test
+    void aRenameAndADeleteInTheIdeReachTheCatalog() throws Exception {
+        AgentSessionsSidebar chats = start();
+        SessionRecord r = chat("acp-1", project.toString(), "First title", System.currentTimeMillis());
+        inCatalog(c -> c.add(r));
+        Await.until(() -> shown(chats).size() == 1, "listed");
+        AgentOpsHost ops = FxTestSupport.callOnFx(() -> new AgentOpsHost(fx.controller));
+
+        FxTestSupport.runOnFx(() -> ops.renameSession("acp-1", "Renamed in the IDE"));
+        Await.until(
+                () -> catalog()
+                        .find(r.id())
+                        .map(SessionRecord::title)
+                        .orElse("")
+                        .equals("Renamed in the IDE"),
+                "the catalog (and so the ADE's sidebar) has the new title");
+        Await.until(() -> shown(chats).equals(List.of("acp-1=Renamed in the IDE")), "and the window's list");
+
+        FxTestSupport.runOnFx(() -> ops.forgetSession("acp-1"));
+        Await.until(() -> catalog().find(r.id()).isEmpty(), "Delete… removes it from the catalog");
+        Await.until(() -> shown(chats).isEmpty(), "and from the list");
+    }
+
+    @Test
+    void aCatalogRowResumesInTheIdeAndStaysOneRecord() throws Exception {
+        AgentSessionsSidebar chats = start();
+        long updated = 1_700_000_123_456L; // epoch milliseconds in the catalog
+        SessionRecord r = chat("acp-resume", project.toString(), "Pick this up", updated);
+        inCatalog(c -> c.add(r));
+        Await.until(() -> shown(chats).size() == 1, "listed");
+        AgentSessionHistory.Entry row =
+                FxTestSupport.callOnFx(() -> chats.shown().getFirst());
+        assertEquals(updated / 1000, row.updatedAt(), "the row's time is in seconds, as the IDE's resume reads it");
+        assertEquals(project.toString(), row.cwd());
+        assertEquals("claude", row.agentId());
+
+        FxTestSupport.runOnFx(() -> {
+            AgentSessionsSidebar.Actions actions = FxTestSupport.field(chats, "actions");
+            actions.open(row);
+        });
+        AgentSession session = FxTestSupport.callOnFx(() -> fx.controller.agentCoordinator.session());
+        Await.until(
+                () -> onFx(() -> "acp-resume".equals(session.sessionId()) && session.isLive()),
+                "the chat's agent session resumed in the IDE");
+        Await.until(
+                () -> catalog().find(r.id()).map(SessionRecord::updatedAt).orElse(0L) > updated,
+                "the resume touched the chat's record");
+        Optional<SessionRecord> only = catalog().findByAcpSessionId("acp-resume");
+        assertTrue(only.isPresent());
+        assertEquals(
+                1,
+                catalog().list().stream()
+                        .filter(x -> "acp-resume".equals(x.acpSessionId()))
+                        .count(),
+                "the resume found the record, and added none");
+        assertEquals(r.id(), only.get().id());
+    }
+}

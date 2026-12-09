@@ -37,10 +37,37 @@ Every catalog write, the IDE's and the ADE's, is a task on one ordered chain:
 - `SharedConfig.shutdown()` waits up to two seconds for the tasks still queued, so a status set as the chats close
   reaches the disk.
 
-The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` still writes `agent-sessions.json` for
-the IDE's Chats list. It then runs one task on the chain that finds the catalog record with that ACP session id and
-touches it, or adds one. Two quick remembers of the same chat (a resume, then its first prompt) therefore leave one
-record. A chat in a private folder is stored with an empty folder and shows under **No project**.
+The IDE adds its chats to the catalog too. `AgentOpsHost.rememberSession` runs one task on the chain that finds the
+catalog record with that ACP session id and touches it, or adds one. Two quick remembers of the same chat (a
+resume, then its first prompt) therefore leave one record. A chat remembered in another folder than its record's
+(Agent: Move Chat to Worktree) gets that folder as its worktree folder, so the worktree's window finds it. A chat in
+a private folder is stored with an empty folder and shows under **No project**.
+
+## The IDE's Chats list is the same catalog
+
+Decision 6 (2026-12-08): the AI Agent panel's Chats list shows the catalog the sidebar shows.
+
+- `SharedConfig.catalogChats(Consumer)` hands the FX thread one list for every IDE window. It is the catalog's
+  chats that are not archived and have an ACP session to resume (`CatalogChats.entriesOf`, pure), most recently
+  updated first.
+- The list is taken by a task on the chain, which also puts an observer on the catalog. A change made through the
+  chain therefore lands either before that first list or after the observer is in place, and its rows reach the FX
+  thread after the first list (`Platform.runLater`). A change that leaves every row as it was (a status, an unread
+  mark, a pin) changes nothing in the list, so the windows do not list their worktrees again for it.
+- A row is still an `AgentSessionHistory.Entry`, so the Chats list, the resume picker and `--resume` are unchanged:
+  `CatalogChats.entryOf` maps the ACP session id, the folder (the worktree's, else the project's, `""` for a
+  private one), the title, the agent, and `updatedAt` from milliseconds to seconds.
+- A chat with no folder (`""`) is never taken for the current directory: `AgentCoordinator.folderOf` returns null
+  for it, and `AgentSession.resume` starts it in a new private folder.
+- Rename… and Delete… in the Chats list write the catalog (`AgentOpsHost.renameInCatalog`, `forgetInCatalog`; Delete
+  deletes the record, as the ADE's Delete does). A chat the ADE adds, renames, archives or deletes shows in every IDE
+  window's list at once, and the other way round.
+- `agent-sessions.json` stays as a write-only mirror: the IDE still writes it on remember, rename and delete, but
+  reads it only for that. A build without the catalog (a downgrade) keeps its resume history. The catalog imported
+  it once, and it no longer feeds any list.
+- The catalog opens when the Chats list is first needed: the agent panel's first build, the resume picker,
+  `--resume`, or the first chat remembered. That is where `agent-sessions.json` was first read before. Nothing on an
+  IDE-only start with the panel closed opens it.
 
 ## The sidebar
 
@@ -144,6 +171,12 @@ commands.
 - `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
   Local History off.
 - `SessionCatalogWritesTest`: two back-to-back remembers of one chat leave one record; the quit waits for a write
-  still queued.
+  still queued; a chat remembered in a worktree moves there, a private one stays; the IDE's rename and delete.
+- `AgentChatsCatalogFxTest`, in a real IDE window with the fake ACP agent: a chat added, renamed, archived and deleted
+  in the catalog shows in the Chats list (archived and never-run chats hidden); a rename and a delete in the IDE reach
+  the catalog; a catalog row resumes in the IDE and stays one record.
+- `CatalogChatsTest`: the row mapping (milliseconds to seconds, worktree folder, private folder), archived and
+  never-run chats left out, and the one shared list following the catalog without events for status changes.
+- `AgentLatestChatTest`: a chat with no folder is no project's, even one opened in the current directory.
 
 Stop needs the agent's session: pressed while the agent is still starting, it does nothing, as in the IDE.
