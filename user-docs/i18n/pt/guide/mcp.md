@@ -41,7 +41,7 @@ e observar:
 | `file:///…` | O texto ao vivo de cada arquivo aberto na janela, com as alterações não salvas |
 | `editora://diagnostics` | Os diagnósticos do servidor de linguagem de cada arquivo aberto, por caminho (JSON) |
 | `editora://reviews` | As [conversas de revisão](/docs/code-review) abertas do repositório da janela (JSON) |
-| `editora://git/status` | O status do Git da janela: branch, upstream, à frente/atrás, arquivos alterados (JSON) |
+| `editora://git/status` | O status do Git da janela: ramo, upstream, à frente/atrás, arquivos alterados (JSON) |
 
 Só os arquivos abertos são recursos: um arquivo que não está aberto no Editora não pode ser lido
 dessa forma. Um agente que observa recursos é avisado quando você abre ou fecha um arquivo
@@ -243,7 +243,7 @@ cuja **pasta de projeto** o contém. Quando nenhuma janela o tem, um arquivo de 
 Git** abre do mesmo jeito, sem nenhum passo seu: o repositório vira um
 projeto em uma janela própria, como **Abrir pasta** faria, e a janela
 vem para a frente para que você veja o que o agente abriu. `add_review_comment` faz o
-mesmo para um arquivo que nenhuma janela tem, antes de gravar o comentário. Revisar um branch
+mesmo para um arquivo que nenhuma janela tem, antes de gravar o comentário. Revisar um ramo
 em checkout em outra worktree simplesmente funciona. Com os projetos desligados, o arquivo
 abre na janela do servidor.
 

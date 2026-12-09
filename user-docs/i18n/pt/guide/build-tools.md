@@ -79,7 +79,7 @@ do build antes de Executar e Depurar, de Executar e Depurar em um arquivo de um 
 [configuração de execução](/docs/run-debug#what-a-configuration-can-launch) npm, e
 do recurso ao classpath do Maven. Recusar cancela a execução; nada mais discreto roda
 no lugar. Revise ou revogue a confiança em
-[Pastas fidedignas](/docs/trusted-folders). Só os builds Go não
+[Pastas confiáveis](/docs/trusted-folders). Só os builds Go não
 perguntam: `go build` nunca executa o código de um módulo, e `go run` e `go test`
 o executam porque essa é a tarefa que você escolheu.
 

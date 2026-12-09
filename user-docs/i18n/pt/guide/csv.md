@@ -12,13 +12,13 @@ realce de sintaxe CSV/TSV completo.
 ## No editor
 
 - **Colunas arco-íris**: cada coluna recebe uma cor própria (o ciclo se repete a
-  cada oito), para que as linhas se alinhem num relance. Ativadas por padrão;
+  cada oito), para que as linhas se alinhem em um relance. Ativadas por padrão;
   alterne em **Configurações → Editor → CSV** ou com *Exibir: Alternar colunas
   CSV arco-íris*.
 - **Indicação do campo**: a barra de status mostra *Campo N de M* para a coluna
   do cursor.
 - **Alinhar / encolher**: *CSV: Alinhar colunas* (`csv.align`) preenche os campos com espaços
-  para que os delimitadores fiquem alinhados num editor de fonte monoespaçada;
+  para que os delimitadores fiquem alinhados em um editor de fonte monoespaçada;
   *CSV: Encolher colunas* (`csv.shrink`) remove esse preenchimento. As duas operações são
   reversíveis e preservam os campos entre aspas.
 

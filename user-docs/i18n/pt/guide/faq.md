@@ -27,7 +27,7 @@ seu código é coletado. Isto é tudo o que o próprio Editora envia pela rede:
   link **Verificar agora**.
 - **O GitHub, pelo seu próprio `gh`.** Quando a [CLI do GitHub](/docs/github) está
   instalada e com sessão iniciada, abrir um repositório do GitHub lista os seus
-  pull requests, issues e execuções de workflow, e as verificações do branch em
+  pull requests, issues e execuções de workflow, e as verificações do ramo em
   que você está, com as suas credenciais do `gh` e só para o GitHub. Desligue
   **GitHub** nas configurações para parar isso.
 - **Coisas que uma pasta em que você confiou pede.** Depois que você

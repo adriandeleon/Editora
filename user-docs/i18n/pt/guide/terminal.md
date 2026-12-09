@@ -1,17 +1,17 @@
 ---
 title: Terminal
-description: "Shells nesta máquina, num host remoto, num contêiner ou no WSL, com integração com o shell, pesquisa no histórico, links clicáveis e programas executados ou depurados numa aba."
+description: "Shells nesta máquina, em um host remoto, em um contêiner ou no WSL, com integração com o shell, pesquisa no histórico, links clicáveis e programas executados ou depurados em uma aba."
 source: 05085f5a6a11
 ---
 
 A janela de ferramentas **Terminal** executa shells dentro do Editora, um por aba, na
 parte inferior da janela: no seu computador, ou onde os comandos de um projeto são executados,
-num [host remoto](#terminals-on-a-host-in-a-container-or-in-wsl), num contêiner de desenvolvimento
-ou numa distribuição do WSL. Um terminal focado fica com o teclado, então
+em um [host remoto](#terminals-on-a-host-in-a-container-or-in-wsl), em um contêiner de desenvolvimento
+ou em uma distribuição do WSL. Um terminal focado fica com o teclado, então
 Ctrl+C, Escape e os atalhos do seu próprio shell funcionam como em qualquer terminal.
 As cores dele seguem o tema do editor, a menos que você
 [escolha um tema de terminal](#colors-and-font), a fonte é a do editor, e um
-Ctrl+clique (⌘-clique no macOS) num nome de arquivo na saída abre esse arquivo no
+Ctrl+clique (⌘-clique no macOS) em um nome de arquivo na saída abre esse arquivo no
 editor.
 
 ## Abrir um terminal
@@ -53,8 +53,8 @@ do contêiner ou da distribuição). O título dela é o título que o shell ou 
 define; senão, enquanto o shell está executando algo, o nome desse programa
 (`vim`, `npm`, `ssh`); senão, o nome da pasta atual. Apontar para a aba
 mostra a pasta completa. Abas com o mesmo título são numeradas: `project`,
-`project (2)`. O nome do programa é lido neste computador, então uma aba num host,
-num contêiner ou no WSL mostra a pasta dela no lugar.
+`project (2)`. O nome do programa é lido neste computador, então uma aba em um host,
+em um contêiner ou no WSL mostra a pasta dela no lugar.
 
 O menu de contexto de uma aba tem **Renomear aba…**, **Novo terminal**, **Fechar**,
 **Fechar outras abas**, **Fechar abas à direita**, **Mover aba para a esquerda**,
@@ -65,18 +65,18 @@ paleta. Uma aba renomeada mantém o nome, seja o que for que o shell defina;
 renomeá-la com um nome vazio devolve a ela o título do shell. Arraste uma aba pelo
 cabeçalho para movê-la.
 
-Quando um programa toca a campainha numa aba que você não está vendo, a aba fica marcada até
+Quando um programa toca a campainha em uma aba que você não está vendo, a aba fica marcada até
 você olhar para ela. Uma [notificação](#notifications-and-the-clipboard) de um
 programa também a marca, na cor de destaque.
 
 Uma aba fecha quando você clica no **✕** dela, executa **Terminal: fechar terminal**, ou quando o
-shell termina (`exit`, ou Ctrl+D num prompt vazio). Quando o último shell termina
+shell termina (`exit`, ou Ctrl+D em um prompt vazio). Quando o último shell termina
 ou a aba dele fecha, a janela de ferramentas Terminal se oculta e o editor fica com o
 teclado de novo. Fechar a janela encerra os shells dela. Fechar uma aba, uma janela ou
 o Editora enquanto um shell está executando um programa
 [pergunta antes](#closing-a-busy-terminal).
 
-## Um terminal numa aba do editor
+## Um terminal em uma aba do editor
 
 **Mover para o editor**, no menu de contexto de uma aba do terminal, no menu Janela
 ou como **Terminal: mover para o editor** (`terminal.moveToEditor`), mostra o
@@ -92,11 +92,11 @@ outras.
 
 ## Abrir terminal aqui
 
-**Abrir terminal aqui** abre uma nova aba de terminal numa pasta específica. Ele está no
+**Abrir terminal aqui** abre uma nova aba de terminal em uma pasta específica. Ele está no
 menu de contexto de uma aba, no menu de contexto da árvore do projeto, no menu da
 barra de navegação (breadcrumb) e no menu Arquivo, e é o comando **Arquivo: Abrir terminal
-aqui** (`file.openTerminal`), que usa a pasta do arquivo ativo. Numa
-pasta da árvore do projeto ele usa essa pasta; num arquivo, a pasta do arquivo.
+aqui** (`file.openTerminal`), que usa a pasta do arquivo ativo. Em uma
+pasta da árvore do projeto ele usa essa pasta; em um arquivo, a pasta do arquivo.
 Se a janela de ferramentas Terminal ainda não tinha shell, ela abre só com essa aba, e não
 com um segundo shell na pasta do projeto ao lado.
 
@@ -104,7 +104,7 @@ Para usar o aplicativo de terminal do seu sistema, ative **Configurações → T
 “Abrir terminal aqui” usa o terminal do sistema**. Abrir terminal aqui passa então a iniciar
 o aplicativo de terminal do seu sistema, e a janela de ferramentas Terminal não é afetada.
 
-Num arquivo ou pasta de um [projeto remoto](/docs/remote), Abrir terminal aqui
+Em um arquivo ou pasta de um [projeto remoto](/docs/remote), Abrir terminal aqui
 abre um terminal nesse host, nessa pasta, seja qual for a configuração do terminal
 do sistema. No [modo de interface simples](/docs/workspace-layout#focus-modes), os menus de contexto
 reduzidos não o incluem; o comando continua funcionando.
@@ -142,13 +142,13 @@ O shell é executado com os mesmos acréscimos ao `PATH` dos programas que o Edi
 com `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=Editora` e
 `TERM_PROGRAM_VERSION` definidos.
 
-## Terminais num host, num contêiner ou no WSL
+## Terminais em um host, em um contêiner ou no WSL
 
 Uma pasta cujos comandos são executados em outro lugar também tem o terminal lá: o
 terminal de um projeto remoto é um shell no host SSH dele, e uma pasta cujas ferramentas
-rodam num [contêiner de desenvolvimento](/docs/remote#tools-in-a-container) ou numa
+rodam em um [contêiner de desenvolvimento](/docs/remote#tools-in-a-container) ou em uma
 [distribuição do WSL](/docs/remote#tools-in-wsl-windows) ganha um shell lá dentro.
-O chip da aba indica o host, o contêiner ou a distribuição, para que você saiba num
+O chip da aba indica o host, o contêiner ou a distribuição, para que você saiba em um
 relance onde um comando será executado. Tudo isso faz parte de [Arquivos remotos (SFTP)](/docs/remote),
 que está em Beta.
 
@@ -164,7 +164,7 @@ que está em Beta.
   que Executar, o Git e os servidores de linguagem usam.
 - **Ele abre sem travar a janela.** A aba mostra *Conectando a …*
   até o shell estar pronto.
-- **Cada terminal num host SSH usa um dos canais da conexão para
+- **Cada terminal em um host SSH usa um dos canais da conexão para
   programas de longa duração**, como faz uma execução ou um servidor de linguagem. Quando todos estão
   em uso, abrir outro avisa; feche um terminal ou pare um programa antes.
 
@@ -174,7 +174,7 @@ plano dele, como faz quando uma sessão `ssh` cai. Os programas iniciados com
 banner **Conexão perdida** com **Reconectar**, que inicia um novo shell na
 mesma pasta assim que a conexão volta.
 
-Num contêiner ou no WSL não há conexão a perder: quando o contêiner para,
+Em um contêiner ou no WSL não há conexão a perder: quando o contêiner para,
 o shell termina e a aba dele fecha. Fechar um terminal também encerra o shell dentro do
 contêiner.
 
@@ -184,7 +184,7 @@ Com o bash ou o zsh, o terminal sabe onde o shell está e onde cada comando
 começa e termina. O Editora inicia o shell com um pequeno script próprio que
 primeiro executa os seus arquivos de inicialização habituais (`~/.bash_profile`, `~/.zshrc` e o
 resto), de modo que o seu prompt, os aliases e o `PATH` ficam como sempre, e nenhum dos seus
-arquivos é alterado. Funciona igual num host, num contêiner e no WSL,
+arquivos é alterado. Funciona igual em um host, em um contêiner e no WSL,
 onde o script fica em `~/.cache/editora`.
 
 O que ela oferece:
@@ -225,7 +225,7 @@ a atual começa na ocorrência mais recente:
 
 A barra conta as ocorrências, até 1.000; acima disso ela mostra *1000+* e mantém
 as mais novas. As ocorrências ficam sobre o seu texto enquanto mais saída vai chegando. O texto
-selecionado numa linha, quando há algum, é o que a barra usa para começar.
+selecionado em uma linha, quando há algum, é o que a barra usa para começar.
 
 ![A janela de ferramentas Terminal depois de git log --oneline, com a barra de pesquisa aberta sobre ela: map digitado, cada ocorrência realçada nos assuntos dos commits, 4 de 4, uma alternância Aa, setas para cima e para baixo e um botão de fechar](/screenshots/docs/terminal-find.png "Localizar no terminal realça cada ocorrência no histórico e as conta.")
 
@@ -250,7 +250,7 @@ Só alguns comandos ainda chegam ao Editora a partir de um terminal. Por padrão
 - Pesquisar em todos os lugares (`search.everywhere`);
 - os comandos do terminal (`terminal.*`).
 
-Mesmo esses só chegam ao Editora numa tecla que não tem uso para um shell, como uma
+Mesmo esses só chegam ao Editora em uma tecla que não tem uso para um shell, como uma
 combinação com Ctrl+Shift ou Alt+Shift, Ctrl+\` ou Alt+F12. Uma tecla que um shell usa vai para
 o shell, seja o que for que o mapa de teclas atribua a ela: um Ctrl+letra simples, Ctrl+dígito,
 Alt+letra ou Alt+dígito, e qualquer tecla sem Ctrl ou Alt, incluindo as teclas F. Por isso
@@ -291,7 +291,7 @@ shell nem ao mapa de teclas do Editora:
 | Rolar o histórico uma página para cima ou para baixo | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown |
 | Rolar até o topo do histórico, ou de volta ao prompt | Shift+Home, Shift+End | Shift+Home, Shift+End |
 
-As teclas de histórico rolam o histórico do terminal. Num programa de tela cheia
+As teclas de histórico rolam o histórico do terminal. Em um programa de tela cheia
 como o vim ou o less, que não tem histórico, elas vão para o programa.
 
 ### Programas que pedem mais teclas
@@ -317,7 +317,7 @@ tecla Meta do shell.
 
 Copiar e Colar do próprio terminal são **Ctrl+Shift+C** e **Ctrl+Shift+V**
 (**⌘C** e **⌘V** no macOS), e **Ctrl+Insert** e **Shift+Insert**, como em
-outros terminais. Ctrl+C e Ctrl+V simples pertencem ao shell. Num programa que
+outros terminais. Ctrl+C e Ctrl+V simples pertencem ao shell. Em um programa que
 lê o mouse, como o htop, o vim ou o tmux, segure **Shift** para selecionar texto
 em vez de clicar no programa.
 
@@ -344,14 +344,14 @@ seleção primária. Isso usa `wl-copy` e `wl-paste` no Wayland, ou `xclip` ou
 a área de transferência.
 
 O menu de contexto do terminal tem Copiar, Colar, Selecionar tudo, Copiar a saída do último comando,
-Limpar o histórico, Novo terminal aqui e Localizar…, e, num link, Abrir
+Limpar o histórico, Novo terminal aqui e Localizar…, e, em um link, Abrir
 ligação e Copiar endereço da ligação (veja
 [Abrir arquivos e links](#open-files-and-links-from-the-output)). Limpar
 o histórico descarta o histórico e mantém o que está na tela.
 
 Colar insere texto, nunca teclas: os caracteres de controle da área de transferência são
 descartados, então uma colagem não pode executar um comando sozinha nem encerrar antes da hora o
-bracketed paste do bash. Colar várias linhas num programa que executaria cada linha assim
+bracketed paste do bash. Colar várias linhas em um programa que executaria cada linha assim
 que ela chega, como o `sh`, um REPL ou um shell remoto mais antigo, pergunta antes, com
 **Cancelar** como padrão. O bash e o zsh marcam uma colagem e nunca perguntam. **Não perguntar
 novamente** na pergunta desativa **Configurações → Terminal → Confirmar ao colar várias linhas**.
@@ -370,9 +370,9 @@ saída do terminal: ele fica sublinhado quando pode ser aberto. Clique para abri
   que indica este computador, como o `ls --hyperlink` as escreve.
 
 Um caminho relativo é lido em relação à pasta atual do shell, então um nome simples do
-`ls` ou um caminho do `grep -n` funciona como foi impresso. Num host, é um caminho no
+`ls` ou um caminho do `grep -n` funciona como foi impresso. Em um host, é um caminho no
 host, e o arquivo abre de lá. Só um caminho que existe é
-sublinhado, então palavras comuns nunca viram links. Num link, o menu de contexto
+sublinhado, então palavras comuns nunca viram links. Em um link, o menu de contexto
 do terminal tem **Abrir ligação**, que faz o mesmo que o clique, e
 **Copiar endereço da ligação**.
 
@@ -410,13 +410,13 @@ Terminal → Permitir que programas copiem para a área de transferência**.
 
 ## Digitar por uma conexão lenta
 
-Numa conexão lenta com um host, o que você digita aparece na hora, esmaecido, antes de o
+Em uma conexão lenta com um host, o que você digita aparece na hora, esmaecido, antes de o
 shell devolver o eco, e é substituído pelo eco real quando ele chega. Isso é a
 **digitação antecipada**. Ela só começa quando os ecos levam mais de 100 ms, então um shell
 neste computador nunca é afetado, e ela fica fora de programas de tela cheia
 como o vim. Desative-a com **Configurações → Terminal → Digitação antecipada**.
 
-## Executar e depurar programas num terminal
+## Executar e depurar programas em um terminal
 
 Programas que desenham na tela, leem teclas isoladas ou pedem uma senha precisam de
 um terminal de verdade, e os consoles Executar e Depurar não são. Para esses:
@@ -487,7 +487,7 @@ os separadores do powerline ficam no tamanho do texto.
 
 Fechar um terminal cujo shell está executando um programa, como um build ou um
 servidor, pergunta antes e indica o programa. **Cancelar** é o padrão; **Fechar**
-encerra o programa junto com o shell. Num host, num contêiner ou no WSL, o Editora pergunta
+encerra o programa junto com o shell. Em um host, em um contêiner ou no WSL, o Editora pergunta
 a essa máquina quais programas o shell está executando; quando a máquina não
 responde em poucos segundos, a aba fecha sem perguntar. Uma aba que executa um
 programa de Executar ou Depurar pergunta da mesma forma enquanto o programa está em execução.
@@ -515,7 +515,7 @@ definição…** (`terminal.changeSetting`) para escolher uma pela paleta:
 | Linhas de histórico | 5.000 | Linhas de histórico mantidas acima da tela, até 50.000. Cada terminal pode usar cerca de 1 MB a cada 1.000 linhas. |
 | Comandos que chegam ao Editora | `tool.*, palette.show, search.everywhere, terminal.*` | Veja [Teclas](#keys). |
 | Tecla Option como Meta (macOS) | Desativada | Ativada: Option+tecla é a tecla Meta do shell. Desativada: Option digita os caracteres do seu layout. Veja [Alt e Option](#alt-and-option). |
-| Confirmar ao colar várias linhas | Ativada | Pergunta antes de colar várias linhas num programa que executaria cada uma na hora; veja [Copiar e colar](#copy-and-paste). |
+| Confirmar ao colar várias linhas | Ativada | Pergunta antes de colar várias linhas em um programa que executaria cada uma na hora; veja [Copiar e colar](#copy-and-paste). |
 | Copiar ao selecionar | Desativada | Copia uma seleção para a área de transferência assim que ela é feita; veja [Copiar e colar](#copy-and-paste). |
 | Permitir que programas copiem para a área de transferência | Ativada | Os programas podem colocar texto na área de transferência (OSC 52); veja [Notificações e a área de transferência](#notifications-and-the-clipboard). |
 | Notificações da área de trabalho | Ativada | A notificação de um programa chega à área de trabalho, além de marcar a aba dele; veja [Notificações e a área de transferência](#notifications-and-the-clipboard). |
@@ -538,7 +538,7 @@ shell e o histórico valem a partir do próximo terminal que você abrir.
   zsh no Windows como o Git Bash, uma configuração Shell com argumentos próprios,
   ou a opção desativada), o Editora só lê a pasta atual de um shell no Linux e no macOS.
   No Windows, os títulos das abas então não acompanham a pasta, e só os caminhos absolutos
-  e as URLs da saída viram links, não os caminhos relativos. Um terminal num host
+  e as URLs da saída viram links, não os caminhos relativos. Um terminal em um host
   precisa da integração com o shell para saber a pasta.
 - O `/bin/bash` do próprio macOS é a versão 3.2, que não consegue marcar onde começa a saída
   de um comando: Copiar a saída do último comando precisa do zsh ou do bash 4.4 ou mais recente.

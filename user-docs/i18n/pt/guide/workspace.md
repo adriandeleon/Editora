@@ -13,7 +13,7 @@ source: d74d636e5b0a
 [Detecção de alterações externas](#external-change-detection). Os grupos de
 editores, as janelas de ferramentas e os modos de foco estão em
 [Disposição, janelas e modos de foco](/docs/workspace-layout);
-[Histórico local](/docs/local-history) e [Pastas fidedignas](/docs/trusted-folders)
+[Histórico local](/docs/local-history) e [Pastas confiáveis](/docs/trusted-folders)
 têm páginas próprias.
 
 ## Projetos
@@ -336,4 +336,4 @@ porque o Windows não consegue vigiar o compartilhamento `\\wsl.localhost`.
 
 - [Disposição, janelas e modos de foco](/docs/workspace-layout): grupos de editores e duas vistas de um arquivo, a disposição das janelas de ferramentas, a página Bem-vindo, os modos de foco Zen e interface simples, e o contorno da janela e a barra de ferramentas.
 - [Histórico local](/docs/local-history): cada salvamento armazenado na sua máquina, com rótulos, diffs em relação ao texto atual, restauração de uma versão ou de um arquivo excluído, e os seus limites.
-- [Pastas fidedignas](/docs/trusted-folders): o que o Editora pergunta antes de executar o próprio código de uma pasta: builds, servidores de linguagem que carregam o build de um projeto, e esquemas que ele baixa.
+- [Pastas confiáveis](/docs/trusted-folders): o que o Editora pergunta antes de executar o próprio código de uma pasta: builds, servidores de linguagem que carregam o build de um projeto, e esquemas que ele baixa.

@@ -1,5 +1,5 @@
 ---
-title: Pastas fidedignas
+title: Pastas confiáveis
 description: "O que o Editora pergunta antes de executar o próprio código de uma pasta: builds, servidores de linguagem que carregam o build de um projeto e esquemas que ele baixa."
 source: e7f7f8f6cd7e
 ---

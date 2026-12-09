@@ -151,7 +151,7 @@ Repetir guarda primero el archivo que ejecuta, aunque haya otra pestaña delante
 salida* (`run.findInOutput`) abre una barra de búsqueda sobre la consola Ejecutar, con todas las
 coincidencias resaltadas.
 
-La salida de registro se colorea por partes, como la mostraría una terminal: la
+La salida de registro se colorea por partes, como la mostraría un terminal: la
 marca de tiempo, el nivel, el id de proceso, el hilo, el logger, las excepciones que
 nombra un mensaje, y los marcos de una traza de pila con sus ubicaciones `File.java:12`.
 Los formatos de Spring Boot, Logback, Log4j, java.util.logging y `logging` de Python
@@ -533,7 +533,7 @@ compilación automática antes de un lanzamiento.
 La opción **Consola** de una configuración, **Ejecutar en una pestaña de Terminal**, ejecuta su
 programa en la ventana de herramientas [Terminal](/docs/terminal#run-and-debug-programs-in-a-terminal)
 en lugar de en la consola Ejecutar. Úsala para programas que dibujan en la
-pantalla, leen teclas sueltas o piden una contraseña, que necesitan una terminal real.
+pantalla, leen teclas sueltas o piden una contraseña, que necesitan un terminal real.
 Funciona con todos los tipos, en este ordenador, en el host del proyecto y en su
 contenedor o distribución de WSL.
 
@@ -543,7 +543,7 @@ contenedor o distribución de WSL.
   el código de salida. Cerrar la pestaña mientras el programa se ejecuta pide confirmación antes.
 - **Las herramientas propias de la consola Ejecutar no se aplican.** Los enlaces de las trazas de pila, el
   chip del entorno de ejecución, Terminar entrada y Detener pertenecen a la consola. Repetir repite la última ejecución
-  que usó la consola, así que después de una ejecución en la terminal no está disponible hasta la
+  que usó la consola, así que después de una ejecución en el terminal no está disponible hasta la
   siguiente ejecución en la consola.
 
 ### Compartirlas con tu equipo
