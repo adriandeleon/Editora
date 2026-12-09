@@ -178,7 +178,7 @@ container is unaffected, and so are attached sessions.
 in a tab of the [Terminal](/docs/terminal#run-and-debug-programs-in-a-terminal)
 tool window rather than the Debug console. Use it for a program that draws on
 the screen, reads single keys or asks for a password. Its output and input are
-then in that tab, which is titled *Debug: <file>* and stays when the program
+then in that tab, which is titled *Debug: \<file\>* and stays when the program
 ends. The Debug console's first line names the tab. The program's exit still
 ends the session, and Stop ends the program. It is off by default and needs the
 program console switch on.

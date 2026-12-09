@@ -559,7 +559,7 @@ whether its agent is **working** or **waiting for you** (a question it asked).
 Clicking one brings its window forward (or opens it, reopening the chat). A
 worktree chat's menu adds:
 
-- **Merge into <branch>**: commits everything the chat changed in its worktree
+- **Merge into \<branch\>**: commits everything the chat changed in its worktree
   (with the chat's title as the message, your commit hooks running) and merges
   its branch into the branch you are on, as **Git: Merge Branch** does, after
   asking you. Not while its agent is still working, and not while files in its

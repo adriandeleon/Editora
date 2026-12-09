@@ -95,8 +95,8 @@ connection gets 15 s, the response headers 60 s, and the whole body 5 minutes.
   `{{$randomInt}}` (or `{{$randomInt 1 10}}`), `{{$random.integer(1, 100)}}`,
   `{{$random.float}}`, `{{$random.alphabetic(8)}}`,
   `{{$random.alphanumeric(8)}}`, `{{$random.hexadecimal(8)}}`,
-  `{{$random.email}}`, and `{{$datetime iso8601}}` / `{{$localDatetime
-  "DD-MM-YYYY" -1 d}}` with a format (`iso8601`, `rfc1123`, or a Day.js or Java
+  `{{$random.email}}`, and `{{$datetime iso8601}}` /
+  `{{$localDatetime "DD-MM-YYYY" -1 d}}` with a format (`iso8601`, `rfc1123`, or a Day.js or Java
   pattern; in Day.js, put literal text in `[brackets]`, as an unknown letter is
   reported) and an optional offset (`y`, `M`, `w`, `d`, `h`, `m`, `s`, `ms`).
   `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$datetime}}` are in UTC wherever

@@ -311,8 +311,8 @@ dlv debug --headless --listen=:2345 --accept-multiclient ./cmd/app
 ```
 
 `dlv exec --headless … ./app` runs a binary you built (with
-`-gcflags="all=-N -l"` for the best stepping), and `dlv attach --headless …
-<pid>` takes a program that is already running. Editora asks for the server's
+`-gcflags="all=-N -l"` for the best stepping), and
+`dlv attach --headless … <pid>` takes a program that is already running. Editora asks for the server's
 address, such as `box:2345` (a port alone means this machine). When the
 program was built from another folder over there, such as `/app` in a
 container, give that folder next, and leave it blank when the paths are the
