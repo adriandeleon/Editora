@@ -1103,6 +1103,18 @@ final class RemoteCoordinator {
     }
 
     /**
+     * {@code conn}'s host's {@code /} on a connection that is open now, else null: never logs in, so reading something
+     * there on the side (a deployment host's environment) asks nothing of the user.
+     */
+    @Nullable
+    Path liveHostRoot(RemoteConnection conn) {
+        Path live = remoteFs().isConnected(conn.id())
+                ? remoteFs().pathFor(new SftpUri(conn.user(), conn.host(), conn.port(), "/"))
+                : null;
+        return live != null && !RemoteFileSystems.isDisconnected(live) ? live : null;
+    }
+
+    /**
      * Holds a connection to {@code conn}'s host in this window without opening a folder of it, for a live
      * collaboration session that goes through that host: logs in when there is no live connection (asking what the
      * login needs as it runs). Nothing is run there — the session only forwards a port. {@code onReady} gets the

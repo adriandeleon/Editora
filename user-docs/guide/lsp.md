@@ -429,7 +429,7 @@ the server asks, such as which class to import,
 goes to the window you are working in. Closing one window leaves the server to
 the other, and it stops when the last window closes. Restarting it in either
 window restarts it for both, and the other window reopens its files on the new
-server.
+server. The Spring Boot server is shared between windows the same way.
 
 *LSP: Restart Server…* (`lsp.restartServer`) restarts one server, the active
 file's unless you pick another, and leaves every other server running. *LSP:

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.scene.layout.Region;
@@ -17,6 +18,7 @@ import com.editora.build.SpringBoot;
 import com.editora.build.SpringBootRun;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
@@ -24,6 +26,7 @@ import com.editora.lsp.SpringBootBeans;
 import com.editora.lsp.SpringBootLive;
 import com.editora.lsp.SpringBootServer;
 import com.editora.lsp.SpringBootStructure;
+import com.editora.run.SpringBootLaunch;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -48,6 +51,20 @@ final class SpringBootCoordinator {
          * class (the Running app tab's Run Spring Boot App).
          */
         default void runSpringBootApp() {}
+
+        /** The Spring Boot configuration this window runs its app with, or null. On the FX thread. */
+        default @Nullable RunConfiguration springBootRunConfig() {
+            return null;
+        }
+
+        /**
+         * The environment that app inherits where it runs, read when asked, off the FX thread: this machine's, a
+         * remote project's host's, or a deployment's host's while its connection is open (none, rather than this
+         * machine's, while it is not). Chosen on the FX thread.
+         */
+        default Supplier<Map<String, String>> springBootEnvironment() {
+            return Map::of;
+        }
 
         LspManager lspManager();
 
@@ -146,6 +163,11 @@ final class SpringBootCoordinator {
 
     private @Nullable Live live;
 
+    /** The port the app that started as {@link #livePortPid} says its web server took (0: not said yet). */
+    private int livePort;
+
+    private long livePortPid;
+
     /**
      * What the Running app tab says of the app now: kept, so a tab first shown later says it too (it said
      * "connecting" forever when the connect had already failed, or was never tried).
@@ -230,6 +252,30 @@ final class SpringBootCoordinator {
                         }
                     });
                 });
+    }
+
+    /**
+     * The app that started as {@code pid} says its web server took {@code port} (its console's {@code Tomcat started
+     * on port}): HTTP requests for its mappings go there, not to the configured {@code server.port}, which a
+     * profile's file, {@code --server.port} or port 0 can make wrong. FX thread.
+     */
+    void appPort(long pid, int port) {
+        livePortPid = pid;
+        livePort = port;
+    }
+
+    /**
+     * The running app's own port for a request to the project at {@code root} (null: the running app's), when the app
+     * Editora started belongs to it and has said its port; else 0, and the configured one is read instead.
+     */
+    private int livePortFor(@Nullable Path root) {
+        Live l = live;
+        return l != null
+                        && livePort > 0
+                        && livePortPid == l.pid()
+                        && (root == null || l.project().startsWith(root))
+                ? livePort
+                : 0;
     }
 
     /** The app that started as {@code pid} ended: the server lets it go, and the Running app tab says so. FX thread. */
@@ -437,21 +483,15 @@ final class SpringBootCoordinator {
                         });
     }
 
-    /** Adds an HTTP Client request for the running app's request mapping {@code m}, on its project's port. */
+    /**
+     * Adds an HTTP Client request for the running app's request mapping {@code m}, on the port the app said it took
+     * (its project's configured one until it says).
+     */
     void createLiveHttpRequest(SpringBootLive.Mapping m) {
         Live l = live;
         String path = m.paths().isEmpty() ? "/" : m.paths().get(0);
         SpringBootStructure.Mapping mapping = new SpringBootStructure.Mapping(path, m.methods());
-        Path root = l == null ? project : l.project();
-        background.execute(() -> {
-            int port = SpringBoot.serverPort(root);
-            String request = mapping.httpRequest("http://localhost:" + port);
-            Platform.runLater(() -> {
-                boolean appended = ops.addHttpRequest(request);
-                String first = request.lines().findFirst().orElse(request);
-                host.setStatus(tr(appended ? "status.springBoot.httpAdded" : "status.springBoot.httpNew", first));
-            });
-        });
+        createHttpRequest(mapping, l == null ? project : l.project());
     }
 
     private @Nullable SpringBootLivePane livePane() {
@@ -889,7 +929,7 @@ final class SpringBootCoordinator {
 
     /**
      * Adds a request for the request mapping {@code node} to the HTTP Client, on {@code http://localhost:<port>}
-     * where the port is the project's {@code server.port} (8080 when it sets none). Read off the FX thread.
+     * where the port is the running app's own, or else the project's {@code server.port} (8080 when it sets none).
      */
     void createHttpRequest(SpringBootStructure.Node node) {
         SpringBootStructure.Mapping mapping = SpringBootStructure.Mapping.parse(node.text());
@@ -901,12 +941,23 @@ final class SpringBootCoordinator {
     }
 
     /**
-     * Adds a request for {@code mapping} of the project at {@code root} to the HTTP Client, on its {@code server.port}
-     * (8080 when it sets none, or without a project): a request mapping's gutter mark. Read off the FX thread.
+     * Adds a request for {@code mapping} of the project at {@code root} to the HTTP Client: on the running app's own
+     * port when the app Editora started is that project's and has said it ({@link #appPort}), else on the port its
+     * Spring Boot configuration sets, else on the project's {@code server.port} for the profiles that configuration
+     * (or else the project's files) activates (8080 when it sets none, or without a project), read off the FX thread.
      */
     void createHttpRequest(SpringBootStructure.Mapping mapping, @Nullable Path root) {
+        int running = livePortFor(root);
+        RunConfiguration cfg = ops.springBootRunConfig();
+        Supplier<Map<String, String>> environment = ops.springBootEnvironment();
         background.execute(() -> {
-            int port = SpringBoot.serverPort(root);
+            SpringBootLaunch launch = SpringBootLaunch.of(cfg, environment.get());
+            Integer set = launch.port();
+            int port = running > 0
+                    ? running
+                    : set != null
+                            ? set
+                            : SpringBoot.serverPort(root, launch.profiles(), launch.include(), launch::lookup);
             String request = mapping.httpRequest("http://localhost:" + port);
             Platform.runLater(() -> {
                 boolean appended = ops.addHttpRequest(request);

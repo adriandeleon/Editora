@@ -73,6 +73,7 @@ final class SpringBootLivePane extends VBox {
         runApp.setOnAction(e -> onRunApp.run());
         runApp.setTooltip(ControlNames.tooltip(tr("springBoot.live.runApp.tooltip")));
         list.setAccessibleText(tr("springBoot.tab.live"));
+        list.setCellFactory(v -> new RowCell());
         list.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
                 openSelected();
@@ -213,6 +214,22 @@ final class SpringBootLivePane extends VBox {
     void selectForTest(SpringBootLive.Endpoint endpoint, int row) {
         view.setValue(endpoint);
         list.getSelectionModel().select(row);
+    }
+
+    /**
+     * A row: a request mapping's methods as badges before its path and handler, as the Structure tab shows them; a
+     * bean or a property as plain text. The screen reader says the whole row ({@code GET /greeting  →  ...}).
+     */
+    private final class RowCell extends ListCell<String> {
+        @Override
+        protected void updateItem(@Nullable String item, boolean empty) {
+            super.updateItem(item, empty);
+            int i = getIndex();
+            SpringBootLive.Mapping m = empty || item == null || i < 0 || i >= mappings.size() ? null : mappings.get(i);
+            setText(m == null ? item : m.target());
+            setGraphic(m == null ? null : SpringBootPanel.methodBadges(m.methods()));
+            setAccessibleText(item);
+        }
     }
 
     private static final class EndpointCell extends ListCell<SpringBootLive.Endpoint> {

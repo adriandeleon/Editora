@@ -801,6 +801,12 @@ final class LanguageServerSession implements LanguageClient {
         volatile Consumer<Set<String>> onSourceInvalidated = roots -> {};
         /** Told (on the reader's thread) of the projects whose Spring bean index changed: every window asks again. */
         volatile Consumer<Set<String>> onSpringIndexUpdated = projects -> {};
+        /**
+         * The window's own token for the documents it opens here ({@link #didOpen}'s opener): what a note for one
+         * open file ({@code sts/highlight}) goes by, so each window sharing the server hears it only for its files.
+         * Null: every note (a client no window configured).
+         */
+        volatile @Nullable Object opener;
 
         Client(
                 @Nullable Consumer<PublishDiagnosticsParams> diagnostics,
@@ -4654,14 +4660,13 @@ final class LanguageServerSession implements LanguageClient {
 
     /**
      * {@code sts/highlight}: the Spring Boot server's live notes on an open Java file, from the running app it is
-     * connected to ({@link SpringBootLenses}). Passed to the window to draw with the file's code lenses, when they are
-     * for the text the file has now.
+     * connected to ({@link SpringBootLenses}). Passed to each window that has the file open, to draw with its code
+     * lenses, when they are for the text the file has now.
      */
     @org.eclipse.lsp4j.jsonrpc.services.JsonNotification(SpringBootLenses.NOTIFICATION)
     public void stsHighlight(com.google.gson.JsonObject params) {
-        LspClientUi ui = clientUi();
         SpringBootLenses.Highlight highlight = SpringBootLenses.parse(params);
-        if (ui == null || isDisposed() || highlight == null) {
+        if (isDisposed() || highlight == null) {
             return;
         }
         String key = named.toKey(highlight.uri());
@@ -4670,8 +4675,17 @@ final class LanguageServerSession implements LanguageClient {
             return; // a file no longer open, or notes for an older text: their lines may have moved
         }
         Path file = DocumentUris.toPath(key);
-        if (file != null) {
-            ui.springBootLenses(file, highlight.lenses());
+        if (file == null) {
+            return;
+        }
+        // Every window sharing the server that has the file open draws them, not only the focused one (L8).
+        Set<Object> by = openers.get(key);
+        for (Client c : clients) {
+            LspClientUi ui = c.ui;
+            Object opener = c.opener;
+            if (ui != null && (opener == null || by == null || by.contains(opener))) {
+                ui.springBootLenses(file, highlight.lenses());
+            }
         }
     }
 

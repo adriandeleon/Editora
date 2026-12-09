@@ -30,6 +30,7 @@ import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
 import com.editora.build.GradleHostClasspath;
 import com.editora.build.NpmPackageManager;
+import com.editora.build.SpringBoot;
 import com.editora.build.SpringBootRun;
 import com.editora.config.PathKeys;
 import com.editora.config.RunConfiguration;
@@ -151,6 +152,12 @@ final class RunCoordinator {
 
         /** The Spring Boot app that started as {@code pid} ended. FX thread. */
         default void springBootStopped(long pid) {}
+
+        /**
+         * The Spring Boot app started as {@code pid} says its web server took {@code port}: its live port, which
+         * HTTP requests for its mappings use. FX thread.
+         */
+        default void springBootPort(long pid, int port) {}
 
         /**
          * Opens the Run Configurations page on {@code name}, so a configuration that cannot run takes you to
@@ -4201,6 +4208,7 @@ final class RunCoordinator {
         showRuntime(runtime, workingDir, env, runtimeSource);
         host.setStatus(tr("status.run.started", label));
         long[] springBootPid = {0};
+        boolean[] springBootPortSeen = {false};
         service.runInDir(workingDir, command, env, new RunService.Listener() {
             @Override
             public void onStart(String commandLine) {
@@ -4219,6 +4227,13 @@ final class RunCoordinator {
 
             @Override
             public void onOutput(String line, boolean stderr) {
+                if (springBootPid[0] > 0 && !springBootPortSeen[0]) { // the first port only: a management one follows
+                    Integer port = SpringBoot.startedPort(line);
+                    if (port != null) {
+                        springBootPortSeen[0] = true;
+                        ops.springBootPort(springBootPid[0], port);
+                    }
+                }
                 Boolean shown = tests == null ? Boolean.valueOf(stderr) : tests.console(line, stderr);
                 if (shown != null) {
                     panel().appendOutput(line, shown);

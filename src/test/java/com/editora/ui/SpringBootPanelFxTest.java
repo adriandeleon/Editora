@@ -195,4 +195,55 @@ class SpringBootPanelFxTest {
                         null)));
         assertEquals(List.of(m, m), opened);
     }
+
+    @Test
+    void aLiveMappingRowDrawsItsMethodsAsBadgesBeforeItsPathAndHandler() throws Exception {
+        SpringBootLive.Mapping get = new SpringBootLive.Mapping(List.of("GET"), List.of("/greeting"), "greet()");
+        SpringBootLive.Mapping any = new SpringBootLive.Mapping(List.of(), List.of("/error"), "error()");
+        FxTestSupport.runOnFx(() -> {
+            live.showRows("connected", List.of(get.label(), any.label(), "a bean"), List.of(get, any));
+            panel.selectTabForTest(true);
+            stage.setHeight(480); // room for the list under the tab's status line and view picker
+        });
+        com.editora.testkit.Await.until(() -> liveBadges().size() == 2, "the two mapping rows drawn");
+        assertEquals(List.of("GET /greeting  →  greet()", "ANY /error  →  error()"), liveBadges());
+        assertEquals(
+                get.label(),
+                FxTestSupport.callOnFx(() -> liveCells().get(0).getAccessibleText()),
+                "the whole row is spoken");
+        assertTrue(
+                FxTestSupport.callOnFx(() ->
+                        liveCells().stream().anyMatch(c -> "a bean".equals(c.getText()) && c.getGraphic() == null)),
+                "a bean's row is plain text");
+    }
+
+    private List<javafx.scene.control.ListCell<?>> liveCells() {
+        List<javafx.scene.control.ListCell<?>> out = new ArrayList<>();
+        for (Node n : live.listForTest().lookupAll(".list-cell")) {
+            if (n instanceof javafx.scene.control.ListCell<?> c && !c.isEmpty()) {
+                out.add(c);
+            }
+        }
+        out.sort(java.util.Comparator.comparingInt(javafx.scene.control.ListCell::getIndex));
+        return out;
+    }
+
+    /** Each drawn live row's badges, as "METHOD text". */
+    private List<String> liveBadges() {
+        try {
+            return FxTestSupport.callOnFx(() -> {
+                List<String> out = new ArrayList<>();
+                for (javafx.scene.control.ListCell<?> c : liveCells()) {
+                    if (c.getGraphic() instanceof HBox box) {
+                        for (Node b : box.getChildren()) {
+                            out.add(((Label) b).getText() + " " + c.getText());
+                        }
+                    }
+                }
+                return out;
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

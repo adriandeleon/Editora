@@ -292,8 +292,8 @@ with no such block gets the line to add instead.
 While a Spring Boot app run configuration's app runs, the Spring Boot tool
 window's **Running app** tab shows what the app says about itself:
 
-- **Request mappings**: each mapping with its methods and the method that
-  handles it, the app's own first, then Spring's (such as `/error`), then the
+- **Request mappings**: each mapping with its methods as badges, as on the
+  Structure tab, and the method that handles it, the app's own first, then Spring's (such as `/error`), then the
   actuator's. **Enter** or a double click opens the handler's source (through
   the Structure tab's row for the same mapping). A mapping's row menu has
   **Open** and **New HTTP Request**, as on the Structure tab.
@@ -347,10 +347,33 @@ else.
 - On a request mapping (a row such as `@/orders -- GET`), **New HTTP Request**
   (the toolbar's request button, or the row's context menu) adds a request for it to the
   [HTTP Client](/docs/http-client): to the `.http` file you have open, else to
-  a new `requests.http` tab. It goes to `http://localhost:<port>`, where the
-  port is the project's `server.port` in `application.properties`,
-  `application.yml` or `application.yaml` (8080 when none sets one; a
-  profile's file and a `--server.port` argument are not read). A `POST`, `PUT` or `PATCH`
+  a new `requests.http` tab. It goes to `http://localhost:<port>`. While the
+  app you started from a Spring Boot run configuration runs, the port is the
+  one its web server says it took in the Run console (*Tomcat started on port
+  8081*), so a profile's file, a `--server.port` argument and a random port
+  (`server.port=0`) are all right. Otherwise it is the port the app would get
+  from the window's Spring Boot run configuration (the selected one, else the
+  first): a `--server.port` argument, a `-Dserver.port` option or a
+  `SERVER_PORT` variable (its own, or one Editora's environment passes on), else the project's `server.port` for the
+  profiles it activates (its Profiles field, a `--spring.profiles.active`
+  argument, a `-D` option or `SPRING_PROFILES_ACTIVE`; without one, the
+  `spring.profiles.active` of `application.properties` or `.yml`; with none at
+  all, `default`). Included profiles (`spring.profiles.include`, or the same
+  argument, option or variable) come before the active ones, and each profile
+  brings its group's members (`spring.profiles.group.<name>`) right after it.
+  As in Spring Boot, a profile's `application-<profile>` file beats `application`, the last
+  profile beats the first, a file in `config/` beats one beside it,
+  `.properties` beats YAML, and a document of a multi-document file counts only
+  for the profiles its `spring.config.activate.on-profile` names. A
+  placeholder such as `${PORT:8081}` is resolved as Spring Boot would: from
+  the configuration's arguments, `-D` options and variables (or the
+  environment the app inherits where it runs), then from the configuration
+  files' own properties, then its default. Where it runs decides that
+  environment: this computer for a local project; the host of a remote
+  project; and, for a configuration that runs on a deployment, that
+  deployment's host, read only while a connection to it is open (Editora never
+  logs in just for this, and does not use this computer's variables instead). 8080 when nothing
+  sets a port. A `POST`, `PUT` or `PATCH`
   gets a JSON body to fill in, and a path variable such as `{id}` is left for
   you to replace.
 - **Refresh** (the toolbar's arrow), or **Spring Boot: Refresh Structure**
@@ -362,7 +385,9 @@ The window shows the project of the file you have open (a module, in a
 multi-module build), else the window's project. It starts the Spring Boot
 server for the project when it is not running yet. In a multi-module build one
 server, on the build's root, serves every module: the tool window, the modules'
-configuration files and their Java files all talk to it. When it cannot, it says
+configuration files and their Java files all talk to it. A second window on the
+same project joins that server, as it joins jdtls, rather than starting another;
+the running app's live notes show in every window that has the file open. When it cannot, it says
 why: the project isn't a Spring Boot project, the server is switched off or not
 installed (with **Install**), or the folder isn't trusted.
 
