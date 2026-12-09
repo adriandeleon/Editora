@@ -77,7 +77,14 @@ final class ShotScript {
             Map.entry("maphover", 1),
             Map.entry("shot", 1),
             Map.entry("winshot", 1),
-            Map.entry("winshotp", 1));
+            Map.entry("winshotp", 1),
+            Map.entry("fakeagent", 1),
+            Map.entry("ade", 1),
+            Map.entry("aderun", 1),
+            Map.entry("adestart", 1),
+            Map.entry("adewait", 2),
+            Map.entry("adeopen", 1),
+            Map.entry("adepane", 1));
 
     private static final Pattern VARIABLE = Pattern.compile("\\$\\{([^}]*)}");
 
@@ -178,6 +185,22 @@ final class ShotScript {
                     }
                 }
                 case "windump", "dump" -> Integer.parseInt(a[0]);
+                case "adestart" -> {
+                    String[] q = line.split("\\s+", 2)[1].split("\\|", 4);
+                    if (q.length != 4 || !(q[1].equals("yes") || q[1].equals("no"))) {
+                        throw new IllegalArgumentException("adestart takes <folder>|<yes|no>|<branch>|<prompt>");
+                    }
+                }
+                case "adewait" -> {
+                    com.editora.session.SessionRecord.Status.valueOf(a[0]);
+                    Pattern.compile(line.split("\\s+", 3)[2]);
+                }
+                case "adeopen" -> Pattern.compile(line.split("\\s+", 2)[1]);
+                case "adepane" -> {
+                    if (!com.editora.config.AdeWindowState.PANES.contains(a[0])) {
+                        throw new IllegalArgumentException("not an ADE pane: " + a[0]);
+                    }
+                }
                 default -> {
                     // no argument check
                 }

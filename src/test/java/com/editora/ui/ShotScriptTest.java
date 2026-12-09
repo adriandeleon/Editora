@@ -94,6 +94,25 @@ class ShotScriptTest {
         assertTrue(message("waittext Suspended (in").startsWith("line 1: "), "a waittext that is no regex");
     }
 
+    @Test
+    void theAdeLinesAreCheckedBeforeTheWindowExists() {
+        assertEquals(
+                4,
+                ShotScript.parse(
+                                List.of(
+                                        "adestart /w|yes|fix-it|Fix the test",
+                                        "adewait NEEDS_YOU ^Fix",
+                                        "adeopen ^Fix",
+                                        "adepane diff"),
+                                null)
+                        .size());
+        assertTrue(message("adestart /w|maybe||Fix").startsWith("line 1: "), "worktree is yes or no");
+        assertTrue(message("adestart /w|yes|Fix").startsWith("line 1: "), "four fields");
+        assertTrue(message("adewait BUSY ^Fix").startsWith("line 1: "), "a status the catalog has");
+        assertTrue(message("adewait DONE").startsWith("line 1: 'adewait' takes at least 2"), "and a title");
+        assertTrue(message("adepane nope").startsWith("line 1: "), "a pane the window has");
+    }
+
     private static String message(String... lines) {
         return assertThrows(IllegalArgumentException.class, () -> ShotScript.parse(List.of(lines), null))
                 .getMessage();

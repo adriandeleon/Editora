@@ -92,6 +92,8 @@ open.
 
 ## The window
 
+![The ADE window: the Sessions sidebar lists five chats under Editora and web, one working, one waiting on you and three done; the transcript shows a turn at work, with tool rows, the agent's reply and the task list pinned above the composer; the Plan pane on the right shows the same four tasks, two done](/screenshots/docs/ade-window.png "Five chats in two projects. The open one is working in its own worktree, with its plan beside it.")
+
 - **The sessions sidebar** on the left lists every chat, grouped by project.
   **Window → Toggle Chats List** (`Ctrl+Shift+.`) hides or shows it.
 - **The transcript** in the middle shows the open chat, with the composer
@@ -125,6 +127,8 @@ Session**). The dialog asks for:
   [Worktrees](#worktrees)). It shows only for a folder in a Git repository.
 - **Agent**: one of the agents set up in **Settings → AI Agent**.
 - **First prompt** (optional): sent as the session starts.
+
+![The New session dialog: Project folder /home/ada/workspace/Editora, Own worktree switched on with the branch name readme-badges cut from master, Agent Claude Code, a first prompt, and the Cancel and Start buttons](/screenshots/docs/ade-new-session.png "A new chat in its own worktree, on agent/readme-badges.")
 
 Press **Start**. In a folder you have not [trusted](/docs/trusted-folders),
 Editora asks you to trust it first, as the IDE does; nothing starts if you
@@ -322,6 +326,8 @@ picks what to compare:
 
 Each file shows its `+N −M` counts and which turns wrote it; each hunk shows
 its lines.
+
+![The Diff pane beside a finished chat: agent/shelf-trim against master, 2 files, 3 hunks, 1 kept; the kept hunk at line 23 of Shelf.java is folded to its heading, and the hunks at line 64 of Shelf.java and line 43 of ShelfTest.java show their removed and added lines](/screenshots/docs/ade-diff-pane.png "A worktree chat's branch against its base, with one hunk kept.")
 
 #### Keep and Undo
 
