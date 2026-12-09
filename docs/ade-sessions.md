@@ -77,12 +77,21 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
   alone: ◌ working, ! needs you, ✓ done, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
   and the agent. An unread chat is bold.
 - The filter matches the title, folder or branch, in any case. Typing a letter in the list moves to the filter.
+  A chat the filter (or the archived view) hides stays shown in the middle column, and is selected again when the
+  list shows it. Only a chat that leaves the catalog clears the middle column.
 - **Show archived** swaps the list to the archived chats.
 - Keys: Enter opens, F2 renames, Delete or Backspace archives (or deletes an archived chat), and Up/Down skip the
   headings. The context menu has the same actions plus Pin and Mark unread.
+- Tab into the list puts the keyboard on the first chat, not a heading. From the keyboard the focused row is
+  outlined; the selection alone does not show that the list has focus.
 
 Selecting a chat never starts an agent. A chat with no live session shows its title and an **Open** button. Open
-(or Enter) resumes it with `AgentSession.resume`. The folder's trust prompt comes first, as in the IDE.
+(or Enter) resumes it with `AgentSession.resume`. The folder's trust prompt comes first, as in the IDE. An agent
+that offers `session/load` (it says `loadSession` at `initialize`) is asked to load the chat, which replays it, so
+its earlier turns come back. Others are asked to `session/resume`, which only reopens it.
+
+The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
+is titled **Toggle Sessions List**, after the sidebar's heading.
 
 ## The transcript and the composer
 
@@ -90,7 +99,9 @@ A shown chat is an `AdeTranscript` (see [ade-transcript.md](ade-transcript.md)) 
 with the composer under it.
 
 - Enter sends. Shift+Enter adds a line. Esc stops a running turn.
-- The first prompt titles an untitled chat.
+- The first prompt titles an untitled chat. An untitled chat is stored with a blank title and shown as
+  "Untitled" in the language of the day.
+- A Retry (on a failed turn's card) while another turn runs sends nothing: one prompt at a time per chat.
 - While a turn runs, the record is WORKING. A permission request makes it NEEDS_YOU. The turn ends as DONE, FAILED
   or IDLE (stopped). A chat that is not shown when its turn ends is marked unread.
 - A link in the transcript opens the file in an IDE window for its project (`WindowManager.openInIde`), opening
@@ -111,7 +122,16 @@ with the composer under it.
 - an optional first prompt.
 
 It adds a catalog record, makes the chat, and sends the prompt if there is one. A blank folder makes a chat in a
-private folder, as the IDE does.
+private folder, as the IDE does. A typed path that is not a folder is named under the box, and Start waits until it
+is a folder or blank. The window's project is read when the dialog opens, so a refocus on another project offers
+that one first.
+
+## First launch
+
+A launch that opens only the ADE never shows the IDE's Welcome page, which asks once which keymap to use. Until a
+keymap is chosen (`keymapChosen`), the ADE's empty state asks the same question: one button per keymap and a link
+that keeps the active one. The answer is the app's keymap, in every window, and the question does not come back.
+Vim mode is the editor's, so only the Welcome page offers it.
 
 ## A chat with no IDE window
 
@@ -154,6 +174,9 @@ session would write its log twice and show two different transcripts (ADE review
 ## Closing and archiving
 
 - Archive ends the chat's agent and hides the chat. The echo area offers **Undo**.
+- A chat an IDE window's AI Agent panel runs is neither archived nor deleted from the ADE: the ADE does not own
+  that agent. The echo area says to start a new chat in that window first.
+- When an IDE window closes, the ADE lets go of the chats it showed from that window at once.
 - Delete (`ade.deleteSession`) asks first and removes the record. The agent's own session files stay.
 - Closing the ADE with turns running asks first. Quit ends every chat's agent without asking, as the IDE does.
 

@@ -95,7 +95,13 @@ final class AdeNewSessionDialog {
                 () -> dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setContent(form.grid);
         dialog.setOnShown(e -> form.folder.requestFocus());
-        dialog.setResultConverter(button -> button == start ? form.request() : null);
+        dialog.getDialogPane().lookupButton(start).disableProperty().bind(form.notAFolder.visibleProperty());
+        dialog.setResultConverter(button -> {
+            if (button != start || !isFolderOrBlank(form.folder.getEditor().getText())) {
+                return null; // cancelled, or Start pressed past its disabled state: nothing starts
+            }
+            return form.request();
+        });
         return Dialogs.showAndWait(dialog);
     }
 
@@ -105,6 +111,8 @@ final class AdeNewSessionDialog {
         final ComboBox<String> folder = new ComboBox<>();
         final ComboBox<AcpAgentRegistry.AgentDef> agents = new ComboBox<>();
         final TextArea prompt = new TextArea();
+        /** Says a typed path is not a folder; shown, it disables Start (ADE review 2026-12, L5). */
+        final Label notAFolder = new Label();
         /** Where the chat runs: the worktree switch, its name and base; hidden for a folder with no Git. */
         final AdeWorktreeChoice tree;
 
@@ -164,15 +172,27 @@ final class AdeNewSessionDialog {
             Label treeLabel = label(tr("ade.newSession.worktree"), tree.worktree);
             treeLabel.visibleProperty().bind(tree.row.visibleProperty());
             treeLabel.managedProperty().bind(tree.row.managedProperty());
-            Runnable gitOnly = () -> tree.folder(folderOf(folder.getEditor().getText()));
+            // A typed path that is not a folder is said at once and Start waits: it never becomes a private folder
+            // without a word (ADE review 2026-12, L5).
+            notAFolder.getStyleClass().add("ade-new-session-error");
+            notAFolder.setWrapText(true);
+            notAFolder.managedProperty().bind(notAFolder.visibleProperty());
+            Runnable gitOnly = () -> {
+                String typed = folder.getEditor().getText();
+                boolean bad = !isFolderOrBlank(typed);
+                notAFolder.setText(bad ? tr("ade.newSession.notAFolder", typed.strip()) : "");
+                notAFolder.setVisible(bad);
+                tree.folder(folderOf(typed));
+            };
             folder.getEditor().textProperty().addListener((o, was, now) -> gitOnly.run());
             folder.valueProperty().addListener((o, was, now) -> gitOnly.run());
             gitOnly.run();
 
             grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
-            grid.addRow(1, treeLabel, tree.row);
-            grid.addRow(2, label(tr("ade.newSession.agent"), agents), agents);
-            grid.addRow(3, label(tr("ade.newSession.prompt"), prompt), prompt);
+            grid.add(notAFolder, 1, 1);
+            grid.addRow(2, treeLabel, tree.row);
+            grid.addRow(3, label(tr("ade.newSession.agent"), agents), agents);
+            grid.addRow(4, label(tr("ade.newSession.prompt"), prompt), prompt);
             GridPane.setHgrow(folderRow, Priority.ALWAYS);
             GridPane.setHgrow(agents, Priority.ALWAYS);
             GridPane.setHgrow(prompt, Priority.ALWAYS);
@@ -187,6 +207,11 @@ final class AdeNewSessionDialog {
             return new Request(
                     picked, def, prompt.getText().strip(), tree.wanted(picked), tree.branchName(), tree.baseBranch());
         }
+    }
+
+    /** Whether {@code text} names a folder, or nothing (no project). Pure but for the disk check. */
+    static boolean isFolderOrBlank(@Nullable String text) {
+        return text == null || text.isBlank() || folderOf(text) != null;
     }
 
     /** The folder typed or picked, or {@code null} for none (blank, or not a folder). Pure but for the disk check. */
