@@ -1,6 +1,6 @@
 # Translating the user guide: design
 
-Status: agreed, 2026-12-09 (decisions at the end). Phase 1 is the first pull request.
+Status: agreed, 2026-12-09 (decisions at the end). Phase 1 is the first pull request; phase 2 the second.
 
 The UI speaks English plus ten languages (`de es fr it pt nl pl ru zh hi`; ru, zh and hi arrive with PR #2195). The
 website speaks the same ten since editora-website PR #174, but it left the user guide in English. This round
@@ -75,7 +75,8 @@ An English page changes in most feature pull requests, and nobody can retranslat
   rename); front matter without `title`/`description`/`source`, with `category` or `order`, or that YAML cannot read;
   and, for a current translation only, any structural difference from the English page (headings, code blocks, link
   targets, images, inline code spans, table shape). A stale page is exempt from the structural comparison, since its
-  English page has moved on.
+  English page has moved on. Every page, stale or not, also fails on bold or italics that CommonMark would not render
+  as written (a `**` closing after punctuation and right before a letter, common in Chinese: `**设置…**按钮`).
 - `java scripts/GuideTranslations.java stamp <lang> <slug>` writes the current hash into a page after it has been
   retranslated, so nobody computes hashes by hand.
 

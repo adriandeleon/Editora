@@ -47,7 +47,9 @@ class UserGuideTranslationsTest {
     private static final Pattern HASH = Pattern.compile("[0-9a-f]{12}");
     private static final Pattern FENCE = Pattern.compile("^\\s*(`{3,}|~{3,})");
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
-    private static final Pattern INLINE_CODE = Pattern.compile("(`+)(.+?)\\1");
+    // A code span opens and closes on backtick runs of the same length that touch no other backtick (CommonMark),
+    // so " ```console ` or ` ```shell` " is two spans, not one that swallows the "or".
+    private static final Pattern INLINE_CODE = Pattern.compile("(?<!`)(`+)(?!`)(.+?)(?<!`)\\1(?!`)");
     private static final Pattern LINK_TARGET = Pattern.compile("\\]\\(\\s*<?([^)\\s>]+)");
     private static final Pattern HTML_TAG = Pattern.compile("</?([a-zA-Z][a-zA-Z0-9-]*)[\\s/>]");
 
@@ -77,6 +79,7 @@ class UserGuideTranslationsTest {
                     problems.add(where + ": title \"" + fm.get("title") + "\" is not the glossary's \"" + glossaryTitle
                             + "\" (user-docs/i18n/" + lang + "/glossary.md)");
                 }
+                problems.addAll(literalBold(where, new String(englishBytes, StandardCharsets.UTF_8), text));
                 String source = fm.get("source");
                 if (source == null || !source.equals(hash(englishBytes))) {
                     stale.add(where);
@@ -121,6 +124,28 @@ class UserGuideTranslationsTest {
     }
 
     @Test
+    void codeSpansHoldingBacktickRunsLeaveTheWordsBetweenThemToTranslate() {
+        String en = "A ` ```console ` or ` ```shell-session ` block, and ```` ```math ```` too.\n";
+        String fr = "Un bloc ` ```console ` ou ` ```shell-session `, et ```` ```math ```` aussi.\n";
+        assertEquals(
+                List.of("```console", "```math", "```shell-session"),
+                Shape.of(en).inlineCode());
+        assertEquals(List.of(), compare("fr/markdown", Shape.of(en), Shape.of(fr)));
+    }
+
+    @Test
+    void boldThatCommonMarkWouldNotRenderFails() {
+        String en = "The **Install…** button and **Trust.** Values.\n";
+        assertEquals(1, literalBold("zh/doctor", en, "带有**安装…**按钮和**信任**。值\n").size());
+        assertEquals(1, literalBold("zh/doctor", en, "带有**安装…** 按钮和**信任。**值\n").size());
+        assertEquals(
+                1, literalBold("zh/doctor", en, "按**`Ctrl+S`**保存，见*（已截断）*。\n").size());
+        assertEquals(List.of(), literalBold("zh/doctor", en, "带有**安装…** 按钮和**信任**。值\n"));
+        assertEquals(List.of(), brokenEmphasis("- item\n* item **Fold Level *n*** and `a*b` and 2 * 3\n"));
+        assertEquals(List.of(), brokenEmphasis("a row's menu: *List: Open*,\n*List: Copy* and *List: Remove*.\n"));
+    }
+
+    @Test
     void frontMatterNeedsASourceAndLeavesTheSidebarKeysToEnglish() {
         Map<String, String> fm = new TreeMap<>();
         assertEquals(
@@ -129,6 +154,128 @@ class UserGuideTranslationsTest {
         assertEquals(
                 List.of(),
                 frontMatter("x", "---\ntitle: T\ndescription: \"a: b\"\nsource: 0123456789ab\n---\n", new TreeMap<>()));
+    }
+
+    /** Emphasis the translation breaks that the English page does not (see {@link #brokenEmphasis}). */
+    static List<String> literalBold(String where, String english, String translation) {
+        List<String> broken = brokenEmphasis(translation);
+        if (broken.size() <= brokenEmphasis(english).size()) {
+            return List.of();
+        }
+        return List.of(where + ": bold or italics CommonMark will not render as meant; put punctuation outside the **"
+                + " or a space next to it (user-docs/i18n/README.md, zh note): " + broken);
+    }
+
+    /**
+     * The {@code *} and {@code **} pairs in a page that CommonMark will not read as the writer meant: an opening run must
+     * be left-flanking and a closing one right-flanking, so {@code **设置…**按钮} (a closer after punctuation and before a
+     * letter) and {@code 按**`x`**} stay literal or pair up wrongly. English puts spaces around bold, so it rarely hits
+     * this; Chinese does all the time. Runs are paired in order within a paragraph, per length; a paragraph with a run of
+     * three or more, or an odd count, is skipped.
+     */
+    static List<String> brokenEmphasis(String text) {
+        String body = text;
+        if (text.startsWith("---\n")) {
+            int end = text.indexOf("\n---\n", 3);
+            body = end < 0 ? text : text.substring(end + 5);
+        }
+        List<String> broken = new ArrayList<>();
+        StringBuilder paragraph = new StringBuilder();
+        String fence = null;
+        for (String line : (body + "\n\n").split("\n", -1)) {
+            Matcher f = FENCE.matcher(line);
+            if (fence != null) {
+                if (f.find()
+                        && f.group(1).charAt(0) == fence.charAt(0)
+                        && f.group(1).length() >= fence.length()) {
+                    fence = null;
+                }
+                continue;
+            }
+            if (f.find()) {
+                fence = f.group(1);
+            }
+            if (fence != null || line.isBlank()) {
+                emphasisIn(paragraph.toString(), broken);
+                paragraph.setLength(0);
+            } else {
+                paragraph.append(line).append('\n');
+            }
+        }
+        return broken;
+    }
+
+    private static void emphasisIn(String p, List<String> broken) {
+        String masked =
+                INLINE_CODE.matcher(p).replaceAll(m -> "x".repeat(m.group().length()));
+        List<int[]> runs = new ArrayList<>();
+        for (int i = 0; i < masked.length(); i++) {
+            if (masked.charAt(i) != '*' || (i > 0 && masked.charAt(i - 1) == '\\')) {
+                continue;
+            }
+            int j = i;
+            while (j < masked.length() && masked.charAt(j) == '*') {
+                j++;
+            }
+            if (j - i >= 3) {
+                return;
+            }
+            boolean bullet = j - i == 1
+                    && isSpace(charAt(p, j))
+                    && masked.substring(masked.lastIndexOf('\n', i) + 1, i).isBlank();
+            if (!bullet && !(isSpace(charAt(p, i - 1)) && isSpace(charAt(p, j)))) {
+                runs.add(new int[] {i, j});
+            }
+            i = j - 1;
+        }
+        for (int length = 1; length <= 2; length++) {
+            List<int[]> same = new ArrayList<>();
+            for (int[] r : runs) {
+                if (r[1] - r[0] == length) {
+                    same.add(r);
+                }
+            }
+            if (same.size() % 2 != 0) {
+                continue;
+            }
+            for (int k = 0; k < same.size(); k++) {
+                int[] r = same.get(k);
+                int before = charAt(p, r[0] - 1);
+                int after = charAt(p, r[1]);
+                boolean ok = k % 2 == 0
+                        ? !isSpace(after) && (!isPunctuation(after) || isSpace(before) || isPunctuation(before))
+                        : !isSpace(before) && (!isPunctuation(before) || isSpace(after) || isPunctuation(after));
+                if (!ok) {
+                    broken.add(p.substring(Math.max(0, r[0] - 12), Math.min(p.length(), r[1] + 12))
+                            .replace('\n', ' '));
+                }
+            }
+        }
+    }
+
+    private static int charAt(String s, int i) {
+        return i < 0 || i >= s.length() ? '\n' : s.charAt(i);
+    }
+
+    private static boolean isSpace(int c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    private static boolean isPunctuation(int c) {
+        return switch (Character.getType(c)) {
+            case Character.CONNECTOR_PUNCTUATION,
+                    Character.DASH_PUNCTUATION,
+                    Character.START_PUNCTUATION,
+                    Character.END_PUNCTUATION,
+                    Character.INITIAL_QUOTE_PUNCTUATION,
+                    Character.FINAL_QUOTE_PUNCTUATION,
+                    Character.OTHER_PUNCTUATION,
+                    Character.MATH_SYMBOL,
+                    Character.CURRENCY_SYMBOL,
+                    Character.MODIFIER_SYMBOL,
+                    Character.OTHER_SYMBOL -> true;
+            default -> false;
+        };
     }
 
     /** The structure of one Markdown page, the parts a translation keeps. */
