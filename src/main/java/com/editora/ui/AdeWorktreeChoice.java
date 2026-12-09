@@ -9,6 +9,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 
 import com.editora.editor.UiZoom;
 import com.editora.session.SessionRecord;
@@ -61,6 +62,10 @@ final class AdeWorktreeChoice {
         Label prefix = new Label(AgentWorktrees.BRANCH_PREFIX);
         Label from = new Label(tr("ade.newSession.from"));
         from.setLabelFor(base);
+        // A narrow row shrinks the text fields, never these two: an HBox takes width from its labels first, which
+        // drew "agent/" as "a…" and "from" as "…" at the dialog's own width.
+        prefix.setMinWidth(Region.USE_PREF_SIZE);
+        from.setMinWidth(Region.USE_PREF_SIZE);
         row = UiZoom.spacing(new HBox(worktree, prefix, branch, from, base), 6);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(branch, Priority.ALWAYS);
