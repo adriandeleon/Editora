@@ -136,6 +136,9 @@ which gives it `Ctrl+Alt+\`, `⌘⌥\` and `C-M-\`.
   do the PR banner and its watch (`AdePrWatch`): there is one banner, over the focused side's transcript, and it
   moves with the focus (`followFocused`). Archive on merge and Archive clear whichever side shows the chat (`letGo`
   through `unshow`).
+- Text that comes back to a chat later (a prompt a failed resume gives back, a plan comment its chat could not take,
+  Fix checks' draft once the log arrives) goes to the composer of the side showing that chat (`composerOf`), not to
+  the focused one: the focus may have moved meanwhile (merge rehearsal 2026-12-09, clash 14).
 - A chat shows on one side only. Asking for the other side's chat moves the focus there and says so in the echo
   area (`ade.split.otherSide`).
 - The focused side is marked by more than colour (ACC-05): the strip over it has a filled dot, the word "focused" and
@@ -260,7 +263,7 @@ own model (round 2, A1).
   them with the IDE windows' (`WindowManager.busyTerminals`), and the ADE-only Quit (`AdeWindows.mayQuit`); and
   archiving or deleting the last chat in a folder, whose terminal goes with it (`mayEndTerminalsOf`). Terminals of a
   folder another chat works in, or that the pane shows for another chat, stay and are not asked about (ADE review
-  2026-12 round 2, K1).
+  2026-12 round 2, K1). Archive on merge asks too; a No keeps the chat for the window's life.
 
 ## Commands and keys
 

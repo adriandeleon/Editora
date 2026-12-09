@@ -231,6 +231,36 @@ class AdeIdleReleaseFxTest {
         assertEquals(SessionRecord.Status.DONE, recordOf(sessions, oldest).status());
     }
 
+    /**
+     * Merge rehearsal 2026-12-09, clash 14: a resume that failed gave the prompt that waited back to the focused
+     * side's composer only, so it was lost when its chat sat on the split view's other side by then.
+     */
+    @Test
+    void aPromptAFailedResumeGivesBackGoesToItsOwnSidesComposer() throws Exception {
+        AdeSessions sessions = openAde(6);
+        String first = startDone(sessions, "first #echo");
+        startDone(sessions, "second #echo");
+        AdeComposer[] firstSide = new AdeComposer[1];
+        FxTestSupport.runOnFx(() -> {
+            now.addAndGet(DELAY);
+            sessions.releaseIdle();
+            assertFalse(live(sessions, first));
+            assertTrue(sessions.list().select(first));
+            fx.shared.getSettings().setAgentCommand(FakeAcpAgent.commandLine("resumefail"));
+            sessions.send("again #echo");
+            firstSide[0] = sessions.composer();
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
+            assertEquals(first, sessions.otherShownId());
+        });
+        Await.until(
+                () -> onFx(() -> "again #echo".equals(firstSide[0].text())),
+                "the prompt came back to the composer of the side that shows its chat");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals("", sessions.composer().text(), "not the focused side's");
+            assertTrue(sessions.releasedIdle(first), "still released, to be resumed again");
+        });
+    }
+
     @Test
     void aReleasedChatResumesFromTheLogAndSendsThePromptThatWaited() throws Exception {
         AdeSessions sessions = openAde(6);

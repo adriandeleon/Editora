@@ -1103,8 +1103,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Puts {@code text} back in the composer, when {@code chat} is the one it writes to. */
     private void giveBack(Chat chat, String text) {
-        if (chat.id.equals(shownId)) {
-            composer.setText(text);
+        AdeComposer side = composerOf(chat.id); // either side of the split view
+        if (side != null) {
+            side.setText(text);
         }
     }
 
@@ -1321,8 +1322,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
      */
     private void notSent(String id, String prompt) {
         String title = record(id).map(AdeSessions::titleOf).orElse("");
-        if (id.equals(shownId)) {
-            composer.setText(prompt);
+        AdeComposer side = composerOf(id); // either side of the split view
+        if (side != null) {
+            side.setText(prompt);
             echo.say(tr("ade.plan.notSent"));
             return;
         }
@@ -1482,7 +1484,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             mergedWhileBusy = record.id();
             return;
         }
-        autoArchived.add(record.id());
+        autoArchived.add(record.id()); // asked once: a No below keeps it for the window's life too
+        if (!mayEndTerminalsOf(record.id(), tr("ade.terminals.archiveHeader"), tr("ade.terminals.archiveAction"))) {
+            return; // a program in its Terminal pane still runs (round 2, K1)
+        }
         letGo(record);
         shared.sessionCatalog(c -> c.archive(record.id(), true));
         Runnable undo = () -> shared.sessionCatalog(c -> c.archive(record.id(), false));
@@ -1521,11 +1526,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         String id = shownId;
         echo.say(tr("ade.pr.fix.reading"));
         prHost.failedLog(folder, forge, failing, log -> {
-            if (id == null || !id.equals(shownId)) {
-                return; // another chat is shown now: its composer is not this one's
+            AdeComposer side = id == null ? null : composerOf(id); // the focus may have moved to the other side
+            if (side == null) {
+                return; // the chat is not shown now: no composer is this one's
             }
-            composer.draft(AdePr.fixChecksPrompt(forge, pr.number(), failing, log));
-            composer.focusInput();
+            side.draft(AdePr.fixChecksPrompt(forge, pr.number(), failing, log));
+            if (side == composer) {
+                side.focusInput();
+            }
             echo.say(tr("ade.pr.fix.drafted"));
         });
     }

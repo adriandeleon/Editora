@@ -164,6 +164,35 @@ class AdePrSessionsFxTest {
         assertEquals(SessionRecord.Status.DONE, recordOf(sessions, id).status(), "no turn started");
     }
 
+    /**
+     * Merge rehearsal 2026-12-09, clash 14: Fix checks' draft was dropped when the focus moved to the split view's
+     * other side while the log loaded. It goes to the composer of the side that shows the chat.
+     */
+    @Test
+    void fixChecksDraftsIntoItsChatsSideAfterTheFocusMoved() throws Exception {
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "hello #echo");
+        awaitDone(sessions, id);
+        host.status = FakePrHost.open(12, FakePrHost.check("build", "fail"));
+        FxTestSupport.runOnFx(() -> sessions.update(id, r -> r.withPullRequest(12, "github")));
+        Await.until(() -> onFx(() -> sessions.prBanner().isVisible()), "the banner shows the pull request");
+        host.holdLog = true;
+        AdeComposer[] chatSide = new AdeComposer[1];
+        FxTestSupport.runOnFx(() -> {
+            chatSide[0] = sessions.composer();
+            fx.windowManager.ade().registry().run(AdeSessions.FIX_CHECKS);
+            fx.windowManager.ade().registry().run(AdeSessions.TOGGLE_SPLIT); // the focus moves to a new side
+            assertEquals(id, sessions.otherShownId());
+            Runnable log = host.heldLog;
+            assertNotNull(log, "the log is still loading");
+            log.run();
+            assertTrue(
+                    chatSide[0].text().startsWith(tr("ade.pr.fix.prompt", "#12", "build")),
+                    "drafted in its chat's side: " + chatSide[0].text());
+            assertEquals("", sessions.composer().text(), "not in the focused side's");
+        });
+    }
+
     @Test
     void openPrFromTheCommandWritesTheNumberAndForgeOnTheRecord() throws Exception {
         AdeSessions sessions = openAde();

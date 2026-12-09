@@ -394,6 +394,15 @@ class AdeSidePanesFxTest {
         assertTrue(
                 asked.stream().anyMatch(q -> String.valueOf(q.message()).contains("Build (Build)")),
                 "the question names what runs: " + asked);
+        // Merge rehearsal 2026-12-09 (#2200 × #2207): archiving a chat because its pull request merged ended the
+        // terminal without the question.
+        int before = asked.size();
+        FxTestSupport.runOnFx(() -> {
+            sessions.archiveOnMerge(sessions.catalog().find(id).orElseThrow());
+            assertNotNull(sessions.chat(id), "archive on merge asks first, and No keeps the chat");
+            assertFalse(program.wasClosed(), "the program still runs");
+        });
+        assertEquals(before + 1, asked.size(), "archive on merge asked: " + asked);
 
         Confirm.answerWith(q -> true);
         FxTestSupport.runOnFx(() -> {

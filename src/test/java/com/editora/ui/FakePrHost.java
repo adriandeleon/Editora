@@ -11,6 +11,7 @@ import com.editora.github.PrCreateArgs;
 import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
 import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A fake forge and git for the ADE's PR pane, banner and Open PR: it answers what a test set, at once, and records
@@ -63,9 +64,20 @@ final class FakePrHost implements AdePrHost {
         done.accept(create);
     }
 
+    /** Holds the failing log until the test runs {@link #heldLog}. */
+    boolean holdLog;
+
+    /** The held log's delivery; null when none is held. */
+    @Nullable
+    Runnable heldLog;
+
     @Override
     public void failedLog(Path folder, Forge forge, List<ChecksParser.CheckRun> failing, Consumer<String> done) {
         calls.add("log " + failing.size());
+        if (holdLog) {
+            heldLog = () -> done.accept(log); // the test lets it arrive, as a slow forge would
+            return;
+        }
         done.accept(log);
     }
 
