@@ -1,0 +1,80 @@
+---
+title: Attività
+description: "La scheda Attività: cosa sta eseguendo Editora e quanto costa — la sua memoria e la sua CPU, i programmi che ha avviato, il lavoro in background e il tempo dei plugin — e come arrestarli, riavviarli o annullarli."
+source: e6c8bd93edcc
+---
+
+**Vista: Attività** (`View: Activity`, nel menu Strumenti accanto a Doctor, e
+nella palette dei comandi) apre una scheda che mostra cosa sta eseguendo Editora
+in questo momento e quanto costa ciascuna parte. Si apre anche facendo clic
+sull'indicatore di attività nella barra di stato.
+
+Usala quando Editora sembra lento, le ventole partono o un language server
+sembra bloccato: ti dice se il costo è di Editora stesso, di un language server
+che reindicizza, di una build, di un programma nel terminale o di un plugin.
+[Doctor](/docs/doctor) risponde a una domanda diversa: se i tuoi strumenti sono
+installati e configurati.
+
+La scheda si aggiorna ogni 2 secondi mentre è la scheda che stai guardando.
+Quando è chiusa, dietro un'altra scheda, o la sua finestra è ridotta a icona,
+non misura nulla.
+
+![La scheda Attività: in alto Heap 120 MB di 2,00 GB, Memoria, CPU, garbage collection, thread, buffer e ritardo del thread della UI; i pulsanti Arresta, Riavvia, Annulla task e Copia rapporto; l'elenco mostra Programmi avviati da Editora con Editora stesso e il bash di un terminale, espanso per mostrare il sleep 600 che esegue, ciascuno con PID, CPU, memoria e tempo; sotto, il pannello Terminale esegue sleep 600](/screenshots/docs/activity.png "Attività con un terminale aperto: bash conta lo sleep che ha avviato e si espande per mostrarlo.")
+
+## I valori in alto
+
+- **Heap**: la memoria che il codice Java di Editora sta usando, rispetto al
+  massimo che può usare.
+- **Memoria**: tutta la memoria occupata dal processo di Editora (lo heap, più
+  il runtime Java, la pipeline grafica e le librerie native).
+- **CPU**: quanto è impegnato Editora, come percentuale di un core (200 %
+  significa l'equivalente di due core).
+- **Garbage collection, ultimo minuto**: il tempo speso a liberare memoria. Se
+  qui compaiono secondi, di solito lo heap è quasi pieno.
+- **Thread** e **Buffer**: il numero di thread e la memoria fuori dallo heap
+  (l'indice di ricerca viene letto dal disco in questo modo).
+- **Ritardo del thread della UI**: con quanto ritardo risponde l'interfaccia
+  utente. Qualche millisecondo è normale; un ritardo che si percepisce compare
+  qui come centinaia, e **più lungo** conserva il peggiore da quando la scheda è
+  stata aperta.
+
+## L'elenco
+
+**Programmi avviati da Editora** elenca Editora stesso e ogni programma che
+esegue: language server, adattatori di debug, shell del terminale,
+configurazioni di esecuzione, build, agenti e monitoraggi dei file. Ogni riga
+mostra che tipo di programma è e la sua cartella di progetto, con CPU, memoria e
+da quanto tempo è in esecuzione. Una riga conta i programmi che a sua volta ha
+avviato (jdtls, per esempio, è uno script che avvia Java); espandila per vederli.
+
+**Non tracciati da Editora** compare solo quando Editora ha un processo figlio
+che non ha avviato tramite il suo registro dei processi. Questi non vengono
+arrestati quando Editora si chiude. Se uno resta elencato, segnalalo con
+**Copia rapporto**.
+
+**Su altre macchine** elenca i programmi in esecuzione via SSH, in un container o
+in WSL. Non hanno valori di CPU o memoria.
+
+**Lavoro in background** elenca cosa sta facendo in background ogni finestra
+(una ricerca, un'installazione, un elenco di task di Gradle) e da quanto tempo è
+in corso.
+
+**Plugin** elenca ogni plugin in esecuzione con il numero delle sue chiamate che
+Editora ha misurato, la più lenta, il tempo totale ed eventuali errori. I plugin
+condividono la memoria di Editora, quindi si può mostrare solo il loro tempo, non
+la loro memoria. La misurazione inizia quando apri la scheda per la prima volta.
+
+## Agire su una riga
+
+Seleziona una riga, poi usa i pulsanti sopra l'elenco, il suo menu del clic
+destro o la palette dei comandi:
+
+| Azione | Comando | Si applica a |
+| --- | --- | --- |
+| **Arresta** | `activity.stopSelected` | Un programma avviato da Editora, con i programmi che ha avviato. Terminali, esecuzioni, build e agenti chiedono prima conferma, perché arrestarli può far perdere lavoro. |
+| **Riavvia** | `activity.restartSelected` | Un language server. |
+| **Annulla task** | `activity.cancelSelected` | Lavoro in background che si può annullare. |
+| **Copia riga di comando** | `activity.copyCommandLine` | Qualsiasi processo. |
+| **Copia rapporto** | `activity.copyReport` | L'intera scheda, come testo per una segnalazione di errore. |
+
+![La domanda di arresto sopra la scheda Attività, con bash selezionato: Arrestare «bash» e i programmi che ha avviato? Tutto ciò che non ha salvato va perso. Annulla e un pulsante rosso Arresta](/screenshots/docs/activity-stop.png "Arresta su un terminale chiede prima conferma; Annulla lo lascia in esecuzione.")

@@ -1,0 +1,12 @@
+# The user guide pages translated into each language (user-docs/i18n/<lang>/guide/).
+# Written by `java scripts/GuideTranslations.java index`; UserGuideTranslationsTest holds it to the folder.
+de: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+es: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+fr: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+hi: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+it: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+nl: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+pl: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+pt: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+ru: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim
+zh: activity cli code-navigation configuration doctor external-tools faq getting-started introduction keymaps navigation settings-sync themes-fonts troubleshooting vim

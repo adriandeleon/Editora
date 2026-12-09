@@ -9,6 +9,7 @@ ships inside the app. It is written for the person using Editora. Contributor gu
 | `guide/` | One Markdown page per feature area, with `title`, `description`, `category` and `order` frontmatter (the sidebar follows them) | `src/content/docs/` → `/docs/v-<version>/<slug>/` |
 | `commands/` | Optional long-form notes for one command, named after its id (`view.toggleReadOnly.md`); shown as *Details* on that command's page | `src/content/command-docs/` → `/docs/v-<version>/commands/<id>/` |
 | `screenshots/docs/` | The pictures the pages embed, each with its `.dark` twin | `public/screenshots/docs/` |
+| `i18n/<lang>/guide/` | Translations of `guide/` pages, one file per page, with the hash of the English page they were made from | `/<lang>/docs/<slug>/` (planned) |
 
 ## Writing a page
 
@@ -22,6 +23,15 @@ ships inside the app. It is written for the person using Editora. Contributor gu
   the app does not have.
 - Don't rename a heading the app links to (Settings' *Help for* links, the palette's per-command help).
 - The Pauta conformance page is not here: the website generates it from `pauta.json`.
+
+## Translations
+
+A page in `i18n/<lang>/guide/` translates the `guide/` page of the same name: its own `title` and `description`, a
+`source:` hash of the English page, and the English page's structure exactly (headings, code, links, inline code), with
+the app's own words for menus, commands and settings ([design](../docs/guide-i18n-design.md)). Changing an English
+page makes its translations stale; that is reported, never a failure, and nobody has to retranslate in the same pull
+request. `java scripts/GuideTranslations.java status` shows what is current, `stale <lang>` what changed, `check`
+validates, `stamp <lang> <slug>` records a retranslation, and `index` refreshes the list the app reads.
 
 ## How it reaches readers
 
