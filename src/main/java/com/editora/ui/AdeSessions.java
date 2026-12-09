@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -23,9 +24,11 @@ import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -139,7 +142,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private final WindowManager windows;
     private final SharedConfig shared;
     private final KeymapManager keymap;
-    private final @Nullable Path project;
+    /** The window's project, as it is now: a refocus on another project moves it (ADE review 2026-12, L7). */
+    private final Supplier<@Nullable Path> project;
+
     private final AdeHistoryRecorder history;
     private final ExecutorService lifecycle = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ade-agent-lifecycle");
@@ -178,7 +183,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
 
-    AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, @Nullable Path project) {
+    AdeSessions(WindowManager windows, SharedConfig shared, KeymapManager keymap, Supplier<@Nullable Path> project) {
         this.windows = windows;
         this.shared = shared;
         this.keymap = keymap;
@@ -562,12 +567,52 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
         hint.getStyleClass().add("ade-placeholder");
         VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
+        if (!shared.getSettings().isKeymapChosen()) {
+            box.getChildren().add(keymapCard()); // an ADE-only first launch: the IDE's Welcome page never shows
+        }
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().add("ade-empty");
         UiZoom.padding(box, 24);
         center.setCenter(box);
         center.setBottom(null);
         title.set("");
+    }
+
+    /**
+     * Which keys the user's fingers know, asked once on a first launch, as the IDE's Welcome page asks: a launch that
+     * starts with the ADE alone never shows that page, and the default keymap is Emacs (smoke F4). A button per
+     * keymap, and a link that keeps the active one. Vim mode is the editor's, so it is offered there only.
+     */
+    private Region keymapCard() {
+        Label heading = new Label(tr("welcome.keymapCard.title"));
+        heading.getStyleClass().add("welcome-keymap-title");
+        Label caption = new Label(tr("ade.keymapCard.caption"));
+        caption.getStyleClass().add("ade-placeholder");
+        caption.setWrapText(true);
+        FlowPane choices = new FlowPane(UiZoom.px(8), UiZoom.px(8));
+        choices.setAlignment(Pos.CENTER);
+        for (String id : KeymapManager.AVAILABLE.keySet()) {
+            Button choice = new Button(KeymapManager.displayName(id));
+            choice.getStyleClass().add("welcome-keymap-choice");
+            choice.setUserData(id);
+            choice.setOnAction(e -> windows.chooseKeymapFromAde(id));
+            choices.getChildren().add(choice);
+        }
+        Hyperlink keep = new Hyperlink(tr("welcome.keymapCard.keep", KeymapManager.displayName(keymap.activeName())));
+        keep.setOnAction(e -> windows.chooseKeymapFromAde(null));
+        VBox card = UiZoom.spacing(new VBox(heading, caption, choices, keep), 8);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().addAll("welcome-keymap-card", "ade-keymap-card");
+        UiZoom.maxWidth(card, 560);
+        card.setMinWidth(0); // the card wraps; it never squeezes the side columns of a narrow window
+        return card;
+    }
+
+    @Override
+    public void settingsApplied() {
+        if (!disposed && shownId == null) {
+            showEmpty(); // the New session chord, and the keymap question once it is answered
+        }
     }
 
     private void detachView() {
@@ -702,7 +747,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         SessionRecord record = SessionRecord.create(
                 request.agent().id(),
                 folder == null ? "" : folder.toString(),
-                prompt.isBlank() ? tr("ade.session.untitled") : AgentCoordinator.sessionLabel(prompt),
+                // Blank, not the current language's "Untitled": shown as untitled in any language, and retitled by
+                // the first prompt whatever the language then (ADE review 2026-12, L4).
+                prompt.isBlank() ? "" : AgentCoordinator.sessionLabel(prompt),
                 System.currentTimeMillis());
         SessionCatalog open = catalog;
         if (open == null) {
@@ -732,8 +779,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The folders the New session dialog offers: the window's project, the IDE's open projects, then known ones. */
     List<Path> suggestedFolders() {
         Set<Path> out = new LinkedHashSet<>();
-        if (project != null) {
-            out.add(project);
+        Path windowProject = project.get();
+        if (windowProject != null) {
+            out.add(windowProject);
         }
         for (MainController mc : windows.liveControllers()) {
             Path root = mc.windowProjectRoot();
@@ -757,6 +805,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (chat == null) {
             echo.say(tr("ade.session.noneOpen"));
             composer.setText(text);
+            return;
+        }
+        if (chat.transcript().busy()) {
+            // A Retry on an old failure, past the composer's busy guard: never a second prompt on one agent session
+            // while a turn runs (ADE review 2026-12, L1).
+            echo.say(tr("ade.session.turnRunning"));
             return;
         }
         SessionRecord known = record(chat.id).orElse(null);
@@ -801,7 +855,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         update(chat.id, r -> {
             SessionRecord next = r.withStatus(SessionRecord.Status.WORKING).withUpdatedAt(System.currentTimeMillis());
-            return r.title().equals(tr("ade.session.untitled")) ? next.withTitle(label) : next;
+            return r.title().isBlank() ? next.withTitle(label) : next;
         });
         session.busy(true);
         session.send(label, text, List.of())
@@ -908,6 +962,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (open == null) {
             return;
         }
+        if (archived && refusedForIde(record)) {
+            return;
+        }
         if (archived) {
             Chat chat = chats.remove(record.id());
             if (chat != null && chat.session != null) {
@@ -931,7 +988,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Deletes a chat for good, after asking; a live one's agent ends first. */
     void delete(SessionRecord record) {
         SessionCatalog open = catalog;
-        if (open == null) {
+        if (open == null || refusedForIde(record)) {
             return;
         }
         if (!Confirm.ask(
@@ -949,6 +1006,47 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             showEmpty();
         }
         shared.sessionCatalog(c -> c.delete(record.id()));
+    }
+
+    /**
+     * Whether {@code record} is refused an archive or a delete here because an IDE window's AI Agent panel runs it:
+     * the ADE does not own that agent, so the chat would run on with no record (ADE review 2026-12, L3). Says so.
+     */
+    private boolean refusedForIde(SessionRecord record) {
+        Chat chat = current(record);
+        if (chat == null || chat.ide == null) {
+            return false;
+        }
+        echo.say(tr("ade.session.runsInIde", titleOf(record)));
+        return true;
+    }
+
+    /**
+     * An IDE window closed: the chats shown from its AI Agent panel are let go now, not at the next show, so the
+     * ADE keeps no closed window reachable (ADE review 2026-12, L13). The chat shown is shown again as it now is.
+     * FX thread.
+     */
+    void ideWindowClosed(AgentCoordinator ide) {
+        if (disposed) {
+            return;
+        }
+        boolean shownGone = false;
+        for (var it = chats.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Chat> e = it.next();
+            if (e.getValue().ide == ide) {
+                it.remove();
+                shownGone |= e.getKey().equals(shownId);
+            }
+        }
+        String shown = shownId;
+        if (shownGone && shown != null) {
+            Optional<SessionRecord> r = record(shown);
+            if (r.isPresent()) {
+                show(r.get());
+            } else {
+                showEmpty();
+            }
+        }
     }
 
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------

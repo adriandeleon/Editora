@@ -309,7 +309,6 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Where agent file writes are always refused — the editor's config directory ({@link #protectDirectory}). */
     private volatile @Nullable Path writeProtectedDir;
 
-    private final AtomicFileWrite.FileOperations documentFiles;
     /** Spawning the agent runs a login-shell PATH probe + process start — keep it off the FX thread. */
     private final ExecutorService lifecycleExec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "acp-agent-lifecycle");
@@ -322,8 +321,6 @@ final class AgentCoordinator implements AcpClient.Host {
     private final AgentSession session;
     /** What this window's chat has shown ({@link AgentSession#transcript}). */
     private final TranscriptModel transcript;
-    /** The other chats running in this window, shown elsewhere (the ADE window, M3); ended with it. */
-    private final List<AgentSession> others = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Non-null while the chat panel is popped out into its own window; the {@link AgentPanel} node moves
      *  between the docked tool window and this stage's scene (a node lives in one scene only). */
     private @Nullable Stage detachedStage;
@@ -340,19 +337,8 @@ final class AgentCoordinator implements AcpClient.Host {
     AgentCoordinator(CoordinatorHost host, Ops ops, AtomicFileWrite.FileOperations documentFiles) {
         this.host = host;
         this.ops = ops;
-        this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
-        this.session = new AgentSession(place, documentFiles);
+        this.session = new AgentSession(place, Objects.requireNonNull(documentFiles, "documentFiles"));
         this.transcript = session.transcript();
-    }
-
-    /**
-     * Starts another chat in this window, shown by none of its panels: the ADE window shows it (M3). It shares this
-     * window's buffers, file rules and agent settings, and ends with the window ({@link #shutdown}). FX thread.
-     */
-    AgentSession startSession() {
-        AgentSession other = new AgentSession(place, documentFiles);
-        others.add(other);
-        return other;
     }
 
     /** This window's own chat (the one its AI Agent panel shows). */
@@ -2612,10 +2598,6 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Window close / feature off: kill the agent process tree. */
     void shutdown() {
         disposeClient();
-        for (AgentSession other : others) {
-            other.dispose();
-        }
-        others.clear();
         lifecycleExec.shutdownNow();
     }
 }

@@ -9,7 +9,7 @@ and the first part of M4. Linux was the baseline.
 - Linux and Windows pass after the fixes in this pull request.
 - The fixes are three ADE layout bugs, one of them Windows-only, plus a keymap bug that affects every platform.
 - macOS is **pending: machine unreachable**. The MacBook could not be reached; the steps are in [macOS](#macos).
-- Seven findings are left open; they are listed at the end.
+- Seven findings were left open; #PRNUM fixed F1–F5; F6 did not come back. They are listed at the end.
 
 ## Platforms
 
@@ -104,25 +104,46 @@ alone (`AdeController.headerChat`).
 
 ## Open findings
 
-None of these blocks M6, but each needs a decision or work outside this pull request.
+None of these blocked M6. #PRNUM fixed F1–F5; F6 did not come back; F7 waits for the MacBook.
 
-1. **F1: the session list shows no focus.** Tab from the filter moves the focus into the list, but nothing shows
-   it: no ring, and no row is selected until Down. This is the same on Linux and Windows. It conflicts with Pauta's
-   visible-focus rules.
-2. **F2: "1 minutes ago".** The `agent.time.*Ago` strings have no plural form. They are shared with the IDE's Chats
-   list; all six catalogs need a `{0,choice,…}` form.
-3. **F3: a resumed chat starts empty.** After a restart, Open resumes the agent and new prompts work. With the fake
-   agent the earlier turns are not shown, because it does not replay `session/load`. Check this with a real agent
-   (Claude Code), whose history should come back.
-4. **F4: a first ADE-only launch never offers a keymap.** A fresh config is Emacs on Linux and Windows. Only the
-   IDE's Welcome tab asks "Which keys do your fingers know?". A user who starts with the ADE sees "New session:
-   C-S-u" and quits with `C-x C-c`. The ADE needs its own first-run keymap question, or a CUA default when
-   **Start with** is ADE.
-5. **F5: naming.** The Window menu says "Toggle Chats List" (the IDE command's title), but the sidebar is headed
-   "Sessions".
-6. **F6: Windows, white window (seen once).** Another app's window covered the ADE while it started. The ADE then
-   stayed white until the first click. The FX and render threads were both idle in a thread dump. This did not
-   happen again.
+1. **F1: the session list shows no focus. Fixed in #PRNUM.** Tab from the filter moved the focus into the list,
+   but nothing showed it: no ring, and no row was selected until Down. This was the same on Linux and Windows, and
+   it conflicts with Pauta's visible-focus rules. Now Tab puts the keyboard on the first chat (not a project
+   heading) without selecting it, and from the keyboard the focused row is outlined in the focus-ring colour, as
+   the other lists are. Test: `AdeSessionListFxTest.tabIntoTheListOutlinesTheFirstChatNotAHeading`.
+2. **F2: "1 minutes ago". Fixed in #PRNUM.** The `agent.time.*Ago` strings had no plural form. They are shared
+   with the IDE's Chats list. All eight catalogs now use `{0,choice,…}`; Polish uses its four-limb form
+   (`1#…|2#…|5#…`), so 22 minutes is "22 minuty temu" and 12 is "12 minut temu". Polish's abbreviations ("min",
+   "godz.") became words. Tests: `AgentDisplayNameTest.relativeTimesSayOneInTheSingular` and
+   `everyCatalogHasThePluralFormsOfTheRelativeTimes`.
+3. **F3: a resumed chat starts empty. Real, not only the fake agent. Fixed in #PRNUM.** Editora reopened every
+   chat with `session/resume`, which reopens a session without replaying it. A real agent was checked: Codex's
+   adapter (`codex-acp` 1.12.0) advertises both `loadSession` and `sessionCapabilities.resume`. Asked to reopen one
+   saved chat, it sent two bookkeeping updates to `session/resume` and the whole chat (4 prompt chunks, 215 reply
+   chunks) to `session/load`. No prompt was sent, so no model was called. The Claude Code ACP adapter was not
+   installed here. `AcpClient.resumeSession` now sends `session/load` when the agent said `loadSession` at
+   `initialize`, else `session/resume`. The Editora Agent answers both the same way, and the Claude CLI wrapper
+   (no `loadSession`) replays its own file to a resume, so neither changes. The fake agent stays as it is: it
+   offers no `loadSession`, so a smoke run with it still shows an empty chat. Test:
+   `AcpClientConfigTest.aResumeLoadsTheSessionWhenTheAgentCanSoItsChatIsReplayed`.
+4. **F4: a first ADE-only launch never offers a keymap. Fixed in #PRNUM.** A fresh config is Emacs on Linux and
+   Windows, and only the IDE's Welcome tab asked "Which keys do your fingers know?". Now, until a keymap is
+   chosen, the ADE's empty state asks the same question: a button per keymap and a link that keeps the active one.
+   The answer is every window's keymap, as the Welcome page's is, and it is not asked again. A CUA default for
+   **Start with: ADE** was the other option; asking keeps one default for everyone and lets an Emacs user keep it.
+   Test: `AdeSessionsFxTest.anAdeOnlyFirstLaunchAsksWhichKeysAndTheAnswerIsTheAppsKeymap`.
+5. **F5: naming. Fixed in #PRNUM.** The Window menu said "Toggle Chats List" (the IDE command's title) over a
+   sidebar headed "Sessions". The ADE now titles the command "Window: Toggle Sessions List" (the menu row reads
+   "Toggle Sessions List"). The command id stays `agent.toggleChats`, so every keymap's chord and any user binding
+   still work in both windows. Test: `AdePautaChromeFxTest.theSidebarToggleIsNamedAsTheSidebarIsAndKeepsItsCommandId`.
+6. **F6: Windows, white window (seen once).** Another app's window covered the ADE while it started. The ADE then stayed
+   white until the first click. The FX and render threads were both idle in a thread dump. This did not happen again.
+   **Not reproduced; left open (#PRNUM).** On 2026-12-08 the Windows 11 VM ran the smoke build four more times with
+   `--ade`. Each time a maximized window covered the ADE while it started. The cover was then minimized (after 4 s and
+   after 22 s) or closed (after 22 s), with no click and no key. Every time the ADE painted in full: sessions, empty
+   state, side pane, status line "ADE ready.". Nothing in `AdeController.build` waits for input to paint, so no fix was
+   guessed. If it comes back, take a thread dump and a screenshot before the first click, and note the scale and whether
+   the window was moved.
 7. **F7: macOS not run.** See below.
 
 ## macOS

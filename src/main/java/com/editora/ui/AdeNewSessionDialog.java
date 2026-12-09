@@ -99,10 +99,27 @@ final class AdeNewSessionDialog {
         prompt.setWrapText(true);
         prompt.setAccessibleText(tr("ade.newSession.prompt"));
 
+        // A typed path that is not a folder is said at once and Start waits: it never becomes a private folder without
+        // a word (ADE review 2026-12, L5).
+        Label notAFolder = new Label();
+        notAFolder.getStyleClass().add("ade-new-session-error");
+        notAFolder.setWrapText(true);
+        notAFolder.managedProperty().bind(notAFolder.visibleProperty());
+        Runnable check = () -> {
+            String typed = folder.getEditor().getText();
+            boolean bad = !isFolderOrBlank(typed);
+            notAFolder.setText(bad ? tr("ade.newSession.notAFolder", typed.strip()) : "");
+            notAFolder.setVisible(bad);
+            dialog.getDialogPane().lookupButton(start).setDisable(bad);
+        };
+        folder.getEditor().textProperty().addListener((o, was, now) -> check.run());
+        folder.valueProperty().addListener((o, was, now) -> check.run());
+
         GridPane grid = Dialogs.labelColumn(new GridPane());
         grid.addRow(0, label(tr("ade.newSession.project"), folder), folderRow);
-        grid.addRow(1, label(tr("ade.newSession.agent"), agents), agents);
-        grid.addRow(2, label(tr("ade.newSession.prompt"), prompt), prompt);
+        grid.add(notAFolder, 1, 1);
+        grid.addRow(2, label(tr("ade.newSession.agent"), agents), agents);
+        grid.addRow(3, label(tr("ade.newSession.prompt"), prompt), prompt);
         GridPane.setHgrow(folderRow, Priority.ALWAYS);
         GridPane.setHgrow(agents, Priority.ALWAYS);
         GridPane.setHgrow(prompt, Priority.ALWAYS);
@@ -110,10 +127,11 @@ final class AdeNewSessionDialog {
         UiZoom.prefWidth(grid, 520);
         dialog.getDialogPane().setContent(grid);
         dialog.setOnShown(e -> folder.requestFocus());
+        check.run();
 
         dialog.setResultConverter(button -> {
-            if (button != start) {
-                return null;
+            if (button != start || !isFolderOrBlank(folder.getEditor().getText())) {
+                return null; // cancelled, or Start pressed past its disabled state: nothing starts
             }
             AcpAgentRegistry.AgentDef def = agents.getValue() == null ? agent : agents.getValue();
             return new Request(
@@ -122,6 +140,11 @@ final class AdeNewSessionDialog {
                     prompt.getText().strip());
         });
         return Dialogs.showAndWait(dialog);
+    }
+
+    /** Whether {@code text} names a folder, or nothing (no project). Pure but for the disk check. */
+    static boolean isFolderOrBlank(@Nullable String text) {
+        return text == null || text.isBlank() || folderOf(text) != null;
     }
 
     /** The folder typed or picked, or {@code null} for none (blank, or not a folder). Pure but for the disk check. */

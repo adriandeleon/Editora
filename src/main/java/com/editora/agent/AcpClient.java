@@ -195,6 +195,8 @@ public final class AcpClient {
                             .path("promptCapabilities")
                             .path("embeddedContext")
                             .asBoolean(false);
+            loadsSessions = result != null
+                    && result.path("agentCapabilities").path("loadSession").asBoolean(false);
             return result;
         });
     }
@@ -204,6 +206,13 @@ public final class AcpClient {
 
     /** Whether the agent takes {@code image} blocks in a prompt (it said so at {@code initialize}). */
     private volatile boolean images;
+
+    /**
+     * Whether the agent can {@code session/load} (it said {@code loadSession} at {@code initialize}): a load replays
+     * the chat as updates, where {@code session/resume} only reopens it. Codex's adapter, asked both for one chat,
+     * replayed its prompts and replies to a load and nothing to a resume (smoke F3, 2026-12).
+     */
+    private volatile boolean loadsSessions;
 
     public boolean acceptsImages() {
         return images;
@@ -225,7 +234,8 @@ public final class AcpClient {
                 .thenApply(this::rememberSessionConfig);
     }
 
-    /** {@code session/resume} → the reopened session's model/mode catalogs. The response omits the
+    /** Reopens a saved session → its model/mode catalogs: {@code session/load} when the agent offers it, so the chat
+     *  is replayed as updates before the answer, else {@code session/resume}. The response omits the
      *  session id (the caller already knows it), so {@code sessionId} is spliced back into the parsed
      *  {@link AcpJson.SessionInfo}. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(String sessionId, Path sessionCwd) {
@@ -236,7 +246,8 @@ public final class AcpClient {
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(
             String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers) {
         fsRoot = sessionCwd;
-        return request("session/resume", AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers))
+        String method = loadsSessions ? "session/load" : "session/resume"; // the same parameters
+        return request(method, AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers))
                 .thenApply(result -> {
                     AcpJson.SessionInfo parsed = rememberSessionConfig(result);
                     return new AcpJson.SessionInfo(

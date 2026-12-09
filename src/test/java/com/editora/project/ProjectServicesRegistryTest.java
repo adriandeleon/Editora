@@ -54,7 +54,8 @@ class ProjectServicesRegistryTest {
         Path folder = Files.createDirectories(work.resolve("p"));
         ProjectServicesRegistry.Lease a = registry.acquire(folder, "window:p");
         ProjectServicesRegistry.Lease b = registry.acquire(folder, "session:1");
-        assertSame(a.services(), b.services());
+        ProjectServices set = a.services();
+        assertSame(set, b.services());
         assertEquals(1, built.get());
         assertEquals(2, registry.leaseCount(folder));
         assertSame(a.services(), registry.live(folder));
@@ -68,10 +69,10 @@ class ProjectServicesRegistryTest {
         assertEquals(List.of(ProjectServicesRegistry.IDLE_CLOSE), scheduler.delays);
         assertEquals(Duration.ofMinutes(10), ProjectServicesRegistry.IDLE_CLOSE, "decision 7");
         assertNull(registry.live(folder), "an idle set is not live: no one works there");
-        assertFalse(a.services().isClosed(), "not before the idle close runs");
+        assertFalse(set.isClosed(), "not before the idle close runs");
 
         ProjectServicesRegistry.Lease c = registry.acquire(folder, "session:2");
-        assertSame(a.services(), c.services(), "acquired during the grace period: the same set");
+        assertSame(set, c.services(), "acquired during the grace period: the same set");
         assertEquals(1, scheduler.cancelled.get(), "the pending idle close was cancelled");
         scheduler.tasks.get(0).run(); // a cancelled task that ran anyway changes nothing
         assertFalse(c.services().isClosed());
@@ -96,6 +97,35 @@ class ProjectServicesRegistryTest {
         assertNotSame(git, b.services().git());
         assertEquals(2, built.get());
         b.close();
+    }
+
+    @Test
+    void aCloseCancelledTooLateNeverClosesTheSetBeforeItsOwnIdleTime() throws Exception {
+        // Review L8: release schedules close A; an acquire cancels A while A already waits for the lock; a second
+        // release schedules B. A must not close the set then: only B, after its own IDLE_CLOSE.
+        Path folder = Files.createDirectories(work.resolve("p"));
+        ProjectServicesRegistry.Lease first = registry.acquire(folder, "session:1");
+        ProjectServices set = first.services();
+        first.close(); // schedules A
+        ProjectServicesRegistry.Lease second = registry.acquire(folder, "session:2"); // cancels A (too late)
+        second.close(); // schedules B
+        assertEquals(2, scheduler.tasks.size());
+
+        scheduler.tasks.get(0).run(); // A runs anyway
+        assertFalse(set.isClosed(), "a stale close task leaves the set to the newer one");
+        scheduler.tasks.get(1).run(); // B
+        assertTrue(set.isClosed(), "the newest close still closes the set");
+    }
+
+    @Test
+    void aReleasedLeaseHandsOutNoServices() throws Exception {
+        // Review L9: after close() the set may be closed or kept alive by another holder; it is not this holder's.
+        Path folder = Files.createDirectories(work.resolve("p"));
+        ProjectServicesRegistry.Lease lease = registry.acquire(folder, "session:1");
+        lease.services();
+        lease.close();
+        IllegalStateException e = assertThrows(IllegalStateException.class, lease::services);
+        assertTrue(e.getMessage().contains("session:1"), e.getMessage());
     }
 
     @Test
@@ -141,10 +171,11 @@ class ProjectServicesRegistryTest {
         Path idle = Files.createDirectories(work.resolve("idle"));
         ProjectServicesRegistry.Lease h = registry.acquire(held, "window:h");
         ProjectServicesRegistry.Lease i = registry.acquire(idle, "session:i");
+        ProjectServices idleSet = i.services();
         i.close();
         registry.closeAll();
         assertTrue(h.services().isClosed());
-        assertTrue(i.services().isClosed());
+        assertTrue(idleSet.isClosed());
         assertEquals(1, scheduler.cancelled.get());
         h.close(); // releasing a lease on a closed set schedules nothing
         assertEquals(1, scheduler.tasks.size());

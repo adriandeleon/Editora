@@ -225,7 +225,9 @@ of a turn (`setTurnBusy(false)`) and `clear()` end requests still waiting, unans
 
 One chat is an `AgentSession` (`com.editora.ui`), which implements `AcpClient.Host`. It owns:
 
-- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or `session/resume`, adopt, dispose;
+- the agent's `AcpClient` and ACP session: spawn, initialize, `session/new` or a reopen, adopt, dispose. A reopen is
+  `session/load` when the agent said `loadSession` at `initialize`, since a load replays the chat as updates; else
+  `session/resume`, which only reopens it (Codex's adapter replays nothing to a resume);
 - its `TranscriptModel`;
 - the inbox `PacedDrain` that applies what the agent sends at most once a frame;
 - the file rules for `fs/read_text_file` and `fs/write_text_file` (`ServedText`, the open-buffer write, the
@@ -242,12 +244,9 @@ A session knows no panel. What it needs from where it runs comes through `AgentS
 `AcpClient.Host` by handing each call to that session, so tests and callers are unchanged. It answers `Place` so
 that only its own session drives the panel, the menu and the status bar.
 
-`startSession()` starts another chat in the same window, which no panel shows. The ADE window (M3) uses this. Each
-such chat runs its own agent and keeps its own record of what that agent read. All of them end with the window
-(`shutdown`).
-
-For now, every chat in a window shares that window's buffers and turn change sets (`Ops.agentChanges`). Project
-services (ADE M2) take over the window's part. Test: `AgentTwoSessionsFxTest`.
+The ADE window runs its chats on sessions of its own, each bound to an `AdeChatPlace` (`AdeSessions`), not on a
+window's coordinator. Each runs its own agent and keeps its own record of what that agent read; it ends when the ADE
+archives, deletes or replaces it, or when the ADE window closes. Test: `AgentTwoSessionsFxTest`.
 
 ## The session catalog
 

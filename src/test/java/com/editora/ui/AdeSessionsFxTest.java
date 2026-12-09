@@ -9,6 +9,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputDialog;
 
@@ -776,5 +777,146 @@ class AdeSessionsFxTest {
         FxTestSupport.runOnFx(() -> assertTrue(
                 sessions.chat(id).transcript().entries().stream().anyMatch(e -> e instanceof TranscriptEvent.Failure),
                 "the failure is in the transcript, with Retry"));
+    }
+
+    /** ADE review 2026-12, L1: Retry on an old failure sent a second prompt while a turn ran. */
+    @Test
+    void aRetryWhileATurnRunsSendsNoSecondPrompt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "#hang");
+        Await.until(() -> onFx(() -> sessions.chat(id).transcript().busy()), "the turn runs");
+        FxTestSupport.runOnFx(() -> {
+            sessions.send("again #echo"); // what a Failure card's Retry calls, past the composer
+            long prompts = sessions.chat(id).transcript().entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .count();
+            assertEquals(1, prompts, "no second prompt while the turn runs");
+        });
+        assertEquals(com.editora.i18n.Messages.tr("ade.session.turnRunning"), echo());
+        FxTestSupport.runOnFx(sessions::stop);
+    }
+
+    /** ADE review 2026-12, L3: archiving or deleting a chat an IDE window runs left its agent running. */
+    @Test
+    void aChatAnIdeWindowRunsIsNotArchivedOrDeletedFromTheAde() throws Exception {
+        start();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        String id = showIdeChat(ide);
+        AdeSessions sessions = FxTestSupport.callOnFx(
+                () -> (AdeSessions) fx.windowManager.ade().content());
+        Dialogs.answerWith(asked -> asked.answer(ButtonBar.ButtonData.OK_DONE)); // a delete would be confirmed
+        FxTestSupport.runOnFx(() -> {
+            run(AdeSessions.ARCHIVE_SESSION);
+            run(AdeSessions.DELETE_SESSION);
+        });
+        awaitCatalogWrites(sessions);
+        SessionRecord r = recordOf(sessions, id);
+        assertFalse(r.archived(), "an IDE window's chat stays");
+        FxTestSupport.runOnFx(() -> {
+            assertTrue(ide.session().isLive(), "its agent runs on, in the IDE window");
+            assertSame(ide, sessions.chat(id).ide);
+        });
+        assertTrue(echo().contains(r.title()), echo());
+    }
+
+    /** ADE review 2026-12, L4: "Untitled" was stored in the language of the day and blocked the retitle. */
+    @Test
+    void aChatStartedWithNoPromptIsStoredUntitledAndNamedByItsFirstPrompt() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String id = startChat(sessions, "");
+        awaitCatalogWrites(sessions);
+        assertEquals("", recordOf(sessions, id).title(), "blank, not a word in today's language");
+        FxTestSupport.runOnFx(() -> sessions.send("name it #echo"));
+        Await.until(() -> "name it #echo".equals(recordOf(sessions, id).title()), "the first prompt names it");
+    }
+
+    /** ADE review 2026-12, L5: a mistyped folder started the chat in a private folder without a word. */
+    @Test
+    void aTypedPathThatIsNotAFolderStartsNoChat() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Path file = Files.writeString(dir.resolve("not-a-folder.txt"), "x");
+        boolean[] startDisabled = new boolean[1];
+        String[] said = new String[1];
+        Dialogs.answerWith(asked -> {
+            ComboBox<?> folder = (ComboBox<?>) asked.dialog().getDialogPane().lookup(".combo-box");
+            folder.getEditor().setText(file.toString());
+            startDisabled[0] = asked.dialog()
+                    .getDialogPane()
+                    .lookupButton(
+                            asked.dialog().getDialogPane().getButtonTypes().getFirst())
+                    .isDisable();
+            said[0] = Dialogs.asked(asked.dialog()).content();
+            return asked.answer(ButtonBar.ButtonData.OK_DONE);
+        });
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> assertNull(sessions.shownId(), "no chat starts"));
+        assertTrue(startDisabled[0], "Start waits for a folder");
+        assertTrue(said[0].contains(file.toString()), "the dialog says what is wrong: " + said[0]);
+        Dialogs.answerWith(asked -> {
+            ComboBox<?> folder = (ComboBox<?>) asked.dialog().getDialogPane().lookup(".combo-box");
+            folder.getEditor().setText("");
+            return asked.answer(ButtonBar.ButtonData.OK_DONE);
+        });
+        FxTestSupport.runOnFx(() -> run(AdeSessions.NEW_SESSION));
+        FxTestSupport.runOnFx(() -> assertNotNull(sessions.shownId(), "blank is no project, which is allowed"));
+    }
+
+    /** ADE review 2026-12, L7: New Session offered the window's first project after a refocus on another. */
+    @Test
+    void newSessionOffersTheProjectTheWindowWasRefocusedOn() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        Path other = Files.createDirectories(dir.resolve("other"));
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(other)); // brings the open window to the front, on other
+        FxTestSupport.runOnFx(
+                () -> assertEquals(other, sessions.suggestedFolders().getFirst()));
+    }
+
+    /** ADE review 2026-12, L13: a closed IDE window stayed reachable from the ADE until another chat was shown. */
+    @Test
+    void closingTheIdeWindowLetsGoOfTheChatTheAdeShowedFromIt() throws Exception {
+        start();
+        AgentCoordinator ide = fx.controller.agentCoordinator;
+        String id = showIdeChat(ide);
+        AdeSessions sessions = FxTestSupport.callOnFx(
+                () -> (AdeSessions) fx.windowManager.ade().content());
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(sessions.view());
+            assertTrue(fx.windowManager.requestClose(fx.controller));
+        });
+        Await.until(
+                () -> onFx(() -> !fx.windowManager.liveControllers().contains(fx.controller)), "the IDE window closed");
+        FxTestSupport.runOnFx(() -> {
+            assertNull(sessions.chat(id), "no chat is kept from the closed window");
+            assertNull(sessions.view(), "no view is left on the closed window's transcript");
+            assertEquals(id, sessions.shownId(), "the chat is still the one shown, as it now is");
+        });
+    }
+
+    /** Smoke F4: a first launch with the ADE alone never asked which keymap, and Emacs was the default. */
+    @Test
+    void anAdeOnlyFirstLaunchAsksWhichKeysAndTheAnswerIsTheAppsKeymap() throws Exception {
+        start();
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setKeymapChosen(false));
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            assertNotNull(sessions.center().lookup(".ade-keymap-card"), "the empty state asks which keys");
+            javafx.scene.control.Button intellij = sessions.center().lookupAll(".welcome-keymap-choice").stream()
+                    .map(javafx.scene.control.Button.class::cast)
+                    .filter(b -> "intellij".equals(b.getUserData()))
+                    .findFirst()
+                    .orElseThrow();
+            intellij.fire();
+        });
+        Await.until(
+                () -> onFx(() -> "intellij".equals(fx.shared.getSettings().getKeymap())
+                        && fx.shared.getSettings().isKeymapChosen()),
+                "the choice is the app's keymap, and it is not asked again");
+        Await.until(
+                () -> onFx(() -> sessions.center().lookup(".ade-keymap-card") == null),
+                "the question goes once answered");
     }
 }
