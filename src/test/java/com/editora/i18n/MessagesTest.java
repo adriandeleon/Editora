@@ -748,8 +748,8 @@ class MessagesTest {
                 "pt",
                 List.of(
                         "MCP agent: alterações (1 arquivo)",
-                        "Revisão de 1 ficheiro aberta",
-                        "Alterações de trabalho · 1 ficheiro"));
+                        "Revisão de 1 arquivo aberta",
+                        "Alterações de trabalho · 1 arquivo"));
         assertEquals(
                 new TreeSet<>(want.keySet()),
                 new TreeSet<>(ALL_CATALOGS.stream().map(MessagesTest::name).toList()));
