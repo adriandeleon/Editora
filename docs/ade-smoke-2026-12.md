@@ -8,7 +8,7 @@ and the first part of M4. Linux was the baseline.
 
 - Linux and Windows pass after the fixes in this pull request.
 - The fixes are three ADE layout bugs, one of them Windows-only, plus a keymap bug that affects every platform.
-- macOS was **not run**: the MacBook could not be reached (see [macOS](#macos)).
+- macOS is **pending: machine unreachable**. The MacBook could not be reached; the steps are in [macOS](#macos).
 - Seven findings are left open; they are listed at the end.
 
 ## Platforms
@@ -17,7 +17,7 @@ and the first part of M4. Linux was the baseline.
 | --- | --- | --- | --- |
 | Linux | Debian 13 x64, JDK 25 (jkit) | Xvfb 1600 × 1000, no window manager; a 3200 × 2000 one for 2× | Prism `sw`; windows closed with `WM_DELETE_WINDOW` |
 | Windows | Windows 11 VM, Temurin 25.0.5.1 | 5988 × 3066 at **200 %** (192 dpi) | Driven by one-shot desktop tasks |
-| macOS | MacBook Pro (arm64) | — | Not reachable |
+| macOS | MacBook Pro (arm64) | — | **Pending: machine unreachable** |
 
 Every run used a scratch config directory (`EDITORA_CONFIG_DIR`), so no real settings were touched. The app ran
 from the build's classes and its dependencies on the class path (`com.editora.Launcher`), as the fat jar does. On
@@ -32,16 +32,16 @@ The agent was the test suite's `FakeAcpAgent` (`ok` scenario), set as the Claude
 
 ✅ pass, ❌ fail (fixed here unless it says otherwise), ⚠️ pass with a finding.
 
-| # | Check | Linux | Windows 200 % |
-| --- | --- | --- | --- |
-| 1 | `--ade` first launch | ✅ The title is "Editora ADE" ("proj — Editora ADE" with `--project`). The window has its own File / Session / Window menu bar and shows the empty state. | ❌ → ✅ Same, but at 200 % the sidebar opened at 45 % of the window and the transcript was about 70 px wide (A) |
-| 2 | Start with ADE, then restart | ✅ (`startWith: ade` in `settings.json`; no arguments → ADE only) | ✅ |
-| 3 | Show IDE window, and back | ✅ The header button and `C-x 5 a` work both ways. The IDE opens on the ADE's project. | ✅ |
-| 4 | Close order and Quit | ✅ Every row of the quit rule. `C-x C-c` in the ADE with a modified IDE buffer asks "Quit Editora?", then "Save changes…?" | ✅ Same |
-| 5 | `ade-state.json` restore | ❌ → ✅ Size, position and the pane come back. But each open lost 2 px from each side column (B), and a hidden sidebar left an empty column (C). | ❌ → ✅ Size and position come back. The bad layout from (A) was saved as a 520 px sidebar. |
-| 6 | New session, prompt, Stop, resume | ⚠️ Trust prompt → echo reply → `#hang` + Esc ends as "(cancelled)" → quit → restart → Enter on the chat resumes it and a new prompt is answered (F3) | ⚠️ Same |
-| 7 | Keyboard only | ⚠️ Enter, Shift+Enter and Esc work in the composer. Tab reaches the list, and Down then Enter opens a chat, but the focused list shows no focus ring (F1). ❌ → ✅ The Toggle Chats List chord never fired (D). | ⚠️ Same; the chord is fixed and checked on Windows too |
-| 8 | HiDPI and zoom | ✅ 2× (`glass.gtk.uiScale=2`) renders sharp at the right size. ❌ → ✅ At 150 % UI zoom the window opened 1650 × 1050 on a 1600 × 1000 screen (E). | ❌ → ✅ 200 % is (A). 150 % UI zoom on top of 200 % is ✅ |
+| # | Check | Linux | Windows 200 % | macOS |
+| --- | --- | --- | --- | --- |
+| 1 | `--ade` first launch | ✅ The title is "Editora ADE" ("proj — Editora ADE" with `--project`). The window has its own File / Session / Window menu bar and shows the empty state. | ❌ → ✅ Same, but at 200 % the sidebar opened at 45 % of the window and the transcript was about 70 px wide (A) | Pending: machine unreachable |
+| 2 | Start with ADE, then restart | ✅ (`startWith: ade` in `settings.json`; no arguments → ADE only) | ✅ | Pending: machine unreachable |
+| 3 | Show IDE window, and back | ✅ The header button and `C-x 5 a` work both ways. The IDE opens on the ADE's project. | ✅ | Pending: machine unreachable |
+| 4 | Close order and Quit | ✅ Every row of the quit rule. `C-x C-c` in the ADE with a modified IDE buffer asks "Quit Editora?", then "Save changes…?" | ✅ Same | Pending: machine unreachable |
+| 5 | `ade-state.json` restore | ❌ → ✅ Size, position and the pane come back. But each open lost 2 px from each side column (B), and a hidden sidebar left an empty column (C). | ❌ → ✅ Size and position come back. The bad layout from (A) was saved as a 520 px sidebar. | Pending: machine unreachable |
+| 6 | New session, prompt, Stop, resume | ⚠️ Trust prompt → echo reply → `#hang` + Esc ends as "(cancelled)" → quit → restart → Enter on the chat resumes it and a new prompt is answered (F3) | ⚠️ Same | Pending: machine unreachable |
+| 7 | Keyboard only | ⚠️ Enter, Shift+Enter and Esc work in the composer. Tab reaches the list, and Down then Enter opens a chat, but the focused list shows no focus ring (F1). ❌ → ✅ The Toggle Chats List chord never fired (D). | ⚠️ Same; the chord is fixed and checked on Windows too | Pending: machine unreachable |
+| 8 | HiDPI and zoom | ✅ 2× (`glass.gtk.uiScale=2`) renders sharp at the right size. ❌ → ✅ At 150 % UI zoom the window opened 1650 × 1050 on a 1600 × 1000 screen (E). | ❌ → ✅ 200 % is (A). 150 % UI zoom on top of 200 % is ✅ | Pending: machine unreachable |
 
 ## Fixed in this pull request
 
