@@ -1,0 +1,2 @@
+# The user guide pages translated into each language (user-docs/i18n/<lang>/guide/).
+# Written by `java scripts/GuideTranslations.java index`; UserGuideTranslationsTest holds it to the folder.
