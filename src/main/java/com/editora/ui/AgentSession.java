@@ -368,7 +368,10 @@ final class AgentSession implements AcpClient.Host {
      * null; it does not run for a resume given up for a later choice. FX thread.
      */
     void resume(AgentSessionHistory.Entry entry, Consumer<@Nullable Throwable> done) {
-        Path cwd = Path.of(entry.cwd());
+        // A chat with no folder is stored with a blank one (a private folder is not kept). Path.of("") would be the
+        // app's own working directory, often the home folder, with no trust asked: it resumes in a new private
+        // folder instead (ADE review 2026-12, R1).
+        Path cwd = entry.cwd().isBlank() ? null : Path.of(entry.cwd());
         dispose();
         transcript.clear();
         transcript.add(new TranscriptEvent.Title(entry.label()));
@@ -377,7 +380,7 @@ final class AgentSession implements AcpClient.Host {
         List<AcpJson.McpServer> tools = ops.editoraTools();
         // A session that ran in a private folder resumes in a new one: that folder went with it. The catalog keeps
         // such a chat with no folder (""), which is not the current directory.
-        boolean privateFolder = entry.cwd().isBlank() || isPrivateFolder(cwd);
+        boolean privateFolder = cwd == null || isPrivateFolder(cwd);
         openSession(
                         privateFolder ? null : cwd,
                         (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
