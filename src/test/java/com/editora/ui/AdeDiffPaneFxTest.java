@@ -12,6 +12,9 @@ import javafx.scene.input.KeyEvent;
 
 import com.editora.ade.AdeController;
 import com.editora.agent.FakeAcpAgent;
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.git.GitChanges;
 import com.editora.session.SessionRecord;
@@ -115,6 +118,47 @@ class AdeDiffPaneFxTest {
     }
 
     @Test
+    void altDownMovesBetweenHunksUnderAKeymapThatBindsItToMoveLine() throws Exception {
+        // Through the window's key dispatcher, not straight at the list: these keymaps bind Alt+Down to Move Line
+        // Down, and the dispatcher used to take it before the list saw it (ADE screenshot run, 2026-12-09).
+        for (String name : List.of("cua", "vscode", "sublime")) {
+            AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
+            FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
+            FxTestSupport.runOnFx(() -> {
+                List<String> ran = new ArrayList<>();
+                KeymapManager keymap = new KeymapManager();
+                keymap.loadNamed(name);
+                CommandRegistry registry = new CommandRegistry();
+                for (String chord : List.of("M-down", "M-up")) {
+                    String id = keymap.commandFor(chord);
+                    assertNotNull(id, name + " binds " + chord);
+                    registry.register(Command.of(id, id, () -> ran.add(id)));
+                }
+                new KeyDispatcher(registry, keymap, text -> {})
+                        .install(pane.list().getScene());
+                pane.list().getSelectionModel().clearSelection();
+
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, true, false));
+                assertInstanceOf(
+                        AdeDiffPane.HunkRow.class,
+                        pane.list().getSelectionModel().getSelectedItem(),
+                        name + ": Alt+Down selects the first hunk");
+                int first = pane.list().getSelectionModel().getSelectedIndex();
+                javafx.event.Event.fireEvent(
+                        pane.list(),
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, true, false));
+                assertTrue(pane.list().getSelectionModel().getSelectedIndex() > first, name + ": then the next");
+                javafx.event.Event.fireEvent(
+                        pane.list(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UP, false, false, true, false));
+                assertEquals(first, pane.list().getSelectionModel().getSelectedIndex(), name + ": Alt+Up goes back");
+                assertEquals(List.of(), ran, name + ": the keymap's Move Line never ran");
+            });
+        }
+    }
+
+    @Test
     void eachRowIsDrawnAndSpokenWithItsCountsAndKeys() throws Exception {
         AdeDiffPane pane = FxTestSupport.callOnFx(() -> shownPane(null));
         FxTestSupport.awaitFxCondition(() -> hunks(pane) == 2, "the hunks listed");
@@ -203,7 +247,8 @@ class AdeDiffPaneFxTest {
         FxTestSupport.awaitFxCondition(() -> hunks(pane) == 1, "the kept hunk leaves the list");
         FxTestSupport.runOnFx(() -> {
             AdeDiffPane.HunkRow left = (AdeDiffPane.HunkRow) pane.rows().get(1);
-            assertEquals(List.of("nine\n"), left.hunk().newLines());
+            assertEquals(9, left.hunk().firstLine(), "the hunk adding nine is left");
+            assertEquals(1, left.hunk().added());
             AgentChangeSets changes = session.changes();
             assertNotNull(changes);
             assertEquals(BEFORE.replace("two", "TWO"), changes.sinceReview().get(file), "kept into the review");

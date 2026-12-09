@@ -7990,5 +7990,24 @@
     -fx-border-width: 1 0 0 0;
 }
 .ade-composer-agent { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+/* The PR and checks banner over the transcript, and the PR pane (docs/ade-side-panes.md, "The PR pane"). */
+.ade-pr-banner {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-pr-banner-glyph { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; }
+.ade-pr-banner-fail .ade-pr-banner-glyph { -fx-text-fill: -state-red; }
+.ade-pr-banner-pass .ade-pr-banner-glyph { -fx-text-fill: -state-green; }
+.ade-pr-banner-merged .ade-pr-banner-glyph { -fx-text-fill: -state-accent; }
+.ade-pr-title { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-pr-state { -fx-text-fill: -color-fg-muted; }
+.ade-pr-heading { -fx-font-weight: bold; -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
+.ade-pr-pane .list-cell { -fx-background-color: transparent; -fx-padding: 3 4 3 4; }
+.ade-pr-pane .list-cell:filled:selected { -fx-background-color: -state-sel; }
+.ade-check-fail { -fx-text-fill: -state-red; }
+.ade-check-pass { -fx-text-fill: -state-green; }
+/* Pending, cancelled and skipped checks take the muted ink: none of them is broken or a warning (ICON-18). */
+.ade-check-pending, .ade-check-cancel, .ade-check-skipping { -fx-text-fill: -color-fg-muted; }
 .ade-chat-title { -fx-text-fill: -color-fg-default; }
 .ade-echo-action { -fx-padding: 0; }
