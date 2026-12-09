@@ -21,7 +21,8 @@ Agent panel is the first one, through `AgentPanelView`. Both can show one chat a
 
 | Model event | What the transcript shows | Cell |
 |---|---|---|
-| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. | own (`.ade-prompt`) |
+| `UserPrompt` | The prompt as a rounded card, with the context the editor sent under it, muted. Its context menu has Rewind to Here; a rewound prompt is dashed and muted, with "↶ Rewound" on it. The model numbers each prompt by the turn it starts (`turn`). | own (`.ade-prompt`) |
+| `Rewound` | Marks the prompts of the rewound turns, and adds a line: "↶ Rewound turns 2 to 4: 3 files put back." | own |
 | `AgentText` | The reply as Markdown. Chunks join one entry until another entry follows or the turn ends. | `MarkdownRenderer` |
 | `Thought` | One closed line: "Thinking…", then "Thought for 4 s". Opening it shows the text. | `AgentThoughtBlock` |
 | `ToolCall` | One compact row per call: kind icon, title, diff badge and status glyph. An update changes the row in place. | `AgentToolCard` |
@@ -78,12 +79,13 @@ states:
   opens by itself while tasks are left; Plan opens; Done is one line, and opening it shows the tasks and the changed
   files with their links. A choice the user made holds until the box changes state (a turn ends, a plan comes to
   wait) or the next plan starts.
-- **The recap's question and buttons are a hook for M5.** `AdeTurnBox.Asker` gets a `Recap` (failed or not, tasks
-  done of all, files and lines changed, the turn's `TurnActions`, the plan note) and returns an `Ask`: at most one
-  question and two `Action`s, the first drawn as the main button. `Ask` refuses a third. It is asked once per recap
-  that changes, never per transcript event. Until M5 sets its own (`setAsker`), `WRAP_UP` offers the wrap-up card's
-  Review and Undo when the turn changed files, and nothing else. Keep All and Save All stay on the IDE panel's
-  wrap-up card: in the ADE they belong with the Diff pane's Mark as reviewed (M4, UX comparison item 3).
+- **The recap's question and buttons.** `AdeTurnBox.Asker` gets a `Recap` (failed or not, tasks done of all, files
+  and lines changed, the turn's `TurnActions`, the plan note) and returns an `Ask`: at most one question and two
+  `Action`s, the first drawn as the main button. `Ask` refuses a third. It is asked once per recap that changes,
+  never per transcript event. The ADE sets `AdeRecapAsker` on every chat's box ([Recap buttons](#recap-buttons));
+  `WRAP_UP` (Review and Undo when the turn changed files) is the box's default and the asker's fallback. Keep All
+  and Save All stay on the IDE panel's wrap-up card: in the ADE they belong with the Diff pane's Mark as reviewed
+  (M4, UX comparison item 3).
 - **Older turns.** The box is the latest turn's. A turn that changed files leaves one line in the transcript's history
   (`.ade-wrapup-line`), with its counts and file links, and no buttons.
 - **Data.** The box reads only model events the transcript already gets: `Plan`, `Busy`, `UserPrompt`, `Failure`,
@@ -120,6 +122,48 @@ ACP has no message for "approve this plan". Agents use one of two things it does
 - **Not kept.** A plan mode plan rejected without a comment still has the agent in plan mode. Shown again later (another
   chat, then back), the box offers the plan again, as the agent's state says.
 
+### Recap buttons
+
+UX comparison item 8, M5's half. `AdeRecapAsker` makes the recap's question and buttons act.
+
+**Where they come from.**
+
+1. **The agent's offer.** An agent may end its last reply with one HTML comment, which the transcript does not show
+   (the Markdown renderer drops comments):
+
+   ```text
+   <!-- editora:ask {"question": "Run the tests now?", "buttons": [
+     {"label": "Yes, run them", "reply": "Yes, run the tests."},
+     {"label": "Open Diff", "command": "tool.adeDiff"}]} -->
+   ```
+
+   Its question becomes the recap's question, and its first two buttons become the recap's buttons. The offer counts
+   only when nothing but white space follows it, it is in the last 4,000 characters, and its JSON is well formed. A
+   question is cut to 200 characters, a label to 40 and a reply to 2,000, each on one line. No agent sends this by
+   itself. Ask for it in the project's `AGENTS.md` or `CLAUDE.md`. Editora Agent's own prompt does not ask for it
+   yet.
+2. **Editora's own recap** (`AdeTurnBox.WRAP_UP`). When the agent offers no buttons, the recap keeps Review (the
+   Diff pane on that turn) and Undo (the turn's files put back, after asking). An agent question with no buttons is
+   shown above these two.
+
+**What a button does.**
+
+| Kind | Written as | Does |
+| --- | --- | --- |
+| Reply | `{"label": …, "reply": …}`; no `reply` sends the label | Sends the text as the chat's next prompt, through `AdeSessions.sendAfterTurn`: now, or when a running turn ends |
+| Command on the allowlist | `{"label": …, "command": "tool.adeDiff"}` | Runs that ADE window command. A pane already shown takes the focus, so the command does not hide it |
+| Any other command | `{"label": …, "command": "file.delete"}` | Shown as muted text (`.ade-box-offered`). Its tooltip and accessible help say why: "Offered by the agent, not run". It is never run |
+
+The allowlist (`AdeRecapAsker.ALLOWED`) is the side panes' show commands: `tool.adeDiff` (Open Diff), `tool.adePr`
+(Open PR), `tool.adeRunTest` (the Run / Test pane), `tool.adePlan`, `tool.adeTasks`, `tool.adeTerminal`,
+`tool.adeFiles` and `tool.adeProblems`. Each only shows a pane. None runs code or changes a file, so text the agent
+wrote can never start one by itself. The user still has to press it. A reply button only sends text to the agent,
+whose tool calls ask permission as usual. To have the tests run, an agent offers a reply ("Run the tests"), not a
+command. An allowed command that the window does not have yet says so in the echo area.
+
+A button's accessible help says what it does: "Sends "…" as your next prompt" or "Runs Diff". Tests:
+`AdeRecapAskerFxTest`.
+
 ### Keyboard and access
 
 - The box is a region of its own in the window's region cycle (`window.other`, Alt+PgDn / Alt+PgUp, `C-x o`):
@@ -153,6 +197,71 @@ The AI Agent panel does not adopt the box in this change:
 
 `AdeTurnBox` takes only a model, a `PlanHost`, a clock and a file opener, so the panel can adopt it after the dogfood
 check without changes to the box.
+
+## Rewind to here
+
+UX comparison item 12. Rewind to Here on a user prompt puts back the files that turn and every later turn of the chat
+changed, as they were before that turn. It acts on files only.
+
+**Where.** It is on the prompt card's context menu, and on the **Session: Rewind to Here…** command (`ade.rewind`).
+The command has no default chord, because the keymaps belong to the sidebar and keys work. It lists the chat's
+prompts that can still be rewound, newest first, and asks which one.
+
+**What it does, in order.**
+
+1. **A working chat refuses.** If a turn runs, the echo area says "stop it, or let its turn end", and nothing else
+   happens. The check runs again after the question, in case a turn started while the question was up.
+2. **It finds the turns.** `AgentRewindBook` (one per `AgentSession`) records, for each prompt, the change-set turn it
+   began (`AgentSession.beginTurn` gets the number from `AgentChangeSets.beginTurn`), when the turn ran, the files it
+   changed (and which it created), and a hash of each file as the agent left it. The turn summary's off-FX read,
+   which already reads each file once for the line counts, works out those hashes. The book keeps paths and hashes,
+   not texts, for the newest 100 turns. A prompt the book does not have is refused: one sent before the chat was
+   opened here, for example.
+3. **It reads each file** off the FX thread (`AdeRewind.read`) and decides where its text comes from:
+
+   | The file | Goes back to | Source |
+   | --- | --- | --- |
+   | As the agent left it (hash equal) | Its text before the oldest rewound turn that changed it | The change sets |
+   | Edited since (hash differs), or its text dropped by the change sets | Local History's version from before that turn: the oldest copy saved while the turn ran (the one taken before its first write), else the newest saved before it began (`AdeRewind.pick`) | Local History |
+   | Edited since, and Local History has no copy | The change sets' text, flagged "your edits since are replaced" | The change sets |
+   | Dropped by the change sets, and Local History has no copy | Left as it is, and listed | — |
+   | Created by a rewound turn | Left as it is, and listed, as Revert Turn leaves it | — |
+   | Already as it was | Not listed | — |
+
+   Turns go newest first, so a file several turns changed goes back to its text before the oldest of them. A file
+   that no rewound turn changed is never touched.
+4. **It asks first.** The question lists every file, what happens to it and where its text comes from (the first 20
+   files, then a count). It also says that the agent keeps the turns in its context. Nothing changes before the
+   answer.
+5. **It puts the files back** with `AgentSession.putBack`. An open file is restored as one undoable edit. A closed
+   file gets a conditional write, with a Local History copy first. Each file is put back only if it still holds what
+   the question was worked out from. One typed into meanwhile is left alone and named in the echo area. If no file
+   could be put back, nothing is marked.
+6. **Afterwards**, the transcript gets a `Rewound` entry: the rewound prompts are marked, and a line says how many
+   files were put back. The book marks those turns, so they are not offered again. The first rewound prompt goes
+   back into the composer, to edit and send again.
+
+**The agent's context is not rewound.** ACP has `session/load`, `session/resume`, `session/cancel` and the mode and
+model setters, but no message to drop turns from an agent's context. Every agent Editora runs keeps what it did. So
+Editora tells it instead. The chat holds a note (`AdeSessions.Chat.rewindNote`), and the next prompt carries it. It
+names the turns, the files put back and the files left, and asks the agent to read the files again before it changes
+them. For an ADE chat the note is the prompt's context, shown muted under the prompt card. For a chat an IDE window
+runs, it goes in front of the prompt text. The note lives only in memory: after a restart it is gone, and so is the
+book. The agent's next read of each file gets the file as it is now, because `putBack` forgets what the agent was
+last served. A real rewind of the in-process Editora Agent's own history is possible, since Editora holds that
+history, and is a follow-up.
+
+**The IDE panel has no Rewind.** Its prompt bubble is not one of the shared cells. It is built in `AgentPanel`'s own
+code, which still waits for the shared `Transcript` extraction (item 4 of `ade-ui-design.md`). Its change sets are
+also the window's, shared with MCP and terminal turns. A chat that an IDE window runs can still be rewound from the
+ADE: the ADE uses that window's `AgentSession` and its book. The panel shows the `Rewound` line, and its Revert Turn
+works as before.
+
+Tests: `AdeRewindFxTest` (one turn; three turns; from the middle; edited since, with and without Local History; a
+turn the change sets dropped; busy before and during the question; declined; unknown and already rewound; a file
+typed into while asked; `pick`), `AdeRewindSessionsFxTest` (the ADE window: two turns rewound from the first
+prompt's menu, the composer refilled, the note sent with the next prompt, the command's list, a working chat
+refused), `TranscriptModelTest` (prompt numbering, `lastReply`, the `Rewound` entry).
 
 ## A long chat stays fast
 
@@ -228,7 +337,9 @@ open with Enter or Space, and the permission card's buttons are in the Tab order
   extraction out of `AgentPanel`. The same goes for the panel's tail-only streaming render.
 - **Card changes from the design.** Fixed permission labels with chord chips and "Answered in the IDE window" need
   model events that do not exist yet: who answered. Those come with M3.
-- **Recap buttons that act** (M5, UX comparison item 8): `AdeTurnBox.Asker` is the hook.
+- **Recap buttons from Editora Agent.** Its own prompt does not yet ask it to end with an `editora:ask` offer.
+- **Rewinding the agent's own context.** No ACP agent can. The in-process Editora Agent could, because Editora holds
+  its history.
 - **The IDE panel** keeps its own plan box and wrap-up card (see above).
 - **Step groups.** The panel folds quiet calls into one `AgentStepGroup` line. Here each call is its own row.
 - **Find in the transcript** (FIND-01/02): M3, with the window's find bar.

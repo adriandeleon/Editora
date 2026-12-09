@@ -166,9 +166,10 @@ Added from the [UX comparison](ade-ux-comparison-2026-12.md) on 2026-12-08 (item
   asked for it before M4; M4 had started, so it gates M6.
 - **M4:** items 3 (Diff pane scope switch reusing `ReviewScopeBar`, Mark as reviewed), 4 (local ways back: Merge,
   Cherry-pick, Push), 7 (send all review comments with one key), 9 (plan card actions: Implement, Approve only,
-  Reject, Open plan; PR #2194) and 12 (Rewind to here).
-- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons), 10 (Hand off), 11 (worktree cap and
-  snapshots), 13 (notification toggles: off, when not viewing, always) and 14 (keep the machine awake).
+  Reject, Open plan; PR #2194) and 12 (Rewind to here; built, in the Rewind and recap buttons PR).
+- **M5:** items 2 (next session needing you, auto-advance), 8 (recap buttons; built, in the Rewind and recap
+  buttons PR), 10 (Hand off), 11 (worktree cap and snapshots), 13 (notification toggles: off, when not viewing,
+  always) and 14 (keep the machine awake).
 - **M6:** items 4 (Open PR) and 15 (PR and checks banner; Fix checks drafts a message and does not send it), and
   auto-archive when a session's PR merges.
 

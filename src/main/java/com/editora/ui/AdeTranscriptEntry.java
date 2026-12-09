@@ -8,7 +8,9 @@ import java.util.function.LongSupplier;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -16,6 +18,8 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 import com.editora.agent.AcpJson;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.session.TranscriptEvent;
 import org.jspecify.annotations.Nullable;
@@ -80,14 +84,20 @@ abstract sealed class AdeTranscriptEntry {
         };
     }
 
-    /** The user's prompt, starting a turn. */
+    /**
+     * The user's prompt, starting turn {@link #turn} (0: not numbered). Its context menu offers Rewind to here; once
+     * rewound it says so (docs/ade-transcript.md, "Rewind to here").
+     */
     static final class Prompt extends AdeTranscriptEntry {
         final String text;
         final @Nullable String context;
+        final int turn;
+        boolean rewound;
 
-        Prompt(String text, @Nullable String context) {
+        Prompt(String text, @Nullable String context, int turn) {
             this.text = capped(text);
             this.context = context;
+            this.turn = turn;
         }
 
         @Override
@@ -95,21 +105,64 @@ abstract sealed class AdeTranscriptEntry {
             return text.length() + (context == null ? 0 : context.length());
         }
 
+        /** Marks it rewound, its node too when one is built. */
+        void markRewound() {
+            if (rewound) {
+                return;
+            }
+            rewound = true;
+            if (node instanceof VBox card) {
+                showRewound(card);
+            }
+        }
+
         @Override
         Node build(AdeTranscript transcript) {
-            VBox turn = UiZoom.spacing(new VBox(), 2);
-            turn.getStyleClass().addAll("agent-user-turn", "ade-prompt");
+            VBox turnCard = UiZoom.spacing(new VBox(), 2);
+            turnCard.getStyleClass().addAll("agent-user-turn", "ade-prompt");
             Label body = new Label(text);
             body.getStyleClass().add("agent-user-text");
             body.setWrapText(true);
-            turn.getChildren().add(body);
+            turnCard.getChildren().add(body);
             if (context != null && !context.isBlank()) {
                 Label ctx = new Label(context);
                 ctx.getStyleClass().add("agent-user-context");
                 ctx.setWrapText(true);
-                turn.getChildren().add(ctx);
+                turnCard.getChildren().add(ctx);
             }
-            return turn;
+            if (rewound) {
+                showRewound(turnCard);
+            }
+            turnCard.setOnContextMenuRequested(e -> {
+                menu(transcript).show(turnCard, e.getScreenX(), e.getScreenY());
+                e.consume();
+            });
+            return turnCard;
+        }
+
+        /** The card's context menu: Rewind to here, disabled with the reason when it cannot. */
+        ContextMenu menu(AdeTranscript transcript) {
+            java.util.function.IntConsumer rewind = transcript.onRewind();
+            // The row's work is the Rewind command's, for this prompt.
+            MenuItem item = MenuChords.tag(new MenuItem(tr("ade.rewind.menu")), AdeSessions.REWIND);
+            RowReasons.because(
+                    item,
+                    rewound ? "ade.rewind.why.rewound" : rewind == null || turn == 0 ? "ade.rewind.why.unknown" : null);
+            if (rewind != null) {
+                item.setOnAction(e -> rewind.accept(turn));
+            }
+            return new ContextMenu(item);
+        }
+
+        private static void showRewound(VBox card) {
+            if (card.getStyleClass().contains("ade-rewound")) {
+                return;
+            }
+            card.getStyleClass().add("ade-rewound");
+            Label chip = new Label(tr("ade.rewind.chip"));
+            chip.getStyleClass().add("ade-rewound-chip");
+            card.getChildren().add(0, chip);
+            card.setAccessibleHelp(tr("ade.rewind.chip"));
         }
     }
 

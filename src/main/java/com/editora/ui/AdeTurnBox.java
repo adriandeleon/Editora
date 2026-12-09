@@ -61,8 +61,21 @@ final class AdeTurnBox extends VBox {
         DONE
     }
 
-    /** One recap button: its label and what it does. */
-    record Action(String label, Runnable run) {}
+    /**
+     * One recap button: its label and what it does. A null {@code run} is shown as text, not as a button: what the
+     * agent offered that Editora will not run ({@link AdeRecapAsker}). {@code help} is its accessible help, or null.
+     */
+    record Action(
+            String label, @Nullable Runnable run, @Nullable String help) {
+        Action(String label, Runnable run) {
+            this(label, run, null);
+        }
+
+        /** Shown as text, never run, with {@code help} saying why. */
+        static Action text(String label, String help) {
+            return new Action(label, null, help);
+        }
+    }
 
     /** What the recap asks and offers: at most one question, at most two buttons, the first the main one. */
     record Ask(@Nullable String question, List<Action> actions) {
@@ -349,6 +362,11 @@ final class AdeTurnBox extends VBox {
      */
     void setBusy(boolean on) {
         busy = on;
+        if (on) {
+            // A new turn's recap is asked for afresh at its end, even when its counts equal the last one's: the
+            // agent's offer is in its reply, which the recap does not hold.
+            askedFor = null;
+        }
         if (!on && !endSeen && waiting == null && turnSeen && !failed) {
             endSeen = true;
             PlanHost h = host.get();
@@ -774,6 +792,17 @@ final class AdeTurnBox extends VBox {
         }
         boolean first = true;
         for (Action a : ask.actions()) {
+            Runnable run = a.run();
+            if (run == null) { // offered, not run: its label as text, with why
+                Label text = new Label(a.label());
+                text.getStyleClass().add("ade-box-offered");
+                if (a.help() != null) {
+                    text.setAccessibleHelp(a.help());
+                    text.setTooltip(new javafx.scene.control.Tooltip(a.help()));
+                }
+                nodes.add(text);
+                continue;
+            }
             Button b = new Button(a.label());
             b.getStyleClass().add("small");
             if (first) {
@@ -781,7 +810,10 @@ final class AdeTurnBox extends VBox {
                 first = false;
             }
             b.setMinWidth(Region.USE_PREF_SIZE);
-            b.setOnAction(e -> a.run().run());
+            if (a.help() != null) {
+                b.setAccessibleHelp(a.help());
+            }
+            b.setOnAction(e -> run.run());
             nodes.add(b);
         }
         askButtons.getChildren().setAll(nodes);
@@ -823,6 +855,17 @@ final class AdeTurnBox extends VBox {
         for (Node n : askButtons.getChildren()) {
             if (n instanceof Button b) {
                 out.add(b);
+            }
+        }
+        return out;
+    }
+
+    /** The recap items shown as text, not as buttons: offered, not run (tests). */
+    List<String> askOffered() {
+        List<String> out = new ArrayList<>();
+        for (Node n : askButtons.getChildren()) {
+            if (n instanceof Label l && n != question) {
+                out.add(l.getText());
             }
         }
         return out;

@@ -53,7 +53,7 @@ class TranscriptModelTest {
         model.attach(late);
         assertEquals(
                 List.of(
-                        new TranscriptEvent.UserPrompt("Why?", null, false),
+                        new TranscriptEvent.UserPrompt("Why?", null, false, 1), // numbered: turn 1
                         new TranscriptEvent.AgentText("Because of this."),
                         new TranscriptEvent.ModelLabel("deepseek-reasoner"),
                         new TranscriptEvent.Busy(true)),
@@ -203,5 +203,46 @@ class TranscriptModelTest {
         long id = model.turnSummary(2, new TranscriptEvent.TurnActions(none, none, none, none));
         model.turnFiles(id, List.of());
         assertEquals(2, model.entries().size());
+    }
+
+    @Test
+    void eachPromptIsNumberedByTheTurnItStartsAcrossAClear() {
+        TranscriptModel model = new TranscriptModel();
+        Recorder view = new Recorder();
+        model.attach(view);
+        model.add(new TranscriptEvent.UserPrompt("one", null, false));
+        model.add(new TranscriptEvent.UserPrompt("two", null, false));
+        model.clear();
+        model.add(new TranscriptEvent.UserPrompt("three", null, false));
+        List<Integer> turns = view.seen.stream()
+                .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                .map(e -> ((TranscriptEvent.UserPrompt) e).turn())
+                .toList();
+        assertEquals(List.of(1, 2, 3), turns, "a clear does not restart the count: Rewind names prompts by it");
+        assertEquals(3, ((TranscriptEvent.UserPrompt) model.entries().get(0)).turn(), "kept numbered for a replay");
+    }
+
+    @Test
+    void lastReplyIsTheNewestTurnsLastReplyOnly() {
+        TranscriptModel model = new TranscriptModel();
+        assertNull(model.lastReply());
+        model.add(new TranscriptEvent.UserPrompt("one", null, false));
+        model.add(new TranscriptEvent.AgentText("first "));
+        model.add(new TranscriptEvent.AgentText("answer"));
+        assertEquals("first answer", model.lastReply(), "joined chunks, read while still joining");
+        model.add(new TranscriptEvent.Line("a note"));
+        assertEquals("first answer", model.lastReply());
+        model.add(new TranscriptEvent.UserPrompt("two", null, false));
+        assertNull(model.lastReply(), "the newest turn has no reply yet: none from the turn before");
+    }
+
+    @Test
+    void aRewindIsAnEntryEveryViewGetsAndAReplayKeeps() {
+        TranscriptModel model = new TranscriptModel();
+        model.add(new TranscriptEvent.UserPrompt("one", null, false));
+        model.add(new TranscriptEvent.Rewound(1, 1, "Rewound turn 1"));
+        Recorder late = new Recorder();
+        model.attach(late);
+        assertTrue(late.seen.contains(new TranscriptEvent.Rewound(1, 1, "Rewound turn 1")));
     }
 }

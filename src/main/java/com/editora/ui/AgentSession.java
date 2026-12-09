@@ -312,11 +312,22 @@ final class AgentSession implements AcpClient.Host {
         return changes;
     }
 
-    /** A turn begins (a prompt is about to be sent): the agent's writes from now on are this turn's. FX thread. */
+    /** Which change-set turn each prompt started, for Rewind to here (docs/ade-transcript.md). */
+    private final AgentRewindBook rewinds = new AgentRewindBook(System::currentTimeMillis);
+
+    /** Which change-set turn each of this chat's prompts started, and what it left (Rewind to here). */
+    AgentRewindBook rewinds() {
+        return rewinds;
+    }
+
+    /**
+     * A turn begins (a prompt is about to be sent, and is already in the transcript): the agent's writes from now on
+     * are this turn's. FX thread.
+     */
     void beginTurn() {
         AgentChangeSets c = changes;
         if (c != null) {
-            c.beginTurn(agent().displayName());
+            rewinds.begin(transcript.turn(), c.beginTurn(agent().displayName()));
         }
     }
 
@@ -330,8 +341,9 @@ final class AgentSession implements AcpClient.Host {
             return null;
         }
         AgentChangeSets.Turn changed = c.endTurn();
+        AgentRewindBook.Mark mark = rewinds.end(changed == null ? Map.of() : changed.before());
         if (changed != null) {
-            showTurnSummary(c, changed);
+            showTurnSummary(c, changed, mark);
         }
         return changed;
     }
@@ -340,7 +352,8 @@ final class AgentSession implements AcpClient.Host {
      * Ends the turn with its summary bar: Review and Undo at once, each file's line counts once worked out. An open
      * file is counted as its buffer is now (unsaved edits included); a closed one as it is on disk.
      */
-    private void showTurnSummary(AgentChangeSets changes, AgentChangeSets.Turn turn) {
+    private void showTurnSummary(
+            AgentChangeSets changes, AgentChangeSets.Turn turn, AgentRewindBook.@Nullable Mark mark) {
         Runnable gone = () -> host.setStatus(tr("status.agent.turnGone"));
         long summary = transcript.turnSummary(
                 turn.fileCount(),
@@ -356,16 +369,53 @@ final class AgentSession implements AcpClient.Host {
                 open.put(file, b.getContent());
             }
         }
-        OffFx.then(AgentCoordinator.SUMMARY_SITE, () -> AgentCoordinator.fileChanges(turn.before(), open), answer -> {
-            List<AgentTurnSummary.FileChange> files = answer.value();
-            if (files != null) {
-                transcript.turnFiles(
-                        summary,
-                        files.stream()
-                                .map(f -> new TranscriptEvent.FileChange(f.file(), f.created(), f.added(), f.removed()))
-                                .toList());
+        OffFx.then(
+                AgentCoordinator.SUMMARY_SITE,
+                () -> {
+                    // One read of each file as the agent left it: the summary's line counts, and Rewind to here's
+                    // hashes (a file whose hash differs later was edited since).
+                    Map<Path, String> left = textsLeft(turn.before().keySet(), open);
+                    if (mark != null) {
+                        Map<Path, Long> hashes = new java.util.HashMap<>();
+                        left.forEach((file, text) -> hashes.put(file, AgentRewindBook.hash(text)));
+                        mark.after.complete(hashes);
+                    }
+                    return AgentCoordinator.fileChanges(turn.before(), left);
+                },
+                answer -> {
+                    if (mark != null) {
+                        mark.after.complete(Map.of()); // unread: a rewind takes each file as unknown, not as edited
+                    }
+                    List<AgentTurnSummary.FileChange> files = answer.value();
+                    if (files != null) {
+                        transcript.turnFiles(
+                                summary,
+                                files.stream()
+                                        .map(f -> new TranscriptEvent.FileChange(
+                                                f.file(), f.created(), f.added(), f.removed()))
+                                        .toList());
+                    }
+                });
+    }
+
+    /**
+     * Each of {@code files} as it is now: {@code open}'s text for an open file, else the disk's, decoded as
+     * {@link #textNow} decodes it; "" for a file gone or unreadable. Off the FX thread.
+     */
+    private Map<Path, String> textsLeft(java.util.Set<Path> files, Map<Path, String> open) {
+        Map<Path, String> out = new java.util.LinkedHashMap<>();
+        for (Path file : files) {
+            String text = open.get(file);
+            if (text == null) {
+                try {
+                    text = diskText(file);
+                } catch (IOException | RuntimeException e) {
+                    text = null;
+                }
             }
-        });
+            out.put(file, text == null ? "" : text);
+        }
+        return out;
     }
 
     /**
@@ -967,6 +1017,11 @@ final class AgentSession implements AcpClient.Host {
         if (open != null) {
             return open;
         }
+        return diskText(file);
+    }
+
+    /** {@code file}'s text on disk, decoded the way the editor opens it; null when it does not exist. */
+    private @Nullable String diskText(Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }

@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 
 import javafx.application.Platform;
@@ -77,6 +78,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
     private final VirtualizedScrollPane<VirtualFlow<AdeTranscriptEntry, EntryCell>> scroll;
     private final AdeTurnBox box;
     private AdeTurnBox.PlanHost planHost = AdeTurnBox.PlanHost.NONE;
+    private @Nullable IntConsumer onRewind;
     private final HBox busyRow;
     private final VBox emptyState;
 
@@ -173,6 +175,56 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         this.planHost = host;
     }
 
+    /**
+     * Sets what Rewind to here on a prompt does (docs/ade-transcript.md, "Rewind to here"): it is given the prompt's
+     * turn. Until one is set, the prompts offer no Rewind.
+     */
+    void setOnRewind(@Nullable IntConsumer onRewind) {
+        this.onRewind = onRewind;
+    }
+
+    /** What Rewind to here on a prompt does, or null for none. */
+    @Nullable
+    IntConsumer onRewind() {
+        return onRewind;
+    }
+
+    /** Marks the prompts of turns {@code from} to {@code to} rewound, newest first, in place. */
+    private void markRewound(int from, int to) {
+        List<AdeTranscriptEntry> shown = replaying ? replay : entries;
+        for (int i = shown.size() - 1; i >= 0; i--) {
+            if (shown.get(i) instanceof AdeTranscriptEntry.Prompt p) {
+                if (p.turn < from) {
+                    return;
+                }
+                if (p.turn <= to) {
+                    p.markRewound();
+                }
+            }
+        }
+    }
+
+    /** The prompt entries' turns marked rewound (tests). */
+    List<Integer> rewoundTurns() {
+        List<Integer> out = new ArrayList<>();
+        for (AdeTranscriptEntry e : entries) {
+            if (e instanceof AdeTranscriptEntry.Prompt p && p.rewound) {
+                out.add(p.turn);
+            }
+        }
+        return out;
+    }
+
+    /** The context menu of prompt turn {@code turn}'s card, or null when none is shown (tests). */
+    javafx.scene.control.@Nullable ContextMenu promptMenu(int turn) {
+        for (AdeTranscriptEntry e : entries) {
+            if (e instanceof AdeTranscriptEntry.Prompt p && p.turn == turn) {
+                return p.menu(this);
+            }
+        }
+        return null;
+    }
+
     /** Sets what a link in a reply does when clicked. */
     public void setOnOpenLink(Consumer<String> onOpenLink) {
         this.onOpenLink = onOpenLink;
@@ -210,7 +262,7 @@ public final class AdeTranscript extends VBox implements TranscriptView {
         switch (event) {
             case TranscriptEvent.UserPrompt p -> {
                 closeOpen();
-                add(new AdeTranscriptEntry.Prompt(p.text(), p.context()));
+                add(new AdeTranscriptEntry.Prompt(p.text(), p.context(), p.turn()));
                 box.turnStarted(); // a plan, and a recap, are their turn's
                 following = true;
                 scrollToEnd();
@@ -268,6 +320,11 @@ public final class AdeTranscript extends VBox implements TranscriptView {
                     entry.files(f.files());
                 }
                 box.files(f.summaryId(), f.files());
+            }
+            case TranscriptEvent.Rewound r -> {
+                closeOpen();
+                markRewound(r.fromTurn(), r.toTurn());
+                add(new AdeTranscriptEntry.Line(r.note(), false));
             }
             case TranscriptEvent.Cleared _ -> {
                 clear();

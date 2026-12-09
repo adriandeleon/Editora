@@ -1,0 +1,209 @@
+package com.editora.ui;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+
+import javafx.scene.control.ContextMenu;
+
+import com.editora.ade.AdeController;
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.FakeAcpAgent;
+import com.editora.session.SessionCatalog;
+import com.editora.session.SessionRecord;
+import com.editora.session.TranscriptEvent;
+import com.editora.session.TranscriptModel;
+import com.editora.testkit.Await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Rewind to here in the ADE window (docs/ade-transcript.md): an ADE chat's two turns that wrote files, rewound from
+ * the first prompt's context menu after the question; the files back, the prompts marked, the composer refilled, and
+ * the agent's next prompt carrying what was put back. The book is filled by the real {@link AgentSession}.
+ */
+@Tag("fx")
+class AdeRewindSessionsFxTest {
+
+    @TempDir
+    Path dir;
+
+    private FxWindowFixture fx;
+    private Path project;
+
+    @BeforeAll
+    static void boot() throws Exception {
+        FxTestSupport.bootToolkit();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        Confirm.answerWith(null);
+        if (fx != null) {
+            FxTestSupport.runOnFx(() -> {
+                AdeController ade = fx.windowManager.ade();
+                if (ade != null) {
+                    ade.saveForQuit();
+                    ade.stage().close();
+                }
+            });
+            fx.dispose();
+        }
+    }
+
+    private AdeSessions openAde() throws Exception {
+        project = Files.createDirectories(dir.resolve("project"));
+        fx = FxWindowFixture.create(dir.resolve("config"), shared -> {
+            var s = shared.getSettings();
+            s.setKeymap("cua");
+            s.setAiEnabled(true);
+            s.setAgentSupport(true);
+            s.setAgentCommand(FakeAcpAgent.commandLine("ok"));
+            shared.getTrustStore().trust(project);
+        });
+        FxTestSupport.runOnFx(() -> fx.windowManager.openAde(project));
+        Await.until(
+                () -> onFx(() -> fx.windowManager.ade() != null
+                        && fx.windowManager.ade().isBuilt()
+                        && fx.windowManager.ade().content() instanceof AdeSessions s
+                        && s.catalog() != null),
+                "the ADE window built");
+        return FxTestSupport.callOnFx(() -> (AdeSessions) fx.windowManager.ade().content());
+    }
+
+    private static boolean onFx(Callable<Boolean> check) {
+        try {
+            return FxTestSupport.callOnFx(check);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean holds(Path file, String text) {
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8).equals(text);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void awaitDone(AdeSessions sessions, String id, int turns) throws InterruptedException {
+        Await.until(
+                () -> onFx(() -> {
+                    SessionCatalog catalog = sessions.catalog();
+                    AdeSessions.Chat chat = sessions.chat(id);
+                    return catalog != null
+                            && chat != null
+                            && catalog.find(id).orElseThrow().status() == SessionRecord.Status.DONE
+                            && chat.transcript().turn() == turns
+                            && !chat.transcript().busy();
+                }),
+                "turn " + turns + " done");
+    }
+
+    @Test
+    void twoTurnsAreRewoundFromTheFirstPromptsMenuAndTheAgentIsToldWithTheNextPrompt() throws Exception {
+        AdeSessions sessions = openAde();
+        Path a = project.resolve("a.txt");
+        Path b = project.resolve("b.txt");
+        Files.writeString(a, "a before\n", StandardCharsets.UTF_8);
+        Files.writeString(b, "b before\n", StandardCharsets.UTF_8);
+        String first = "#write " + a;
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders ->
+                    Optional.of(new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, first));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> holds(a, "written by the agent\n"), "turn 1 wrote a");
+        awaitDone(sessions, id, 1);
+        FxTestSupport.runOnFx(() -> sessions.send("#write " + b));
+        Await.until(() -> holds(b, "written by the agent\n"), "turn 2 wrote b");
+        awaitDone(sessions, id, 2);
+
+        List<Confirm.Question> asked = new ArrayList<>();
+        List<String> whenAsked = new ArrayList<>();
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            whenAsked.add(holds(a, "written by the agent\n") && holds(b, "written by the agent\n") ? "unchanged" : "");
+            return true;
+        });
+        FxTestSupport.runOnFx(() -> {
+            ContextMenu menu = sessions.view().promptMenu(1);
+            assertNotNull(menu);
+            assertEquals(tr("ade.rewind.menu"), menu.getItems().get(0).getText());
+            assertFalse(menu.getItems().get(0).isDisable());
+            menu.getItems().get(0).fire();
+        });
+        Await.until(() -> holds(a, "a before\n") && holds(b, "b before\n"), "both files put back");
+        Await.until(() -> onFx(() -> sessions.view().rewoundTurns().equals(List.of(1, 2))), "both prompts marked");
+
+        assertEquals(1, asked.size());
+        assertEquals(List.of("unchanged"), whenAsked, "nothing changed before the answer");
+        assertEquals(tr("ade.rewind.header.many", 1, 2), asked.get(0).header());
+        assertTrue(asked.get(0).message().contains(a.toString())
+                && asked.get(0).message().contains(b.toString()));
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(first, sessions.composer().text(), "the first prompt is back to edit and resend");
+            assertTrue(sessions.view().promptMenu(1).getItems().get(0).isDisable(), "rewound: not offered again");
+        });
+
+        // The agent's context is not rewound: the next prompt tells it what was put back.
+        FxTestSupport.runOnFx(() -> sessions.send("again #echo"));
+        awaitDone(sessions, id, 3);
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel model = sessions.chat(id).transcript();
+            TranscriptEvent.UserPrompt third = model.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt p && p.turn() == 3)
+                    .map(e -> (TranscriptEvent.UserPrompt) e)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals("again #echo", third.text());
+            assertNotNull(third.context());
+            assertTrue(third.context().contains(a.toString()), "shown under the prompt: " + third.context());
+            assertTrue(model.lastReply().contains("Note from Editora"), "and sent: " + model.lastReply());
+            assertTrue(sessions.chat(id).rewindNote == null, "said once");
+
+            // The command offers what is left to rewind: the third prompt only.
+            List<List<Integer>> offered = new ArrayList<>();
+            sessions.chooseRewind = turns -> {
+                offered.add(turns);
+                return null;
+            };
+            fx.windowManager.ade().registry().run(AdeSessions.REWIND);
+            assertEquals(List.of(List.of(3)), offered);
+        });
+    }
+
+    @Test
+    void aWorkingChatRefusesToRewind() throws Exception {
+        AdeSessions sessions = openAde();
+        FxTestSupport.runOnFx(() -> {
+            sessions.askNewSession = folders -> Optional.of(
+                    new AdeNewSessionDialog.Request(project, AcpAgentRegistry.AgentDef.CLAUDE, "wait #hang"));
+            fx.windowManager.ade().registry().run(AdeSessions.NEW_SESSION);
+        });
+        String id = FxTestSupport.callOnFx(sessions::shownId);
+        Await.until(() -> onFx(() -> sessions.chat(id).transcript().busy()), "the turn runs");
+        List<Confirm.Question> asked = new ArrayList<>();
+        Confirm.answerWith(q -> asked.add(q));
+        FxTestSupport.runOnFx(() -> {
+            sessions.rewind(sessions.chat(id), 1);
+            assertEquals(tr("ade.rewind.busy"), fx.windowManager.ade().echoText());
+        });
+        assertTrue(asked.isEmpty(), "refused before asking");
+    }
+}

@@ -6274,6 +6274,10 @@
     -fx-padding: 8 12 8 12;
     -fx-translate-y: 4;
 }
+/* A prompt that Rewind to here took back: muted, with its chip ("↶ Rewound") saying so in words as well. */
+.ade-transcript .ade-prompt.ade-rewound { -fx-border-style: segments(4, 3); -fx-opacity: 0.75; }
+.ade-transcript .ade-prompt.ade-rewound .agent-user-text { -fx-text-fill: -color-fg-muted; }
+.ade-transcript .ade-rewound-chip { -fx-text-fill: -color-fg-muted; -fx-font-size: 0.9em; }
 .ade-transcript .ade-reply .markdown-preview-wrap { -fx-padding: 4 2 4 2; -fx-background-color: transparent; }
 .ade-transcript .ade-reply .markdown-preview { -fx-padding: 0; -fx-spacing: 10; -fx-background-color: transparent; }
 .ade-transcript .ade-reply-plain { -fx-text-fill: -color-fg-default; -fx-padding: 4 2 4 2; }
@@ -6312,6 +6316,8 @@
 .ade-transcript .ade-box-files { -fx-padding: 0 0 0 20; }
 .ade-transcript .ade-box-actions { -fx-padding: 2 0 0 20; }
 .ade-transcript .ade-box-why { -fx-text-fill: -color-fg-muted; }
+/* A recap button the agent offered that Editora will not run: shown as text, never as a button. */
+.ade-transcript .ade-box-offered { -fx-text-fill: -color-fg-muted; -fx-padding: 0 4 0 4; }
 .ade-transcript .ade-plan-progress { -fx-pref-height: 6; }
 .ade-transcript .ade-plan-progress > .bar { -fx-background-color: -state-accent; -fx-background-insets: 0; -fx-padding: 2; }
 /* While a turn works: the accent spinner and "Working…" under the last entry. */
