@@ -28,7 +28,7 @@ import java.util.logging.Logger;
  *       workspace-wide request makes it parse every file, and it keeps that memory (1.5 GB on Django, 3.9 GB on Home
  *       Assistant, measured 2026-12-09). It takes a slot but never an index permit: its first diagnostics come in 2–3 s
  *       even five at once. tsserver is heavy once its heap is raised above Node's default
- *       ({@link #heavyWhenRaised}): it then takes as many slots as its heap fills of the live budget
+ *       ({@link #heavyWhenRaised}) on a project of {@link #LARGE_TYPESCRIPT_FILES} files or more: it then takes as many slots as its heap fills of the live budget
  *       ({@link #weightOf}), since VS Code's repository holds 7.7 GB of an 8 GB heap. Everything else (lemminx, a
  *       tsserver on Node's default heap, …) is outside the cap and never waits here.
  *   <li><b>Live cap</b>: the most heavy servers, at most 6, whose worst case fits in a quarter of RAM: the cold-index
@@ -87,6 +87,14 @@ final class LspSlots {
      * on Django (2,900 files) and 3.9 GB on Home Assistant (21,000); with only a file open it stays near 0.5 GB.
      */
     static final int LARGE_PYTHON_FILES = 2_000;
+
+    /**
+     * How many TypeScript / JavaScript files make a tsserver with a raised heap count as heavy
+     * ({@link TypeScriptProjectSize}). At about 0.56 MB a file over a 0.35 GB base (Playwright's 1,422 files held 1.15
+     * GB, VS Code's 12,622 held 7.5 GB) the program fills one slot's worth near this size; a smaller project never
+     * fills the heap it was given.
+     */
+    static final int LARGE_TYPESCRIPT_FILES = 2_000;
 
     /** Why a start does not go on now. */
     enum Wait {
