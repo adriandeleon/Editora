@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.DosFileAttributeView;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import javafx.application.Platform;
-import javafx.scene.control.DialogPane;
+import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -339,6 +340,44 @@ final class FxWindowFixture implements AutoCloseable {
         });
     }
 
+    /** Hides every showing window {@code owner} owns, directly or through another, the deepest first. */
+    static void closeOwnedWindows(Window owner) {
+        List<Window> owned = new ArrayList<>();
+        for (Window w : Window.getWindows()) {
+            if (w != owner && w.isShowing() && depthBelow(w, owner) > 0) {
+                owned.add(w);
+            }
+        }
+        owned.sort(Comparator.comparingInt((Window w) -> depthBelow(w, owner)).reversed());
+        RuntimeException failure = null;
+        for (Window w : owned) {
+            try {
+                w.hide();
+            } catch (RuntimeException e) {
+                failure = combineRuntime(failure, e);
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    /** How many owners up from {@code w} {@code owner} is, or 0 if it is not one of them. */
+    private static int depthBelow(Window w, Window owner) {
+        int depth = 0;
+        for (Window at = ownerOf(w); at != null; at = ownerOf(at)) {
+            depth++;
+            if (at == owner) {
+                return depth;
+            }
+        }
+        return 0;
+    }
+
+    private static @org.jspecify.annotations.Nullable Window ownerOf(Window w) {
+        return w instanceof Stage s ? s.getOwner() : w instanceof PopupWindow p ? p.getOwnerWindow() : null;
+    }
+
     /**
      * Force-dispose the test window without invoking user-facing close prompts, then stop every resource
      * owner created by this fixture before deleting its config directory.
@@ -357,15 +396,17 @@ final class FxWindowFixture implements AutoCloseable {
                     MainController ownedController =
                             (MainController) FxTestSupport.call(holder, "controller", new Class<?>[] {});
                     Stage ownedStage = (Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {});
+                    // Every window this one owns closes first, as a desktop closes them with their owner and
+                    // the headless platform does not, and while this window's services still run: a close
+                    // can do work (Settings commits the field being typed in, which re-applies every window).
                     // A prompt this window raised late (an external-change question after a focus check, say)
-                    // would outlive the test and be the "next dialog" of whichever test runs after it.
-                    for (Window open : List.copyOf(Window.getWindows())) {
-                        if (open instanceof Stage dialog
-                                && dialog.getOwner() == ownedStage
-                                && dialog.getScene() != null
-                                && dialog.getScene().getRoot() instanceof DialogPane) {
-                            dialog.hide();
-                        }
+                    // would otherwise be the "next dialog" of whichever test runs after it, and a Settings
+                    // window left showing was hidden by a later test, its commit then reaching this window's
+                    // shut-down workers (RejectedExecutionException in PerfBudgetFxTest's hideOtherWindows).
+                    try {
+                        closeOwnedWindows(ownedStage);
+                    } catch (RuntimeException e) {
+                        cleanupFailure = combineRuntime(cleanupFailure, e);
                     }
                     try {
                         ownedController.disposePlugins();

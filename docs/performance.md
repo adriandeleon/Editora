@@ -1027,7 +1027,12 @@ runs it after its own classes (`ShardTests.java alone`). What a JVM ran before c
 window copies its pixels each frame through `ByteBuffer.asIntBuffer()`, one view object per pixel, which the JIT
 removes only while `HeapByteBuffer.asIntBuffer`'s byte-order branch has seen one byte order. A test before it that used
 the other one (AWT through a math image, JDI) left 34 MB a frame: 41 MB a keystroke against a 2.7 MB budget, with no
-change to Editora. It asserts **counts**, which hold on any machine, never times. The frame counts are frames
+change to Editora. The same copy costs about 38 MB a frame before the JIT has compiled it at all: on a loaded machine,
+or in a local `./mvnw test` that runs every class in one JVM, C2's queue can be minutes behind. So before measuring,
+the test types warm-up keys until the compile queue is empty with C2 on and either a frame's pixel copy allocates
+almost nothing or the queue has stayed empty for five checks (it has compiled all it will); `typing.jit_first` and `typing.jit` print the JIT state before and after. A JVM that never gets there (C2
+off, a full code cache, a copy deoptimized for good) skips the allocation check only, with that state as the reason;
+the frame and layout budgets still hold. It asserts **counts**, which hold on any machine, never times. The frame counts are frames
 *with a scene change*: pulses whose scene still has dirty nodes or dirty bits after layout. They are not the frames
 JavaFX rendered: on a slow macOS runner JavaFX also re-renders frames with nothing changed, and those made the same
 commit measure 1.05 or 1.24–1.45 rendered frames a key, by runner. Rendered frames are still printed, unbudgeted,
