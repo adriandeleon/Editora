@@ -141,12 +141,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         t.setDaemon(true);
         return t;
     });
-    /** Writes the catalog: one change at a time, in order, never on the FX thread. */
-    private final ExecutorService catalogWrites = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "ade-session-catalog");
-        t.setDaemon(true);
-        return t;
-    });
 
     private @Nullable SessionCatalog catalog;
     private @Nullable Runnable unobserve;
@@ -334,7 +328,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             stop.run();
         }
         lifecycle.shutdown();
-        catalogWrites.shutdown(); // what is queued is still written
     }
 
     // --- the list's actions --------------------------------------------------------------------------------------
@@ -624,7 +617,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (open == null) {
             return;
         }
-        catalogWrites.execute(() -> open.add(record));
+        shared.sessionCatalog(c -> c.add(record));
         records = withRecord(records, record);
         selectWhenListed = record.id();
         Chat chat = chat(record.id(), folder, request.agent());
@@ -771,10 +764,10 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** Changes chat {@code id} in the catalog, off the FX thread; the list hears it back. */
     void update(String id, UnaryOperator<SessionRecord> change) {
         SessionCatalog open = catalog;
-        if (open == null || catalogWrites.isShutdown()) {
+        if (open == null) {
             return;
         }
-        catalogWrites.execute(() -> open.update(id, change));
+        shared.sessionCatalog(c -> c.update(id, change));
     }
 
     private Optional<SessionRecord> record(String id) {
@@ -791,7 +784,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             if (!clean.isEmpty()) {
                 SessionCatalog open = catalog;
                 if (open != null) {
-                    catalogWrites.execute(() -> open.rename(record.id(), clean));
+                    shared.sessionCatalog(c -> c.rename(record.id(), clean));
                 }
             }
         });
@@ -812,12 +805,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                 showEmpty();
             }
         }
-        catalogWrites.execute(() -> open.archive(record.id(), archived));
+        shared.sessionCatalog(c -> c.archive(record.id(), archived));
         if (archived) {
             echo.sayWithAction(
                     tr("ade.session.archived", titleOf(record)),
                     tr("ade.undo"),
-                    () -> catalogWrites.execute(() -> open.archive(record.id(), false)));
+                    () -> shared.sessionCatalog(c -> c.archive(record.id(), false)));
         } else {
             echo.say(tr("ade.session.unarchived", titleOf(record)));
         }
@@ -843,7 +836,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         if (record.id().equals(shownId)) {
             showEmpty();
         }
-        catalogWrites.execute(() -> open.delete(record.id()));
+        shared.sessionCatalog(c -> c.delete(record.id()));
     }
 
     // --- AdeChatPlace.Owner --------------------------------------------------------------------------------------
@@ -1039,6 +1032,6 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     /** Runs {@code then} after every catalog change queued so far is written. */
     void afterWrites(Runnable then) {
-        catalogWrites.execute(then);
+        shared.sessionCatalog(c -> then.run());
     }
 }

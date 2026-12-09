@@ -429,33 +429,23 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     /**
      * Records an IDE chat in the session catalog too (docs/ade-sessions.md), so the ADE's sidebar lists it and can
-     * show it live: its record is found by its agent session id and touched, or added. Off the FX thread; the catalog
-     * opens on the first chat remembered, never at startup.
+     * show it live: its record is found by its agent session id and touched, or added. One task on the catalog's
+     * ordered chain, so a second remember of the same chat (a resume, then its first prompt) finds the first one's
+     * record. Off the FX thread; the catalog opens on the first chat remembered, never at startup.
      */
     static void rememberInCatalog(
             com.editora.config.SharedConfig shared, String sessionId, String cwd, String label, String agentId) {
         long now = System.currentTimeMillis();
         String folder = AgentCoordinator.isPrivateFolder(Path.of(cwd)) ? "" : cwd;
-        shared.sessionCatalog()
-                .thenAcceptAsync(
-                        catalog -> {
-                            var known = catalog.findByAcpSessionId(sessionId);
-                            if (known.isPresent()) {
-                                catalog.update(known.get().id(), r -> r.withUpdatedAt(now));
-                            } else {
-                                catalog.add(com.editora.session.SessionRecord.create(agentId, folder, label, now)
-                                        .withAcpSessionId(sessionId));
-                            }
-                        },
-                        com.editora.process.BlockingTasks.named("session-catalog-write"))
-                .exceptionally(failure -> {
-                    java.util.logging.Logger.getLogger(AgentOpsHost.class.getName())
-                            .log(
-                                    java.util.logging.Level.WARNING,
-                                    "The session catalog could not record a chat",
-                                    failure);
-                    return null;
-                });
+        shared.sessionCatalog(catalog -> {
+            var known = catalog.findByAcpSessionId(sessionId);
+            if (known.isPresent()) {
+                catalog.update(known.get().id(), r -> r.withUpdatedAt(now));
+            } else {
+                catalog.add(com.editora.session.SessionRecord.create(agentId, folder, label, now)
+                        .withAcpSessionId(sessionId));
+            }
+        });
     }
 
     @Override
