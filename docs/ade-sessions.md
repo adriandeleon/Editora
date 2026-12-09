@@ -316,7 +316,8 @@ commands.
   the region cycle through both sides; the split, its chats, its focus and its divider restored from
   `ade-state.json`; a split whose chats are gone; the one chat shown with the split closed restored (M6 P7); both
   sides fitting their composer at 1280 px with a pane open, the pane narrowed and given back, and hidden, saying so,
-  in a 1000 px window (M6 S2).
+  in a 1000 px window (M6 S2); the "pick a session" hint gone once the side has a chat (M6 W5); the ACC-01 name
+  sweep over the split, its new side empty and with a chat on each side (M6 P3).
 - `AdeIdleReleaseFxTest`, on the test's clock: a hidden idle chat released after the delay, still DONE, its transcript
   kept; no release while busy, waiting on a permission or shown (on either side); the least recently used idle chat
   released over the cap as another starts; a released chat resumed by a prompt, which is then sent, and by Open.

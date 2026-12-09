@@ -345,6 +345,29 @@ class AdeSplitViewFxTest {
         });
     }
 
+    /**
+     * ACC-01 (M6 P3): the window's name sweep, with the split open, once with its new side empty and once with a chat
+     * on each side, so it meets the second side's transcript, cards and composer and both side marks.
+     */
+    @Test
+    void everyControlOfTheSplitViewHasAName() throws Exception {
+        start();
+        AdeSessions sessions = openAde();
+        String first = startChat(sessions, project, "first #echo");
+        startChat(sessions, other, "second #echo");
+        AccessibleNames names = new AccessibleNames();
+        FxTestSupport.runOnFx(() -> {
+            ade().registry().run(AdeSessions.TOGGLE_SPLIT);
+            names.scene(ade().stage().getScene(), "the split view, its new side empty");
+            sessions.list().select(first);
+            names.scene(ade().stage().getScene(), "the split view, a chat on each side");
+            sessions.focusSide(sessions.split().left());
+            names.scene(ade().stage().getScene(), "the split view, the focus on the left");
+        });
+        assertTrue(names.controls > 10, "the walk found the split view's controls: " + names.controls);
+        assertEquals(java.util.Map.of(), names.unnamed(), "every control has an accessible name (ACC-01)");
+    }
+
     @Test
     void movingTheFocusToTheOtherSideTellsTheMenuToReadTheCardCommandsAgain() throws Exception {
         start();
