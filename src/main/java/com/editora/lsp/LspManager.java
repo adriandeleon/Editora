@@ -459,12 +459,27 @@ public final class LspManager {
      */
     private volatile @Nullable Path looseRoot;
 
+    /**
+     * tsserver's heap limit in MiB (Settings; 0 = Node's default), sent as {@code maxTsServerMemory}. Above Node's
+     * default a local TypeScript server counts as heavy, by its heap ({@link LspSlots#heavyWhenRaised}).
+     */
+    private volatile int typeScriptMaxMemory;
+
     /** Sets what the TypeScript server is started with; a change restarts the running ones. */
     public void setTypeScriptStart(boolean typeAcquisition, String nodePath) {
+        setTypeScriptStart(typeAcquisition, nodePath, typeScriptMaxMemory);
+    }
+
+    /** As {@link #setTypeScriptStart(boolean, String)}, with tsserver's heap limit in MiB (0 = Node's default). */
+    public void setTypeScriptStart(boolean typeAcquisition, String nodePath, int maxMemoryMib) {
         String node = nodePath == null ? "" : nodePath.strip();
-        boolean changed = typeAcquisition != typeScriptTypeAcquisition || !node.equals(nodePathSetting);
+        int memory = TypeScriptServer.maxMemory(maxMemoryMib);
+        boolean changed = typeAcquisition != typeScriptTypeAcquisition
+                || !node.equals(nodePathSetting)
+                || memory != typeScriptMaxMemory;
         typeScriptTypeAcquisition = typeAcquisition;
         nodePathSetting = node;
+        typeScriptMaxMemory = memory;
         if (changed) {
             availableCache.clear(); // an npm server's program may be in (or gone with) that Node.js's folder (A203)
             shutdownServer(TypeScriptServer.SERVER_ID);
@@ -3169,7 +3184,7 @@ public final class LspManager {
                     fake.run();
                 }
             };
-            if (admitStart(session, root, resume)) {
+            if (admitStart(session, root, typeScriptMaxMemory, resume)) {
                 fake.run(); // else it is attached once a slot frees, by whatever freed it
             }
             return session;
@@ -3210,6 +3225,7 @@ public final class LspManager {
         // was left out reads the disk, so the start thread adds it below.
         session.setStartTrust(folderTrusted, UntrustedBuilds.importsOff(serverId, folderTrusted), false);
         boolean typeAcquisition = typeScriptTypeAcquisition;
+        int tsMemory = typeScriptMaxMemory;
         String nodeSetting = nodePathSetting;
         boolean loose = root.toAbsolutePath().normalize().equals(looseRoot);
         Runnable[] startTask = new Runnable[1];
@@ -3218,7 +3234,7 @@ public final class LspManager {
             if (probe != null) {
                 probe.run();
             }
-            if (!admitStart(session, root, () -> resubmitStart(session, startTask[0]))) {
+            if (!admitStart(session, root, tsMemory, () -> resubmitStart(session, startTask[0]))) {
                 if (session.ended()) {
                     dropSession(key, session); // disposed while it asked: nothing will start it
                 }
@@ -3331,6 +3347,13 @@ public final class LspManager {
                     // Declared, but no build has downloaded it yet: the window offers to fetch it.
                     Platform.runLater(() -> onLombokMissing.accept(root));
                 }
+                // The JDK's and the libraries' indexes, kept once for every local jdtls instead of in each
+                // worktree's workspace. Never a remote server's: the folder is on this machine.
+                startCommand = JavaServerEnvironment.withSharedIndex(
+                        startCommand,
+                        JdtlsWorkspaces.sharedIndexFolder(workspaceBase),
+                        System.getenv(),
+                        JavaServerEnvironment::isJdtlsLauncher);
             }
             if (pomUntrusted || UntrustedBuilds.withholds(serverId, root, folderTrusted)) {
                 endHere(session); // deliberate: no crash notice, no restart
@@ -3425,6 +3448,7 @@ public final class LspManager {
                         session,
                         tsserverPath,
                         typeAcquisition,
+                        tsMemory,
                         loose,
                         startBundles,
                         astroTsdk,
@@ -3561,17 +3585,23 @@ public final class LspManager {
      * {@link LspSlots#LARGE_PYTHON_FILES} Python files, or a server whose tools run on another machine, always may. A
      * heavy one takes a slot ({@link LspSlots}); when none is free it waits in line, its status bar says so, and
      * {@code resume} runs once it has one (on the thread that freed it). Any thread but the FX thread: a pyright start
-     * counts the project's Python files.
+     * counts the project's Python files. A TypeScript server is heavy only with {@code tsMemory} (its heap limit in MiB,
+     * 0 = Node's default) above Node's default, and then takes as many slots as that heap fills of the budget.
      */
-    private boolean admitStart(LanguageServerSession session, Path root, Runnable resume) {
+    private boolean admitStart(LanguageServerSession session, Path root, int tsMemory, Runnable resume) {
         String serverId = session.serverId();
         if (!LspSlots.mayBeHeavy(serverId) || !shareable(root)) {
             return true;
         }
-        if (!LspSlots.heavy(serverId) && !PythonProjectSize.large(root, largePythonFiles)) {
+        if (LspSlots.heavyWhenRaised(serverId)
+                && TypeScriptServer.heapMib(tsMemory) <= TypeScriptServer.NODE_DEFAULT_HEAP_MIB) {
+            return true; // tsserver on Node's heap: 1.15 GB on a 1,400-file monorepo, and a larger project aborts
+        }
+        if (LspSlots.heavyWhenLarge(serverId) && !PythonProjectSize.large(root, largePythonFiles)) {
             return true; // a pyright on a small project: it stays near half a gigabyte whatever it is asked
         }
         LspSlots s = slots();
+        int weight = LspSlots.heavyWhenRaised(serverId) ? s.weightFor(TypeScriptServer.heapMib(tsMemory)) : 1;
         session.setSlotTap(new LanguageServerSession.SlotTap() {
             @Override
             public void status() {
@@ -3583,7 +3613,7 @@ public final class LspManager {
                 s.released(session);
             }
         });
-        LspSlots.Wait wait = s.admit(session, serverId, coldStart(serverId, root), resume);
+        LspSlots.Wait wait = s.admit(session, serverId, coldStart(serverId, root), weight, resume);
         if (session.ended()) {
             s.released(session); // disposed while it asked: the tap may have spoken before the ticket existed
             return false;
@@ -3626,8 +3656,8 @@ public final class LspManager {
      * workspace-wide parse happens on the first request that needs it. Reads the disk: start thread.
      */
     private boolean coldStart(String serverId, Path root) {
-        if (LspSlots.heavyWhenLarge(serverId)) {
-            return false;
+        if (LspSlots.heavyWhenLarge(serverId) || LspSlots.heavyWhenRaised(serverId)) {
+            return false; // pyright and tsserver: no index another project's waits behind
         }
         Path base = jdtlsWorkspaceBase;
         if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || base == null) {
@@ -3769,6 +3799,19 @@ public final class LspManager {
             Platform.runLater(() -> {
                 if (!closed) {
                     onStartRefused.refused(session.serverId(), session.root(), refusal);
+                }
+            });
+            return;
+        }
+        if (!session.isDisposed() && session.outOfMemory()) {
+            // tsserver filled its heap: a restart would fill it again (three 4.6 GB bursts on VS Code's repository
+            // before the crash-loop cap). Said once, with what would help, and not restarted.
+            session.dispose(); // dropped already: nothing to mark as this window's doing
+            JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
+            List<Path> roots = crashedRoots(session);
+            Platform.runLater(() -> {
+                if (!closed) {
+                    roots.forEach(r -> onOutOfMemory.accept(session.serverId(), r));
                 }
             });
             return;
@@ -5340,6 +5383,22 @@ public final class LspManager {
     }
 
     private volatile StartRefusedListener onStartRefused = (id, root, why) -> {};
+
+    /** Told (FX thread) of a server that ran out of memory: it was ended and is not restarted. */
+    private volatile BiConsumer<String, Path> onOutOfMemory = (id, root) -> {};
+
+    /**
+     * Sets the callback for a server that ran out of memory (tsserver at its heap limit): the session has ended, is not
+     * restarted, and no crash notice follows. Called once per root it served, on the FX thread.
+     */
+    public void setOnOutOfMemory(BiConsumer<String, Path> callback) {
+        this.onOutOfMemory = callback == null ? (id, root) -> {} : callback;
+    }
+
+    /** tsserver's heap limit as set, in MiB (0 = Node's default). */
+    public int typeScriptMaxMemory() {
+        return typeScriptMaxMemory;
+    }
 
     public void setOnStartRefused(StartRefusedListener callback) {
         this.onStartRefused = callback == null ? (id, root, why) -> {} : callback;

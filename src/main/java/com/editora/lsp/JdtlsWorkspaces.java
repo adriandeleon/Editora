@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
@@ -61,6 +62,42 @@ final class JdtlsWorkspaces {
     static final Set<String> claimedJdtlsWorkspaces = ConcurrentHashMap.newKeySet();
 
     /**
+     * The folder every local jdtls keeps its library indexes in ({@code -Djdt.core.sharedIndexLocation}), next to
+     * the workspaces: {@code <config>/jdtls-shared-index}. The JDK's and the Maven and Gradle dependencies' indexes
+     * are 127 of a workspace's 153 MB, the same in every worktree of a project; shared, a worktree's workspace is
+     * 18 MB (docs/ade-lsp-memory-2026-12.md). Pure.
+     */
+    static Path sharedIndexDir(Path workspaceBase) {
+        return workspaceBase.toAbsolutePath().resolveSibling(SHARED_INDEX_DIR_NAME);
+    }
+
+    /**
+     * {@link #sharedIndexDir} made if missing, for a local jdtls's command; null when there is no workspace base (no
+     * config folder) or the folder cannot be made, and jdtls keeps its library indexes in each workspace as before.
+     */
+    static @Nullable Path sharedIndexFolder(@Nullable Path workspaceBase) {
+        if (workspaceBase == null) {
+            return null;
+        }
+        Path dir = sharedIndexDir(workspaceBase);
+        try {
+            return Files.createDirectories(dir);
+        } catch (IOException | RuntimeException e) {
+            LOG.log(Level.FINE, "Could not make " + dir, e);
+            return null;
+        }
+    }
+
+    /** The name of {@link #sharedIndexDir}. */
+    static final String SHARED_INDEX_DIR_NAME = "jdtls-shared-index";
+
+    /**
+     * Held while a server start claims a workspace, and while {@link #clearJdtlsWorkspaces} decides to delete the
+     * shared index and deletes it: no jdtls may start filling the folder while it goes.
+     */
+    private static final Object SHARED_INDEX_LOCK = new Object();
+
+    /**
      * Session → the jdtls workspace dir name claimed for it, released when it is dropped or shut down. Kept per
      * process, not per window: a server two windows share (C12) holds its claim until the window that stops it
      * releases it, whichever window started it.
@@ -92,6 +129,12 @@ final class JdtlsWorkspaces {
      * handshake orphaned the canonical index for good and every later start burned another suffix.
      */
     static String claimUsableJdtlsWorkspaceName(Path base, String baseName) {
+        synchronized (SHARED_INDEX_LOCK) {
+            return claimUsable(base, baseName);
+        }
+    }
+
+    private static String claimUsable(Path base, String baseName) {
         for (int i = 1; i <= 20; i++) {
             String candidate = workspaceCandidate(baseName, i);
             if (!claimedJdtlsWorkspaces.add(candidate)) {
@@ -212,18 +255,70 @@ final class JdtlsWorkspaces {
     }
 
     /**
-     * Deletes every jdtls workspace under {@code base} that no server is using ({@code lsp.clearJavaIndexCaches}).
-     * Nothing else ever removes one: there is a workspace per Java folder ever opened, each ~40 MB before the
-     * project's own classes (jdtls indexes the JDK into every one), so the folder only grows. jdtls rebuilds a
-     * deleted one on its next start for that project.
+     * Deletes every jdtls workspace under {@code base} that no server is using ({@code lsp.clearJavaIndexCaches}),
+     * and then the shared library index beside it ({@link #sharedIndexDir}) when no server uses that either.
+     * Nothing else ever removes one: there is a workspace per Java folder ever opened, so the folder only grows.
+     * jdtls rebuilds a deleted one on its next start for that project.
      *
      * <p>A workspace is kept when a session in this process has claimed it, or another process (a second
      * Editora) holds its Eclipse lock. The claim is taken here for the duration of the delete, so no session can
      * start on a half-deleted cache. Failure markers go with their workspace. Blocking I/O: call it off the FX
      * thread.
+     *
+     * <p>The shared index is every local jdtls's, so it goes only when the sweep kept no workspace and no session
+     * of this process holds a claim; it counts as one more cache, deleted or kept. Its saved indexes are named in
+     * the workspaces' own lists, so it never goes while a workspace that lists them stays.
      */
     public static LspManager.JdtlsCacheClearResult clearJdtlsWorkspaces(Path base) {
-        if (base == null || !Files.isDirectory(base)) {
+        if (base == null) {
+            return new LspManager.JdtlsCacheClearResult(0, 0, 0);
+        }
+        LspManager.JdtlsCacheClearResult swept = sweepWorkspaces(base);
+        Path shared = sharedIndexDir(base);
+        if (!Files.isDirectory(shared, LinkOption.NOFOLLOW_LINKS)) {
+            return swept;
+        }
+        synchronized (SHARED_INDEX_LOCK) {
+            if (swept.kept() > 0 || !claimedJdtlsWorkspaces.isEmpty() || anyWorkspaceLeft(base)) {
+                return new LspManager.JdtlsCacheClearResult(swept.deleted(), swept.bytesFreed(), swept.kept() + 1);
+            }
+            long size = treeSize(shared);
+            if (deleteTree(shared)) {
+                return new LspManager.JdtlsCacheClearResult(swept.deleted() + 1, swept.bytesFreed() + size, 0);
+            }
+            return new LspManager.JdtlsCacheClearResult(
+                    swept.deleted(), swept.bytesFreed() + (size - treeSize(shared)), 1);
+        }
+    }
+
+    /** Whether a workspace folder is under {@code base}: one made after the sweep looked, by a server starting. */
+    private static boolean anyWorkspaceLeft(Path base) {
+        try (var list = Files.list(base)) {
+            return list.anyMatch(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS));
+        } catch (IOException e) {
+            return !(e instanceof NoSuchFileException);
+        }
+    }
+
+    /** Deletes {@code dir} and everything under it, without following links; whether it is gone. */
+    private static boolean deleteTree(Path dir) {
+        try (var paths = Files.walk(dir)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            return !Files.exists(dir, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException | UncheckedIOException e) {
+            LOG.log(Level.FINE, "Could not delete all of " + dir, e);
+            return false;
+        }
+    }
+
+    private static LspManager.JdtlsCacheClearResult sweepWorkspaces(Path base) {
+        if (!Files.isDirectory(base)) {
             return new LspManager.JdtlsCacheClearResult(0, 0, 0);
         }
         List<Path> entries;

@@ -203,6 +203,7 @@ class ConfigExporterTest {
                 "plugins/dap/java/java-debug.jar",
                 "plugins/typst/typst",
                 "jdtls-workspaces/abc/.metadata/index",
+                "jdtls-shared-index/1234567890.index",
                 // A15: Local History is the user's files, not their configuration.
                 "history/index.json",
                 "history/index.json.corrupt.bak",

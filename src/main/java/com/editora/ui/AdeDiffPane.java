@@ -9,8 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
@@ -33,10 +35,13 @@ import com.editora.ade.AdeController;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
+import com.editora.config.ReviewThread;
 import com.editora.editops.LineEndings;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
+import com.editora.git.GitService;
 import com.editora.perf.OffFx;
+import com.editora.review.ReviewKeys;
 import com.editora.session.SessionRecord;
 import com.editora.session.TranscriptEvent;
 import com.editora.session.TranscriptModel;
@@ -47,17 +52,23 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * The ADE's Diff pane (docs/ade-side-panes.md, "The Diff pane"): what the shown chat changed, file by file and hunk by
- * hunk, with Keep and Undo on each hunk. Its scope box picks what is compared:
+ * hunk, with Keep and Undo on each hunk. Its scope switch is the IDE's review switch ({@link ReviewScopeBar}):
  *
  * <ul>
- *   <li><b>Agent changes</b>: what the chat's agent wrote that you have not kept yet, from the chat's own change sets
- *       ({@link AgentChangeSets#sinceReview}). Keep takes the hunk into what you reviewed; Undo puts the file's lines
- *       back.
- *   <li><b>Turn N</b>: the same, for the files turn N wrote (a turn summary's Review opens it).
+ *   <li><b>Last turn</b>: what the chat's last turn wrote that you have not kept yet (a box beside the switch picks an
+ *       older turn; a turn summary's Review opens its turn).
+ *   <li><b>Since review</b>: the same for every turn, from the chat's own change sets ({@link
+ *       AgentChangeSets#sinceReview}). Keep takes the hunk into what you reviewed; Undo puts the file's lines back.
+ *   <li><b>Uncommitted</b>: the chat's folder against its last commit.
  *   <li><b>Branch</b>: for a chat in a worktree of its own, the worktree against where its branch left its base
- *       ({@code git merge-base}), committed and uncommitted. Keep folds the hunk as kept (for this window); Undo puts
- *       the base's lines back in the worktree's file.
+ *       ({@code git merge-base}), committed and uncommitted. In these two, Keep folds the hunk as kept (for this
+ *       window); Undo puts the old lines back in the file.
  * </ul>
+ *
+ * <p><b>Mark as reviewed</b> (R) marks a file with the fingerprint of its text as shown ({@link AdeReviewed}), kept in
+ * the chat's {@code SessionRecord.reviewedFiles}: its hunks fold away in every scope until its text changes again.
+ * <b>Send comments</b> (S) sends every open review comment on the chat's files to its agent as one prompt, grouped by
+ * file and line ({@link AdeReviewComments}), through the composer's path, and marks them sent.
  *
  * <p>Undo goes through the chat's put-back ({@link AgentSession#putBack}): an open IDE buffer as one undoable edit, a
  * closed file with a Local History copy first, and only while the file is still as shown. It is offered back in the
@@ -78,11 +89,30 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         /** Opens {@code file} in the IDE at {@code line} (1-based). */
         void openInIde(Path file, int line);
 
-        /** The changes of the worktree at {@code folder} since its branch left {@code base}, on the FX thread. */
-        void changes(Path folder, String base, Consumer<GitChanges.Result> done);
+        /** The changes of the working tree at {@code folder} against {@code base}, on the FX thread. */
+        void changes(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> done);
 
         /** The window's echo area. */
         AdeController.Echo echo();
+
+        /** Changes the chat {@code recordId} in the session catalog, in order with the window's other changes. */
+        default void update(String recordId, UnaryOperator<SessionRecord> change) {}
+
+        /**
+         * Hands {@code done}, on the FX thread, the repository that holds {@code folder} and its review threads as the
+         * IDE keeps them; a null root and no threads when the folder is in no repository.
+         */
+        default void reviewThreads(Path folder, BiConsumer<@Nullable Path, List<ReviewThread>> done) {
+            done.accept(null, List.of());
+        }
+
+        /**
+         * Sends {@code prompt} to the chat shown, as the composer's Send does (it shows in the transcript). False when
+         * it was not sent, and the window has said why.
+         */
+        default boolean send(String prompt) {
+            return false;
+        }
     }
 
     /** Command ids of the pane's actions; titles are {@code command.<id>}. Each acts on the pane while it shows. */
@@ -93,6 +123,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String PREVIOUS_HUNK = "ade.diff.previousHunk";
     static final String OPEN_IN_IDE = "ade.diff.openInIde";
     static final String REFRESH = "ade.diff.refresh";
+    static final String MARK_REVIEWED = "ade.diff.markReviewed";
+    static final String SEND_COMMENTS = "ade.diff.sendComments";
 
     /** Where the pane reads files and works out hunks, off the FX thread. */
     static final String READ_SITE = "AdeDiffPane.read";
@@ -106,49 +138,102 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** The most hunks the pane lists; the rest is counted. */
     static final int MAX_HUNKS = 500;
 
-    /** What the scope box offers. */
+    /** The largest file whose text is read for its fingerprint; a larger one is known by its size and time. */
+    static final long MAX_FINGERPRINT_BYTES = 16L * 1024 * 1024;
+
+    /** What the pane compares. */
     enum Kind {
+        /** Every turn's changes not kept yet (Since review). */
         AGENT,
+        /** One turn's (Last turn, or an older one). */
         TURN,
-        BRANCH
+        /** The folder against its last commit. */
+        UNCOMMITTED,
+        /** A worktree against where its branch left its base. */
+        BRANCH;
+
+        /** The segment of the switch that shows it. */
+        ReviewScope segment() {
+            return switch (this) {
+                case AGENT -> ReviewScope.SINCE_REVIEW;
+                case TURN -> ReviewScope.LAST_TURN;
+                case UNCOMMITTED -> ReviewScope.UNCOMMITTED;
+                case BRANCH -> ReviewScope.BRANCH;
+            };
+        }
+
+        /** Whether it compares with Git (Keep folds a hunk) rather than with the agent's change sets. */
+        boolean git() {
+            return this == UNCOMMITTED || this == BRANCH;
+        }
     }
 
-    /** One choice of the scope box: all agent changes, one turn's ({@code turn}), or the branch. */
+    /** One scope: all agent changes, one turn's ({@code turn}), the uncommitted changes or the branch. */
     record Scope(Kind kind, int turn, String label) {}
 
     /** A row of the list. */
     sealed interface Row permits FileRow, HunkRow, NoteRow {}
 
-    /** A file's head: its name, what changed in it, and which turns wrote it (agent changes). */
-    record FileRow(Path file, String name, int added, int removed, String detail) implements Row {}
+    /**
+     * A file's head: its name, what changed in it, and which turns wrote it (agent changes); {@code key} names it in
+     * the reviewed marks, {@code fingerprint} is its text's as listed, {@code reviewed} whether it is marked with it.
+     */
+    record FileRow(
+            Path file,
+            String name,
+            int added,
+            int removed,
+            String detail,
+            String key,
+            String fingerprint,
+            boolean reviewed)
+            implements Row {}
 
-    /** A hunk of {@code file}; {@code branch} for the branch scope; {@code kept}: folded as kept. */
-    record HunkRow(Path file, AdeHunks.Hunk hunk, boolean branch, boolean kept) implements Row {}
+    /** A hunk of {@code file}; {@code git} for the Git scopes; {@code kept}: folded as kept. */
+    record HunkRow(Path file, AdeHunks.Hunk hunk, boolean git, boolean kept) implements Row {}
 
     /** A line of text: why there is nothing, or how much was left out. */
     record NoteRow(String text) implements Row {}
 
     private final Host host;
     private final VBox root;
-    private final ComboBox<Scope> scope = new ComboBox<>();
+    private final ReviewScopeBar bar;
+    /** Which turn the Last turn scope shows; there only when the chat has more than one. */
+    private final ComboBox<Scope> turnBox = new ComboBox<>();
+
+    private final Button send = new Button();
     private final Label summary = new Label();
     private final ListView<Row> list = new ListView<>();
     private final Label placeholder = new Label();
     private final PauseTransition settle = new PauseTransition(SETTLE);
 
     private @Nullable Context chat;
+    private @Nullable Scope current;
+    /** Set while {@link #choose} sets the turn box, whose listener then does nothing. */
+    private boolean choosing;
+
     private @Nullable TranscriptModel model;
     private boolean replaying;
     /** Bumped by every reading and every change of chat: an older reading's answer is dropped (PERF-03). */
     private long generation;
     /** How many readings ran (tests: a hidden pane reads nothing). */
     private int readings;
-    /** Branch hunks you kept, by chat (record id), by {@link #key}. In memory: a fold, not a Git change. */
+    /** Git hunks you kept, by chat (record id), by {@link #key}. In memory: a fold, not a Git change. */
     private final Map<String, Set<String>> keptBranch = new HashMap<>();
+
+    /** The files marked as reviewed, by chat ({@link #chatKey}): seeded from its record, written back through it. */
+    private final Map<String, Map<String, String>> reviewed = new HashMap<>();
+
+    /** The review threads sent to an agent from this window, by id, with the {@code updatedAt} they were sent at. */
+    private final Map<String, Long> sent = new HashMap<>();
+
+    /** How many review comments wait to be sent for the chat shown (the Send button's count). */
+    private int waitingComments;
 
     AdeDiffPane(Host host) {
         this.host = host;
-        scope.setConverter(new StringConverter<>() {
+        bar = new ReviewScopeBar(null, this::pick);
+        turnBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(@Nullable Scope s) {
                 return s == null ? "" : s.label();
@@ -159,22 +244,31 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 return null;
             }
         });
-        scope.setAccessibleText(tr("ade.diff.scope"));
-        scope.setMaxWidth(Double.MAX_VALUE);
-        scope.valueProperty().addListener((o, was, now) -> {
-            if (now != null && !Objects.equals(was, now)) {
-                load();
+        turnBox.setAccessibleText(tr("ade.diff.turnPick"));
+        turnBox.valueProperty().addListener((o, was, now) -> {
+            if (!choosing && now != null && !Objects.equals(was, now)) {
+                choose(now);
             }
         });
+        send.getStyleClass().addAll("flat", "small", "ade-diff-send");
+        send.setFocusTraversable(false); // S in the list does it
+        send.setOnAction(e -> sendComments());
         Button refresh = new Button();
         refresh.setGraphic(Icons.refresh());
         refresh.getStyleClass().addAll("flat", "ade-diff-refresh");
         refresh.setFocusTraversable(false);
         Icons.name(refresh, tr("command." + REFRESH));
         refresh.setOnAction(e -> load());
-        HBox top = UiZoom.spacing(new HBox(scope, refresh), 6);
-        top.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(scope, Priority.ALWAYS);
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox.setHgrow(summary, Priority.ALWAYS);
+        // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
+        HBox tools = UiZoom.spacing(new HBox(turnBox, summary, gap, send, refresh), 6);
+        tools.setAlignment(Pos.CENTER_LEFT);
+        bar.setMinWidth(0);
+        turnBox.setMinWidth(0);
+        summary.setMinWidth(0);
+        summary.setMaxWidth(Double.MAX_VALUE);
         summary.getStyleClass().add("ade-diff-summary");
         summary.setWrapText(true);
         placeholder.getStyleClass().add("ade-placeholder");
@@ -192,12 +286,16 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 () -> selectedHunk() != null,
                 RowMenus.row(KEEP_HUNK, Icons.check(), this::keepSelected),
                 RowMenus.row(UNDO_HUNK, Icons.undo(), this::undoSelected),
+                RowMenus.row(MARK_REVIEWED, Icons.check(), this::toggleReviewed),
+                RowMenus.row(SEND_COMMENTS, null, this::sendComments),
                 RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         VBox.setVgrow(list, Priority.ALWAYS);
-        root = UiZoom.spacing(UiZoom.padding(new VBox(top, summary, list), 0, 12, 12, 12), 8);
+        root = UiZoom.spacing(UiZoom.padding(new VBox(bar, tools, list), 0, 12, 12, 12), 8);
         root.getStyleClass().add("ade-diff-pane");
         settle.setOnFinished(e -> load());
         show(List.of(), tr("ade.diff.noSession"), "");
+        showWaiting(0);
+        offer(List.of());
     }
 
     /** Adds the pane's commands to the window's registry: each acts on {@code shown}, the Diff pane while it shows. */
@@ -208,6 +306,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(PREVIOUS_HUNK, () -> on(shown, p -> p.moveHunk(-1))));
         registry.register(Command.of(OPEN_IN_IDE, () -> on(shown, AdeDiffPane::openSelected)));
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
+        registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
+        registry.register(Command.of(SEND_COMMENTS, () -> on(shown, AdeDiffPane::sendComments)));
     }
 
     private static void on(Supplier<@Nullable AdeDiffPane> shown, Consumer<AdeDiffPane> action) {
@@ -244,6 +344,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         settle.stop();
         generation++; // a reading of the chat left behind is dropped
         chat = next;
+        SessionRecord seeded = next == null ? null : next.record();
+        if (seeded != null) {
+            // The record seeds this window's marks once; after that the marks here are the newer (they are written
+            // through to the record, which reaches a new context only when the chat is shown again).
+            reviewed.computeIfAbsent(seeded.id(), id -> new HashMap<>(seeded.reviewedFiles()));
+        }
         model = next == null ? null : next.transcript();
         TranscriptModel now = model;
         if (now != null) {
@@ -282,22 +388,17 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     // --- scopes and readings --------------------------------------------------------------------------------------
 
-    /** Fills the scope box for the chat, keeping {@code keep} chosen when it is still offered. */
+    /** Picks the chat's scope, keeping {@code keep} when it is still offered; else the first offered. */
     private void scopes(@Nullable Scope keep) {
         List<Scope> offered = offered();
+        offer(offered);
         Scope pick = keep != null && offered.contains(keep) ? keep : offered.isEmpty() ? null : offered.get(0);
-        scope.getItems().setAll(offered);
-        if (pick != null && !Objects.equals(scope.getValue(), pick)) {
-            scope.setValue(pick); // its listener reads it
-        } else {
-            scope.setValue(pick);
-            load(); // the listener does not fire for the same value, nor read for none
-        }
+        choose(pick);
     }
 
     private void scopes(Kind kind, int turn) {
         for (Scope s : offered()) {
-            if (s.kind() == kind && s.turn() == turn) {
+            if (s.kind() == kind && (kind != Kind.TURN || turn == 0 || s.turn() == turn)) {
                 scopes(s);
                 return;
             }
@@ -305,7 +406,60 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         scopes(null);
     }
 
-    /** What the scope box offers for the chat: the branch first when it has a worktree, then agent changes, turns. */
+    /** The switch's segments for {@code offered}: Last turn grayed before a turn, Git scopes only when there is Git. */
+    private void offer(List<Scope> offered) {
+        Set<ReviewScope> shown = java.util.EnumSet.of(ReviewScope.LAST_TURN, ReviewScope.SINCE_REVIEW);
+        Set<ReviewScope> enabled = java.util.EnumSet.noneOf(ReviewScope.class);
+        for (Scope s : offered) {
+            shown.add(s.kind().segment());
+            enabled.add(s.kind().segment());
+        }
+        bar.offer(shown, enabled);
+    }
+
+    /** Shows {@code s}: the switch's segment, the turn box in the Last turn scope, then reads it. */
+    private void choose(@Nullable Scope s) {
+        current = s;
+        bar.select(s == null ? null : s.kind().segment());
+        List<Scope> turns = new ArrayList<>();
+        for (Scope o : s == null ? List.<Scope>of() : offered()) {
+            if (o.kind() == Kind.TURN) {
+                turns.add(o);
+            }
+        }
+        boolean showTurns = s != null && s.kind() == Kind.TURN && turns.size() > 1;
+        choosing = true;
+        try {
+            turnBox.getItems().setAll(turns);
+            turnBox.setValue(s != null && s.kind() == Kind.TURN ? s : null);
+        } finally {
+            choosing = false;
+        }
+        turnBox.setVisible(showTurns);
+        turnBox.setManaged(showTurns);
+        load();
+    }
+
+    /** A click on the switch: Last turn keeps the turn shown (else the newest), the others their one scope. */
+    private void pick(ReviewScope segment) {
+        Scope now = current;
+        if (segment == ReviewScope.LAST_TURN && now != null && now.kind() == Kind.TURN) {
+            choose(now);
+            return;
+        }
+        for (Scope s : offered()) {
+            if (s.kind().segment() == segment) {
+                choose(s);
+                return;
+            }
+        }
+        choose(now); // not offered for this chat: stays as it was
+    }
+
+    /**
+     * What the pane offers for the chat: the branch first when it has a worktree, the uncommitted changes when its
+     * folder is in Git, then all agent changes, then each turn, newest first.
+     */
     private List<Scope> offered() {
         Context c = chat;
         List<Scope> out = new ArrayList<>();
@@ -315,6 +469,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         SessionRecord r = c.record();
         if (r != null && worktree(r) != null) {
             out.add(new Scope(Kind.BRANCH, 0, tr("ade.diff.scope.branch", r.branch(), base(r))));
+        }
+        if (c.folder() != null && AdeWorktrees.inGitRepo(c.folder())) {
+            out.add(new Scope(Kind.UNCOMMITTED, 0, tr("review.scope.uncommitted")));
         }
         out.add(new Scope(Kind.AGENT, 0, tr("ade.diff.scope.agent")));
         AgentSession s = c.session();
@@ -333,9 +490,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         settle.stop();
         long asked = ++generation;
         Context c = chat;
-        Scope s = scope.getValue();
+        Scope s = current;
         if (c == null) {
             show(List.of(), tr("ade.diff.noSession"), "");
+            showWaiting(0);
             return;
         }
         if (s == null) {
@@ -343,13 +501,43 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         readings++;
-        if (s.kind() == Kind.BRANCH) {
-            SessionRecord r = Objects.requireNonNull(c.record());
-            Path folder = Objects.requireNonNull(worktree(r));
-            host.changes(folder, base(r), result -> {
-                if (asked == generation) {
-                    showBranch(folder, r.id(), result);
+        countComments(c);
+        Map<String, String> marks = Map.copyOf(marks(c));
+        if (s.kind().git()) {
+            SessionRecord r = c.record();
+            Path folder = s.kind() == Kind.BRANCH && r != null ? worktree(r) : c.folder();
+            if (folder == null) {
+                show(List.of(), tr("ade.diff.none"), "");
+                return;
+            }
+            GitService.ChangesBase against = s.kind() == Kind.BRANCH && r != null
+                    ? new GitService.ChangesBase(base(r), true, true) // what went back to the base is left out
+                    : GitService.ChangesBase.HEAD;
+            AgentSession reader = c.session();
+            Set<String> kept = Set.copyOf(keptBranch.getOrDefault(chatKey(c), Set.of()));
+            host.changes(folder, against, result -> {
+                if (asked != generation) {
+                    return;
                 }
+                if (!result.ok()) {
+                    show(List.of(), tr("ade.diff.gitFailed", result.error()), "");
+                    return;
+                }
+                OffFx.then(READ_SITE, () -> gitRows(folder, c.folder(), result, kept, marks, reader), answer -> {
+                    if (asked != generation) {
+                        return;
+                    }
+                    List<Row> rows = answer.value();
+                    if (rows == null) {
+                        show(List.of(), tr("ade.diff.readFailed"), "");
+                    } else {
+                        dropStale(c, rows);
+                        show(
+                                rows,
+                                tr(s.kind() == Kind.BRANCH ? "ade.diff.branchClean" : "ade.diff.uncommittedClean"),
+                                summaryOf(rows));
+                    }
+                });
             });
             return;
         }
@@ -374,7 +562,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         Map<Path, String> turnsOf = turnsByFile(changes.turns());
         Map<Path, @Nullable String> compared = since;
-        OffFx.then(READ_SITE, () -> agentRows(session, compared, turnsOf), answer -> {
+        Path folder = c.folder();
+        OffFx.then(READ_SITE, () -> agentRows(session, compared, turnsOf, folder, marks), answer -> {
             if (asked != generation) {
                 return;
             }
@@ -382,13 +571,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (rows == null) {
                 show(List.of(), tr("ade.diff.readFailed"), "");
             } else {
+                dropStale(c, rows);
                 show(rows, tr("ade.diff.allKept"), summaryOf(rows));
             }
         });
     }
 
-    /** The rows of the agent changes {@code since} (file → the text it is compared with). Off the FX thread. */
-    static List<Row> agentRows(AgentSession session, Map<Path, @Nullable String> since, Map<Path, String> turnsOf)
+    /**
+     * The rows of the agent changes {@code since} (file → the text it is compared with): a file marked as reviewed
+     * ({@code marks}, keyed against {@code folder}) with its text as it is now gets its head only. Off the FX thread.
+     */
+    static List<Row> agentRows(
+            AgentSession session,
+            Map<Path, @Nullable String> since,
+            Map<Path, String> turnsOf,
+            @Nullable Path folder,
+            Map<String, String> marks)
             throws Exception {
         List<Row> rows = new ArrayList<>();
         int hunks = 0;
@@ -414,7 +612,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (base == null) {
                 detail = detail.isEmpty() ? tr("agent.diff.new") : tr("agent.diff.new") + " · " + detail;
             }
-            rows.add(new FileRow(e.getKey(), String.valueOf(e.getKey().getFileName()), added, removed, detail));
+            String key = AdeReviewed.key(folder, e.getKey());
+            String fingerprint = AdeReviewed.fingerprint(now);
+            boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
+            rows.add(new FileRow(
+                    e.getKey(),
+                    String.valueOf(e.getKey().getFileName()),
+                    added,
+                    removed,
+                    detail,
+                    key,
+                    fingerprint,
+                    done));
+            if (done) {
+                continue; // reviewed as it is: its hunks fold away
+            }
             for (AdeHunks.Hunk h : found) {
                 if (hunks == MAX_HUNKS) {
                     left++;
@@ -448,23 +660,37 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         return out;
     }
 
-    private void showBranch(Path folder, String recordId, GitChanges.Result result) {
-        if (!result.ok()) {
-            show(List.of(), tr("ade.diff.gitFailed", result.error()), "");
-            return;
-        }
-        Set<String> kept = keptBranch.getOrDefault(recordId, Set.of());
+    /**
+     * The rows of a Git comparison of the working tree at {@code tree}: a file marked as reviewed (keyed against the
+     * chat's {@code folder}) with its text as it is now gets its head only; {@code kept} are the hunks folded as kept.
+     * Each listed file's text is read for its fingerprint. Off the FX thread.
+     */
+    static List<Row> gitRows(
+            Path tree,
+            @Nullable Path folder,
+            GitChanges.Result result,
+            Set<String> kept,
+            Map<String, String> marks,
+            @Nullable AgentSession reader)
+            throws Exception {
         List<Row> rows = new ArrayList<>();
         int hunks = 0;
         int left = 0;
         for (GitChanges.FileDiff f : result.files()) {
-            Path file = folder.resolve(f.path());
-            rows.add(new FileRow(file, f.path(), f.added(), f.removed(), statusWord(f)));
+            Path file = tree.resolve(f.path());
+            String key = AdeReviewed.key(folder, file);
+            String fingerprint = f.status() == 'D' ? AdeReviewed.GONE : fingerprintOf(file, reader);
+            boolean done = AdeReviewed.reviewed(marks, key, fingerprint);
+            rows.add(new FileRow(file, f.path(), f.added(), f.removed(), statusWord(f), key, fingerprint, done));
+            if (done) {
+                continue;
+            }
             if (f.binary() || f.truncated()) {
                 rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong")));
                 continue;
             }
-            for (AdeHunks.Hunk h : AdeHunks.hunks(f)) {
+            List<AdeHunks.Hunk> found = AdeHunks.hunks(f);
+            for (AdeHunks.Hunk h : found) {
                 if (hunks == MAX_HUNKS) {
                     left++;
                     continue;
@@ -472,11 +698,36 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 rows.add(new HunkRow(file, h, true, kept.contains(key(file, h))));
                 hunks++;
             }
+            if (found.size() < f.hunks().size()) {
+                // A hunk at a file end with no line end is left out (which side lacks it is not kept): say so, rather
+                // than a file row whose counts sit over nothing (round-2 review D3).
+                rows.add(new NoteRow(tr("ade.diff.noLineEnd")));
+            }
         }
         if (result.truncated() || left > 0) {
             rows.add(new NoteRow(tr("ade.diff.moreHunks", left)));
         }
-        show(rows, tr("ade.diff.branchClean"), summaryOf(rows));
+        return rows;
+    }
+
+    /**
+     * The fingerprint of {@code file} as it is now: through the chat's {@code reader} (an open buffer, else the
+     * disk), else from the disk; a file over {@link #MAX_FINGERPRINT_BYTES} by its size and time. Off the FX thread.
+     */
+    static String fingerprintOf(Path file, @Nullable AgentSession reader) throws Exception {
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return AdeReviewed.GONE;
+        }
+        long size = java.nio.file.Files.size(file);
+        if (size > MAX_FINGERPRINT_BYTES) {
+            return "size:" + size + ":"
+                    + java.nio.file.Files.getLastModifiedTime(file).toMillis();
+        }
+        if (reader != null) {
+            return AdeReviewed.fingerprint(reader.textNow(file));
+        }
+        return AdeReviewed.fingerprint(
+                new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static String statusWord(GitChanges.FileDiff f) {
@@ -513,18 +764,25 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         int files = 0;
         int hunks = 0;
         int kept = 0;
+        int done = 0;
         for (Row r : rows) {
-            if (r instanceof FileRow) {
+            if (r instanceof FileRow f) {
                 files++;
+                done += f.reviewed() ? 1 : 0;
             } else if (r instanceof HunkRow h) {
                 hunks++;
                 kept += h.kept() ? 1 : 0;
             }
         }
+        if (files > 0 && done == files) {
+            return tr("ade.diff.summaryAllReviewed", files);
+        }
         if (files == 0 || hunks == 0) {
             return ""; // only binary or too-long files: their rows say so, and no count would read right
         }
-        return kept == 0 ? tr("ade.diff.summary", files, hunks) : tr("ade.diff.summaryKept", files, hunks, kept);
+        String counts =
+                kept == 0 ? tr("ade.diff.summary", files, hunks) : tr("ade.diff.summaryKept", files, hunks, kept);
+        return done == 0 ? counts : tr("ade.diff.summaryReviewed", counts, done);
     }
 
     // --- actions ------------------------------------------------------------------------------------------------
@@ -539,6 +797,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             keepSelected();
         } else if (plain && e.getCode() == KeyCode.U) {
             undoSelected();
+        } else if (plain && e.getCode() == KeyCode.R) {
+            toggleReviewed();
+        } else if (plain && e.getCode() == KeyCode.S) {
+            sendComments();
         } else if (e.isAltDown() && e.getCode() == KeyCode.DOWN) {
             moveHunk(1);
         } else if (e.isAltDown() && e.getCode() == KeyCode.UP) {
@@ -577,12 +839,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             host.echo().say(tr("ade.diff.noHunk"));
             return;
         }
-        if (row.branch()) {
-            SessionRecord r = c.record();
-            if (r == null) {
-                return;
-            }
-            Set<String> kept = keptBranch.computeIfAbsent(r.id(), id -> new HashSet<>());
+        if (row.git()) {
+            Set<String> kept = keptBranch.computeIfAbsent(chatKey(c), id -> new HashSet<>());
             String key = key(row.file(), row.hunk());
             if (!kept.remove(key)) {
                 kept.add(key);
@@ -657,6 +915,204 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 load();
             });
         });
+    }
+
+    // --- mark as reviewed ------------------------------------------------------------------------------------------
+
+    /** Which chat the in-memory folds and marks belong to: its record, else its transcript. */
+    private static String chatKey(Context c) {
+        SessionRecord r = c.record();
+        return r != null ? r.id() : "transcript@" + System.identityHashCode(c.transcript());
+    }
+
+    /** The marks of {@code c}, as this window has them. */
+    private Map<String, String> marks(Context c) {
+        return reviewed.computeIfAbsent(chatKey(c), k -> new HashMap<>());
+    }
+
+    /** The file row of the selected row: itself, or the head of the selected hunk's file. */
+    private @Nullable FileRow selectedFile() {
+        Row row = list.getSelectionModel().getSelectedItem();
+        if (row instanceof FileRow f) {
+            return f;
+        }
+        if (row instanceof HunkRow h) {
+            for (Row r : list.getItems()) {
+                if (r instanceof FileRow f && f.file().equals(h.file())) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * R: marks the selected file as reviewed with its text as listed (its hunks fold away), or a reviewed one as not
+     * reviewed. The mark is written to the chat's record, so it is there when the session is opened again.
+     */
+    void toggleReviewed() {
+        FileRow f = selectedFile();
+        Context c = chat;
+        if (f == null || c == null) {
+            host.echo().say(tr("ade.diff.noFile"));
+            return;
+        }
+        Map<String, String> marks = marks(c);
+        boolean mark = !f.reviewed();
+        if (mark) {
+            marks.put(f.key(), f.fingerprint());
+        } else {
+            marks.remove(f.key());
+        }
+        writeMark(c, f.key(), mark ? f.fingerprint() : null);
+        host.echo().say(tr(mark ? "ade.diff.markedReviewed" : "ade.diff.unmarkedReviewed", f.name()));
+        int at = list.getItems().indexOf(f);
+        // Redrawn at once (the same file, its hunks folded or back), then read again.
+        List<Row> rows = new ArrayList<>(list.getItems());
+        if (at >= 0) {
+            FileRow now =
+                    new FileRow(f.file(), f.name(), f.added(), f.removed(), f.detail(), f.key(), f.fingerprint(), mark);
+            rows.set(at, now);
+            if (mark) {
+                rows.removeIf(r -> r instanceof HunkRow h && h.file().equals(f.file()));
+            }
+            list.getItems().setAll(rows);
+            list.getSelectionModel().select(now);
+            summary.setText(summaryOf(rows));
+        }
+        load();
+    }
+
+    /** Writes one mark of {@code c}'s record ({@code fingerprint} null: removes it). */
+    private void writeMark(Context c, String key, @Nullable String fingerprint) {
+        SessionRecord r = c.record();
+        if (r == null) {
+            return; // a chat with no record keeps its marks for this window only
+        }
+        host.update(r.id(), now -> {
+            Map<String, String> next = new HashMap<>(now.reviewedFiles());
+            if (fingerprint == null) {
+                next.remove(key);
+            } else {
+                next.put(key, fingerprint);
+            }
+            return now.withReviewedFiles(next);
+        });
+    }
+
+    /** Drops the marks of the listed files whose text changed since they were marked: they are to review again. */
+    private void dropStale(Context c, List<Row> rows) {
+        Map<String, String> marks = marks(c);
+        for (Row r : rows) {
+            if (r instanceof FileRow f && AdeReviewed.stale(marks, f.key(), f.fingerprint())) {
+                marks.remove(f.key());
+                writeMark(c, f.key(), null);
+            }
+        }
+    }
+
+    // --- send all review comments -------------------------------------------------------------------------------
+
+    /** Counts the review comments waiting to be sent for {@code c} (the Send button), from memory once loaded. */
+    private void countComments(Context c) {
+        Path folder = c.folder();
+        if (folder == null) {
+            showWaiting(0);
+            return;
+        }
+        host.reviewThreads(folder, (root, all) -> {
+            if (chat == c) {
+                showWaiting(
+                        root == null
+                                ? 0
+                                : AdeReviewComments.waitingIn(root, folder, all, sent)
+                                        .size());
+            }
+        });
+    }
+
+    private void showWaiting(int n) {
+        waitingComments = n;
+        send.setText(tr("ade.diff.sendCount", n));
+        send.setDisable(n == 0);
+        send.setAccessibleText(tr("ade.diff.sendSpoken", n));
+    }
+
+    /**
+     * S: sends every open review comment on the chat's files that was not sent as it is to the chat's agent, as one
+     * prompt grouped by file and line, through the composer's path (it shows in the transcript). They are marked sent,
+     * not resolved: a thread changed since (a reply, reopened) is sent again.
+     */
+    void sendComments() {
+        Context c = chat;
+        Path folder = c == null ? null : c.folder();
+        if (c == null || folder == null) {
+            host.echo().say(tr("ade.diff.noComments"));
+            return;
+        }
+        AgentSession reader = c.session();
+        host.reviewThreads(folder, (root, all) -> {
+            if (chat != c) {
+                return;
+            }
+            List<ReviewThread> waiting =
+                    root == null ? List.of() : AdeReviewComments.waitingIn(root, folder, all, sent);
+            if (root == null || waiting.isEmpty()) {
+                host.echo().say(tr("ade.diff.noComments"));
+                showWaiting(0);
+                return;
+            }
+            OffFx.then(READ_SITE, () -> items(root, folder, waiting, reader), answer -> {
+                List<AdeReviewComments.Item> items = answer.value();
+                if (chat != c) {
+                    return;
+                }
+                if (items == null || items.isEmpty()) {
+                    host.echo().say(tr("ade.diff.commentsUnreadable"));
+                    return;
+                }
+                if (!host.send(AdeReviewComments.prompt(items))) {
+                    return; // the window said why; nothing is marked sent
+                }
+                for (AdeReviewComments.Item i : items) {
+                    sent.put(i.thread().id(), i.thread().updatedAt());
+                }
+                host.echo().say(tr("ade.diff.commentsSent", items.size()));
+                countComments(c);
+            });
+        });
+    }
+
+    /** The items of {@code threads}, each against its file's text now. Off the FX thread. */
+    static List<AdeReviewComments.Item> items(
+            Path root, Path folder, List<ReviewThread> threads, @Nullable AgentSession reader) throws Exception {
+        Map<Path, String> texts = new HashMap<>();
+        List<AdeReviewComments.Item> out = new ArrayList<>();
+        for (ReviewThread t : threads) {
+            Path file = ReviewKeys.resolveWithin(root, t.path());
+            if (file == null) {
+                continue;
+            }
+            String text = texts.get(file);
+            if (text == null) {
+                String read = reader != null ? reader.textNow(file) : readText(file);
+                text = read == null ? "" : read;
+                texts.put(file, text);
+            }
+            out.add(AdeReviewComments.item(file, AdeReviewed.key(folder, file), t, text));
+        }
+        return out;
+    }
+
+    private static @Nullable String readText(Path file) {
+        try {
+            return java.nio.file.Files.isRegularFile(file)
+                            && java.nio.file.Files.size(file) <= com.editora.agent.AcpFsGuard.MAX_READ_BYTES
+                    ? java.nio.file.Files.readString(file)
+                    : null;
+        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+            return null;
+        }
     }
 
     /** Enter: opens the selected hunk's first changed line, or the selected file, in the IDE. */
@@ -748,7 +1204,27 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 detail.getStyleClass().add("ade-diff-detail");
                 head.getChildren().add(detail);
             }
+            Region gap = new Region();
+            HBox.setHgrow(gap, Priority.ALWAYS);
+            head.getChildren().add(gap);
+            if (f.reviewed()) {
+                Label done = new Label(tr("ade.diff.reviewed"));
+                done.setGraphic(Icons.check());
+                done.getStyleClass().add("ade-diff-reviewed");
+                head.getChildren().add(done);
+            }
+            Button mark = new Button(tr(f.reviewed() ? "ade.diff.unmarkReviewed" : "ade.diff.markReviewed"));
+            mark.getStyleClass().addAll("flat", "small");
+            mark.setFocusTraversable(false); // R in the list does it
+            mark.setOnAction(e -> {
+                list.getSelectionModel().select(f);
+                toggleReviewed();
+            });
+            head.getChildren().add(mark);
             head.setAlignment(Pos.CENTER_LEFT);
+            if (f.reviewed()) {
+                head.getStyleClass().add("ade-diff-file-reviewed");
+            }
             return head;
         }
 
@@ -832,9 +1308,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
     }
 
-    /** What a screen reader says for a file's head. Pure. */
+    /** What a screen reader says for a file's head: its counts, whether it is reviewed, and the R key. Pure. */
     static String spoken(FileRow f) {
-        return tr("ade.diff.fileSpoken", f.name(), f.added(), f.removed());
+        return tr(
+                f.reviewed() ? "ade.diff.fileSpokenReviewed" : "ade.diff.fileSpoken", f.name(), f.added(), f.removed());
     }
 
     /** What a screen reader says for a hunk: where, how much, whether kept, and the keys. Pure. */
@@ -857,8 +1334,26 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         return list;
     }
 
-    ComboBox<Scope> scopeBox() {
-        return scope;
+    /** The scope shown, or null. */
+    @Nullable
+    Scope scope() {
+        return current;
+    }
+
+    ReviewScopeBar scopeBar() {
+        return bar;
+    }
+
+    ComboBox<Scope> turnBox() {
+        return turnBox;
+    }
+
+    Button sendButton() {
+        return send;
+    }
+
+    int waitingComments() {
+        return waitingComments;
     }
 
     int readings() {
