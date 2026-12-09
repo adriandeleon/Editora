@@ -86,6 +86,9 @@ public class App extends Application {
 
     private @Nullable SharedConfig sharedConfig;
 
+    /** The app's windows, for {@link #stop} to close the folder services no window owns (ADE M2). */
+    private @Nullable WindowManager windowManager;
+
     // Quiet tm4e/Oniguruma grammar-compile WARNINGs ("']' without escape", "No grammar source for
     // scope …") — benign noise from bundled-grammar regex quirks. Held in a static field so the JUL
     // logger isn't garbage-collected (which would silently drop the configured level). SEVERE still
@@ -297,6 +300,7 @@ public class App extends Application {
         // enabled, restores every window that was open at last quit. CLI targets go to the first window.
         // The plugin manifests were read by the prefetch thread; a discover() on FX is skipped.
         WindowManager windows = new WindowManager(shared, keymap, getHostServices(), boot.plugins());
+        windowManager = windows;
         WindowManager.DiffUiRequest diffUi = diffUiArg(rawArgs);
         LaunchWindows open = launchWindows(rawArgs, settings.getStartWith());
         if (diffUi != null) {
@@ -366,6 +370,11 @@ public class App extends Application {
 
     @Override
     public void stop() {
+        WindowManager windows = windowManager;
+        windowManager = null;
+        if (windows != null) {
+            windows.projectServices().closeAll(); // an agent session's language servers stop with the app
+        }
         if (sharedConfig != null) {
             if (!sharedConfig.shutdown()) {
                 LOG.warning("Timed out while making configuration writes durable during shutdown");

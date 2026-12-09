@@ -109,6 +109,7 @@ final class WindowLifecycle {
                 () -> shutdownDebugSessions(), // end the debug sessions and release their connect workers
                 mc.debugCoordinator == null ? null : () -> mc.debugCoordinator.shutdown(), // its before-launch build
                 () -> mc.git.shutdown(),
+                () -> mc.releaseProjectServices(), // after git: the folder's Git service is the set's
                 () -> mc.github.shutdown(), // stop the gh worker thread
                 () -> mc.gitlab.shutdown(), // and the glab one
                 () -> mc.indexCoordinator.dispose(), // stop the symbol-index walker

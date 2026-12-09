@@ -68,6 +68,7 @@ import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.git.GitService;
 import com.editora.i18n.Messages;
 import com.editora.maven.ArchetypeCatalog;
 import com.editora.perf.AfterFirstPaint;
@@ -78,6 +79,8 @@ import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
 import com.editora.plugin.RetiredPlugins;
 import com.editora.process.BlockingTasks;
+import com.editora.project.ProjectServices;
+import com.editora.project.ProjectServicesRegistry;
 import com.editora.recovery.RecoveryService;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
@@ -248,10 +251,25 @@ public class WindowManager {
         shared.searchHistory().getList().addListener((ListChangeListener<String>)
                 c -> scheduleSharedHistoryBroadcast());
         this.settingsSync = new SettingsSync(shared, this);
+        HeadlessLspSetup headlessLsp = new HeadlessLspSetup(shared);
+        this.projectServices = new ProjectServicesRegistry(
+                root -> new ProjectServices(root, GitService::new, headlessLsp),
+                ProjectServicesRegistry.defaultScheduler());
     }
 
     SettingsSync settingsSync() {
         return settingsSync;
+    }
+
+    /**
+     * The services of each project folder, shared by the window on it and the ADE's agent sessions there (ADE
+     * M2). Building it costs nothing: a set is built on the first lease.
+     */
+    private final ProjectServicesRegistry projectServices;
+
+    /** The app's {@link ProjectServicesRegistry}. */
+    public ProjectServicesRegistry projectServices() {
+        return projectServices;
     }
 
     /**
@@ -2254,6 +2272,7 @@ public class WindowManager {
         }
         saveAdeForQuit(); // Platform.exit fires no close request: the ADE window keeps its state here
         pluginManager.closeAll();
+        projectServices.closeAll(); // the folder services agent sessions held: their servers stop with the app
         return true;
     }
 

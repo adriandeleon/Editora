@@ -1,6 +1,7 @@
 # ADE M2: project services per folder (design, 2026-12-08)
 
-Status: design only, no code. Integration branch `feat/ade`; every PR below goes against it. M1 (the session
+Status: being built on `feat/ade` (see [What was built](#what-was-built) at the end). Integration branch `feat/ade`;
+every PR below goes against it. M1 (the session
 service in `com.editora.session`) is built in parallel; this doc names the places where M2 needs something from it
 (§4, §6 step 6) and does not edit `AgentCoordinator`, `AgentPanel` or `com.editora.session` before M1 merges.
 
@@ -400,3 +401,43 @@ adl accepted every recommendation below on 2026-12-08.
    M4.
 7. **Idle close of a set is a constant**, not a setting: 10 minutes after the last lease. Servers still evict on
    their own after 3.
+
+## What was built
+
+### Steps 1–2: folder registry, shared Git, shared language servers
+
+- **`com.editora.project`** (no `ui` imports; `PackageDependencyTest` guards it).
+  - `ProjectServicesRegistry`: `acquire(folder, holder)` returns a `Lease`, `live(folder)` never builds,
+    `liveSets()` lists the held sets for routing. The key is `toRealPath()` (the absolute normalized path when the
+    folder cannot be resolved). The last lease's close schedules `IDLE_CLOSE` (10 minutes) on an injectable
+    `Scheduler`; an `acquire` in the grace period cancels it. `closeAll()` runs at app quit and in `App.stop()`.
+  - `ProjectServices`: `git()`, `lsp()`, `diagnostics()`, each built on first use. `git()` is a `GitService` whose
+    command log is a `CommandLogMulticast`; holders subscribe with `subscribeGitLog` and never call
+    `setCommandLog` or `shutdown` on it.
+  - `ProjectDiagnostics`: the headless manager's latest diagnostics per file, with a version counter for the
+    "wait for diagnostics after an edit" loop.
+  - `HeadlessLsp`: how a set builds and stops its manager. The app's implementation is `ui/HeadlessLspSetup`.
+- **Windows.** `WindowManager` owns the registry. `MainController.setWindowContext` takes a lease for a local
+  project and calls `GitCoordinator.adoptProjectServices`: the window's Git runs through the folder's service, its
+  Output console joins the multicast, and its blame options carry over. The window's own `GitService` stays (Settings
+  probes the git version on it) and is the service of a window with no project or a remote one. Closing the window
+  drops its own refreshes and history read on the shared service and releases the lease.
+- **Git sharing caveat.** `GitService`'s "latest call wins" methods (`refresh`, `refreshDiff`, the log and blame
+  reads, auto-fetch) supersede each other per service. That is fine because `WindowManager` keeps one window per
+  project, and the windowless bridge uses only per-caller calls (`status`, `diff`, …). A second window on the same
+  folder would need per-holder generations first.
+- **Language servers.** `LspManager.shareable(root)` is now `ExecTargets.runsHere(root)` for every server, not only
+  jdtls (decision 1); `hasSession` and `isRunning` see another manager's shared session for any server. A remote,
+  container or WSL root's server stays its window's.
+- **Headless manager.** `HeadlessLspSetup` configures it from what a window's `LspCoordinator` applies: the launch
+  commands (a trusted folder's `.editora/settings.json` overrides laid over them, Editora's own copies filled in),
+  jdtls's workspace base, Lombok, the java-debug bundle (so a window that joins a jdtls the agent started can still
+  debug), the Java, XML, Bash and TypeScript settings, folder trust, and open-documents-only diagnostics. It is built
+  off the FX thread on first `lsp()` and used on the FX thread. It has no `ClientUi`, so a server's question is
+  refused, and `windowFocused` stays false. Settings changed while a set lives reach it when the set is built again.
+- **Tests.** `ProjectServicesRegistryTest` (leases, symlinks, worktree, idle close once, grace cancel, multicast),
+  `ProjectServicesGitFxTest` (a window shares the folder's `GitService`; closing it leaves the service working for an
+  agent's lease; a window opened on a folder a session holds adopts its set), `LspSharedLocalServerFxTest` (gopls
+  between a window's and a headless manager: one process, diagnostics to both, leave, lent + open counts two holders,
+  eviction after the last holder; fails before the `shareable` change), `ProjectServicesLspFxTest`,
+  `HeadlessLspSetupTest`.

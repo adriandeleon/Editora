@@ -120,6 +120,14 @@ class PackageDependencyTest {
     }
 
     @Test
+    void theProjectPackageNeverReferencesUi() throws Exception {
+        assertFalse(
+                referencedPackages("project").contains("ui"),
+                "project (ADE M2 folder services) must not depend on ui — the window side reaches it through the"
+                        + " registry");
+    }
+
+    @Test
     void theEditorPackageGainsNoNewPackageDependency() throws Exception {
         Set<String> extra = unexpected("editor", EDITOR_MAY_REFERENCE);
         assertTrue(

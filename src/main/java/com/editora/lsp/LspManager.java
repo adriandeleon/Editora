@@ -325,12 +325,23 @@ public final class LspManager {
     }
 
     /**
-     * The Java servers of every window in this process, by session key. A second window on a
-     * project joins the server already running for it instead of starting another jdtls on a second workspace,
-     * which cost another 1.5 GB and a cold import. Tests get a registry of their own ({@link
+     * The local servers of every manager in this process, by session key: each window's, and the headless one an ADE
+     * agent session's folder services hold ({@code com.editora.project}). A second manager on a root joins the
+     * server already running for it instead of starting another: for jdtls that saved another 1.5 GB and a cold
+     * import, and since ADE M2 (decision 1, 2026-12-08) every local server is shared the same way, so a window and
+     * an agent session on one folder run one pyright or gopls. Tests get a registry of their own ({@link
      * #setSessionStarterForTest}), so no test joins another's server unless it asks to.
      */
     private static final Map<String, LanguageServerSession> SHARED_SERVERS = new ConcurrentHashMap<>();
+
+    /**
+     * Whether a server started for {@code root} is shared with the other managers on it ({@link #SHARED_SERVERS}):
+     * every server whose tools run on this machine. A remote or container root's server belongs to its window, whose
+     * connection it runs over.
+     */
+    static boolean shareable(Path root) {
+        return ExecTargets.runsHere(root);
+    }
 
     /** Every window's manager, so an install can stop a server in all of them. */
     private static final Set<LspManager> MANAGERS =
@@ -2767,8 +2778,7 @@ public final class LspManager {
      */
     public boolean hasSession(String serverId, Path root) {
         String key = sessionKey(serverId, root);
-        return sessionAt(key) != null
-                || (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && sharedServers.containsKey(key));
+        return sessionAt(key) != null || sharedServers.containsKey(key);
     }
 
     /** Whether this window has a live session of {@code serverId} at {@code root}, started or still starting. */
@@ -2784,8 +2794,8 @@ public final class LspManager {
     public boolean isRunning(String serverId, Path root) {
         String key = sessionKey(serverId, root);
         LanguageServerSession s = sessionAt(key);
-        if (s == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
-            s = sharedServers.get(key); // another window's, which opening a document here joins (C12)
+        if (s == null) {
+            s = sharedServers.get(key); // another manager's, which opening a document here joins (C12)
         }
         if (s == null) {
             s = joinableSession(serverId, root); // a running server the root joins as a folder (multi-root)
@@ -3048,7 +3058,7 @@ public final class LspManager {
             joinFolder(key, host, root); // one server, one more workspace folder: no second process
             return host;
         }
-        boolean shareable = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ExecTargets.runsHere(root);
+        boolean shareable = shareable(root);
         if (shareable) {
             LanguageServerSession running = sharedServers.get(key);
             LanguageServerSession joined = running == null ? null : join(key, running);

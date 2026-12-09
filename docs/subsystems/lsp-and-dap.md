@@ -406,15 +406,17 @@ process has actually exited (it is given a moment to shut down cleanly, and stil
 meanwhile), and a restart of the same `(server, root)` waits — bounded, on the start thread — for that
 exit before launching.
 
-### One jdtls per project across windows
+### One server per project across windows
 
-Windows of one process share a project's Java server (Java review C12) instead of each starting a jdtls on a
+Windows of one process share a project's servers (Java review C12) instead of each starting a jdtls on a
 workspace of its own (`-2`), which cost another ~1.5 GB and a cold import. `LspManager.SHARED_SERVERS` (static;
 tests get a private registry from `setSessionStarterForTest`, and `shareServersForTest` joins two) maps a local
-root's Java session key to its session, and `sessionForRoot` joins one that is running before it creates
-another (`join`). A remote or container root is never shared. Only Java's server is shared: every other server runs
-once per window, so two windows on one Rust project run two rust-analyzers, which then wait on each other for Cargo's
-build-directory lock.
+root's session key to its session, and `sessionForRoot` joins one that is running before it creates
+another (`join`). A remote or container root is never shared (`LspManager.shareable`). Until ADE M2 only Java's
+server was shared, so two windows on one Rust project ran two rust-analyzers that waited on each other for Cargo's
+build-directory lock; since then every local server is shared (decision 1 of
+[ade-m2-project-services.md](../ade-m2-project-services.md)), and the headless manager of a folder an ADE agent
+session works on (`ProjectServices.lsp()`) joins and is joined the same way.
 
 A `LanguageServerSession` serves its windows through `LanguageServerSession.Client`s: the window that started it
 holds `primaryClient()` (what the older setters configure), others `attach` their own. Diagnostics, status,
