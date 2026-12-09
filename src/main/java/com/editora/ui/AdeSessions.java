@@ -88,6 +88,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     static final String TOGGLE_UNREAD = "ade.toggleUnread";
     static final String DELETE_SESSION = "ade.deleteSession";
     static final String SHOW_ARCHIVED = "ade.showArchived";
+    /** Goes to the next session waiting on you (UX item 2). */
+    static final String NEXT_WAITING = "ade.nextWaiting";
+    /** {@code ade.goToSession1} … {@code 9}: the Nth session in the list (UX item 16). */
+    static final String GO_TO_SESSION = "ade.goToSession";
+    /** How many {@link #GO_TO_SESSION} commands there are. */
+    static final int GO_TO_COUNT = 9;
+    /** Groups the list by status or by project (decision 8). */
+    static final String TOGGLE_SORT = "ade.toggleSort";
     /** The composer's Send, a command as the IDE's agent panel's is (KBD-01). */
     static final String SEND = "agent.send";
 
@@ -101,6 +109,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         final @Nullable AgentSession session;
         final @Nullable AgentCoordinator ide;
         final @Nullable AdeChatPlace place;
+        /** Whether it waits on you now, as far as its notification goes: the first ask posts, the rest do not. */
+        boolean waiting;
 
         Chat(String id, AgentSession session, AdeChatPlace place) {
             this.id = id;
@@ -187,6 +197,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The window's commands, for Open plan; set as the window registers them. */
     private @Nullable CommandRegistry registry;
 
+    /** Which chats are ready to merge: worked out off the FX thread, from the catalog's chats. */
+    private final AdeReadyToMerge readyToMerge;
+
+    /** Test seam: whether the ADE window has the focus (a notification for the session shown waits on it). */
+    java.util.function.BooleanSupplier windowFocused = () -> window != null && window.isFocused();
+
     /** Test seam: answers the New session dialog instead of showing it. */
     @Nullable
     Function<List<Path>, Optional<AdeNewSessionDialog.Request>> askNewSession;
@@ -198,6 +214,8 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         this.project = project;
         this.history = new AdeHistoryRecorder(shared, () -> Platform.runLater(windows::localHistoryChangedFromAde));
         this.list = new AdeSessionList(listActions(), keymap.displayChord(NEW_SESSION));
+        list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
+        this.readyToMerge = new AdeReadyToMerge(list::setReadyToMerge);
         this.composer = new AdeComposer(this::send, this::stop);
         this.paneServices = new AdePaneServices(windows, shared, this::liveFolders, () -> window);
         this.panes = new AdePanes(keymap, paneServices, diffHost());
@@ -221,6 +239,19 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     /** The window the dialogs go over; set as the window is built. */
     void setWindow(@Nullable Window owner) {
         this.window = owner;
+        if (owner != null) {
+            // Back in front: a branch merged or committed to elsewhere may have changed what is ready to merge.
+            owner.focusedProperty().addListener((o, was, now) -> {
+                if (now && !disposed) {
+                    readyToMerge.refresh();
+                }
+            });
+        }
+    }
+
+    /** What works out which chats are ready to merge (tests). */
+    AdeReadyToMerge readyToMerge() {
+        return readyToMerge;
     }
 
     private void adopt(SessionCatalog opened) {
@@ -239,6 +270,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         records = List.copyOf(all);
         list.setRecords(records);
+        readyToMerge.update(records);
         String pending = selectWhenListed;
         if (pending != null && list.select(pending)) {
             selectWhenListed = null;
@@ -284,6 +316,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         registry.register(Command.of(TOGGLE_UNREAD, () -> onSelected(SessionCatalogActions.UNREAD)));
         registry.register(Command.of(DELETE_SESSION, () -> onSelected(SessionCatalogActions.DELETE)));
         registry.register(Command.of(SHOW_ARCHIVED, list::toggleArchived));
+        registry.register(Command.of(TOGGLE_SORT, this::toggleSort));
+        registry.register(Command.of(NEXT_WAITING, this::nextWaiting));
+        for (int n = 1; n <= GO_TO_COUNT; n++) {
+            int nth = n;
+            registry.register(Command.of(GO_TO_SESSION + n, () -> goToSession(nth)));
+        }
         registry.register(Command.of(SEND, composer::submit));
         registry.register(Command.of(ALLOW, () -> answer("allow_once")));
         registry.register(Command.of(ALLOW_ALWAYS, () -> answer("allow_always")));
@@ -312,9 +350,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         rows.add(ARCHIVE_SESSION);
         rows.add(DELETE_SESSION);
         rows.add(SHOW_ARCHIVED);
+        rows.add(TOGGLE_SORT);
         rows.add(null);
         rows.add(PREVIOUS_CHAT);
         rows.add(NEXT_CHAT);
+        rows.add(NEXT_WAITING);
         rows.add(FOCUS_CHAT);
         rows.add(STOP);
         return rows;
@@ -356,6 +396,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         }
         panes.dispose();
         paneServices.dispose();
+        readyToMerge.dispose();
         unfollowBusy();
         // Forgotten before their agents stop: a session's dispose reports its activity, which must not find the chat
         // and mark it working again after the idle below (ADE review 2026-12, M1).
@@ -364,6 +405,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         for (Chat c : given) {
             AgentSession s = c.session;
             if (s != null) {
+                KeepAwake.set(s, false); // its turn ends with it
                 if (s.transcript().busy()) {
                     update(c.id, r -> r.withStatus(SessionRecord.Status.IDLE));
                 }
@@ -448,6 +490,11 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
             @Override
             public void newSession() {
                 AdeSessions.this.newSession();
+            }
+
+            @Override
+            public void sortChanged(AdeSessionList.Sort sort) {
+                keepSort(sort);
             }
         };
     }
@@ -632,6 +679,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void settingsApplied() {
+        if (!disposed) {
+            list.setSort(AdeSessionList.Sort.of(shared.getSettings().getAdeSidebarSort()));
+        }
         if (!disposed && shownId == null) {
             showEmpty(); // the New session chord, and the keymap question once it is answered
         }
@@ -660,6 +710,9 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         TranscriptView follow = event -> {
             if (event instanceof TranscriptEvent.Busy busy && chat.id.equals(shownId)) {
                 composer.setBusy(busy.busy());
+            } else if (event instanceof TranscriptEvent.PermissionSettled settled && settled.optionId() != null) {
+                // After the model's broadcast: moving on detaches this very view.
+                Platform.runLater(() -> answered(chat));
             }
         };
         model.attach(follow);
@@ -971,6 +1024,14 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
                     update(
                             chat.id,
                             r -> r.withStatus(ended).withUnread(!seen).withUpdatedAt(System.currentTimeMillis()));
+                    chat.waiting = false;
+                    if (ended != SessionRecord.Status.IDLE) {
+                        notice(
+                                chat,
+                                ended == SessionRecord.Status.FAILED
+                                        ? AgentAttention.Notice.FAILED
+                                        : AgentAttention.Notice.DONE);
+                    }
                 }));
     }
 
@@ -1109,6 +1170,145 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
     private void step(int direction) {
         list.move(direction);
         list.focusList();
+    }
+
+    // --- attention: next waiting, auto-advance, Ctrl+1…9, notifications (docs/ade-sessions.md) -------------------
+
+    /** Flips the list between the status and the project grouping; the choice is kept. */
+    void toggleSort() {
+        AdeSessionList.Sort next =
+                list.sort() == AdeSessionList.Sort.STATUS ? AdeSessionList.Sort.PROJECT : AdeSessionList.Sort.STATUS;
+        list.setSort(next);
+        keepSort(next);
+    }
+
+    /** Keeps the list's grouping in the settings, for every ADE window and the next launch. */
+    private void keepSort(AdeSessionList.Sort sort) {
+        shared.getSettings().setAdeSidebarSort(sort.id());
+        shared.saveSettings();
+    }
+
+    /**
+     * Shows the next session waiting on you (a permission or a question), after the one selected in the list's order
+     * and round to the start; says so when none waits.
+     */
+    void nextWaiting() {
+        SessionRecord selected = list.selected();
+        SessionRecord next = nextWaiting(list.shownChats(), selected == null ? null : selected.id(), this::waits);
+        if (next == null) {
+            echo.say(tr("ade.session.noneWaiting"));
+            return;
+        }
+        bringForward(next);
+    }
+
+    /**
+     * Whether {@code r} waits on you: listed so, and, for a chat whose transcript this window holds, with a request
+     * still unanswered there (the catalog hears an answer a moment after the transcript does).
+     */
+    private boolean waits(SessionRecord r) {
+        if (r.status() != SessionRecord.Status.NEEDS_YOU) {
+            return false;
+        }
+        Chat chat = chats.get(r.id());
+        return chat == null || chat.transcript().pendingPermissions() > 0;
+    }
+
+    /**
+     * Pure: the first chat in {@code shown} (the list's order) after {@code fromId}, round to the start, that
+     * {@code waits}; never {@code fromId} itself. Null when none does.
+     */
+    static @Nullable SessionRecord nextWaiting(
+            List<SessionRecord> shown, @Nullable String fromId, java.util.function.Predicate<SessionRecord> waits) {
+        int from = -1;
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i).id().equals(fromId)) {
+                from = i;
+                break;
+            }
+        }
+        for (int n = 1; n <= shown.size(); n++) {
+            SessionRecord r = shown.get(Math.floorMod(from + n, shown.size()));
+            if (!r.id().equals(fromId) && waits.test(r)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The shown chat's permission was answered: when it asks nothing more and auto-advance is on (the setting), the
+     * next session waiting on you comes forward. The chat answered is still listed as waiting until the catalog
+     * hears it, so it is skipped by id.
+     */
+    private void answered(Chat chat) {
+        if (disposed
+                || !chat.id.equals(shownId)
+                || chat.transcript().pendingPermissions() > 0
+                || !shared.getSettings().isAdeAutoAdvance()) {
+            return;
+        }
+        chat.waiting = false;
+        SessionRecord next = nextWaiting(list.shownChats(), chat.id, this::waits);
+        if (next != null) {
+            bringForward(next);
+            echo.say(tr("ade.session.advanced", titleOf(next)));
+        }
+    }
+
+    /**
+     * Selects {@code record} in the list, which shows it, and puts the keyboard in its composer (or the list, for a
+     * chat not running). A permission card never takes the focus; its chords answer it from there.
+     */
+    private void bringForward(SessionRecord record) {
+        if (list.select(record.id())) {
+            focusChat();
+        }
+    }
+
+    /** Selects the {@code n}th session in the list as it is shown (1 is the first), and puts the keyboard on it. */
+    void goToSession(int n) {
+        List<SessionRecord> shown = list.shownChats();
+        if (n < 1 || n > shown.size()) {
+            echo.say(tr("ade.session.noNth", n));
+            return;
+        }
+        bringForward(shown.get(n - 1));
+    }
+
+    /**
+     * A desktop notification that {@code chat} waits on you, ended its turn or failed, as Settings say for that kind:
+     * off, unless you look at it (the ADE window has the focus and shows it), or always. Only for chats the ADE runs:
+     * an IDE window notifies about its own.
+     */
+    private void notice(Chat chat, AgentAttention.Notice notice) {
+        if (chat.session == null || disposed) {
+            return;
+        }
+        Settings settings = shared.getSettings();
+        String mode = switch (notice) {
+            case NEEDS_YOU -> settings.getAdeNotifyNeedsYou();
+            case DONE -> settings.getAdeNotifyDone();
+            case FAILED -> settings.getAdeNotifyFailed();
+        };
+        boolean viewing = chat.id.equals(shownId) && windowFocused.getAsBoolean();
+        if (!AgentAttention.posts(AgentAttention.Mode.of(mode), viewing)) {
+            return;
+        }
+        // The record may not have heard the chat's first title yet (catalog writes land a moment later).
+        String title = record(chat.id)
+                .map(SessionRecord::title)
+                .filter(t -> !t.isBlank())
+                .orElse(chat.transcript().title());
+        if (title.isBlank()) {
+            title = tr("ade.session.untitled");
+        }
+        String body = switch (notice) {
+            case NEEDS_YOU -> tr("agent.notify.needsYou");
+            case DONE -> tr("agent.notify.done");
+            case FAILED -> tr("ade.notify.failed");
+        };
+        AgentOpsHost.poster.accept(tr("ade.notify.title", title), body);
     }
 
     private void answer(String kind) {
@@ -1403,6 +1603,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
 
     @Override
     public void busyChanged(AgentSession session) {
+        KeepAwake.set(session, session.transcript().busy() && !disposed);
         Chat chat = chatOf(session);
         if (chat != null && chat.id.equals(shownId)) {
             composer.setBusy(session.transcript().busy());
@@ -1422,6 +1623,12 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         Chat chat = chatOf(session);
         if (chat == null) {
             return;
+        }
+        if (needsYou && !chat.waiting) {
+            chat.waiting = true;
+            notice(chat, AgentAttention.Notice.NEEDS_YOU);
+        } else if (!needsYou) {
+            chat.waiting = false;
         }
         if (needsYou) {
             update(chat.id, r -> r.withStatus(SessionRecord.Status.NEEDS_YOU));

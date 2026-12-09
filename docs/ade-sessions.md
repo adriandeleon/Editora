@@ -11,7 +11,8 @@ and `AgentCoordinator` are package-private there.
 | Class | What it is |
 | --- | --- |
 | `AdeSessions` | The window's content (`AdeController.Content`): the chats, the catalog wiring, the commands |
-| `AdeSessionList` | The sidebar: chats grouped by project folder, a filter, the archived view |
+| `AdeSessionList` | The sidebar: chats grouped by lifecycle or by project folder, a filter, the archived view |
+| `AdeReadyToMerge` | Which done chats are ready to merge: git asked off the FX thread, once per chat state |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
@@ -71,7 +72,17 @@ Decision 7 (2026-12-08): the AI Agent panel's Chats list shows the catalog the s
 
 ## The sidebar
 
-- One heading per project folder. The folder used last comes first.
+- Two groupings (decision 8 in [ade-plan.md](ade-plan.md)), switched by the button by the heading or
+  `ade.toggleSort`, and kept in the settings (`adeSidebarSort`, every ADE window and the next launch):
+  - **By status**, the default: **Needs you**, **Working**, **Ready to merge**, **Done**, in that order, each heading
+    shown only when it has chats (`AdeSessionList.lifecycleOf`). Needs you is NEEDS_YOU and FAILED (a failed turn
+    wants a look too); Done is DONE and IDLE.
+  - **By project**: one heading per project folder, the folder used last first.
+- **Ready to merge** is derived, not a status: DONE plus a worktree branch with commits its base does not have
+  (`git rev-list --count <branch> --not <base>`, `AdeWorktrees.unmerged`). `AdeReadyToMerge` asks git off the FX
+  thread for each done, unarchived chat with a worktree, branch and base, and remembers what it asked about (folder,
+  branch, base, `updatedAt`): a chat is asked again only when its record changes (a turn ends), or when the window
+  comes back to the front at most every 30 s (a merge made elsewhere). Never per frame, never per row.
 - In a group, pinned chats come first, then the newest.
 - Each row shows the title and a status glyph. Each state has its own glyph, so the state does not rely on colour
   alone: ◌ working, ! needs you, ✓ done, ⊗ failed, none when idle. A second line shows Pinned, the branch, the age
@@ -92,6 +103,45 @@ its earlier turns come back. Others are asked to `session/resume`, which only re
 
 The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
 is titled **Toggle Sessions List**, after the sidebar's heading.
+
+## Attention
+
+UX items 2, 13, 14 and 16 of [ade-ux-comparison-2026-12.md](ade-ux-comparison-2026-12.md).
+
+- **Next waiting** (`ade.nextWaiting`): the next chat in the list's order, after the one selected and round to the
+  start, that waits on you. A chat whose transcript this window holds counts only while a request is still unanswered
+  there, since the catalog hears an answer a moment after the transcript does. None: the echo area says so.
+- **Auto-advance** (`adeAutoAdvance`, on by default): when the shown chat's permission is answered (here or from an
+  IDE window) and it has no other request pending, the next chat waiting on you is shown, and the echo area says
+  which. A question an agent asks reaches the ADE as a permission request, so it moves on the same way. The keyboard
+  goes to the composer: a permission card never takes the focus, and its chords answer it from there.
+- **Ctrl+1…9** (`ade.goToSession1` … `9`): the Nth chat as the list shows it now, headings not counted.
+- **Notifications**: for the chats the ADE runs, a desktop notification when one starts waiting on you (once per
+  wait), ends its turn, or fails. Each kind has its own setting (`adeNotifyNeedsYou`, `adeNotifyDone`,
+  `adeNotifyFailed`): `off`, `notViewing` (the default: unless the ADE window has the focus and shows that chat) or
+  `always` (`AgentAttention.Mode`, `AgentAttention.posts`). They go through the IDE agent's poster
+  (`AgentOpsHost.poster`, `DesktopNotifier`). A chat an IDE window runs is that window's to notify about, as before
+  (`agentNotify`), so nothing is posted twice. Settings ▸ AI Agent ▸ ADE sessions has the four rows, and the IDE's
+  palette has `ade.changeSetting`.
+
+### Keeping the machine awake
+
+`KeepAwake` counts what works: each ADE chat while its turn runs (`busyChanged`), and each IDE window while its agent
+is WORKING (`AgentOpsHost.agentActivity`). The first to start calls `KeepAwake.inhibitor.hold(true)`, the last to
+stop `hold(false)`. Editora has no way yet to ask the OS for this, so the inhibitor does nothing; it is the hook.
+What each platform needs, for whoever fills it:
+
+- **Linux:** an inhibitor lock from logind, `org.freedesktop.login1.Manager.Inhibit("sleep:idle", "Editora",
+  "An agent is working", "block")` over D-Bus; the lock holds while its file descriptor is open. `systemd-inhibit`
+  wraps the same call for a child process, which suits nothing here. Without logind (some containers, WSL) there is
+  nothing to ask.
+- **macOS:** `IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep, …)` from IOKit, released by
+  `IOPMAssertionRelease`; through FFM, as the JNA-to-FFM work does elsewhere. `caffeinate -i -w <pid>` is the
+  process-based fallback.
+- **Windows:** `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` from kernel32, called again with
+  `ES_CONTINUOUS` alone to release. It is per thread, so one long-lived thread must own it.
+
+None of them keeps a closed laptop lid from sleeping, and none should be held while no turn runs.
 
 ## The transcript and the composer
 
@@ -188,12 +238,30 @@ session would write its log twice and show two different transcripts (ADE review
 | `agent.focusChat`, `agent.previousChat`, `agent.nextChat`, `agent.stop` | The IDE's chords |
 | `agent.toggleChats` | Toggles the sidebar |
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
-| `ade.archiveSession`, `ade.deleteSession`, `ade.togglePin`, `ade.toggleUnread` | None yet |
+| `ade.nextWaiting` | Ctrl+Alt+W (⌘⌥W, Emacs `C-M-w`) |
+| `ade.goToSession1` … `9` | Ctrl+1 … 9 (⌘1 … 9; IntelliJ on macOS ⌃1 … 9, its ⌘ digits being tool windows) |
+| `tool.adeDiff` … `tool.adePr` | Ctrl+Alt+1 … 8 (⌘⌥1 … 8, Emacs `C-M-1` … `8`) |
+| `agent.permission.allow`, `.allowAlways`, `.reject` | Ctrl+Alt+Y, Ctrl+Alt+Shift+Y, Ctrl+Alt+X (the IDE's too) |
+| `ade.toggleUnread`, `ade.togglePin`, `ade.archiveSession` | Ctrl+Alt+U, Ctrl+Alt+Shift+P, Ctrl+Alt+Shift+A |
+| `help.keyboardShortcuts` | The keymap's Toggle Comment key (Ctrl+/, ⌘/, Emacs `M-;`), and Emacs `C-h b` |
+| `ade.deleteSession`, `ade.toggleSort`, `ade.showArchived` | None |
 
-The `ade.*` commands are registered only in the ADE window. Each row of the list's right-click menu is tagged with
-the command that does the same (MENU-05). `CommandSweepFxTest` requires every keymap chord to
-name a command registered in an IDE window, so they get default chords once the sweep knows about ADE-only
-commands.
+The chords are the tables in [ade-ui-design.md](ade-ui-design.md) ("Keyboard"), in all nine keymaps. Two rows of
+those tables are not bound: `ade.openInIde` and `ade.wrapUp.primary` are not commands yet (the Diff pane's Enter and
+the end box's buttons do that), and `ade.toggleSplit` waits for the split view. `ade.showIde` shares
+`window.openAde`'s chord, as before.
+
+One keymap serves both kinds of window, and each registers only its own commands: the `ade.*` and `tool.ade*`
+commands only in the ADE window. A chord whose command the focused window does not register is unbound there:
+`KeyDispatcher` leaves the key to the focused control rather than swallow it with nothing done (a multi-key one says
+it is undefined). So Ctrl+Alt+W in an IDE editor types nothing and runs nothing, and an IDE chord pressed in the ADE
+reaches its text field. `CommandSweepFxTest` checks every chord against the union of a real IDE window's and a real
+ADE window's registries; the IDE's menu bar still has to name the IDE's own commands.
+
+The list of every key is the Command Palette narrowed to the commands that have one (`CommandPalette.showKeys`),
+sorted by title. In the ADE, the keymap's Toggle Comment key opens it: there is nothing to comment, and the key reaches
+the window's `KeyDispatcher` pre-dispatch hook before a text field could keep it, so it works from the composer. Each
+row of the list's right-click menu is tagged with the command that does the same (MENU-05).
 
 ## Tests
 
@@ -209,7 +277,16 @@ commands.
   - the windowless place's host and ops;
   - an IDE chat added to the catalog once, and the sidebar's menu on it;
   - an untrusted folder's question, and a failed turn.
-- `AdeSessionListFxTest`: grouping, pinned first, the filter, the archived view, glyphs, the second line.
+- `AdeSessionListFxTest`: grouping by project and by lifecycle (Ready to merge included), pinned first, the filter,
+  the archived view, glyphs, the second line, the sort button and the setting's values.
+- `AdeReadyToMergeFxTest`: a done worktree chat with unmerged commits is ready; git asked once per state, again on a
+  record change or a refresh after 30 s; a git failure is not ready. `AdeWorktreesTest`: `unmerged` on a real
+  repository.
+- `AdeAttentionFxTest`, with the fake agent's plan request: the next waiting, round to the start; auto-advance after an
+  answer, and none with it off; `ade.goToSession<n>`; notifications by kind and setting (posted to a list).
+- `AdeAttentionPolicyTest`: the notification modes, the settings' defaults and leniency, keep-awake's hold and release.
+- `KeymapsTest`: every keymap binds the ADE commands once, at the design's chords. `KeyDispatcherTest`: a chord whose
+  command the window lacks falls through.
 - `AdeSidebarKeysFxTest`: the list's keys, double-click and right-click rows; the composer's keys.
 - `AdeHistoryRecorderFxTest`: one copy for the same text; nothing kept for a new file, an encrypted file, or with
   Local History off.

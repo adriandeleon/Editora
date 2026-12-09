@@ -537,7 +537,11 @@ public enum ConfigSchema {
                     Map.entry(208, (Migration) ConfigMigrations::identity),
                     // v209→210: + agentAllowRules ({}) — the AI agent's requests answered "Always allow in this
                     // project", by project folder (docs/subsystems/ai.md). Additive: absent is none kept.
-                    Map.entry(209, (Migration) ConfigMigrations::identity)),
+                    Map.entry(209, (Migration) ConfigMigrations::identity),
+                    // v210→211: + adeSidebarSort ("status"), adeAutoAdvance (true), adeNotifyNeedsYou / adeNotifyDone /
+                    // adeNotifyFailed ("notViewing") — the ADE sidebar's grouping, auto-advance and notifications
+                    // (docs/ade-sessions.md). Additive: absent is the default.
+                    Map.entry(210, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

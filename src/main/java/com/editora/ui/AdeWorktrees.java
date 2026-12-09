@@ -189,6 +189,28 @@ final class AdeWorktrees {
         }
     }
 
+    /**
+     * How many commits {@code branch} has that {@code base} does not, asked in {@code folder}: what makes a done chat
+     * ready to merge (decision 8, docs/ade-plan.md). -1 when git could not say (no folder, an unsafe name, a branch
+     * gone). Blocking.
+     */
+    static int unmerged(Git git, Path folder, String branch, String base) {
+        if (!Files.isDirectory(folder)
+                || !com.editora.git.GitSafety.isSafeRevision(branch)
+                || !com.editora.git.GitSafety.isSafeRevision(base)) {
+            return -1;
+        }
+        ProcessRunner.Result count = git.run(folder, false, "rev-list", "--count", branch, "--not", base);
+        if (!count.ok()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(count.out().strip());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     /** What {@link #remove} did: removed or not, with git's words when not, and whether its branch went too. */
     record Removed(boolean ok, boolean branchDeleted, String detail) {}
 

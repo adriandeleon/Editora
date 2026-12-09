@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -119,8 +120,104 @@ class AdeSessionListFxTest {
         assertTrue(line.length() > plain.length(), "pinned and the branch add to the line");
     }
 
+    /**
+     * Decision 8: sorted by status, the chats are grouped Needs you, Working, Ready to merge, Done, in that order and
+     * only the groups that have chats. Ready to merge is a done chat whose worktree branch has commits its base does
+     * not ({@code ready}, worked out by {@link AdeReadyToMerge}); a failed chat wants you too; pinned lead a group.
+     */
+    @Test
+    void sortedByStatusTheChatsAreInLifecycleGroups() {
+        SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
+        SessionRecord failed = chat("/src/beta", "failed", 1).withStatus(SessionRecord.Status.FAILED);
+        SessionRecord working = chat("/src/beta", "working", 3).withStatus(SessionRecord.Status.WORKING);
+        SessionRecord merge = chat("/src/alpha", "merge me", 8)
+                .withStatus(SessionRecord.Status.DONE)
+                .withWorktree("/w/a", "agent/a", "main");
+        SessionRecord done = chat("/src/alpha", "done", 2).withStatus(SessionRecord.Status.DONE);
+        SessionRecord idle = chat("/src/beta", "idle", 9);
+        SessionRecord pinned = chat("/src/beta", "pinned", 20)
+                .withStatus(SessionRecord.Status.DONE)
+                .withPinned(true);
+        List<SessionRecord> all = List.of(waiting, failed, working, merge, done, idle, pinned);
+        assertEquals(
+                List.of(
+                        "# " + tr("ade.sessions.lifecycle.needsYou"),
+                        "failed",
+                        "waiting",
+                        "# " + tr("ade.sessions.lifecycle.working"),
+                        "working",
+                        "# " + tr("ade.sessions.lifecycle.readyToMerge"),
+                        "merge me",
+                        "# " + tr("ade.sessions.lifecycle.done"),
+                        "pinned",
+                        "done",
+                        "idle"),
+                labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.STATUS, Set.of(merge.id()))));
+        // Not ready (no unmerged commits, or not worked out yet): it is plain Done.
+        List<String> notReady = labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.STATUS, Set.of()));
+        assertFalse(notReady.contains("# " + tr("ade.sessions.lifecycle.readyToMerge")), notReady.toString());
+        // Ready only counts for a done chat: one listed ready while it works again is Working.
+        assertEquals(
+                AdeSessionList.Lifecycle.WORKING,
+                AdeSessionList.lifecycleOf(merge.withStatus(SessionRecord.Status.WORKING), Set.of(merge.id())));
+        // Sorted by project, today's grouping is kept.
+        assertEquals(
+                labels(AdeSessionList.rows(all, null, false)),
+                labels(AdeSessionList.rows(all, null, false, AdeSessionList.Sort.PROJECT, Set.of(merge.id()))));
+        // The filter and the archived view apply as they do by project.
+        assertEquals(
+                List.of("# " + tr("ade.sessions.lifecycle.working"), "working"),
+                labels(AdeSessionList.rows(all, "WORK", false, AdeSessionList.Sort.STATUS, Set.of())));
+    }
+
+    @Test
+    void theSortButtonFlipsTheGroupingAndSaysSo() throws Exception {
+        SessionRecord waiting = chat("/src/alpha", "waiting", 5).withStatus(SessionRecord.Status.NEEDS_YOU);
+        SessionRecord done = chat("/src/beta", "done", 1).withStatus(SessionRecord.Status.DONE);
+        FxTestSupport.runOnFx(() -> {
+            List<AdeSessionList.Sort> heard = new ArrayList<>();
+            Heard actions = new Heard() {
+                @Override
+                public void sortChanged(AdeSessionList.Sort sort) {
+                    heard.add(sort);
+                }
+            };
+            AdeSessionList list = new AdeSessionList(actions, null);
+            list.setSort(AdeSessionList.Sort.STATUS);
+            list.setRecords(List.of(waiting, done));
+            assertEquals(List.of("waiting", "done"), titles(list.shownChats()), "Needs you first");
+            javafx.scene.control.Button sort = (javafx.scene.control.Button) list.lookup(".ade-session-sort");
+            assertEquals(tr("ade.sessions.sort.status"), sort.getText());
+            assertEquals(tr("ade.sessions.sort.toProject"), sort.getAccessibleText());
+            sort.fire();
+            assertEquals(AdeSessionList.Sort.PROJECT, list.sort());
+            assertEquals(List.of(AdeSessionList.Sort.PROJECT), heard, "the choice is handed on to be kept");
+            assertEquals(List.of("done", "waiting"), titles(list.shownChats()), "the project used last first");
+            assertEquals(tr("ade.sessions.sort.project"), sort.getText());
+            // Who is ready to merge matters only to the status sort, and regroups it.
+            list.setSort(AdeSessionList.Sort.STATUS);
+            list.setReadyToMerge(Set.of(done.id()));
+            assertTrue(list.rows().stream()
+                    .anyMatch(r -> r instanceof AdeSessionList.Group g
+                            && g.lifecycle() == AdeSessionList.Lifecycle.READY_TO_MERGE));
+        });
+    }
+
+    @Test
+    void theSortSettingIsReadLeniently() {
+        assertEquals(AdeSessionList.Sort.PROJECT, AdeSessionList.Sort.of("project"));
+        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of("status"));
+        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of(null));
+        assertEquals(AdeSessionList.Sort.STATUS, AdeSessionList.Sort.of("by-mood"));
+        assertEquals("project", AdeSessionList.Sort.PROJECT.id());
+    }
+
+    private static List<String> titles(List<SessionRecord> records) {
+        return records.stream().map(SessionRecord::title).toList();
+    }
+
     /** Actions that only record what the list selected: {@code null} for "nothing". */
-    private static final class Heard implements AdeSessionList.Actions {
+    private static class Heard implements AdeSessionList.Actions {
         final List<@Nullable String> selected = new ArrayList<>();
 
         @Override

@@ -653,6 +653,30 @@ final class SettingCommands {
                 flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings));
     }
 
+    /** The ADE window's sessions: when each kind of notice is posted, and auto-advance (docs/ade-sessions.md). */
+    private static List<Item> ade() {
+        return List.of(
+                choice(
+                        key("settings.adeNotifyNeedsYou"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyNeedsYou.",
+                        Settings::getAdeNotifyNeedsYou,
+                        Settings::setAdeNotifyNeedsYou),
+                choice(
+                        key("settings.adeNotifyDone"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyDone.",
+                        Settings::getAdeNotifyDone,
+                        Settings::setAdeNotifyDone),
+                choice(
+                        key("settings.adeNotifyFailed"),
+                        Settings.ADE_NOTIFY_CHOICES,
+                        "settings.adeNotifyFailed.",
+                        Settings::getAdeNotifyFailed,
+                        Settings::setAdeNotifyFailed),
+                flag("settings.adeAutoAdvance", Settings::isAdeAutoAdvance, Settings::setAdeAutoAdvance));
+    }
+
     private static List<Item> collab() {
         return List.of(
                 text(key("settings.collab.name"), Settings::getCollabName, Settings::setCollabName),
@@ -756,6 +780,7 @@ final class SettingCommands {
                 new Entry("sync.changeSetting", sync()),
                 new Entry("web.changeSetting", web()),
                 new Entry("collab.changeSetting", collab()),
+                new Entry("ade.changeSetting", ade()),
                 new Entry("editor.changePdfSetting", pdf()),
                 new Entry("markdownLint.setRuleSeverity", lintSeverities()),
                 new Entry(
