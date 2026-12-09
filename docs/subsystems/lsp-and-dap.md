@@ -460,13 +460,15 @@ Settings export skips it like `jdtls-workspaces/`.
 
 ### Heavy-server slots (ADE)
 
-Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 2.0 GB indexing, ~150
+Many agent worktrees on one Java repository would each start a jdtls (1.3 GB running, 1.6 GB indexing on G1, ~150
 CPU-seconds), and five indexing together each took 2–3× longer. `LspSlots` caps them per process, from
 [ade-lsp-memory-2026-12.md](../ade-lsp-memory-2026-12.md#implemented): jdtls, Kotlin and Metals are heavy, and so is
 pyright on a project of `LspSlots.LARGE_PYTHON_FILES` (2,000) Python files or more (`PythonProjectSize`, pyright's
-default excludes); `clamp(floor(RAM / 8 GB), 1, 6)` of them may run at once (RAM rounded up to a multiple of 4 GiB),
-and 1–3 may do their first index at once by RAM and cores. Every other server (TypeScript included), a pyright on a
-smaller project, and one whose tools run elsewhere, never waits.
+default excludes). As many of them may run at once as fit a quarter of RAM in the worst case (`LspSlots.liveCap`: the
+cold-index cap of them at `INDEXING_MIB`, the rest at `RUNNING_MIB`, one Gradle daemon; at most 6, so 1 / 2 / 5 / 6 at
+8 / 16 / 32 / 64 GB, RAM rounded up to a multiple of 4 GiB), and 1–3 may do their first index at once by RAM and
+cores. Every other server (TypeScript included), a pyright on a smaller project, and one whose tools run elsewhere,
+never waits.
 
 - `LspManager.admitStart` gates the start task on `startExec`, after the session is made and cached: documents queue
   on a waiting session as on one still starting. Over a cap the task parks; its status bar says
@@ -571,6 +573,15 @@ or inherited JVM environment explicitly sets it. Wire ordering alone does not aw
 jobs; the option prevents completion/resolve from reading an older working copy. The server waits
 internally while FX remains asynchronous, at some cost in server latency;
 [Java interactive editing](java-editing.md) has the remaining same-file import conflict.
+
+The same `JavaServerEnvironment.OPTIONS` give jdtls its heap and collector: `-Xmx2G -Xms100m` (vscode-java's) and,
+since 2026-12-09, `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:MaxHeapFreeRatio=50` instead of ParallelGC. On this
+repository a cold index peaked at 1.2–1.6 GB instead of 1.9–2.0 GB, in the same time and for no more CPU
+([G1 for jdtls](../ade-lsp-memory-2026-12.md#g1-for-jdtls-measured-2026-12-09)). Each option is left out when the
+command or an inherited `JDK_JAVA_OPTIONS`/`JAVA_TOOL_OPTIONS`/`_JAVA_OPTIONS` already sets it; a collector of the
+user's own (`-XX:+Use…`) also keeps out G1's tuning, and a `MinHeapFreeRatio` or `MaxHeapFreeRatio` of theirs keeps
+out ours, since a minimum above our maximum would stop the JVM. Only the join option goes through the environment
+for an unrecognized wrapper: heap and GC flags there would reach every debuggee.
 
 - **Completion** fires on the server's advertised trigger characters, not just `.` — `triggerCharsOf`
   reads `completionProvider.triggerCharacters` from the cached capabilities (so `<` triggers HTML, `:`

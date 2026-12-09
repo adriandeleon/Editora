@@ -55,22 +55,38 @@ class LspSlotsTest {
 
     @Test
     void liveCapFollowsRamInTheDocsTiers() {
-        assertEquals(1, LspSlots.liveCap(8 * GIB));
-        assertEquals(2, LspSlots.liveCap(16 * GIB));
-        assertEquals(4, LspSlots.liveCap(32 * GIB));
-        assertEquals(6, LspSlots.liveCap(64 * GIB));
-        assertEquals(6, LspSlots.liveCap(125 * GIB), "capped at 6 however much RAM");
-        assertEquals(1, LspSlots.liveCap(4 * GIB), "never below 1");
+        assertEquals(1, LspSlots.liveCap(8 * GIB, 8));
+        assertEquals(2, LspSlots.liveCap(16 * GIB, 8));
+        assertEquals(5, LspSlots.liveCap(32 * GIB, 8), "G1's lower indexing peak fits a fifth server");
+        assertEquals(5, LspSlots.liveCap(32 * GIB, 4), "one index at a time also fits five");
+        assertEquals(6, LspSlots.liveCap(64 * GIB, 16));
+        assertEquals(6, LspSlots.liveCap(125 * GIB, 24), "capped at 6 however much RAM");
+        assertEquals(1, LspSlots.liveCap(4 * GIB, 4), "never below 1");
+    }
+
+    /**
+     * The cap is the worst case in a quarter of RAM: 32 GB has 8 GiB for two indexing (2 × 1.6 GB), three running
+     * (3 × 1.3 GB) and a Gradle daemon (0.7 GB) = 7.8 GB, and a sixth server would need 9.1 GB.
+     */
+    @Test
+    void liveCapIsTheWorstCaseThatFitsAQuarterOfRam() {
+        long quarter32 = 32 * 1024 / 4;
+        assertTrue(3 * LspSlots.RUNNING_MIB + 2 * LspSlots.INDEXING_MIB + LspSlots.GRADLE_MIB <= quarter32);
+        assertTrue(4 * LspSlots.RUNNING_MIB + 2 * LspSlots.INDEXING_MIB + LspSlots.GRADLE_MIB > quarter32);
+        assertEquals(3, LspSlots.liveCap(20 * GIB, 8));
+        assertEquals(4, LspSlots.liveCap(28 * GIB, 8));
+        assertEquals(1, LspSlots.liveCap(12 * GIB, 8), "1.3 + 1.6 + 0.7 GB does not fit in 3 GB");
+        assertEquals(3, LspSlots.liveCap(24 * GIB, 8));
     }
 
     @Test
     void reportedRamBelowTheSoldSizeKeepsItsTier() {
         // what a 16 GB laptop with an integrated GPU reports; floor(0.25 × 15.3 / 2) would give it one slot
-        assertEquals(2, LspSlots.liveCap((long) (15.3 * GIB)));
-        assertEquals(1, LspSlots.liveCap((long) (7.6 * GIB)));
-        assertEquals(4, LspSlots.liveCap((long) (31.2 * GIB)));
-        assertEquals(6, LspSlots.liveCap((long) (62.7 * GIB)));
-        assertEquals(2, LspSlots.liveCap(0), "unknown RAM reads as 16 GB");
+        assertEquals(2, LspSlots.liveCap((long) (15.3 * GIB), 8));
+        assertEquals(1, LspSlots.liveCap((long) (7.6 * GIB), 8));
+        assertEquals(5, LspSlots.liveCap((long) (31.2 * GIB), 8));
+        assertEquals(6, LspSlots.liveCap((long) (62.7 * GIB), 16));
+        assertEquals(2, LspSlots.liveCap(0, 8), "unknown RAM reads as 16 GB");
     }
 
     @Test

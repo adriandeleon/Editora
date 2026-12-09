@@ -36,6 +36,10 @@ day later, in [Large projects](#large-projects-measured-2026-12-09).
   Workspace, Find References, an agent's symbol search, Problems → Whole project) makes it parse every file and keep
   them: **1.5 GB on Django** (2,900 files; 2.9 GB checking the whole project), **3.3–3.9 GB on Home Assistant**.
   There it is pinned against Node's 4 GB heap. Five at once held **17–20 GB**. First diagnostics stay at 2–3 s.
+- **G1 lowers jdtls's peak by about 0.6 GB (measured 2026-12-09).** With `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
+  -XX:MaxHeapFreeRatio=50` a cold index peaked at **1.2–1.6 GB** instead of 1.9–2.0 GB, in the same time and for no
+  more CPU. Editora now starts jdtls that way, and a 32 GB machine keeps five live servers instead of four. Details are
+  in [G1 for jdtls](#g1-for-jdtls-measured-2026-12-09).
 - **Recommendation:** count jdtls against the cap, and pyright on a project of **2,000 Python files or more** as one
   slot that never waits for an index permit. TypeScript stays outside. Allow **1 / 2 / 4 / 6** live heavy servers at
   **8 / 16 / 32 / 64+ GB** of RAM. Cold-index **at most one** jdtls at a time below 32 GB, and **two** at 32 GB
@@ -283,7 +287,9 @@ All of these runs were single servers on the Editora repository.
   directory survives. A warm restart did not even need Gradle: the projects were already imported.
 - **Restarting frees memory.** A fresh JVM on a warm workspace settles at 0.3–0.85 GB, against 1.0–1.3 GB for a
   server that indexed from cold. Shutting down a long-idle server and restarting it on demand therefore returns
-  0.2–0.7 GB, on top of what is saved while it is down.
+  0.2–0.7 GB, on top of what is saved while it is down. That was ParallelGC. On G1 a warm restart settles at
+  1.0–1.05 GB and a cold-indexed server at 1.1–1.2 GB, so a restart returns little; shutdown still frees all of it
+  ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
 - **The index cannot be moved between worktrees.** Of the 152 MB in `org.eclipse.jdt.core`, 127 MB (84%) is
   library indexes: the JDK's `jrt-fs.jar` alone is 41 MB, and the rest is Maven and Gradle dependency jars.
   Only 15.5 MB is the project's own sources (the file names are CRC32s of the container paths, which is how the
@@ -358,17 +364,73 @@ other settings were tried, each on one cold server:
 
 - **G1 cut the peak by about 650 MB** at the same indexing time, for 15% more CPU. With five concurrent
   servers that would be roughly 3 GB less at peak. It did not lower idle RSS: it stayed at 0.98 GB for 150 s with periodic GC on.
-  This is a single run, so it is a lead to confirm before changing `JavaServerEnvironment.OPTIONS`, not a
-  result.
+  This was a single run. The repeated runs below confirm the lower peak, and a looser ratio removes the extra CPU.
 - **Fewer malloc arenas did not help.** The native part is not glibc arena fragmentation.
 - **Shutdown is the only lever for idle memory.** No GC setting lowered it below about 1 GB.
+
+### G1 for jdtls (measured 2026-12-09)
+
+Cheap win 2, measured as the rest of this page was: the same launch command with only the GC flags changed,
+`taskset -c 0-11 nice -n 10`, fresh worktrees of `origin/feat/ade` (`42cac147d`) and fresh `-data` for every cold run,
+and the Gradle daemons each run started killed by PID afterwards. The variants ran interleaved, and only when the shared
+machine was quiet: load average under 4 for 3 minutes, no `perf-ab.sh` or `measure-startup.sh` running, and an
+exclusive lock against the other sessions measuring language servers. Every run started at a load average of 1.2–4.0.
+Idle RSS is read 120 s after the index was ready. RSS is the jdtls JVM's own; a Gradle daemon comes on top.
+
+| Variant | Runs | Servers | `ServiceReady` (s) | First diagnostics (s) | Index ready (s), median | CPU-s, median | Peak RSS (GB) | Idle RSS (GB) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ParallelGC (Editora's flags until now) | single, cold | 6 | 6.0–7.1 | 7.7–8.9 | 70–75 (71) | 163–179 (165) | 1.91–1.94 | 1.20–1.34 |
+| G1, `Min/MaxHeapFreeRatio=10/30` | single, cold | 3 | 6.0–7.2 | 7.9–9.7 | 71–83 (82) | 173–197 (196) | 1.21–1.44 | 0.96–1.02 |
+| G1, periodic GC only | single, cold | 3 | 6.0–6.1 | 7.8 | 66–67 (66) | 136–138 (136) | 1.31–1.34 | 1.30–1.32 |
+| **G1, `MaxHeapFreeRatio=50`** | single, cold | 4 | 6.0 | 7.7–7.8 | 67–68 (68) | 151–159 (153) | **1.27–1.56** | **1.16–1.18** |
+| ParallelGC | warm restart | 2 | 1.3–1.7 | 3.3–3.9 | 5.2–5.5 | 15–18 | 0.85 | 0.81–0.82 |
+| G1, `10/30` | warm restart | 2 | 1.3–1.4 | 3.1–3.3 | 4.2–5.2 | 14–15 | 0.99–1.23 | 0.87–0.94 |
+| G1, periodic GC only | warm restart | 2 | 1.2–1.3 | 3.1–3.2 | 4.1–5.2 | 14–15 | 0.97 | 0.92–0.94 |
+| **G1, `MaxHeapFreeRatio=50`** | warm restart | 2 | 1.2 | 3.1–3.2 | 4.1–5.1 | 14–15 | 1.05–1.10 | 0.99–1.05 |
+| ParallelGC | 3 at once, cold | 4 × 3 | 10.9–18.3 | 13.5–21.4 | 101–158 (102) | 201–299 (208) | 1.90–2.00 | 1.19–1.53 |
+| G1, `10/30` | 3 at once, cold | 4 × 3 | 11.2–21.8 | 14.9–24.4 | 101–168 (112) | 210–350 (241) | 1.27–1.84 | 0.98–1.09 |
+| G1, periodic GC only | 3 at once, cold | 2 × 3 | 18.1–19.8 | 20.5–22.4 | 95–97 (96) | 174–193 (177) | 1.29–1.49 | 1.28–1.49 |
+| **G1, `MaxHeapFreeRatio=50`** | 3 at once, cold | 2 × 3 | 12.8–20.6 | 15.3–23.4 | 98–186 (101) | 193–333 (208) | **1.24–1.56** | **1.12–1.22** |
+
+Every G1 variant adds `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000` and drops ParallelGC's three flags. Three servers at
+once, summed at the same moment:
+
+| Variant | Peak, JVMs | Peak, with Gradle daemons | Idle, JVMs |
+| --- | --- | --- | --- |
+| ParallelGC | 5.5–5.8 GB | 6.2–6.4 GB | 3.7–4.3 GB |
+| G1, `10/30` | 3.5–4.0 GB | 4.9–5.6 GB | 3.0–3.3 GB |
+| G1, periodic GC only | 3.9–4.1 GB | 5.5–5.6 GB | 3.9–4.1 GB |
+| G1, `MaxHeapFreeRatio=50` | 3.7–4.0 GB | 5.1–5.5 GB | 3.5 GB |
+
+- **The lower peak holds.** Every G1 server peaked at 1.2–1.6 GB (one at 1.84 GB), against 1.9–2.0 GB on ParallelGC,
+  whose adaptive sizing filled the 2 GB cap on every cold index. Three at once peaked about 1.8 GB lower in total.
+- **The ratio decides the rest.** The single run's `10/30` held idle RSS lowest (about 1.0 GB), but its GC log shows
+  why it cost 10–19% more CPU and time: it kept the heap so tight that G1 ran a concurrent mark about every 0.8 s
+  (210–390 cycles in the first 180 s, against none for ParallelGC). With periodic GC alone the heap never shrank:
+  715–825 MB committed for a 300 MB live set, idle RSS no lower than ParallelGC's. `MaxHeapFreeRatio=50` sits
+  between them: no more time or CPU than ParallelGC (4% less wall time and 7% less CPU single, the same median
+  three at once), and an idle RSS of 1.1–1.2 GB, under the 1.3 GB running budget, where ParallelGC reached 1.53 GB.
+- **G1's pauses are shorter.** With GC logging on (three at once): 4–6 s of pauses in the first 180 s per server,
+  longest 50–91 ms, against 11 s, longest 170–240 ms and 16 full GCs for ParallelGC.
+- **A warm restart settles higher on G1:** 1.0–1.05 GB against 0.81 GB. ParallelGC with `-Xms100m` grows only to what
+  a warm start needs; G1 sizes its young generation more generously. It is still under the running budget.
+- **One server in about ten indexed 50–85 s late on both collectors.** It kept indexing at about 1.8 cores after its
+  siblings had finished (ParallelGC 158 s, G1 159–186 s against 98–104 s). It is a property of three jdtls importing
+  the same repository at once, not of the collector, and the cold-index queue avoids it.
+
+**Decision.** `JavaServerEnvironment.OPTIONS` now gives jdtls `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
+-XX:MaxHeapFreeRatio=50` instead of `-XX:+UseParallelGC -XX:GCTimeRatio=4 -XX:AdaptiveSizePolicyWeight=90`. Editora's
+own JVM made the same move (G1 with a 30 s periodic GC) after its own measurements. A collector the user names on the
+command or in `JDK_JAVA_OPTIONS` keeps out all of G1's tuning, and a user's own Min or Max heap-free ratio keeps out
+the ratio: a minimum above 50 beside our maximum would stop the JVM. The indexing budget drops from 2.0 to **1.6 GB**
+(the highest peak seen with these flags was 1.56 GB). The running budget stays at 1.3 GB.
 
 ## Recommendations
 
 ### What counts against the cap
 
 **One heavy slot is one live jdtls on a non-trivial project.** Budget it at 1.3 GB while it runs and 2.0 GB
-while it indexes. Add one Gradle daemon (~0.7 GB) per machine when any imported project uses Gradle.
+while it indexes (1.6 GB on G1, which Editora uses since 2026-12-09). Add one Gradle daemon (~0.7 GB) per machine when any imported project uses Gradle.
 
 - **pyright on a large project is one slot** (measured 2026-12-09, [Large projects](#large-projects-measured-2026-12-09)).
   The first workspace-wide request leaves it holding 1.5 GB on Django and 3.3–3.9 GB on Home Assistant, and ADE
@@ -404,6 +466,12 @@ cores, otherwise 2, and 3 at 64 GB or more with 16 or more cores. Cap at 6 even 
 RAM. A server that would go over the cap waits in a queue, and its status bar says so ("Java: waiting for a
 free slot"). It should not start and then thrash.
 
+**Revised for G1 (2026-12-09).** With jdtls on G1 the indexing budget is 1.6 GB, and the cap became the worst case
+itself: the most servers, at most 6, for which the cold-index cap of them indexing (1.6 GB each), the rest running
+(1.3 GB each) and one Gradle daemon (0.7 GB) fit in a quarter of RAM. That keeps 1 / 2 / 6 at 8 / 16 / 64 GB and
+gives the 32 GB tier a fifth server: 3 × 1.3 + 2 × 1.6 + 0.7 = 7.8 GB of its 8 GB, where a sixth would need
+9.1 GB. In between, 20 and 24 GB get 3 and 28 GB gets 4.
+
 **Queue cold indexing.** With one cold index at a time, the second worktree's jdtls does its 67 s after the
 first one finishes. Five servers started at once each took 2.2–3.1× longer, so queuing finishes the last one at
 about the same time and gives the first one its diagnostics 5–9× sooner. It also avoids the transient extra Gradle
@@ -431,7 +499,8 @@ daemons.
    with two and three at once ([results](#shared-library-index-under-concurrency-measured-2026-12-09)), built as
    described under [Implemented](#implemented).
 2. **Measure G1 for jdtls** across a few runs and under concurrency. If a peak 650 MB lower per server holds,
-   the 32 GB tier could take one more live server.
+   the 32 GB tier could take one more live server. Done on 2026-12-09: it held, and it is built
+   ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)).
 3. ~~Measure pyright and tsserver on large projects~~: done on 2026-12-09
    ([Large projects](#large-projects-measured-2026-12-09)). pyright counts from 2,000 Python files; TypeScript does
    not count.
@@ -441,7 +510,7 @@ daemons.
    abort, skip the auto-restarts, and name the cause, with a way to raise `maxTsServerMemory` for that project. A
    server with a raised heap then has to count as heavy, by its heap (2 GB a slot).
 
-Item 2 was not built here; item 1 was built later; item 4 is open.
+Items 1 and 2 were built later; item 4 is open.
 
 ## Implemented
 
@@ -462,6 +531,8 @@ jdtls).
   included), a pyright on a smaller project, and a server whose tools run on another machine (a remote host, a
   container, WSL), never waits.
 - **Caps** as recommended: `liveCap = clamp(floor(RAM / 8 GB), 1, 6)` and the cold-index cap from RAM and cores.
+  Since 2026-12-09 the live cap is the worst case that fits a quarter of RAM, with jdtls on G1
+  (`LspSlots.RUNNING_MIB` 1.3 GB, `INDEXING_MIB` 1.6 GB, `GRADLE_MIB` 0.7 GB): 1 / 2 / 5 / 6 at 8 / 16 / 32 / 64 GB.
   The RAM is the size the machine is sold with: what the OS reports, rounded up to a multiple of 4 GiB, because a
   16 GB laptop reports 15.3–15.9 GiB and the plain formula gave it one slot. Cores are hardware threads
   (`availableProcessors`). Both are internal constants; the doc asks for no setting.
@@ -470,6 +541,10 @@ jdtls).
   "jdtls: Java is waiting for a free slot (2 of 2 heavy language servers are running)", or "… another project is
   still indexing" when only the index limit holds it (`lsp.status.waitingForSlot` / `waitingForIndex`, all eight
   catalogs). A window that joins a waiting server is told the same. When a slot frees, the start task runs again.
+- **jdtls runs on G1** (`JavaServerEnvironment.OPTIONS`, 2026-12-09): `-XX:+UseG1GC -XX:G1PeriodicGCInterval=30000
+  -XX:MaxHeapFreeRatio=50` replace ParallelGC's flags ([G1 for jdtls](#g1-for-jdtls-measured-2026-12-09)). A collector
+  of the user's own keeps out all three tuning flags, and a heap-free ratio of their own keeps out ours. Tests:
+  `JavaServerEnvironmentTest`.
 - **A slot belongs to the session, not the window.** A window or a headless manager that joins a running server
   takes no slot. The slot goes when the session dies or is disposed (`LanguageServerSession.SlotTap.ended`): idle
   eviction, shutdown, a restart, a crash, or a window closing with the last client.
@@ -497,10 +572,12 @@ jdtls).
 
 ### Not built here
 
-- **Cheap win 2, G1 for jdtls:** needs several runs under concurrency; not measurable on the shared machine today.
 - **tsserver out of memory** (cheap win 4): an abort at Node's heap limit is restarted twice and reported without a
   reason.
 - **Agent requests as activity:** an LSP request for a folder with no open document does not yet reset its idle
   clock.
 - **Deleting `-data` with the worktree:** belongs to the M5 worktree removal (`AgentWorktrees`).
 - **Spring Boot's language server** is a JVM server the doc did not measure; it stays light until it is.
+- **G1 beyond jdtls and this repository:** Kotlin's and Metals' JVM flags are unchanged, and the G1 numbers come from
+  this one repository (5,940 Java files). A lower `-Xms` and other periodic-GC intervals were not tried; the warm
+  restart that settles about 0.2 GB higher than on ParallelGC is the case to look at next.
