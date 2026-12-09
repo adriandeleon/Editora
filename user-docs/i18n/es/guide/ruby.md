@@ -42,7 +42,7 @@ ejemplo *Sirviendo http://127.0.0.1:3000*.
 aplicación Rails, como un controlador, o en el `app.rb` de una aplicación Rack, Depurar
 sirve la aplicación.
 
-![shelf.rb del ejemplo de Ruby en el editor, un marcador de ejecución en la línea 1, el panel Estructura listando sus métodos checkout y parse_quantity, y debajo el panel Ejecutar con la salida del script y Proceso finalizado con código de salida 0](/screenshots/docs/lang-ruby.png "Ejecutar archivo en un script de Ruby: la salida va al panel Ejecutar.")
+![shelf.rb del ejemplo de Ruby en el editor, un marcador de ejecución en la línea 1, la ventana de herramientas Estructura listando sus métodos checkout y parse_quantity, y debajo la ventana de herramientas Ejecutar con la salida del script y Proceso finalizado con código de salida 0](/screenshots/docs/lang-ruby.png "Ejecutar archivo en un script de Ruby: la salida va al panel Ejecutar.")
 
 ## Pruebas
 

@@ -7,7 +7,7 @@ source: ebb2422c9752
 Elixir obtiene la inteligencia de código y la depuración de ElixirLS, el servidor y el
 depurador en uno, y se ejecuta con Mix.
 
-![lib/shelf.ex en el editor, un defmodule con su moduledoc, y el panel Estructura listando las funciones del módulo Shelf: main, checkout, parse_quantity y las privadas parse_or y format](/screenshots/docs/lang-elixir.png "Un módulo de Elixir y su esquema en el panel Estructura.")
+![lib/shelf.ex en el editor, un defmodule con su moduledoc, y la ventana de herramientas Estructura listando las funciones del módulo Shelf: main, checkout, parse_quantity y las privadas parse_or y format](/screenshots/docs/lang-elixir.png "Un módulo de Elixir y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

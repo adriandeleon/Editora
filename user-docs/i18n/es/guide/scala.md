@@ -6,7 +6,7 @@ source: 07d72af1515b
 
 Scala obtiene la inteligencia de código de Metals, ejecuta programas y scripts `.sc` desde el margen, y depura a través de Metals.
 
-![Shelf.test.scala en el editor, una suite de munit cuyas pruebas hacen el checkout de la estantería, y el panel Estructura listando ShelfSuite y las llamadas Shelf, Pricing y Restock dentro de sus pruebas](/screenshots/docs/lang-scala.png "Una suite de munit en Scala y su esquema en el panel Estructura.")
+![Shelf.test.scala en el editor, una suite de munit cuyas pruebas hacen el checkout de la estantería, y la ventana de herramientas Estructura listando ShelfSuite y las llamadas Shelf, Pricing y Restock dentro de sus pruebas](/screenshots/docs/lang-scala.png "Una suite de munit en Scala y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

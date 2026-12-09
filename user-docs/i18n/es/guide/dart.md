@@ -41,7 +41,7 @@ Un archivo de Dart con un `main` de nivel superior tiene un ▶ en esa línea. *
 Los argumentos configurados con **Archivo: Ejecutar con argumentos…** van al programa. Las configuraciones
 de ejecución de Dart se ejecutan y se depuran de la misma forma.
 
-![bin/shelf_sample.dart en el editor con un marcador de ejecución junto a main, el panel Estructura listando main, y el panel Ejecutar con las líneas de total y de reposición del programa y Proceso finalizado con código de salida 0](/screenshots/docs/lang-dart.png "Ejecutar archivo en un programa de Dart.")
+![bin/shelf_sample.dart en el editor con un marcador de ejecución junto a main, la ventana de herramientas Estructura listando main, y la ventana de herramientas Ejecutar con las líneas de total y de reposición del programa y Proceso finalizado con código de salida 0](/screenshots/docs/lang-dart.png "Ejecutar archivo en un programa de Dart.")
 
 ## Pruebas
 

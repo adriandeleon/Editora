@@ -7,7 +7,7 @@ source: 766d1287bc0e
 C# obtiene la inteligencia de código de `csharp-ls`, ejecuta las pruebas con `dotnet test` y
 depura con netcoredbg.
 
-![Program.cs en el editor con sus instrucciones de nivel superior, y el panel Estructura listando la clase Shelf con sus miembros WriteLine, ParseQuantity y Run](/screenshots/docs/lang-csharp.png "Un programa de C# y su esquema en el panel Estructura.")
+![Program.cs en el editor con sus instrucciones de nivel superior, y la ventana de herramientas Estructura listando la clase Shelf con sus miembros WriteLine, ParseQuantity y Run](/screenshots/docs/lang-csharp.png "Un programa de C# y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

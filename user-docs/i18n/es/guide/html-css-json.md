@@ -46,4 +46,4 @@ valores dentro de `compilerOptions`. El esquema de tsconfig cubre `tsconfig.json
 `tsconfig.*.json`, `tsconfig-*.json`, `jsconfig.json` y `jsconfig.*.json`.
 Las claves de nivel superior desconocidas en `package.json` se permiten, ya que las herramientas añaden las suyas.
 
-![widget.css en el editor y el panel Estructura con sus reglas y sus líneas: :root, body, .widget, .count, .count.negative y .buttons button](/screenshots/docs/lang-css.png "Las reglas de una hoja de estilos en el panel Estructura.")
+![widget.css en el editor y la ventana de herramientas Estructura con sus reglas y sus líneas: :root, body, .widget, .count, .count.negative y .buttons button](/screenshots/docs/lang-css.png "Las reglas de una hoja de estilos en la ventana de herramientas Estructura.")

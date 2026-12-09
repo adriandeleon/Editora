@@ -32,7 +32,7 @@ es:
 [Depurar PHP](#debugging)). Pulsado en un archivo de clase de una aplicación web, Depurar
 sirve la aplicación de la que forma parte ese archivo.
 
-![shelf.php en el editor, el panel Estructura con la clase Item y las funciones checkout y parseQuantity con sus tipos de retorno, y el panel Ejecutar con la salida del script y Process finished with exit code 0](/screenshots/docs/lang-php.png "Un script de PHP ejecutado con Ejecutar archivo.")
+![shelf.php en el editor, la ventana de herramientas Estructura con la clase Item y las funciones checkout y parseQuantity con sus tipos de retorno, y la ventana de herramientas Ejecutar con la salida del script y Process finished with exit code 0](/screenshots/docs/lang-php.png "Un script de PHP ejecutado con Ejecutar archivo.")
 
 ## Pruebas
 

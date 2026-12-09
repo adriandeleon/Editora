@@ -6,7 +6,7 @@ source: 82061bb00516
 
 Groovy obtiene la inteligencia de código de `gls`, ejecuta scripts y clases desde el margen, y depura con el depurador de Java.
 
-![shelf.groovy en el editor con un marcador de ejecución en la línea 1, la lista de artículos, y el panel Estructura listando los métodos checkout y parseQuantity con sus tipos de retorno](/screenshots/docs/lang-groovy.png "Un script de Groovy y su esquema en el panel Estructura.")
+![shelf.groovy en el editor con un marcador de ejecución en la línea 1, la lista de artículos, y la ventana de herramientas Estructura listando los métodos checkout y parseQuantity con sus tipos de retorno](/screenshots/docs/lang-groovy.png "Un script de Groovy y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

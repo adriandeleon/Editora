@@ -6,7 +6,7 @@ source: bbd802d6db58
 
 Clojure obtiene la inteligencia de código de `clojure-lsp`, ejecuta archivos con la Clojure CLI, Leiningen o Babashka, y depura con el depurador de Java.
 
-![src/shelf/core.clj en el editor con un marcador de ejecución en la forma ns, y el panel Estructura listando el espacio de nombres shelf.core, items, checkout y parse-quantity con sus vectores de argumentos](/screenshots/docs/lang-clojure.png "Un espacio de nombres de Clojure y su esquema en el panel Estructura.")
+![src/shelf/core.clj en el editor con un marcador de ejecución en la forma ns, y la ventana de herramientas Estructura listando el espacio de nombres shelf.core, items, checkout y parse-quantity con sus vectores de argumentos](/screenshots/docs/lang-clojure.png "Un espacio de nombres de Clojure y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

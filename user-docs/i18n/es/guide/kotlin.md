@@ -6,7 +6,7 @@ source: 7e017d9531c0
 
 Kotlin obtiene la inteligencia de código del Kotlin LSP de JetBrains, ejecuta archivos `.kt` y scripts `.kts` desde el margen, y depura con el depurador de Java.
 
-![ShelfTest.kt en el editor con marcadores de ejecución en el margen junto a la clase de prueba y a cada método de prueba, y el panel Estructura listando las pruebas por sus nombres entre comillas invertidas](/screenshots/docs/lang-kotlin.png "Una clase de pruebas JUnit 5 en Kotlin: cada prueba tiene su propio marcador de ejecución.")
+![ShelfTest.kt en el editor con marcadores de ejecución en el margen junto a la clase de prueba y a cada método de prueba, y la ventana de herramientas Estructura listando las pruebas por sus nombres entre comillas invertidas](/screenshots/docs/lang-kotlin.png "Una clase de pruebas JUnit 5 en Kotlin: cada prueba tiene su propio marcador de ejecución.")
 
 ## Servidor de lenguaje
 

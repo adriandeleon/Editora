@@ -9,7 +9,7 @@ PowerShell obtiene la inteligencia de código y la depuración de PowerShell Edi
 (PowerShell 7). Editora no instala ninguno de los dos; consulta
 [Instalar PSES](#installing-pses).
 
-![shelf.ps1 en el editor, con su bloque param y la lista de artículos, y el panel Estructura listando las funciones Invoke-Checkout, ConvertTo-Quantity e Invoke-Restock](/screenshots/docs/lang-powershell.png "Un script de PowerShell y su esquema en el panel Estructura.")
+![shelf.ps1 en el editor, con su bloque param y la lista de artículos, y la ventana de herramientas Estructura listando las funciones Invoke-Checkout, ConvertTo-Quantity e Invoke-Restock](/screenshots/docs/lang-powershell.png "Un script de PowerShell y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

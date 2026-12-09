@@ -7,7 +7,7 @@ source: 887508a09ea9
 Lua obtiene la inteligencia de código de **lua-language-server** y la depuración de
 **Local Lua Debugger**, el depurador de la extensión Local Lua Debugger de VS Code.
 
-![shelf.lua en el editor y el panel Estructura listando sus funciones locales item, checkout y parse_quantity, con la línea en la que empieza cada una](/screenshots/docs/lang-lua.png "Un script de Lua y su esquema en el panel Estructura.")
+![shelf.lua en el editor y la ventana de herramientas Estructura listando sus funciones locales item, checkout y parse_quantity, con la línea en la que empieza cada una](/screenshots/docs/lang-lua.png "Un script de Lua y su esquema en la ventana de herramientas Estructura.")
 
 ## Servidor de lenguaje
 

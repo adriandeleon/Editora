@@ -75,7 +75,7 @@ O Java recebe inteligência de código do Eclipse JDT LS (`jdtls`), executa um a
   o `.classpath` e o `.settings/` do Eclipse no próprio espaço de trabalho dele, não no seu projeto.
 - **Os arquivos de build sincronizam ao salvar.** Uma alteração no `pom.xml` ou no `build.gradle` chega
   ao classpath quando você o salva, também a de um módulo em uma pasta que você nunca expandiu,
-  e o mesmo vale para uma feita fora do Editora (um `git pull`, uma troca de branch).
+  e o mesmo vale para uma feita fora do Editora (um `git pull`, uma troca de ramo).
 - **Um servidor por build.** Os arquivos dos módulos de um reactor Maven ou de um build Gradle
   compartilham um servidor mesmo sem um projeto aberto. Uma pasta simples de arquivos `.java`
   com pacotes, e sem arquivo de build, recebe a pasta de fontes certa assim que
