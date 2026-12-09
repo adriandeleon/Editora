@@ -37,6 +37,8 @@ architecture and contributor guidance; the exhaustive historical notes are prese
   [editora-plugins](https://github.com/adriandeleon/editora-plugins) repo.
 - [plugin-decorations-api.md](plugin-decorations-api.md) — design of plugin API level 2: decorators that
   colour text, wash ranges, report problems, and add inline notes and gutter marks.
+- [guide-i18n-design.md](guide-i18n-design.md) — translating the user guide: `user-docs/i18n/<lang>/`, source
+  hashes and the stale report, how the app links a translated page, the website's part, and the phases.
 
 ## Subsystem deep-dives
 

@@ -27,8 +27,8 @@ import java.util.stream.Stream;
  *   java scripts/GuideTranslations.java stamp lang slug…    record the English page's current hash in a translation
  *   java scripts/GuideTranslations.java index               rewrite src/main/resources/com/editora/web/guide-translations.txt
  *   java scripts/GuideTranslations.java hash slug…          print an English page's hash
- *   java scripts/GuideTranslations.java check [lang [slug…]] structure of current translations against English
- *                                                            (the same rules as UserGuideTranslationsTest)
+ *   java scripts/GuideTranslations.java check [lang [slug…]] structure of translations against English (the rules
+ *                                                            of UserGuideTranslationsTest; here a stale page fails too)
  * </pre>
  *
  * Run from the repository root.
@@ -345,7 +345,8 @@ public final class GuideTranslations {
                 String text = Files.readString(page(lang, slug), StandardCharsets.UTF_8);
                 List<String> problems = new ArrayList<>(frontMatterProblems(where, text));
                 if (!hash(english).equals(recorded(page(lang, slug)))) {
-                    System.out.println(where + ": stale or unstamped (source is not " + hash(english) + ")");
+                    problems.add(where + ": stale or unstamped: run `stamp " + lang + " " + slug + "` once it is"
+                            + " translated from the current English page (" + hash(english) + ")");
                 }
                 Shape en = shape(Files.readString(english, StandardCharsets.UTF_8));
                 Shape tr = shape(text);
