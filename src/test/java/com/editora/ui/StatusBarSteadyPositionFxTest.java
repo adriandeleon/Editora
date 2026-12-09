@@ -100,6 +100,42 @@ class StatusBarSteadyPositionFxTest {
         assertEquals(1, widths[5], "every time");
     }
 
+    /**
+     * Shift+arrows change the selection suffix on every key, " (9 selected)" and on: a count that gains a digit widens
+     * the segment, one that keeps its digits lays out the segment alone.
+     */
+    @Test
+    void theSelectionCountWidensTheSegmentOnlyWhenItGainsADigit() throws Exception {
+        Object[] seen = FxTestSupport.callOnFx(() -> {
+            Bar b = bar(0);
+            select(b, 9); // "Ln 1, Col 10 (9 selected)"
+            settle(b);
+            double nine = b.position().getWidth();
+            select(b, 10); // "Ln 1, Col 11 (10 selected)": a digit more
+            boolean tenDirty = b.root().isNeedsLayout();
+            settle(b);
+            double ten = b.position().getWidth();
+            select(b, 11); // "Ln 1, Col 12 (11 selected)": the same digits
+            boolean elevenDirty = b.root().isNeedsLayout();
+            return new Object[] {nine, ten, tenDirty, elevenDirty, b.position().getText()};
+        });
+        assertTrue((double) seen[1] > (double) seen[0], "10 selected is wider than 9: " + seen[0] + " → " + seen[1]);
+        assertEquals(true, seen[2], "a digit more asks the bar for a layout");
+        assertEquals(false, seen[3], "the same digits do not lay out the window");
+        assertEquals("Ln 1, Col 12 (11 selected)", seen[4]);
+    }
+
+    private static void select(Bar b, int end) {
+        b.buffer().getArea().selectRange(0, end);
+        FxTestSupport.call(b.bar(), "refreshCaretSegments", new Class<?>[] {});
+    }
+
+    private static void settle(Bar b) {
+        for (int i = 0; i < 5 && b.root().isNeedsLayout(); i++) {
+            b.root().layout();
+        }
+    }
+
     @Test
     void digitsBecomeTheWidestDigitAndNothingElseChanges() {
         assertEquals(

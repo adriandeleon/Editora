@@ -2851,6 +2851,7 @@ public final class DapManager {
      */
     CompletableFuture<Void> failConnect(long epoch, Process adapter, Supplier<String> message) {
         return adapter.onExit()
+                .copy() // a timeout here must never complete an exit future other watchers share
                 .orTimeout(ADAPTER_EXIT_GRACE_MILLIS, TimeUnit.MILLISECONDS)
                 .handle((exited, timedOut) -> {
                     if (timedOut != null) {
