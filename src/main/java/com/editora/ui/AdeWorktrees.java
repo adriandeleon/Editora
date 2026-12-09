@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import com.editora.git.GitService;
@@ -21,14 +22,22 @@ import static com.editora.i18n.Messages.tr;
  */
 final class AdeWorktrees {
 
-    /** Runs git in a folder on the calling thread; {@code slow} for a command that writes a working tree. */
+    /**
+     * Runs git in a folder on the calling thread; {@code slow} for a command that writes a working tree, {@code env}
+     * added to its environment (a snapshot's own index).
+     */
     @FunctionalInterface
     interface Git {
-        ProcessRunner.Result run(Path dir, boolean slow, String... args);
+        ProcessRunner.Result run(Path dir, boolean slow, Map<String, String> env, String... args);
+
+        /** {@link #run(Path, boolean, Map, String...)} with no environment of its own. */
+        default ProcessRunner.Result run(Path dir, boolean slow, String... args) {
+            return run(dir, slow, Map.of(), args);
+        }
     }
 
     /** The system's git, as a hardened background command ({@link GitService#runBackground}). */
-    static final Git SYSTEM = GitService::runBackground;
+    static final Git SYSTEM = (dir, slow, env, args) -> GitService.runBackground(dir, slow, env, args);
 
     /** Why no worktree was made. */
     enum Problem {
@@ -231,7 +240,7 @@ final class AdeWorktrees {
     }
 
     /** The repository's local branch names. */
-    private static Set<String> localBranches(Git git, Path repo) {
+    static Set<String> localBranches(Git git, Path repo) {
         ProcessRunner.Result r = git.run(repo, false, "for-each-ref", "--format=%(refname:short)", "refs/heads/");
         Set<String> out = new HashSet<>();
         if (r.ok()) {

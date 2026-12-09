@@ -7887,6 +7887,18 @@
 .ade-status-done { -fx-text-fill: -color-fg-muted; }
 .ade-status-failed { -fx-text-fill: -state-red; }
 .ade-center { -fx-background-color: -color-bg-default; }
+/* The session header over the transcript (docs/ade-sessions.md, "The session header"): project, base → branch, +N −M.
+   The counts are words as well as colours (ACC-05): "+12 −3". */
+.ade-session-header {
+    -fx-background-color: -color-bg-subtle;
+    -fx-border-color: transparent transparent -color-border-default transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.ade-header-project { -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
+.ade-header-base, .ade-header-arrow { -fx-text-fill: -color-fg-muted; }
+.ade-header-branch { -fx-padding: 0; }
+.ade-header-counts { -fx-text-fill: -color-fg-muted; -fx-font-family: monospace; }
+.ade-header-merge-complete { -fx-text-fill: -state-green; }
 /* The side panes (docs/ade-side-panes.md): Plan and Tasks. A task's status is a glyph of its own shape as well as a
    colour (ACC-05); a priority is a word in a neutral pill, never a colour alone. */
 /* ADE Diff pane: the agent's changes or the branch, per file, with Keep/Undo per hunk. */

@@ -147,7 +147,7 @@ class AdeWorktreesTest {
     void aGitWorktreeErrorIsReportedWithGitsWords(@TempDir Path dir) throws Exception {
         Path repo = repo(dir);
         List<String> asked = new ArrayList<>();
-        AdeWorktrees.Git failing = (at, slow, args) -> {
+        AdeWorktrees.Git failing = (at, slow, env, args) -> {
             asked.add(String.join(" ", args));
             if (args.length > 0 && args[0].equals("worktree")) {
                 return new ProcessRunner.Result(128, "", "fatal: could not create work tree dir", false, false);
@@ -160,7 +160,7 @@ class AdeWorktreesTest {
         assertTrue(asked.stream().anyMatch(a -> a.startsWith("worktree add -b agent/task ")), asked.toString());
 
         // git saying the branch exists (a race with another chat) is the branch-taken path.
-        AdeWorktrees.Git raced = (at, slow, args) -> args.length > 0 && args[0].equals("worktree")
+        AdeWorktrees.Git raced = (at, slow, env, args) -> args.length > 0 && args[0].equals("worktree")
                 ? new ProcessRunner.Result(128, "", "fatal: a branch named 'agent/task' already exists", false, false)
                 : AdeWorktrees.SYSTEM.run(at, slow, args);
         assertEquals(
@@ -230,7 +230,7 @@ class AdeWorktreesTest {
     @Test
     void aStateGitCannotGiveIsUnknownAndNotClean(@TempDir Path dir) throws Exception {
         Path folder = Files.createDirectories(dir.resolve("x"));
-        AdeWorktrees.Git broken = (at, slow, args) -> new ProcessRunner.Result(1, "", "boom", false, false);
+        AdeWorktrees.Git broken = (at, slow, env, args) -> new ProcessRunner.Result(1, "", "boom", false, false);
         AdeWorktrees.State state = AdeWorktrees.state(broken, folder, "agent/x", "main");
         assertEquals(AdeWorktrees.State.UNKNOWN, state);
         assertFalse(state.clean());

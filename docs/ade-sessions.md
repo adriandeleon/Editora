@@ -14,6 +14,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeSessionList` | The sidebar: chats grouped by project folder, a filter, the archived view |
 | `AdeComposer` | The prompt box under the transcript: Send, Stop, the agent's name |
 | `AdeNewSessionDialog` | New session: folder, agent, first prompt |
+| `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 
@@ -92,6 +93,34 @@ its earlier turns come back. Others are asked to `session/resume`, which only re
 
 The sidebar's toggle keeps the IDE's command id, `agent.toggleChats`, so one chord serves both windows. In the ADE it
 is titled **Toggle Sessions List**, after the sidebar's heading.
+
+## The session header
+
+One line over the shown chat's transcript (`AdeSessionHeader`):
+
+- **A worktree session**: the project's name, the base branch, an arrow, the worktree's branch, and +N −M: lines
+  added and removed against the base, uncommitted files included. It is the same comparison as the Diff pane's
+  branch scope (`GitService.workingChanges` with `ChangesBase(base, true)`), so the numbers match what Review shows.
+- **A project-folder session**: the project's name and its current branch, nothing more.
+
+The branch is a link: it opens the folder in an IDE window (`ade.session.openInIde`). **Review**
+(`ade.session.review`) shows the Diff pane. The **Branch** menu holds Merge into Base, Cherry-pick onto Base, Push,
+Hand Off to Project Folder and Open in IDE on a worktree session, and Hand Off to Worktree and Open in IDE on a
+project-folder session. Each row is tagged with its command (MENU-05). The ways back and Hand off are in
+[ade-worktrees.md](ade-worktrees.md). After a merge, squash or cherry-pick, the header adds a green mark: "Merged into
+main", "Squashed into main" or "Cherry-picked onto main".
+
+The counts are read off the FX thread through the folder's project services, never per event:
+
+- when the chat is shown, when its turn ends, and when its change sets record a write (`AgentChangeSets.
+  setOnChanged`);
+- the first trigger starts an 800 ms timer and the ones until it fires join that read, so a burst of writes is one
+  read, and a long run of them reads at most once per 800 ms;
+- a read while one runs is not started; the running one is read again when it ends, and an answer for a chat that is
+  no longer shown is dropped (a generation counter).
+
+The header has a slot on the right for the PR state (`AdeSessionHeader.prSlot()`), and the centre column's top is a
+`VBox` that holds the header, so a PR and checks banner goes under it in the same box.
 
 ## The transcript and the composer
 
@@ -189,6 +218,9 @@ session would write its log twice and show two different transcripts (ADE review
 | `agent.toggleChats` | Toggles the sidebar |
 | `ade.openSession`, `ade.renameSession` | Enter, F2 in the list |
 | `ade.archiveSession`, `ade.deleteSession`, `ade.togglePin`, `ade.toggleUnread` | None yet |
+| `ade.session.review`, `ade.session.openInIde` | None yet |
+| `ade.session.merge`, `ade.session.cherryPick`, `ade.session.push` | None yet |
+| `ade.session.handOffToWorktree`, `ade.session.handOffToProject` | None yet |
 
 The `ade.*` commands are registered only in the ADE window. Each row of the list's right-click menu is tagged with
 the command that does the same (MENU-05). `CommandSweepFxTest` requires every keymap chord to

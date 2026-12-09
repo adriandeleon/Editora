@@ -43,7 +43,9 @@ class SessionCatalogTest {
                 2_000L,
                 "Fixed it; tests pass.",
                 42,
-                "github");
+                "github",
+                "squash",
+                "0123456789abcdef0123456789abcdef01234567");
     }
 
     @Test

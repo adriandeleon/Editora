@@ -61,6 +61,8 @@ final class SessionCatalogJson {
             o.put("prNumber", r.prNumber());
         }
         putIfPresent(o, "forge", r.forge());
+        putIfPresent(o, "merged", r.merged());
+        putIfPresent(o, "mergedHead", r.mergedHead());
         return o;
     }
 
@@ -117,7 +119,9 @@ final class SessionCatalogJson {
                 Math.max(0, node.path("updatedAt").asLong(0)),
                 text(node, "lastRecap"),
                 node.path("prNumber").asInt(0),
-                text(node, "forge"));
+                text(node, "forge"),
+                text(node, "merged"),
+                text(node, "mergedHead"));
     }
 
     /** The text value of {@code field}, or null when it is absent or not a string. */

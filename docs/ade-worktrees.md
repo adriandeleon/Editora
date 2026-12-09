@@ -141,10 +141,97 @@ An ADE chat's turn summary buttons go through `AdeChatPlace`'s `Ops` to `AdeTurn
   reloads it.
 - It answers null when done, or the reason it did nothing.
 
+## Ways back
+
+A worktree session's header menu (see "The session header" in [ade-sessions.md](ade-sessions.md)) and three
+commands take the branch's work back to its base. Each runs only for a session in a worktree, never while its turn
+runs, and one at a time per window. All git runs off the FX thread (`OffFx` site `AdeWaysBackFlow.git`).
+
+| Command | What it does |
+| --- | --- |
+| `ade.session.merge` | Merge into Base: a merge commit (`--no-ff` shape, never a fast-forward) or one squashed commit |
+| `ade.session.cherryPick` | Cherry-pick onto Base: copies the branch's commits one by one, author kept |
+| `ade.session.push` | Push the branch: to its upstream, or to the repository's remote with `-u` the first time |
+
+`AdeWaysBack` holds the git work, blocking, so the tests drive it against real repositories. `AdeWaysBackFlow` puts
+it on the FX thread: plan, ask, land, say.
+
+**The plan comes first.** `AdeWaysBack.plan` works out, without changing anything:
+
+- the commits `base..branch` and the files that would change, uncommitted files of the worktree included;
+- where the base is checked out (`git worktree list --porcelain`), and whether that folder has uncommitted changes;
+- the result itself: the merge or every pick is built in memory with `git merge-tree --write-tree` against a state
+  commit of the worktree (a temporary index, never the real one). A conflict shows here, before any question.
+
+A plan with a reason refuses: nothing to bring back, the base gone, the worktree not on the branch, a merge commit
+for a cherry-pick, no Git identity, a conflict (named files), or the base checked out in a folder whose uncommitted
+files this would change. The echo area says why, and nothing was changed.
+
+**Then it asks** (Cancel is the default). The question lists up to eight commits and five files, says whether
+uncommitted files are committed first, and says where the base is checked out: nowhere (only the branch moves), clean,
+or dirty in files this does not touch (they stay as they are). Merge into Base offers its two styles; the one picked
+last for the project is picked. It is read back from the catalog, from the newest record of the project with a merge
+or squash mark, so it needs no store of its own.
+
+**Then it lands**, re-planning first. Uncommitted files of the worktree are committed on the branch (`ade.back.
+commitMessage`, `--no-verify`). The new commits are built in memory again (`merge-tree`, `commit-tree`), and only a
+finished result moves the base:
+
+- not checked out: `git update-ref refs/heads/<base> <new> <old>`, which fails if the base moved meanwhile;
+- checked out: `git merge --ff-only <new>` in that folder, which never leaves a half merge: it moves or it refuses.
+
+So a conflict, a moved base or a refusing checkout leaves the base exactly as it was: never `MERGE_HEAD`, never
+`CHERRY_PICK_HEAD`, never conflict markers. When the commit of uncommitted files went ahead and the rest refused, the
+echo says that they stay committed on the branch.
+
+A cherry-pick picks each commit with `merge-tree --merge-base=<commit>^`, keeps its author, name, email and date, and
+skips a commit that would change nothing (as `git cherry-pick --empty=drop`).
+
+Push uses the folder's project services' `GitService.runNetwork` with `GitService.pushArgs`, the IDE's push: the
+same credential prompts and the same failure reports.
+
+**After a merge, squash or cherry-pick**, the session's record gets `merged` (`merge`, `squash` or `cherry-pick`) and
+`mergedHead` (the base's new commit) through the catalog's ordered chain. The header shows "Merged into main", and the
+echo area offers **Archive and Remove Worktree**, which is Archive with `AdeWorktreeFlow.offerRemoval`: the same
+question, and the same `beforeRemoval` hook for the snapshot ref. A "Ready to merge" state in the sidebar can read
+`merged` to stop showing.
+
+## Hand off
+
+A live session moves between its project folder and a worktree, both ways, and goes on there: the same chat, the same
+transcript and the same agent session. `AdeHandOff` holds the git work, `AdeWaysBackFlow` asks and runs it off the
+FX thread, and `AdeSessions.moveChat` moves the chat.
+
+- **Hand Off to Worktree** (`ade.session.handOffToWorktree`), from a project-folder session: makes a worktree on
+  `agent/<name>` from the project's current branch (`AdeWorktrees.create`) and moves the uncommitted changes there,
+  the way the IDE's Move Chat to Worktree does (`GitBranchCoordinator.moveChangesToNewWorktree`): a tagged
+  `git stash push --include-untracked`, `git stash apply <sha>` in the worktree, then the entry dropped by its tag.
+  If the apply fails, the worktree is removed and the changes are applied back; if even that fails, they stay in the
+  stash under the named tag. A project with no commit, or already on an `agent/…` branch, is refused.
+- **Hand Off to Project Folder** (`ade.session.handOffToProject`), from a worktree session: brings the worktree's
+  work (its commits against the project's current commit and its uncommitted files) back to the project folder as
+  uncommitted changes. It refuses unless the project folder is clean (the echo names its changed files), and refuses
+  on a conflict, with the project folder untouched. It builds the result with `merge-tree` from a state commit, then
+  `git read-tree -m -u HEAD <tree>` and `git reset -q`: the files change, the index and branch do not. The worktree
+  stays; the echo offers to remove it through `offerRemoval`.
+
+Both refuse while a turn runs, while an IDE window has unsaved files under the folder being left, and for a chat whose
+agent cannot be resumed in another folder: an ACP agent's session belongs to its first folder, so only the Editora
+Agent, whose chat store is global, moves once it has a session. A chat with no session yet moves with any agent. The
+worktree is trusted if the project is.
+
+`AdeSessions.moveChat` then follows M2 decision 2: the record's folder (`worktreeFolder`, `branch`, `baseBranch`)
+changes through the catalog's ordered chain, the old `AgentSession` is disposed (its `Place` gives back the old
+folder's services), and a new one starts on the new folder, resuming the agent session with the new working folder.
+Prompts typed while it moves are refused, and the transcript gets one line saying where the session went.
+
 ## Performance
 
 - The dialog's Git check is a few `stat` calls per edit of the folder field. It starts no process.
-- All git runs off the FX thread (`OffFx`, sites `AdeWorktreeFlow.git` and `AdeTurnActions.read`).
+- All git runs off the FX thread (`OffFx`, sites `AdeWorktreeFlow.git`, `AdeTurnActions.read` and
+  `AdeWaysBackFlow.git`).
+- Ways back and Hand off run only on a command. Their merges are in memory (`merge-tree`), so they touch no working
+  tree until the last step.
 - The change-set move adds no work to a turn. The same `AgentChangeSets` calls run, on a different instance. The IDE
   panel's write path is unchanged.
 
@@ -155,6 +242,9 @@ An ADE chat's turn summary buttons go through `AdeChatPlace`'s `Ops` to `AdeTurn
 | `AdeWorktreesTest` | Against a real repository: made on `agent/<name>` from the current branch, or from a base typed; a base that is no branch, or looks like an option, refused; the next free name; a subfolder project; uncommitted changes counted, not carried; not a repository; no commit; a taken name or folder; a `git worktree` error and the "already exists" race; a clean worktree removed with its branch; uncommitted and unpushed work counted and the branch kept; no `--force`, no loss; unknown state |
 | `AdeWorktreeChoiceTest` | The choice remembered per project: none yet, the newest session decides, a removed worktree still counts, folders compared normalized |
 | `AdeWorktreeSessionsFxTest` | The dialog's switch for a Git project only, on by default, with name and base; set as the project's last session chose; the removal hook runs first and a throw stops it; a chat in its worktree, recorded and trusted; a taken name offers to start without one; archiving with a dirty worktree asks first and keeps it on No; a clean one removed with its branch on Yes |
+| `AdeWaysBackTest` | Against real repositories: a merge commit into a base not checked out; a squash into a checked-out base, untracked files included; uncommitted files committed first; a cherry-pick keeps authors and skips an empty pick; a conflict refused for both, leaving no `MERGE_HEAD` or `CHERRY_PICK_HEAD` and the base clean; a dirty base checkout refused only on shared files; nothing to bring back, already merged, no base; the base moved between plan and land; push to a temporary bare remote |
+| `AdeHandOffTest` | To a worktree: the changes move and no stash entry is left; an `agent/…` branch and a non-repository refused. Back: commits and uncommitted files arrive unstaged; a dirty project folder and a conflict refused, the folder untouched |
+| `AdeSessionHeaderFxTest` | The header for a worktree session and a project-folder session; counts against the base, refreshed once per burst; Review shows the Diff pane; merge (squash) marks the session merged and is remembered; conflicts refused before any question; push to a bare remote; Hand off both ways, a dirty project refused; an agent that cannot move refused; no git on the FX thread |
 | `AgentChangeSetsPerChatFxTest` | Two chats keep separate change sets; undoing a turn in one leaves the other's file and turns alone; Keep All in one leaves the other's; the IDE panel's chat keeps the window's record |
 
 ## Not done here
@@ -163,5 +253,6 @@ An ADE chat's turn summary buttons go through `AdeChatPlace`'s `Ops` to `AdeTurn
   control (`AdeWorktreeChoice`) and the per-project memory are here; the composer does not hold it yet.
 - The base is typed, not picked from a list of branches.
 - The worktree cap per project, and the snapshot ref itself (M5 item 11). The `beforeRemoval` hook is where it goes.
-- Hand off between the project folder and a worktree in the ADE (M5 item 10).
-- Merge, Cherry-pick and Push from the session header (M4 item 4).
+- A merge that needs conflict resolution: the ways back refuse and say to merge the base into the branch first.
+- Rebase onto the base, and pulling the base into the branch.
+- Hand off of an ACP agent's session that already started: its agent would not find it in the new folder.
