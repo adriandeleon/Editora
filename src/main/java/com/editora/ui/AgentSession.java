@@ -562,9 +562,11 @@ final class AgentSession implements AcpClient.Host {
         boolean privateFolder = cwd == null || isPrivateFolder(cwd);
         openSession(privateFolder ? null : cwd, (fresh, folder) -> {
                     if (keepShown && fresh.loadsSessions()) {
-                        // The replay that follows is the chat: it replaces what was kept, in inbox order.
+                        // The replay that follows is the chat: it replaces what was kept, in inbox order. Its prompts
+                        // take the turn numbers they had, which this session's rewind book knows them by.
                         post((Runnable) () -> {
                             transcript.clear();
+                            transcript.restartTurns();
                             transcript.add(new TranscriptEvent.Title(entry.label()));
                         });
                     }

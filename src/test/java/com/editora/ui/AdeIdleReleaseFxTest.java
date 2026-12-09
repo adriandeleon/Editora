@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
@@ -350,6 +351,36 @@ class AdeIdleReleaseFxTest {
             assertEquals("REPLAYED[[" + acp + "]]", replies, "the replay is the chat, shown once: " + replies);
             assertFalse(saysReleased(t), "what was kept went with the replay");
             assertEquals("first #echo", t.title());
+        });
+    }
+
+    /**
+     * Merge rehearsal 2026-12-09 (#2205 × #2207): the replay after an idle release cleared the transcript but kept
+     * counting turns, so the chat's one prompt came back as turn 2 and Rewind to here found no record of it. The
+     * replayed prompts keep the numbers the session's rewind book has.
+     */
+    @Test
+    void aReplayedChatKeepsItsPromptsTurnNumbersForRewind() throws Exception {
+        AdeSessions sessions = openAde(6, "load");
+        String first = startDone(sessions, "first #echo");
+        startDone(sessions, "second #echo");
+        FxTestSupport.runOnFx(() -> {
+            assertEquals(1, sessions.chat(first).transcript().turn());
+            now.addAndGet(DELAY);
+            sessions.releaseIdle();
+            assertTrue(sessions.releasedIdle(first));
+            sessions.open(recordOf(sessions, first));
+        });
+        Await.until(() -> onFx(() -> sessions.chat(first).session.isLive()), "Open resumed it");
+        Await.until(() -> onFx(() -> !sessions.chat(first).transcript().busy()), "the replay applied");
+        FxTestSupport.runOnFx(() -> {
+            TranscriptModel t = sessions.chat(first).transcript();
+            List<Integer> turns = t.entries().stream()
+                    .filter(e -> e instanceof TranscriptEvent.UserPrompt)
+                    .map(e -> ((TranscriptEvent.UserPrompt) e).turn())
+                    .toList();
+            assertEquals(List.of(1), turns, "the replayed prompt is turn 1 again");
+            assertEquals(1, t.turn());
         });
     }
 }
