@@ -1,0 +1,105 @@
+package com.editora.ui;
+
+import java.util.function.Consumer;
+
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import com.editora.command.KeymapManager;
+import com.editora.editor.UiZoom;
+import com.editora.session.SessionRecord;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * What the ADE's middle column shows with no transcript: a chat not open here (its title, what it did, its folder,
+ * Open), no chat at all (New session), and the first launch's keymap question. Static builders: the caller puts the
+ * box in a side and keeps what the side shows. FX thread.
+ */
+final class AdeEmptyStates {
+    private AdeEmptyStates() {}
+
+    /** A chat that is not open here, titled {@code title}: what it did, its folder, and Open, which runs {@code open}. */
+    static VBox closed(String title, SessionRecord record, Runnable open) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("ade-empty-title");
+        heading.setWrapText(true);
+        Label what = new Label(AdeSessionList.detail(record, System.currentTimeMillis()));
+        what.getStyleClass().add("ade-placeholder");
+        Label folder =
+                new Label(record.projectFolder().isBlank() ? tr("ade.sessions.noProject") : record.projectFolder());
+        folder.getStyleClass().add("ade-placeholder");
+        Button openButton = new Button(tr("ade.session.open"));
+        openButton.getStyleClass().add("accent");
+        openButton.setOnAction(e -> open.run());
+        Label hint = new Label(tr("ade.session.openHint"));
+        hint.getStyleClass().add("ade-placeholder");
+        VBox box = UiZoom.spacing(new VBox(heading, what, folder, openButton, hint), 8);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("ade-empty");
+        UiZoom.padding(box, 24);
+        return box;
+    }
+
+    /**
+     * No chat: New session, which runs {@code newSession}, with its {@code chord} when it has one, and the
+     * {@code keymapCard} under it when the keymap is still to be chosen.
+     */
+    static VBox empty(@Nullable String chord, Runnable newSession, @Nullable Region keymapCard) {
+        Label heading = new Label(tr("ade.empty.title"));
+        heading.getStyleClass().add("ade-empty-title");
+        Label body = new Label(tr("ade.empty.body"));
+        body.getStyleClass().add("ade-placeholder");
+        body.setWrapText(true);
+        Button add = new Button(tr("ade.session.new.button"));
+        add.getStyleClass().add("accent");
+        add.setOnAction(e -> newSession.run());
+        Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
+        hint.getStyleClass().add("ade-placeholder");
+        VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
+        if (keymapCard != null) {
+            box.getChildren().add(keymapCard); // an ADE-only first launch: the IDE's Welcome page never shows
+        }
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("ade-empty");
+        UiZoom.padding(box, 24);
+        return box;
+    }
+
+    /**
+     * Which keys the user's fingers know, asked once on a first launch, as the IDE's Welcome page asks: a launch that
+     * starts with the ADE alone never shows that page, and the default keymap is Emacs (smoke F4). A button per
+     * keymap, and a link that keeps the active one ({@code activeKeymap}); {@code choose} gets the id picked, or null
+     * to keep it. Vim mode is the editor's, so it is offered there only.
+     */
+    static Region keymapCard(String activeKeymap, Consumer<@Nullable String> choose) {
+        Label heading = new Label(tr("welcome.keymapCard.title"));
+        heading.getStyleClass().add("welcome-keymap-title");
+        Label caption = new Label(tr("ade.keymapCard.caption"));
+        caption.getStyleClass().add("ade-placeholder");
+        caption.setWrapText(true);
+        FlowPane choices = new FlowPane(UiZoom.px(8), UiZoom.px(8));
+        choices.setAlignment(Pos.CENTER);
+        for (String id : KeymapManager.AVAILABLE.keySet()) {
+            Button choice = new Button(KeymapManager.displayName(id));
+            choice.getStyleClass().add("welcome-keymap-choice");
+            choice.setUserData(id);
+            choice.setOnAction(e -> choose.accept(id));
+            choices.getChildren().add(choice);
+        }
+        Hyperlink keep = new Hyperlink(tr("welcome.keymapCard.keep", KeymapManager.displayName(activeKeymap)));
+        keep.setOnAction(e -> choose.accept(null));
+        VBox card = UiZoom.spacing(new VBox(heading, caption, choices, keep), 8);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().addAll("welcome-keymap-card", "ade-keymap-card");
+        UiZoom.maxWidth(card, 560);
+        card.setMinWidth(0); // the card wraps; it never squeezes the side columns of a narrow window
+        return card;
+    }
+}

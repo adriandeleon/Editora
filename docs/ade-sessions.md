@@ -19,6 +19,7 @@ and `AgentCoordinator` are package-private there.
 | `AdeSessionHeader` | The line over the transcript: project, base → branch, +N −M, Review, the ways back |
 | `AdeChatPlace` | `AgentSession.Place` for a chat with no IDE window |
 | `AdeSplitView` | The middle column: one side, or two side by side, with the focused side marked |
+| `AdeEmptyStates` | The middle column with no transcript: a chat not open here, no chat, the keymap question |
 | `AdeIdleAgents` | Which chats let go of their agent: the idle delay and the cap on live external agents (pure, own clock) |
 | `AdeHistoryRecorder` | Local History for an agent's writes to closed files, with no IDE window |
 

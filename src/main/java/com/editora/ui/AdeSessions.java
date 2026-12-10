@@ -24,15 +24,10 @@ import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.Hyperlink;
-import javafx.scene.control.Label;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -52,7 +47,6 @@ import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
-import com.editora.editor.UiZoom;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.project.ProjectServicesRegistry;
@@ -894,23 +888,7 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         keepRefill();
         detachView();
         shownId = record.id();
-        Label heading = new Label(titleOf(record));
-        heading.getStyleClass().add("ade-empty-title");
-        heading.setWrapText(true);
-        Label what = new Label(AdeSessionList.detail(record, System.currentTimeMillis()));
-        what.getStyleClass().add("ade-placeholder");
-        Label folder =
-                new Label(record.projectFolder().isBlank() ? tr("ade.sessions.noProject") : record.projectFolder());
-        folder.getStyleClass().add("ade-placeholder");
-        Button open = new Button(tr("ade.session.open"));
-        open.getStyleClass().add("accent");
-        open.setOnAction(e -> open(record));
-        Label hint = new Label(tr("ade.session.openHint"));
-        hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, what, folder, open, hint), 8);
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
+        VBox box = AdeEmptyStates.closed(titleOf(record), record, () -> open(record));
         center.setTop(null);
         center.setCenter(box);
         center.setBottom(null);
@@ -922,59 +900,15 @@ final class AdeSessions implements AdeController.Content, AdeChatPlace.Owner {
         keepRefill();
         detachView();
         shownId = null;
-        Label heading = new Label(tr("ade.empty.title"));
-        heading.getStyleClass().add("ade-empty-title");
-        Label body = new Label(tr("ade.empty.body"));
-        body.getStyleClass().add("ade-placeholder");
-        body.setWrapText(true);
-        Button add = new Button(tr("ade.session.new.button"));
-        add.getStyleClass().add("accent");
-        add.setOnAction(e -> newSession());
-        String chord = keymap.displayChord(NEW_SESSION);
-        Label hint = new Label(chord == null ? "" : tr("ade.empty.chord", chord));
-        hint.getStyleClass().add("ade-placeholder");
-        VBox box = UiZoom.spacing(new VBox(heading, body, add, hint), 10);
-        if (!shared.getSettings().isKeymapChosen()) {
-            box.getChildren().add(keymapCard()); // an ADE-only first launch: the IDE's Welcome page never shows
-        }
-        box.setAlignment(Pos.CENTER);
-        box.getStyleClass().add("ade-empty");
-        UiZoom.padding(box, 24);
+        Region keymapCard = shared.getSettings().isKeymapChosen()
+                ? null
+                : AdeEmptyStates.keymapCard(keymap.activeName(), windows::chooseKeymapFromAde);
+        VBox box = AdeEmptyStates.empty(keymap.displayChord(NEW_SESSION), this::newSession, keymapCard);
         center.setTop(null);
         center.setCenter(box);
         center.setBottom(null);
         title.set("");
         idleChanged();
-    }
-
-    /**
-     * Which keys the user's fingers know, asked once on a first launch, as the IDE's Welcome page asks: a launch that
-     * starts with the ADE alone never shows that page, and the default keymap is Emacs (smoke F4). A button per
-     * keymap, and a link that keeps the active one. Vim mode is the editor's, so it is offered there only.
-     */
-    private Region keymapCard() {
-        Label heading = new Label(tr("welcome.keymapCard.title"));
-        heading.getStyleClass().add("welcome-keymap-title");
-        Label caption = new Label(tr("ade.keymapCard.caption"));
-        caption.getStyleClass().add("ade-placeholder");
-        caption.setWrapText(true);
-        FlowPane choices = new FlowPane(UiZoom.px(8), UiZoom.px(8));
-        choices.setAlignment(Pos.CENTER);
-        for (String id : KeymapManager.AVAILABLE.keySet()) {
-            Button choice = new Button(KeymapManager.displayName(id));
-            choice.getStyleClass().add("welcome-keymap-choice");
-            choice.setUserData(id);
-            choice.setOnAction(e -> windows.chooseKeymapFromAde(id));
-            choices.getChildren().add(choice);
-        }
-        Hyperlink keep = new Hyperlink(tr("welcome.keymapCard.keep", KeymapManager.displayName(keymap.activeName())));
-        keep.setOnAction(e -> windows.chooseKeymapFromAde(null));
-        VBox card = UiZoom.spacing(new VBox(heading, caption, choices, keep), 8);
-        card.setAlignment(Pos.CENTER);
-        card.getStyleClass().addAll("welcome-keymap-card", "ade-keymap-card");
-        UiZoom.maxWidth(card, 560);
-        card.setMinWidth(0); // the card wraps; it never squeezes the side columns of a narrow window
-        return card;
     }
 
     @Override
