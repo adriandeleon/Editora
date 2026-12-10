@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;

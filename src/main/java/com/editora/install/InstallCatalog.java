@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.lsp.SpringBootServer;
 import com.editora.perf.Looked;
 import com.fasterxml.jackson.databind.JsonNode;

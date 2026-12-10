@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.io.AtomicFileWrite;
 import com.editora.perf.Looked;
 import com.editora.process.CommandLog;

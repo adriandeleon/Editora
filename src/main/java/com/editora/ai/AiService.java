@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.claudecli.ClaudeCodeAgent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;

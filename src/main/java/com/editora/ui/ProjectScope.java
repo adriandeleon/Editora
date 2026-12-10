@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;

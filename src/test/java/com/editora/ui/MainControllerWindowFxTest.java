@@ -17,7 +17,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.stage.Stage;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.Settings;

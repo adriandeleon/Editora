@@ -6,7 +6,8 @@ import java.util.concurrent.CompletableFuture;
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
+import com.editora.git.BuildCheckout;
 import com.editora.process.BlockingTasks;
 
 import static com.editora.i18n.Messages.tr;
@@ -27,7 +28,7 @@ final class WindowAppActions {
     /**
      * Opens the documentation site in the user's browser.
      *
-     * <p>Versioned, via {@link com.editora.AppInfo#releaseVersion()} — the same path the command palette's
+     * <p>Versioned, via {@link com.editora.base.AppInfo#releaseVersion()} — the same path the command palette's
      * per-command help uses — so a running build lands on the docs for what it actually is rather than on
      * whatever is current, which for a snapshot build would describe features it does not have.
      */
@@ -50,7 +51,7 @@ final class WindowAppActions {
                 mc.fileWorkflows::openPath,
                 mc::openExternalUrl,
                 mc.registry::run,
-                mc.config.isDev() ? AppInfo.gitCommit() : "", // build commit shown only in --dev
+                mc.config.isDev() ? BuildCheckout.gitCommit() : "", // build commit shown only in --dev
                 mc.updates); // what the last update check found, and "Check now"
     }
 

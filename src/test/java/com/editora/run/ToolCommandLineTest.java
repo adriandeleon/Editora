@@ -9,6 +9,7 @@ import com.editora.agent.AcpAgentRegistry;
 import com.editora.build.BuildExecutable;
 import com.editora.dap.DapServerRegistry;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.process.ProgramArgs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -33,7 +33,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.command.ChordFormat;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;

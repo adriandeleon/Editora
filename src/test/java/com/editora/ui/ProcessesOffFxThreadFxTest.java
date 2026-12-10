@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.build.BuildTool;
 import com.editora.build.BuildTrust;
 import com.editora.config.Settings;

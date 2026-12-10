@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.lsp.LemminxMavenGuard;
-import com.editora.run.ProgramArgs;
+import com.editora.process.ProgramArgs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

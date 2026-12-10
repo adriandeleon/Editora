@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 

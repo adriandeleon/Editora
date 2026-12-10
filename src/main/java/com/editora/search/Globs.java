@@ -3,7 +3,7 @@ package com.editora.search;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.editorconfig.EditorConfigGlob;
 
 /**

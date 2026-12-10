@@ -410,7 +410,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `terminal` | 0.83 | 86.8% |
 | `deploy` | 0.79 | 82.3% |
 | `dap.jvm` | 0.74 | 77.5% |
-| `com.editora` | 0.68 | 72.0% |
+| `com.editora` | 0.60 | 63.3% |
 | `container` | 0.50 | 53.8% |
 | `ui.WindowCommandRegistrar` (class) | 0.95 | 98.6% |
 | `ui.LspCoordinator` (class) | 0.90 | 92.2% |
@@ -418,7 +418,9 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 - Each floor is the measured level **less three points, rounded down** to two decimals — a regression
   net, not a target. A floor set earlier that is still higher stays where it is: a floor never goes
   down. Some of those now sit closer than three points (`ui` 0.89 at 90.0%, `install` 0.89 at 90.0%,
-  `lsp` 0.92 at 93.0%); a drop there fails the build sooner.
+  `lsp` 0.92 at 93.0%); a drop there fails the build sooner. The one exception is a package whose
+  code moves out: `com.editora` went from 0.68 to 0.60 on 2026-12-10 when its well-tested `Os`,
+  `AppInfo` and `PautaConformance` moved to `base`, leaving start-up (`App`) behind.
 - `editor.*` holds every editor sub-package, so a new one starts with 0.91; a sub-package measured
   higher is listed again with its own floor, and the higher of the two applies.
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).

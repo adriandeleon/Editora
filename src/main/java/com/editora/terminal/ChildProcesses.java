@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.perf.BlockingSites;
 import com.sun.jna.Library;
 import com.sun.jna.Memory;

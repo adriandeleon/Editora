@@ -37,8 +37,8 @@ import javafx.scene.paint.Color;
 import javafx.stage.Window;
 
 import atlantafx.base.theme.Styles;
-import com.editora.AppInfo;
-import com.editora.PautaConformance;
+import com.editora.base.AppInfo;
+import com.editora.base.PautaConformance;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.todo.TodoColors;

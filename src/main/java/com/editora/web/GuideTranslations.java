@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import com.editora.AppInfo;
+import com.editora.base.AppInfo;
 import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 

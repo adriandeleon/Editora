@@ -16,7 +16,6 @@ import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
-import com.editora.Relaunch;
 import com.editora.ai.AiProvider;
 import com.editora.build.BuildTool;
 import com.editora.command.Command;
@@ -46,6 +45,7 @@ import com.editora.lsp.CustomServers;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
 import com.editora.plugin.PluginRegistry;
+import com.editora.process.Relaunch;
 import com.editora.snippet.SnippetManager;
 import com.editora.text.HtmlElements;
 import com.editora.text.UserLanguages;

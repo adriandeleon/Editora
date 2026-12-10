@@ -23,7 +23,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
 
-import com.editora.Os;
+import com.editora.base.Os;
 import com.editora.editor.UiZoom;
 import com.editora.editor.crypto.EncryptionState;
 import org.jspecify.annotations.Nullable;
