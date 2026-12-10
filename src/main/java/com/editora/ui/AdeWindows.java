@@ -85,6 +85,17 @@ final class AdeWindows {
         }
     }
 
+    /**
+     * An IDE window opened or closed: the sidebar's projects in use (those with an open IDE window) follow at once,
+     * not at the ADE's next focus (#2255 review, P7).
+     */
+    void ideWindowsChanged() {
+        AdeController open = window;
+        if (open != null && !open.isClosed() && open.content() instanceof AdeSessions sessions) {
+            sessions.projectsChanged();
+        }
+    }
+
     void onShown(Consumer<Stage> then) {
         shown = then;
     }
