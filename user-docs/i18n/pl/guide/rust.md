@@ -10,7 +10,7 @@ i jest debugowany za pomocą CodeLLDB.
 ## Serwer języka
 
 Serwerem języka Rust jest `rust-analyzer`. Editora znajduje go w PATH lub
-instaluje go za Ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
+instaluje go za ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 W projekcie serwer pliku Rust startuje w jego obszarze roboczym Cargo:
 najbardziej zewnętrznym folderze nad plikiem, wewnątrz projektu, którego `Cargo.toml` ma
@@ -104,6 +104,6 @@ folder rozpakowanego rozszerzenia CodeLLDB), w przeciwnym razie we własnej inst
 rozszerzeniu CodeLLDB dla VS Code (`vadimcn.vscode-lldb`), a w ostateczności w PATH.
 Przycisk **Zainstaluj…** na karcie pobiera CodeLLDB 1.12.3, wydanie testowane z Editorą,
 dla Linuksa, macOS lub Windows, sprawdza jego sumę kontrolną SHA-256 i rozpakowuje go do
-Twojego folderu konfiguracji. Cargo i Rust pochodzą z rustup; Editora ich nie
+twojego folderu konfiguracji. Cargo i Rust pochodzą z rustup; Editora ich nie
 instaluje. Przełącznik karty, **Włącz debugowanie Rusta (CodeLLDB)**, jest domyślnie
 włączony, a [Doctor](/docs/doctor) sprawdza obecność CodeLLDB.

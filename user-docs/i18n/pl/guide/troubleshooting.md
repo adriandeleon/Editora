@@ -58,7 +58,7 @@ zgłoszenia błędu. Każdy wiersz i przycisk opisuje strona [Doctor](/docs/doct
 ### Aktualizuj… dla serwerów starszych niż te w Editorze
 
 Serwer lub narzędzie, które Editora instaluje w wydaniu, z którym jest
-testowana, dostaje w Doctor przycisk **Aktualizuj…**, gdy Twoja kopia jest
+testowana, dostaje w Doctor przycisk **Aktualizuj…**, gdy twoja kopia jest
 starsza. Zobacz
 [Aktualizuj… dla serwerów starszych niż te w Editorze](/docs/doctor#update-for-servers-older-than-editoras).
 
@@ -156,7 +156,7 @@ budowania → Node.js)*.
 JavaScript i TypeScript wymagają TypeScriptu z `tsserver`, a Editora instaluje
 własny: **Zainstaluj…** na karcie TypeScript / JavaScript w **Ustawienia → LSP**
 umieszcza typescript-language-server 5.3.0 i TypeScript 5.9.3 w folderze
-konfiguracji Editory, a nie w Twoim globalnym folderze npm. Nie instaluj
+konfiguracji Editory, a nie w twoim globalnym folderze npm. Nie instaluj
 globalnie nowszego TypeScriptu, aby naprawić serwer:
 
 - **TypeScript 6** pomija `@types/node` i inne zainstalowane pakiety `@types`,
@@ -171,7 +171,7 @@ globalnie nowszego TypeScriptu, aby naprawić serwer:
 
 W obu przypadkach kliknij **Aktualizuj…** w wierszu Doctor lub **Zainstaluj…**
 na karcie. Własny TypeScript Editory jest wtedy używany nawet przez serwer
-zainstalowany przez Ciebie, z wyjątkiem zaufanego folderu, który ma własny. To,
+zainstalowany przez ciebie, z wyjątkiem zaufanego folderu, który ma własny. To,
 który TypeScript działa i w jakiej kolejności jest wybierany, opisuje sekcja
 [TypeScript i JavaScript](/docs/javascript-typescript#language-server).
 
@@ -233,7 +233,7 @@ Zobacz [interpreter Python](/docs/python#the-python-interpreter).
 ## Formatuj dokument w Pythonie niczego nie zmienia
 
 Formatuj dokument w pliku Python uruchamia Ruff lub Black, najpierw ze
-środowiska projektu, a potem z Twojego `PATH`. Gdy pozostawia tekst bez zmian,
+środowiska projektu, a potem z twojego `PATH`. Gdy pozostawia tekst bez zmian,
 pasek stanu mówi dlaczego:
 
 - **Nie znaleziono formatera Python**: zainstaluj `ruff` lub `black` w
@@ -269,7 +269,7 @@ okno wraca na wierzch, najwyżej co 30 sekund, więc kontener uruchomiony w
 międzyczasie zostanie wykryty po powrocie do okna. Jeśli okno wyboru mówi, że
 żadne kontenery nie działają, sprawdź, czy **Silnik kontenerów** w Ustawienia →
 Zdalne wskazuje silnik, którego używasz (`docker` lub `podman`), i czy wyświetla
-on Twój kontener w terminalu.
+on twój kontener w terminalu.
 
 Sesja debugowania, która nie może dotrzeć do swojego portu w kontenerze lub
 dystrybucji WSL, wymaga w nich `nc`, `bash` lub `python3`; zobacz
@@ -351,26 +351,26 @@ Editory, a nie wyjście debugowanego programu, które jest w konsoli debugowania
 `view.messageLog`) przechowuje historię sesji przejściowych komunikatów paska
 stanu. Menu kontekstowe komunikatu ma **Kopiuj** (*Dziennik komunikatów:
 Kopiuj*, `messageLog.copySelected`); kopiuje także Ctrl+C (⌘C) albo skrót
-kopiowania Twojej mapy klawiszy (`M-w` w Emacs). Esc albo skrót anulowania
-Twojej mapy klawiszy (`C-g` w Emacs) go zamyka. *Dziennik komunikatów:
+kopiowania twojej mapy klawiszy (`M-w` w Emacs). Esc albo skrót anulowania
+twojej mapy klawiszy (`C-g` w Emacs) go zamyka. *Dziennik komunikatów:
 Wyczyść* go opróżnia.
 
 ## Zgłaszanie problemu
 
 **Pomoc → Zgłoś problem…** (`help.reportProblem`, także przycisk w oknie
 Dziennika aplikacji) przygotowuje zgłoszenie błędu z Dziennika aplikacji tej i
-poprzedniej sesji. Wymienia też wersję Editory, Javę, na której działa, Twój
-system operacyjny i Twoje wtyczki, a kończy ten blok jednym wierszem
+poprzedniej sesji. Wymienia też wersję Editory, Javę, na której działa, twój
+system operacyjny i twoje wtyczki, a kończy ten blok jednym wierszem
 *Settings:*, który opisuje konfigurację Editory: motyw, język, mapę klawiszy,
 powiększenie interfejsu, rozmiar czcionki, widoczne paski i włączone funkcje
 (serwery języka, debugowanie, Git, wtyczki, AI i tak dalej). Ten wiersz nie
 zawiera żadnej ścieżki, adresu ani klucza. Zanim to zobaczysz, Editora zastępuje
-to, co wygląda na prywatne: ścieżki w Twoim folderze domowym, Twoją nazwę
+to, co wygląda na prywatne: ścieżki w twoim folderze domowym, twoją nazwę
 użytkownika, adresy e-mail, dane logowania w adresach URL, nagłówki
 uwierzytelniania i wartości wyglądające jak tokeny. Okno podaje, ile elementów
 zastąpiono.
 
-Raport jest pokazywany i możesz go edytować, zanim cokolwiek opuści Twój
+Raport jest pokazywany i możesz go edytować, zanim cokolwiek opuści twój
 komputer. Editora sama niczego nie wysyła:
 
 - **Otwórz zgłoszenie na GitHubie** kopiuje raport i otwiera w przeglądarce nowe
@@ -476,7 +476,7 @@ Wewnątrz pliku:
 Jeśli edycja lub przewijanie są ociężałe:
 
 - Sprawdź, czy serwer języka jest zajęty (pasek ładowania LSP).
-- Spróbuj **Trybu uproszczonego interfejsu** (`view.toggleSimpleMode`), który
+- Spróbuj **Trybu prostego interfejsu** (`view.toggleSimpleMode`), który
   usuwa margines, minimapę i cięższe funkcje.
 - Natywne kompilacje ustawiają zachowawcze opcje sterty i GC oraz zawierają
   pamięć podręczną klas AOT dla szybszego uruchamiania; brak tej pamięci

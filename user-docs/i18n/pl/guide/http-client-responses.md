@@ -153,7 +153,7 @@ druga możliwość w oknie dialogowym.
 - **Po Anuluj** status pokazuje „Anulowano po 4,2 s”, wiersz Poprzednia
   wraca, a Historia pokazuje tę odpowiedź jako zaznaczoną.
 - **Gdy czeka pytanie o zaufanie** (dla [sekretów](/docs/http-client#secrets-and-trusted-folders) lub
-  [skryptów](/docs/http-client-scripts#what-a-handler-may-do)), panel pokazuje „Oczekiwanie na Twoją odpowiedź…”,
+  [skryptów](/docs/http-client-scripts#what-a-handler-may-do)), panel pokazuje „Oczekiwanie na twoją odpowiedź…”,
   bez zegara: nic jeszcze nie zostało wysłane, a czas zaczyna biec, gdy odpowiesz.
   Anulowanie, gdy pytanie jest otwarte, wraca do tego, co było pokazane wcześniej.
 

@@ -19,7 +19,7 @@ nie jest.
 <a id="code-intelligence"></a>Własny serwer analizy Darta (`dart language-server`) jest
 [serwerem języka](/docs/lsp) Darta: błędy i ostrzeżenia, uzupełnianie, nawigacja,
 zmiana nazwy i formatowanie. Jego karta to **Dart** w **Ustawienia → LSP**;
-puste polecenie uruchamia `dart` z Twojego `PATH`.
+puste polecenie uruchamia `dart` z twojego `PATH`.
 
 `analysis_options.yaml` może wskazywać wtyczki analizatora, które serwer uruchamia, więc
 w folderze, któremu nie [zaufałeś](/docs/trusted-folders), serwer
@@ -60,10 +60,10 @@ plik Dart własnym debugerem SDK: `dart debug_adapter` dla programu Dart,
 plik.
 
 - **Punkty przerwania**, z warunkami, oraz punkty logowania.
-- **Praca krokowa**, **stos wywołań**, **Zmienne**, wyrażenia obserwowane i podpowiedzi po najechaniu.
+- **Praca krokowa**, **Stos wywołań**, **Zmienne**, wyrażenia obserwowane i podpowiedzi po najechaniu.
 - **Wyjątki**: program zatrzymuje się na nieprzechwyconym wyjątku, jak w VS Code;
   na liście Punkty przerwania **Wszystkie wyjątki** zatrzymuje się na każdym rzuconym wyjątku.
-- Zatrzymania pozostają w Twoim własnym kodzie: biblioteki SDK i innych pakietów są
+- Zatrzymania pozostają w twoim własnym kodzie: biblioteki SDK i innych pakietów są
   przeskakiwane.
 
 **Debuguj test przy kursorze** w pliku `_test.dart` debuguje `test`, `testWidgets`
@@ -75,7 +75,7 @@ poza nimi każdy test pliku.
 Dart SDK lub SDK Fluttera dostarcza serwer języka i debuger: umieść
 `dart` (i `flutter`) w swoim `PATH` lub ustaw ich ścieżki. Karta Dart w
 **Ustawienia → Debugowanie**, **Dart i Flutter (dart debug_adapter)**, ma
-pola **Ścieżka dart** i **Ścieżka flutter** (puste: ten z Twojego `PATH`),
+pola **Ścieżka dart** i **Ścieżka flutter** (puste: ten z twojego `PATH`),
 **Urządzenie Flutter** oraz **Włącz debugowanie Dart i Flutter**. Ani ona, ani
 karta Dart w Ustawienia → LSP nie ma przycisku Zainstaluj.
 [Doctor](/docs/doctor) ma wiersze dla `dart` i

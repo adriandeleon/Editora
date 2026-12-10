@@ -412,7 +412,7 @@ chyba że to wyłączysz (zobacz [Polecenia uruchamiane przez agenta](#commands-
 a zmiany agenta są najpierw pokazywane tobie. Łącz tylko agentów, którym ufasz.
 Żadne narzędzie MCP nie może odczytać tekstu otwartego
 [zaszyfrowanego pliku](/docs/encrypted-files#what-editora-keeps-out-of-an-encrypted-file). Tryb
-uproszczonego interfejsu wyłącza serwer.
+prostego interfejsu wyłącza serwer.
 
 `mcp-endpoint.json` zawiera adres URL punktu końcowego **oraz token typu bearer**. Tam, gdzie
 system plików obsługuje uprawnienia POSIX (czyli nie w Windows), Editora ogranicza

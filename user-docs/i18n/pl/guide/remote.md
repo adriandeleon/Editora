@@ -147,7 +147,7 @@ Zapisane witryny mają trzy miejsca poza selektorem w palecie:
   ścieżka klucza, a w sekcji **Ten host** to, czy host może
   [uruchamiać polecenia](#allowing-a-host-to-run-commands) i jakich poleceń
   narzędzi tam używać.
-- Lista szybkiego łączenia **Witryny zdalne** na [stronie powitalnej](/docs/workspace).
+- Lista szybkiego łączenia **Witryny zdalne** na [ekranie powitalnym](/docs/workspace).
 
 Wybranie witryny otwiera formularz połączenia z wypełnionymi polami. O hasło lub
 frazę dostępu do klucza Editora pyta przy każdym logowaniu, które ich wymaga, i

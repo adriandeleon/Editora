@@ -1,6 +1,6 @@
 ---
 title: Układ, okna i tryby skupienia
-description: "Grupy edytora i dwa widoki pliku, układ okien narzędzi, strona powitalna, tryby skupienia Zen i uproszczonego interfejsu oraz obramowanie okna i pasek narzędzi."
+description: "Grupy edytora i dwa widoki pliku, układ okien narzędzi, ekran powitalny, tryby skupienia Zen i prostego interfejsu oraz obramowanie okna i pasek narzędzi."
 source: a4af86f17b1a
 ---
 
@@ -55,7 +55,7 @@ którym je wywołano.
 | Scalenie | `view.unsplit` | `C-x 1` | — |
 
 Te polecenia są wyłączone na kartach, które nie są buforami tekstowymi: na
-stronach powitalnej i Doctor oraz w przeglądarkach obrazów, hex, PDF i diff.
+ekranie powitalnym, stronie Doctor oraz w przeglądarkach obrazów, hex, PDF i diff.
 
 ## Układ okien narzędzi
 
@@ -124,13 +124,13 @@ w domyślnej kolejności; najpierw pyta, chyba że układ już jest domyślny.
 
 ![Ustawienia na stronie Okna narzędzi: wiersz Układ z Przywróć układ domyślny, a pod nim okna wymienione w grupach Lewa i Prawa, każdy wiersz z przełącznikiem, menu strony i strzałkami w górę i w dół](/screenshots/docs/settings-tool-windows.png "Ustawienia → Okna narzędzi: pokaż lub ukryj przycisk każdego okna, wybierz jego stronę i ustal kolejność na paskach.")
 
-## Strona powitalna
+## Ekran powitalny
 
-Gdy nie ma sesji do przywrócenia, Editora otwiera **stronę powitalną**
-(prawdziwą kartę). Otworzysz ją ponownie z **Pomoc → Ekran powitalny**
+Gdy nie ma sesji do przywrócenia, Editora otwiera **ekran powitalny**
+(prawdziwą kartę). Otworzysz go ponownie z **Pomoc → Ekran powitalny**
 (`view.welcome`). Od góry do dołu zawiera:
 
-![Karta powitalna z logo Editory, listą Start (Nowy plik, Otwórz plik, Otwórz folder jako projekt, Klonuj repozytorium Git, Paleta poleceń) ze skrótami oraz listami Ostatnie projekty i Ostatnie pliki](/screenshots/docs/welcome.png "Strona powitalna z otwartym obok oknem narzędzi Projekt.")
+![Karta powitalna z logo Editory, listą Start (Nowy plik, Otwórz plik, Otwórz folder jako projekt, Klonuj repozytorium Git, Paleta poleceń) ze skrótami oraz listami Ostatnie projekty i Ostatnie pliki](/screenshots/docs/welcome.png "Ekran powitalny z otwartym obok oknem narzędzi Projekt.")
 
 - **Start**: Nowy plik, Otwórz plik, Otwórz folder (jako projekt), Klonuj
   repozytorium Git i Paleta poleceń, każde ze swoim skrótem, gdy mapa klawiszy
@@ -156,7 +156,7 @@ Pierwszych dziewięć projektów i plików jest ponumerowanych: naciśnij
 pierwszy wpis, więc Enter go otwiera. Długie listy pokazują pięć wpisów i link
 „Pokaż jeszcze N”.
 
-Zamknięcie ostatniej karty nie przywraca strony powitalnej. Obszar edytora
+Zamknięcie ostatniej karty nie przywraca ekranu powitalnego. Obszar edytora
 pokazuje zamiast tego krótką listę (Otwórz plik, Otwórz folder, Paleta poleceń,
 Ekran powitalny) z ich skrótami.
 
@@ -177,7 +177,7 @@ Ekran powitalny) z ich skrótami.
   pojedynczego okna i nigdy nie zmienia zapisanych ustawień.
   Gdy pasek menu jest scalony z paskiem tytułu, znikają tylko menu; tytuł okna
   i przyciski zostają. Polecenia pozostają pod swoimi klawiszami i w palecie.
-- **Tryb uproszczonego interfejsu** ogranicza edytor do tego, co niezbędne:
+- **Tryb prostego interfejsu** ogranicza edytor do tego, co niezbędne:
   ukrywa dodatkowe grupy paska narzędzi, pasek okien narzędzi, ścieżkę
   nawigacyjną, margines i minimapę oraz wyłącza cięższe funkcje (LSP,
   debugowanie, Git, wiele kursorów), dając spokojną powierzchnię. Przełączysz go
@@ -190,7 +190,7 @@ Ekran powitalny) z ich skrótami.
   **Zachowuje pasek menu**, ograniczony do menu Plik, Edycja, Znajdź, Widok i
   Pomoc: menu funkcji wyłączanych przez ten tryb (analiza kodu, uruchamianie i
   debugowanie, kontrola wersji, okna narzędzi) są usuwane. Ograniczone menu
-  Widok zachowuje przełącznik trybu uproszczonego interfejsu, więc możesz
+  Widok zachowuje przełącznik trybu prostego interfejsu, więc możesz
   opuścić ten tryb tą samą drogą, którą do niego wszedłeś.
 
   Menu kontekstowe są przycinane w ten sam sposób:

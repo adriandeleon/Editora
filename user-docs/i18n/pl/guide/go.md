@@ -10,7 +10,7 @@ i jest debugowany za pomocą Delve.
 ## Serwer języka
 
 Serwerem języka Go jest `gopls`. Editora znajduje go w PATH lub instaluje go
-za Ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
+za ciebie; zobacz [serwery języka](/docs/lsp#servers-are-auto-detected-never-bundled).
 
 ## Uruchamianie
 
@@ -93,7 +93,7 @@ który uległ awarii.
 
 ### Gorutyny
 
-Widok Wątki wyświetla gorutyny Twojego programu. Własne gorutyny środowiska uruchomieniowego, takie jak
+Widok Wątki wyświetla gorutyny twojego programu. Własne gorutyny środowiska uruchomieniowego, takie jak
 procesy robocze odśmiecacza, finalizator i scavenger, są pomijane.
 Gorutyna uruchomiona z etykietami pprof (`pprof.Do`) pokazuje je w swojej nazwie:
 `[Go 20 job:resize-0] main.worker`.

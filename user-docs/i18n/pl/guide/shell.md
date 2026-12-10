@@ -68,16 +68,16 @@ dokument** niczego nie zmienia. Editora pokazuje, czy każdy z nich jest dostęp
 Aby je zainstalować, użyj przycisku **Zainstaluj…** obok dowolnego z wierszy w Ustawieniach,
 przycisku Zainstaluj… w Doctor lub **Instalacja: ShellCheck i shfmt**
 (`install.shellTools`) w palecie, które instaluje to, czego brakuje.
-Editora pobiera oficjalne wydanie dla Twojego systemu (ShellCheck 0.11.0 i
+Editora pobiera oficjalne wydanie dla twojego systemu (ShellCheck 0.11.0 i
 shfmt 3.14.1, dla Linuksa x64 i arm64, macOS Intel i Apple silicon oraz
 Windows x64). Sprawdza każdy pobrany plik względem skrótu SHA-256 wbudowanego w
 Editorę i odrzuca taki, który się nie zgadza, więc nic nie jest instalowane ze
-zmienionego lub uszkodzonego pliku. Programy trafiają do `plugins/tools` w Twoim folderze
+zmienionego lub uszkodzonego pliku. Programy trafiają do `plugins/tools` w twoim folderze
 konfiguracji.
 
 Pola **Polecenie ShellCheck** i **Polecenie shfmt** na karcie Bash wybierają,
 którą kopię uruchamia serwer. Puste używają kopii zainstalowanej przez Editorę,
-a w przeciwnym razie programu o tej nazwie z Twojego `PATH`. Wpisana przez Ciebie ścieżka zawsze wygrywa.
+a w przeciwnym razie programu o tej nazwie z twojego `PATH`. Wpisana przez ciebie ścieżka zawsze wygrywa.
 Na [zdalnym hoście](/docs/lsp#language-servers-on-a-remote-host), w kontenerze i w
 WSL ShellCheck i shfmt to te, które znajduje `PATH` tamtej strony.
 
@@ -124,14 +124,14 @@ Klucze to `shellcheckPath`, `shellcheckArguments` (łańcuch znaków lub lista),
 `binaryNextLine`, `caseIndent`, `funcNextLine`, `spaceRedirects`,
 `keepPadding`, `ignoreEditorconfig` i `additionalArguments`.
 `shellcheckExternalSources` i `backgroundAnalysisIgnore` wymagają
-bash-language-server 5.7 lub nowszego. Klucz pominięty przez projekt zachowuje Twoje własne
+bash-language-server 5.7 lub nowszego. Klucz pominięty przez projekt zachowuje twoje własne
 ustawienie, a wartość złego typu jest ignorowana. `"shellcheckPath": ""` lub
 `"shfmt": {"path": ""}` wyłącza to narzędzie dla projektu.
 
 `bashIde` projektu dotyczy tylko skryptów w tym projekcie. Skrypt
-z innego folderu otwarty w tym samym oknie zachowuje Twoje własne ustawienia. Ścieżka
+z innego folderu otwarty w tym samym oknie zachowuje twoje własne ustawienia. Ścieżka
 ShellCheck, ścieżka shfmt, serwer explainshell i każdy klucz, którego Editora
-nie zna, wskazują program do uruchomienia lub miejsce, do którego trafia Twój kod, więc
+nie zna, wskazują program do uruchomienia lub miejsce, do którego trafia twój kod, więc
 działają tylko w zaufanym folderze, podobnie jak polecenia serwerów projektu; pozostałe
 klucze działają zawsze. Gdy projekt nadpisuje opcje, karta Bash / Shell
 podaje które.
@@ -144,7 +144,7 @@ podaje które.
   komunikat sugeruje zmianę shebangu na bash lub ustawienie dialektu shfmt.
   Serwer nie potrafi formatować zaznaczenia, więc Formatuj zaznaczenie formatuje cały
   plik i o tym informuje.
-- **Zmiana nazwy** działa na Twoich funkcjach i zmiennych, w plikach, które
+- **Zmiana nazwy** działa na twoich funkcjach i zmiennych, w plikach, które
   wczytują się nawzajem przez source. Na poleceniu takim jak `echo`, `cd` lub `ls` jest odrzucana:
   *echo jest poleceniem, a nie funkcją ani zmienną zdefiniowaną w twoich skryptach*.
   Nowa nazwa musi być poprawną nazwą powłoki; nazwa funkcji może też zawierać `-`,
@@ -157,7 +157,7 @@ podaje które.
   proponuje to też dla całego pliku); te wyłączenia są w grupie
   **Wyłącz**, po poprawkach.
 - **Uzupełnianie** wyświetla najpierw słowa kluczowe i fragmenty kodu, potem funkcje i zmienne
-  Twojego skryptu, a potem polecenia wbudowane i polecenia, każde z etykietą. Po `$`
+  twojego skryptu, a potem polecenia wbudowane i polecenia, każde z etykietą. Po `$`
   lub `${` proponuje tylko zmienne.
 - Biblioteka wczytywana przez `source`, która zmienia się na dysku (`git pull`, inny edytor), jest
   czytana ponownie, więc Przejdź do definicji i uzupełnianie podążają za nią bez ponownego uruchamiania.
@@ -200,7 +200,7 @@ Formy z `env` są czytane tak, jak czyta je `env`: `env -u NAME` uruchamia skryp
 bez ustawionego `NAME`, a `env -C DIR` uruchamia go w tym folderze (Uruchom zgłasza
 folder, który nie istnieje). `#!/bin/busybox sh` uruchamia powłokę busybox. Gdy
 ścieżka interpretera w shebangu nie istnieje na tym komputerze, Uruchom używa zamiast niej
-polecenia o tej nazwie z Twojego `PATH`.
+polecenia o tej nazwie z twojego `PATH`.
 [Konfiguracja uruchomienia](/docs/run-debug#run-configurations) może ustawić własny interpreter.
 
 Uruchomienie powłoki dostaje `TERM=xterm-256color`, więc skrypty, które pytają `tput` o kolory,
@@ -215,8 +215,8 @@ bez znacznika kolejności bajtów) i go uruchamia; **Uruchom mimo to** uruchamia
 `.editorconfig` wymaga CRLF dla pliku, proponowane jest tylko Uruchom mimo to.
 
 W **Windows** `bash` i `sh` pochodzą z **Git Bash**: tego obok
-`git.exe` w Twoim `PATH`, potem ze standardowej instalacji Git for Windows, a potem z dowolnego innego
-`bash` w Twoim `PATH` (MSYS2, Cygwin). Program uruchamiający WSL w `System32` nigdy nie jest
+`git.exe` w twoim `PATH`, potem ze standardowej instalacji Git for Windows, a potem z dowolnego innego
+`bash` w twoim `PATH` (MSYS2, Cygwin). Program uruchamiający WSL w `System32` nigdy nie jest
 używany, bo nie potrafi otworzyć ścieżki Windows. Wiersze wpisane w konsoli
 docierają do skryptu z uniksowymi końcami wierszy.
 
@@ -231,7 +231,7 @@ adapter rozszerzenia Bash Debug dla VS Code. **Debugowanie: Start / Kontynuuj**
 (`debug.start`: `C-c C-d d` w mapie klawiszy Emacs, F5 w mapach klawiszy VS Code, CUA i
 Sublime Text, Shift+F9 (⌃D w macOS) w mapie klawiszy IntelliJ IDEA) lub **Debuguj plik** uruchamia skrypt pod bashdb, który
 dostarcza Bash Debug, w folderze skryptu, z argumentami ustawionymi przez **Plik: Uruchom
-z argumentami…**, i działa do Twojego pierwszego punktu przerwania. Przejdź nad, Wejdź do i
+z argumentami…**, i działa do twojego pierwszego punktu przerwania. Przejdź nad, Wejdź do i
 Wyjdź z idą wiersz po wierszu, a wyjście skryptu trafia do konsoli debugowania.
 
 Skrypt jest debugowany, gdy jego shebang wskazuje `bash` lub `sh` albo gdy nie ma
@@ -249,7 +249,7 @@ uruchamia skrypt tak jak VS Code; Bash Debug nie potrafi
 dołączyć do skryptu, który już działa.
 
 Bash Debug działa na Node.js i używa `bash`, `cat`, `mkfifo` i `pkill`
-z Twojego `PATH`. Editora znajduje Bash Debug
+z twojego `PATH`. Editora znajduje Bash Debug
 tak, jak ustawiono na karcie **Bash (bashdb)** w **Ustawienia → Debugowanie** (jego
 `bashDebug.js`), w przeciwnym razie we własnej instalacji, a dalej w rozszerzeniu Bash Debug dla VS Code
 (`rogalmic.bash-debug`). Przycisk **Zainstaluj…** na karcie pobiera Bash Debug

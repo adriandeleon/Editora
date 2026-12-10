@@ -15,7 +15,7 @@ narzędzi, pozycje menu edytora i segmenty paska stanu. Przejrzyj
 ## Instalowanie
 
 1. Włącz wtyczki w **Ustawienia → Wtyczki** (albo poleceniem **Widok: Przełącz wtyczki**,
-   `view.togglePlugins`). W trybie uproszczonego interfejsu wtyczki są wyłączone.
+   `view.togglePlugins`). W trybie prostego interfejsu wtyczki są wyłączone.
 2. **Przeglądaj wtyczki…** (albo polecenie `plugins.browse`) instaluje z
    oficjalnego rejestru; **Zainstaluj z pliku…** (`plugins.installFromDisk`)
    instaluje lokalny plik `.zip`. Oba przyciski są przygaszone, gdy wtyczki są wyłączone. Lista

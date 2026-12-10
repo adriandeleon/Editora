@@ -70,7 +70,7 @@ pliku pokazuje, co się stało, i następny krok.
 | --- | --- | --- |
 | *Anulowano pytanie o hasło.* | Zamknąłeś pytanie GnuPG. | **Odszyfruj** |
 | *To hasło nie otworzyło pliku.* | Błędne hasło. | **Spróbuj ponownie** |
-| *Żaden z Twoich kluczy nie może otworzyć tego pliku.* | Plik nie jest zaszyfrowany dla żadnego klucza prywatnego na tym komputerze. | (brak) |
+| *Żaden z twoich kluczy nie może otworzyć tego pliku.* | Plik nie jest zaszyfrowany dla żadnego klucza prywatnego na tym komputerze. | (brak) |
 | *GnuPG nie ma tu sposobu, by zapytać o hasło.* | gpg-agent nie ma pytania, które mógłby pokazać. | **Odszyfruj** (pyta Editora) |
 | *GnuPG nie jest zainstalowany* | Editora nie może znaleźć `gpg`. Karta mówi, jak go zainstalować w twoim systemie. | **Otwórz Doctor**, **Ustaw ścieżkę gpg…** |
 | *Odszyfrowany plik nie jest tekstem.* | Zaszyfrowany obraz, archiwum lub inny plik binarny. | **Odszyfruj do pliku…** |
@@ -182,7 +182,7 @@ bezpiecznego zapisu widzą wyłącznie zaszyfrowane bajty.
 **Zapis, którego nie da się zaszyfrować, niczego nie zapisuje.** Karta pokazuje
 baner, który zaczyna się od *Nie zapisano.* i mówi dlaczego, na przykład:
 
-- *Klucza publicznego …  nie ma w Twoim zestawie kluczy, więc nie można
+- *Klucza publicznego …  nie ma w twoim zestawie kluczy, więc nie można
   zaszyfrować dla niego pliku. Zaimportuj klucz lub zmień odbiorców.*
 - *Ten plik otwiera się hasłem, a Editora go nie ma. Wybierz hasło za pomocą
   Zmień odbiorców.*
@@ -206,7 +206,7 @@ celowo: po pytaniu zapisuje tekst jako zwykły plik obok
 ## Polecenia szyfrowania
 
 Wszystkie są w **Narzędzia ▸ Szyfrowanie** i w palecie poleceń. Tryb
-uproszczonego interfejsu nie ma menu Narzędzia, więc tam są w palecie.
+prostego interfejsu nie ma menu Narzędzia, więc tam są w palecie.
 
 | Działanie | Polecenie |
 | --- | --- |

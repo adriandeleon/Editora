@@ -417,7 +417,7 @@ jednostce wcięcia pliku.
   o jeden poziom wewnątrz niego, a kończący go `}` wyrównuje się do jego `@`.
 - Twoje podziały wierszy wokół tekstu są zachowywane, podobnie jak maksymalnie jeden pusty wiersz z rzędu.
 
-Mówi wtedy *Sformatowano wbudowanym formatterem HTML*. Gdy znacznik, komentarz,
+Mówi wtedy *Sformatowano wbudowanym formaterem HTML*. Gdy znacznik, komentarz,
 skrypt lub `<pre>` pozostaje niezamknięty, mówi *Nie sformatowano: znacznik, komentarz, skrypt
 lub \<pre\> jest niezamknięty* i niczego nie zmienia.
 

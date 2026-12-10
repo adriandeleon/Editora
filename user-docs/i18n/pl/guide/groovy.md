@@ -70,7 +70,7 @@ debugowanie konfiguracji uruchomienia skryptu Groovy używa skryptu, argumentów
 folderu, środowiska, JDK i argumentów VM tej konfiguracji.
 
 - **Punkty przerwania** działają w skryptach, klasach i domknięciach.
-- **Praca krokowa** przechodzi od wiersza do wiersza Twojego kodu i przeskakuje
+- **Praca krokowa** przechodzi od wiersza do wiersza twojego kodu i przeskakuje
   własne środowisko uruchomieniowe Groovy, które leży między niemal każdymi
   dwoma wywołaniami skryptu.
 - **Zmienne** pokazują zmienne lokalne ramki, `this` oraz pola dowolnego
@@ -79,10 +79,10 @@ folderu, środowiska, JDK i argumentów VM tej konfiguracji.
 - **Podpowiedź po najechaniu i Obserwowane** odczytują zmienną lub ścieżkę pól,
   taką jak `order.total`. Nigdy nie wywołują metody, więc podglądanie nie może
   zmienić programu.
-- **Wyjątki**: wyjątek, który opuszcza Twój kod nieprzechwycony, zatrzymuje
+- **Wyjątki**: wyjątek, który opuszcza twój kod nieprzechwycony, zatrzymuje
   program tam, gdzie został zgłoszony. W Groovy jest to domyślnie włączone;
   **Przerwij na przechwyconych wyjątkach** zatrzymuje też na wyjątkach, które
-  przechwytuje Twój własny kod. Wyjątki, które Groovy zgłasza i przechwytuje
+  przechwytuje twój własny kod. Wyjątki, które Groovy zgłasza i przechwytuje
   wewnątrz swojego środowiska uruchomieniowego, nigdy nie zatrzymują programu.
 
 Jeszcze nieobsługiwane: warunki, liczniki trafień i komunikaty dziennika w

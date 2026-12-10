@@ -74,19 +74,19 @@ plików naraz), indeks jest oznaczany jako nieaktualny, a następne zapytanie
 ponownie przechodzi przez projekt. **Odbuduj indeks symboli** (`index.rebuild`)
 wymusza to przejście.
 
-Uwzględnia Twój `.gitignore` w ten sam sposób co Znajdź w plikach i drzewo
+Uwzględnia twój `.gitignore` w ten sam sposób co Znajdź w plikach i drzewo
 projektu, pomija `node_modules` nawet bez `.gitignore` (zobacz
 [Znajdowanie w plikach](/docs/navigation#find-in-files)),
 pomija pliki większe niż 2 MB i jest ograniczony do 20 000 plików i 400 000
 symboli, aby nie mógł rosnąć bez końca w tle. Gdy **Wyklucz z wyszukiwania pliki
 i foldery z .gitignore** jest wyłączone, przechodzony jest też `node_modules`,
 ale dopiero po własnych plikach projektu, więc duży `node_modules` nie może
-zapełnić indeksu i wypchnąć z niego Twojego kodu.
+zapełnić indeksu i wypchnąć z niego twojego kodu.
 
 ### Celowo zgłasza za mało
 
 Gdy skaner nie jest pewien, niczego nie zapisuje. Brakująca deklaracja kosztuje
-Cię jedno przejście awaryjne do wyszukiwania, a wymyślona wysyła Cię w miejsce,
+cię jedno przejście awaryjne do wyszukiwania, a wymyślona wysyła cię w miejsce,
 które nie istnieje.
 
 Indeks jest **rozwiązaniem awaryjnym** na wypadek, gdy żaden serwer języka nie
@@ -123,7 +123,7 @@ otwierają plik wskazany przez link, przy elemencie wskazanym przez jego
 
 Przytrzymaj Ctrl (Cmd w macOS) nad kodem, aby zobaczyć, dokąd zaprowadzi
 Ctrl/Cmd-kliknięcie: symbol pod myszą jest podkreślony, a wskaźnik zmienia się w
-dłoń, gdy Przejdź do definicji może Cię stamtąd gdzieś zabrać, czyli dla
+dłoń, gdy Przejdź do definicji może cię stamtąd gdzieś zabrać, czyli dla
 symbolu, który rozwiązuje serwer języka, albo dla `href` lub `src` strony HTML.
 Kliknij, aby tam przejść; puść klawisz, a podkreślenie zniknie. Nic nie jest
 podkreślane tam, gdzie kliknięcie niczego by nie znalazło, ani w pliku Markdown
@@ -157,7 +157,7 @@ lub za pomocą `view.toggleStickyScroll`.
 ## Podejrzyj definicję
 
 **LSP: Podejrzyj definicję** (`lsp.peekDefinition`) pokazuje definicję *nad*
-edytorem i zostawia Twoje miejsce, pozycję przewinięcia i liczbę kart bez zmian.
+edytorem i zostawia twoje miejsce, pozycję przewinięcia i liczbę kart bez zmian.
 
 Często z definicji potrzebujesz tylko sygnatury i kilku wierszy treści, a to nie
 jest warte opuszczania miejsca, w którym jesteś. Podgląd pokazuje parę wierszy
@@ -231,14 +231,14 @@ projektu, aby znaleźć te, które go ładują, więc ten kierunek wymaga
 
 To są konwencje, więc Editora proponuje kandydujące nazwy w kolejności
 preferencji i oferuje tylko te, które **istnieją**. Konwencja, która nie
-obowiązuje w Twoim projekcie, nic nie kosztuje, dlatego lista może być hojna.
+obowiązuje w twoim projekcie, nic nie kosztuje, dlatego lista może być hojna.
 Odpowiednik rzadko leży obok swojego partnera (test jest w `src/test`, nagłówek
 w `include`), więc katalog sąsiedni to tylko pierwsze sprawdzane miejsce;
 [indeks symboli](#go-to-symbol-in-project) zna każdy plik w projekcie i znajduje
 resztę.
 
 Jedno dopasowanie się otwiera. Kilka oferuje okno wyboru, ponieważ `Foo.css` i
-`Foo.scss` mogą istnieć oba, a tylko Ty wiesz, o który chodziło.
+`Foo.scss` mogą istnieć oba, a tylko ty wiesz, o który chodziło.
 
 Klasie Java w `src/main/java` bez testu oferowany jest test: Editora proponuje
 utworzenie testu JUnit 5 w tym samym pakiecie w `src/test/java`, folderze, w

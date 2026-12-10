@@ -12,23 +12,23 @@ Tak, jest darmowa i wydana na licencji MIT. Kod źródłowy jest na
 ## Czy łączy się z serwerem producenta lub zbiera telemetrię?
 
 Nie ma kont, telemetrii, analityki ani wysyłania raportów o awariach (raport o
-problemie to plik, który sam decydujesz się dołączyć). Nic o Tobie ani o Twoim
+problemie to plik, który sam decydujesz się dołączyć). Nic o tobie ani o twoim
 kodzie nie jest zbierane. Oto wszystko, co sama Editora wysyła przez sieć:
 
-- **Sprawdzanie aktualizacji.** Przy pierwszym uruchomieniu strona powitalna
+- **Sprawdzanie aktualizacji.** Przy pierwszym uruchomieniu ekran powitalny
   pyta, czy sprawdzać nowe wersje, i nic nie jest wysyłane, dopóki nie
   odpowiesz. Jeśli odpowiesz tak, kilka sekund po uruchomieniu i najwyżej raz
   dziennie Editora pyta API GitHub, czy istnieje nowsze wydanie. Zapytanie nie
-  zawiera niczego o Tobie ani o Twoich plikach; GitHub widzi Twój adres IP, jak
+  zawiera niczego o tobie ani o twoich plikach; GitHub widzi twój adres IP, jak
   przy każdym żądaniu, oraz wersję Editory w nagłówku User-Agent. To pole
   wyboru w **Ustawienia → Zaawansowane → Aktualizacje**; możesz też uruchomić
   program z `-Deditora.updateCheck=off`. **O programie Editora** pokazuje
   odpowiedź pod numerem wersji, czas ostatniego sprawdzenia i link **Sprawdź
   teraz**.
-- **GitHub, przez Twoje własne `gh`.** Gdy [GitHub CLI](/docs/github) jest
+- **GitHub, przez twoje własne `gh`.** Gdy [GitHub CLI](/docs/github) jest
   zainstalowane i zalogowane, otwarcie repozytorium GitHub wyświetla jego pull
   requesty, zgłoszenia i uruchomienia przepływów pracy oraz kontrole gałęzi, na
-  której jesteś, przy użyciu Twoich danych logowania `gh` i wyłącznie do
+  której jesteś, przy użyciu twoich danych logowania `gh` i wyłącznie do
   GitHub. Wyłącz **GitHub** w Ustawieniach, aby to zatrzymać.
 - **To, o co prosi folder, któremu zaufałeś.** Gdy [zaufasz folderowi](/docs/trusted-folders),
   jego budowanie Maven lub Gradle i serwery języka, które je ładują, pobierają
@@ -38,20 +38,20 @@ kodzie nie jest zbierane. Oto wszystko, co sama Editora wysyła przez sieć:
   wersje** w Doctor, **Aktualizuj wersje** w Maven, zdalne obrazy w podglądzie
   Markdown (najpierw pyta), rejestr wtyczek i wszystko, co uruchamiasz.
 - **Funkcje AI**, które są domyślnie wyłączone. Jeśli je włączysz, tekst, na
-  którym działasz, jest wysyłany do skonfigurowanego przez Ciebie punktu
+  którym działasz, jest wysyłany do skonfigurowanego przez ciebie punktu
   końcowego (lokalnego modelu lub dostawcy, dla którego podajesz klucz). Tak
-  działa ta funkcja i jest to jedyna część Editory, która przesyła Twój kod,
+  działa ta funkcja i jest to jedyna część Editory, która przesyła twój kod,
   dlatego pozostaje opcjonalna.
 
-Narzędzia, które Editora uruchamia za Ciebie (uruchomienia, budowania, terminal,
-serwery języka), to Twoje własne programy. .NET SDK i PowerShell otrzymują
+Narzędzia, które Editora uruchamia za ciebie (uruchomienia, budowania, terminal,
+serwery języka), to twoje własne programy. .NET SDK i PowerShell otrzymują
 polecenie rezygnacji z telemetrii (`DOTNET_CLI_TELEMETRY_OPTOUT=1`,
 `POWERSHELL_TELEMETRY_OPTOUT=1`), chyba że sam ustawisz te zmienne; każde inne
 narzędzie zachowuje własne ustawienia.
 
 [Synchronizacja ustawień](/docs/settings-sync), także domyślnie wyłączona,
-wysyła Twoje fragmenty kodu, skróty tekstowe, szablony, słownik i zmienione
-skróty klawiszowe do repozytorium Git, które wskażesz i które należy do Ciebie,
+wysyła twoje fragmenty kodu, skróty tekstowe, szablony, słownik i zmienione
+skróty klawiszowe do repozytorium Git, które wskażesz i które należy do ciebie,
 i nigdzie indziej.
 
 Zainstalowane wtyczki działają z pełnym dostępem i mogą robić własne rzeczy
@@ -73,7 +73,7 @@ kompaktowy plik źródłowy (`void main` na najwyższym poziomie) lub `main`, kt
 nie jest `public`, wymaga JDK 25. Projekt może wskazać własny JDK (w
 `.jkit.toml`, `.sdkmanrc` i podobnych); w przeciwnym razie Editora używa
 ustawienia Domyślny JDK w **Ustawienia → Narzędzia budowania**, a w ostateczności
-`java` z Twojego `PATH`. Zobacz
+`java` z twojego `PATH`. Zobacz
 [Uruchamianie programów](/docs/run-debug#running-files) i
 [JDK projektu](/docs/build-tools#the-projects-jdk-maven-gradle-sbt-and-graalvm).
 
@@ -109,7 +109,7 @@ Dopóki karta ma niezapisane zmiany, Editora przechowuje kopię odzyskiwania jej
 tekstu w folderze konfiguracji, łącznie z buforami bez nazwy. Jeśli edytor nie
 zamknie się normalnie (awaria, zabicie procesu, wylogowanie, zanik zasilania),
 następne uruchomienie wyświetli te kopie i zaproponuje przywrócenie ich jako
-niezapisanych kart. Przywracanie nigdy nie zapisuje do Twoich plików. Zobacz
+niezapisanych kart. Przywracanie nigdy nie zapisuje do twoich plików. Zobacz
 [odzyskiwanie po awarii](/docs/undo-history#crash-recovery).
 
 Zapisane wersje to osobna sprawa: każdy zapis, który zmienia plik, jest
@@ -118,9 +118,9 @@ rejestrowany w [Historii lokalnej](/docs/local-history).
 ## Czy mogę używać tych samych fragmentów kodu i szablonów na kilku komputerach?
 
 Tak, dzięki [Synchronizacji ustawień](/docs/settings-sync) (Beta, domyślnie
-wyłączona). Utrzymuje fragmenty kodu, skróty tekstowe, szablony, Twój osobisty
+wyłączona). Utrzymuje fragmenty kodu, skróty tekstowe, szablony, twój osobisty
 słownik i zmienione skróty klawiszowe (w każdej mapie klawiszy) takie same na
-każdym komputerze przez prywatne repozytorium Git, które należy do Ciebie. To,
+każdym komputerze przez prywatne repozytorium Git, które należy do ciebie. To,
 której mapy klawiszy używasz, nie jest synchronizowane, podobnie jak pozostałe
 preferencje, makra i motywy; aby je przenieść, skopiuj
 [folder konfiguracji](/docs/configuration) lub użyj **Eksportuj konfigurację…**.
@@ -154,13 +154,13 @@ wersje i swoją konfigurację.
 Nic się nie psuje, gdy narzędzia brakuje. Funkcja pozostaje ukryta, dopóki się
 nie pojawi. Uruchom **Doctor** (`view.doctor`), aby zobaczyć, co znaleziono, co
 jest skonfigurowane tylko w połowie i czego brakuje, z przyciskiem instalacji
-przy tych, które Editora może pobrać za Ciebie. Zobacz [Doctor](/docs/doctor).
+przy tych, które Editora może pobrać za ciebie. Zobacz [Doctor](/docs/doctor).
 
 ## Czy to klon Emacsa? Czy muszę znać Emacsa?
 
 Nie i nie. Emacs jest domyślną mapą klawiszy, ponieważ model edycji jest
 odziedziczony po Emacsie: kill ring, mark ring, prostokąty `C-x r`, zawężanie,
-query-replace, argumenty prefiksowe `C-u`. Jeśli to Twoja pamięć mięśniowa,
+query-replace, argumenty prefiksowe `C-u`. Jeśli to twoja pamięć mięśniowa,
 większość z tego już tu jest, a [dziedzictwo Emacsa](/features/emacs-heritage)
 wymienia, co zostało przeniesione, a co celowo nie.
 
@@ -174,7 +174,7 @@ zawczasu. Do edycji modalnej włącz [Tryb Vim](/docs/vim).
 Jest na to osobna strona: [jak Editora wypada w porównaniu](/compare). Obejmuje
 pomiary czasu uruchamiania wykonane na jednym komputerze jedną metodą, to, w
 czym każdy edytor jest mocniejszy, oraz sekcję o tym, kiedy Editora
-prawdopodobnie nie jest dla Ciebie dobrym wyborem.
+prawdopodobnie nie jest dla ciebie dobrym wyborem.
 
 ## Czy mogę zmienić przypisania klawiszy lub użyć innej mapy klawiszy?
 

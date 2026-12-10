@@ -12,10 +12,10 @@ Kotlin dostaje analizę kodu od Kotlin LSP firmy JetBrains, uruchamia pliki `.kt
 
 Serwerem Kotlina jest Kotlin LSP firmy JetBrains. Zainstaluj go z jego karty w
 Ustawienia → LSP, z banera w pliku `.kt` lub poleceniem **Instalacja: Serwer
-języka…**; Editora podaje rozmiar pobierania i czeka na Twoją odpowiedź.
+języka…**; Editora podaje rozmiar pobierania i czeka na twoją odpowiedź.
 Instalator ustawia polecenie serwera na pobrany program uruchamiający. Gdy pole
 jest puste, polecenie to `kotlin-lsp --stdio`, czyli nazwa, jaką nadaje mu
-`kotlin-lsp` z Homebrew. Polecenie ustawione przez Ciebie zostaje zachowane,
+`kotlin-lsp` z Homebrew. Polecenie ustawione przez ciebie zostaje zachowane,
 więc `kotlin-language-server` od fwcd nadal tam działa.
 
 Serwer importuje build projektu w Gradle lub Maven, więc jego katalogiem głównym
@@ -94,14 +94,14 @@ argumentów VM tej konfiguracji.
   od tego, czy plik leży w folderze nazwanym tak jak jego pakiet.
 - **Ramki** mają nazwy takie, jakie nadaje im Kotlin: `Hello.main` dla funkcji
   najwyższego poziomu w `Hello.kt` i `Hello.main { lambda }` dla lambdy wewnątrz niej.
-- **Praca krokowa** przechodzi od wiersza do wiersza Twojego kodu i przeskakuje
+- **Praca krokowa** przechodzi od wiersza do wiersza twojego kodu i przeskakuje
   bibliotekę standardową Kotlina oraz mechanizmy korutyn.
 - **Zmienne** pokazują zmienne lokalne ramki, `this` oraz pola dowolnego
   obiektu lub elementy tablicy. **Podpowiedź po najechaniu i Obserwowane**
   odczytują zmienną lub ścieżkę pól; nigdy nie wywołują metody.
-- **Wyjątki**: wyjątek, który opuszcza Twój kod nieprzechwycony, zatrzymuje
+- **Wyjątki**: wyjątek, który opuszcza twój kod nieprzechwycony, zatrzymuje
   program tam, gdzie został zgłoszony (domyślnie włączone); **Przerwij na
-  przechwyconych wyjątkach** zatrzymuje też na wyjątkach, które Twój kod
+  przechwyconych wyjątkach** zatrzymuje też na wyjątkach, które twój kod
   przechwytuje.
 
 W projekcie Gradle otwórz plik Kotlin i użyj

@@ -23,8 +23,8 @@ na tych samych identyfikatorach poleceń, więc przełączenie zmienia skróty, 
 odcinając żadnej funkcji. Dla modalnej edycji Vima włącz
 [Tryb Vim](/docs/vim) nad dowolną z nich. Przełączanie działa **na żywo, bez ponownego uruchamiania**, a każda
 podpowiedź kombinacji aktualizuje się razem z nim: pasek menu, menu kontekstowe i listy rozwijane, podpowiedzi
-paska narzędzi i przycisków, paleta poleceń, podpowiedzi okien narzędzi i skróty na stronie
-powitalnej. Podpowiedzi są zapisane w notacji
+paska narzędzi i przycisków, paleta poleceń, podpowiedzi okien narzędzi i skróty na ekranie
+powitalnym. Podpowiedzi są zapisane w notacji
 aktywnej mapy klawiszy i platformy: `Ctrl+Shift+P`, `⇧⌘P` albo notacja Emacsa w
 mapie klawiszy Emacs.
 
@@ -89,7 +89,7 @@ uruchamia też polecenie; do nich dotrzesz przez ich polecenia, paletę lub menu
 
 ## Klawisze w polach tekstowych
 
-Klawisze edycji Twojej mapy klawiszy działają też w polach tekstowych Editory: w wyszukiwarce plików
+Klawisze edycji twojej mapy klawiszy działają też w polach tekstowych Editory: w wyszukiwarce plików
 i w każdym selektorze i monicie, w paskach wyszukiwania edytora, w konsolach,
 terminalu i kartach Mapy projektu oraz w polach okien dialogowych. W mapie klawiszy
 Emacs to `C-a` i `C-e`, `C-k` i `C-y` oraz `M-DEL`, który usuwa
@@ -142,7 +142,7 @@ Niektóre klawisze debugera są takie same w każdej mapie klawiszy. Gdy program
 Ctrl+Space uzupełnia wyrażenie w polu obliczania, w oknie Oblicz,
 w monicie obserwowanego wyrażenia oraz w warunku i komunikacie dziennika punktu przerwania, a wpisanie `.`
 otwiera tę samą listę. W polach obliczania Shift+Enter zaczyna fragment
-kilku wierszy, który oblicza Ctrl+Enter; działają tam też klawisze edycji Twojej
+kilku wierszy, który oblicza Ctrl+Enter; działają tam też klawisze edycji twojej
 mapy klawiszy. Alt+kliknięcie wyrażenia w edytorze je oblicza
 ([Szybkie obliczenie](/docs/debugging-values#quick-evaluate)).
 W okienku wartości polecenia Pokaż wartość przy kursorze klawisze strzałek przesuwają i rozwijają,
@@ -259,7 +259,7 @@ z Ctrl w Windows i Linuksie. Kombinacje mapy klawiszy Emacs są wszędzie
 takie same. Kombinacja, którą da się wpisać tylko na Macu (klawisz Control w mapie klawiszy, która stawia
 ⌘ tam, gdzie pozostałe mają Ctrl, albo ⌘ w mapie klawiszy Emacs), zostaje tylko na Macu,
 a Windows i Linux zachowują kombinację, którą miały dla tego polecenia.
-[Synchronizacja ustawień](/docs/settings-sync#shortcuts) może przenieść Twoje nadpisania, dla
+[Synchronizacja ustawień](/docs/settings-sync#shortcuts) może przenieść twoje nadpisania, dla
 każdej mapy klawiszy, na inne komputery; to, której mapy klawiszy używa każdy z nich, pozostaje jego
 sprawą.
 

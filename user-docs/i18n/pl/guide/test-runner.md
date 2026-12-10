@@ -42,7 +42,7 @@ też wypełnia Wyniki testów, a konsola Uruchamianie pokazuje zwykły raport na
 | Jest | `--json --outputFile`, po zakończeniu uruchomienia |
 | Vitest | jego reporter `json` obok domyślnego, po zakończeniu uruchomienia |
 | Deno | `deno test --junit-path`, po zakończeniu uruchomienia |
-| RSpec | `--format json --out` obok formatu konsoli, który podaje Twój `.rspec` (w przeciwnym razie `progress`), po zakończeniu uruchomienia |
+| RSpec | `--format json --out` obok formatu konsoli, który podaje twój `.rspec` (w przeciwnym razie `progress`), po zakończeniu uruchomienia |
 | Minitest, `bin/rails test` | szczegółowa konsola (`-v`), test po teście |
 | PHPUnit | `--log-junit`, po zakończeniu uruchomienia |
 | ExUnit | `mix test --trace`, test po teście |
@@ -140,8 +140,8 @@ Uruchom i Debuguj test przy kursorze działają tak jak dla każdego innego test
 silnika kontenerów, do którego Testcontainers może dotrzeć: Dockera albo Podmana z włączonym gniazdem
 API (`systemctl --user enable --now podman.socket` w Linuksie).
 
-JVM testu dostaje środowisko Editory z dodanym `PATH` Twojej powłoki logowania,
-ale bez innych zmiennych ustawianych przez pliki startowe Twojej powłoki. Uruchomiona z
+JVM testu dostaje środowisko Editory z dodanym `PATH` twojej powłoki logowania,
+ale bez innych zmiennych ustawianych przez pliki startowe twojej powłoki. Uruchomiona z
 terminala, Editora przekazuje dalej `DOCKER_HOST` i inne zmienne `TESTCONTAINERS_`.
 Uruchomiona z pulpitu, nie ma ich, więc gniazdo Podmana ustawione tylko
 w `DOCKER_HOST` nie zostanie znalezione. Wpisz gniazdo do `~/.testcontainers.properties`,
@@ -204,11 +204,11 @@ dla JUnit; **Uruchom ponownie ostatnie** w oknie Uruchamianie też powtarza uruc
 nadal działają, tylko w konsoli Uruchamianie.
 
 Całą funkcję przełączysz w **Ustawienia → Narzędzia budowania**
-(`view.toggleTestRunner`). Jest wyłączona w [trybie uproszczonego interfejsu](/docs/workspace).
+(`view.toggleTestRunner`). Jest wyłączona w [trybie prostego interfejsu](/docs/workspace).
 
 ## Pokrycie kodu
 
-Editora pokazuje pokrycie mierzone przez Twoje własne narzędzia: czyta raporty, które
+Editora pokazuje pokrycie mierzone przez twoje własne narzędzia: czyta raporty, które
 one zapisują, a **Uruchom testy z pokryciem** może sprawić, że jakiś zapiszą. Każdy plik objęty raportem
 dostaje cienki pasek na marginesie, przed paskami zmian Git:
 

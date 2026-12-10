@@ -27,7 +27,7 @@ powiązana dwa razy uruchamia wybrane wykonanie, a nie oba. Pom, którego nie da
 zachowuje sekcję **Cykl życia**, więc `clean` czy `compile` nadal działają, i pokazuje
 błąd parsowania pod drzewem z odnośnikiem **Otwórz pom.xml**. **Uruchom** na
 mini pasku narzędzi jest wyszarzone, dopóki nie zaznaczysz wiersza zadania, i podczas budowania.
-W [trybie uproszczonego interfejsu](/docs/workspace-layout#focus-modes) narzędzia budowania są wyłączone, a
+W [trybie prostego interfejsu](/docs/workspace-layout#focus-modes) narzędzia budowania są wyłączone, a
 polecenie budowania o tym informuje.
 
 ## Profile
@@ -37,7 +37,7 @@ Każdy `<profile>` to przełącznik **trójstanowy**. Pierwsze kliknięcie go w�
 (`-P!id`); trzecie zostawia go tak, jak mówi pom. Wiersz profilu podaje, dlaczego Maven
 aktywowałby go bez `-P`: *aktywny, chyba że aktywny jest inny profil*
 (`activeByDefault`) albo warunek z jego `<activation>` (`jdk [17,)`, `os linux`,
-`property env.CI`, `file exists src/main/native`). Profil, który Twój
+`property env.CI`, `file exists src/main/native`). Profil, który twój
 `~/.m2/settings.xml` wymienia w `<activeProfiles>`, jest pokazany jako zaznaczony i
 zablokowany: jest włączony niezależnie od wiersza poleceń. Drzewo i
 okienko *Pokaż akcje* dzielą jeden zestaw zaznaczonych profili na katalog główny budowania, a
@@ -64,7 +64,7 @@ Dlatego każda wtyczka dostaje **zwiniętą sekcję z każdym celem, jaki oferuj
 odczytanym z własnego deskryptora wtyczki, z opisem każdego celu (bez
 znaczników Javadoc) jako podpowiedzią. Ponieważ cele pochodzą z
 deskryptora, a nie z wbudowanej tabeli znanych celów, sekcja
-obejmuje dowolne wtyczki z Twojego pom. Podpowiedź grupy podaje odczytaną
+obejmuje dowolne wtyczki z twojego pom. Podpowiedź grupy podaje odczytaną
 wersję; gdy pom nie przypina wersji, którą Editora potrafi odczytać, podaje, że cele
 pochodzą z najnowszej zainstalowanej wersji, a build może uruchomić inną.
 
@@ -72,7 +72,7 @@ Płaska sekcja *Wtyczki* i te grupy na wtyczkę celowo się pokrywają i
 odpowiadają na różne pytania: płaska mówi, *co uruchamia ten build* (z
 fazą i id wykonania w podpowiedzi), a grupa, *co ta wtyczka może uruchomić*.
 
-Czyta ona **tylko Twoje repozytorium lokalne, nigdy sieci**, więc otwarcie projektu
+Czyta ona **tylko twoje repozytorium lokalne, nigdy sieci**, więc otwarcie projektu
 nigdy niczego nie pobiera, a wtyczka, której nie pobrałeś, nic
 nie wnosi. Wyniki są buforowane, bo wykrywanie działa od nowa przy każdym zapisie i przełączeniu
 karty. Cel wtyczki zadeklarowanej tylko wewnątrz profilu nie jest
@@ -164,7 +164,7 @@ na pliku, który sam nie jest `pom.xml`.
 archetypu i otwiera go w osobnym oknie. Jest w menu Plik (**Nowy projekt ▸
 Nowy projekt Maven…**), w podmenu **Nowy ▸** drzewa Projekt na folderze i w palecie, gdzie
 **Maven: Nowy projekt Maven w folderze…** (`maven.newProjectHere`) najpierw pyta o folder
-nadrzędny. Uruchamia Twój własny Maven (nadpisanie polecenia, w przeciwnym razie `mvn` z Twojego
+nadrzędny. Uruchamia twój własny Maven (nadpisanie polecenia, w przeciwnym razie `mvn` z twojego
 `PATH`), nigdy wrapper znaleziony w folderze docelowym, i informuje o tym przed
 otwarciem kreatora, gdy go brak. Ten Maven działa na **Domyślnym JDK** wybranym
 w Narzędziach budowania, a podczas generowania okno Wyjście otwiera się na karcie **Nowy

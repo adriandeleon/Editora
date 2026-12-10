@@ -27,7 +27,7 @@ Java dostaje analizę kodu od Eclipse JDT LS (`jdtls`), uruchamia z marginesu ko
   kompiluje build (`<release>` wtyczki kompilatora, nadrzędny pom, zestaw narzędzi
   Gradle lub katalog wersji). Domyślny
   JDK dla Twoich projektów, na którym działa też Gradle, to Ustawienia → Narzędzia
-  budowania → Domyślny JDK, w przeciwnym razie JDK polecenia `java` z Twojego `PATH`, a dalej
+  budowania → Domyślny JDK, w przeciwnym razie JDK polecenia `java` z twojego `PATH`, a dalej
   `JAVA_HOME`, a w ostateczności najnowszy zainstalowany JDK. Na tym JDK uruchamia się plik Java bez
   narzędzia budowania, więc jdtls buduje luźny plik lub zwykły folder dla
   Javy, która go uruchamia, a klasa JDK otwarta podczas debugowania pokazuje źródło
@@ -84,7 +84,7 @@ Java dostaje analizę kodu od Eclipse JDT LS (`jdtls`), uruchamia z marginesu ko
   `.editorconfig` (`ij_java_imports_layout`,
   `ij_java_class_count_to_use_import_on_demand`,
   `ij_java_names_count_to_use_import_on_demand`) ustalają kolejność importów i to, kiedy
-  importy stają się `*`. Profil formatera Eclipse, którym formatuje Twój build
+  importy stają się `*`. Profil formatera Eclipse, którym formatuje twój build
   (`<eclipse><file>` w Spotless lub `eclipse().configFile(…)`, a w przeciwnym razie
   `eclipse-formatter.xml` w katalogu głównym projektu), jest używany przez Formatuj dokument.
   Edycja profilu lub jego usunięcie działa bez ponownego uruchamiania serwera,
@@ -94,7 +94,7 @@ Java dostaje analizę kodu od Eclipse JDT LS (`jdtls`), uruchamia z marginesu ko
   jdtls (zmienia się zatwierdzony `org.eclipse.jdt.core.prefs`);
   projekt bez takiego folderu ich nie dostaje.
 - **Lombok.** W projekcie, którego build deklaruje Lombok, jdtls działa z nim jako
-  agentem, używając najnowszego pliku jar Lomboka, który jest już w Twojej lokalnej pamięci
+  agentem, używając najnowszego pliku jar Lomboka, który jest już w twojej lokalnej pamięci
   podręcznej Maven lub Gradle, więc widzi składowe generowane przez Lombok. Gdy żaden nie został
   jeszcze pobrany, Editora proponuje pobranie Lomboka z Maven Central i ponownie uruchamia
   z nim serwer.
@@ -157,7 +157,7 @@ pozostaje nietknięty.
 ### Asysty dostępne tylko w Javie
 
 **Wklejony kod sam dodaje importy.** Wklej fragment do pliku Java, a serwer
-zostanie zapytany, jakich importów potrzebuje wklejony tekst; zostaną one dodane za Ciebie, i to
+zostanie zapytany, jakich importów potrzebuje wklejony tekst; zostaną one dodane za ciebie, i to
 tylko dla nazw, których wklejony tekst używa. Potrafi to tylko
 serwer języka, bo wymaga to rozwiązywania typów. Odpowiedź, która
 przegrała wyścig z Twoim pisaniem, jest odrzucana, a nie stosowana do tekstu, dla którego nie
@@ -202,15 +202,15 @@ języka porządkują plik Java po jego zapisaniu i zapisują go ponownie, jeśli
 zmieniło, tak jak Actions on Save w IntelliJ. Obie są domyślnie wyłączone. Automatyczny zapis nigdy
 ich nie uruchamia, bo porządkowanie importów w trakcie pisania usunęłoby import, który
 właśnie dodałeś, a niejednoznaczny import jest pomijany, zamiast o niego pytać. Gdy
-Uporządkuj importy pyta Cię, którą klasę zaimportować, zapis nie uruchamia żadnej z nich,
-więc Twoja odpowiedź nadal obowiązuje.
+Uporządkuj importy pyta cię, którą klasę zaimportować, zapis nie uruchamia żadnej z nich,
+więc twoja odpowiedź nadal obowiązuje.
 
 **Czyszczenie kodu.** **Kod → Wyczyść plik** stosuje czyszczenia jdtls zaznaczone
 w **Czyszczenie kodu Java → Wybierz czyszczenia…** na tej samej stronie Ustawień: dodanie `@Override`
 i `@Deprecated`, usunięcie zbędnych modyfikatorów i wywołań `super()`, kwalifikowanie
 składowych, dodanie `final`, użycie `instanceof` z dopasowaniem wzorca, wyrażeń switch,
 lambd, try-with-resources i bloków tekstowych i inne (w sumie 19). Pierwsze
-cztery są domyślnie włączone; pozostałe przepisują kod, więc wybór należy do Ciebie.
+cztery są domyślnie włączone; pozostałe przepisują kod, więc wybór należy do ciebie.
 **Czyść przy zapisie (Java)** uruchamia je po jawnym zapisie, przed porządkowaniem
 importów i formatowaniem.
 
@@ -310,10 +310,10 @@ błędy w nim zatrzymują uruchomienie; są wyświetlane w konsoli debugowania j
 Maven; zepsuty plik, którego program nigdy nie używa, lub test JUnit bez JUnit
 tego nie robi. Kod, który się nie kompiluje, nigdy się nie uruchamia. Krok przed
 uruchomieniem konfiguracji działa pierwszy, a build po nim. Program działa na
-Domyślnym JDK, a w przeciwnym razie na `java` z Twojego `PATH` (zobacz
+Domyślnym JDK, a w przeciwnym razie na `java` z twojego `PATH` (zobacz
 [Na jakim środowisku uruchomieniowym działa program](/docs/run-debug#which-runtime-a-program-runs-under)).
 Gdy folder Domyślnego JDK już nie istnieje, konsola debugowania informuje o tym, a
-program uruchamia `java` z Twojego `PATH`. Kompaktowy plik źródłowy jest zawsze
+program uruchamia `java` z twojego `PATH`. Kompaktowy plik źródłowy jest zawsze
 kompilowany przez `javac`.
 
 Gdy serwer języka buduje przed uruchomieniem, okno Debugowanie pokazuje
@@ -324,7 +324,7 @@ menu kontekstowym edytora oraz Debuguj test wykonują jedno sprawdzenie przed ur
 Start / Kontynuuj na wstrzymanej sesji ją wznawia. Dla innego pliku sesja,
 która jest wstrzymana, działa lub jeszcze się uruchamia (buduje, kompiluje, czeka na
 start testu lub czeka, aż wybierzesz klasę główną), jest zastępowana dopiero
-po Twojej zgodzie, na przykład na pytanie *Main.java jest wstrzymany w debugerze. Zatrzymać go
+po twojej zgodzie, na przykład na pytanie *Main.java jest wstrzymany w debugerze. Zatrzymać go
 i zamiast niego debugować App.java?* Dla tego samego pliku pasek stanu informuje, że jest on
 już debugowany i czy działa, jest wstrzymany, czy jeszcze się uruchamia. Esc
 w oknie wyboru klasy głównej anuluje uruchomienie.
@@ -356,12 +356,12 @@ Wejdź do pomija klasy JDK (`java.*`, `javax.*`, `jdk.*`, `sun.*`, `com.sun.*`
 i kilka innych) oraz metody syntetyczne, a zmienne ramki obejmują pola statyczne
 jej klasy. Każde z tych zachowań możesz wyłączyć na karcie Java w
 **Ustawienia → Debugowanie**: **Wejdź do pomija klasy JDK i metody syntetyczne**
-i **Pokaż pola statyczne w zmiennych**. Aby Wejdź do przeskakiwało też Twoje własne klasy lub
+i **Pokaż pola statyczne w zmiennych**. Aby Wejdź do przeskakiwało też twoje własne klasy lub
 klasy biblioteki, dodaj je do [Nie wchodź do](/docs/debugging-values#dont-step-into).
 
 Gdy mimo to wejdziesz do kodu JDK lub biblioteki albo klikniesz taką ramkę na
 stosie wywołań, jej źródło otworzy się w karcie tylko do odczytu. Zatrzymanie na punkcie przerwania,
-Wstrzymaj lub wyjątek nadal wybiera najbliższą ramkę Twojego własnego kodu.
+Wstrzymaj lub wyjątek nadal wybiera najbliższą ramkę twojego własnego kodu.
 
 **Debugowanie: Inteligentne wejdź do…** (`C-c C-d s`, także w Uruchom ▸ Krokowanie) wyświetla
 wywołania w bieżącym wierszu w kolejności ich wykonania, na przykład `twice(1)`,
@@ -448,7 +448,7 @@ Debugowanie: Zastosuj zmiany kodu wczytuje tylko to, co zapisane. Gdy aktywna ka
 ma niezapisane zmiany, konsola o tym informuje.
 
 Podmiana kodu na gorąco działa też w sesji dołączonej oraz w sesjach Debuguj test i Debuguj
-przez narzędzie budowania. Tam program wykonuje klasy skompilowane przez Twoje narzędzie
+przez narzędzie budowania. Tam program wykonuje klasy skompilowane przez twoje narzędzie
 budowania, więc może zostać odrzucona zmiana, którą przyjęłaby sesja uruchomiona przez Editorę;
 konsola każe wtedy uruchomić ponownie.
 
